@@ -1,0 +1,1269 @@
+From c0eb239fa27c19a44c8807f642d8f2c897dd6d2a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:19:34 +0000
+Subject: [PATCH] X-Touch: a cue's hits are yellow strips after its layers; a
+ hazard's layer is red, SAFE
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Show Tree mode, the cue's level (owner 12-24): each own hit of the cue
+after its layers, yellow, "H1 Stab" over its level. SEL picks, SEL again
+or ▼ goes in (its layers on the strips), ▲ back. The fader sets its level
+without firing it (its non-hazard lights together, in proportion); ENTER
+stores it, CANCEL/UNDO let it go. SOLO fires it alone (the cue's layers
+muted until it ends); MUTE cuts it and keeps a press from firing it
+(ShowTreeController::setPreviewHitMuted, Design only).
+
+A layer holding a hazard is red, "SAFE" ("ACTIVE" while out); in
+Design it stays dark while its fader sets the level the cue will use.
+
+Builds on PR 126 (hit numbers, fireHitOverPreview), merged here.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ CHANGELOG.md                               |   1 +
+ docs/dev/TEST_MAP.md                       |   2 +
+ docs/features/control-surfaces.md          |  33 ++
+ engine/src/CMakeLists.txt                  |   2 +-
+ engine/src/boardtransport.cpp              |   2 +
+ engine/src/boardtransport.h                |  38 +-
+ engine/src/boardtransportedit.cpp          |  48 ++-
+ engine/src/boardtransporthits.cpp          | 409 +++++++++++++++++++++
+ engine/src/boardtransportlevels.cpp        |   4 +
+ engine/src/boardtransportstate.cpp         |  60 ++-
+ engine/src/showtreecontroller.h            |  12 +
+ engine/src/showtreehits.cpp                |  42 +++
+ engine/test/surfacesim/surfacesim_test.cpp | 211 +++++++++++
+ engine/test/surfacesim/surfacesim_test.h   |   2 +
+ 14 files changed, 850 insertions(+), 16 deletions(-)
+ create mode 100644 engine/src/boardtransporthits.cpp
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7aa526d2a..9f13ceaa2 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -82,6 +82,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **Tests: the four concert effects are added to a cue the way a person does it** (ui/test/concertwalk07): Matrix Zips on the trusses, Step Climb on the steps, Beam Shapes on the two-arm beams, Laser Pattern Chase on the show's lasers and on a pattern laser, each from the tab it is filed under with its settings clicked, then Operate and GO, the DMX described; and every effect on exactly one tab of the effect browser.
+ 
+ ### Changed
++- **0.7: a cue's hits on the X-Touch** (owner, 2026-12-24): in Show Tree mode each of the cue's hits gets a yellow strip after its layers (*H1 Stab* over its level). SEL picks it, SEL again or ▼ goes into it, ▲ back; the fader sets its level without firing it (its lights together, hazards left out), ENTER stores it; SOLO fires it alone with the cue's layers muted until it ends; MUTE cuts it and keeps it from firing. A layer with a hazard is red, *SAFE*, and stays dark in Design. `SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers`, `SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign`.
+ - **0.7: two-line X-Touch strip** (owner, 2026-12-23): the SHIFT to UNDO row's name gap (5 mm) fits no tape, so its words print as the upper line of the CONTROL to ENTER strip, ▲ over ▼ a key, on 9 mm tape (keys.json `upper`). `KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer`.
+ - **0.7: label strips follow a key's new job** (owner, 2026-12-23): what each printed strip said is kept; when the board is set up again or a show opened, a key in a printed row that now does something else (a hazard key learned on it) or a row that needs a strip it never had is named in the offer, and Print Label Strips prints only those rows. A row can take its own tape (keys.json `tapeMm`, 9 mm prints 7 mm), after the 12 mm rows, and the dialog and Print say which tape to load. `SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges`.
+ - **0.7: X-Touch lights nobody uses are kept dark, and the board map says why a light is on** (owner, 2026-12-23, build 7080): MARKER, NUDGE and CYCLE lit outside the Timeline were another program's (the board keeps a light as the last program left it; the app only darkened its own). Now every idle light is sent dark when the board comes and on each mode change, and each key's tooltip ends with why its light is on or off. A hazard key (hold, arm, kill) is never taken by a board mode. `SurfaceSim_Test::lightsNobodyHereUsesAreSentDark`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 48a761a37..09aa38e31 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3215,6 +3215,8 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2615 | A layer its fader can't move is lit and says why | X-Touch in Show Tree mode, a curtain layer (no dimmer or colour): its strip magenta with its name and NoDim, >NoDim when selected, still NoDim when also released; its fader rides nothing and the footer says why; a strip with no layer stays dark and blank | **SurfaceSim_Test::aLayerWithNothingToRideIsLitAndSaysWhy** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-22 |
+ | Mnew | A layer released in a cue is lit and rides there | X-Touch in Show Tree mode, cue 1's first layer (a dimmer) set Release: its strip stays Own (white) with its level on the lower line, the fader isn't refused as nothing to ride, a ride on it takes and the strip turns Changed; fails on the old code (released = Nothing, dark before PR 74, magenta LetGo after) | **SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-23 (Build ▸ 0.0.1 Setup) |
+ | Mnew | X-Touch SCRUB is lit when the jog does something | Cues: dark; Timeline: lit, blinking with fine jog, dark while following timecode or running in Operate (lit again paused); Show Tree with one cue: dark, a second cue: lit, a press says cue to cue; Build's rows: dark, a press says the jog has nothing to do | **SurfaceSim_Test::scrubIsLitWhenTheJogDoesSomething** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-23 |
++| Mnew | A cue's hits are yellow strips after its layers on the X-Touch | the hit's strip yellow, "H1 Stab" over "100%"; the fader sets its level unfired, green "*", ENTER stores it, CANCEL lets it go; SOLO fires it with the cue's layers muted, again unmutes; MUTE cuts it and a press then fires nothing; SEL picks, SEL again goes in (its layers on the strips), ▲ back, ▼ goes in; SOLO refused in Operate | **SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-24 |
++| Mnew | A hazard's layer on the X-Touch is red and SAFE in Design | a hazer's layer red, "SAFE", dark in the preview; ridden: still dark, "SAFE*"; ENTER stores it, dark | **SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-24 |
+ | Mnew | The X-Touch's SHIFT row prints as the upper line of the CONTROL row's strip | CONTROL to ENTER is two lines on 9 mm, upper keys a column each (READ over TOUCH); a SHIFT row job (SAVE) widens the strip; ink in both halves of the print | **KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer** (ui/test/keylabels) | — | covered | high | owner, 2026-12-23 |
+ | Mnew | Printed label strips follow a key's new job; a row takes its own tape | X-Touch strips noted as printed: no offer; F1's kept words changed: F1 named "was Old job", only F1 to F8 offered and printed; another board mode not compared; saved PNGs note it; a hazard key learned on LATCH: CONTROL to ENTER offered; rows redrawn from the owner's board (three rows of seven, 18.33 mm; MARKER to SOLO on 9 mm); Don't Ask Again stops reprints; LATCH's tooltip names its job, MARKER's says another program lit it; no SAVE to ENTER row (not one row on the board), 9 mm prints 7 mm, rows grouped 12 then 9, load line, PNG -tape9, mixed PDF | **SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges** (ui/test/surfacemap) | — | covered | high | owner, 2026-12-23 |
+ | Mnew | Lights nobody here uses are sent dark; a hazard key is never a mode's | X-Touch in Cues: MARKER, NUDGE, CYCLE, DROP, REPLACE, LATCH sent 0 (another program's light goes); Timeline lights NUDGE, back in Cues all three 0; Hazard arm learned on CYCLE: not the Timeline's there, a press doesn't toggle the cycle | **SurfaceSim_Test::lightsNobodyHereUsesAreSentDark** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-23 (build 7080) |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index 3a226595b..d72c337fb 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -1824,6 +1824,8 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
+ | its group muted (**MUTE**, Cues) | red | *MUTE* |
+ | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
+ | a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen). A layer released in a cue still plays in that cue, so its strip is lit and its fader rides it there |
++| a hit of the cue, after its layers (Show Tree) | yellow | its level, *80%*; the upper line is the hit as the tree names it, *H1 Stab* |
++| a layer with a hazard in it (fog, haze, a laser, flame...) | red | *SAFE* (in Design a hazard never goes out), *ACTIVE* while it is out; a star when set and not stored, *SAFE** |
+ | no job | off | blank |
+ | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
+ | a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |
+@@ -1854,6 +1856,37 @@ shows the text.
+ | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
+ | **▲** | back out to the cue's layers |
+ 
++**A cue's hits (0.7).** After the cue's layers, each of its own hits
++has a strip (**H1** first), yellow, its name on top and its level below;
++page over with **BANK** / **CHANNEL** to reach them. Yellow in Cues mode
++means a strip being given a group, and reads *push*: that is another mode.
++
++- **SEL** picks the hit (lit). **SEL** again, or **▼**, goes into it: the
++  hit is selected in the Show Tree and its layers are the strips. Selecting
++  a hit never plays it. **▲** goes back to its cue, with the hit still
++  picked.
++- The **fader** sets the hit's level without firing it: all its lights
++  move up or down together, in proportion, green with a star until
++  **ENTER** stores it (**CANCEL** or **UNDO** lets it go). A hazard in the
++  hit keeps its own level.
++- **SOLO** fires the hit by itself: the cue's own layers are muted while
++  it plays, and come back when it ends, or at **SOLO** again. It plays as
++  a preview, so the machinery stays where it is and a hazard never goes
++  out.
++- **MUTE** cuts the hit at once, and while **MUTE** is lit nothing fires
++  it: not the board, a key, nor its button on the cue's page. **MUTE**
++  again lets it fire.
++
++As with layers these are edits: Design only, and nothing but **ENTER**'s
++store is kept in the show. In Operate and Rehearsal the board says so.
++
++**A hazard's layer (0.7).** A layer that holds a hazard (fog, haze, a
++laser, flame, CO2, confetti, sparks) is red, *SAFE* beneath its name. Its
++fader sets the level the cue will use, and **ENTER** stores it, but in
++Design the hazard stays off: an edit never reaches a hazard. What the
++fader may do with a hazard while a show runs (Rehearsal and Operate) comes
++with the hazard arming work and isn't on the board yet.
++
+ **Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
+ its lights on the faders: one light a fader, in the order the layer lists
+ them, eight at a time (**BANK** / **CHANNEL** page them). The display says
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+index 404e83078..e9867031b 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -51,7 +51,7 @@ add_library(${module_name} SHARED
+     layerrides.cpp layerrides.h
+     grandmasterpickup.h
+     encoderbank.cpp encoderbank.h
+-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp
++    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
+     encoderattributes.cpp encoderattributes.h
+     showoperate.cpp showoperate.h
+     crewcalls.cpp crewcalls.h
+diff --git a/engine/src/boardtransport.cpp b/engine/src/boardtransport.cpp
+index 54adb9290..026bea8d9 100644
+--- a/engine/src/boardtransport.cpp
++++ b/engine/src/boardtransport.cpp
+@@ -181,6 +181,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
+         };
+         connect(st, &ShowTreeController::editedCueChanged, this, follow);
+         connect(st, &ShowTreeController::previewChanged, this, follow);
++        // A hit SOLO fired: the cue's layers back when it ends.
++        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
+         connect(st, &ShowTreeController::changed, this, follow);
+         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
+         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index 9a1c0afe4..566cf0762 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -169,6 +169,13 @@ public:
+     /** The Show Tree layer on strip @p strip in Show Tree or Build mode
+      *  (invalid: none, or a Workbench layer that is not a cue's). */
+     quint32 stripLayer(quint32 universe, int strip) const;
++    /** The cue's hit on strip @p strip (Show Tree mode, the cue's level,
++     *  after its layers; invalid: none). */
++    quint32 stripHit(quint32 universe, int strip) const;
++    /** A hit's level as its fader shows it: set and not stored yet, else
++     *  the highest of its lights' (hazards left out); -1: none to set. */
++    int hitLevel(quint32 hitId) const;
++    bool hasHitRides() const { return !m_hitRides.isEmpty(); }
+ 
+     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
+      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
+@@ -420,7 +427,9 @@ public:
+         Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
+         Nothing,    ///< a layer is here but its fader has nothing to ride: magenta, and why (nothingText())
+         Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
+-        Muted       ///< Cues: its group muted (MUTE): red, "MUTE"
++        Muted,      ///< Cues: its group muted (MUTE): red, "MUTE"
++        Hit,        ///< Show Tree: a hit of the cue, after its layers: yellow, "H1 Stab" over "80%"
++        Hazard      ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+     };
+     /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
+      *  value comes from. */
+@@ -438,6 +447,11 @@ public:
+      *  "NoFdr" (Build: a row that is not a cue's layer), "LetGo" (released
+      *  in this cue). Five characters: ">" goes before the selected one's. */
+     QString nothingText(quint32 universe, int strip) const;
++    /** A hazard layer's lower line (StripState::Hazard): "SAFE" in Design,
++     *  where a hazard never goes out (the fader sets the level its cue
++     *  will use, ENTER stores it); "ACTIVE" while one of its hazards is
++     *  out; "*" after either while set and not stored. */
++    QString hazardText(quint32 universe, int strip) const;
+     /** The X-Touch's backlight colour code for @p s (0 off, 1 red, 2
+      *  green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white), +0x20 (the lower line inverted)
+      *  when @p selected. */
+@@ -505,6 +519,20 @@ private:
+     QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
+     /** Refused in Operate, said (at most every two seconds per board). */
+     bool designOnly(quint32 universe, const SurfaceLayout &l, const QString &what);
++    /** A cue's hits on its strips, after its layers (boardtransporthits.cpp). */
++    QList<quint32> editHits() const;
++    QList<quint32> hitFixtures(quint32 hitId) const;
++    QHash<quint32, int> hitStoredLevels(quint32 hitId) const;
++    QString hitMarker(quint32 universe, int strip) const;
++    void moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
++    bool storeHitRides(QStringList *notes, QStringList *refused);
++    /** @p key: 0 SEL, 1 MUTE, 2 SOLO. */
++    void pressHitStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
++    SurfaceLamps::State hitKeyLamp(quint32 universe, int strip, int key) const;
++    bool enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId);
++    bool leaveHit(quint32 universe, const SurfaceLayout &l);
++    void followHitSolo();
++    void endHitSolo();
+     /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
+     QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
+     /** The open layer's name, as its own cue resolves it. */
+@@ -649,6 +677,14 @@ private:
+         QHash<int, int> vpart;  ///< a light's place in the layer -> its V-Pot's part (an index in vpotParts())
+     };
+     QHash<quint32, Open> m_open;
++    QHash<quint32, int> m_hitRides;         ///< a hit's level set on its fader, not stored yet (0-255)
++    QHash<quint32, quint32> m_hitPick;      ///< universe -> the hit SEL picked
++    struct HitSolo
++    {
++        quint32 cue = 0xFFFFFFFF, hit = 0xFFFFFFFF;
++        QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
++    };
++    HitSolo m_hitSolo;
+     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
+     QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
+     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
+diff --git a/engine/src/boardtransportedit.cpp b/engine/src/boardtransportedit.cpp
+index af61f75a8..5c0fec21e 100644
+--- a/engine/src/boardtransportedit.cpp
++++ b/engine/src/boardtransportedit.cpp
+@@ -128,7 +128,7 @@ int BoardTransport::editCount(quint32 universe) const
+         return int(effectSettings(universe).size());
+     if (level(universe) != Level::Cue)
+         return int(openFixtures(universe).size());
+-    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size());
++    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size() + editHits().size());
+ }
+ 
+ quint32 BoardTransport::stripCue(quint32 universe, int strip) const
+@@ -147,7 +147,14 @@ QString BoardTransport::stripName(quint32 universe, int strip) const
+         return buildLayerOn(universe, strip, &b) ? b.name : QString();
+     }
+     const quint32 layer = stripLayer(universe, strip);
+-    return layer != kNone ? layerName(layer) : QString();
++    if (layer == kNone)
++    {
++        // A hit of the cue, after its layers: its name (its number is on the lower line).
++        const quint32 hit = stripHit(universe, strip);
++        ShowTreeController *st = m_doc->showTree();
++        return hit != kNone && st != nullptr ? st->hitName(hit) : QString();
++    }
++    return layerName(layer);
+ }
+ 
+ void BoardTransport::queueRefresh()
+@@ -271,6 +278,11 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
+         return;
+     const quint32 layer = stripLayer(universe, strip);
+     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
++    if (layer == kNone && stripHit(universe, strip) != kNone)
++    {
++        moveHitFader(universe, l, strip, value);    // a hit's level: set, never fired
++        return;
++    }
+     if (layer == kNone && mode(universe) == Build && buildLayerOn(universe, strip, nullptr))
+     {
+         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
+@@ -329,6 +341,11 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
+     ShowTreeController *st = m_doc->showTree();
+     const quint32 cue = stripCue(universe, strip);
+     const quint32 layer = stripLayer(universe, strip);
++    if (layer == kNone && stripHit(universe, strip) != kNone)
++    {
++        pressHitStrip(universe, l, strip, sel >= 0 ? 0 : mute >= 0 ? 1 : 2);
++        return;
++    }
+     if (mode(universe) == Build)
+     {
+         if (!buildLayerOn(universe, strip, nullptr))
+@@ -390,6 +407,7 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
+                         pc->setProgrammerSelection(st->targetFixtures(rl.target));
+                         break;
+                     }
++        m_hitPick.remove(universe);
+         if (m_edit.openLayer)
+             m_edit.openLayer(cue, layer);
+         note(universe, tr("SEL %1: layer %2 opened").arg(strip + 1).arg(name));
+@@ -439,7 +457,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
+     }
+     if (is("cancel"))
+     {
+-        const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending());
++        const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
++                         || !m_hitRides.isEmpty();
++        m_hitRides.clear();
+         if (rides != nullptr)
+             rides->drop();
+         if (bce != nullptr && bce->hasPending())
+@@ -456,8 +476,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
+         /* A fader moved and not stored yet is the newest change: UNDO puts it
+            back first, as CANCEL does (bench XB12, 12-18: a ride in Build mode
+            was not undone). The next UNDO goes to the history. */
+-        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()))
++        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty())
+         {
++            m_hitRides.clear();
+             if (rides != nullptr)
+                 rides->drop();
+             if (bce != nullptr && bce->hasPending())
+@@ -491,6 +512,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
+     if (designOnly(universe, l, tr("Store")))
+         return true;
+     QStringList notes, refused;
++    storeHitRides(&notes, &refused);
+     if (rides != nullptr && rides->hasPending())
+     {
+         QString why;
+@@ -606,7 +628,12 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
+            nothing to ride (nothingText()), blank spare. */
+         quint32 from = kNone;
+         const StripState state = stripState(universe, i, &from);
+-        *levels << (state == StripState::Nothing ? nothingText(universe, i) : stripMarker(state, level, from));
++        if (layer == kNone && stripHit(universe, i) != kNone)
++            *levels << hitMarker(universe, i);
++        else
++            *levels << (state == StripState::Nothing  ? nothingText(universe, i)
++                        : state == StripState::Hazard ? hazardText(universe, i)
++                                                      : stripMarker(state, level, from));
+     }
+     return names;
+ }
+@@ -628,7 +655,9 @@ void BoardTransport::layerMotors(quint32 universe)
+         if (m_touched.contains(fk))
+             continue;       // never driven under a hand
+         const quint32 layer = stripLayer(universe, i);
+-        const int level = layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
++        const quint32 hit = layer == kNone ? stripHit(universe, i) : kNone;
++        const int level = hit != kNone ? qMax(0, hitLevel(hit))
++                          : layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
+         if (m_sent.value(fk, -1) != level)
+         {
+             m_sent.insert(fk, level);
+@@ -760,7 +789,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel)
+     ShowTreeController *st = m_doc->showTree();
+     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+     const BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+-    const bool pending = (rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending());
++    const bool pending = (rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending())
++                         || !m_hitRides.isEmpty();
+     const bool build = mode(universe) == Build;
+     if (is("jog"))
+         return L::Dark;
+@@ -772,7 +802,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel)
+         return m_edit.save ? L::Live : L::Dark;
+     if (is("cancel"))
+         return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
+-                       || effectPickPending(universe)
++                       || effectPickPending(universe) || !m_hitRides.isEmpty()
+                    ? L::Live : L::Dark;
+     // A fader change not stored yet: UNDO puts it back first (the jog's effect swap too).
+     if (is("undo") && design && (pending || effectPickPending(universe)))
+@@ -809,6 +839,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel)
+         if (strip < 0)
+             continue;
+         const quint32 layer = stripLayer(universe, strip);
++        if (layer == kNone && keys != &s.rec && stripHit(universe, strip) != kNone)
++            return hitKeyLamp(universe, strip, keys == &s.sel ? 0 : keys == &s.mute ? 1 : 2);
+         if (build && keys == &s.sel)
+         {
+             if (!buildLayerOn(universe, strip, nullptr))
+diff --git a/engine/src/boardtransporthits.cpp b/engine/src/boardtransporthits.cpp
+new file mode 100644
+index 000000000..f69c10fa8
+--- /dev/null
++++ b/engine/src/boardtransporthits.cpp
+@@ -0,0 +1,409 @@
++/*
++  Q Light Controller Plus
++  boardtransporthits.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++/*
++ * A cue's hits on the board (Show Tree mode, the cue's level; owner
++ * 2026-12-24: "should hits get a fader when paged over? like so it can be
++ * selected and descended on .. probably a different color strip"):
++ *
++ *  - After the cue's layers, a strip a hit (the cue's own, H1 first), its
++ *    backlight yellow, the upper line "H1 Stab", the lower its level.
++ *  - SEL picks it (SEL lit); SEL again or ▼ goes into it: the hit selected
++ *    in the Show Tree, so its layers are the strips. ▲ there goes back to
++ *    its cue.
++ *  - The fader sets its level without firing it (a hit has a lifetime: it
++ *    shows only when fired): every layer of the hit up or down together,
++ *    pending (green, "*") until ENTER stores it, as a layer's ride. A
++ *    hazard in the hit is left as it is.
++ *  - SOLO fires it alone: the cue's own layers muted in the preview while
++ *    it plays, back when it ends (or SOLO again). The preview holds the
++ *    machinery and the hazards, so a hazard hit never fires past arming.
++ *  - MUTE cuts it at once and, while lit, a press fires nothing.
++ *
++ * All of it is an edit: Design only, as the layers' strips; nothing but
++ * ENTER's store is saved.
++ */
++
++#include "boardtransport.h"
++#include "showtreecontroller.h"
++#include "surfacelayout.h"
++#include "fixturerest.h"
++#include "controlmap.h"
++#include "editlive.h"
++#include "fixture.h"
++#include "doc.h"
++
++#include <QDateTime>
++
++using namespace ShowTree;
++
++namespace
++{
++const quint32 kNone = 0xFFFFFFFF;
++
++bool isHitId(const ShowTreeController *st, quint32 id)
++{
++    const CueList *l = st != nullptr ? st->listOfCue(id) : nullptr;
++    return l != nullptr && l->looks && l->cue(id) != nullptr;
++}
++}
++
++QList<quint32> BoardTransport::editHits() const
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 cue = editCue();
++    if (st == nullptr || cue == kNone || isHitId(st, cue))
++        return QList<quint32>();
++    return st->hitsAt(HitScope::Cue, cue);
++}
++
++quint32 BoardTransport::stripHit(quint32 universe, int strip) const
++{
++    if (mode(universe) != ShowTree || strip < 0 || level(universe) != Level::Cue)
++        return kNone;
++    const int i = m_layerOffset.value(universe, 0) + strip - int(editLayers().size());
++    if (i < 0)
++        return kNone;
++    const QList<quint32> hits = editHits();
++    return i < hits.size() ? hits.at(i) : kNone;
++}
++
++QList<quint32> BoardTransport::hitFixtures(quint32 hitId) const
++{
++    QList<quint32> out;
++    ShowTreeController *st = m_doc->showTree();
++    ResolvedCue rc;
++    if (st == nullptr || !st->resolvedCue(hitId, &rc))
++        return out;
++    for (const ResolvedLayer &rl : std::as_const(rc.layers))
++    {
++        if (rl.target.isOpaque())
++            continue;
++        for (quint32 fid : st->targetFixtures(rl.target))
++        {
++            const Fixture *f = m_doc->fixture(fid);
++            // A hazard keeps its own level here (how a hazard rides a fader is its own rule).
++            if (f == nullptr || out.contains(fid) || FixtureRest::isHazard(f)
++                || EditLive::levelChannel(f) == QLCChannel::invalid())
++                continue;
++            out << fid;
++        }
++    }
++    return out;
++}
++
++QHash<quint32, int> BoardTransport::hitStoredLevels(quint32 hitId) const
++{
++    QHash<quint32, int> out;
++    ShowTreeController *st = m_doc->showTree();
++    if (st == nullptr)
++        return out;
++    const QList<quint32> fixtures = hitFixtures(hitId);
++    if (fixtures.isEmpty())
++        return out;
++    const QHash<quint32, QByteArray> levels = st->cueLevels(hitId, QSet<quint32>(fixtures.begin(), fixtures.end()));
++    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
++    bool virtualsRead = false;
++    for (quint32 fid : fixtures)
++    {
++        const Fixture *f = m_doc->fixture(fid);
++        const quint32 ch = EditLive::levelChannel(f);
++        if (ch == EditLive::VirtualDimmer)
++        {
++            if (!virtualsRead)
++            {
++                virtuals = st->cueVirtualDimmers(hitId);
++                virtualsRead = true;
++            }
++            out.insert(fid, virtuals.contains(fid) ? virtuals.value(fid).level : 0);
++            continue;
++        }
++        const QByteArray b = levels.value(fid);
++        out.insert(fid, int(ch) < b.size() ? int(uchar(b.at(int(ch)))) : 0);
++    }
++    return out;
++}
++
++int BoardTransport::hitLevel(quint32 hitId) const
++{
++    if (m_hitRides.contains(hitId))
++        return m_hitRides.value(hitId);
++    const QHash<quint32, int> levels = hitStoredLevels(hitId);
++    if (levels.isEmpty())
++        return -1;
++    int top = 0;
++    for (int v : levels)
++        top = qMax(top, v);
++    return top;
++}
++
++QString BoardTransport::hitMarker(quint32 universe, int strip) const
++{
++    // The upper line is the hit as the tree names it ("H1 Stab"): the lower its level.
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 hit = stripHit(universe, strip);
++    if (st == nullptr || hit == kNone)
++        return QString();
++    if (st->isPreviewHitMuted(hit))
++        return tr("MUTE");
++    const int level = hitLevel(hit);
++    if (level < 0)
++        return tr("NoDim");
++    QString text = QStringLiteral("%1%").arg(qRound(level * 100.0 / 255.0));
++    if (m_hitRides.contains(hit))
++        text += QLatin1Char('*');
++    return text;
++}
++
++void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value)
++{
++    const quint32 hit = stripHit(universe, strip);
++    ShowTreeController *st = m_doc->showTree();
++    if (hit == kNone || st == nullptr)
++        return;
++    if (hitFixtures(hit).isEmpty())
++    {
++        const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
++        if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
++        {
++            m_noJobAt.insert(universe, now);
++            emit said(tr("%1: fader %2: %3 has no level for the fader (no dimmer or colour, or only hazards).")
++                          .arg(l.shortName()).arg(strip + 1).arg(st->hitName(hit)));
++        }
++        return;
++    }
++    const bool first = !m_hitRides.contains(hit);
++    if (first && hitLevel(hit) == int(value))
++        return;
++    m_hitRides.insert(hit, int(value));
++    if (first)
++    {
++        note(universe, tr("Fader %1: hit %2 %3 set, not fired (ENTER stores it)")
++                           .arg(strip + 1).arg(st->hitNumber(hit), st->hitName(hit)));
++        emit said(tr("%1: %2 %3 at %4%: set, not fired. ENTER stores it; SOLO plays it to see.")
++                      .arg(l.shortName(), st->hitNumber(hit), st->hitName(hit))
++                      .arg(qRound(value * 100.0 / 255.0)));
++    }
++    refresh(universe);
++}
++
++bool BoardTransport::storeHitRides(QStringList *notes, QStringList *refused)
++{
++    if (m_hitRides.isEmpty())
++        return false;
++    ShowTreeController *st = m_doc->showTree();
++    EditLive *live = m_doc->controlMap() != nullptr ? m_doc->controlMap()->editLive() : nullptr;
++    const QHash<quint32, int> rides = m_hitRides;
++    m_hitRides.clear();
++    for (auto it = rides.constBegin(); it != rides.constEnd(); ++it)
++    {
++        const quint32 hit = it.key();
++        const QHash<quint32, int> was = hitStoredLevels(hit);
++        int top = 0;
++        for (int v : was)
++            top = qMax(top, v);
++        /* Every light of the hit up or down together: kept in proportion
++           (a light at half the top stays at half), from 0 each to the
++           fader's level. */
++        QList<EditLive::RideLevel> levels;
++        ResolvedCue rc;
++        if (st != nullptr && st->resolvedCue(hit, &rc))
++            for (const ResolvedLayer &rl : std::as_const(rc.layers))
++                for (quint32 fid : st->targetFixtures(rl.target))
++                {
++                    if (!was.contains(fid))
++                        continue;
++                    bool done = false;
++                    for (const EditLive::RideLevel &r : std::as_const(levels))
++                        done = done || r.fixture == fid;
++                    if (done)
++                        continue;
++                    EditLive::RideLevel r;
++                    r.fixture = fid;
++                    r.layer = rl.layerId;
++                    r.from = uchar(was.value(fid));
++                    r.to = uchar(top > 0 ? qBound(0, qRound(was.value(fid) * double(it.value()) / top), 255)
++                                         : it.value());
++                    levels << r;
++                }
++        QString why;
++        const QString name = st != nullptr ? st->hitNumber(hit) + QLatin1Char(' ') + st->hitName(hit) : QString();
++        if (live != nullptr && !levels.isEmpty() && live->storeRide(hit, levels, &why, true))
++            *notes << tr("%1 stored at %2%.").arg(name.trimmed()).arg(qRound(it.value() * 100.0 / 255.0));
++        else
++            *refused << (why.isEmpty() ? tr("%1 not stored.").arg(name.trimmed()) : why);
++    }
++    return true;
++}
++
++void BoardTransport::pressHitStrip(quint32 universe, const SurfaceLayout &l, int strip, int key)
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 hit = stripHit(universe, strip);
++    if (st == nullptr || hit == kNone)
++        return;
++    const QString name = (st->hitNumber(hit) + QLatin1Char(' ') + st->hitName(hit)).trimmed();
++    if (key == 0)       // SEL
++    {
++        if (m_hitPick.value(universe, kNone) == hit)
++        {
++            enterHit(universe, l, hit);
++            return;
++        }
++        m_hitPick.insert(universe, hit);
++        note(universe, tr("SEL %1: hit %2 picked").arg(strip + 1).arg(name));
++        emit said(tr("%1: %2 picked: SEL again or ▼ goes into it, SOLO plays it alone, the fader sets its level.")
++                      .arg(l.shortName(), name));
++    }
++    else if (key == 1)  // MUTE
++    {
++        const bool on = !st->isPreviewHitMuted(hit);
++        st->setPreviewHitMuted(hit, on);
++        if (on && m_hitSolo.hit == hit)
++            endHitSolo();
++        note(universe, tr("MUTE %1: hit %2 %3").arg(strip + 1).arg(name, on ? tr("muted") : tr("not muted")));
++        emit said(on ? tr("%1: %2 cut, and it won't fire while MUTE is lit (nothing stored).").arg(l.shortName(), name)
++                     : tr("%1: %2 fires again.").arg(l.shortName(), name));
++    }
++    else                // SOLO
++    {
++        if (m_hitSolo.hit == hit)
++        {
++            endHitSolo();
++            note(universe, tr("SOLO %1: hit %2 not soloed").arg(strip + 1).arg(name));
++            emit said(tr("%1: the whole cue plays.").arg(l.shortName()));
++        }
++        else if (st->isPreviewHitMuted(hit))
++            emit said(tr("%1: %2 is muted: MUTE again first.").arg(l.shortName(), name));
++        else
++        {
++            endHitSolo();
++            const quint32 cue = editCue();
++            HitSolo s;
++            s.cue = cue;
++            s.hit = hit;
++            for (quint32 layer : editLayers())
++                if (!st->isPreviewMuted(cue, layer))
++                {
++                    st->setPreviewMute(cue, layer, true);
++                    s.muted << layer;
++                }
++            m_hitSolo = s;
++            if (!st->fireHitOverPreview(hit))
++            {
++                endHitSolo();
++                emit said(tr("%1: %2 can't play here: the cue isn't previewed.").arg(l.shortName(), name));
++                return;
++            }
++            note(universe, tr("SOLO %1: hit %2 alone").arg(strip + 1).arg(name));
++            emit said(tr("%1: %2 plays alone; the cue comes back when it ends (SOLO again: now).")
++                          .arg(l.shortName(), name));
++        }
++    }
++    refresh(universe);
++}
++
++void BoardTransport::followHitSolo()
++{
++    ShowTreeController *st = m_doc->showTree();
++    if (m_hitSolo.hit == kNone || st == nullptr)
++        return;
++    // Started, not yet ticked: in firedHits() until it ends.
++    if (st->previewedCue() != m_hitSolo.cue
++        || (!st->isHitRunning(m_hitSolo.hit) && !st->firedHits().contains(m_hitSolo.hit)))
++        endHitSolo();
++}
++
++void BoardTransport::endHitSolo()
++{
++    const HitSolo s = m_hitSolo;
++    m_hitSolo = HitSolo();
++    ShowTreeController *st = m_doc->showTree();
++    if (s.hit == kNone || st == nullptr)
++        return;
++    st->cutHit(s.hit);
++    if (st->previewMuteCue() == s.cue)
++        for (quint32 layer : s.muted)
++            st->setPreviewMute(s.cue, layer, false);
++}
++
++bool BoardTransport::enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId)
++{
++    ShowTreeController *st = m_doc->showTree();
++    if (st == nullptr || hitId == kNone)
++        return false;
++    m_hitPick.remove(universe);
++    const QString name = (st->hitNumber(hitId) + QLatin1Char(' ') + st->hitName(hitId)).trimmed();
++    if (!m_edit.showCue)
++    {
++        emit said(tr("%1: open the Show Tree to go into %2.").arg(l.shortName(), name));
++        return true;
++    }
++    m_layerOffset.insert(universe, 0);
++    m_edit.showCue(hitId);
++    note(universe, tr("▼ into hit %1: its layers on the strips").arg(name));
++    emit said(tr("%1: inside %2: its layers on the strips (not fired). ▲ goes back to its cue.")
++                  .arg(l.shortName(), name));
++    refresh(universe);
++    return true;
++}
++
++bool BoardTransport::leaveHit(quint32 universe, const SurfaceLayout &l)
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 cue = editCue();
++    if (st == nullptr || cue == kNone || !isHitId(st, cue))
++        return false;
++    quint32 under = kNone;
++    if (st->hitScope(cue, &under) != HitScope::Cue || under == kNone || !m_edit.showCue)
++        return false;
++    // Back on the cue's strips with the hit's strip in view.
++    ResolvedCue rc;
++    int layers = 0;
++    if (st->resolvedCue(under, &rc))
++    {
++        QList<quint32> seen;
++        for (const ResolvedLayer &rl : std::as_const(rc.layers))
++            if (rl.layerId != kNone && rl.depth == 0 && !seen.contains(rl.layerId))
++                seen << rl.layerId;
++        layers = int(seen.size());
++    }
++    const int at = layers + int(st->hitsAt(HitScope::Cue, under).indexOf(cue));
++    const int count = l.strips().count();
++    m_layerOffset.insert(universe, count > 0 ? (at / count) * count : 0);
++    m_edit.showCue(under);
++    m_hitPick.insert(universe, cue);
++    note(universe, tr("▲ back to the cue's layers from hit %1").arg(st->hitName(cue)));
++    emit said(tr("%1: back to the cue's layers (%2 picked).").arg(l.shortName(), st->hitName(cue)));
++    refresh(universe);
++    return true;
++}
++
++SurfaceLamps::State BoardTransport::hitKeyLamp(quint32 universe, int strip, int key) const
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 hit = stripHit(universe, strip);
++    if (st == nullptr || hit == kNone)
++        return SurfaceLamps::Dark;
++    if (key == 0)
++        return m_hitPick.value(universe, kNone) == hit ? SurfaceLamps::Engaged : SurfaceLamps::Live;
++    if (key == 1)
++        return st->isPreviewHitMuted(hit) ? SurfaceLamps::Engaged : SurfaceLamps::Live;
++    return m_hitSolo.hit == hit ? SurfaceLamps::Engaged : SurfaceLamps::Live;
++}
+diff --git a/engine/src/boardtransportlevels.cpp b/engine/src/boardtransportlevels.cpp
+index c28ce249c..4b3886f06 100644
+--- a/engine/src/boardtransportlevels.cpp
++++ b/engine/src/boardtransportlevels.cpp
+@@ -574,6 +574,8 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
+             leaveColour(universe, l);
+         else if (inside)
+             leaveLayer(universe, l);
++        else if (!build && leaveHit(universe, l))
++            ;   // inside a hit: back to its cue
+         else
+             emit said(build ? tr("%1: already at the Workbench's layers (▼ goes into the selected one).").arg(l.shortName())
+                             : tr("%1: already at the cue's layers (▼ goes into the open one).").arg(l.shortName()));
+@@ -597,6 +599,8 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
+             enterEffect(universe, l);
+         else if (inside)
+             enterColour(universe, l);
++        else if (!build && m_hitPick.contains(universe) && editHits().contains(m_hitPick.value(universe)))
++            enterHit(universe, l, m_hitPick.value(universe));
+         else
+             enterLayer(universe, l);
+         return true;
+diff --git a/engine/src/boardtransportstate.cpp b/engine/src/boardtransportstate.cpp
+index 2575444c9..9b73a3d3f 100644
+--- a/engine/src/boardtransportstate.cpp
++++ b/engine/src/boardtransportstate.cpp
+@@ -27,6 +27,8 @@
+    "xtouch"}); the mapping lives here. */
+ 
+ #include "boardtransport.h"
++#include "fixturerest.h"
++#include "outputrulekeeper.h"
+ #include "showtreecontroller.h"
+ #include "showtreemodel.h"
+ #include "surfacelayout.h"
+@@ -58,6 +60,8 @@ QString BoardTransport::stripStateName(StripState s)
+         case StripState::Nothing: return QStringLiteral("Nothing");
+         case StripState::Free: return QStringLiteral("Free");
+         case StripState::Muted: return QStringLiteral("Muted");
++        case StripState::Hit: return QStringLiteral("Hit");
++        case StripState::Hazard: return QStringLiteral("Hazard");
+         case StripState::Spare: break;
+     }
+     return QStringLiteral("Spare");
+@@ -93,16 +97,28 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
+         return fixtureState(universe, strip, fromCue);
+     // Show Tree and Build: the strip's layer, as the cue resolves it.
+     const quint32 layer = stripLayer(universe, strip);
++    if (layer == kNone && m == ShowTree)
++    {
++        /* A hit of the cue, after its layers: yellow (Cues' yellow, a group
++           being given, is another mode's and reads "push"); green while
++           its level is set and not stored; red while MUTE holds it. */
++        const quint32 hit = stripHit(universe, strip);
++        if (hit == kNone)
++            return StripState::Spare;
++        ShowTreeController *st = m_doc->showTree();
++        if (st != nullptr && st->isPreviewHitMuted(hit))
++            return StripState::Muted;
++        return m_hitRides.contains(hit) ? StripState::Changed : StripState::Hit;
++    }
+     if (layer == kNone)
+         // Build: a scene's, a member's, an effect's row has no fader job ("NoFdr").
+         return m == Build && buildLayerOn(universe, strip, nullptr) ? StripState::Nothing : StripState::Spare;
+     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+-    if (rides != nullptr && rides->isPending(layer))
+-        return StripState::Changed;
++    const bool pending = rides != nullptr && rides->isPending(layer);
+     ShowTreeController *st = m_doc->showTree();
+     ResolvedCue rc;
+     if (st == nullptr || !st->resolvedCue(stripCue(universe, strip), &rc))
+-        return StripState::Spare;
++        return pending ? StripState::Changed : StripState::Spare;
+     for (const ResolvedLayer &rl : std::as_const(rc.layers))
+     {
+         if (rl.layerId != layer)
+@@ -114,9 +130,20 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
+         if (rl.target.isOpaque())
+             return StripState::Nothing;
+         // Nothing a fader can ride: no fixture with a dimmer or colour emitters (a virtual dimmer).
+-        bool rideable = false;
++        bool rideable = false, hazard = false;
+         for (quint32 fid : st->targetFixtures(rl.target))
+-            rideable = rideable || EditLive::levelChannel(m_doc->fixture(fid)) != QLCChannel::invalid();
++        {
++            const Fixture *f = m_doc->fixture(fid);
++            rideable = rideable || EditLive::levelChannel(f) != QLCChannel::invalid();
++            hazard = hazard || (f != nullptr && FixtureRest::isHazard(f));
++        }
++        /* A hazard (owner 12-24): red, whatever else it is; its fader sets
++           the level its cue will use and never fires it (an edit never
++           reaches a hazard: OutputRuleKeeper). */
++        if (hazard)
++            return StripState::Hazard;      // set and not stored: "SAFE*"
++        if (pending)
++            return StripState::Changed;
+         if (!rideable)
+             return StripState::Nothing;
+         if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))
+@@ -127,7 +154,7 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
+         }
+         return StripState::Own;
+     }
+-    return StripState::Spare;
++    return pending ? StripState::Changed : StripState::Spare;
+ }
+ 
+ bool BoardTransport::stripSelected(quint32 universe, int strip) const
+@@ -148,6 +175,8 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
+         case StripState::Changed: return value + QLatin1Char('*');
+         case StripState::Assigning: return tr("push");
+         case StripState::Muted: return tr("MUTE");
++        case StripState::Hit: return value;
++        case StripState::Hazard: return tr("SAFE");
+         case StripState::Free: break;
+         case StripState::Nothing: return tr("NoDim");
+         case StripState::Tracked:
+@@ -163,6 +192,23 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
+     return QString();
+ }
+ 
++QString BoardTransport::hazardText(quint32 universe, int strip) const
++{
++    const quint32 layer = stripLayer(universe, strip);
++    ShowTreeController *st = m_doc->showTree();
++    LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
++    const QString star = rides != nullptr && layer != kNone && rides->isPending(layer) ? QStringLiteral("*") : QString();
++    const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
++    ResolvedCue rc;
++    if (m_doc->mode() != Doc::Design && keeper != nullptr && st != nullptr && st->resolvedCue(stripCue(universe, strip), &rc))
++        for (const ResolvedLayer &rl : std::as_const(rc.layers))
++            if (rl.layerId == layer)
++                for (quint32 fid : st->targetFixtures(rl.target))
++                    if (keeper->hazardLive(fid))
++                        return tr("ACTIVE") + star;
++    return tr("SAFE") + star;
++}
++
+ QString BoardTransport::nothingText(quint32 universe, int strip) const
+ {
+     if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone)
+@@ -182,6 +228,8 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
+         case StripState::Nothing: c = 5; break;     // magenta: a layer is here, not its fader's (off read as broken, 12-22)
+         case StripState::Free: c = 6; break;        // cyan: free to give a group
+         case StripState::Muted: c = 1; break;       // red: its group dark
++        case StripState::Hit: c = 3; break;         // yellow: a hit of the cue (Show Tree)
++        case StripState::Hazard: c = 1; break;      // red: a hazard's layer (SAFE / ACTIVE below)
+         case StripState::Spare: c = 0; break;       // off
+     }
+     /* The selected strip is marked on its lower line (">"), not here: the
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index 3560cb9c8..0ae07153f 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2255,6 +2255,17 @@ public:
+     /** The hits fired over the preview now, the newest last.
+      *  previewChanged() when one starts or ends. */
+     QList<quint32> firedHits() const { return m_firedHits; }
++    /** The board's MUTE on a hit's strip (Design, as a layer's Mute: the
++     *  preview's, nothing stored): hit @a hitId cut at once when it plays,
++     *  and while muted a press fires nothing. Unmuted (@a on false): it
++     *  fires again. previewChanged(). */
++    void setPreviewHitMuted(quint32 hitId, bool on);
++    bool isPreviewHitMuted(quint32 hitId) const { return m_mutedHits.contains(hitId); }
++    /** The hit plays now (fired over the preview, or for real). */
++    bool isHitRunning(quint32 hitId) const;
++    /** Hit @a hitId stopped now in Design, whoever fired it (the board's
++     *  MUTE, SOLO again). */
++    void cutHit(quint32 hitId);
+ 
+     /** The preview has the stage (Design, not Screens only, no GO took it). */
+     bool isPreviewOnStage() const;
+@@ -2324,6 +2335,7 @@ private:
+      *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
+     void releaseFiredLooks(quint32 stopped);
+     QList<quint32> m_firedHits;
++    QSet<quint32> m_mutedHits;          //!< setPreviewHitMuted(): Design only, never saved
+     /** The scenes the fired hits put above the show (setEditOverride). */
+     QSet<quint32> m_firedLooks;
+     /** The cue the hits were fired over. */
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index e916bac28..907a391a1 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -975,6 +975,9 @@ FunctionParent ShowTreeController::firedHitParent()
+ 
+ bool ShowTreeController::fireHitOverPreview(quint32 hitId)
+ {
++    // Muted on the board: the press is taken, nothing plays.
++    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
++        return true;
+     if (m_doc->isLocked() || m_previewHeld
+         || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
+         return false;
+@@ -1238,6 +1241,8 @@ bool ShowTreeController::pressHit(quint32 hitId)
+     Function *f = m_doc->function(lookFunction(hitId));
+     if (f == nullptr || m_doc->masterTimer() == nullptr)
+         return false;
++    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
++        return true;        // muted on the board: nothing fires
+     m_releasedHits.remove(hitId);
+     if (!m_pressClock.isValid())
+         m_pressClock.start();
+@@ -1311,3 +1316,40 @@ void ShowTreeController::letGoOfHit(quint32 hitId)
+         f->stop(FunctionParent::controlMap());
+     emit previewChanged();
+ }
++
++bool ShowTreeController::isHitRunning(quint32 hitId) const
++{
++    const Function *f = m_doc->function(lookFunction(hitId));
++    return f != nullptr && f->isRunning();
++}
++
++void ShowTreeController::setPreviewHitMuted(quint32 hitId, bool on)
++{
++    if (on == m_mutedHits.contains(hitId))
++        return;
++    if (!on)
++    {
++        m_mutedHits.remove(hitId);
++        emit previewChanged();
++        return;
++    }
++    m_mutedHits.insert(hitId);
++    /* Cut now, whoever fired it in Design (a key, the board, the cue page):
++       MUTE is the preview's, so a hit running for real in Operate is never
++       reached here (the board refuses MUTE there). */
++    cutHit(hitId);
++    emit previewChanged();
++}
++
++void ShowTreeController::cutHit(quint32 hitId)
++{
++    if (m_doc->mode() != Doc::Design)
++        return;
++    Function *f = m_doc->function(lookFunction(hitId));
++    if (f == nullptr || !f->isRunning())
++        return;
++    m_pressedHits.remove(hitId);
++    m_releasedHits.remove(hitId);
++    f->stop(firedHitParent());
++    f->stop(FunctionParent::controlMap());
++}
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index 5d0473dbe..35d6da158 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -36,6 +36,7 @@
+ #include "track.h"
+ #include "speedmasters.h"
+ #include "boardtransport.h"
++#include "fixturerest.h"
+ #include <algorithm>
+ #include "encoderbank.h"
+ #include "simmididevice.h"
+@@ -6134,6 +6135,216 @@ void SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue()
+     QCOMPARE(bt->stripState(u, c), S::Changed);
+ }
+ 
++void SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers()
++{
++    /* The owner, 12-24: "in show tree.. should hits get a fader when paged
++       over? like so it can be selected and descended on .. probably a
++       different color strip (yellow?)", and "would solo also fire it by it
++       self? and mute cut it out in the moment?" A cue's hits come after its
++       layers, yellow, "H1 Stab" over "100%"; SEL picks, SEL again or ▼ goes in, ▲ back;
++       the fader sets the hit's level without firing it, ENTER stores it;
++       SOLO fires it alone, MUTE cuts it and keeps it from firing. */
++    const quint32 u = plugXTouch(m_doc, m_stub);
++    QVERIFY(u != UINT_MAX);
++    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
++    BoardTransport *bt = m_doc->controlMap()->transport();
++    ShowTreeController *st = m_doc->showTree();
++    using S = BoardTransport::StripState;
++    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
++    QVERIFY(list != nullptr && !list->cues.isEmpty());
++    const quint32 c1 = list->cues.at(0).id;
++    const int layers = int(list->cues.at(0).layers.size());
++    QVERIFY(layers >= 1 && layers < 7);
++    // A hit of cue 1 lighting what its first layer lights.
++    const ShowTree::Target t = list->cues.at(0).layers.first().target;
++    QList<quint32> cueLayers;      // read now: a store moves the list
++    for (const ShowTree::Layer &l : list->cues.at(0).layers)
++        cueLayers << l.id;
++    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
++    full->setName(QStringLiteral("Hit full"));
++    full->setValue(255);
++    m_doc->addPalette(full);
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
++    QVERIFY(hit != ShowTree::invalidId());
++    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full->id()));
++    Function *f = m_doc->function(st->lookFunction(hit));
++    QVERIFY(f != nullptr);
++    BoardTransport::EditHandler h;
++    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
++    bt->setEditHandler(h);
++    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
++    QVERIFY(xtKey(xt, kXtAudio));
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    const int hs = layers;                  // the hit's strip: right after the layers
++    QCOMPARE(bt->stripLayer(u, hs), ShowTree::invalidId());
++    QCOMPARE(bt->stripHit(u, hs), hit);
++    QCOMPARE(bt->stripState(u, hs), S::Hit);
++    QCOMPARE(xtStripColours(m_stub).value(hs), 3);      // yellow
++    QCOMPARE(int(BoardTransport::xtouchColour(S::Hit, false)), 3);
++    QVERIFY2(xtStripLine(m_stub, 0).value(hs).contains(QStringLiteral("Stab")), qPrintable(xtStripLine(m_stub, 0).value(hs)));
++    QCOMPARE(xtStripLine(m_stub, 1).value(hs).trimmed(), QStringLiteral("100%"));
++    QCOMPARE(bt->hitLevel(hit), 255);
++    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 127);        // SEL, MUTE, SOLO: live
++    QCOMPARE(xt.lamp(128u + kXtMute1 + hs), 127);
++    QCOMPARE(xt.lamp(128u + kXtSolo1 + hs), 127);
++
++    // The fader: the level set, never fired; ENTER stores it.
++    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * hs), 32));
++    settle();
++    QVERIFY(bt->hasHitRides());
++    const int set = bt->hitLevel(hit);
++    QVERIFY2(set > 0 && set < 200, qPrintable(QString::number(set)));
++    QVERIFY(!f->isRunning());
++    bt->refreshAll();
++    settle();
++    QCOMPARE(bt->stripState(u, hs), S::Changed);
++    QVERIFY2(xtStripLine(m_stub, 1).value(hs).trimmed().endsWith(QLatin1Char('*')),
++             qPrintable(xtStripLine(m_stub, 1).value(hs)));
++    QCOMPARE(xt.lamp(128u + kXtEnter), 1);              // something to store
++    QVERIFY(xtKey(xt, kXtEnter));
++    settle();
++    QVERIFY(!bt->hasHitRides());
++    QVERIFY(!f->isRunning());
++    QCOMPARE(bt->hitLevel(hit), set);                   // stored in the hit
++    QCOMPARE(bt->stripState(u, hs), S::Hit);
++    // CANCEL lets a set level go.
++    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * hs), 40));
++    settle();
++    QVERIFY(bt->hasHitRides());
++    QVERIFY(xtKey(xt, kXtCancel));
++    settle();
++    QVERIFY(!bt->hasHitRides());
++    QCOMPARE(bt->hitLevel(hit), set);
++
++    // SOLO: the hit alone, the cue's layers muted while it plays.
++    QVERIFY(st->previewedCue() == c1);
++    QVERIFY(xtKey(xt, kXtSolo1 + hs));
++    settle();
++    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), f->isRunning()));
++    for (quint32 l : std::as_const(cueLayers))
++        QVERIFY(st->isPreviewMuted(c1, l));
++    QCOMPARE(xt.lamp(128u + kXtSolo1 + hs), 1);
++    QVERIFY(xtKey(xt, kXtSolo1 + hs));                  // again: the whole cue
++    settle();
++    m_doc->masterTimer()->timerTick();
++    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !f->isRunning()));
++    for (quint32 l : std::as_const(cueLayers))
++        QVERIFY(!st->isPreviewMuted(c1, l));
++
++    // MUTE: cut at once, and nothing fires while it is lit.
++    QVERIFY(st->fireHitOverPreview(hit));
++    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), f->isRunning()));
++    QVERIFY(xtKey(xt, kXtMute1 + hs));
++    settle();
++    m_doc->masterTimer()->timerTick();
++    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !f->isRunning()));
++    QVERIFY(st->isPreviewHitMuted(hit));
++    QCOMPARE(bt->stripState(u, hs), S::Muted);
++    QVERIFY(st->pressHit(hit));
++    m_doc->masterTimer()->timerTick();
++    settle();
++    QVERIFY(!f->isRunning());
++    QVERIFY(xtKey(xt, kXtMute1 + hs));
++    settle();
++    QVERIFY(!st->isPreviewHitMuted(hit));
++
++    // SEL picks, SEL again goes in: the hit's layers on the strips; ▲ back.
++    QVERIFY(xtKey(xt, kXtSel1 + hs));
++    settle();
++    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 1);
++    QCOMPARE(bt->editCue(), c1);
++    QVERIFY(xtKey(xt, kXtSel1 + hs));
++    settle();
++    QCOMPARE(bt->editCue(), hit);
++    QVERIFY(!f->isRunning() || st->firedHits().isEmpty());
++    QCOMPARE(bt->stripHit(u, 0), ShowTree::invalidId());
++    QVERIFY(bt->stripLayer(u, 0) != ShowTree::invalidId());     // the hit's own layer
++    QVERIFY(xtKey(xt, 96));                                      // ▲
++    settle();
++    QCOMPARE(bt->editCue(), c1);
++    QCOMPARE(bt->stripHit(u, hs), hit);
++    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 1);                   // still picked
++    QVERIFY(xtKey(xt, 97));                                      // ▼ goes in too
++    settle();
++    QCOMPARE(bt->editCue(), hit);
++
++    // Operate: an edit, refused as the layers' are.
++    st->pickCue(c1);
++    settle();
++    m_doc->setMode(Doc::Operate);
++    settle();
++    QSignalSpy said(bt, &BoardTransport::said);
++    QVERIFY(xtKey(xt, kXtSolo1 + hs));
++    settle();
++    QVERIFY(!f->isRunning());
++    QVERIFY2(lastSaid(said).contains(QStringLiteral("Design only")), qPrintable(lastSaid(said)));
++    m_doc->setMode(Doc::Design);
++    settle();
++}
++
++void SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign()
++{
++    /* The owner, 12-24 ("so a hazard in a cue .. on a fader .. what
++       behavior should be there?" -- yes to: in Design the fader sets the
++       level the cue will use, the light stays dark, the strip says SAFE;
++       red). */
++    const quint32 u = plugXTouch(m_doc, m_stub);
++    QVERIFY(u != UINT_MAX);
++    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
++    BoardTransport *bt = m_doc->controlMap()->transport();
++    ShowTreeController *st = m_doc->showTree();
++    LayerRides *rides = m_doc->controlMap()->layerRides();
++    using S = BoardTransport::StripState;
++    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
++    QVERIFY(list != nullptr && !list->cues.isEmpty());
++    const quint32 c1 = list->cues.at(0).id;
++    BoardTransport::EditHandler h;
++    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
++    bt->setEditHandler(h);
++    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
++    QVERIFY(xtKey(xt, kXtAudio));
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    QCOMPARE(bt->stripState(u, 0), S::Own);
++    QCOMPARE(dimLevel(m_doc), 255);                     // a light: on in the preview
++    // Every light of the rig a hazer now: strip 1's layer is a hazard's.
++    for (Fixture *f : m_doc->fixtures())
++        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
++    QVERIFY(FixtureRest::isHazard(m_doc->fixtures().first()));
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    QCOMPARE(bt->stripState(u, 0), S::Hazard);
++    QCOMPARE(int(BoardTransport::xtouchColour(S::Hazard, false)), 1);
++    QCOMPARE(xtStripColours(m_stub).value(0), 1);       // red
++    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE"));
++    QCOMPARE(dimLevel(m_doc), 0);                       // a hazard never goes out in Design
++    // The fader sets the level the cue will use: still dark, "SAFE*", ENTER stores it.
++    const quint32 layer = bt->stripLayer(u, 0);
++    QVERIFY(xt.set(QStringLiteral("#%1").arg(513), 100));
++    settle();
++    QVERIFY(rides->ride(layer, 100, UINT_MAX, 0));
++    settle();
++    QCOMPARE(dimLevel(m_doc), 0);
++    bt->refreshAll();
++    settle();
++    QCOMPARE(bt->stripState(u, 0), S::Hazard);
++    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE*"));
++    QVERIFY(xtKey(xt, kXtEnter));
++    settle();
++    QVERIFY(!rides->hasPending());
++    QCOMPARE(dimLevel(m_doc), 0);
++    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE"));
++    for (Fixture *f : m_doc->fixtures())
++        f->setBehaviourSetting(-1);
++}
++
+ void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
+ {
+     QString error;
+diff --git a/engine/test/surfacesim/surfacesim_test.h b/engine/test/surfacesim/surfacesim_test.h
+index 1f49eb9ee..d1e7f5f23 100644
+--- a/engine/test/surfacesim/surfacesim_test.h
++++ b/engine/test/surfacesim/surfacesim_test.h
+@@ -281,6 +281,8 @@ private slots:
+      *  (text markers only, no colour SysEx). */
+     void aLayerWithNothingToRideIsLitAndSaysWhy();
+     void aReleasedLayerIsLitAndRidesInItsCue();
++    void aCuesHitsAreYellowStripsAfterItsLayers();
++    void aHazardLayerIsRedAndSafeInDesign();
+     void onlyAColourBoardIsSentStripColours();
+     /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
+      *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶
+-- 
+2.43.0
+
