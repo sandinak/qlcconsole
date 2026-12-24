@@ -195,6 +195,11 @@ SimpleDesk::~SimpleDesk()
     QSettings settings;
     settings.setValue(SETTINGS_SPLITTER, m_splitter->saveState());
 
+    // The cue list lets go first: it is still asked for rows as this hides,
+    // after the engine has deleted its cue stacks.
+    if (CueStackModel *model = qobject_cast<CueStackModel *>(m_cueStackView->model()))
+        model->setCueStack(NULL);
+
     Q_ASSERT(m_engine != NULL);
     delete m_engine;
     m_engine = NULL;
