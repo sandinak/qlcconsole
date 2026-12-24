@@ -1,0 +1,280 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  vcpage_test.cpp
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* Everything here talks to 127.0.0.1 only. */
+
+#include <QtTest>
+#include <QTcpServer>
+#include <QRegularExpression>
+#include <QWebSocket>
+
+#include "vcpage_test.h"
+
+#define private public
+#define protected public
+#include "webaccess.h"
+#include "webaccessbase.h"
+#include "webaccesssimpledesk.h"
+#include "inputoutputmap.h"
+#include "vcclock.h"
+#undef private
+#undef protected
+#include "virtualconsole.h"
+#include "vcaudiotriggers.h"
+#include "vcbutton.h"
+#include "vccuelist.h"
+#include "vcframe.h"
+#include "vcframepageshortcut.h"
+#include "vclabel.h"
+#include "vcmatrix.h"
+#include "vcmatrixcontrol.h"
+#include "vcslider.h"
+#include "vcsoloframe.h"
+#include "vcxypad.h"
+#include "simpledesk.h"
+#include "fixturegroup.h"
+#include "mastertimer.h"
+#include "rgbmatrix.h"
+#include "chaser.h"
+#include "scene.h"
+#include "doc.h"
+
+static quint16 freePort()
+{
+    QTcpServer probe;
+    probe.listen(QHostAddress::LocalHost, 0);
+    return probe.serverPort();
+}
+
+template <class W>
+static W *add(VirtualConsole *vc, Doc *doc, quint32 id, const QString &caption, VCFrame *in = nullptr)
+{
+    W *w = new W(in != nullptr ? in : vc->contents(), doc);
+    w->setID(id);
+    w->setCaption(caption);
+    vc->addWidgetInMap(w);
+    return w;
+}
+
+static Scene *addScene(Doc *doc, const QString &name)
+{
+    Scene *s = new Scene(doc);
+    s->setName(name);
+    doc->addFunction(s);
+    return s;
+}
+
+void VCPage_Test::initTestCase()
+{
+    qputenv("HOME", m_home.path().toLocal8Bit());
+    qputenv("USERPROFILE", m_home.path().toLocal8Bit());
+}
+
+void VCPage_Test::init()
+{
+    m_doc = new Doc(this);
+    m_vc = new VirtualConsole(nullptr, m_doc);
+    m_sd = new SimpleDesk(nullptr, m_doc);
+    m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), false, QString());
+    QVERIFY(m_web->listenPort() != 0);
+
+    m_heard.clear();
+    m_page = new QWebSocket;
+    connect(m_page, &QWebSocket::textMessageReceived, this, [this](const QString &m) { m_heard << m; });
+    m_page->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_web->listenPort())));
+    QTRY_VERIFY(!m_web->m_webSocketsList.isEmpty());
+}
+
+void VCPage_Test::cleanup()
+{
+    m_page->disconnect(this);
+    m_page->close();
+    QTRY_VERIFY(m_web->m_webSocketsList.isEmpty());
+    QTest::qWait(20);
+    delete m_page;
+    delete m_web;
+    delete m_sd;
+    delete m_vc;
+    delete m_doc;
+}
+
+QStringList VCPage_Test::send(const QStringList &commands)
+{
+    for (const QString &c : commands)
+        m_page->sendTextMessage(c);
+    // Asked last, so its answer comes after all of theirs
+    const QString last = QStringLiteral("QLC+API|getFunctionsNumber");
+    m_page->sendTextMessage(last);
+    qsizetype answer = -1;
+    auto answered = [this, last, &answer]() {
+        answer = m_heard.indexOf(QRegularExpression('^' + QRegularExpression::escape(last) + ".*"));
+        return answer >= 0;
+    };
+    if (!QTest::qWaitFor(answered, 5000))
+        return QStringList(QStringLiteral("no answer"));
+    const QStringList heard = m_heard.mid(0, answer);
+    m_heard.remove(0, answer + 1);
+    return heard;
+}
+
+void VCPage_Test::thePageHasEveryControl()
+{
+    const QString name = QStringLiteral("<b>Tom & \"Jo\"</b>");
+    const QString safe = name.toHtmlEscaped();
+
+    VCFrame *frame = add<VCFrame>(m_vc, m_doc, 10, name);
+    frame->setHeaderVisible(true);
+    frame->setMultipageMode(true);
+    frame->setTotalPagesNumber(2);
+    VCSoloFrame *solo = add<VCSoloFrame>(m_vc, m_doc, 11, name);
+    solo->setHeaderVisible(true);
+    solo->setMultipageMode(true);
+    solo->setTotalPagesNumber(2);
+    solo->setEnableButtonVisible(true);
+    add<VCButton>(m_vc, m_doc, 12, name, frame);
+    VCButton *second = add<VCButton>(m_vc, m_doc, 13, "On page two", frame);
+    second->setPage(1);
+    VCSlider *knob = add<VCSlider>(m_vc, m_doc, 14, name, solo);
+    knob->setWidgetStyle(VCSlider::WKnob);
+    add<VCLabel>(m_vc, m_doc, 15, name);
+    add<VCAudioTriggers>(m_vc, m_doc, 16, name);
+    VCCueList *cues = add<VCCueList>(m_vc, m_doc, 17, name);
+    cues->setSideFaderMode(VCCueList::Crossfade);
+    VCClock *clock = add<VCClock>(m_vc, m_doc, 18, name);
+    clock->setClockType(VCClock::Countdown);
+    clock->setCountdown(1, 2, 3);
+    VCMatrix *matrix = add<VCMatrix>(m_vc, m_doc, 19, name);
+    VCMatrixControl text(16);
+    text.m_type = VCMatrixControl::Text;
+    text.m_resource = name;
+    matrix->addCustomControl(text);
+    VCMatrixControl turn(17);
+    turn.m_type = VCMatrixControl::Color1Knob;
+    turn.m_color = Qt::red;
+    matrix->addCustomControl(turn);
+    add<VCXYPad>(m_vc, m_doc, 20, name);
+
+    const QString html = m_web->getVCHTML();
+    QVERIFY(!html.contains(name));
+    QVERIFY(html.contains(safe));
+    for (const char *part : { "id=\"fr10\"", "id=\"fr11\"", "buttonPress(12)", "buttonPress(13)", "id=\"knob14\"",
+                              "id=\"lbl15\"", "atButtonClick(16)", "sendCueCmd(17, 'NEXT')", "id=\"cueC17\"",
+                              "controlWatch(18, 'S')", "01:02:03", "id=\"msl19\"", "wcMatrixPushButtonClicked(16)",
+                              "id=\"mknob17\"", "framesTotalPages[10] = 2;", "frameDisableStateChange(11)",
+                              "not supported" })
+        QVERIFY2(html.contains(QLatin1String(part)), part);
+
+    // The second page's button is in the second page
+    const int page2 = html.indexOf("id=\"fp10_1\"");
+    QVERIFY(page2 > html.indexOf("id=\"fp10_0\""));
+    QVERIFY(html.indexOf("buttonPress(13)") > page2);
+    QVERIFY(html.indexOf("buttonPress(12)") < page2);
+
+    // As many boxes closed as opened, or the rest of the console is drawn inside one
+    QCOMPARE(html.count("<div"), html.count("</div>"));
+}
+
+void VCPage_Test::buttonsSlidersAndFrames()
+{
+    Scene *scene = addScene(m_doc, "Wash");
+    VCFrame *frame = add<VCFrame>(m_vc, m_doc, 10, "Frame");
+    frame->setHeaderVisible(true);
+    frame->setMultipageMode(true);
+    frame->setTotalPagesNumber(3);
+    VCButton *button = add<VCButton>(m_vc, m_doc, 12, "Wash", frame);
+    button->setFunction(scene->id());
+    VCSlider *slider = add<VCSlider>(m_vc, m_doc, 13, "Level");
+    slider->setSliderMode(VCSlider::Level);
+    m_doc->setMode(Doc::Operate);
+    m_web->getVCHTML();
+    send({});
+
+    send({ "12|255", "12|0" });
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(scene->isRunning());
+    QCOMPARE(send({ "QLC+API|getWidgetStatus|12" }).last(), QString("QLC+API|getWidgetStatus|12|255"));
+    send({ "12|255", "12|0" });
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!scene->isRunning());
+
+    QVERIFY(!send({ "13|77" }).filter("13|SLIDER|77").isEmpty());
+    QCOMPARE(slider->sliderValue(), 77);
+
+    QCOMPARE(send({ "10|NEXT_PG" }), QStringList("10|FRAME|1"));
+    QCOMPARE(send({ "10|PREV_PG" }), QStringList("10|FRAME|0"));
+    QVERIFY(send({ "10|FRAME_DISABLE|0" }).contains("12|BUTTON_DISABLE|1"));
+    QVERIFY(frame->isDisabled() && button->isDisabled());
+    QVERIFY(send({ "10|FRAME_DISABLE|1" }).contains("12|BUTTON_DISABLE|0"));
+    m_doc->setMode(Doc::Design);
+}
+
+void VCPage_Test::aCueListFromThePage()
+{
+    Chaser *list = new Chaser(m_doc);
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    for (const char *name : { "One", "Two", "Three" })
+        list->addStep(ChaserStep(addScene(m_doc, name)->id()));
+    m_doc->addFunction(list);
+    VCCueList *cues = add<VCCueList>(m_vc, m_doc, 17, "List");
+    cues->setChaser(list->id());
+    cues->setSideFaderMode(VCCueList::Steps);
+    m_doc->setMode(Doc::Operate);
+    m_web->getVCHTML();
+    send({});
+
+    auto tick = [this]() {
+        m_doc->masterTimer()->timerTick();
+        m_doc->masterTimer()->timerTick();
+        QTest::qWait(1);
+    };
+    send({ "17|PLAY" });
+    tick();
+    QVERIFY(list->isRunning());
+    // Said as it starts: the page's Play turns to Pause
+    QVERIFY(!send({}).filter("17|CUE_CHANGE|player_pause.png|0|").isEmpty());
+    send({ "17|NEXT" });
+    tick();
+    QCOMPARE(list->currentStepIndex(), 1);
+    QVERIFY(send({}).contains("17|CUE|1"));
+    QCOMPARE(send({ "QLC+API|getWidgetStatus|17" }).last(), QString("QLC+API|getWidgetStatus|17|PLAY|1|"));
+    send({ "17|PREV" });
+    tick();
+    QCOMPARE(list->currentStepIndex(), 0);
+
+    send({ "17|CUE_STEP_NOTE|1|Follow Ann" });
+    QCOMPARE(list->stepAt(1)->note, QString("Follow Ann"));
+    send({ "17|CUE_SHOWPANEL|0" });
+    QVERIFY(cues->sideFaderButtonIsChecked());
+    QVERIFY(!send({ "17|CUE_SIDECHANGE|10" }).filter("17|CUE_SIDECHANGE|").isEmpty());
+
+    send({ "17|STOP" });
+    tick();
+    QVERIFY(!list->isRunning());
+    QVERIFY(!send({}).filter("17|CUE_CHANGE|player_play.png|0|").isEmpty());
+
+    // A row tapped is where Play starts
+    send({ "17|STEP|2", "17|PLAY" });
+    tick();
+    QVERIFY(list->isRunning());
+    QCOMPARE(list->currentStepIndex(), 2);
+    send({ "17|STOP" });
+    tick();
+    m_doc->setMode(Doc::Design);
+}
+
+QTEST_MAIN(VCPage_Test)

@@ -621,7 +621,7 @@ for leg in $LEGS; do
             # Every program unittest.sh runs on Linux: each plugin's too, and the
             # web pages' scripts (webaccess/test/pagescript, no test.sh of its own).
             exp=$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh plugins/*/test/test.sh
-                ls webaccess/test/test.sh; ls -d webaccess/test/pagescript; } 2>/dev/null | wc -l)
+                ls webaccess/test/test.sh; ls -d webaccess/test/pagescript webaccess/test/vcpage; } 2>/dev/null | wc -l)
             exp=$((exp - untimed))
             if [ -n "${QLC_TEST_ONLY:-}" ]; then exp=$ran; fi
             if [ "$ran" -lt "$exp" ]; then
