@@ -1686,6 +1686,7 @@ public:
     bool makeCueOwnStep();
 private:
     QToolButton *m_newSubCue = nullptr;
+    QToolButton *m_newHit = nullptr;
 public:
     /** + Sub-cue: a sub-cue of the selected cue (after the selected
      *  sub-cue). Its id (invalid: none). */

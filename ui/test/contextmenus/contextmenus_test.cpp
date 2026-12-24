@@ -2760,6 +2760,61 @@ void ContextMenus_Test::aLayerHasOneMenuEverywhere()
     view.closeWorkbench();
 }
 
+/* A cue's New ▸ had no layer, and the toolbar's More a sub-cue but no hit:
+   each now has both. + Layer goes on what is picked in the Library, and is
+   greyed with the reason while nothing is. */
+void ContextMenus_Test::whatTheTreeMakesIsInBothMenus()
+{
+    m_doc->setMode(Doc::Design);
+    const TreeShow show = makeTreeShow(m_doc, m_groupA, halfPalette(m_doc));
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(show.cue2));
+    view.library()->clearSelection();
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        // Not VERIFY_CANON: a cue's own menu has 19 items, over the law's 16
+        // (CONTEXT_MENUS.md §6.7, still to fold).
+        QCOMPARE(ContextMenu::checkCanon(&menu), QStringList());
+        QAction *add = menu.findChild<QAction *>("stNewLayerMenu");
+        QVERIFY(add != nullptr && !add->isEnabled());
+        QVERIFY2(add->toolTip().contains("Library"), qPrintable(add->toolTip()));
+    }
+    QTreeWidgetItem *group = findRow(view.library(), [this](QTreeWidgetItem *it) {
+        return it->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup
+               && it->data(0, ShowTreeView::IdRole).toUInt() == m_groupA;
+    });
+    QVERIFY(group != nullptr);
+    group->setSelected(true);
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        QAction *add = menu.findChild<QAction *>("stNewLayerMenu");
+        QVERIFY(add != nullptr && add->isEnabled());
+        QCOMPARE(add->text(), QString("+ Layer"));
+        const int steps = st->undoDepth();
+        add->trigger();
+        QCOMPARE(st->cue(show.cue2)->layers.size(), 1);
+        QCOMPARE(st->cue(show.cue2)->layers.first().target.groups, QList<quint32>({ m_groupA }));
+        QCOMPARE(st->undoDepth(), steps + 1);
+    }
+    // The toolbar's More: a hit for the cue selected.
+    QVERIFY(view.selectNode(show.cue2));
+    QMenu *more = view.findChild<QToolButton *>("stMore")->menu();
+    emit more->aboutToShow();
+    QAction *hit = more->findChild<QAction *>("stNewHitAction");
+    QVERIFY(hit != nullptr && hit->isEnabled());
+    QCOMPARE(hit->text(), QString("+ Hit"));
+    hit->trigger();
+    const quint32 made = view.currentCueId();
+    QVERIFY(made != show.cue2);
+    QVERIFY(st->isLook(made));
+}
+
 /* A grey (carried-in) layer: Bring Into This Cue and Start Here Instead are
    the place's own, on top, on the tree's row and the Workbench's alike; the
    layer's own row has neither. */

@@ -60,8 +60,8 @@ is changed only in the tree: elsewhere it is locked. See
   or list page for a short note on what it does and when to use it; this page
   has the long version.
 - **Header.** It has + Cue List, + Cue (**+ Hit** in a Hits section),
-  + Layer, Record, ✎ Workbench, **More ▾** (**+ Production**, **+ Sub-cue**
-  and **Merge**), Delete, Undo and Redo; **Upgrade This Show…** while the
+  + Layer, Record, ✎ Workbench, **More ▾** (**+ Production**, **+ Sub-cue**,
+  **+ Hit** and **Merge**), Delete, Undo and Redo; **Upgrade This Show…** while the
   show has chasers to upgrade; and the **Production** switcher once there
   are two productions.
   At its right end, by the show controls, is **MIB**, the show's auto
@@ -2885,7 +2885,8 @@ menus](fixture-manager.md#right-click-menus)):
 
 - on top: **+ Cue List…**, **+ Hit** (**+ Hit for This Cue** on a cue,
   **+ Hit for This List** on a list: [where it fires](#hits-busking)),
-  **+ Cue**, **+ Sub-cue** (and **+ Production…** on a production or on
+  **+ Cue**, **+ Sub-cue**, **+ Layer** on a cue or layer (on what is
+  selected in the Library) (and **+ Production…** on a production or on
   empty space, with **+ Hit for Everywhere**); on a layer, **Merge Layers**
   and, with several selected, **N Selected Layers ▸**; on a layer,
   **Release After This Cue**, and on a grey (carried-in) row also

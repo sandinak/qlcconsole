@@ -660,3 +660,8 @@ track), nothing in it moves or locks a clip.
 The Run tab's cue rows have no right-click menu, and get none: a click there
 is during a show. The Timeline's markers and track headers, and an old Library
 Set with others selected, keep menus of their own.
+
+A cue's menu in the Show Tree has up to 19 top-level items (found
+2026-12-24), over the 16 of §4: *Move Up / Down* and how it plays (*Skip Cue*,
+*Don't Move in Black into This Cue*, *Blocking ▸*, *Mode ▸*) are the ones to
+fold. No test opened it with every item before.

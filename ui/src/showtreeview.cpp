@@ -1882,6 +1882,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                              "through them while GO goes on to the next cue. It starts from what "
                                              "is on stage before it; its changes are cue-only."), "stNewSubCue");
     connect(m_newSubCue, &QToolButton::clicked, this, [this]() { newSubCue(); });
+    m_newHit = offBar(tr("+ Hit"), tr("A hit for what is selected: a cue, a cue list or the production. It "
+                                      "plays over the show when you press it, and GO never does."), "stNewHit");
+    connect(m_newHit, &QToolButton::clicked, this, [this]() { newHit(); });
     // W3: the selected cue / look / layer in the Workbench, docked here.
     {
         QToolButton *wb = button(tr("✎ Workbench"), tr("Open the selected cue, hit or layer in the Workbench, "
@@ -1893,11 +1896,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_merge = offBar(tr("Merge"), tr("Merge the layers selected in the tree (⌘- or ⇧-click two or more "
                                      "layers of one cue) into one layer on all their groups"), "stMerge");
     {
-        QToolButton *more = button(tr("More"), tr("+ Production, + Sub-cue, Merge and Cue Sheet"), "stMore");
+        QToolButton *more = button(tr("More"), tr("+ Production, + Sub-cue, + Hit, Merge and Cue Sheet"), "stMore");
         more->setPopupMode(QToolButton::InstantPopup);
         QMenu *m = new QMenu(more);
         m->setToolTipsVisible(true);
-        for (QToolButton *b : { m_newProduction, m_newSubCue, m_merge })
+        for (QToolButton *b : { m_newProduction, m_newSubCue, m_newHit, m_merge })
         {
             QAction *a = m->addAction(b->text(), b, &QToolButton::click);
             a->setToolTip(b->toolTip());
@@ -1921,7 +1924,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                               "XLSX or a printable PDF"));
         connect(m, &QMenu::aboutToShow, this, [m, this, sheets]() {
             const QList<QAction *> acts = m->actions();
-            const QList<QToolButton *> btns = { m_newProduction, m_newSubCue, m_merge };
+            const QList<QToolButton *> btns = { m_newProduction, m_newSubCue, m_newHit, m_merge };
             for (int i = 0; i < acts.size() && i < btns.size(); i++)
                 acts.at(i)->setEnabled(btns.at(i)->isEnabled());
             sheets->setEnabled(currentProductionId() != invalidId());
@@ -5749,6 +5752,7 @@ void ShowTreeView::updateButtons()
     m_newCue->setEnabled(kind == ListNode || kind == CueNode || kind == LayerNode
                          || kind == TrackedLayerNode || kind == LookFolderNode || kind == HitsNode);
     m_addLayer->setEnabled(currentCueId() != invalidId());
+    m_newHit->setEnabled(!m_st->productions().isEmpty());
     m_newSubCue->setEnabled(currentCueId() != invalidId() && !looks);
     m_newProductionAction->setVisible(m_st->productions().isEmpty());
     m_record->setEnabled(currentCueId() != invalidId() && !looks);
@@ -12375,13 +12379,11 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
     QMenu *newMenu = onCueOrLayer ? menu.addMenu(ContextMenu::Place, tr("New"), QStringLiteral("stNewMenu")) : nullptr;
     auto addNew = [&](const QString &text, const std::function<void()> &fn, const QString &name = QString()) {
         if (newMenu == nullptr)
-        {
-            menu.add(ContextMenu::Place, text, fn, name);
-            return;
-        }
+            return menu.add(ContextMenu::Place, text, fn, name);
         QAction *a = newMenu->addAction(text, this, fn);
         if (!name.isEmpty())
             a->setObjectName(name);
+        return a;
     };
     addNew(tr("+ Cue List…"), [this]() { slotNewCueList(); });
     {
@@ -12396,6 +12398,22 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         addNew(tr("+ Cue"), [this]() { slotNewCue(); });
     if ((kind == CueNode || kind == LayerNode || kind == TrackedLayerNode) && !inLooks)
         addNew(tr("+ Sub-cue"), [this]() { newSubCue(); }, QStringLiteral("stNewSubCueMenu"));
+    if (kind == CueNode || kind == LayerNode || kind == TrackedLayerNode)
+    {
+        // The toolbar's + Layer: on what is picked in the Library.
+        QAction *a = addNew(tr("+ Layer"), [this]() { addLayersFromLibrary(false); }, QStringLiteral("stNewLayerMenu"));
+        bool picked = false;
+        for (QTreeWidgetItem *row : m_library->selectedItems())
+        {
+            const int k = row->data(0, KindRole).toInt();
+            picked |= k == LibGroup || k == LibFixture || k == LibSet || k == LibStage;
+        }
+        a->setEnabled(picked);
+        a->setToolTip(picked ? tr("One layer in this cue on what is selected in the Library")
+                             : tr("Select a group or some lights in the Library first, or drag them onto the cue"));
+        if (newMenu != nullptr)
+            newMenu->setToolTipsVisible(true);
+    }
     if (inLooks && kind != CueNode && kind != LayerNode)
     {
         const quint32 listId = currentListId();
