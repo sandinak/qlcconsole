@@ -34,7 +34,9 @@ Universal Control (macOS starts it again) on the Macs UC_RESTART= names in
 poolwatch.conf, at 8 GB and at most once an hour each. It changes no host's
 settings. The rest becomes one bullet each under "Waiting on you" in
 waiting.md ("- **Pool: ..."), after two bad checks in a row, gone after two good
-ones; no other line of that file is touched. It sends no messages or
+ones, or after two hours in which the Mac could not be asked. A host in maint.txt
+gets none, nor does one TRAVEL= names while it can't be reached; no other line of
+that file is touched. It sends no messages or
 notifications. Every change is a "WATCH <key> <text>" line in the events file.
 
   tools/poolwatch/poolwatch.py              check, fix, and update the files
@@ -64,6 +66,7 @@ OWN = "ender,newaudio,evoms"      # the owner's Macs that stay awake for good
 SWAP_PART = 0.5                   # of RAM, the line gate-pool.sh draws too
 AWS_IDLE_S = 30 * 60              # its own idle stop is 15 min
 CONFIRM = 2                       # checks in a row before something is news, or over
+EXPIRE = 8                        # checks in a row that could not look before an ask is dropped (2 h)
 STALL_S = 30 * 60                 # a gate's logs this long without a new line
 QUEUE_S = 60 * 60                 # a run this long without a host
 EVERY_S = 15 * 60                 # the LaunchAgent's interval
@@ -546,26 +549,47 @@ def check_runs(runs, seen, now, result=has_result):
                      + ", ".join(sorted(k.split("-")[0][:9] for k in lost)) + ".")}
 
 
-def settle(found, seen, unknown=lambda k: False, at_once=("presleep", "quiet", "uc")):
+def host_of(key):
+    """The host a problem's key names ("memory:brm2"), else ''."""
+    return key.split(":", 1)[1] if ":" in key else ""
+
+
+def settle(found, seen, unknown=lambda k: False, at_once=("presleep", "quiet", "uc"), out=()):
     """Two bad checks in a row open a problem, two good ones close it; a check
-    that could not look (unknown) changes nothing. Returns (open, newly opened,
-    closed)."""
+    that could not look (unknown) changes nothing, until EXPIRE of them in a row
+    drop it: a state file from another lead Mac kept "restart brm2" open on one
+    that can't reach brm2 (2026-12-24). out: hosts nobody is to be asked about;
+    theirs go at once. Returns (open, newly opened, closed)."""
     st, new, gone = seen.setdefault("problems", {}), [], []
+    for k in [k for k in st if host_of(k) in out]:
+        if st.pop(k)["open"]:
+            gone.append(k)
+    found = {k: v for k, v in found.items() if host_of(k) not in out}
     for k, (owner, title, body) in found.items():
         e = st.setdefault(k, {"bad": 0, "open": False})
-        e.update(bad=e["bad"] + 1, good=0, owner=owner, title=title, body=body)
+        e.update(bad=e["bad"] + 1, good=0, blind=0, owner=owner, title=title, body=body)
         if not e["open"] and (e["bad"] >= CONFIRM or k in at_once):
             e["open"] = True
             new.append(k)
     for k in [k for k in st if k not in found]:
         if unknown(k):
+            st[k]["blind"] = st[k].get("blind", 0) + 1
+            if st[k]["blind"] >= EXPIRE and st.pop(k)["open"]:
+                gone.append(k)
             continue
+        st[k]["blind"] = 0
         st[k]["good"] = st[k].get("good", 0) + 1
         st[k]["bad"] = 0
         if not st[k]["open"] or st[k]["good"] >= CONFIRM:
             if st.pop(k)["open"]:
                 gone.append(k)
     return {k: (e["owner"], e["title"], e["body"]) for k, e in st.items() if e["open"]}, new, gone
+
+
+def not_asked(f):
+    """Hosts the owner is not asked about: in maint.txt, or a travelling laptop
+    that can't be reached (one that is here is watched like the rest)."""
+    return set(f["maint"]) | {t for t in f["travel"] if not f["hosts"].get(t)}
 
 
 def setting(path, key):
@@ -834,6 +858,22 @@ def self_test():
     ok(settle(p, s)[1] == [], "once")
     ok("x:h" in settle({}, s, lambda k: True)[0] and "x:h" in settle({}, s)[0], "it stays while unknown, and after one good check")
     ok(settle({}, s)[2] == ["x:h"] and not s["problems"], "two good ones close it")
+    # An ask copied here from another lead Mac's state, about a Mac this one can't reach.
+    ask = {"problems": {"memory:brm2": {"bad": 0, "open": True, "good": 1, "owner": True, "title": "restart brm2", "body": "b"}}}
+    s, blind = json.loads(json.dumps(ask)), lambda k: True
+    ok(all("memory:brm2" in settle({}, s, blind)[0] for _ in range(EXPIRE - 1)), "an ask outlives a Mac that is away for a while")
+    ok(settle({}, s, blind) == ({}, [], ["memory:brm2"]) and not s["problems"], "but not for ever")
+    s = json.loads(json.dumps(ask))
+    for _ in range(EXPIRE - 1):
+        settle({}, s, blind)
+    settle({"memory:brm2": (True, "t", "b")}, s)
+    ok("memory:brm2" in settle({}, s, blind)[0], "a new reading starts that count again")
+    s = json.loads(json.dumps(ask))
+    ok(settle({}, s, blind, out={"brm2"}) == ({}, [], ["memory:brm2"]), "a host that is out: its ask goes at once")
+    ok(settle({"memory:brm2": (True, "t", "b")}, s, out={"brm2"}) == ({}, [], []) and not s["problems"], "and no new one comes")
+    ok(settle(p, s, out={"brm2"}) is not None and "x:h" in settle(p, s, out={"brm2"})[0], "the others' still do")
+    ok(not_asked({"maint": {"a"}, "travel": ["b", "c"], "hosts": {"a": {"ram": 1}, "b": None, "c": {"ram": 1}}}) == {"a", "b"},
+       "out: in maint.txt, or travelling and out of reach")
 
     text = "## Waiting on you\n\n- **Publish:** x\n\n\n## Whenever you like\n\n- **Other:** y\n"
     item = [(True, "sign in", "do it")]
@@ -1034,7 +1074,7 @@ def main():
 
     dark = {n for n, m in f["hosts"].items() if not m}
     unsure = lambda k: k.split(":")[-1] in dark or (k.startswith("aws") and (f["aws"] or "").startswith("unknown") and "aws" not in found)
-    open_, new, gone = settle(found, seen, unsure)
+    open_, new, gone = settle(found, seen, unsure, out=not_asked(f))
 
     last, boot = seen.get("last"), 0
     m = re.search(r"sec = (\d+)", sh(["sysctl", "-n", "kern.boottime"])[1])
