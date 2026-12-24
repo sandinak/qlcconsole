@@ -84,7 +84,11 @@ logs in by itself. With `NA_RESTART=newaudio` in `poolwatch.conf` (empty, the de
 off) the watchdog restarts it when it is over that limit, at most once in 12 hours. It
 takes newaudio's gate lock first, and lets it be while a gate holds it, a run waits for
 it, it is in `maint.txt`, qlcconsole is open on it, or someone used it in the last 30
-minutes. It never restarts another Mac, whatever the setting says. After that it checks
+minutes. A job there that is no gate, such as recording a video, keeps the restart away
+with a marker: `mkdir -p ~/qlcconsole-tools && date -v+2H +%s > ~/qlcconsole-tools/busy.video`
+(any name after `busy.`; the time it will be done, in seconds or as `2026-12-28 14:30`).
+Write it a minute before starting and delete it afterwards; it stops counting by itself
+at that time, and one that can't be read after 12 hours. It never restarts another Mac, whatever the setting says. After that it checks
 that newaudio started again, has its Qt and got the memory back, and leaves a note on
 /you. Not back at the first check after 20 minutes (checks are 15 minutes apart), or back
 and not well: an ask.
