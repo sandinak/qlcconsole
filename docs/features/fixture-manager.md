@@ -1383,7 +1383,7 @@ picked in **Behaves as**:
   pyro): the spotter's **deadman**, with a **standby call**:
   - **The call.** When the cue the next GO runs fires a Burst hazard, the
     Run tab's **Hazards** box shows the call to make, large, after a
-    badge with its state word (**STANDBY** amber, **READY** green,
+    badge with its state word (**STANDBY** amber, **READY** yellow,
     **REFUSED** red, **CUT** grey): **Call: CO2
     jet spotter, standby — press and hold Hazard hold** (several named together); the
     footer chip says it short, **Call CO2 jet: STANDBY** (its tooltip has
@@ -1466,14 +1466,27 @@ begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
-**Disarmed, always:** every show opened, the emergency stop, **Stop ALL**
+**In Design no hazard fires**, armed, held or neither. Cues, GO and Back
+all work, and the rig views draw what each cue would do, marked **SAFE**;
+the real units stay off and no spotter is called. The footer says
+**Hazards: SAFE (Design)**. **Rehearsal** and **Operate** fire hazards for
+real, and only as their spotters let them. **Going into Operate**, from
+Design or from Rehearsal, turns off what is out and disarms everything:
+each spotter arms again for the show.
+
+**A hazard with nobody on its spotter list never fires**, in any mode. The
+Board operator counts as somebody, and a hazard nobody was picked for is
+the Board operator's. The rig views tag one **NO SPOTTER** in red and Show
+Review lists it as an error (**FIX-22**).
+
+**Disarmed, always:** every show opened, going into Operate, the emergency stop, **Stop ALL**
 and **Fade and stop**, the computer going to sleep or waking, and the
 spotter's device lost (unplugged, its patch gone, its role turned off).
 A Hold still held through a disarm counts only once it is let go of and
 pressed again. Letting go of the Hold and the Kill act straight from the
 device's input, even when the app is busy. A **Park** wins (a parked
-hazard stays off), and picking a cue in Design — or a programmer edit
-after a run in Design — takes back what a run let fire.
+hazard stays off), and picking a cue or going back to Design takes back
+what a run let fire.
 
 **Once a hazard, a hazard.** A fixture guessed a Hazard stays one when
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
@@ -1516,6 +1529,20 @@ draw each hazard with its state, so you can see it without reading a list:
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
 - **Red ring** — **firing**: its output is live now (the Run tab says ACTIVE).
+- **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
+  picked or played, or the look you have open, sets it above off. Its light
+  or effect is drawn as a still picture, and the real unit stays off.
+- **Dashed gray outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+  spotters had not cleared it, or hazards are locked out, so nothing came
+  out. In Operate only what really comes out is drawn.
+- **Dashed green ring, DRY RUN, nothing comes out** — its cue is up and its
+  spotters cleared it, but it is on a dry run (below): the effect is drawn
+  moving, as it would look, and the real unit stays off.
+- **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
+  any mode.
+
+On the plot a hazard keeps its ring and tag while it is hidden behind its
+structure's blue count; hiding its layer hides them.
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
@@ -1531,6 +1558,39 @@ kill and disarm is kept, with its
 time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
+
+**Dry or Live.** Some hazards cost money every time (confetti, CO₂), so a
+hazard can go through a rehearsal without coming out. On a **dry run** its
+cue, its standby call and its spotters all work as they do in the show, the
+rig views draw it tagged **DRY RUN**, and the real unit stays off. **Live**
+means it comes out, once every spotter on its list has cleared it: Live never
+stands in for a spotter.
+
+| Mode | Burst (confetti, CO₂, flame, sparks) | Running (laser, haze, fog) |
+|---|---|---|
+| Design | dry, always | dry, always |
+| Rehearsal | starts dry | starts Live |
+| Operate | starts Live | starts Live |
+
+**Dry or Live** in the Run tab's Hazards box switches one for the moment, in
+Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
+Run** takes it off at once. The cue that is up when you switch to real doesn't
+fire it, and neither does a Hazard hold pressed for the dry run: it fires from
+the next cue that sets it, on a new press. What it starts as comes back
+whenever the mode changes. On the Simple Desk a hazard on a dry run stays
+locked.
+
+Spotters who armed for the dry run stay armed. The question names them, so you
+can tell them first, and their phones say **FIRES FOR REAL** as soon as you
+switch (and buzz, on phones that let a web page do that).
+
+Two alerts stay up as long as they are true, on the Run tab, in the footer and
+(for their own hazards) on the spotters' phones: **FIRES FOR REAL: CO2 jet**,
+solid red, when a hazard that would start dry is Live in Rehearsal, and **DRY
+RUN: CO2 jet** when one is dry in Operate, where the audience would miss it.
+The hazard log says what a dry run would have done: *CO2 jet DRY RUN: would
+have fired at 255, nothing came out*. An older version of qlcconsole doesn't
+know about dry runs: there a cleared hazard fires in Rehearsal too.
 
 **The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
 master switch at the board. Every hazard goes off at once, and nothing arms,
@@ -1596,9 +1656,37 @@ Hazard hold, arm and kill.)
   needs; tick the Board operator, SL pyro and SR pyro and all three must
   press after the call, and any one letting go cuts it. The line under
   the chips says it in words (**Fires while all hold: Board operator and
-  SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
+  SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
   — and it never does. The two sections are the same lists seen from
   either side.
+- **Operate** and **Rehearsal**, a line for each on every hazard. **Live**
+  or **Dry** is what it starts as in that mode (Design is always dry), and
+  the chips beside it are who must clear it there. Rehearsal is **Same as
+  Operate** until you press **Different for Rehearsal…** and tick its own
+  list; **Same as Operate** puts it back. Dry or Live can be switched for the
+  moment on the Run tab; who must clear it can't. Going from one mode to the
+  other disarms everyone when any hazard's lists differ, and the cue that is
+  up never lights because fewer have to clear it now. Show Review warns when
+  Rehearsal needs fewer people than Operate or a Burst is Live there, and
+  shows an error when a hazard is Dry in Operate or has nobody in Rehearsal.
+  An older build (0.6) uses Operate's list in both modes and has no Dry.
+- **Arm Once** or **Must Hold**, on each hazard that isn't a Burst.
+  **Arm Once** is what each one starts on, a laser and haze too: every
+  spotter arms, and each GO that fires it turns it on. With **Must Hold**
+  every spotter arms and also holds as the GO goes. The moment any one
+  lets go, or a phone is lost, it is off, and it stays off until the next
+  GO that fires it, whoever presses again. A Burst always needs the hold,
+  so it has no choice here. With the Board operator on the list of one set
+  to Must Hold, this computer needs a Hazard hold key as well as Hazard
+  arm (Show Review says so). It is saved with the show; an older build
+  (0.6) doesn't know it and takes such a hazard as Arm Once.
+- **When it was last sent today**: point at the line under a hazard's
+  chips. **Last sent 7:02 PM in 1.2.1 Chorus (Rehearsal), cleared by
+  SL-SP1 and SL-SP2** means a frame with it on left this computer then;
+  whether the unit lit is for someone's eyes to say. Blind, a Blackout or a
+  universe with no output is not sent. A later cue that left it out is said
+  beside it, with why. It is there after a restart the same day, and starts
+  again the next day or when the unit is patched somewhere else.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page
@@ -1642,80 +1730,68 @@ when you try to open it, before the open show is cleared.
 
 **Their status on a board.** Each spotter can have a pad on an APC mini mk2,
 an APC40 mkII or a Launchpad that shows their state (NO PHONE, SAFE, STANDBY,
-READY, REFUSED, FIRING, CUT, ARMED) in a word, a colour and a blink, for the
+READY, REFUSED, ACTIVE, CUT, ARMED) in a word, a colour and a blink, for the
 operator and the crew to read at a glance; on an iCON P1-M its touchscreen's
 green page says each spotter's name over their state word. **Control ▸ Control
 Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
 hold, arm or kill ([Spotter status on a board](control-surfaces.md#spotter-status-on-a-board)).
 
-### Hazard types
+### What a hazard's fixture carries
 
-**A kind of fixture is set once, for every unit of it.** Four CO₂ jets of
-one model are one decision, not four: **File ▸ Show Settings ▸ Hazards ▸
-Hazard types** has a row per fixture type (its maker, model and mode),
-saved with the show.
+**The definition says what a kind of fixture is, once, for every unit of
+it.** Four CO₂ jets of one model are one definition: mark it on the Fixture
+Editor's **Hazard** tab ([Marking what is dangerous](#marking-what-is-dangerous-the-hazard-tab)).
+There is no list of types to keep in the show.
 
-- **Kind**: **Hazard — Burst** or **Hazard — Running**. Every unit of the
-  type is that kind of hazard, whatever its name says.
-- **Burst limit**: the longest a burst of this type stays out in one span.
-  It cuts **sooner** than the cue's own Burst limit, never later: a cue set
-  to 0.6 s still cuts at 0.6 s under a type's 30 s. **The cue's** (the
-  default) leaves it to the cue.
-- **Clearance**: how far everyone keeps clear when it fires, the permit's
-  distance. Type it in the units of **Settings ▸ Units** (feet and inches
-  by default: `15'`, or just `15`); it is kept as a distance, so switching
-  the units shows the same distance. The hazard's row above says it
-  (**keep clear …**), and Show Review's FIX-23 does too.
-- **Needs an LSO** (Running only): a hazard of this type fires only with a
-  spotter **besides the Board operator** on its list, a laser safety
-  officer, who arms it too. With the Board operator alone its row says
-  *Its type needs a laser safety officer … Never fires until then*, and
-  Show Review errors (FIX-22). A new row for a Class 3R, 3B or 4 laser has
-  it ticked.
-- **Notes**: permit, PPE, fuel, for the crew.
+**Hazard types from an older show.** Up to 0.6, **Show Settings ▸ Hazards**
+had a list of **Hazard types**: a kind, a Burst limit, a laser safety
+officer (LSO), a clearance and notes for each kind of fixture. The list is
+gone, but nothing it said is. A show that has some keeps every one, working
+as it did, until you move it:
 
-**Add a Type** lists the rig's fixture types with no row, one taken for a
-light among them (a spark box nobody's words call a hazard). **Show Review's
-FIX-23** lists every hazard with where its kind comes from; on a guessed
-one, **Fix** is **Confirm**: it makes the type's row from what its units
-are now (a strong laser then needs its LSO), as one undo step. It is done
-one finding at a time, never by **Fix All Safe**, and only when every unit
-of the type is guessed the same kind: a relay pack whose units are named
-*Hazer* and *Flame bar* is refused, saying which runs and which bursts (set
-each unit's Behaves as instead). A row that makes units guessed as Burst
-run as Running is allowed (the show's row wins) and Show Review warns that
-they no longer need a hold.
+1. Open **Show Review**. **FIX-29** has one line for each old type, saying
+   what it holds.
+2. Press **Fix** on it. Every fixture of that type, here and at every venue,
+   is given what the type said as its own, and the type is gone. Every
+   hazard is disarmed. **Undo** brings the type back.
 
-**The order**, for each unit: its own **Behaves as** in Fixture Properties
-wins (its **Auto** names what it would otherwise be), then its type's row,
-then what its definition and name suggest (the guess). Its spotters stay
-the unit's own, whatever the row says.
+Nothing gets less protected: a fixture that was a hazard stays one, a unit
+whose definition or name says Burst goes back to needing a hold, and the
+shorter Burst limit and the farther clearance win. It is done one line at a
+time, never by **Fix All Safe**.
 
-**What a unit had, it keeps.** Whenever a type's row stops applying to a
-unit as it did -- the row removed or loosened (Burst to Running, a longer
-limit, the LSO unticked), the unit's definition or mode changed -- the unit
-keeps whatever it would lose as its own: a Burst stays a Burst (set by hand),
-and the row's Burst limit and LSO become the unit's, said on its hazard's
-row (*Kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
-units added later follow the row as it is now. What a unit keeps goes with
-it (a duplicate, a paste, an import, a remap) and goes when it is deleted.
-To let it go, press **Clear Kept Protections…** on its row (or the link in
-that line): in Design only, it asks the show's PIN when there is one,
-disarms every hazard and is one undo step (**Edit ▸ Undo**). A venue's house units switched
-away keep it too, in the venue's own copy, written beside the show at once;
-if that file cannot be written, the change is refused and the row stays.
+**What one hazard needs beyond its definition** is set in **Fixture
+Properties ▸ Hazard limits ▸ Edit Limits…** (pick several fixtures to set
+them together; what they differ on reads *mixed* and stays until you change
+it), and is said on its row in **Show Settings ▸ Hazards**:
 
-**A row never makes anything less safe.** It cannot say "not a hazard": a
-type that is no hazard has no row. **Remove** takes the row away, and the
-units that were hazards **stay hazards**, each set by hand, patched or not
-(change one in Fixture Properties). A Burst limit or an LSO greyed by the
-row's kind is kept and still holds for a unit set by hand to the other
-kind; the tab says so. A generic dimmer channel has no type (it says nothing
-of what it feeds): set it per unit. A change to a kind, a limit or an LSO
-disarms every hazard when applied, like a change of spotters; a clearance
-or a note does not. A show whose rows make this version stricter than an
-older one would be (a hazard only its row makes, a Burst limit, an LSO) is
-saved so that older versions refuse to open it.
+- **Burst limit** (a Burst): the longest it stays out in one span. It cuts
+  **sooner** than the cue's own Burst limit, never later: a cue set to 0.6 s
+  still cuts at 0.6 s under a fixture's 30 s. **The cue's** leaves it to the
+  cue.
+- **Needs a laser safety officer (LSO)** (a Running one): it fires only with
+  a spotter **besides the Board operator** on its list, who arms it too.
+  Without one its row says *Never fires until then*, and Show Review errors
+  (FIX-22).
+- **Keep clear**: how far everyone keeps clear when it fires, typed in the
+  units of **Settings ▸ Units**; and **Notes** (permit, protective gear,
+  fuel). Both are for the crew to read and stop nothing.
+
+**OK** sets them at once, as one step **Undo** takes back; Cancel in Fixture
+Properties does not. A changed limit or LSO disarms every hazard. A longer
+limit, none, or no LSO where one was needed asks the show's PIN when there is
+one (and Undo never loosens one in such a show). In Design only. A venue's
+own copy of a house fixture follows, and keeps a stricter limit of its own
+until you let it go here.
+
+They go with the fixture (a duplicate, a paste, an import, a remap) and go
+when it is deleted. **Clear Kept Protections…** on its row in Show Settings
+lets go of the limit and the LSO together, with the same PIN.
+
+**The order**, for each unit: the definition decides, and its own **Behaves
+as** in Fixture Properties can only make it more hazardous; for a definition
+that says nothing, **Behaves as**, then an older show's type, then what its
+type and name suggest (the guess).
 
 ### Spotters on phones: one tick
 
@@ -1747,7 +1823,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
   takes back the last; **Cancel** takes back every one (since the window
   opened, or since **Apply**) and lets go of any phone that paired
-  meanwhile. Rename, Remove, who holds what and the hazard types still wait for
+  meanwhile. Rename, Remove and who holds what still wait for
   **OK** or **Apply**. A refused OK changes none of them.
 - **A QR per spotter**: **QR** on their row shows it, large, as soon as they
   are added (a QR that would not work is never drawn). Under it is the address it sends the
@@ -1804,7 +1880,7 @@ on their phone (web access on and reachable from the network:
 the Run page; the show's PIN when it has one), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
-  (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
+  (yellow), **ACTIVE** (red, coming out now), **REFUSED**, **CUT**, with the words
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
@@ -1813,9 +1889,18 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
-  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
+  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, yellow on
   READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
-  when a touch would do nothing.
+  when a touch would do nothing. It is there only for a spotter with a
+  Burst (flame, CO2, confetti) or a hazard set to **Must Hold** on their
+  list: a laser or haze on **Arm Once** needs only **ARM** and then the
+  **GO**, so its spotter's page has none;
+- for a laser's or haze's spotter, the same large word says what it is
+  doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
+  spotter is not: it names them), **ARMED** (the GO of its next cue turns
+  it on; or *too late for this cue*, when the GO came before the arm:
+  that GO has to be pressed again) and **ACTIVE** (on now). Hazards locked
+  at the board: **LOCKED OUT**, on every spotter's page;
 - **ARM**, when a Running hazard (haze, a laser) is on their list: a tap
   arms it (**ARMED — TAP TO DISARM**), a tap disarms. A Running hazard is
   on from its next cue only once every spotter on its list has armed it
@@ -1854,8 +1939,12 @@ show a PIN in Show Settings. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
 counts: after a spotter is added or removed, or the show opened again, a
-spotter's first press is refused (**Let go: lift your finger, then press
-again**) and the second holds. A rename on the console keeps each phone
+spotter's first **HOLD** is refused (**Let go: lift your finger, then press
+again**) and the second holds; **ARM** takes one tap. A tap sent before the
+phone heard of the change arms nothing (**The show changed as you tapped:
+tap ARM again**). ARM, KILL and HOLD are always whole on the screen, with the
+browser's bars showing and with the phone on its side; only the list of
+hazards scrolls. A rename on the console keeps each phone
 on its spotter. A show loaded with more than 15 spotters (hand-edited,
 or from a later version): the spotters past the 15th have no hold, so
 their hazards never fire — Show Review says so (FIX-22) — never this

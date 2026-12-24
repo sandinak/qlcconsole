@@ -126,6 +126,15 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void aMustHoldHazardNeedsArmAndHold();
+    void mustHoldIsSavedAndArmOnceStaysAsItWas();
+    /** A list of its own for Rehearsal: only it counts there, Operate's
+     *  everywhere else; the mode changing disarms, and a cue already up never
+     *  comes on because fewer have to clear it now. */
+    void rehearsalHasAListOfItsOwn();
+    void theRehearsalListIsSavedOnlyWhenItDiffers();
+    /** Show Review on Dry or Live and the lists per mode. */
+    void showReviewSaysWhatIsOddAboutAMode();
     void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();
@@ -159,10 +168,6 @@ private slots:
      *  stricter keeps older builds out, one that only confirms does not. */
     void hazardTypesAreSavedWithTheShow();
     /* The safety review of the first H3 head (each fails there). */
-    /** 1: Confirm on one unit of a type whose units are guessed as different
-     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
-     *  why, from either unit; a new row for such a type is a Burst. */
-    void confirmNeedsEveryUnitGuessedAlike();
     /** 3: a row that runs units guessed as Burst is warned in Show Review. */
     void aRowThatRunsBurstsIsWarned();
     /** 4: a row taken away keeps its unpatched units hazards too. */
@@ -180,8 +185,6 @@ private slots:
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
     void anUnclassedLaserIsDarkUntilArmed();
-    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
-    void confirmsUndoRestoresExactly();
     /* The third review of 947ac54ae (each fails there). */
     /** 1: the away unit's pin is in the venues file: another Doc opening
      *  the show from disk, switched to that venue, finds it pinned. */
@@ -206,9 +209,10 @@ private slots:
     /** 3: a venues file that cannot be written refuses the row's removal:
      *  the row stays, said why. */
     void anUnwritableVenuesFileRefusesTheRemoval();
-    /** 4: Confirm's undo lets go of its own units only: another hazard
-     *  renamed meanwhile still stays a hazard. Refused in Operate. */
-    void confirmsUndoExemptsOnlyItsOwnUnits();
+    /** An old show's row moved onto its fixtures (Show Review FIX-29): each
+     *  unit, here and at another venue, keeps its kind, limit, clearance
+     *  and notes as its own, saved with it. Refused in Operate. */
+    void anOldHazardTypeMovesOntoItsFixtures();
     /* The fifth review of a9b634f34 (each fails there). */
     /** 1: an away unit leaving its row keeps kind, limit and LSO in its
      *  venue copy, said by name (no reading freed under the pin). */
@@ -237,6 +241,10 @@ private slots:
     /** 3: each venue copy's own kept values come back with the undo of a
      *  Clear, and the log names what the copies had. */
     void undoingAClearRestoresEachCopysOwn();
+    /** A unit's own limits set by hand (Fixture Properties ▸ Edit Limits…):
+     *  they gate, disarm, reach the venue copies (a stricter copy kept) and
+     *  are refused in Operate or out of range. */
+    void aUnitsLimitsAreSetByHand();
     /** 4: a row change only the copies needed, with the venues file not
      *  writable, is refused. */
     void aCopiesOnlyPinThatCannotBeWrittenIsRefused();
@@ -425,11 +433,51 @@ private slots:
     void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
+    /** HazardRecord: the date, the show, the mode, the cue and who, in a
+     *  file that is there once the app is gone; off the main thread. */
+    void theRecordIsKeptInAFile();
+    /** When a hazard was last sent today: only once a frame with it on went
+     *  out; the cue that left it out after; there after a restart, gone the
+     *  next day and for a unit patched somewhere else. */
+    void lastSentTodayIsWhatWentOut();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
      *  nor a computer key; learned on a button of its own. */
     void theControlsAreRefusedOnGoAndTheKeyboard();
     /** Park still wins; an edit pick in Design never fires, armed or not. */
     void parkAndEditsNeverFire();
+    /** Design (owner, 2026-12-24): a run fires no hazard, armed, held or
+     *  not, and calls no spotter; the picture has what the cue sets, and
+     *  Operate starts with nothing cleared. */
+    void aRunInDesignFiresNothing();
+    void backToDesignTakesItOut();
+    /** hazardPicture() of a cue picked in Design. */
+    void thePictureOfAPickedCue();
+    /** Rehearsal: a hazard its cue sets, but nobody cleared, is Held. */
+    void rehearsalShowsWhatWasHeld();
+    /** An empty spotter list: nothing fires it, in any mode. */
+    void nobodyOnItsListNeverFires();
+    /** Into Operate, from Design or Rehearsal: disarmed, what is out off. */
+    void intoOperateDisarms();
+    /** Dry in Rehearsal by default (a Burst): the call, the press and the
+     *  cue all run, the picture shows it, and nothing ever comes out. */
+    void aDryRunFiresNothing();
+    /** Dry to Live fires neither the cue that is up nor a press made for
+     *  the dry run; the next cue under a new press does. */
+    void liveNeverFiresTheCueThatIsUp();
+    /** Live to Dry takes it off at once, by its cue or by hand */
+    void dryTakesItOffAtOnce();
+    /** Live is not cleared: nobody on the list, not armed, not held */
+    void liveNeverSkipsASpotter();
+    /** The switch goes with every change of mode; Rehearsal to Operate and
+     *  back never lets the cue that is up out */
+    void theSwitchGoesWithTheMode();
+    /** What each hazard starts as is saved, read back, and is this show's;
+     *  a word it cannot read is Dry */
+    void startsAsIsSaved();
+    /** FIRES FOR REAL and DRY RUN: when they are said, and in every chip */
+    void dryAndLiveAreSaid();
+    /** Another kind of hazard starts as that kind does, not mid-cue */
+    void anotherKindNeverRelights();
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();
@@ -503,7 +551,7 @@ private slots:
     void aStartupFunctionNeverFires();
     /** The Run's own GO still fires, in Design and in Operate; and the
      *  list going on by itself after a held GO. */
-    void aGoStillFiresInDesignAndOperate();
+    void aGoFiresInRehearsalAndOperateOnly();
     void anAutoFollowAfterAHeldGoStillFires();
     /** Blackout cuts one that fires, on a dimmer channel or any other */
     void blackoutCutsABurstOnAnyChannel_data();

@@ -60,6 +60,7 @@
 #include "app.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "outputrulekeeper.h"
@@ -343,6 +344,18 @@ QList<Row> windows()
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
          // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
          << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"), openSpotterQr)
+         // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
+         << row("HazardLimitsDialog", QStringLiteral("Hazard limits"), [](App *a) {
+                const QList<quint32> one = someFixtures(a->doc(), 1);
+                Fixture *fx = one.isEmpty() ? nullptr : a->doc()->fixture(one.first());
+                if (fx == nullptr)
+                    return;
+                const int was = fx->behaviourSetting();
+                fx->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+                HazardLimitsDialog d(a->doc(), one, a);
+                d.exec();
+                fx->setBehaviourSetting(was);
+            })
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
