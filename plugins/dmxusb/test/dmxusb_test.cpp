@@ -169,6 +169,17 @@ private:
     QList<QByteArray> m_writes;
     QList<QByteArray> m_input;
 };
+
+/* A received DMX frame as the Pro hands it over: 7E 05 <len LSB> <len MSB>
+   <status> <start code> <channels> E7. */
+static QByteArray receivedDmx(const QByteArray &channels)
+{
+    const int len = channels.size() + 2;
+    QByteArray p = QByteArray::fromHex("7e05");
+    p.append(char(len & 0xFF)).append(char(len >> 8)).append(char(0)).append(char(0));
+    return p.append(channels).append(char(0xE7));
+}
+
 static const int Laser = 14;
 
 /* The DMX value at @p address in the last DMX frame written, or -1.
@@ -585,4 +596,37 @@ void DMXUSB_Test::eachProPortSendsItsOwnMessage()
         QVERIFY2(waitFor([&]() { return iface->writes().contains(want2); }), king ? "DMXKing port 2" : "Pro port 2");
     }
 }
+
+/* Two desks into two Pros. The bytes one is still receiving are its own:
+   they were kept in one buffer for every Pro there is. */
+void DMXUSB_Test::twoProsKeepTheirInputApart()
+{
+    struct Desk
+    {
+        Desk(quint32 line) : iface(new FakeUnrulyInterface()), pro(iface, line, line) {}
+        FakeUnrulyInterface *iface;
+        EnttecDMXUSBPro pro;
+        std::atomic<int> channel1 { -1 };
+    };
+    Desk a(0), b(1);
+    for (Desk *d : { &a, &b })
+    {
+        connect(&d->pro, &EnttecDMXUSBPro::valueChanged, &d->pro,
+                [d](quint32, quint32, quint32 channel, uchar value) { if (channel == 0) d->channel1 = value; },
+                Qt::DirectConnection);
+    }
+    QVERIFY(a.pro.open(0, true));
+    QVERIFY(b.pro.open(1, true));
+    QVERIFY(waitFor([&]() { return a.pro.isOpen() && b.pro.isOpen(); }));
+
+    const QByteArray fromA = receivedDmx(QByteArray(200, char(11)));
+    a.iface->feed(fromA.left(90));
+    QVERIFY(waitFor([&]() { return a.iface->allRead(); }));
+    b.iface->feed(receivedDmx(QByteArray(200, char(22))));
+    QVERIFY2(waitFor([&]() { return b.channel1.load() == 22; }), "the second Pro's input was lost");
+    a.iface->feed(fromA.mid(90));
+    QVERIFY2(waitFor([&]() { return a.channel1.load() == 11; }), "the first Pro's input was lost");
+    QCOMPARE(b.channel1.load(), 22);
+}
+
 QTEST_GUILESS_MAIN(DMXUSB_Test)

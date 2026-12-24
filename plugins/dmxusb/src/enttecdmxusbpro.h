@@ -193,6 +193,10 @@ private:
 
     int readData(QByteArray &payload, bool &isMIDI, int RDM = None);
 
+    /** Bytes received and not yet handed out: this widget's only (an
+     *  incomplete packet waits here for the rest) */
+    QByteArray m_readBuffer;
+
 private:
     /** Whether the input/output thread is to run: set by open(), not by the
      *  thread as it starts, so a stopThread() in between holds */

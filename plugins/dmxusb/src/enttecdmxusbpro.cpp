@@ -488,7 +488,8 @@ static bool completePacketBuffered(const QByteArray &buffer)
 
 int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 {
-    static QByteArray buffer;
+    // (Not a static: every Pro reads in its own thread.)
+    QByteArray &buffer = m_readBuffer;
     int attempt = 0;
 
     isMIDI = false;

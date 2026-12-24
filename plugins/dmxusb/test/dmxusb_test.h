@@ -61,6 +61,7 @@ private slots:
 
     /** What the wire carries: message header, port, data, end byte. */
     void eachProPortSendsItsOwnMessage();
+    void twoProsKeepTheirInputApart();
 };
 
 #endif
