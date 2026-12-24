@@ -978,6 +978,16 @@ public:
     QSize minimumSizeHint() const override { return QSize(narrow, QWidget::minimumSizeHint().height()); }
 };
 
+/* A label's ink. Inside a button Qt draws it with the button's own role
+   (black on GO's green in a light theme), so both roles are set. */
+void setInk(QLabel *l, const QColor &ink)
+{
+    QPalette p = l->palette();
+    p.setColor(QPalette::WindowText, ink);
+    p.setColor(QPalette::ButtonText, ink);
+    l->setPalette(p);
+}
+
 void setPixelSize(QWidget *w, int px, bool bold)
 {
     QFont f = w->font();
@@ -1566,6 +1576,15 @@ void CueRunner::buildFullLayout()
     connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &CueRunner::refreshPadRun);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
             this, &CueRunner::refreshPadRun);
+    // The keys under the buttons: with the pad there, its role, its tools and its jobs.
+    connect(m_doc->programmer()->padRun(), &PadRun::stateChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer()->padRun(), &PadRun::holderChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    if (ControllerJobs *jobs = m_doc->programmer()->controllerJobs())
+        connect(jobs, &ControllerJobs::jobsChanged, this, &CueRunner::refreshPadKeys, Qt::UniqueConnection);
     head->addWidget(m_padRunBtn);
     refreshPadRun();
     /* Phone GO (board Q441): the show's "Allow GO from the phone Run page"
@@ -2305,11 +2324,12 @@ void CueRunner::buildFullLayout()
         b->setMinimumHeight(96);
     }
     // "Space" under GO's word: the key that is GO.
-    m_goKey = new QLabel(tr("Space"), m_go);
-    m_goKey->setObjectName(QStringLiteral("crGoKey"));
-    m_goKey->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    m_goKey->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
-    m_go->installEventFilter(this);
+    m_goKey = makeKeyLabel(m_go, QStringLiteral("crGoKey"));
+    m_goKey->setText(tr("Space"));
+    // The game controller's keys the same way, under the buttons it has a key for.
+    addPadKey(m_back, PadRun::Back, QStringLiteral("crBackKey"));
+    addPadKey(m_subGo, PadRun::SubGo, QStringLiteral("crSubGoKey"));
+    addPadKey(m_subBack, PadRun::SubBack, QStringLiteral("crSubBackKey"));
     /* In order of risk (R1): Back and Pause, a gap, GO, a gap, Sub GO and
        Sub Back (only while the list has sub-cues; their room kept so
        nothing moves), and Stop List alone at the far right. */
@@ -2349,9 +2369,10 @@ void CueRunner::buildFullLayout()
         m_blackoutBtn->setToolTip(tr("Every light to zero, the cues still running underneath; again to let go"));
         for (QToolButton *b : { m_stopAllBtn, m_blackoutBtn })
         {
-            b->setMinimumHeight(44);
             b->setFocusPolicy(Qt::NoFocus);
             QFont bf = big;
+            // Room for the controller's keys under STOP ALL's word, there or not.
+            b->setMinimumHeight(qMax(44, QFontMetrics(bf).height() + 2 * QFontMetrics(font()).height() + 2));
             bf.setBold(b == m_stopAllBtn);
             b->setFont(bf);
             b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -2373,11 +2394,13 @@ void CueRunner::buildFullLayout()
         connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, m_blackoutBtn,
                 &QToolButton::setChecked, Qt::QueuedConnection);
         m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
+        addPadKey(m_stopAllBtn, PadRun::EmergencyStop, QStringLiteral("crStopAllKey"));
         if (glanceRow != nullptr)
             glanceRow->addWidget(strip, 0);
         else
             v->addWidget(strip);
     }
+    refreshPadKeys();
     applyGlanceColours();
 
     /* The hits armed now, under GO (feat/052-run-hits). */
@@ -2841,6 +2864,7 @@ void CueRunner::setRunnerSize(Size size)
     m_standbyName = nullptr;
     m_standbyInfo = nullptr;
     m_goKey = nullptr;
+    m_padKeys.clear();
     m_ready = nullptr;
     m_stopAllBtn = nullptr;
     m_blackoutBtn = nullptr;
@@ -3427,11 +3451,14 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
             a->trigger();       // may ask first, in a box of its own
         return true;
     }
-    // "Space" sits under GO's word, inside the button.
-    if (m_goKey != nullptr && watched == m_go && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+    // A key sits under its button's word, inside the button.
+    if (ev->type() == QEvent::Resize || ev->type() == QEvent::Show)
     {
-        const int h = m_goKey->sizeHint().height();
-        m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+        if (m_goKey != nullptr && watched == m_go)
+            placeKeyLabel(m_goKey);
+        for (const PadKey &k : std::as_const(m_padKeys))
+            if (watched == k.button)
+                placeKeyLabel(k.label);
     }
     if (m_messages != nullptr && watched == m_messages)
     {
@@ -4660,22 +4687,24 @@ void CueRunner::applyGlanceColours()
                                            "color: palette(window-text); border: 1px solid palette(mid); }")
                             .arg(StateColours::fill(StateColours::Live).name(),
                                  StateColours::onFill(StateColours::Live).name()));
-        if (m_goKey != nullptr)
-        {
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, StateColours::onFill(StateColours::Live));
-            m_goKey->setPalette(kp);
-        }
+        refreshGoKey();
     }
     if (m_stop != nullptr && m_size == Full && (m_stopArm == nullptr || !m_stopArm->isActive()))
         m_stop->setStyleSheet(QStringLiteral("QToolButton#crStop { %1 border-radius: 6px; font-weight: bold; }"
                                              "QToolButton#crStop:disabled { border: 1px solid palette(mid); "
                                              "font-weight: normal; }")
                               .arg(StateColours::outlineStyle(StateColours::Risk, 3)));
+    // Its word sits higher while the controller's keys are under it.
+    int stopKeyRoom = 0;
+    if (QLabel *stopKey = padKeyLabel(m_stopAllBtn))
+    {
+        setInk(stopKey, StateColours::onFill(StateColours::Risk));
+        stopKeyRoom = stopKey->text().isEmpty() ? 0 : QFontMetrics(font()).height() - 2;
+    }
     if (m_stopAllBtn != nullptr)
         m_stopAllBtn->setStyleSheet(QStringLiteral("QToolButton#crStopAll { %1 border: none; border-radius: 4px; "
-                                                   "padding: 0px 18px; }")
-                                    .arg(StateColours::chipStyle(StateColours::Risk)));
+                                                   "padding: 0px 18px %2px 18px; }")
+                                    .arg(StateColours::chipStyle(StateColours::Risk)).arg(stopKeyRoom));
     if (m_blackoutBtn != nullptr)
         m_blackoutBtn->setStyleSheet(QStringLiteral("QToolButton#crBlackout { padding: 0px 16px; "
                                                     "border: 1px solid palette(mid); border-radius: 4px; }"
@@ -4826,20 +4855,87 @@ void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, i
 
     // Disabled GO says why (it looked enabled, greyed green).
     m_go->setAccessibleDescription(canGo(m_doc, ch) ? QString() : tr("Nothing on standby"));
-    if (m_goKey != nullptr)
-    {
-        const QString key = canGo(m_doc, ch) ? tr("Space") : tr("Nothing on standby");
-        if (m_goKey->text() != key)
+    refreshGoKey();
+}
+
+QLabel *CueRunner::makeKeyLabel(QToolButton *button, const QString &name)
+{
+    QLabel *l = new QLabel(button);
+    l->setObjectName(name);
+    l->setFont(font());
+    l->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    l->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
+    button->installEventFilter(this);
+    return l;
+}
+
+void CueRunner::placeKeyLabel(QLabel *label)
+{
+    const QWidget *b = label->parentWidget();
+    /* A narrow button (a 700 pixel Run tab): the keys a little smaller,
+       never cut. A button not laid out yet is fitted on its resize. */
+    QFont f = b->parentWidget()->font();
+    f.setPixelSize(QFontInfo(f).pixelSize());
+    label->setFont(f);
+    if (b->testAttribute(Qt::WA_WState_Created))
+        while (label->sizeHint().width() > b->width() - 6 && f.pixelSize() > 9)
         {
-            m_goKey->setText(key);
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, canGo(m_doc, ch) ? StateColours::onFill(StateColours::Live)
-                                                               : palette().color(QPalette::WindowText));
-            m_goKey->setPalette(kp);
-            const int h = m_goKey->sizeHint().height();
-            m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+            f.setPixelSize(f.pixelSize() - 1);
+            label->setFont(f);
         }
+    const int h = label->sizeHint().height();
+    // Tight in a low button (STOP ALL), so it stays clear of the word.
+    label->setGeometry(0, b->height() - h - (b->height() < 90 ? 2 : 6), b->width(), h);
+}
+
+void CueRunner::addPadKey(QToolButton *button, PadRun::Action action, const QString &name)
+{
+    m_padKeys << PadKey { button, makeKeyLabel(button, name), action };
+}
+
+QLabel *CueRunner::padKeyLabel(const QToolButton *button) const
+{
+    for (const PadKey &k : m_padKeys)
+        if (k.button == button)
+            return k.label;
+    return nullptr;
+}
+
+void CueRunner::refreshPadKeys()
+{
+    if (m_goKey == nullptr)
+        return;
+    const PadRun *run = m_doc->programmer()->padRun();
+    for (const PadKey &k : std::as_const(m_padKeys))
+    {
+        const QString keys = run->keysNow(k.action);
+        if (k.label->text() == keys)
+            continue;
+        k.label->setText(keys);
+        placeKeyLabel(k.label);
+        if (k.button == m_stopAllBtn)
+            applyGlanceColours();
     }
+    m_goPadKeys = run->keysNow(PadRun::Go);
+    refreshGoKey();
+}
+
+void CueRunner::refreshGoKey()
+{
+    if (m_goKey == nullptr)
+        return;
+    // Greyed, GO says why instead of its keys.
+    const bool can = canGo(m_doc, chaser());
+    const QString key = !can ? tr("Nothing on standby")
+                      : m_goPadKeys.isEmpty() ? tr("Space")
+                      : tr("Space") + QStringLiteral("  \u00B7  ") + m_goPadKeys;
+    const QColor ink = can ? StateColours::onFill(StateColours::Live) : palette().color(QPalette::WindowText);
+    if (m_goKey->palette().color(m_goKey->foregroundRole()) != ink)
+        setInk(m_goKey, ink);
+    if (m_goKey->text() == key)
+        return;
+    m_goKey->setText(key);
+    placeKeyLabel(m_goKey);
 }
 
 void CueRunner::refreshSpaceGo()
