@@ -17,6 +17,7 @@
 
 #include <QDialogButtonBox>
 
+#include <QMouseEvent>
 #include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -31,10 +32,12 @@
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "outputrulekeeper.h"
+#include "readycheckpanel.h"
 #include "spotterstatus.h"
 #include "statecolours.h"
 #include "hazardpanel.h"
 #include "deskrecord.h"
+#include "readycheck.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -165,6 +168,26 @@ QRect StateRows::cell(int row) const
     return QRect((row % 2) * (w + 2 * kGap), top + (row / 2) * h, w, h);
 }
 
+QRect StateRows::markRect(int row) const
+{
+    if (row < 0 || row >= m_rows.size() || m_rows.at(row).mark == Row::NoMark)
+        return QRect();
+    const QRect c = cell(row);
+    const int side = QFontMetrics(badgeFont()).height();
+    return QRect(c.left(), c.top() + 3, side, side);
+}
+
+void StateRows::mousePressEvent(QMouseEvent *ev)
+{
+    for (int i = 0; i < m_rows.size() && ev->button() == Qt::LeftButton; ++i)
+        if (markRect(i).adjusted(-4, -3, 4, 3).contains(ev->position().toPoint()))
+        {
+            emit markClicked(m_rows.at(i).id, m_rows.at(i).mark != Row::InPlace);
+            return;
+        }
+    QWidget::mousePressEvent(ev);
+}
+
 void StateRows::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -192,10 +215,25 @@ void StateRows::paintEvent(QPaintEvent *)
         p.setFont(bold);
         p.setPen(r.ink);
         p.drawText(badge, Qt::AlignCenter, bm.elidedText(r.word, Qt::ElideRight, bw - 4));
+        int left = c.left();
+        const QRect mark = markRect(i);
+        if (mark.isValid())
+        {
+            const bool in = r.mark == Row::InPlace;
+            p.setPen(in ? ReadyCheckPanel::inPlaceFill(palette()) : StateColours::text(StateColours::Muted, palette()));
+            p.setBrush(in ? QBrush(ReadyCheckPanel::inPlaceFill(palette())) : QBrush(Qt::NoBrush));
+            p.drawRoundedRect(QRectF(mark).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+            if (in)
+            {
+                p.setPen(ReadyCheckPanel::onInPlace(palette()));
+                p.drawText(mark, Qt::AlignCenter, QStringLiteral("✓"));
+            }
+            left = mark.right() + 1 + kGap;
+        }
         p.setFont(font());
         p.setPen(text);
-        const int nw = c.width() - bw - kGap;
-        p.drawText(QRect(c.left(), c.top(), nw, line), Qt::AlignLeft | Qt::AlignVCenter,
+        const int nw = c.right() + 1 - bw - kGap - left;
+        p.drawText(QRect(left, c.top(), nw, line), Qt::AlignLeft | Qt::AlignVCenter,
                    nm.elidedText(r.name, Qt::ElideRight, nw));
         if (m_level == Full && !r.detail.isEmpty())
         {
@@ -221,6 +259,9 @@ bool StateRows::event(QEvent *ev)
                     tip << r.detail;
                 if (!r.tip.isEmpty())
                     tip << r.tip;
+                if (r.mark != Row::NoMark)
+                    tip << (r.mark == Row::InPlace ? tr("Ready check: in place. Click the tick to take it back.")
+                                                   : tr("Ready check: not in place yet. Click the box to tick them by hand."));
                 QToolTip::showText(he->globalPos(), tip.join(QLatin1Char('\n')), this);
                 return true;
             }
@@ -334,6 +375,14 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     m_spotters->setObjectName(QStringLiteral("crSpotters"));
     v->addWidget(m_spotters);
 
+    if (ReadyCheck *rc = m_doc->readyCheck())
+    {
+        connect(rc, &ReadyCheck::changed, this, &HazardPanel::refresh);
+        connect(m_spotters, &StateRows::markClicked, this, [rc](quint32 id, bool in) {
+            rc->setByHand(ReadyCheck::Spotter, id, in);
+        });
+    }
+
     m_poll = new QTimer(this);
     m_poll->setInterval(250);
     connect(m_poll, &QTimer::timeout, this, [this]() {
@@ -368,6 +417,19 @@ void HazardPanel::setLevel(StateRows::Level level)
 {
     m_hazards->setLevel(level);
     m_spotters->setLevel(level);
+}
+
+int HazardPanel::heightAt(StateRows::Level level) const
+{
+    int h = m_lockout->sizeHint().height();
+    if (!m_dead->isHidden())
+        h += m_dead->heightForWidth(qMax(80, width())) + layout()->spacing();
+    if (!m_callBox->isHidden())
+        h += m_callBox->height() + layout()->spacing();
+    for (const StateRows *rows : { m_hazards, m_spotters })
+        if (!rows->rows().isEmpty())
+            h += rows->heightAt(level) + layout()->spacing();
+    return h;
 }
 
 void HazardPanel::forget()
@@ -501,6 +563,13 @@ QList<StateRows::Row> HazardPanel::spotterRowsNow(const OutputRuleKeeper *k)
             case SpotterStatus::StateCount: break;
         }
         StateRows::Row r = lookRow(p.name, look, hazardsOf(p.id));
+        r.id = p.id;
+        if (m_place == OnRun && m_doc->readyCheck() != nullptr && m_doc->readyCheck()->isOn())
+        {
+            const ReadyCheck::State in = m_doc->readyCheck()->state(ReadyCheck::Spotter, p.id);
+            r.mark = in == ReadyCheck::InPlace || in == ReadyCheck::ByHand ? StateRows::Row::InPlace
+                                                                           : StateRows::Row::NotInPlace;
+        }
         if (s == SpotterStatus::NoPhone)
         {
             /* One that was there and went is always red; one not joined yet

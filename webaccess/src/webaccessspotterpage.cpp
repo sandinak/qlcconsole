@@ -34,6 +34,7 @@ static const char kPage[] = R"HTML(<!doctype html>
 <style>
 :root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--go:#2e9e4f;--go2:#38c161;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{position:relative}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
@@ -93,9 +94,17 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #lock.inline input{grid-column:1;grid-row:2;font-size:22px;padding:6px 8px;letter-spacing:.2em}
 #lock.inline #pinok{grid-column:2;grid-row:2;min-height:48px;padding:0 18px}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
+/* The ready check: laid over the header and the empty call box, so nothing under it moves (a finger may be on
+   its way to ARM or KILL). Blue: no state of a cue or a hazard is. Never over a call. */
+#ask{position:absolute;z-index:1;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 6px);display:none;flex-direction:column;justify-content:center;gap:8px;padding:10px 14px 12px;border-radius:16px;background:#12304f;border:2px solid #7ab8ff}
+#ask.show{display:flex}
+#askq{font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+#asky{font:inherit;font-size:24px;font-weight:800;min-height:64px;border-radius:14px;border:0;background:#7ab8ff;color:#06182b}
+#in{display:none;font-size:14px;line-height:1.2;font-weight:700;padding:3px 9px;border-radius:99px;background:#12304f;color:#cfe5ff;white-space:nowrap}
 </style></head><body>
+<div id="ask"><div id="askq"></div><button id="asky" type="button">Yes, I’m in place</button></div>
 <div id="nolink">NO LINK — NOT HOLDING</div>
-<header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
+<header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span id="in">✓ In place</span><span class="chip" id="mode">&nbsp;</span></header>
 <div id="pick"><p id="which">Which spotter are you? Each hazard fires only while its own spotter holds.</p><p id="scan" style="display:none"></p><div id="names"></div></div>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
@@ -130,7 +139,7 @@ function label(){var h=$('hold'),ok=linked();
  /* With no link the call and the cues are only what was last heard: dimmed
     and said so, and the mode is what it was, not what the console sees. */
  $('main').className=ok?'':'stale';
- $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
+ $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';ask(ok);
  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.nopin?'NO PIN SET':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
@@ -160,6 +169,16 @@ h.addEventListener('contextmenu',function(e){if(e&&e.preventDefault)e.preventDef
 document.addEventListener('visibilitychange',function(){if(document.hidden)lift()});
 window.addEventListener('pagehide',function(){lift()});
 window.addEventListener('blur',function(){lift()});
+/* The ready check (the Run tab's Ready Check): asked until answered, never while there is a call or a hold. */
+var askedRound=-1;
+function ask(ok){var c=st.check,a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&!st.call&&!down;
+ $('ask').className=a?'show':'';$('in').style.display=c&&c.in&&ok?'inline':'none';
+ if(!a)return;
+ /* Down to the foot of the call box, no further. */
+ var e=$('ask'),k=$('call');if(k.getBoundingClientRect)e.style.minHeight=Math.max(0,Math.round(k.getBoundingClientRect().bottom-e.getBoundingClientRect().top))+'px';
+ $('askq').textContent=(st.spotter||'')+': are you ready?';
+ if(c.round!==askedRound){askedRound=c.round;if(navigator.vibrate)navigator.vibrate([200,100,200])}}
+$('asky').onclick=function(){if(st.check)send('QLC+SPOT|place|'+st.check.round)};
 setInterval(label,250);
 function draw(){
  var picking=!st.known;

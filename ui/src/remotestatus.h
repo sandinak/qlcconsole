@@ -64,6 +64,7 @@ public:
         QString name;
         /** A crew station (whom the show calls), not a board or a page */
         bool crew = false;
+        quint32 station = 0;    ///< CrewCalls' id of it
         State state = Here;
         /** How many are connected (the web pages; else 1) */
         int count = 1;

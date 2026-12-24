@@ -307,6 +307,10 @@ private slots:
      *  it, for the Run tab), then GO when the cue fires and the next
      *  standby after; its beats make it a phone that is there. */
     void aCrewStationGetsItsStandbyThenItsGo();
+    /** The ready check over real sockets: a station and a spotter asked at
+     *  once, each answers on its own page; a page gone is Left; the answer
+     *  arms nothing; a page without its PIN is not asked */
+    void theReadyCheckAsksCrewAndSpotters();
     /** Another show's card (its show id) or a token not the station's
      *  pairs nothing */
     void aCrewCardOfAnotherShowPairsNothing();

@@ -78,6 +78,7 @@
 #include "controllerjobs.h"
 #include "cuerunner.h"
 #include "crewcalls.h"
+#include "readycheckpanel.h"
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
@@ -85,7 +86,7 @@
 #include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
-#include "spotterstatus.h"
+#include "hazardpanel.h"
 #include "hazardviz.h"
 #include "cuelistfollow.h"
 #include "editlivechip.h"
@@ -250,7 +251,7 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     setProperty("helpTopic", QStringLiteral("show-tree.md#the-run-tab"));
     buildLayout();
     // Another show, other spotters: nobody has dropped yet.
-    connect(m_doc, &Doc::cleared, this, [this]() { m_spottersSeen.clear(); refreshHazards(); });
+    connect(m_doc, &Doc::cleared, this, [this]() { refreshHazards(); });
     connect(m_doc, &Doc::cleared, this, [this]() { m_remotes.forget(); refreshRemotes(); });
 
     m_timer->setInterval(100);
@@ -1158,285 +1159,163 @@ void CueRunner::fitStateColumn()
         m_tree->header()->resizeSection(ColState, width);
 }
 
-/* "Spotter 1 ARMED" on its colour, as rich text; never a space inside, so
-   it wraps whole. */
-static QString statusChip(const QString &name, const QString &word, const QColor &fill, const QColor &on)
+/* A crew station's or a remote's state on a badge: none of them is a
+   hazard's, so none takes a hazard's colour. */
+static StateRows::Row remoteRow(const RemoteStatus::Remote &r, const QPalette &page)
 {
-    const QString nbsp = QStringLiteral("&nbsp;");
-    return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
-        .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), nbsp),
-             word.toHtmlEscaped().replace(QLatin1Char(' '), nbsp));
-}
-
-/* Black or white, whichever reads on @p fill. */
-static QColor inkOn(const QColor &fill)
-{
-    return StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill) ? QColor(Qt::white)
-                                                                                            : QColor(Qt::black);
-}
-
-QString CueRunner::spotterChips(const QSet<quint32> &needed)
-{
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || k->spotterPeople().isEmpty())
-        return QString();
-    const QColor safe = HazardViz::safeFill(), armed = HazardViz::armedFill(), dark = HazardViz::onSafeOrArmed();
-    const QColor risk = StateColours::fill(StateColours::Risk), onRisk = StateColours::onFill(StateColours::Risk);
-    const QColor warn = StateColours::fill(StateColours::Warn), onWarn = StateColours::onFill(StateColours::Warn);
-    QStringList out;
-    // This computer's own arm, where a hazard wants it besides a phone's.
-    for (quint32 id : k->hazards())
-        if (!k->isBurstHazard(id) && k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
-        {
-            const bool on = k->isSpotterArmed(OutputRuleKeeper::kBoardOperator);
-            out << statusChip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
-                        on ? armed : safe, dark);
-            break;
-        }
-    for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+    StateRows::Row row;
+    row.name = r.name;
+    row.word = RemoteStatus::word(r);
+    row.ink = page.color(QPalette::WindowText);
+    switch (r.state)
     {
-        bool called = false;
-        const SpotterStatus::State s = SpotterStatus::of(k, p.id, &called);
-        if (k->spotterPhoneHere(p.id))
-            m_spottersSeen.insert(p.id);
-        QString word = SpotterStatus::word(s);
-        QColor fill = safe, on = dark;
-        switch (s)
-        {
-            case SpotterStatus::NoPhone:
-                /* One that was there and went is always red; one not joined
-                   yet only when the next cue waits for them. */
-                if (m_spottersSeen.contains(p.id))
-                    word = tr("DROPPED");
-                if (m_spottersSeen.contains(p.id) || called || needed.contains(p.id))
-                {
-                    fill = risk;
-                    on = onRisk;
-                }
-                else
-                {
-                    fill = palette().color(QPalette::Mid);
-                    on = inkOn(fill);
-                }
-                break;
-            case SpotterStatus::Armed:
-            case SpotterStatus::Ready: fill = armed; break;
-            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
-            case SpotterStatus::Refused: fill = risk; on = onRisk; break;
-            case SpotterStatus::Standby:
-            case SpotterStatus::Cut: fill = warn; on = onWarn; break;
-            case SpotterStatus::Safe:
-            case SpotterStatus::StateCount: break;
-        }
-        out << statusChip(p.name, word, fill, on);
+        case RemoteStatus::Here:
+            break;
+        case RemoteStatus::StandingBy:
+            row.fill = page.color(QPalette::Mid);
+            row.ink = StateColours::contrast(Qt::white, row.fill) > StateColours::contrast(Qt::black, row.fill)
+                          ? QColor(Qt::white) : QColor(Qt::black);
+            break;
+        case RemoteStatus::NotHere:
+            row.ink = StateColours::text(StateColours::Muted, page);
+            break;
+        case RemoteStatus::Wanted:
+        case RemoteStatus::DroppedPhone:
+            row.fill = StateColours::fill(StateColours::Warn);
+            row.ink = StateColours::onFill(StateColours::Warn);
+            break;
+        case RemoteStatus::DroppedDevice:
+            row.fill = StateColours::fill(StateColours::Risk);
+            row.ink = StateColours::onFill(StateColours::Risk);
+            break;
     }
-    return out.join(QStringLiteral("&nbsp; "));
+    return row;
 }
 
+/* The crew's stations, a row each; every other remote on one line, and one
+   that has dropped by name (the owner, 2026-12-23: "and any other remote
+   control status as well during the run"). */
 void CueRunner::refreshRemotes()
 {
-    if (m_remoteBox == nullptr)
+    if (m_crewRows == nullptr)
         return;
-    QStringList out;
+    const ReadyCheck *rc = m_doc->readyCheck();
+    const bool asking = rc != nullptr && rc->isOn();
+    QList<StateRows::Row> crew, other;
+    QStringList here, away;
     for (const RemoteStatus::Remote &r : m_remotes.read(m_doc))
     {
-        QColor fill, on;
-        switch (r.state)
+        StateRows::Row row = remoteRow(r, palette());
+        if (r.crew)
         {
-            case RemoteStatus::Here:
-            case RemoteStatus::StandingBy:
-                fill = HazardViz::safeFill();
-                on = HazardViz::onSafeOrArmed();
-                break;
-            case RemoteStatus::NotHere:
-                fill = palette().color(QPalette::Mid);
-                on = inkOn(fill);
-                break;
-            case RemoteStatus::Wanted:
-            case RemoteStatus::DroppedPhone:
-                fill = StateColours::fill(StateColours::Warn);
-                on = StateColours::onFill(StateColours::Warn);
-                break;
-            case RemoteStatus::DroppedDevice:
-                fill = StateColours::fill(StateColours::Risk);
-                on = StateColours::onFill(StateColours::Risk);
-                break;
+            row.id = r.station;
+            if (asking)
+            {
+                const ReadyCheck::State in = rc->state(ReadyCheck::Crew, r.station);
+                row.mark = in == ReadyCheck::InPlace || in == ReadyCheck::ByHand ? StateRows::Row::InPlace
+                                                                                 : StateRows::Row::NotInPlace;
+            }
+            crew << row;
         }
-        out << statusChip(r.name, RemoteStatus::word(r), fill, on);
+        else if (r.state == RemoteStatus::DroppedPhone || r.state == RemoteStatus::DroppedDevice)
+        {
+            row.tip = r.state == RemoteStatus::DroppedDevice ? tr("It was here and has gone: its keys do nothing.")
+                                                             : tr("It was here and has gone.");
+            other << row;
+        }
+        else
+            (r.state == RemoteStatus::NotHere ? away : here)
+                << (r.count > 1 ? QStringLiteral("%1 ×%2").arg(r.name).arg(r.count) : r.name);
     }
-    const QString text = out.join(QStringLiteral("&nbsp; "));
-    if (m_remoteRow->text() != text)
-        m_remoteRow->setText(text);
-    m_remoteBox->setVisible(!out.isEmpty());
+    if (!here.isEmpty() || !away.isEmpty())
+    {
+        StateRows::Row all;
+        all.name = tr("Remotes");
+        all.word = away.isEmpty() ? tr("%1 HERE").arg(here.size())
+                   : here.isEmpty() ? tr("%1 NOT HERE").arg(away.size())
+                                    : tr("%1 HERE, %2 NOT").arg(here.size()).arg(away.size());
+        all.ink = here.isEmpty() ? StateColours::text(StateColours::Muted, palette())
+                                 : palette().color(QPalette::WindowText);
+        QStringList tip;
+        if (!here.isEmpty())
+            tip << tr("Here: %1").arg(here.join(QStringLiteral(", ")));
+        if (!away.isEmpty())
+            tip << tr("Not here: %1").arg(away.join(QStringLiteral(", ")));
+        tip << tr("What works this show besides this window: control surfaces, game controllers, the phone Run "
+                  "page and the focus remote. None of them holds GO.");
+        all.tip = tip.join(QLatin1Char('\n'));
+        other << all;
+    }
+    m_crewRows->setRows(crew);
+    m_remoteRows->setRows(other);
+    fitSide();
 }
 
+/* What the next cue does with the show's hazards, under its name, before
+   the GO: the panel in the side column follows them by itself. */
 void CueRunner::refreshHazards()
 {
-    if (m_hazardBox == nullptr)
+    if (m_hazards == nullptr)
         return;
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QList<quint32> ids = k != nullptr ? k->hazards() : QList<quint32>();
-    QStringList lines;
-    for (quint32 id : ids)
+    m_hazards->refresh();
+}
+
+void CueRunner::refreshNextHazards()
+{
+    if (m_nextHazards == nullptr)
+        return;
+    const HazardPanel::Next next = HazardPanel::next(m_doc);
+    QString style;
+    switch (next.look)
     {
-        const Fixture *fx = m_doc->fixture(id);
-        if (fx == nullptr)
-            continue;
-        const bool burst = k->isBurstHazard(id);
-        // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
-        const QString hold = k->holdNameFor(id);
-        QString state;
-        if (k->hazardLive(id))
-            state = tr("ACTIVE");
-        else if (k->spottersOf(id).isEmpty())
-            state = tr("NO SPOTTER — never fires. Tick one in Spotters…");
-        else if (burst && k->hazardResumable(id))
-            state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
-        else if (burst && k->hazardCutAtLimit(id) > 0)
-            state = tr("CUT at its %1 limit — off until the next standby call")
-                        .arg(OutputRuleKeeper::limitText(k->hazardCutAtLimit(id)));
-        else if (burst && k->hazardCutBySpotter(id))
-            state = tr("CUT by its spotter — stays off until the next standby call");
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)
-            state = tr("REFUSED — %1 was down before the call: let go and press again").arg(hold);
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallReady)
-            state = tr("READY — fires with the GO while held");
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
-            state = tr("STANDBY — the next cue fires it: press and hold %1").arg(hold);
-        else if (burst)
-            state = k->holdHeldFor(id) ? tr("HOLD DOWN — counts only when pressed after its call")
-                                       : tr("SAFE — fires only while held");
-        else
-        {
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("SAFE");
-            // One of two has armed: who, and whom it waits for.
-            const QList<quint32> who = k->spottersOf(id);
-            if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
-                if (const QString text = k->armingText(id); !text.isEmpty())
-                    state = text;
-        }
-        /* Its spotters (H1): every one on its list holds (arms) it. The
-           Board operator's alone, as every show before H1: not said. */
-        const QList<quint32> list = k->spottersOf(id);
-        if (list != QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
-        {
-            const QString kind = burst ? tr("Burst") : tr("Running");
-            lines << (list.isEmpty() ? tr("%1 · %2 · %3").arg(fx->name(), kind, state)
-                                     : tr("%1 · %2 · needs %3 · %4").arg(fx->name(), kind, k->spotterNames(list), state));
-            continue;
-        }
-        lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
+        case HazardViz::LookCount: style = StateColours::textStyle(StateColours::Muted); break;
+        // A sentence, not a badge: amber words, no outline round them.
+        case HazardViz::LookWaiting: style = StateColours::textStyle(StateColours::Warn, true); break;
+        default: style = HazardViz::lookStyle(next.look); break;
     }
-    m_hazardList->setText(lines.join(QLatin1Char('\n')));
-    const DeskRecord *desk = m_doc->deskRecord();
-    const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
-                                            || desk->isSet(DeskRecord::HazardKill));
-    QStringList dead;
-    if (desk != nullptr)
-        for (DeskRecord::Role r : desk->deadHazardRoles())
-            dead << tr("⚠ %1 can't be pressed: %2").arg(DeskRecord::roleName(r), desk->stateText(r));
-    m_hazardDead->setText(dead.join(QLatin1Char('\n')));
-    if (!dead.isEmpty())    // the theme's own, asked again each time
-        m_hazardDead->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 2px 8px; }")
-                                        .arg(StateColours::chipStyle(StateColours::Risk)));
-    m_hazardDead->setVisible(!dead.isEmpty());
-    m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
-    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
-    const bool lockedOut = k != nullptr && k->hazardsLockedOut();
-    m_hazardLockout->setChecked(lockedOut);
-    m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
-    m_hazardLockout->setStyleSheet(lockedOut
-        ? QStringLiteral("QPushButton { %1 }").arg(StateColours::chipStyle(StateColours::Safe)) : QString());
-    m_hazardLockout->setToolTip(lockedOut
-        ? tr("No cue, phone, board or slider fires a hazard. Press to unlock: every hazard is then disarmed, "
-             "and armed again only on purpose.")
-        : tr("Turn every hazard off and keep all of them off: no cue, phone, board or slider fires one until "
-             "you unlock it here. It stays on when the app is closed and opened."));
-    QStringList callLines;
-    OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
-    if (k != nullptr)
+    m_nextHazards->setText(next.text);
+    m_nextHazards->setToolTip(next.text);
+    m_nextHazards->setStyleSheet(QStringLiteral("QLabel#crNextHazards { %1 }").arg(style));
+    m_nextHazards->setVisible(!next.text.isEmpty());
+}
+
+/* The side column at the width of STOP ALL and Blackout over it, there
+   while it has something to say. Every hazard and every spotter stays on
+   it: short of height the details go first, then the rows pair up, and only
+   past that does it scroll. */
+void CueRunner::fitSide()
+{
+    if (m_side == nullptr || m_safety == nullptr)
+        return;
+    const int strip = qMax(m_safety->minimumSizeHint().width(), qMin(420, width() * 22 / 100));
+    if (m_safety->width() != strip || m_safety->minimumWidth() != strip)
+        m_safety->setFixedWidth(strip);
+    m_side->setFixedWidth(strip);
+    m_hazards->setVisible(m_hazards->hasHazards());
+    const bool any = m_hazards->hasHazards() || !m_crewRows->rows().isEmpty() || !m_remoteRows->rows().isEmpty()
+                     || !m_parkedBox->isHidden();
+    m_side->setVisible(any);
+    if (!any)
+        return;
+    const int gap = m_side->widget()->layout()->spacing();
+    int fixed = 0;
+    for (QWidget *w : { static_cast<QWidget *>(m_readyCheck), m_parkedBox })
+        if (!w->isHidden())
+            fixed += (w->hasHeightForWidth() ? w->heightForWidth(strip) : w->sizeHint().height()) + gap;
+    StateRows::Level level = StateRows::Full;
+    for (int l = StateRows::Full; l < StateRows::LevelCount; ++l)
     {
-        const QString call = k->hazardCallText();
-        if (!call.isEmpty())
-            callLines << call;
-        QStringList cut;
-        for (quint32 id : ids)
-            if (k->hazardCutBySpotter(id))
-                if (const Fixture *fx = m_doc->fixture(id))
-                {
-                    if (const uint limit = k->hazardCutAtLimit(id))
-                        callLines << tr("%1 CUT at its %2 limit — off until the next standby call")
-                                         .arg(fx->name(), OutputRuleKeeper::limitText(limit));
-                    else
-                        cut << fx->name();
-                }
-        if (!cut.isEmpty())
-            callLines << tr("%1 CUT by its spotter — off until the next standby call").arg(cut.join(QStringLiteral(", ")));
-        look = k->hazardCallLook();
+        level = StateRows::Level(l);
+        int h = fixed + (m_hazards->isHidden() ? 0 : m_hazards->heightAt(level) + gap);
+        for (const StateRows *rows : { m_crewRows, m_remoteRows })
+            if (!rows->rows().isEmpty())
+                h += rows->heightAt(level) + gap;
+        if (h <= m_side->height())
+            break;
     }
-    /* The next cue's Running hazards: a laser nobody has armed stays dark,
-       and it is said before the GO, with whom it waits for. */
-    HazardViz::Look armLook = HazardViz::LookCount;
-    QSet<quint32> needed;
-    if (k != nullptr && !ids.isEmpty())
-    {
-        const QSet<quint32> next = HazardViz::nextCueHazards(m_doc);
-        QStringList order, armedNames;
-        QHash<QString, QStringList> waiting;
-        bool partly = false;        // one of two has armed: neither SAFE nor ARMED
-        for (quint32 id : ids)
-        {
-            const Fixture *fx = m_doc->fixture(id);
-            if (fx == nullptr || !next.contains(id) || k->isBurstHazard(id) || k->isParkedHazard(id) || k->hazardLive(id))
-                continue;
-            const QString text = k->armingText(id);
-            if (text.isEmpty())
-            {
-                armedNames << fx->name();
-                continue;
-            }
-            if (!waiting.contains(text))
-                order << text;
-            waiting[text] << fx->name();
-            for (quint32 s : k->spottersOf(id))
-                if (!k->isSpotterArmed(s))
-                    needed.insert(s);
-                else
-                    partly = true;
-        }
-        QStringList parts;
-        for (const QString &text : std::as_const(order))
-            parts << tr("%1: %2").arg(waiting.value(text).join(QStringLiteral(", ")), text);
-        if (!parts.isEmpty())
-        {
-            callLines << tr("Next cue can't fire %1").arg(parts.join(QStringLiteral(" · ")));
-            armLook = partly ? HazardViz::LookCount : HazardViz::LookSafe;
-        }
-        else if (!armedNames.isEmpty())
-        {
-            callLines << tr("Next cue fires %1").arg(armedNames.join(QStringLiteral(", ")));
-            armLook = HazardViz::LookArmed;
-        }
-    }
-    const QString chips = spotterChips(needed);
-    m_spotterRow->setText(chips);
-    m_spotterRow->setVisible(!chips.isEmpty());
-    m_hazardCall->setText(callLines.join(QLatin1Char('\n')));
-    m_hazardCall->setVisible(!callLines.isEmpty());
-    HazardViz::Look badge = armLook;
-    switch (look)
-    {
-        case OutputRuleKeeper::LookStandby: badge = HazardViz::LookStandby; break;
-        case OutputRuleKeeper::LookReady: badge = HazardViz::LookReady; break;
-        case OutputRuleKeeper::LookRefused: badge = HazardViz::LookRefused; break;
-        case OutputRuleKeeper::LookCut: badge = HazardViz::LookCut; break;
-        case OutputRuleKeeper::LookNone: break;
-    }
-    const bool said = badge != HazardViz::LookCount && !callLines.isEmpty();
-    m_hazardBadge->setText(HazardViz::lookWord(badge));
-    m_hazardBadge->setStyleSheet(said ? QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)) : QString());
-    m_hazardBadge->setVisible(said);
-    m_hazardBox->setVisible(!lines.isEmpty());
+    m_hazards->setLevel(level);
+    m_crewRows->setLevel(level);
+    m_remoteRows->setLevel(level);
 }
 
 void CueRunner::refreshParked()
@@ -1454,6 +1333,7 @@ void CueRunner::refreshParked()
             it->setData(Qt::UserRole, id);
         }
     m_parkedBox->setVisible(m_parked->count() > 0);
+    fitSide();
 }
 
 /* The Run tab: big targets, the list, every button. */
@@ -1951,6 +1831,119 @@ void CueRunner::buildFullLayout()
         connect(lv, &ShowLevel::changed, this, &CueRunner::syncStagePane, Qt::UniqueConnection);
     syncStagePane();
 
+    /* The side column, under STOP ALL and Blackout: what the operator watches
+       and doesn't press to run a cue -- the hazards and their spotters, the
+       crew, the remotes, what is parked. Every hazard and spotter is always on
+       it (the owner, 2026-12-23): fitSide(). Nothing in it moves GO, the
+       other buttons or the panes over it. */
+    {
+        m_side = new QScrollArea(this);
+        m_side->setObjectName(QStringLiteral("crSide"));
+        m_side->setFrameShape(QFrame::NoFrame);
+        m_side->setWidgetResizable(true);
+        m_side->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_side->setFocusPolicy(Qt::NoFocus);
+        QWidget *column = new QWidget();
+        column->setObjectName(QStringLiteral("crSideColumn"));
+        QVBoxLayout *cl = new QVBoxLayout(column);
+        cl->setContentsMargins(0, 0, 0, 0);
+        cl->setSpacing(6);
+        m_hazards = new HazardPanel(m_doc, HazardPanel::OnRun, column);
+        cl->addWidget(m_hazards);
+        connect(m_hazards, &HazardPanel::changed, this, [this]() {
+            refreshNextHazards();
+            fitSide();
+        });
+        /* "Are you ready?", asked of the crew stations and the spotters at
+           once: the ticks are on their own rows. */
+        m_crewRows = new StateRows(tr("Crew"), column);
+        m_crewRows->setObjectName(QStringLiteral("crCrew"));
+        cl->addWidget(m_crewRows);
+        m_readyCheck = new ReadyCheckPanel(m_doc, column);
+        m_readyCheck->setListShown(false);
+        cl->addWidget(m_readyCheck);
+        if (ReadyCheck *rc = m_doc->readyCheck())
+        {
+            connect(rc, &ReadyCheck::changed, this, [this]() { refreshRemotes(); });
+            connect(m_crewRows, &StateRows::markClicked, this, [rc](quint32 id, bool in) {
+                rc->setByHand(ReadyCheck::Crew, id, in);
+            });
+        }
+        m_remoteRows = new StateRows(QString(), column);
+        m_remoteRows->setObjectName(QStringLiteral("crRemotes"));
+        cl->addWidget(m_remoteRows);
+        if (InputOutputMap *iom = m_doc->inputOutputMap())
+        {
+            connect(iom, &InputOutputMap::inputDeviceDisconnected, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputDeviceConnected, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::offlinePatchesChanged, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputPatchChanged, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputSlotChanged, m_side, [this]() { refreshRemotes(); });
+        }
+        if (CrewCalls *crew = m_doc->crewCalls())
+        {
+            connect(crew, &CrewCalls::stationsChanged, m_side, [this]() { refreshRemotes(); });
+            connect(crew, &CrewCalls::liveChanged, m_side, [this]() { refreshRemotes(); });
+        }
+        if (ShowWebAccess *web = m_doc->webAccess())
+            connect(web, &ShowWebAccess::statusChanged, m_side, [this]() { refreshRemotes(); });
+        if (ShowOperate *op = m_doc->operateSettings())
+            connect(op, &ShowOperate::settingsChanged, m_side, [this]() { refreshRemotes(); });
+        connect(StateColours::instance(), &StateColours::changed, m_side, [this]() { refreshRemotes(); });
+
+        /* Parked (board Q351): held where they are over every cue, edit and
+           stop -- named here, so a GO that "does nothing" to one is explained,
+           and let go with Unpark. Hidden while nothing is parked. */
+        {
+            m_parkedBox = new QWidget(column);
+            m_parkedBox->setObjectName(QStringLiteral("crParkedBox"));
+            QVBoxLayout *pv = new QVBoxLayout(m_parkedBox);
+            pv->setContentsMargins(0, 0, 0, 0);
+            pv->setSpacing(2);
+            QHBoxLayout *ph = new QHBoxLayout();
+            ph->setContentsMargins(0, 0, 0, 0);
+            QLabel *title = new QLabel(tr("Parked"), m_parkedBox);
+            QFont tf = title->font();
+            tf.setBold(true);
+            title->setFont(tf);
+            title->setToolTip(tr("Held where they are over every cue, edit and stop, until unparked "
+                                 "(right-click a fixture: Park Here). Saved with the show."));
+            ph->addWidget(title, 1);
+            m_parked = new QListWidget(m_parkedBox);
+            m_parked->setObjectName(QStringLiteral("crParked"));
+            m_parked->setSelectionMode(QAbstractItemView::ExtendedSelection);
+            m_parked->setFlow(QListView::LeftToRight);
+            m_parked->setWrapping(true);
+            m_parked->setResizeMode(QListView::Adjust);
+            m_parked->setFixedHeight(m_parked->fontMetrics().lineSpacing() * 2 + 14);
+            m_parked->setToolTip(tr("Double-click one to unpark it"));
+            m_unpark = new QPushButton(tr("Unpark"), m_parkedBox);
+            m_unpark->setObjectName(QStringLiteral("crUnpark"));
+            m_unpark->setToolTip(tr("Let the cues drive the ones picked again (none picked: all of them)"));
+            ph->addWidget(m_unpark);
+            pv->addLayout(ph);
+            pv->addWidget(m_parked);
+            cl->addWidget(m_parkedBox);
+            auto unpark = [this](const QList<QListWidgetItem *> &items) {
+                QList<quint32> ids;
+                for (QListWidgetItem *it : items)
+                    ids << it->data(Qt::UserRole).toUInt();
+                if (ids.isEmpty())
+                    m_doc->programmer()->unparkAllFixtures();
+                else
+                    m_doc->programmer()->unparkFixtures(ids);
+            };
+            connect(m_unpark, &QPushButton::clicked, this, [this, unpark]() { unpark(m_parked->selectedItems()); });
+            connect(m_parked, &QListWidget::itemDoubleClicked, this, [unpark](QListWidgetItem *it) { unpark({ it }); });
+            connect(m_doc->programmer(), &ProgrammerController::parkChanged, this, &CueRunner::refreshParked);
+            connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshParked);
+        }
+        cl->addStretch(1);
+        m_side->setWidget(column);
+        m_midRow->addWidget(m_side);
+        m_side->installEventFilter(this);
+    }
+
     m_now = new QLabel(this);
     m_now->setObjectName(QStringLiteral("crNow"));
     m_now->setFont(hf);
@@ -2029,6 +2022,14 @@ void CueRunner::buildFullLayout()
                           "now, from the tracking"));
     // The channel-level detail: a small second line, under the timing and note.
     standbyLay->addWidget(m_next);
+    /* What it does with the hazards, and whom it still waits for: a line
+       of its own in a show that has one, there whatever the next cue is. */
+    m_nextHazards = new QLabel(this);
+    m_nextHazards->setObjectName(QStringLiteral("crNextHazards"));
+    m_nextHazards->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_nextHazards->setMinimumWidth(1);
+    m_nextHazards->hide();
+    standbyLay->addWidget(m_nextHazards);
     m_subNext = new QLabel(this);
     m_subNext->setObjectName(QStringLiteral("crSubNext"));
     m_subNext->setFont(big);
@@ -2051,219 +2052,6 @@ void CueRunner::buildFullLayout()
     m_tcNext->setFont(big);
     m_tcNext->hide();
     v->addWidget(m_tcNext);
-
-    /* Parked (board Q351): held where they are over every cue, edit and
-       stop -- named here, so a GO that "does nothing" to one is explained,
-       and let go with Unpark. Hidden while nothing is parked. */
-    {
-        m_parkedBox = new QWidget(this);
-        m_parkedBox->setObjectName(QStringLiteral("crParkedBox"));
-        QHBoxLayout *ph = new QHBoxLayout(m_parkedBox);
-        ph->setContentsMargins(0, 0, 0, 0);
-        QLabel *title = new QLabel(tr("Parked"), m_parkedBox);
-        QFont tf = title->font();
-        tf.setBold(true);
-        title->setFont(tf);
-        title->setToolTip(tr("Held where they are over every cue, edit and stop, until unparked "
-                             "(right-click a fixture: Park Here). Saved with the show."));
-        ph->addWidget(title, 0, Qt::AlignTop);
-        m_parked = new QListWidget(m_parkedBox);
-        m_parked->setObjectName(QStringLiteral("crParked"));
-        m_parked->setSelectionMode(QAbstractItemView::ExtendedSelection);
-        m_parked->setFlow(QListView::LeftToRight);
-        m_parked->setWrapping(true);
-        m_parked->setResizeMode(QListView::Adjust);
-        m_parked->setFixedHeight(m_parked->fontMetrics().lineSpacing() * 2 + 14);
-        m_parked->setToolTip(tr("Double-click one to unpark it"));
-        ph->addWidget(m_parked, 1);
-        m_unpark = new QPushButton(tr("Unpark"), m_parkedBox);
-        m_unpark->setObjectName(QStringLiteral("crUnpark"));
-        m_unpark->setToolTip(tr("Let the cues drive the ones picked again (none picked: all of them)"));
-        ph->addWidget(m_unpark, 0, Qt::AlignTop);
-        v->addWidget(m_parkedBox);
-        auto unpark = [this](const QList<QListWidgetItem *> &items) {
-            QList<quint32> ids;
-            for (QListWidgetItem *it : items)
-                ids << it->data(Qt::UserRole).toUInt();
-            if (ids.isEmpty())
-                m_doc->programmer()->unparkAllFixtures();
-            else
-                m_doc->programmer()->unparkFixtures(ids);
-        };
-        connect(m_unpark, &QPushButton::clicked, this, [this, unpark]() { unpark(m_parked->selectedItems()); });
-        connect(m_parked, &QListWidget::itemDoubleClicked, this, [unpark](QListWidgetItem *it) { unpark({ it }); });
-        connect(m_doc->programmer(), &ProgrammerController::parkChanged, this, &CueRunner::refreshParked);
-        connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshParked);
-        refreshParked();
-    }
-
-    /* Hazards (board Q352/Q353): which are armed, held or out -- the
-       spotter arms them on their own controls, never from here. Hidden
-       while the show has none. */
-    {
-        m_hazardBox = new QWidget(this);
-        m_hazardBox->setObjectName(QStringLiteral("crHazardBox"));
-        QHBoxLayout *hh = new QHBoxLayout(m_hazardBox);
-        hh->setContentsMargins(0, 0, 0, 0);
-        QLabel *title = new QLabel(tr("Hazards"), m_hazardBox);
-        QFont tf = title->font();
-        tf.setBold(true);
-        title->setFont(tf);
-        title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down, "
-                             "pressed after its standby call; a Running one once their Hazard arm has "
-                             "armed it, until their Hazard kill. Set the controls with Set Up Hazard "
-                             "Buttons… (Control ▸ Control Surfaces… ▸ Hazards)."));
-        hh->addWidget(title, 0, Qt::AlignTop);
-        QVBoxLayout *hv = new QVBoxLayout();
-        hv->setContentsMargins(0, 0, 0, 0);
-        hv->setSpacing(2);
-        /* Board Q402: the call to make, when the next cue fires a Burst
-           hazard -- standby, ready, or refused (held before the call). */
-        QHBoxLayout *callRow = new QHBoxLayout();
-        callRow->setContentsMargins(0, 0, 0, 0);
-        callRow->setSpacing(6);
-        /* Its state as a word on a badge (never colour alone): STANDBY
-           amber, READY green, REFUSED red, CUT grey. */
-        m_hazardBadge = new QLabel(m_hazardBox);
-        m_hazardBadge->setObjectName(QStringLiteral("crHazardCallState"));
-        m_hazardBadge->setAlignment(Qt::AlignCenter);
-        callRow->addWidget(m_hazardBadge, 0, Qt::AlignTop);
-        m_hazardCall = new QLabel(m_hazardBox);
-        m_hazardCall->setObjectName(QStringLiteral("crHazardCall"));
-        m_hazardCall->setWordWrap(true);
-        QFont cf = m_hazardCall->font();
-        cf.setBold(true);
-        auto scaled = [](QFont f, qreal by) {
-            if (f.pointSizeF() > 0)
-                f.setPointSizeF(f.pointSizeF() * by);
-            else if (f.pixelSize() > 0)
-                f.setPixelSize(qRound(f.pixelSize() * by));
-            return f;
-        };
-        cf = scaled(cf, 1.3);
-        m_hazardCall->setFont(cf);
-        const QFont bf = scaled(cf, 0.85);
-        m_hazardBadge->setFont(bf);
-        callRow->addWidget(m_hazardCall, 1);
-        /* The call keeps its room while the box is there (two lines, the
-           badge beside it): a standby call coming up after a GO never
-           moves the list or GO. */
-        m_hazardCall->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        m_hazardCall->setFixedHeight(2 * QFontMetrics(cf).lineSpacing());
-        for (QWidget *w : { static_cast<QWidget *>(m_hazardBadge), static_cast<QWidget *>(m_hazardCall) })
-        {
-            QSizePolicy keep = w->sizePolicy();
-            keep.setRetainSizeWhenHidden(true);
-            w->setSizePolicy(keep);
-        }
-        m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
-                                    "when pressed after the call: one held down before it (taped down) never "
-                                    "fires anything until it is let go and pressed again."));
-        hv->addLayout(callRow);
-        /* A key this computer has for the hazards that can't be pressed: said
-           before the list, or it looks set up (the owner, 2026-12-22). */
-        m_hazardDead = new QLabel(m_hazardBox);
-        m_hazardDead->setObjectName(QStringLiteral("crHazardDead"));
-        m_hazardDead->setWordWrap(true);
-        m_hazardDead->hide();
-        hv->addWidget(m_hazardDead);
-        m_spotterRow = new QLabel(m_hazardBox);
-        m_spotterRow->setObjectName(QStringLiteral("crSpotters"));
-        m_spotterRow->setTextFormat(Qt::RichText);
-        m_spotterRow->setWordWrap(true);
-        m_spotterRow->setFont(scaled(m_spotterRow->font(), 1.2));
-        m_spotterRow->setToolTip(tr("Each spotter: SAFE (their phone is here, nothing armed), ARMED, NO PHONE (not "
-                                    "joined yet) or DROPPED (their phone was here and has gone: what they armed "
-                                    "is off). Red: the next cue waits for them, or they dropped."));
-        hv->addWidget(m_spotterRow);
-        m_hazardList = new QLabel(m_hazardBox);
-        m_hazardList->setObjectName(QStringLiteral("crHazards"));
-        m_hazardList->setWordWrap(true);
-        hv->addWidget(m_hazardList);
-        hh->addLayout(hv, 1);
-        m_hazardSetUp = new QPushButton(m_hazardBox);
-        m_hazardSetUp->setObjectName(QStringLiteral("crHazardSetUp"));
-        connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::HazardsTab); });
-        /* Who spots what is the show's (H1, board Q406 A): Show Settings ▸
-           Hazards; the button beside it is this computer's keys. */
-        m_hazardSpotters = new QPushButton(tr("Spotters…"), m_hazardBox);
-        m_hazardSpotters->setObjectName(QStringLiteral("crHazardSpotters"));
-        m_hazardSpotters->setToolTip(tr("Who must hold each hazard: the show's spotters, in Show Settings ▸ Hazards."));
-        connect(m_hazardSpotters, &QPushButton::clicked, this, [this]() {
-            ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
-        });
-        QVBoxLayout *hb = new QVBoxLayout();
-        /* The master lockout: this computer's, over every cue, phone and
-           board. Its word says which way it stands, not the colour alone. */
-        m_hazardLockout = new QPushButton(m_hazardBox);
-        m_hazardLockout->setObjectName(QStringLiteral("crHazardLockout"));
-        m_hazardLockout->setCheckable(true);
-        connect(m_hazardLockout, &QPushButton::clicked, this, [this](bool on) {
-            if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-                k->setHazardLockout(on);
-        });
-        hb->addWidget(m_hazardLockout);
-        hb->addWidget(m_hazardSpotters);
-        hb->addWidget(m_hazardSetUp);
-        hb->addStretch(1);
-        hh->addLayout(hb);
-        if (DeskRecord *desk = m_doc->deskRecord())
-            connect(desk, &DeskRecord::changed, this, &CueRunner::refreshHazards);
-        v->addWidget(m_hazardBox);
-        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-            connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);
-        connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshHazards);
-        connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshHazards);
-        refreshHazards();
-    }
-
-    /* Every other remote, beside the spotters (the owner, 2026-12-23: "and
-       any other remote control status as well during the run"). */
-    {
-        m_remoteBox = new QWidget(this);
-        m_remoteBox->setObjectName(QStringLiteral("crRemoteBox"));
-        QHBoxLayout *rh = new QHBoxLayout(m_remoteBox);
-        rh->setContentsMargins(0, 0, 0, 0);
-        QLabel *title = new QLabel(tr("Remotes"), m_remoteBox);
-        QFont tf = title->font();
-        tf.setBold(true);
-        title->setFont(tf);
-        rh->addWidget(title, 0, Qt::AlignTop);
-        m_remoteRow = new QLabel(m_remoteBox);
-        m_remoteRow->setObjectName(QStringLiteral("crRemotes"));
-        m_remoteRow->setTextFormat(Qt::RichText);
-        m_remoteRow->setWordWrap(true);
-        QFont rf = m_remoteRow->font();     // read across the booth, as the spotters'
-        if (rf.pointSizeF() > 0)
-            rf.setPointSizeF(rf.pointSizeF() * 1.2);
-        else if (rf.pixelSize() > 0)
-            rf.setPixelSize(qRound(rf.pixelSize() * 1.2));
-        m_remoteRow->setFont(rf);
-        m_remoteBox->setToolTip(tr("What works this show besides this window: control surfaces and game controllers, "
-                                   "crew stations' phones, the phone Run page (Companion too) and the focus remote. "
-                                   "DROPPED: it was here and has gone. Red: a surface or controller, its keys do "
-                                   "nothing. Amber: a phone. None of them holds GO."));
-        rh->addWidget(m_remoteRow, 1);
-        v->addWidget(m_remoteBox);
-        if (InputOutputMap *iom = m_doc->inputOutputMap())
-        {
-            connect(iom, &InputOutputMap::inputDeviceDisconnected, m_remoteBox, [this]() { refreshRemotes(); });
-            connect(iom, &InputOutputMap::inputDeviceConnected, m_remoteBox, [this]() { refreshRemotes(); });
-            connect(iom, &InputOutputMap::offlinePatchesChanged, m_remoteBox, [this]() { refreshRemotes(); });
-            connect(iom, &InputOutputMap::inputPatchChanged, m_remoteBox, [this]() { refreshRemotes(); });
-            connect(iom, &InputOutputMap::inputSlotChanged, m_remoteBox, [this]() { refreshRemotes(); });
-        }
-        if (CrewCalls *crew = m_doc->crewCalls())
-        {
-            connect(crew, &CrewCalls::stationsChanged, m_remoteBox, [this]() { refreshRemotes(); });
-            connect(crew, &CrewCalls::liveChanged, m_remoteBox, [this]() { refreshRemotes(); });
-        }
-        if (ShowWebAccess *web = m_doc->webAccess())
-            connect(web, &ShowWebAccess::statusChanged, m_remoteBox, [this]() { refreshRemotes(); });
-        if (ShowOperate *op = m_doc->operateSettings())
-            connect(op, &ShowOperate::settingsChanged, m_remoteBox, [this]() { refreshRemotes(); });
-        refreshRemotes();
-    }
 
     /* Teaching show: what each GO, Back and hit just did, in crew words
        (GoLog). Not there at all in any other show. */
@@ -2347,6 +2135,7 @@ void CueRunner::buildFullLayout()
     {
         QWidget *strip = new QWidget(this);
         strip->setObjectName(QStringLiteral("crSafety"));
+        m_safety = strip;
         QHBoxLayout *sl = new QHBoxLayout(strip);
         sl->setContentsMargins(0, 0, 0, 0);
         sl->setSpacing(8);
@@ -2396,6 +2185,9 @@ void CueRunner::buildFullLayout()
     }
     refreshPadKeys();
     applyGlanceColours();
+    refreshParked();
+    refreshRemotes();
+    refreshHazards();
 
     /* The hits armed now, under GO (feat/052-run-hits). */
     m_hitScroll = new QScrollArea(this);
@@ -2777,6 +2569,7 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
             m_padFrame->raise();
     }
     layoutPanel();
+    fitSide();
     fitHitStrip();
     if (m_blind != nullptr && !m_blind->isHidden())
         placeBlind();
@@ -2797,13 +2590,15 @@ void CueRunner::setRunnerSize(Size size)
     // Every widget member lives under the children deleted above: none may
     // outlive them (the refresh slots read these on the next state change).
     m_header = nullptr;
-    // The Hazards box is in the full layout only: its parts went with it.
-    m_hazardBox = nullptr;
-    m_hazardList = nullptr;
-    m_hazardCall = nullptr;
-    m_spotterRow = nullptr;
-    m_remoteBox = nullptr;
-    m_remoteRow = nullptr;
+    // The side column is in the full layout only: its parts went with it.
+    m_side = nullptr;
+    m_safety = nullptr;
+    m_hazards = nullptr;
+    m_nextHazards = nullptr;
+    m_crewRows = nullptr;
+    m_remoteRows = nullptr;
+    m_readyCheck = nullptr;
+    m_parkedBox = nullptr;
     m_followBox = nullptr;
     m_timecode = nullptr;
     m_mode = nullptr;

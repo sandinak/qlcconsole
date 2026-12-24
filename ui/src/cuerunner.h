@@ -32,6 +32,9 @@
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
+class ReadyCheckPanel;
+class HazardPanel;
+class StateRows;
 class QFont;
 class CueRunnerHandle;
 class CueListFollow;
@@ -460,33 +463,25 @@ private:
     class QListWidget *m_parked = nullptr;
     QPushButton *m_unpark = nullptr;
     void refreshParked();
-    /** Board Q352/Q353, Full only: each hazard, its kind and whether it is
-     *  armed, held or out now; hidden while the show has none. */
-    QWidget *m_hazardBox = nullptr;
-    QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
-    QLabel *m_hazardList = nullptr;
-    /** Each spotter: SAFE, ARMED..., NO PHONE, or DROPPED once a phone that
-     *  was there has gone (spotterChips()) */
-    QLabel *m_spotterRow = nullptr;
-    QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
-    quint32 m_hazardNextCue = 0xFFFFFFFF;
-    /** Every other remote (RemoteStatus): boards, game controllers, crew
-     *  stations, phone pages; its box hidden until the show has one. */
-    QWidget *m_remoteBox = nullptr;
-    QLabel *m_remoteRow = nullptr;
+    /** Full only: the column under STOP ALL and Blackout -- hazards and
+     *  spotters (HazardPanel), the crew with its ready check, the other
+     *  remotes (RemoteStatus), what is parked. Hidden with nothing to say. */
+    QScrollArea *m_side = nullptr;
+    QWidget *m_safety = nullptr;        //!< STOP ALL and Blackout, the column's width
+    HazardPanel *m_hazards = nullptr;
+    StateRows *m_crewRows = nullptr;
+    StateRows *m_remoteRows = nullptr;
+    ReadyCheckPanel *m_readyCheck = nullptr;
     RemoteStatus m_remotes;
-    void refreshRemotes();
-    /** The spotters' chips, as rich text; empty with no named spotter.
-     *  @p needed: whom the next cue waits for. */
-    QString spotterChips(const QSet<quint32> &needed);
-    QPushButton *m_hazardSetUp = nullptr;
-    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
-    QPushButton *m_hazardSpotters = nullptr;
-    /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
-    QLabel *m_hazardCall = nullptr;
-    /** Board Q402 review: the call's state word on a coloured badge */
-    QLabel *m_hazardBadge = nullptr;
+    /** Every row in view: details go first, then the rows pair up */
+    void fitSide();
     void refreshHazards();
+    void refreshRemotes();
+    /** What the next cue does with the hazards (HazardPanel::next()), in the
+     *  NEXT pane */
+    QLabel *m_nextHazards = nullptr;
+    void refreshNextHazards();
+    quint32 m_hazardNextCue = 0xFFFFFFFF;
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;
     QToolButton *m_subBack = nullptr;

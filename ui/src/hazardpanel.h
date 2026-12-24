@@ -62,10 +62,14 @@ public:
         QColor ink;
         QString detail;     ///< under the name, while there is room
         QString tip;
+        /** The ready check's tick before the name (Doc::readyCheck()): none
+         *  while no check is on */
+        enum Mark { NoMark, NotInPlace, InPlace } mark = NoMark;
+        quint32 id = 0xFFFFFFFF;
         bool operator==(const Row &o) const
         {
             return name == o.name && word == o.word && fill == o.fill && ink == o.ink && detail == o.detail
-                   && tip == o.tip;
+                   && tip == o.tip && mark == o.mark && id == o.id;
         }
     };
 
@@ -87,13 +91,19 @@ public:
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
+signals:
+    /** A row's tick clicked: @p inPlace is what it asks for */
+    void markClicked(quint32 id, bool inPlace);
+
 protected:
+    void mousePressEvent(QMouseEvent *ev) override;
     void paintEvent(QPaintEvent *ev) override;
     bool event(QEvent *ev) override;
     void changeEvent(QEvent *ev) override;
 
 private:
     QRect cell(int row) const;
+    QRect markRect(int row) const;
     int cellHeight(Level level) const;
     int captionHeight(Level level) const;
     QFont badgeFont() const;
@@ -129,6 +139,8 @@ public:
     bool hasHazards() const { return m_any; }
 
     void setLevel(StateRows::Level level);
+    /** Its height at @p level, as wide as it is */
+    int heightAt(StateRows::Level level) const;
 
     /** What the next cue (GO's) does with the show's hazards, in one line:
      *  "Fires SL-LASER, SR-LASER", "SL-LASER stays off: needs SL-SP2",
