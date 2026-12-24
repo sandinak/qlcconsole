@@ -1485,7 +1485,7 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("inline"));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').parentNode.id")).toString(),
              QStringLiteral("unlockslot"));
-    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type the show PIN to hold or arm."));
+    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type your PIN to hold or arm."));
     sent();
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });

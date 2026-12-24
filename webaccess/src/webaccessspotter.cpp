@@ -26,6 +26,7 @@
 #include "webaccessspotter.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "crewcalls.h"
 #include "showcontrol.h"
 #include "showtreecontroller.h"
 #include "fixture.h"
@@ -96,6 +97,25 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
         m_last.clear();
         publishPresence();
     });
+    /* The crew PIN changed: a page let in by the old one is locked again,
+       and what it held or armed is let go. */
+    if (CrewCalls *crew = m_doc->crewCalls())
+        connect(crew, &CrewCalls::stationsChanged, this, [this]() {
+            const QList<const void *> pages = m_crewUnlocked.keys();
+            bool any = false;
+            for (const void *client : pages)
+            {
+                if (m_crewUnlocked.value(client) == m_doc->crewCalls()->pinHash())
+                    continue;
+                m_crewUnlocked.remove(client);
+                m_last.remove(client);
+                any = true;
+                if (!m_unlocked.contains(client))
+                    letGo(client, m_spotterOf.value(client, kNoSpotter));
+            }
+            if (any)
+                poll();
+        });
     /* The show's PIN changed (set, changed, cleared): no page keeps the
        old unlock, and what an unlocked page held or armed is let go
        (review N5). */
@@ -108,6 +128,7 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
                 return;
             m_pinHash = now;
             m_unlocked.clear();
+            m_crewUnlocked.clear();
             OutputRuleKeeper *k = m_doc->outputRuleKeeper();
             for (auto it = m_holder.constBegin(); it != m_holder.constEnd(); ++it)
                 if (k != nullptr)
@@ -158,7 +179,30 @@ bool WebAccessSpotter::locked(const void *client) const
     if (!pinRequired())
         return false;
     const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
-    return !hasPin || !m_unlocked.contains(client);
+    return !hasPin || !(m_unlocked.contains(client) || crewUnlocked(client));
+}
+
+bool WebAccessSpotter::crewPinOpens(const QString &pin) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const CrewCalls *crew = m_doc->crewCalls();
+    return k != nullptr && k->spotterPhones() && crew != nullptr && crew->checkPin(pin);
+}
+
+bool WebAccessSpotter::crewUnlocked(const void *client) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const CrewCalls *crew = m_doc->crewCalls();
+    const QString given = m_crewUnlocked.value(client);
+    return !given.isEmpty() && k != nullptr && k->spotterPhones() && crew != nullptr && crew->pinHash() == given;
+}
+
+void WebAccessSpotter::setCrewUnlocked(const void *client)
+{
+    if (const CrewCalls *crew = m_doc->crewCalls())
+        m_crewUnlocked.insert(client, crew->pinHash());
+    m_last.remove(client);
+    poll();
 }
 
 bool WebAccessSpotter::pairedNow(const void *client) const
@@ -308,6 +352,7 @@ void WebAccessSpotter::removeClient(const void *client)
     m_pairOf.remove(client);
     m_pickAgain.remove(client);
     m_unlocked.remove(client);
+    m_crewUnlocked.remove(client);
     m_mustLift.remove(client);
     m_last.remove(client);
     if (m_spotterOf.isEmpty())

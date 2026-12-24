@@ -574,6 +574,10 @@ private slots:
      *  it unstamped: nothing fires. */
     void aStartDuringFadeAndStopNeverFires();
 
+    /** A phone user's sheet: a spotter's cues in running order (on, stays
+     *  on, off), how each comes and what else is in it; a station's calls;
+     *  a skipped cue left out; the job kept with the show */
+    void aPhoneUsersSheetListsTheirCues();
     /* A board or a game controller read on a thread of its own, the main
        thread busy: QLCIOPlugin::inputReadAtOnce(). */
     /** Kill pressed 100 ms into a 2 s stall: off at the output within

@@ -100,6 +100,15 @@ public:
 
     /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
     void setUnlocked(const void *client);
+    /** Whether @p pin is the crew PIN and lets a spotter's phone in: only
+     *  with the show's phones on, where a QR alone makes a phone a spotter
+     *  (nobody picks a name). It is what a printed sheet carries, so the
+     *  show's PIN, which also works GO and opens Design, stays with the
+     *  operator. */
+    bool crewPinOpens(const QString &pin) const;
+    /** @p client gave the crew PIN (crewPinOpens()): it may hold and arm,
+     *  this page alone, until the crew PIN changes. */
+    void setCrewUnlocked(const void *client);
     /** The card @p client is paired by now ("show|id|token"), empty when
      *  none: what makes a phone known to the crew network's PIN count
      *  (CrewPinGate), never its address. */
@@ -227,6 +236,11 @@ private:
     QString m_pinHash;
     /** Pages that gave the show's PIN */
     QSet<const void *> m_unlocked;
+    /** Pages that gave the crew PIN -> its hash then: another one now, and
+     *  the page is locked again */
+    QHash<const void *, QString> m_crewUnlocked;
+    /** Whether @p client gave the crew PIN and it still opens the page */
+    bool crewUnlocked(const void *client) const;
     /** Each page -> when it was last heard (ms since the epoch) */
     QHash<const void *, qint64> m_heard;
 };

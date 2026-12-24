@@ -4513,6 +4513,95 @@ void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
     dropPage(ws);
 }
 
+void WebAccess_Test::theCrewPinLetsASpottersPhoneInAndNoFurther()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    m_doc->addFixture(jet);
+    // A Running one too, to arm.
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setUniverse(0);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    m_doc->operateSettings()->setRemoteGo(true);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    startWeb(false);
+
+    // As the page does on opening: the PIN first, then its card.
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    // No card yet: nobody to hold for.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|nospotter")));
+    QVERIFY(!k->isSpotterHeld(lso));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso).arg(k->spotterToken(lso)));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(ws, true);
+    QTRY_VERIFY(k->isSpotterHeld(lso));
+    // Its page alone: GO on the same connection still wants the show's PIN.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|needpin")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|bad")));
+    // Another crew PIN: the hold is let go and the page is locked again.
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("9753")));
+    QTRY_VERIFY(!k->isSpotterHeld(lso));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|needpin")));
+    // Armed with the new one, then the crew PIN cleared: disarmed, and locked again.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|9753"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(lso));
+    QVERIFY(m_doc->crewCalls()->setPin(QString()));
+    QTRY_VERIFY(!k->isSpotterArmed(lso));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|needpin")));
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("9753")));
+    // Too many wrong ones: the right crew PIN is refused too, until the lockout ends.
+    for (int i = 0; i < 6; ++i)
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|0000"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|locked")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|9753"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|locked")));
+    // From the crew network, by its own count: the crew PIN is right there as well.
+    {
+        WebAccess *srv = m_web;
+        const QHostAddress phone(QStringLiteral("10.250.0.9"));
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), true), QStringLiteral("ok"));
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), false), QStringLiteral("bad"));
+    }
+    // With the phones off a name picks a spotter: the crew PIN is then no spotter's.
+    plan = k->spotterPlan();
+    plan.phones = false;
+    QVERIFY(k->setSpotterPlan(plan));
+    QVERIFY(!m_web->m_spotter->crewPinOpens(QStringLiteral("9753")));
+    dropPage(ws);
+}
+
 void WebAccess_Test::phonesOnMeansQrOnlyAndNeedsAPin()
 {
     Fixture *jet = new Fixture(m_doc);
