@@ -64,6 +64,9 @@ private slots:
     /** What an sACN source sends reaches the input: the right universe,
      *  the channels that changed, a short packet's channels only. */
     void aUnicastSourceDrivesTheInput();
+    /** An input moved to another multicast group listens there; one on a
+     *  unicast port is left alone by it. */
+    void anInputFollowsItsMulticastAddress();
     /** Patching while the other universes send. */
     void patchingWhileSendingIsSafe();
 

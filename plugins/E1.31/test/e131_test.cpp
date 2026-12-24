@@ -579,6 +579,33 @@ void E131_Test::aUnicastSourceDrivesTheInput()
     QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
 }
 
+void E131_Test::anInputFollowsItsMulticastAddress()
+{
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, {});
+    ctrl->addUniverse(0, E131Controller::Input);
+    ctrl->addUniverse(1, E131Controller::Input);
+    ctrl->setInputMulticast(1, true);
+
+    // Universe 1 to universe 2's group: they share its socket from here on.
+    QVERIFY(ctrl->getUniverseInfo(0)->inputSocket != ctrl->getUniverseInfo(1)->inputSocket);
+    ctrl->setInputMCastAddress(0, "239.255.0.2", false);
+    QVERIFY2(ctrl->getUniverseInfo(0)->inputSocket == ctrl->getUniverseInfo(1)->inputSocket,
+             "the input still listens to its old group");
+
+    // On a unicast port, the multicast address (stored with the rest in the
+    // show) leaves the port listening.
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(0, port);
+    ctrl->setInputMulticast(0, false);
+    ctrl->setInputMCastAddress(0, "239.255.0.9", false);
+    QSignalSpy spy(ctrl, &E131Controller::valueChanged);
+    QByteArray packet;
+    E131Packetizer(QString()).setupE131Dmx(packet, 1, 100, QByteArray(1, char(50)));
+    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
+    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the unicast port no longer listens", 3000);
+}
+
 /* Universe 21 sends without a pause, as its thread does, while others are
    patched and unpatched on the same line: the controller's one map of
    universes was changed under it. */

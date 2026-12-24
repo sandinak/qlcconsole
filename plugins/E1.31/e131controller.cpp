@@ -188,7 +188,9 @@ void E131Controller::setInputMCastAddress(quint32 universe, QString address, boo
 
     info.inputMcastAddress = newAddress;
 
-    if (!info.inputMulticast)
+    // Listening on multicast: join the new group. Listening on a unicast
+    // port: nothing to change until it goes back to multicast.
+    if (info.inputMulticast)
     {
         info.inputSocket.clear();
         info.inputSocket = getInputSocket(true, info.inputMcastAddress, E131_DEFAULT_PORT);
