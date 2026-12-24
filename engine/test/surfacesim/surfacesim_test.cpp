@@ -6302,14 +6302,31 @@ void SurfaceSim_Test::aCuesTargetMovesAreStripsAfterItsHits()
     const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
     QVERIFY(list != nullptr && list->cues.size() >= 2);
     const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
-    const int layers = int(list->cues.at(0).layers.size());
+    const quint32 dimLayer = list->cues.at(0).layers.first().id;
     StageTarget *ann = m_doc->monitorProperties()->addStageTarget();
     ann->setName(QStringLiteral("Ann"));
     ann->setPosition(QVector3D(2, 3, 0));
+    // A second layer of cue 1, aimed at Ann.
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    aim->setName(QStringLiteral("On Ann"));
+    aim->setStageTargetId(ann->id());
+    QVERIFY(m_doc->addPalette(aim));
+    FixtureGroup *front = new FixtureGroup(m_doc);
+    front->setName(QStringLiteral("Front"));
+    m_doc->addFixtureGroup(front);
+    front->assignFixture(m_doc->fixtures().first()->id());
+    ShowTree::Target frontT;
+    frontT.groups << front->id();
+    const quint32 aimLayer = st->addLayer(c1, frontT);
+    st->setLayerLook(c1, aimLayer, st->lookForPalette(aim->id()));
+    list = st->cueList(m_doc->controlMap()->runTabList());
+    const int layers = int(list->cues.at(0).layers.size());
+    QCOMPARE(layers, 2);
     StageTarget::Blocked by;
     by.hasOffset = true;
     by.offset = QVector3D(3, 0, 0);
     QVERIFY(st->recordTargetMoves(c1, { { ann->id(), by } }));
+    QCOMPARE(st->layersAimedAt(c1, ann->id()), QList<quint32>({ aimLayer }));
     BoardTransport::EditHandler h;
     h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
     bt->setEditHandler(h);
@@ -6326,8 +6343,68 @@ void SurfaceSim_Test::aCuesTargetMovesAreStripsAfterItsHits()
     QCOMPARE(bt->stripState(u, ms), S::Move);
     QCOMPARE(xtStripColours(m_stub).value(ms), 6);      // cyan
     QVERIFY2(xtStripLine(m_stub, 0).value(ms).contains(QStringLiteral("Ann")), qPrintable(xtStripLine(m_stub, 0).value(ms)));
-    QCOMPARE(xtStripLine(m_stub, 1).value(ms).trimmed(), QStringLiteral("Moves"));
+    const QString place = xtStripLine(m_stub, 1).value(ms).trimmed();
+    QVERIFY2(!place.isEmpty() && !place.endsWith(QLatin1Char('*')), qPrintable(place));     // where it goes
     QCOMPARE(bt->stripMove(u, ms + 1), ShowTree::invalidId());
+    QCOMPARE(bt->moveLevel(ann->id()), 255);            // the motor: all the way
+    const QVector3D from = ann->positionIn(st->blockingBefore(c1));
+    const QVector3D to = ann->positionIn(st->cueBlocking(c1));
+    QVERIFY(qAbs(to.x() - from.x() - 3.0f) < 0.01f);
+
+    // The fader half way: the preview has her half way, green "50%*"; nothing stored.
+    const int before = int(st->undoSteps().size());
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * ms), 64));
+    settle();
+    QVERIFY(bt->hasMoveRides());
+    const qreal f = st->previewTargetMove(c1, ann->id());
+    QVERIFY2(f > 0.3 && f < 0.7, qPrintable(QString::number(f)));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, ms), S::Changed);
+    QVERIFY2(xtStripLine(m_stub, 1).value(ms).trimmed().endsWith(QLatin1Char('*')), qPrintable(xtStripLine(m_stub, 1).value(ms)));
+    QCOMPARE(xt.lamp(128u + kXtEnter), 1);
+    // CANCEL lets it go: all the way again.
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    QVERIFY(!bt->hasMoveRides());
+    QCOMPARE(st->previewTargetMove(c1, ann->id()), 1.0);
+    QCOMPARE(int(st->undoSteps().size()), before);       // nothing was stored
+    QVERIFY(qAbs(ann->positionIn(st->cueBlocking(c1)).x() - to.x()) < 0.01f);
+    // Again, and ENTER records it there: one undo step, half as far.
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * ms), 64));
+    settle();
+    const qreal f2 = st->previewTargetMove(c1, ann->id());
+    const int steps = int(st->undoSteps().size());
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bt->hasMoveRides());
+    QCOMPARE(int(st->undoSteps().size()), steps + 1);
+    const float x = ann->positionIn(st->cueBlocking(c1)).x();
+    QVERIFY2(qAbs(x - (from.x() + 3.0f * float(f2))) < 0.05f, qPrintable(QStringLiteral("%1 %2").arg(x).arg(f2)));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, ms), S::Move);
+
+    // MUTE: she stays where she comes from (the preview); again: she moves.
+    QVERIFY(xtKey(xt, kXtMute1 + ms));
+    settle();
+    QCOMPARE(st->previewTargetMove(c1, ann->id()), 0.0);
+    QCOMPARE(bt->stripState(u, ms), S::Muted);
+    QCOMPARE(xt.lamp(128u + kXtMute1 + ms), 1);
+    QVERIFY(xtKey(xt, kXtMute1 + ms));
+    settle();
+    QCOMPARE(st->previewTargetMove(c1, ann->id()), 1.0);
+    QCOMPARE(bt->stripState(u, ms), S::Move);
+
+    // SOLO: only the layer aimed at her plays; again: the whole cue.
+    QVERIFY(xtKey(xt, kXtSolo1 + ms));
+    settle();
+    QVERIFY(st->isPreviewMuted(c1, dimLayer));
+    QVERIFY(!st->isPreviewMuted(c1, aimLayer));
+    QCOMPARE(xt.lamp(128u + kXtSolo1 + ms), 1);
+    QVERIFY(xtKey(xt, kXtSolo1 + ms));
+    settle();
+    QVERIFY(!st->isPreviewMuted(c1, dimLayer));
 
     // REC: Record Moves in Cue for cue 1, lit; again: off.
     QCOMPARE(xt.lamp(128u + kXtRec1 + ms), 127);
@@ -6349,6 +6426,10 @@ void SurfaceSim_Test::aCuesTargetMovesAreStripsAfterItsHits()
     QCOMPARE(bt->stripState(u, ms), S::Tracked);
     QCOMPARE(xtStripColours(m_stub).value(ms), 4);      // blue
     QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("T ")), qPrintable(xtStripLine(m_stub, 1).value(ms)));
+    // Its fader is cue 1's: nothing tried here.
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * ms), 30));
+    settle();
+    QVERIFY(!bt->hasMoveRides());
 }
 
 void SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign()

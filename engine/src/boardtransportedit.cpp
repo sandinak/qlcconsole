@@ -285,6 +285,11 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
         moveHitFader(universe, l, strip, value);    // a hit's level: set, never fired
         return;
     }
+    if (layer == kNone && stripMove(universe, strip) != kNone)
+    {
+        moveMoveFader(universe, l, strip, value);   // how far the target goes: the preview, until ENTER
+        return;
+    }
     if (layer == kNone && mode(universe) == Build && buildLayerOn(universe, strip, nullptr))
     {
         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
@@ -468,8 +473,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     if (is("cancel"))
     {
         const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
-                         || !m_hitRides.isEmpty();
+                         || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
         m_hitRides.clear();
+        dropMoveRides();
         if (rides != nullptr)
             rides->drop();
         if (bce != nullptr && bce->hasPending())
@@ -486,9 +492,10 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         /* A fader moved and not stored yet is the newest change: UNDO puts it
            back first, as CANCEL does (bench XB12, 12-18: a ride in Build mode
            was not undone). The next UNDO goes to the history. */
-        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty())
+        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty())
         {
             m_hitRides.clear();
+            dropMoveRides();
             if (rides != nullptr)
                 rides->drop();
             if (bce != nullptr && bce->hasPending())
@@ -523,6 +530,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         return true;
     QStringList notes, refused;
     storeHitRides(&notes, &refused);
+    storeMoveRides(&notes, &refused);
     if (rides != nullptr && rides->hasPending())
     {
         QString why;
@@ -671,7 +679,9 @@ void BoardTransport::layerMotors(quint32 universe)
             continue;       // never driven under a hand
         const quint32 layer = stripLayer(universe, i);
         const quint32 hit = layer == kNone ? stripHit(universe, i) : kNone;
+        const quint32 move = layer == kNone && hit == kNone ? stripMove(universe, i) : kNone;
         const int level = hit != kNone ? qMax(0, hitLevel(hit))
+                          : move != kNone ? moveLevel(move)
                           : layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
@@ -805,7 +815,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     const BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     const bool pending = (rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending())
-                         || !m_hitRides.isEmpty();
+                         || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
     const bool build = mode(universe) == Build;
     if (is("jog"))
         return L::Dark;
@@ -817,7 +827,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         return m_edit.save ? L::Live : L::Dark;
     if (is("cancel"))
         return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
-                       || effectPickPending(universe) || !m_hitRides.isEmpty()
+                       || effectPickPending(universe) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty()
                    ? L::Live : L::Dark;
     // A fader change not stored yet: UNDO puts it back first (the jog's effect swap too).
     if (is("undo") && design && (pending || effectPickPending(universe)))
