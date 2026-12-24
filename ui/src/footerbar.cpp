@@ -228,11 +228,42 @@ QList<QWidget *> FooterBar::permanentChips() const
     return out;
 }
 
+bool FooterBar::isWords(const QWidget *w) const
+{
+    return w != nullptr && (w == m_label || w == m_problem || w == m_dismiss);
+}
+
+QString FooterBar::problemWords() const
+{
+    const MessageLog::Entry problem = MessageLog::instance()->entry(m_problemId);
+    if (problem.id == 0)
+        return QString();
+    return QStringLiteral("\u26A0 ") + problem.text
+            + (problem.count > 1 ? tr(" (%1 times)").arg(problem.count) : QString());
+}
+
+int FooterBar::wordsWidth() const
+{
+    const int pad = m_label->contentsMargins().left() + m_label->contentsMargins().right() + 2;
+    int w = 0;
+    const QString problem = problemWords();
+    if (!problem.isEmpty())
+        w += m_problem->fontMetrics().horizontalAdvance(problem) + pad + m_dismiss->sizeHint().width();
+    if (!m_text.isEmpty())
+        w += m_label->fontMetrics().horizontalAdvance(m_text) + pad + (w > 0 ? 6 : 0);
+    return w;
+}
+
 void FooterBar::place()
 {
     // Children are added while the constructor still makes them (event()).
     if (m_foldTimer == nullptr)
         return;
+    if (const int words = wordsWidth(); words != m_wordsWidth)
+    {
+        m_wordsWidth = words;
+        emit wordsChanged();
+    }
     const MessageLog::Entry problem = MessageLog::instance()->entry(m_problemId);
     if (problem.id == 0)
     {
@@ -254,8 +285,7 @@ void FooterBar::place()
     {
         /* The problem first, and beside it what was said since: all it
            needs if they both fit, never less than half. Alone, the row. */
-        const QString words = QStringLiteral("\u26A0 ") + problem.text
-                + (problem.count > 1 ? tr(" (%1 times)").arg(problem.count) : QString());
+        const QString words = problemWords();
         const int pad = m_problem->contentsMargins().left() + m_problem->contentsMargins().right();
         const int close = m_dismiss->sizeHint().width();
         const int all = qMax(0, right - left);

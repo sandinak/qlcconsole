@@ -3329,6 +3329,96 @@ void AppViews_Test::pmjGoLampLitWhenReady()
     QCOMPARE(lastSent(groups), lit);
 }
 
+void AppViews_Test::aFooterMessageLeavesTheStageChipReadable()
+{
+    const QSize oldSize = m_app->size();
+    Doc *doc = m_app->m_doc;
+    ShowTreeController *st = doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
+    QVERIFY(bar != nullptr);
+    auto tidy = qScopeGuard([&]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        if (prod != ShowTree::invalidId())
+            st->removeProduction(prod);
+        m_app->hideViewNotice();
+        bar->clearMessage();
+        MessageLog::instance()->clear();
+        m_app->resize(oldSize);
+        QCoreApplication::processEvents();
+    });
+    // A show running: the mode, the stage, Next and the masters all want room.
+    prod = st->addProduction("Footer");
+    const quint32 listId = st->addCueList(prod, "Act 1", ShowTree::ListMode::NonTracking);
+    st->addCue(listId, -1, "Verse");
+    st->addCue(listId, -1, "Lanterns come down slowly");
+    st->setCurrentProduction(prod);
+    Chaser *list = qobject_cast<Chaser *>(doc->function(st->cueList(listId)->chaser));
+    QVERIFY(list != nullptr);
+    doc->showControl()->setMainCueList(list->id());
+    m_app->show();
+    doc->setMode(Doc::Operate);
+    m_app->m_cueGoAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_stage == App::Stage::Live, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_statusStandby->isVisibleTo(bar), 5000);
+    m_app->hideViewNotice();
+    bar->clearMessage();
+    MessageLog::instance()->clear();
+    auto settle = []() { for (int i = 0; i < 10; ++i) QCoreApplication::processEvents(); };
+    auto squeezed = [bar]() {
+        QStringList out;
+        for (QWidget *w : bar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            if (w->isVisibleTo(bar) && w->property("statusSqueezed").toBool())
+                out << w->objectName();
+        out.sort();
+        return out.join(QLatin1Char(' '));
+    };
+    const QString words = QStringLiteral("Rehearsal mode: the show runs for real, and editing stays open. "
+                                         "Changes are kept when you go back to Design.");
+    for (int width : { 1024, 1440 })
+    {
+        m_app->resize(width, 700);
+        settle();
+        const QString before = squeezed();
+        QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(before));
+        for (bool problem : { false, true })
+        {
+            if (problem)
+                bar->showProblem(words, 0);
+            else
+                bar->showMessage(words);
+            settle();
+            const QLabel *said = problem ? bar->problemLabel() : bar->messageLabel();
+            const QString at = QStringLiteral("%1 wide, problem %2: words %3 px, squeezed \"%4\", before \"%5\"")
+                                   .arg(width).arg(problem).arg(said->width()).arg(squeezed(), before);
+            qInfo().noquote() << at;
+            QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(at));
+            QVERIFY2(m_app->m_statusStage->width() >= m_app->m_statusStage->sizeHint().width(), qPrintable(at));
+            QVERIFY2(said->isVisibleTo(bar) && said->width() >= 200, qPrintable(at));
+            bar->clearMessage();
+            settle();
+            // The problem stands past its message, over the left-hand chips.
+            QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(at));
+            QVERIFY2(!problem || (said->isVisibleTo(bar) && said->width() >= 200), qPrintable(at));
+            MessageLog::instance()->clear();
+            settle();
+            QVERIFY2(squeezed() == before, qPrintable(at + " after: " + squeezed()));
+        }
+    }
+    /* Into Rehearsal: Next is shown again under the mode's message. Both were
+       charged for, and Next came out from under it as a bare icon with 340 px
+       to spare. */
+    m_app->resize(1440, 700);
+    m_app->slotModeRehearsal();
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_statusStandby->isVisibleTo(bar), 5000);
+    settle();
+    QVERIFY(bar->messageLabel()->isVisibleTo(bar));
+    QVERIFY(!m_app->m_statusStandby->property("statusSqueezed").toBool());
+    bar->clearMessage();
+    QVERIFY(!m_app->m_statusStandby->property("statusSqueezed").toBool());
+}
+
 void AppViews_Test::aProblemOutlivesABoardComingBack()
 {
     MessageLog *log = MessageLog::instance();

@@ -6576,6 +6576,8 @@ void App::fitStatusBar()
        nothing was squeezed -- the footer stuck at 1073 px in a 900 px
        window (viewlayout, CI 2026-11-27). */
     int room = qMin(sb->width(), width()) - 2 * gap;
+    const FooterBar *bar = qobject_cast<const FooterBar *>(sb);
+    const QList<QWidget *> permanent = bar != nullptr ? bar->permanentChips() : QList<QWidget *>();
     // What is not on the list (the Run controls, the spacers, the size grip)
     // keeps its place.
     for (QWidget *w : sb->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
@@ -6584,6 +6586,8 @@ void App::fitStatusBar()
         const FooterBadge *own = qobject_cast<FooterBadge *>(w);
         if (own != nullptr && chips.contains(own->chip()))
             continue;
+        if (bar != nullptr && bar->isWords(w))
+            continue;                   // below: it lies over the bar
         if (!chips.contains(w) && w->isVisibleTo(sb))
             room -= qMax(w->sizeHint().width(), w->minimumWidth()) + gap;
     }
@@ -6626,6 +6630,13 @@ void App::fitStatusBar()
             if (m_footerBadgeOf.contains(w) && !m_footerHidden.contains(w->property("footerId").toString()))
                 room -= gap;
         }
+    /* What the footer says gets its words, up to two fifths of the bar, once
+       the first chip has its own: what lights the stage is read at any time
+       (at 1024 px a long message left the "Stage:" chip its icon alone, for
+       as long as it stood). It lies over the left-hand chips, so their room
+       is the message's too. */
+    int words = bar != nullptr ? qMin(bar->wordsWidth(), qMin(sb->width(), width()) * 2 / 5) : 0;
+    int underWords = 0;                 // taken out of room, still free for a left-hand chip
     // A size hint does not move with the maximum width, so a squeezed chip
     // is measured as it would be drawn: this is the same answer every time
     // the sizes have not changed, and then nothing is touched.
@@ -6633,6 +6644,18 @@ void App::fitStatusBar()
     {
         if (!w->isVisibleTo(sb))
             continue;
+        if (w != chips.first() && words > 0)
+        {
+            underWords = qBound(0, room, words);
+            room -= underWords;
+            words = 0;
+        }
+        const int under = permanent.contains(w) ? 0 : underWords;
+        auto take = [&](int px) {
+            const int shared = qMin(px, under);
+            underWords -= shared;
+            room -= px - shared;
+        };
         // The minimum width too, and a squeezed chip's own (kept aside while
         // it is 0): measured at 0, a chip of a fixed or reserved width came
         // back, did not fit at its real width, was squeezed again -- and the
@@ -6643,7 +6666,7 @@ void App::fitStatusBar()
         FooterBadge *badge = m_footerBadgeOf.value(w, nullptr);
         const bool userHidden = m_footerHidden.contains(w->property("footerId").toString());
         const int iconW = badge != nullptr && !userHidden ? badge->iconWidth() : 0;
-        const int roomForText = room - iconW;
+        const int roomForText = room + under - iconW;
         if (w == m_statusFollowLabel && !m_followChipVariants.isEmpty())
         {
             /* The follow chip shortens before it goes: the longest of its
@@ -6694,12 +6717,12 @@ void App::fitStatusBar()
         }
         const bool fits = !userHidden && want <= roomForText;
         if (fits)
-            room -= want + iconW;
+            take(want + iconW);
         /* Squeezed for room, the chip shrinks to its icon before it goes:
            the icon names what it was, the full line is in the tooltip. */
-        const bool iconOnly = !fits && !userHidden && badge != nullptr && iconW <= room;
+        const bool iconOnly = !fits && !userHidden && badge != nullptr && iconW <= room + under;
         if (iconOnly)
-            room -= iconW;
+            take(iconW);
         if (badge != nullptr)
         {
             const bool dropped = !fits && !iconOnly;
@@ -11481,6 +11504,8 @@ void App::initStatusBar()
     m_statusFitTimer->setSingleShot(true);
     m_statusFitTimer->setInterval(0);
     connect(m_statusFitTimer, &QTimer::timeout, this, &App::fitStatusBar);
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        connect(bar, &FooterBar::wordsChanged, m_statusFitTimer, qOverload<>(&QTimer::start));
     sb->installEventFilter(this);       // a chip's size changed: fit again
 
     // Create mode label (far left). No stretch: a dedicated spacer centres the

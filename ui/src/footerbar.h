@@ -86,7 +86,18 @@ public:
     QLabel *problemLabel() const { return m_problem; }
     QToolButton *missedChip() const { return m_missed; }
 
+    /** The permanent chips (addPermanentWidget()), shown or not. */
+    QList<QWidget *> permanentChips() const;
+    /** @p w is part of the words (the message, the problem and its ×): laid
+     *  over the bar, it takes no chip's room of itself. */
+    bool isWords(const QWidget *w) const;
+    /** The width the words shown now would like, whole; 0 with none. It does
+     *  not depend on the room they have. */
+    int wordsWidth() const;
+
 signals:
+    /** wordsWidth() changed: words came, went or are others. */
+    void wordsChanged();
     /** The problem or the "⚠ 1" was clicked: show Recent messages. */
     void recentRequested();
 
@@ -104,8 +115,8 @@ private:
     /** Take the standing problem down: seen, or counted on the chip. */
     void foldProblem(bool seen);
     void updateMissed();
-    /** The permanent chips (addPermanentWidget()), shown or not. */
-    QList<QWidget *> permanentChips() const;
+    /** The standing problem as it is written, "" with none. */
+    QString problemWords() const;
 
     QLabel *m_label = nullptr;
     QString m_text;
@@ -118,6 +129,7 @@ private:
     int m_problemMs = kDesignMs;
     qint64 m_problemId = 0;             ///< the one standing (MessageLog); 0 none
     qint64 m_elsewhereId = 0;
+    int m_wordsWidth = 0;               ///< as last told (wordsChanged())
 };
 
 #endif
