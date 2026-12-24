@@ -892,7 +892,7 @@ It is built as one thing, on one layer: a click on any part selects the
 whole fountain, which drags and turns (**]** / **[**) as one, flame and all,
 and a layer or group lock holds all of it (and lifts from any of its
 pieces). Double-click a part to work on it alone (**Esc**, or a click
-outside, comes back out). Light pointed at the inner wall — pars
+outside, comes back out), or pick its row in Plot layers. Light pointed at the inner wall — pars
 in the gap, washing it — lands on its face.
 
 **The fountain's editor.** Double-click the base: its editor is titled with

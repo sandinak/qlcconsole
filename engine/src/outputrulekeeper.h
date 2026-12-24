@@ -327,12 +327,16 @@ public:
     /** The preview let go of the stage (a GO took it, Operate, the preview
      *  stopped): each curtain travels from where it was held to what plays
      *  under it over @p glideMs (the cue's fade: a motor is never told to
-     *  jump), else keeps the value it has (LTP). Main thread. */
-    void releaseMachineryForEdit(uint glideMs = 0);
+     *  jump), else keeps the value it has (LTP). @p keepDrawn: nothing plays
+     *  for real, so the plot goes on drawing each where the cue in edit had
+     *  it, until it moves for real. Main thread. */
+    void releaseMachineryForEdit(uint glideMs = 0, bool keepDrawn = false);
     bool machineryHeldForEdit() const;
     /** True while fixture @p fixtureId is held for editing; @p drawn (when
      *  given) where the cue in edit puts it -- empty when that cue (and the
-     *  ones before it) never drives it: drawn where it is. Any thread. */
+     *  ones before it) never drives it: drawn where it is. So is one a
+     *  preview or an editor would have moved (Universe::previewedValue()),
+     *  and one releaseMachineryForEdit() keeps drawn. Main thread. */
     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
 
     /** Q350 (Fixture::OneShotBehaviour): a Back from a run. Each one-shot
@@ -1020,6 +1024,13 @@ public:
     /** The safe values of one universe's Show-only channels (UNIVERSE_SIZE
      *  bytes, 0 elsewhere) -- what rebuild() hands it */
     QByteArray safeValuesFor(quint32 universe) const;
+    /** What Blackout cut may come back: a GO, or a cue picked in Design.
+     *  Nothing while Blackout is on. */
+    void endBlackoutCut();
+    /** One universe's Universe::BlackoutRule per channel: lasers and
+     *  hazards off (@p safe: at what value), machinery left alone, and the
+     *  fixture each belongs to (@p units) */
+    QByteArray blackoutRulesFor(quint32 universe, QByteArray *safe, QVector<quint32> *units) const;
     /** Q326: one universe's Show-only pan and tilt channels
      *  (FixtureRest::holdsPosition(); one byte each, 1 where it is) --
      *  what the emergency stop holds where they are */
@@ -1161,6 +1172,18 @@ private:
      *  the values held on the output, and where the cue in edit puts it */
     QHash<quint32, QByteArray> m_editHeld;
     QHash<quint32, QByteArray> m_editDrawn;
+    /** releaseMachineryForEdit(keepDrawn): fixture -> where it is drawn,
+     *  and where it was; over once it is anywhere else (main thread) */
+    QHash<quint32, QPair<QByteArray, QByteArray> > m_restDrawn;
+    /** Every patched machine (rebuild()), and the wait for a preview to put
+     *  one somewhere else on the plot (main thread) */
+    QSet<quint32> m_machineIds;
+    QTimer *m_previewedTimer = nullptr;
+    size_t m_previewedSeen = 0;
+    /** What the universes hold on @p fixture's channels now */
+    QByteArray machineLevels(const Fixture *fixture) const;
+    void forgetDrawnMachinery();
+    void checkPreviewedMachinery();
     std::unique_ptr<OutputLayer> m_editLayer;
     /** One-shots held by a Back until the next GO (guarded) */
     QHash<quint32, QByteArray> m_backHeld;

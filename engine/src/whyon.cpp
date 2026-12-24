@@ -42,6 +42,7 @@
 #include "function.h"
 #include "fixture.h"
 #include "teachingsettings.h"
+#include "stagemachines.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -1053,6 +1054,17 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.text = tr("Nothing sets it now: it kept the last value it was given");
         winnerText = l.text;
         a.lines << l;
+        // A curtain or a lift: meant to stay, and the cue that put it there.
+        const QString held = fxi == nullptr || intensityCh ? QString() : doc->stageMachines()->held(fxi->id());
+        if (!held.isEmpty())
+        {
+            Line h;
+            h.kind = Kind::Nothing;
+            h.verdict = Verdict::Info;
+            h.text = tr("It stays put until a cue or a person moves it (%1)").arg(held);
+            winnerText = h.text;
+            a.lines << h;
+        }
     }
 
     // The stages after the faders, in the order the universe applies them.
@@ -1165,11 +1177,21 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
         Line l;
         l.kind = Kind::Blackout;
         l.verdict = Verdict::Blocks;
-        l.text = (snap.mask & Universe::BlackoutExempt)
-                 ? tr("Blackout is on, but this light is exempt (output rules)")
-                 : tr("Blackout is on: the rig gets 0");
-        if (!(snap.mask & Universe::BlackoutExempt))
+        const Universe::BlackoutRule rule = uni->blackoutRule(a.address);
+        const bool exempt = (snap.mask & Universe::BlackoutExempt) && rule != Universe::BlackoutToSafe;
+        l.text = rule == Universe::BlackoutLeaves ? tr("Blackout is on, but it never moves this")
+                 : exempt ? tr("Blackout is on, but this light is exempt (output rules)")
+                          : tr("Blackout is on: the rig gets 0");
+        if (!exempt && rule != Universe::BlackoutLeaves)
             a.sent = false;
+        a.lines << l;
+    }
+    else if (uni->cutByBlackout(a.address))
+    {
+        Line l;
+        l.kind = Kind::Blackout;
+        l.verdict = Verdict::Blocks;
+        l.text = tr("Blackout cut it: it stays off until the next GO");
         a.lines << l;
     }
 
@@ -1269,6 +1291,8 @@ void WhyOn::addWhyNot(Doc *doc, Answer &a)
         add(Kind::Blind, tr("Teaching mode holds network output until the teacher lets it through")).hold = true;
     if (io->blackout() && !exempt)
         add(Kind::Blackout, tr("Blackout is on"));
+    if (!io->blackout() && uni->cutByBlackout(a.address))
+        add(Kind::Blackout, tr("Blackout cut it: it stays off until the next GO"));
 
     // The masters, the limiter.
     const bool ruled = snap.mask & (Universe::GMExempt | Universe::SwitchOutput);
@@ -1725,7 +1749,9 @@ WhyOn::GroupAnswer WhyOn::explainFixtures(Doc *doc, const QString &name, const Q
             if (l.verdict == Verdict::Blocks)
             {
                 if (l.kind == Kind::Blackout)
-                    g.sentences << tr("Blackout is on, so the rig gets 0.");
+                    g.sentences << (doc->inputOutputMap()->blackout()
+                                        ? tr("Blackout is on, so the rig gets 0.")
+                                        : tr("Blackout cut %1, so it stays off until the next GO.").arg(it));
                 else if (l.hold)
                     g.sentences << tr("Teaching is holding network output, so a networked rig doesn't get %1 yet.").arg(it);
                 else

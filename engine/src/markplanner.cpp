@@ -140,24 +140,38 @@ bool MarkPlanner::darkNow(quint32 fid) const
     const Fixture *fxi = m_doc != nullptr ? m_doc->fixture(fid) : nullptr;
     if (fxi == nullptr)
         return true;
-    const QList<Universe *> unis = m_doc->inputOutputMap()->universes();
-    const quint32 master = fxi->masterIntensityChannel();
-    if (master != QLCChannel::invalid()
-        && liveValue(unis, int(fxi->universe()), int(fxi->address()) + int(master)) <= DARK_LEVEL)
-        return true;
+    // Lit, or nothing says (its mode changed since): not touched
+    return darknessOf(fxi, m_doc->inputOutputMap()->universes()) != Lit;
+}
+
+MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis) const
+{
+    const QVector<CueOutput::LightChannel> light = CueOutput::lightChannels(fxi);
+    bool dark = !light.isEmpty();
+    for (const CueOutput::LightChannel &l : light)
+    {
+        if (l.darkAt(liveValue(unis, int(fxi->universe()), int(fxi->address()) + int(l.channel))))
+            continue;
+        if (l.ring)
+            return Lit;                 // no shutter covers it
+        dark = false;
+    }
+    if (dark)
+        return DimmerDown;
     const QVector<quint32> shutters = ShutterAutoOpen::closingShutters(fxi);
     if (shutters.isEmpty())
-        return false;   // lit by its master, or nothing says (its mode changed since): not touched
+        return Lit;
     for (quint32 c : shutters)
     {
+        // Post-Grand-Master: an auto-opened shutter is open on stage.
         const quint32 abs = fxi->universeAddress() + c;
         const int u = int(abs >> 9);
         const uchar v = (u < unis.size() && unis.at(u) != nullptr)
                 ? unis.at(u)->settledPostGMValue(int(abs & 511)) : 0;
         if (!ShutterAutoOpen::closesAt(fxi->channel(c), v))
-            return false;               // a shutter open: lit
+            return Lit;                 // a shutter open
     }
-    return true;                        // every shutter closed
+    return ShutterClosed;
 }
 
 bool MarkPlanner::handingOver(quint32 fid) const
@@ -389,9 +403,7 @@ void MarkPlanner::evaluatePlan()
         // turns it on. Only the GO drives it.
         if (fxi->outputRules() & Fixture::ShowOnly)
             continue;
-        const quint32 master = fxi->masterIntensityChannel();
-        const QVector<quint32> shutters = ShutterAutoOpen::closingShutters(fxi);
-        if (master == QLCChannel::invalid() && shutters.isEmpty())
+        if (CueOutput::lightChannels(fxi).isEmpty() && ShutterAutoOpen::closingShutters(fxi).isEmpty())
             continue;                        // nothing that can keep it dark
 
         // Handed over to the cue it was for, which plays now: not this one's.
@@ -412,30 +424,15 @@ void MarkPlanner::evaluatePlan()
         }
 
         const int uni = int(fxi->universe());
-        /* Dark right now? Its dimmer down, or its shutter closed. A dimmer
+        /* Dark right now? Its dimmers down, or its shutter closed. A dimmer
            keeps it dark while the shutter is pre-set with the rest (the GO
            brings the level); a closed shutter keeps it dark only while it
            stays closed, so then the shutter is left alone (shutterHeld) and
            the cue opens it. */
-        const bool dimmerDark = master != QLCChannel::invalid()
-                && liveValue(unis, uni, int(fxi->address()) + int(master)) <= DARK_LEVEL;
-        bool shutterDark = false;
-        if (!dimmerDark && !shutters.isEmpty())
-        {
-            shutterDark = true;
-            for (quint32 c : shutters)
-            {
-                // Post-Grand-Master: an auto-opened shutter is open on stage.
-                const quint32 abs = fxi->universeAddress() + c;
-                const int u = int(abs >> 9);
-                const uchar v = (u < unis.size() && unis.at(u) != nullptr)
-                        ? unis.at(u)->settledPostGMValue(int(abs & 511)) : 0;
-                if (!ShutterAutoOpen::closesAt(fxi->channel(c), v))
-                { shutterDark = false; break; }
-            }
-        }
-        if (!dimmerDark && !shutterDark)
+        const Darkness darkness = darknessOf(fxi, unis);
+        if (darkness == Lit)
             continue;
+        const bool shutterDark = darkness == ShutterClosed;
         const QHash<quint32, uchar> hold = shutterDark
                 ? withoutShutters(fxi, fc.nonIntensity) : fc.nonIntensity;
         // Would it actually move? (else pre-setting is pointless)
