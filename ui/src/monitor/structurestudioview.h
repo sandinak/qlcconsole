@@ -1694,6 +1694,8 @@ private:
      *  live channel values against the frame's snapshot, the active scene
      *  starting or stopping, a gobo turning, or a model edit (m_liveDirty). */
     bool liveInputsChanged() const;
+    /** A channel value moved since the last frame. */
+    bool liveValuesChanged() const;
     /** Exposed on screen: visible, its window neither minimised nor covered
      *  (QWindow::isExposed()), and some of it not clipped away. */
     bool onScreen() const;

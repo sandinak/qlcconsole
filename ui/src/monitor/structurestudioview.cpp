@@ -11450,11 +11450,16 @@ bool StructureStudioView::liveInputsChanged() const
         return true;
     if (m_doc == nullptr)
         return false;
+    return m_doc->fixtures().size() != m_liveSnapshot.size() || liveValuesChanged();
+}
+
+bool StructureStudioView::liveValuesChanged() const
+{
     /* Against the frame's own snapshot (takeLiveSnapshot()): a mutex and a
        compare of a few bytes per fixture, where a frame is a whole render. */
+    if (m_doc == nullptr || m_liveSnapshot.isEmpty())
+        return false;
     const QList<Fixture *> fixtures = m_doc->fixtures();
-    if (fixtures.size() != m_liveSnapshot.size())
-        return true;
     for (Fixture *fx : fixtures)
     {
         if (fx == nullptr)
@@ -11523,7 +11528,9 @@ void StructureStudioView::paintEvent(QPaintEvent *)
        - a value that changes now and then does not start a light run;
        - an effect's dark gaps (a zip, a chase on the beat) do not end one:
          kLightHoldMs is longer than they are. */
-    const bool valueFrame = m_valueFrame;
+    /* The values' frame whoever asked for it: a lantern's request often gets
+       there first, and the live tick then finds nothing new to draw. */
+    const bool valueFrame = m_valueFrame || (m_liveValues && liveValuesChanged());
     const bool closeOnLast = m_lastValueAt.isValid() && m_lastValueAt.elapsed() < kValuesFastMs;
     const bool fast = m_supersample > 1 && !m_qualityFrame
                       && (m_degraded || (valueFrame && closeOnLast));

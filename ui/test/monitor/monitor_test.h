@@ -619,6 +619,7 @@ private slots:
     void keptLandingsFollowTheDecks();
     void aPoolOnADeckIsDrawn();
     void theGpuDrawsWhatTheCpuDraws();
+    void changingLightDoesNotMoveTheDepthRange();
     /** A test program never draws on the GPU unless its run asks with
      *  QLC_TEST_GPU=1, even when the test itself sets QLC_RIG_GPU=1: on
      *  macOS 27 each new peak of Metal test processes grew WindowServer

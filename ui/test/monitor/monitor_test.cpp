@@ -19191,6 +19191,75 @@ void Monitor_Test::colouredLightTakesOverAGreySurface()
     QCOMPARE(frame.pixel(0, 0), cyc);
 }
 
+/* "The vibration is VERY subtle .. but its there": the GPU's depth range was
+   each frame's own span, light included, so a light coming and going moved it
+   and surfaces that touch swapped places from frame to frame. It holds still
+   now: a frame that fits is drawn over the range the last one had. */
+void Monitor_Test::changingLightDoesNotMoveTheDepthRange()
+{
+    RhiRaster r;
+    r.keepDepthRange(15.12f, 1.68f);        // a rig, and light inside it
+    const float zNear = r.m_zNear, zFar = r.m_zFar;
+    QVERIFY(zNear > 31.0f && zFar < -14.0f);
+    // Light landing nearer and farther than anything solid.
+    for (float light : { 16.25f, 16.32f, 15.12f, 18.0f, 24.5f, 16.0f })
+    {
+        r.keepDepthRange(light, 1.68f);
+        QCOMPARE(r.m_zNear, zNear);
+        QCOMPARE(r.m_zFar, zFar);
+        r.keepDepthRange(15.12f, 15.0f - light);
+        QCOMPARE(r.m_zNear, zNear);
+        QCOMPARE(r.m_zFar, zFar);
+    }
+    // It grows for what doesn't fit, once, and stays there.
+    r.keepDepthRange(70.0f, 1.68f);
+    QVERIFY(r.m_zNear > 70.0f);
+    QCOMPARE(r.m_zFar, zFar);
+    const float grown = r.m_zNear;
+    r.keepDepthRange(15.12f, 1.68f);
+    QCOMPARE(r.m_zNear, grown);
+    // One frame far out does not cost the depth its precision for good.
+    r.keepDepthRange(20000.0f, 0.0f);
+    r.keepDepthRange(15.12f, 1.68f);
+    QCOMPARE(r.m_zNear, zNear);
+    QCOMPARE(r.m_zFar, zFar);
+    r.keepDepthRange(-1e30f, 1e30f);        // nothing to draw
+    QVERIFY(r.m_zNear > r.m_zFar);
+
+    // On a GPU: faces that touch, drawn under light that comes and goes.
+    const QByteArray was = qgetenv("QLC_RIG_GPU");
+    auto restore = qScopeGuard([&]() {
+        if (was.isNull()) qunsetenv("QLC_RIG_GPU"); else qputenv("QLC_RIG_GPU", was);
+    });
+    qputenv("QLC_RIG_GPU", "1");
+    if (!RhiRaster::available())
+        return;                             // the rule above is the test
+    typedef RhiRaster::Vertex V;
+    QVector<V> solids, light;
+    auto depthAt = [](float x, float y) { return 3.0f + x * 0.0137f + y * 0.0071f; };
+    // One slanted plane twice, cut into different triangles: red, then green.
+    auto tri = [&](QVector<V> &out, QPointF a, QPointF b, QPointF c, float red, float green) {
+        for (const QPointF &p : { a, b, c })
+            out << V{ float(p.x()), float(p.y()), depthAt(float(p.x()), float(p.y())), red, green, 0, 1 };
+    };
+    tri(solids, { 0, 0 }, { 400, 0 }, { 400, 300 }, 1, 0);
+    tri(solids, { 0, 0 }, { 400, 300 }, { 0, 300 }, 1, 0);
+    tri(solids, { 0, 0 }, { 400, 0 }, { 0, 300 }, 0, 1);
+    tri(solids, { 400, 0 }, { 400, 300 }, { 0, 300 }, 0, 1);
+    RhiRaster gpu;
+    QImage first;
+    for (float z : { 5.0f, 12.0f, 14.3f, 9.0f, 17.7f, 5.0f })
+    {
+        light.clear();
+        for (const QPointF &p : { QPointF(10, 10), QPointF(60, 10), QPointF(10, 60) })
+            light << V{ float(p.x()), float(p.y()), z, 0.2f, 0.2f, 0.2f, 0.2f };
+        QVERIFY(gpu.render(QSize(400, 300), 1, solids, QVector<V>(), light));
+        if (first.isNull())
+            first = gpu.scene();
+        QVERIFY2(gpu.scene() == first, qPrintable(QString("light at %1 changed the solids").arg(z)));
+    }
+}
+
 void Monitor_Test::aTestRunDrawsOnTheCpuUnlessItAsksForTheGpu()
 {
     const QByteArray rig = qgetenv("QLC_RIG_GPU");

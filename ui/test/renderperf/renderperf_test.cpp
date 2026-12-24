@@ -851,6 +851,7 @@ void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
     QVERIFY(!v.m_degraded);
 
     // A value that changes now and then: full, no light run.
+    v.m_lastValueAt.invalidate();
     v.m_valueFrame = true;
     v.repaint();
     QVERIFY(!v.m_degraded);
@@ -875,6 +876,14 @@ void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
         QVERIFY2(v.grab().toImage() == light, qPrintable(QString("value frame %1: the rig moved").arg(i)));
     }
 
+    // The values moved and the lantern's request got there first: still theirs.
+    v.m_lastValueAt.invalidate();
+    changeValues(901);
+    emit v.m_lanternPixels->changed();
+    v.repaint();
+    QVERIFY(v.m_degraded);
+    QVERIFY2(v.m_lastValueAt.isValid(), "a frame with new values did not count as one");
+
     // A zip's dark gap: longer than "fast", still the same run.
     QTest::qWait(600);
     v.repaint();
@@ -885,8 +894,11 @@ void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
 
     // It stops: the lantern's frames don't hold the full one back.
     QTRY_VERIFY_WITH_TIMEOUT((emit v.m_lanternPixels->changed(), v.m_qualityFrame), 5000);
-    QVERIFY(v.grab().toImage() == full);
+    changeValues(900);
+    v.m_lastValueAt.invalidate();
+    v.repaint();
     QVERIFY(!v.m_degraded);
+    QVERIFY(v.grab().toImage() == full);
     v.setLiveValues(false);
 }
 
