@@ -197,7 +197,13 @@ public:
          *  asks for Operate; in Operate it takes two controls (Shift held,
          *  the board's rule for a mode switch) and the screen asks before
          *  it leaves (App::slotModeDesignAsked()). Lit while in Operate. */
-        DesignOperateTarget
+        DesignOperateTarget,
+        /** Fire Hit (id 0; the X-Touch's DROP, owner 2026-12-23): the next
+         *  hit of the cue in edit, in turn from H1, played while the key is
+         *  held (ShowTreeController::nextHitToFire(), pressHit()). In
+         *  Design it plays over the cue in preview; in Operate it takes the
+         *  armed hits in turn, as a game controller's RT does. */
+        FireHitTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -375,6 +381,8 @@ public:
     /** A job that writes into the show (Record into Cue, Update Cue):
      *  never from a surface in Operate (rule 8), refused and said there. */
     static bool isEditJob(TargetType type) { return type == RecordCueTarget || type == UpdateCueTarget; }
+    /** Fire Hit: a console key added after Record and Update (DeskRecord seeds it on its own). */
+    static bool isHitJob(TargetType type) { return type == FireHitTarget; }
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
@@ -390,7 +398,7 @@ public:
     /** One of this computer's console jobs (board Q431 A, docs/design/
      *  SURFACES_STATIC.md): Sub GO, Fade and stop, Blackout, Blind, Next /
      *  Previous song, Edit Live's Store, Clear the selection, Tap N, Effect
-     *  speed N, Effect size, Timeline Cycle, Record into Cue, Update Cue. Kept by DeskRecord, per board,
+     *  speed N, Effect size, Timeline Cycle, Record into Cue, Update Cue, Fire Hit. Kept by DeskRecord, per board,
      *  in this computer's settings, never in the show; a show's own copy of
      *  one (an old show's) is a fallback where this computer has none. Flash
      *  a group, a group's level and Spotter status stay the show's. */
@@ -403,6 +411,7 @@ public:
             case ClearSelectionTarget: case TapTarget: case EffectSpeedTarget:
             case EffectSizeTarget: case CycleTimelineTarget:
             case RecordCueTarget: case UpdateCueTarget: case DesignOperateTarget:
+            case FireHitTarget:
                 return true;
             default:
                 return false;
@@ -1251,6 +1260,8 @@ private:
     /** Whether @a place is live by what plays (the hits' rule), not by what
      *  is selected in Design. */
     bool placeRuns(const Place &place) const;
+    /** Design: cue @a cueId, or a sub-cue of it, is selected in the Show Tree. */
+    bool isCueSelected(quint32 cueId) const;
     /** A hit binding on control @a k whose place is live but which may not
      *  fire (its own place is not live). Null: none. */
     const Binding *refusedHitOn(quint64 k) const;
@@ -1311,7 +1322,7 @@ private:
      *  learnSawLatching() read. */
     void observeLearn(quint64 k, uchar value);
     /** Starts, stops or toggles (start: 1, stop: 0, toggle: -1) a function. */
-    void actOnFunction(quint32 fid, int how, const QString &what);
+    void actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId = 0xFFFFFFFF);
     void goList(const Binding &b, bool stop);
     /** The cue list @a b GOes: for a cue, its step and sub-cue in it
      *  (@a subCue -1: a main cue). Null: it has none (or a sub-cue the
@@ -1372,6 +1383,8 @@ private:
     /** the press a learn heard, until its release */
     QSet<quint64> m_swallow;
     /** Momentary functions a press started (the release stops only those) */
+    /** The hit each held Fire Hit control plays, by its key(). */
+    QHash<quint64, quint32> m_fireHeld;
     QSet<quint32> m_heldStarted;
     /** presses that started something (their release lets go; a refused
      *  press has nothing to let go) */

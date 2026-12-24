@@ -993,8 +993,6 @@ feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
   16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
 - Free-fly still beats against the effect runner's own 20 ms timer (JS
   ticks on the main thread), as every effect does.
-- An effect inside an override hit is still under the hit's own
-  (HitOverride) faders.
 - A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done

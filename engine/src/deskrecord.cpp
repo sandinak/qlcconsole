@@ -86,6 +86,9 @@ const QLatin1String kSeededJobs("seededJobs");
    Cue: a board writes into a cue), by identity: a board seeded before them
    gets those two once, and the rest of its keys as the person left them. */
 const QLatin1String kSeededCueJobs("seededCueJobs");
+/* The same for Fire Hit (the X-Touch's DROP, 0.7): a board already set up
+   gets it once, on a key nothing uses. */
+const QLatin1String kSeededHitJobs("seededHitJobs");
 /* Show files this computer does not offer a move for again (Q433 B, Never). */
 const QLatin1String kNeverOffer("neverOfferMove");
 /* The .qlcdesk version this build writes: 2 adds the console jobs. */
@@ -3437,8 +3440,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
 {
     const QString cueKey = settingsGroup() + QLatin1Char('/') + kSeededCueJobs;
     QStringList seededCue = QSettings().value(cueKey).toStringList();
+    const QString hitKey = settingsGroup() + QLatin1Char('/') + kSeededHitJobs;
+    QStringList seededHit = QSettings().value(hitKey).toStringList();
     const bool seenBefore = seededJobs->contains(identity);
-    if ((seenBefore && seededCue.contains(identity)) || m_holdJobSeeding)
+    const bool cueSeen = seenBefore && seededCue.contains(identity);
+    const bool hitSeen = seenBefore && seededHit.contains(identity);
+    if ((cueSeen && hitSeen) || m_holdJobSeeding)
         return false;
     /* A board first plugged in during a show gets its console keys when the
        show is back in Design (a key never takes on a job mid-show). */
@@ -3446,8 +3453,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         return false;
     if (!seenBefore)
         *seededJobs << identity;
-    seededCue << identity;
+    if (!seededCue.contains(identity))
+        seededCue << identity;
     QSettings().setValue(cueKey, seededCue);
+    if (!seededHit.contains(identity))
+        seededHit << identity;
+    QSettings().setValue(hitKey, seededHit);
     ControlMap *cm = m_doc->controlMap();
     SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
@@ -3465,7 +3476,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         if (!r.seed || !ControlMap::consoleJobFromRole(r.role, &t))
             continue;
         // Seeded before: only the keys added since (a cleared key stays cleared).
-        if (seenBefore && !ControlMap::isEditJob(t.type))
+        if (ControlMap::isHitJob(t.type) ? hitSeen : ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
             continue;
         if (taken.contains(r.channel))
         {
@@ -3524,6 +3535,9 @@ void DeskRecord::forgetJobsSeeded(const QString &identity)
     QStringList seededCue = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededCueJobs).toStringList();
     if (seededCue.removeAll(identity) > 0)
         QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededCueJobs, seededCue);
+    QStringList seededHit = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededHitJobs).toStringList();
+    if (seededHit.removeAll(identity) > 0)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededHitJobs, seededHit);
 }
 
 int DeskRecord::moveShowJobs(QString *summary, QStringList *kept, const QHash<quint64, QString> &taken)
