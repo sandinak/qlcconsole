@@ -50,6 +50,7 @@ private slots:
      *  the universes stayed locked, and every light froze */
     void aChannelThatIsNotThereNeverStopsTheOutput();
     void theDeskPageShowsItsOwnChannels();
+    void aChannelResetRedrawsItsOwnPage();
 
 private:
     /** Sends @p commands from the page: what it has heard since the last time,

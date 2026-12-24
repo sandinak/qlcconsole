@@ -323,4 +323,21 @@ void VCPage_Test::theDeskPageShowsItsOwnChannels()
     QCOMPARE(html.count("<option "), int(universes));
 }
 
+void VCPage_Test::aChannelResetRedrawsItsOwnPage()
+{
+    const int perPage = m_sd->getSlidersNumber();
+    m_sd->setAbsoluteChannelValue(512 + 100, 77);
+    // The console is on universe 1, page 1; the browser on universe 2
+    const QString drawn = send({ "QLC+API|sdResetChannel|613" }).last();
+    QVERIFY(!m_sd->isChannelOverridden(612));
+    QCOMPARE(drawn.section('|', 2, 2).toInt(), 100 / perPage * perPage + 1);
+    QVERIFY(drawn.contains("|101|0|"));
+
+    m_sd->setAbsoluteChannelValue(512, 9);
+    m_sd->setAbsoluteChannelValue(5, 9);
+    QVERIFY(send({ "QLC+API|sdResetUniverse|2" }).last().startsWith("QLC+API|getChannelsValues|1|0|"));
+    QVERIFY(!m_sd->isChannelOverridden(512));
+    QVERIFY(m_sd->isChannelOverridden(5));
+}
+
 QTEST_MAIN(VCPage_Test)

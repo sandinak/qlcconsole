@@ -577,9 +577,10 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
             quint32 chNum = cmdList[2].toUInt() - 1;
             m_sd->resetChannel(chNum);
             wsAPIMessage = "QLC+API|getChannelsValues|";
+            // The page the channel is on: the console may be on another
+            const int perPage = qMax(1, m_sd->getSlidersNumber());
             wsAPIMessage.append(WebAccessSimpleDesk::getChannelsMessage(
-                                m_doc, m_sd, m_sd->getCurrentUniverseIndex(),
-                                (m_sd->getCurrentPage() - 1) * m_sd->getSlidersNumber(), m_sd->getSlidersNumber()));
+                                m_doc, m_sd, chNum >> 9, int(chNum & 0x01FF) / perPage * perPage, perPage));
         }
         else if (apiCmd == "sdResetUniverse")
         {
