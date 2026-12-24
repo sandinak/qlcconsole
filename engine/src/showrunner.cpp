@@ -916,7 +916,8 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
             ChaserAction a;
             a.m_action = ChaserSetStepIndex;
             a.m_stepIndex = target;
-            a.m_masterIntensity = 1.0;
+            // The track's level: at 1.0 every cue but the first played at full
+            a.m_masterIntensity = c->getAttributeValue(Function::Intensity);
             a.m_stepIntensity = 1.0;
             a.m_fadeMode = Chaser::FromFunction;   // use the step's own fade times
             c->setAction(a);
