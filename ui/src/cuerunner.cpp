@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
+#include <QSettings>
 #include <QScrollBar>
 #include <QPushButton>
 #include <QLineEdit>
@@ -58,6 +59,7 @@
 
 #include "showfeatures.h"
 #include "app.h"
+#include "stagemachines.h"
 #include "showtreecontroller.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
@@ -78,12 +80,16 @@
 #include "controllerjobs.h"
 #include "cuerunner.h"
 #include "crewcalls.h"
+#include "readycheckpanel.h"
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "showwebaccess.h"
 #include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
+#include "hazardpanel.h"
+#include "hazardviz.h"
 #include "cuelistfollow.h"
 #include "editlivechip.h"
 #include "showlevel.h"
@@ -102,6 +108,7 @@
 #include "stagepane.h"
 #include "monitor.h"
 #include "statecolours.h"
+#include "blindstyle.h"
 #include "readylight.h"
 #include "preshowcheck.h"
 #include "inputoutputmap.h"
@@ -114,6 +121,12 @@ namespace
 {
 enum { RoleStep = Qt::UserRole, RoleSub = Qt::UserRole + 1, RoleCue = Qt::UserRole + 2,
        RoleColour = Qt::UserRole + 3, RoleSection = Qt::UserRole + 4, RoleSectionKey = Qt::UserRole + 5 };
+/* The stage picture on Run above Student level: a window this big, and
+   whether it is on (this computer's). */
+#define SETTINGS_RUN_STAGE "cuerunner/stagepicture"
+static const int kStageWidth = 1600;
+static const int kStageHeight = 850;
+
 enum { ColState = 0, ColCue, ColName, ColTiming, ColNote, ColCalls };
 
 QString seconds(uint ms)
@@ -226,6 +239,15 @@ void CueRunner::refreshResume()
         setMessageShown(m_resumeBar, shown);
 }
 
+QPointer<QAction> CueRunner::s_modeAction;
+QPointer<QAction> CueRunner::s_blindAction;
+
+void CueRunner::setShowActions(QAction *mode, QAction *blind)
+{
+    s_modeAction = mode;
+    s_blindAction = blind;
+}
+
 CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     : QWidget(parent)
     , m_doc(doc)
@@ -236,10 +258,20 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     setObjectName(QStringLiteral("cueRunner"));
     setProperty("helpTopic", QStringLiteral("show-tree.md#the-run-tab"));
     buildLayout();
+    // Another show, other spotters: nobody has dropped yet.
+    connect(m_doc, &Doc::cleared, this, [this]() { refreshHazards(); });
+    connect(m_doc, &Doc::cleared, this, [this]() { m_remotes.forget(); refreshRemotes(); });
 
     m_timer->setInterval(100);
     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
     ShowTreeController *st = m_doc->showTree();
+    connect(st, &ShowTreeController::changed, this, [this]() {
+        m_cueHazards.clear();
+        m_subHitsList = invalidId();
+        m_listHasSubHits = false;
+    });
+    connect(m_doc, &Doc::functionChanged, this, [this]() { m_cueHazards.clear(); });
+    connect(m_doc, &Doc::fixtureChanged, this, [this]() { m_cueHazards.clear(); });
     connect(st, &ShowTreeController::changed, this, [this]() {
         m_treeDirty = true;
         fillFollowBox();     // a production or list added, renamed or removed
@@ -718,6 +750,58 @@ private:
     int m_maxLines = 1;
 };
 
+/* The header's ready light (ReadyLight paints it). "No outputs: preview
+   only · 3 to check" gives way in a narrow window, ending in "…" (whole in
+   its tooltip); READY, CHECK n and STAGE AT RISK are never cut. */
+class CueRunnerReadyBadge final : public QLabel
+{
+public:
+    explicit CueRunnerReadyBadge(QWidget *parent) : QLabel(parent)
+    {
+        setProperty("layoutSanityElides", true);
+    }
+    /* As wide as the window allows, never as what else the header happens to
+       say: the badge is the header's last, so if it gave way to the timecode
+       or the pad's state, LIVE and Phone GO would move with it. */
+    QSize sizeHint() const override
+    {
+        QSize s = QLabel::sizeHint();
+        if (givesWay() && parentWidget() != nullptr)
+            s.setWidth(qMin(s.width(), qMax(minimumSizeHint().width(), parentWidget()->width() / 5)));
+        return s;
+    }
+    QSize minimumSizeHint() const override
+    {
+        QSize s = QLabel::minimumSizeHint();
+        if (givesWay())
+            s.setWidth(qMin(s.width(), Padding + fontMetrics().horizontalAdvance(QStringLiteral("No outputs…"))));
+        return s;
+    }
+
+protected:
+    void paintEvent(QPaintEvent *ev) override
+    {
+        if (!givesWay() || width() >= QLabel::minimumSizeHint().width())
+        {
+            QLabel::paintEvent(ev);
+            return;
+        }
+        QPainter p(this);
+        drawFrame(&p);
+        const int room = width() - Padding;
+        style()->drawItemText(&p, QRect(Padding / 2, 0, room, height()), Qt::AlignLeft | Qt::AlignVCenter, palette(),
+                              isEnabled(), fontMetrics().elidedText(text(), Qt::ElideRight, room), foregroundRole());
+    }
+
+private:
+    enum { Padding = 20 };      // ReadyLight::badgeStyle()'s, both sides, with its line
+    static bool givesWay()
+    {
+        return ReadyLight::instance() != nullptr
+               && ReadyLight::instance()->shownVerdict() == ReadyLight::PreviewOnly;
+    }
+};
+
 /* A handle inside the runner: a bar between the info and the buttons
    (dragged up and down) or between GO and Sub GO (left and right). */
 /** The frame round the Run tab while Pad Run has a state (armed, stopped,
@@ -962,6 +1046,16 @@ public:
     QSize minimumSizeHint() const override { return QSize(narrow, QWidget::minimumSizeHint().height()); }
 };
 
+/* A label's ink. Inside a button Qt draws it with the button's own role
+   (black on GO's green in a light theme), so both roles are set. */
+void setInk(QLabel *l, const QColor &ink)
+{
+    QPalette p = l->palette();
+    p.setColor(QPalette::WindowText, ink);
+    p.setColor(QPalette::ButtonText, ink);
+    l->setPalette(p);
+}
+
 void setPixelSize(QWidget *w, int px, bool bold)
 {
     QFont f = w->font();
@@ -999,7 +1093,7 @@ void CueRunner::makeButtons()
                                        "QToolButton:disabled { background: #5d7f5f; color: #c8d6c9; }"));
     m_subGo = makeButton(tr("Sub GO"), tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing"), "crSubGo");
     m_subBack = makeButton(tr("Sub Back"), tr("Sub Back (⌥⌘⇧↩): the previous sub-cue"), "crSubBack");
-    m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)"), "crBack");
+    m_back = makeButton(tr("Back"), backTip(), "crBack");
     m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
     // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
     m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
@@ -1055,10 +1149,11 @@ void CueRunner::makeTree()
     m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });
     /* Crew calls (docs/design/CREW_CALLS.md): who is called in each cue,
        and on the NEXT cue whether each stood by. Only with crew stations. */
-    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ = standing by (the "
+    m_tree->headerItem()->setToolTip(ColCalls, tr("What this cue asks of people: H and the spotters its hazards need, then the "
+                                                  "crew calls. On the NEXT cue: ✓ = standing by (the "
                                                   "station acknowledged on its phone), no ack, or no phone. "
                                                   "A missing ack never holds GO."));
-    m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
+    m_tree->setColumnHidden(ColCalls, !callsShown());
     // Its whole words, however narrow the window: the name column gives way (UX-36).
     m_tree->header()->setStretchLastSection(false);     // the Name column takes the room, not Calls
     m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
@@ -1097,6 +1192,10 @@ void CueRunner::makeTree()
     {
         m_tree->setItemDelegate(new CueStateDelegate(m_tree, [this]() { return m_doc->mode() == Doc::Operate; }));
         m_tree->installEventFilter(this);
+        m_tree->viewport()->installEventFilter(this);
+        connect(m_tree->header(), &QHeaderView::sectionResized, this, [this]() {
+            m_columnsDragged = m_columnsDragged || QGuiApplication::mouseButtons().testFlag(Qt::LeftButton);
+        });
         connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
     }
@@ -1132,109 +1231,202 @@ void CueRunner::fitStateColumn()
         m_tree->header()->resizeSection(ColState, width);
 }
 
+/* A crew station's or a remote's state on a badge: none of them is a
+   hazard's, so none takes a hazard's colour. */
+static StateRows::Row remoteRow(const RemoteStatus::Remote &r, const QPalette &page)
+{
+    StateRows::Row row;
+    row.name = r.name;
+    row.word = RemoteStatus::word(r);
+    row.ink = page.color(QPalette::WindowText);
+    switch (r.state)
+    {
+        case RemoteStatus::Here:
+            break;
+        case RemoteStatus::StandingBy:
+            row.fill = page.color(QPalette::Mid);
+            row.ink = StateColours::contrast(Qt::white, row.fill) > StateColours::contrast(Qt::black, row.fill)
+                          ? QColor(Qt::white) : QColor(Qt::black);
+            break;
+        case RemoteStatus::NotHere:
+            row.ink = StateColours::text(StateColours::Muted, page);
+            break;
+        case RemoteStatus::Wanted:
+        case RemoteStatus::DroppedPhone:
+            row.fill = StateColours::fill(StateColours::Warn);
+            row.ink = StateColours::onFill(StateColours::Warn);
+            break;
+        case RemoteStatus::DroppedDevice:
+            row.fill = StateColours::fill(StateColours::Risk);
+            row.ink = StateColours::onFill(StateColours::Risk);
+            break;
+    }
+    return row;
+}
+
+/* The crew's stations, a row each; every other remote on one line, and one
+   that has dropped by name (the owner, 2026-12-23: "and any other remote
+   control status as well during the run"). */
+void CueRunner::refreshRemotes()
+{
+    if (m_crewRows == nullptr)
+        return;
+    const ReadyCheck *rc = m_doc->readyCheck();
+    const bool asking = rc != nullptr && rc->isOn();
+    QList<StateRows::Row> crew, other;
+    QStringList here, away;
+    for (const RemoteStatus::Remote &r : m_remotes.read(m_doc))
+    {
+        StateRows::Row row = remoteRow(r, palette());
+        if (r.crew)
+        {
+            row.id = r.station;
+            if (asking)
+            {
+                const ReadyCheck::State in = rc->state(ReadyCheck::Crew, r.station);
+                row.mark = in == ReadyCheck::InPlace || in == ReadyCheck::ByHand ? StateRows::Row::InPlace
+                                                                                 : StateRows::Row::NotInPlace;
+            }
+            crew << row;
+        }
+        else if (r.state == RemoteStatus::DroppedPhone || r.state == RemoteStatus::DroppedDevice)
+        {
+            row.tip = r.state == RemoteStatus::DroppedDevice ? tr("It was here and has gone: its keys do nothing.")
+                                                             : tr("It was here and has gone.");
+            other << row;
+        }
+        else
+            (r.state == RemoteStatus::NotHere ? away : here)
+                << (r.count > 1 ? QStringLiteral("%1 ×%2").arg(r.name).arg(r.count) : r.name);
+    }
+    if (!here.isEmpty() || !away.isEmpty())
+    {
+        StateRows::Row all;
+        all.name = tr("Remotes");
+        all.word = away.isEmpty() ? tr("%1 HERE").arg(here.size())
+                   : here.isEmpty() ? tr("%1 NOT HERE").arg(away.size())
+                                    : tr("%1 HERE, %2 NOT").arg(here.size()).arg(away.size());
+        all.ink = here.isEmpty() ? StateColours::text(StateColours::Muted, palette())
+                                 : palette().color(QPalette::WindowText);
+        QStringList tip;
+        if (!here.isEmpty())
+            tip << tr("Here: %1").arg(here.join(QStringLiteral(", ")));
+        if (!away.isEmpty())
+            tip << tr("Not here: %1").arg(away.join(QStringLiteral(", ")));
+        tip << tr("What works this show besides this window: control surfaces, game controllers, the phone Run "
+                  "page and the focus remote. None of them holds GO.");
+        all.tip = tip.join(QLatin1Char('\n'));
+        other << all;
+    }
+    m_crewRows->setRows(crew);
+    m_remoteRows->setRows(other);
+    fitSide();
+}
+
+/* Too long for its pane: "…" at the end, never cut mid-word; the whole line
+   is its tooltip. */
+void CueRunner::elideNextHazards()
+{
+    const QString whole = m_nextHazards->toolTip();
+    const int room = m_nextHazards->width() - 2 * 7;    // a badge's padding and border (HazardViz::lookStyle())
+    m_nextHazards->ensurePolished();
+    m_nextHazards->setText(m_nextHazards->isVisible()
+                               ? m_nextHazards->fontMetrics().elidedText(whole, Qt::ElideRight, room) : whole);
+}
+
+void CueRunner::fitColumns()
+{
+    if (m_tree == nullptr || m_size != Full || m_columnsDragged)
+        return;
+    QHeaderView *h = m_tree->header();
+    const QAbstractItemView *rows = m_tree;     // QTreeView hides sizeHintForColumn()
+    const QList<int> spare { ColNote, ColTiming, ColCue };
+    int fixed = 0;
+    QHash<int, int> usual;
+    for (int c = 0; c < h->count(); ++c)
+        if (c != ColName && !h->isSectionHidden(c))
+        {
+            usual.insert(c, spare.contains(c) ? h->defaultSectionSize() : h->sectionSize(c));
+            fixed += usual.value(c);
+        }
+    // Its longest name in view, up to half the list.
+    int missing = qMin(rows->sizeHintForColumn(ColName), m_tree->viewport()->width() / 2)
+                  - (m_tree->viewport()->width() - fixed);
+    for (int c : spare)
+    {
+        const int least = qMin(usual.value(c), qMax(h->sectionSizeHint(c), rows->sizeHintForColumn(c)));
+        const int give = qBound(0, missing, usual.value(c) - least);
+        missing -= give;
+        if (h->sectionSize(c) != usual.value(c) - give)
+            h->resizeSection(c, usual.value(c) - give);
+    }
+}
+
+/* What the next cue does with the show's hazards, under its name, before
+   the GO: the panel in the side column follows them by itself. */
 void CueRunner::refreshHazards()
 {
-    if (m_hazardBox == nullptr)
+    if (m_hazards == nullptr)
         return;
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QList<quint32> ids = k != nullptr ? k->hazards() : QList<quint32>();
-    QStringList lines;
-    for (quint32 id : ids)
+    m_hazards->refresh();
+}
+
+void CueRunner::refreshNextHazards()
+{
+    if (m_nextHazards == nullptr)
+        return;
+    const HazardPanel::Next next = HazardPanel::next(m_doc);
+    QString style;
+    switch (next.look)
     {
-        const Fixture *fx = m_doc->fixture(id);
-        if (fx == nullptr)
-            continue;
-        const bool burst = k->isBurstHazard(id);
-        // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
-        const QString hold = k->holdNameFor(id);
-        QString state;
-        if (k->hazardLive(id))
-            state = tr("OUT NOW");
-        else if (burst && k->hazardResumable(id))
-            state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
-        else if (burst && k->hazardCutAtLimit(id) > 0)
-            state = tr("CUT at its %1 limit — off until the next standby call")
-                        .arg(OutputRuleKeeper::limitText(k->hazardCutAtLimit(id)));
-        else if (burst && k->hazardCutBySpotter(id))
-            state = tr("CUT by its spotter — stays off until the next standby call");
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)
-            state = tr("REFUSED — %1 was down before the call: let go and press again").arg(hold);
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallReady)
-            state = tr("READY — fires with the GO while held");
-        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
-            state = tr("STANDBY — the next cue fires it: press and hold %1").arg(hold);
-        else if (burst)
-            state = k->holdHeldFor(id) ? tr("HELD — counts only when pressed after its call")
-                                       : tr("DISARMED — fires only while held");
-        else
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
-        /* Its spotters (H1): every one on its list holds (arms) it. The
-           Board operator's alone, as every show before H1: not said. */
-        const QList<quint32> list = k->spottersOf(id);
-        if (list != QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
-        {
-            lines << tr("%1 · %2 · needs %3 · %4").arg(fx->name(), burst ? tr("Burst") : tr("Running"),
-                                                     list.isEmpty() ? tr("nobody (never fires)")
-                                                                    : k->spotterNames(list),
-                                                     state);
-            continue;
-        }
-        lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
+        case HazardViz::LookCount: style = StateColours::textStyle(StateColours::Muted); break;
+        // A sentence, not a badge: amber words, no outline round them.
+        case HazardViz::LookWaiting: style = StateColours::textStyle(StateColours::Warn, true); break;
+        default: style = HazardViz::lookStyle(next.look); break;
     }
-    m_hazardList->setText(lines.join(QLatin1Char('\n')));
-    const DeskRecord *desk = m_doc->deskRecord();
-    const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
-                                            || desk->isSet(DeskRecord::HazardKill));
-    QStringList dead;
-    if (desk != nullptr)
-        for (DeskRecord::Role r : desk->deadHazardRoles())
-            dead << tr("⚠ %1 can't be pressed: %2").arg(DeskRecord::roleName(r), desk->stateText(r));
-    m_hazardDead->setText(dead.join(QLatin1Char('\n')));
-    if (!dead.isEmpty())    // the theme's own, asked again each time
-        m_hazardDead->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 2px 8px; }")
-                                        .arg(StateColours::chipStyle(StateColours::Risk)));
-    m_hazardDead->setVisible(!dead.isEmpty());
-    m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
-    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
-    QStringList callLines;
-    OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
-    if (k != nullptr)
+    m_nextHazards->setToolTip(next.text);
+    m_nextHazards->setStyleSheet(QStringLiteral("QLabel#crNextHazards { %1 }").arg(style));
+    elideNextHazards();
+    m_nextHazards->setVisible(!next.text.isEmpty());
+}
+
+/* The side column at the width of STOP ALL and Blackout over it, there
+   while it has something to say. Every hazard and every spotter stays on
+   it: short of height the details go first, then the rows pair up, and only
+   past that does it scroll. */
+void CueRunner::fitSide()
+{
+    if (m_side == nullptr || m_safety == nullptr)
+        return;
+    const int strip = qMax(m_safety->minimumSizeHint().width(), qMin(420, width() * 22 / 100));
+    if (m_safety->width() != strip || m_safety->minimumWidth() != strip)
+        m_safety->setFixedWidth(strip);
+    m_side->setFixedWidth(strip);
+    m_hazards->setVisible(m_hazards->hasHazards());
+    const bool any = m_hazards->hasHazards() || !m_crewRows->rows().isEmpty() || !m_remoteRows->rows().isEmpty()
+                     || !m_parkedBox->isHidden();
+    m_side->setVisible(any);
+    if (!any)
+        return;
+    const int gap = m_side->widget()->layout()->spacing();
+    int fixed = 0;
+    for (QWidget *w : { static_cast<QWidget *>(m_readyCheck), m_parkedBox })
+        if (!w->isHidden())
+            fixed += (w->hasHeightForWidth() ? w->heightForWidth(strip) : w->sizeHint().height()) + gap;
+    StateRows::Level level = StateRows::Full;
+    for (int l = StateRows::Full; l < StateRows::LevelCount; ++l)
     {
-        const QString call = k->hazardCallText();
-        if (!call.isEmpty())
-            callLines << call;
-        QStringList cut;
-        for (quint32 id : ids)
-            if (k->hazardCutBySpotter(id))
-                if (const Fixture *fx = m_doc->fixture(id))
-                {
-                    if (const uint limit = k->hazardCutAtLimit(id))
-                        callLines << tr("%1 CUT at its %2 limit — off until the next standby call")
-                                         .arg(fx->name(), OutputRuleKeeper::limitText(limit));
-                    else
-                        cut << fx->name();
-                }
-        if (!cut.isEmpty())
-            callLines << tr("%1 CUT by its spotter — off until the next standby call").arg(cut.join(QStringLiteral(", ")));
-        look = k->hazardCallLook();
+        level = StateRows::Level(l);
+        int h = fixed + (m_hazards->isHidden() ? 0 : m_hazards->heightAt(level) + gap);
+        for (const StateRows *rows : { m_crewRows, m_remoteRows })
+            if (!rows->rows().isEmpty())
+                h += rows->heightAt(level) + gap;
+        if (h <= m_side->height())
+            break;
     }
-    m_hazardCall->setText(callLines.join(QLatin1Char('\n')));
-    m_hazardCall->setVisible(!callLines.isEmpty());
-    QString bg;
-    switch (look)
-    {
-        case OutputRuleKeeper::LookStandby: bg = QStringLiteral("#b26a00"); break;
-        case OutputRuleKeeper::LookReady: bg = QStringLiteral("#2e7d32"); break;
-        case OutputRuleKeeper::LookRefused: bg = QStringLiteral("#c62828"); break;
-        case OutputRuleKeeper::LookCut: bg = QStringLiteral("#616161"); break;
-        case OutputRuleKeeper::LookNone: break;
-    }
-    m_hazardBadge->setText(OutputRuleKeeper::callLookWord(look));
-    m_hazardBadge->setStyleSheet(bg.isEmpty() ? QString()
-                                              : QStringLiteral("QLabel { background: %1; color: #ffffff; "
-                                                               "border-radius: 3px; padding: 2px 8px; }").arg(bg));
-    m_hazardBadge->setVisible(look != OutputRuleKeeper::LookNone && !callLines.isEmpty());
-    m_hazardBox->setVisible(!lines.isEmpty());
+    m_hazards->setLevel(level);
+    m_crewRows->setLevel(level);
+    m_remoteRows->setLevel(level);
 }
 
 void CueRunner::refreshParked()
@@ -1252,6 +1444,7 @@ void CueRunner::refreshParked()
             it->setData(Qt::UserRole, id);
         }
     m_parkedBox->setVisible(m_parked->count() > 0);
+    fitSide();
 }
 
 /* The Run tab: big targets, the list, every button. */
@@ -1368,6 +1561,15 @@ void CueRunner::buildFullLayout()
     connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &CueRunner::refreshPadRun);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
             this, &CueRunner::refreshPadRun);
+    // The keys under the buttons: with the pad there, its role, its tools and its jobs.
+    connect(m_doc->programmer()->padRun(), &PadRun::stateChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer()->padRun(), &PadRun::holderChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    if (ControllerJobs *jobs = m_doc->programmer()->controllerJobs())
+        connect(jobs, &ControllerJobs::jobsChanged, this, &CueRunner::refreshPadKeys, Qt::UniqueConnection);
     head->addWidget(m_padRunBtn);
     refreshPadRun();
     /* Phone GO (board Q441): the show's "Allow GO from the phone Run page"
@@ -1417,6 +1619,20 @@ void CueRunner::buildFullLayout()
         refresh();
     });
     head->addWidget(m_editLiveBtn);
+    // The stage picture, on a window with room for one (syncStagePane()).
+    m_stageBtn = new QToolButton(this);
+    m_stageBtn->setObjectName(QStringLiteral("crStagePicture"));
+    m_stageBtn->setText(tr("Stage Picture"));
+    m_stageBtn->setToolTip(tr("Show the live stage beside the cue list. Turn it off if this computer runs hot or slow: "
+                              "nothing about the show changes."));
+    m_stageBtn->setCheckable(true);
+    m_stageBtn->setFocusPolicy(Qt::NoFocus);
+    m_stageBtn->hide();
+    connect(m_stageBtn, &QToolButton::clicked, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral(SETTINGS_RUN_STAGE), on);
+        syncStagePane();
+    });
+    head->addWidget(m_stageBtn);
     /* Standard and up (it edits the show live): greyed at Student, saying
        the level on its face, as the footer's chip. Not bound to ShowLevel's
        greying, which disables the button so a click never lands (the
@@ -1427,13 +1643,17 @@ void CueRunner::buildFullLayout()
     m_mode = new QLabel(this);
     m_mode->setObjectName(QStringLiteral("crMode"));
     m_mode->setFont(hf);
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
-                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
-                          "Tree previews what is selected. ⌘F12 switches."));
+    m_mode->installEventFilter(this);       // a click is the mode button's
     head->addWidget(m_mode);
+    m_blind = new QLabel(this);
+    m_blind->setObjectName(QStringLiteral("crBlind"));
+    m_blind->setFont(hf);
+    m_blind->installEventFilter(this);
+    m_blind->hide();
+    head->addWidget(m_blind);
     /* R2: one "is the show ready?" light, the footer's own -- READY, CHECK n,
        STAGE AT RISK; a click opens Before the House Opens. */
-    m_ready = new QLabel(this);
+    m_ready = new CueRunnerReadyBadge(this);
     m_ready->setObjectName(QStringLiteral("crReady"));
     m_ready->setFont(hf);
     m_ready->setCursor(Qt::PointingHandCursor);
@@ -1446,7 +1666,8 @@ void CueRunner::buildFullLayout()
        as its source comes and goes, the Pad button with the pad's state,
        Edit Live from Operate) sit leftmost, next to the name, and the
        follow box and the steady buttons keep their place. */
-    for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
+    for (QWidget *w : { static_cast<QWidget *>(m_blind),
+                        static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
                         static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
                         static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_keepTimingBtn),
                         static_cast<QWidget *>(m_rehearseBtn),
@@ -1457,6 +1678,7 @@ void CueRunner::buildFullLayout()
         head->addWidget(w);
     }
     v->addLayout(head);
+    m_head = head;
 
     /* The message row (fix/060-run-tab-stable-layout): always there, one
        height, empty while there is nothing to say. A message that comes or
@@ -1470,7 +1692,11 @@ void CueRunner::buildFullLayout()
     QHBoxLayout *msg = new QHBoxLayout(m_messages);
     msg->setContentsMargins(0, 0, 0, 0);
     msg->setSpacing(6);
-    v->addWidget(m_messages);
+    // In a row of its own: BLIND stands at its right end when the header is
+    // too narrow for it (placeBlind()).
+    m_blindRow = new QHBoxLayout();
+    m_blindRow->addWidget(m_messages, 1);
+    v->addLayout(m_blindRow);
     m_messages->installEventFilter(this);
     /* More messages than the row holds: the most important in full (a GO
        held or a controller unplugged, then the crash offer, then the rest),
@@ -1730,6 +1956,119 @@ void CueRunner::buildFullLayout()
         connect(lv, &ShowLevel::changed, this, &CueRunner::syncStagePane, Qt::UniqueConnection);
     syncStagePane();
 
+    /* The side column, under STOP ALL and Blackout: what the operator watches
+       and doesn't press to run a cue -- the hazards and their spotters, the
+       crew, the remotes, what is parked. Every hazard and spotter is always on
+       it (the owner, 2026-12-23): fitSide(). Nothing in it moves GO, the
+       other buttons or the panes over it. */
+    {
+        m_side = new QScrollArea(this);
+        m_side->setObjectName(QStringLiteral("crSide"));
+        m_side->setFrameShape(QFrame::NoFrame);
+        m_side->setWidgetResizable(true);
+        m_side->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_side->setFocusPolicy(Qt::NoFocus);
+        QWidget *column = new QWidget();
+        column->setObjectName(QStringLiteral("crSideColumn"));
+        QVBoxLayout *cl = new QVBoxLayout(column);
+        cl->setContentsMargins(0, 0, 0, 0);
+        cl->setSpacing(6);
+        m_hazards = new HazardPanel(m_doc, HazardPanel::OnRun, column);
+        cl->addWidget(m_hazards);
+        connect(m_hazards, &HazardPanel::changed, this, [this]() {
+            refreshNextHazards();
+            fitSide();
+        });
+        /* "Are you ready?", asked of the crew stations and the spotters at
+           once: the ticks are on their own rows. */
+        m_crewRows = new StateRows(tr("Crew"), column);
+        m_crewRows->setObjectName(QStringLiteral("crCrew"));
+        cl->addWidget(m_crewRows);
+        m_readyCheck = new ReadyCheckPanel(m_doc, column);
+        m_readyCheck->setListShown(false);
+        cl->addWidget(m_readyCheck);
+        if (ReadyCheck *rc = m_doc->readyCheck())
+        {
+            connect(rc, &ReadyCheck::changed, this, [this]() { refreshRemotes(); });
+            connect(m_crewRows, &StateRows::markClicked, this, [rc](quint32 id, bool in) {
+                rc->setByHand(ReadyCheck::Crew, id, in);
+            });
+        }
+        m_remoteRows = new StateRows(QString(), column);
+        m_remoteRows->setObjectName(QStringLiteral("crRemotes"));
+        cl->addWidget(m_remoteRows);
+        if (InputOutputMap *iom = m_doc->inputOutputMap())
+        {
+            connect(iom, &InputOutputMap::inputDeviceDisconnected, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputDeviceConnected, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::offlinePatchesChanged, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputPatchChanged, m_side, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputSlotChanged, m_side, [this]() { refreshRemotes(); });
+        }
+        if (CrewCalls *crew = m_doc->crewCalls())
+        {
+            connect(crew, &CrewCalls::stationsChanged, m_side, [this]() { refreshRemotes(); });
+            connect(crew, &CrewCalls::liveChanged, m_side, [this]() { refreshRemotes(); });
+        }
+        if (ShowWebAccess *web = m_doc->webAccess())
+            connect(web, &ShowWebAccess::statusChanged, m_side, [this]() { refreshRemotes(); });
+        if (ShowOperate *op = m_doc->operateSettings())
+            connect(op, &ShowOperate::settingsChanged, m_side, [this]() { refreshRemotes(); });
+        connect(StateColours::instance(), &StateColours::changed, m_side, [this]() { refreshRemotes(); });
+
+        /* Parked (board Q351): held where they are over every cue, edit and
+           stop -- named here, so a GO that "does nothing" to one is explained,
+           and let go with Unpark. Hidden while nothing is parked. */
+        {
+            m_parkedBox = new QWidget(column);
+            m_parkedBox->setObjectName(QStringLiteral("crParkedBox"));
+            QVBoxLayout *pv = new QVBoxLayout(m_parkedBox);
+            pv->setContentsMargins(0, 0, 0, 0);
+            pv->setSpacing(2);
+            QHBoxLayout *ph = new QHBoxLayout();
+            ph->setContentsMargins(0, 0, 0, 0);
+            QLabel *title = new QLabel(tr("Parked"), m_parkedBox);
+            QFont tf = title->font();
+            tf.setBold(true);
+            title->setFont(tf);
+            title->setToolTip(tr("Held where they are over every cue, edit and stop, until unparked "
+                                 "(right-click a fixture: Park Here). Saved with the show."));
+            ph->addWidget(title, 1);
+            m_parked = new QListWidget(m_parkedBox);
+            m_parked->setObjectName(QStringLiteral("crParked"));
+            m_parked->setSelectionMode(QAbstractItemView::ExtendedSelection);
+            m_parked->setFlow(QListView::LeftToRight);
+            m_parked->setWrapping(true);
+            m_parked->setResizeMode(QListView::Adjust);
+            m_parked->setFixedHeight(m_parked->fontMetrics().lineSpacing() * 2 + 14);
+            m_parked->setToolTip(tr("Double-click one to unpark it"));
+            m_unpark = new QPushButton(tr("Unpark"), m_parkedBox);
+            m_unpark->setObjectName(QStringLiteral("crUnpark"));
+            m_unpark->setToolTip(tr("Let the cues drive the ones picked again (none picked: all of them)"));
+            ph->addWidget(m_unpark);
+            pv->addLayout(ph);
+            pv->addWidget(m_parked);
+            cl->addWidget(m_parkedBox);
+            auto unpark = [this](const QList<QListWidgetItem *> &items) {
+                QList<quint32> ids;
+                for (QListWidgetItem *it : items)
+                    ids << it->data(Qt::UserRole).toUInt();
+                if (ids.isEmpty())
+                    m_doc->programmer()->unparkAllFixtures();
+                else
+                    m_doc->programmer()->unparkFixtures(ids);
+            };
+            connect(m_unpark, &QPushButton::clicked, this, [this, unpark]() { unpark(m_parked->selectedItems()); });
+            connect(m_parked, &QListWidget::itemDoubleClicked, this, [unpark](QListWidgetItem *it) { unpark({ it }); });
+            connect(m_doc->programmer(), &ProgrammerController::parkChanged, this, &CueRunner::refreshParked);
+            connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshParked);
+        }
+        cl->addStretch(1);
+        m_side->setWidget(column);
+        m_midRow->addWidget(m_side);
+        m_side->installEventFilter(this);
+    }
+
     m_now = new QLabel(this);
     m_now->setObjectName(QStringLiteral("crNow"));
     m_now->setFont(hf);
@@ -1750,6 +2089,15 @@ void CueRunner::buildFullLayout()
         capRow->addWidget(m_now, 1);
         onStageLay->insertLayout(0, capRow);
     }
+    // Under what plays: where the curtains and lifts are, which no cue's
+    // look says, and what Back would move. Nothing without one.
+    m_machines = new QLabel(this);
+    m_machines->setObjectName(QStringLiteral("crMachines"));
+    m_machines->setWordWrap(true);
+    m_machines->setToolTip(tr("Curtains, lifts and other machinery keep their place until a cue or a person "
+                              "moves them: where each one is, and the cue that put it there"));
+    m_machines->hide();
+    v->addWidget(m_machines);
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -1798,7 +2146,7 @@ void CueRunner::buildFullLayout()
     v->addWidget(m_hitsNow);
     connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &CueRunner::refreshHitsNow);
     connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueRunner::refreshHitsNow);
-    m_next = new QLabel(this);
+    m_next = new CueRunnerLabel(this);      // one too long ends in "…", whole on hover
     m_next->setObjectName(QStringLiteral("crNext"));
     m_next->setFont(font());
     m_next->setWordWrap(false);
@@ -1808,6 +2156,15 @@ void CueRunner::buildFullLayout()
                           "now, from the tracking"));
     // The channel-level detail: a small second line, under the timing and note.
     standbyLay->addWidget(m_next);
+    /* What it does with the hazards, and whom it still waits for: a line
+       of its own in a show that has one, there whatever the next cue is. */
+    m_nextHazards = new QLabel(this);
+    m_nextHazards->setObjectName(QStringLiteral("crNextHazards"));
+    m_nextHazards->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_nextHazards->setMinimumWidth(1);
+    m_nextHazards->installEventFilter(this);    // elided at its width
+    m_nextHazards->hide();
+    standbyLay->addWidget(m_nextHazards);
     m_subNext = new QLabel(this);
     m_subNext->setObjectName(QStringLiteral("crSubNext"));
     m_subNext->setFont(big);
@@ -1830,151 +2187,6 @@ void CueRunner::buildFullLayout()
     m_tcNext->setFont(big);
     m_tcNext->hide();
     v->addWidget(m_tcNext);
-
-    /* Parked (board Q351): held where they are over every cue, edit and
-       stop -- named here, so a GO that "does nothing" to one is explained,
-       and let go with Unpark. Hidden while nothing is parked. */
-    {
-        m_parkedBox = new QWidget(this);
-        m_parkedBox->setObjectName(QStringLiteral("crParkedBox"));
-        QHBoxLayout *ph = new QHBoxLayout(m_parkedBox);
-        ph->setContentsMargins(0, 0, 0, 0);
-        QLabel *title = new QLabel(tr("Parked"), m_parkedBox);
-        QFont tf = title->font();
-        tf.setBold(true);
-        title->setFont(tf);
-        title->setToolTip(tr("Held where they are over every cue, edit and stop, until unparked "
-                             "(right-click a fixture: Park Here). Saved with the show."));
-        ph->addWidget(title, 0, Qt::AlignTop);
-        m_parked = new QListWidget(m_parkedBox);
-        m_parked->setObjectName(QStringLiteral("crParked"));
-        m_parked->setSelectionMode(QAbstractItemView::ExtendedSelection);
-        m_parked->setFlow(QListView::LeftToRight);
-        m_parked->setWrapping(true);
-        m_parked->setResizeMode(QListView::Adjust);
-        m_parked->setFixedHeight(m_parked->fontMetrics().lineSpacing() * 2 + 14);
-        m_parked->setToolTip(tr("Double-click one to unpark it"));
-        ph->addWidget(m_parked, 1);
-        m_unpark = new QPushButton(tr("Unpark"), m_parkedBox);
-        m_unpark->setObjectName(QStringLiteral("crUnpark"));
-        m_unpark->setToolTip(tr("Let the cues drive the ones picked again (none picked: all of them)"));
-        ph->addWidget(m_unpark, 0, Qt::AlignTop);
-        v->addWidget(m_parkedBox);
-        auto unpark = [this](const QList<QListWidgetItem *> &items) {
-            QList<quint32> ids;
-            for (QListWidgetItem *it : items)
-                ids << it->data(Qt::UserRole).toUInt();
-            if (ids.isEmpty())
-                m_doc->programmer()->unparkAllFixtures();
-            else
-                m_doc->programmer()->unparkFixtures(ids);
-        };
-        connect(m_unpark, &QPushButton::clicked, this, [this, unpark]() { unpark(m_parked->selectedItems()); });
-        connect(m_parked, &QListWidget::itemDoubleClicked, this, [unpark](QListWidgetItem *it) { unpark({ it }); });
-        connect(m_doc->programmer(), &ProgrammerController::parkChanged, this, &CueRunner::refreshParked);
-        connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshParked);
-        refreshParked();
-    }
-
-    /* Hazards (board Q352/Q353): which are armed, held or out -- the
-       spotter arms them on their own controls, never from here. Hidden
-       while the show has none. */
-    {
-        m_hazardBox = new QWidget(this);
-        m_hazardBox->setObjectName(QStringLiteral("crHazardBox"));
-        QHBoxLayout *hh = new QHBoxLayout(m_hazardBox);
-        hh->setContentsMargins(0, 0, 0, 0);
-        QLabel *title = new QLabel(tr("Hazards"), m_hazardBox);
-        QFont tf = title->font();
-        tf.setBold(true);
-        title->setFont(tf);
-        title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down, "
-                             "pressed after its standby call; a Running one once their Hazard arm has "
-                             "armed it, until their Hazard kill. Set the controls with Set Up Hazard "
-                             "Buttons… (Control ▸ Control Surfaces… ▸ Hazards)."));
-        hh->addWidget(title, 0, Qt::AlignTop);
-        QVBoxLayout *hv = new QVBoxLayout();
-        hv->setContentsMargins(0, 0, 0, 0);
-        hv->setSpacing(2);
-        /* Board Q402: the call to make, when the next cue fires a Burst
-           hazard -- standby, ready, or refused (held before the call). */
-        QHBoxLayout *callRow = new QHBoxLayout();
-        callRow->setContentsMargins(0, 0, 0, 0);
-        callRow->setSpacing(6);
-        /* Its state as a word on a badge (never colour alone): STANDBY
-           amber, READY green, REFUSED red, CUT grey. */
-        m_hazardBadge = new QLabel(m_hazardBox);
-        m_hazardBadge->setObjectName(QStringLiteral("crHazardCallState"));
-        m_hazardBadge->setAlignment(Qt::AlignCenter);
-        callRow->addWidget(m_hazardBadge, 0, Qt::AlignTop);
-        m_hazardCall = new QLabel(m_hazardBox);
-        m_hazardCall->setObjectName(QStringLiteral("crHazardCall"));
-        m_hazardCall->setWordWrap(true);
-        QFont cf = m_hazardCall->font();
-        cf.setBold(true);
-        auto scaled = [](QFont f, qreal by) {
-            if (f.pointSizeF() > 0)
-                f.setPointSizeF(f.pointSizeF() * by);
-            else if (f.pixelSize() > 0)
-                f.setPixelSize(qRound(f.pixelSize() * by));
-            return f;
-        };
-        cf = scaled(cf, 1.3);
-        m_hazardCall->setFont(cf);
-        const QFont bf = scaled(cf, 0.85);
-        m_hazardBadge->setFont(bf);
-        callRow->addWidget(m_hazardCall, 1);
-        /* The call keeps its room while the box is there (two lines, the
-           badge beside it): a standby call coming up after a GO never
-           moves the list or GO. */
-        m_hazardCall->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        m_hazardCall->setFixedHeight(2 * QFontMetrics(cf).lineSpacing());
-        for (QWidget *w : { static_cast<QWidget *>(m_hazardBadge), static_cast<QWidget *>(m_hazardCall) })
-        {
-            QSizePolicy keep = w->sizePolicy();
-            keep.setRetainSizeWhenHidden(true);
-            w->setSizePolicy(keep);
-        }
-        m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
-                                    "when pressed after the call: one held down before it (taped down) never "
-                                    "fires anything until it is let go and pressed again."));
-        hv->addLayout(callRow);
-        /* A key this computer has for the hazards that can't be pressed: said
-           before the list, or it looks set up (the owner, 2026-12-22). */
-        m_hazardDead = new QLabel(m_hazardBox);
-        m_hazardDead->setObjectName(QStringLiteral("crHazardDead"));
-        m_hazardDead->setWordWrap(true);
-        m_hazardDead->hide();
-        hv->addWidget(m_hazardDead);
-        m_hazardList = new QLabel(m_hazardBox);
-        m_hazardList->setObjectName(QStringLiteral("crHazards"));
-        m_hazardList->setWordWrap(true);
-        hv->addWidget(m_hazardList);
-        hh->addLayout(hv, 1);
-        m_hazardSetUp = new QPushButton(m_hazardBox);
-        m_hazardSetUp->setObjectName(QStringLiteral("crHazardSetUp"));
-        connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::HazardsTab); });
-        /* Who spots what is the show's (H1, board Q406 A): Show Settings ▸
-           Hazards; the button beside it is this computer's keys. */
-        m_hazardSpotters = new QPushButton(tr("Spotters…"), m_hazardBox);
-        m_hazardSpotters->setObjectName(QStringLiteral("crHazardSpotters"));
-        m_hazardSpotters->setToolTip(tr("Who must hold each hazard: the show's spotters, in Show Settings ▸ Hazards."));
-        connect(m_hazardSpotters, &QPushButton::clicked, this, [this]() {
-            ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
-        });
-        QVBoxLayout *hb = new QVBoxLayout();
-        hb->addWidget(m_hazardSpotters);
-        hb->addWidget(m_hazardSetUp);
-        hb->addStretch(1);
-        hh->addLayout(hb);
-        if (DeskRecord *desk = m_doc->deskRecord())
-            connect(desk, &DeskRecord::changed, this, &CueRunner::refreshHazards);
-        v->addWidget(m_hazardBox);
-        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-            connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);
-        connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshHazards);
-        refreshHazards();
-    }
 
     /* Teaching show: what each GO, Back and hit just did, in crew words
        (GoLog). Not there at all in any other show. */
@@ -2029,11 +2241,12 @@ void CueRunner::buildFullLayout()
         b->setMinimumHeight(96);
     }
     // "Space" under GO's word: the key that is GO.
-    m_goKey = new QLabel(tr("Space"), m_go);
-    m_goKey->setObjectName(QStringLiteral("crGoKey"));
-    m_goKey->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    m_goKey->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
-    m_go->installEventFilter(this);
+    m_goKey = makeKeyLabel(m_go, QStringLiteral("crGoKey"));
+    m_goKey->setText(tr("Space"));
+    // The game controller's keys the same way, under the buttons it has a key for.
+    addPadKey(m_back, PadRun::Back, QStringLiteral("crBackKey"));
+    addPadKey(m_subGo, PadRun::SubGo, QStringLiteral("crSubGoKey"));
+    addPadKey(m_subBack, PadRun::SubBack, QStringLiteral("crSubBackKey"));
     /* In order of risk (R1): Back and Pause, a gap, GO, a gap, Sub GO and
        Sub Back (only while the list has sub-cues; their room kept so
        nothing moves), and Stop List alone at the far right. */
@@ -2057,6 +2270,7 @@ void CueRunner::buildFullLayout()
     {
         QWidget *strip = new QWidget(this);
         strip->setObjectName(QStringLiteral("crSafety"));
+        m_safety = strip;
         QHBoxLayout *sl = new QHBoxLayout(strip);
         sl->setContentsMargins(0, 0, 0, 0);
         sl->setSpacing(8);
@@ -2073,9 +2287,10 @@ void CueRunner::buildFullLayout()
         m_blackoutBtn->setToolTip(tr("Every light to zero, the cues still running underneath; again to let go"));
         for (QToolButton *b : { m_stopAllBtn, m_blackoutBtn })
         {
-            b->setMinimumHeight(44);
             b->setFocusPolicy(Qt::NoFocus);
             QFont bf = big;
+            // Room for the controller's keys under STOP ALL's word, there or not.
+            b->setMinimumHeight(qMax(44, QFontMetrics(bf).height() + 2 * QFontMetrics(font()).height() + 2));
             bf.setBold(b == m_stopAllBtn);
             b->setFont(bf);
             b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -2097,12 +2312,17 @@ void CueRunner::buildFullLayout()
         connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, m_blackoutBtn,
                 &QToolButton::setChecked, Qt::QueuedConnection);
         m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
+        addPadKey(m_stopAllBtn, PadRun::EmergencyStop, QStringLiteral("crStopAllKey"));
         if (glanceRow != nullptr)
             glanceRow->addWidget(strip, 0);
         else
             v->addWidget(strip);
     }
+    refreshPadKeys();
     applyGlanceColours();
+    refreshParked();
+    refreshRemotes();
+    refreshHazards();
 
     /* The hits armed now, under GO (feat/052-run-hits). */
     m_hitScroll = new QScrollArea(this);
@@ -2177,9 +2397,13 @@ void CueRunner::buildPanelLayout()
     head->addWidget(m_timecode, 0, Qt::AlignVCenter);
     m_mode = new QLabel(m_info);
     m_mode->setObjectName(QStringLiteral("crMode"));
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
-                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
-                          "Tree previews what is selected. ⌘F12 switches."));
+    m_mode->installEventFilter(this);       // a click is the mode button's
+    // Before the timecode and the mode: coming and going, it moves neither.
+    m_blind = new QLabel(m_info);
+    m_blind->setObjectName(QStringLiteral("crBlind"));
+    m_blind->installEventFilter(this);
+    m_blind->hide();
+    head->insertWidget(head->indexOf(m_timecode), m_blind, 0, Qt::AlignVCenter);
     head->addWidget(m_mode, 0, Qt::AlignVCenter);
     iv->addLayout(head);
 
@@ -2306,6 +2530,7 @@ void CueRunner::layoutPanel()
     const int chip = qMax(9, int(base * 0.8));
     setPixelSize(m_timecode, chip, false);
     setPixelSize(m_mode, chip, true);
+    setPixelSize(m_blind, chip, true);
     const int headH = qMax(m_header->sizeHint().height(), m_mode->sizeHint().height());
 
     // What the info needs at the least: the header, the cue on now, NEXT
@@ -2478,8 +2703,14 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
         if (m_padFrame->colour().isValid())
             m_padFrame->raise();
     }
+    if (m_ready != nullptr)
+        m_ready->updateGeometry();      // its share of the new width
     layoutPanel();
+    syncStagePane();
+    fitSide();
     fitHitStrip();
+    if (m_blind != nullptr && !m_blind->isHidden())
+        placeBlind();
     if (!m_morePanel.isNull() && m_morePanel->isVisible())
         fillMorePanel();
 }
@@ -2497,11 +2728,24 @@ void CueRunner::setRunnerSize(Size size)
     // Every widget member lives under the children deleted above: none may
     // outlive them (the refresh slots read these on the next state change).
     m_header = nullptr;
+    // The side column is in the full layout only: its parts went with it.
+    m_side = nullptr;
+    m_safety = nullptr;
+    m_hazards = nullptr;
+    m_nextHazards = nullptr;
+    m_crewRows = nullptr;
+    m_remoteRows = nullptr;
+    m_readyCheck = nullptr;
+    m_parkedBox = nullptr;
     m_followBox = nullptr;
     m_timecode = nullptr;
     m_mode = nullptr;
+    m_blind = nullptr;
+    m_head = nullptr;
+    m_blindRow = nullptr;
     m_tree = nullptr;
     m_now = nullptr;
+    m_machines = nullptr;
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -2548,6 +2792,7 @@ void CueRunner::setRunnerSize(Size size)
     m_standbyName = nullptr;
     m_standbyInfo = nullptr;
     m_goKey = nullptr;
+    m_padKeys.clear();
     m_ready = nullptr;
     m_stopAllBtn = nullptr;
     m_blackoutBtn = nullptr;
@@ -2558,6 +2803,7 @@ void CueRunner::setRunnerSize(Size size)
     m_spaceGo = nullptr;
     m_midRow = nullptr;
     m_stagePane = nullptr;
+    m_stageBtn = nullptr;
     m_loadCue = nullptr;
     m_loadBtn = nullptr;
     m_phoneGoBtn = nullptr;
@@ -3114,16 +3360,39 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_nextHazards != nullptr && watched == m_nextHazards
+        && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+        elideNextHazards();
+    if (m_tree != nullptr && watched == m_tree->viewport() && ev->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, &CueRunner::fitColumns);    // once the header has its size
     if (m_ready != nullptr && watched == m_ready && ev->type() == QEvent::MouseButtonRelease)
     {
         PreshowCheck::openFor(m_doc, window());
         return true;
     }
-    // "Space" sits under GO's word, inside the button.
-    if (m_goKey != nullptr && watched == m_go && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+    // DESIGN / LIVE and BLIND are buttons: the same actions, with the same
+    // questions, as the mode and Blind buttons on the main window's top bar.
+    if (watched != nullptr && (watched == m_mode || watched == m_blind)
+        && (ev->type() == QEvent::MouseButtonPress || ev->type() == QEvent::MouseButtonDblClick
+            || ev->type() == QEvent::MouseButtonRelease))
     {
-        const int h = m_goKey->sizeHint().height();
-        m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+        QAction *a = watched == m_mode ? modeAction() : blindAction();
+        const QMouseEvent *me = static_cast<QMouseEvent *>(ev);
+        if (a == nullptr || me->button() != Qt::LeftButton)
+            return QWidget::eventFilter(watched, ev);
+        if (ev->type() == QEvent::MouseButtonRelease
+            && static_cast<QWidget *>(watched)->rect().contains(me->position().toPoint()))
+            a->trigger();       // may ask first, in a box of its own
+        return true;
+    }
+    // A key sits under its button's word, inside the button.
+    if (ev->type() == QEvent::Resize || ev->type() == QEvent::Show)
+    {
+        if (m_goKey != nullptr && watched == m_go)
+            placeKeyLabel(m_goKey);
+        for (const PadKey &k : std::as_const(m_padKeys))
+            if (watched == k.button)
+                placeKeyLabel(k.label);
     }
     if (m_messages != nullptr && watched == m_messages)
     {
@@ -3468,28 +3737,93 @@ static QString cueText(Doc *doc, Chaser *ch, quint32 listId, int step, int sub)
     return f == nullptr ? ch->stepCue(step) : QStringLiteral("%1 %2").arg(ch->stepCue(step), f->name());
 }
 
-QString CueRunner::callsText(quint32 cueId, bool isNext) const
+bool CueRunner::callsShown() const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    return (m_doc->crewCalls() != nullptr && !m_doc->crewCalls()->isEmpty())
+           || (k != nullptr && !k->hazards().isEmpty());
+}
+
+/* Which hazards a cue sets above off, kept until the show changes: the
+   states are asked for several times a second, the levels are not cheap. */
+QList<quint32> CueRunner::hazardsInCue(quint32 cueId) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QList<quint32> hazards = k != nullptr ? k->hazards() : QList<quint32>();
+    if (hazards != m_cueHazardsOf)
+    {
+        m_cueHazards.clear();
+        m_cueHazardsOf = hazards;
+    }
+    if (hazards.isEmpty() || cueId == invalidId())
+        return QList<quint32>();
+    const auto known = m_cueHazards.constFind(cueId);
+    if (known != m_cueHazards.constEnd())
+        return known.value();
+    const QHash<quint32, QByteArray> levels =
+        m_doc->showTree()->cueLevels(cueId, QSet<quint32>(hazards.cbegin(), hazards.cend()));
+    QList<quint32> out;
+    for (quint32 id : hazards)
+    {
+        const QByteArray v = levels.value(id);
+        if (std::any_of(v.cbegin(), v.cend(), [](char c) { return c != 0; }))
+            out << id;
+    }
+    m_cueHazards.insert(cueId, out);
+    return out;
+}
+
+QString CueRunner::callsText(quint32 cueId, bool isNext, QString *tip) const
 {
     const CrewCalls *crew = m_doc->crewCalls();
     const ShowTree::Cue *cue = m_doc->showTree()->cue(cueId);
-    if (crew == nullptr || cue == nullptr)
+    if (cue == nullptr)
         return QString();
-    QStringList parts;
-    for (const ShowTree::CrewCall &c : cue->calls)
+    QStringList parts, tips;
+    // The hazards first, as the Show Tree badges them: H and who must hold.
+    const QList<quint32> hazards = hazardsInCue(cueId);
+    if (!hazards.isEmpty())
     {
-        const QString name = crew->stationName(c.station);
-        if (name.isEmpty())
-            continue;       // a station removed since: shown nowhere
-        if (crew->acknowledged(c.station, cueId))
-            parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
-        else if (isNext && !crew->hasPhone(c.station))
-            parts << tr("%1 — no phone").arg(name);
-        else if (isNext)
-            parts << tr("%1 — no ack").arg(name);
-        else
-            parts << name;
+        const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        QStringList who;
+        for (quint32 id : hazards)
+        {
+            const QList<quint32> list = k->spottersNow(id);
+            const Fixture *fx = m_doc->fixture(id);
+            const QString name = fx != nullptr ? fx->name() : QString();
+            if (list.isEmpty())
+            {
+                if (!who.contains(tr("no spotter")))
+                    who.prepend(tr("no spotter"));
+                tips << tr("%1: nobody is on its spotter list, so it never fires").arg(name);
+                continue;
+            }
+            for (quint32 s : list)
+                if (!who.contains(k->spotterNames({ s })))
+                    who << k->spotterNames({ s });
+            tips << tr("%1: needs %2").arg(name, k->spotterNames(list));
+        }
+        parts << tr("H %1").arg(who.join(QStringLiteral(" + ")));
     }
-    return parts.join(QStringLiteral(", "));
+    if (crew != nullptr)
+        for (const ShowTree::CrewCall &c : cue->calls)
+        {
+            const QString name = crew->stationName(c.station);
+            if (name.isEmpty())
+                continue;       // a station removed since: shown nowhere
+            if (crew->acknowledged(c.station, cueId))
+                parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
+            else if (isNext && !crew->hasPhone(c.station))
+                parts << tr("%1 — no phone").arg(name);
+            else if (isNext)
+                parts << tr("%1 — no ack").arg(name);
+            else
+                parts << name;
+        }
+    const QString text = parts.join(QStringLiteral(", "));
+    if (tip != nullptr)
+        *tip = (QStringList { text } + tips).join(QLatin1Char('\n'));
+    return text;
 }
 
 void CueRunner::updateStates()
@@ -3544,18 +3878,22 @@ void CueRunner::updateStates()
         if (m_mode->text() != modeText)
         {
             m_mode->setText(modeText);
-            // DESIGN in the theme's own highlight, as the Design | Operate
-            // switch: blue is Blind's alone (docs/design/LIVE_BLIND.md).
+            // DESIGN outlined, as the top bar's mode button: a theme's
+            // highlight is often blue, and blue is Blind's alone
+            // (docs/design/LIVE_BLIND.md).
             // REHEARSAL in its own role: the show runs, editing is open.
             QString style = rehearsal ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: %2; }")
                                             .arg(StateColours::chipStyle(StateColours::Rehearse),
                                                  m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"))
-                                      : chipStyle(live ? QStringLiteral("#c62828") : QStringLiteral("palette(highlight)"),
-                                                  m_size != Full);
-            if (!live)
-                style.replace(QStringLiteral("color: white"), QStringLiteral("color: palette(highlighted-text)"));
+                                      : live ? chipStyle(QStringLiteral("#c62828"), m_size != Full)
+                                      : QStringLiteral("QLabel { background: transparent; color: palette(window-text); "
+                                                       "border: 1px solid palette(mid); border-radius: 4px; padding: %1; }"
+                                                       "QLabel:hover { border-color: palette(window-text); }")
+                                            .arg(m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"));
             m_mode->setStyleSheet(style);
         }
+        refreshModeTip(modeText, live, rehearsal);
+        refreshBlind();
         const QString tc = timecodeText();
         m_timecode->setText(tc);
         // The timecode only when there is one, as the footer's MTC chip (Q98);
@@ -3610,7 +3948,8 @@ void CueRunner::updateStates()
         const QColor background = m_tree->palette().color(QPalette::Base);
         const QColor alternate = m_tree->palette().color(QPalette::AlternateBase);
         QTreeWidgetItem *active = nullptr;
-        const bool callsHidden = m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty();
+        const bool callsHidden = !callsShown();
+        bool callsMoved = false;
         if (m_tree->isColumnHidden(ColCalls) != callsHidden)
             m_tree->setColumnHidden(ColCalls, callsHidden);
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
@@ -3671,16 +4010,21 @@ void CueRunner::updateStates()
             if (!callsHidden)
             {
                 const quint32 rowCue = sub < 0 ? st->cueOfStep(lid, step, -1) : invalidId();
-                const QString calls = callsText(rowCue, sub < 0 && step == standby);
+                QString callsTip;
+                const QString calls = callsText(rowCue, sub < 0 && step == standby, &callsTip);
                 if (item->text(ColCalls) != calls)
                 {
                     item->setText(ColCalls, calls);
-                    item->setToolTip(ColCalls, calls);
+                    callsMoved = true;
                 }
+                if (item->toolTip(ColCalls) != callsTip)
+                    item->setToolTip(ColCalls, callsTip);
                 if (item->foreground(ColCalls) != (done ? grey : normal))
                     item->setForeground(ColCalls, done ? grey : normal);
             }
         }
+        if (callsMoved)     // it takes its room from the names
+            QTimer::singleShot(0, this, &CueRunner::fitColumns);
         // Follow it when it changes (the list's rule, CueListFollow), never on
         // every refresh: a hand on the list is left alone.
         const qint64 key = (qint64(cur) << 16) + (curSub + 1) + 1;
@@ -3728,10 +4072,17 @@ void CueRunner::updateStates()
             toSub = 0;
         const quint32 toCue = st->cueOfStep(lid, standby, toSub);
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
+        // A curtain on the move first: it is what must not be cut short.
+        const QString moves = m_doc->stageMachines()->goMoves(ch);
+        if (!moves.isEmpty())
+            t += tr(" — moves %1").arg(moves);
         if (toCue != invalidId())
         {
             const QString what = st->changeLine(nowCue, toCue);
-            t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
+            if (moves.isEmpty())
+                t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
+            else if (!what.isEmpty())
+                t += QStringLiteral(" · ") + what;
         }
         m_next->setText(t);
         nextCue = toCue;
@@ -3766,9 +4117,21 @@ void CueRunner::updateStates()
         m_fade->setValue(qMax(0, progress));
     }
 
+    // The next cue's lasers and their spotters go with it.
+    if (nextCue != m_hazardNextCue)
+    {
+        m_hazardNextCue = nextCue;
+        refreshHazards();
+    }
+
     if (cur >= 0)
         m_lastPlayingStep = cur;
     refreshGlance(ch, lid, cur, curSub, standby, loaded, loadedSub, progress, heldDeleted);
+    // A pane restyled for its new state puts its lines' old palettes back:
+    // the cues' text colours again (nothing to do when they stayed).
+    tint(m_now, nowCue, false);
+    tint(m_next, nextCue, false);
+    tint(m_subNext, subNextCue, false);
 
     // The cues after NEXT (compact).
     if (!m_upcoming.isEmpty())
@@ -3810,12 +4173,21 @@ void CueRunner::updateStates()
     m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->canSubBack());
     if (m_size == Full)
     {
-        // R1: the sub pair only for a list with sub-cues, or while Sub GO fires the cue's hits.
+        /* R1: the sub pair only for a list with sub-cues, or with a cue
+           whose hits Sub GO fires. For the whole list, whatever cue is on:
+           GO must not move or change size while the list runs. */
         bool subs = false;
         for (int i = 0; ch != nullptr && i < ch->stepsCount() && !subs; ++i)
             subs = ch->isSubGoStep(i);
         m_hasSubCues = subs;
-        const bool showSubs = subs || m_subGo->isEnabled();
+        if (m_subHitsList != lid)
+        {
+            m_subHitsList = lid;
+            m_listHasSubHits = false;
+            for (int i = 0; ch != nullptr && i < ch->stepsCount() && !m_listHasSubHits; ++i)
+                m_listHasSubHits = !st->subGoChosenHits(st->cueOfStep(lid, i, -1)).isEmpty();
+        }
+        const bool showSubs = subs || m_listHasSubHits || m_subGo->isEnabled();
         if (m_subGo->isHidden() == showSubs)
         {
             m_subGo->setVisible(showSubs);
@@ -3823,6 +4195,7 @@ void CueRunner::updateStates()
         }
     }
     m_back->setEnabled(canBack(ch));        // = running
+    refreshMachines(ch);
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
     m_stop->setEnabled(running);
@@ -3851,6 +4224,34 @@ void CueRunner::updateStates()
         m_flags = flags;
         emit statesChanged();
     }
+}
+
+QString CueRunner::backTip()
+{
+    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)");
+}
+
+void CueRunner::refreshMachines(const Chaser *ch)
+{
+    const QString back = m_doc->stageMachines()->backMoves(ch);
+    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
+    const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
+    if (m_back->toolTip() != full)
+        m_back->setToolTip(full);
+    if (m_machines == nullptr)
+        return;
+    QStringList lines = m_doc->stageMachines()->held();
+    if (!tip.isEmpty())
+        lines << tip;
+    const QString text = lines.join(QStringLiteral(" · "));
+    if (m_machines->text() != text)
+        m_machines->setText(text);
+    m_machines->setVisible(!text.isEmpty());
+}
+
+QString CueRunner::machinesText() const
+{
+    return m_machines == nullptr ? QString() : m_machines->text();
 }
 
 void CueRunner::tint(QLabel *label, quint32 cueId, bool dim)
@@ -4079,8 +4480,8 @@ void CueRunner::fitHitStrip()
         const QFontMetrics fm(m_hitStrip->font());
         int line = 0;
         for (quint32 id : all)
-            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
-                line += fm.horizontalAdvance(c->name) + 32 + 6;
+            if (m_doc->showTree()->cue(id) != nullptr)
+                line += fm.horizontalAdvance(m_doc->showTree()->hitName(id)) + 32 + 6;
         want = qMax(want, line > w ? 2 * row + 6 : row);
     }
     QSizePolicy keep = m_hitScroll->sizePolicy();
@@ -4109,10 +4510,10 @@ void CueRunner::refreshHitsNow()
         QStringList over;
         for (quint32 h : hits)
             if (h != armed && st->isHitArmed(h) && st->hitOverrides(armed, h) && st->cue(h) != nullptr)
-                over << st->cue(h)->name;
+                over << st->hitName(h);
         if (!over.isEmpty() && st->cue(armed) != nullptr)
             lines << tr("%1: %2 \u21b3 overrides %3").arg(b->caption().isEmpty() ? tr("button") : b->caption(),
-                                                         st->cue(armed)->name, over.join(QStringLiteral(", ")));
+                                                         st->hitName(armed), over.join(QStringLiteral(", ")));
     }
     m_hitsNow->setText(lines.join(QStringLiteral("\n")));
     m_hitsNow->setVisible(!lines.isEmpty());
@@ -4132,6 +4533,8 @@ void CueRunner::refresh()
             }
     refreshLoadButton();
     updateStates();
+    refreshHazards();       // a cue edited: what the next one fires
+    refreshRemotes();       // and whom it calls
     refreshResume();
     refreshGoHeld();
 }
@@ -4169,6 +4572,114 @@ QString CueRunner::nextText() const
 QString CueRunner::subNextText() const
 {
     return m_subNext->text();
+}
+
+QAction *CueRunner::modeAction() const
+{
+    // A kiosk has no way out of Operate on its screen; the chip isn't one.
+    // Nor a VC widget being laid out: a click there picks the widget.
+    if (!m_interactive || m_doc->isKiosk() || s_modeAction == nullptr || !s_modeAction->isEnabled())
+        return nullptr;
+    return s_modeAction;
+}
+
+QAction *CueRunner::blindAction() const
+{
+    return m_interactive && s_blindAction != nullptr && s_blindAction->isEnabled() ? s_blindAction.data() : nullptr;
+}
+
+void CueRunner::refreshModeTip(const QString &word, bool live, bool rehearsal)
+{
+    QString tip = rehearsal ? tr("REHEARSAL: the cue lists own the stage and editing is open (one press stops, "
+                                 "a double-click goes to a cue).")
+                  : live ? tr("LIVE (Operate): the cue lists own the stage.")
+                         : tr("DESIGN: build and edit the show; the Show Tree previews what is selected.");
+    QAction *a = modeAction();
+    if (a != nullptr)
+    {
+        const QString keys = a->shortcut().toString(QKeySequence::NativeText);
+        tip += QLatin1Char(' ') + (live ? tr("Click to go back to Design.") : tr("Click to switch to Operate."));
+        if (!keys.isEmpty())
+            tip = tr("%1 (%2)").arg(tip, keys);
+    }
+    if (m_mode->toolTip() == tip)
+        return;
+    m_mode->setToolTip(tip);
+    m_mode->setAccessibleName(tr("Mode: %1").arg(word));
+    m_mode->setCursor(a != nullptr ? Qt::PointingHandCursor : Qt::ArrowCursor);
+}
+
+void CueRunner::refreshBlind()
+{
+    /* Blind here too: with Run in a window of its own the top bar's button
+       and the blue footer are out of sight. What GO does differs by mode
+       (docs/design/LIVE_BLIND.md), so the chip says it. */
+    const bool muted = m_doc->inputOutputMap()->outputInhibited();
+    const bool view = m_doc->mode() == Doc::Operate && s_blindAction != nullptr && s_blindAction->isChecked();
+    const bool on = muted || view;
+    if (on)
+    {
+        const QString what = muted ? tr("RIG MUTED") : tr("GO IS LIVE");
+        const QString text = m_size == Compact ? tr("BLIND")
+                                               : QStringLiteral("%1 <small>%2</small>").arg(tr("BLIND"), what);
+        if (m_blind->text() != text)
+        {
+            m_blind->setText(text);
+            m_blind->setAccessibleName(QStringLiteral("%1, %2").arg(tr("BLIND"), what));
+            QString tip = muted
+                ? tr("Blind: the rig is muted. GO moves the cue list on but does not reach the lights, "
+                     "except fixtures set to ignore Blackout; a cue's OSC and MIDI messages still go out. "
+                     "With Blind off the lights go to where the list is.")
+                : tr("Blind view: the screens show the cue you are editing. GO still changes the stage.");
+            if (blindAction() != nullptr)
+                tip += QLatin1Char(' ') + tr("Click to turn Blind off.");
+            m_blind->setToolTip(tip);
+            m_blind->setCursor(blindAction() != nullptr ? Qt::PointingHandCursor : Qt::ArrowCursor);
+            m_blind->setStyleSheet(BlindStyle::labelSheet());
+        }
+        placeBlind();
+    }
+    if (m_blind->isHidden() == on)
+        m_blind->setVisible(on);
+}
+
+void CueRunner::placeBlind()
+{
+    /* The Run tab: in the header while the list's name keeps some room beside
+       it, else at the message row's right end, so BLIND never widens a narrow
+       window or stops it getting narrower. */
+    if (m_head == nullptr || m_blindRow == nullptr)
+        return;
+    const bool inHead = m_head->indexOf(m_blind) >= 0;
+    const int chip = m_blind->sizeHint().width() + m_head->spacing();
+    /* In the header it asks for no width of its own: a window snapped narrow
+       in one go gets there, and the resize moves the chip. */
+    if (inHead)
+        m_blind->setMinimumWidth(1);
+    m_head->invalidate();
+    const int others = m_head->minimumSize().width()
+                       - (inHead && !m_blind->isHidden() ? 1 + m_head->spacing() : 0);
+    const int nameRoom = 6 * m_blind->fontMetrics().averageCharWidth();
+    const bool fits = others + chip + nameRoom <= contentsRect().width();
+    if (fits == inHead)
+        return;
+    if (fits)
+    {
+        m_blindRow->removeWidget(m_blind);
+        m_blind->setMinimumWidth(1);
+        m_head->insertWidget(m_head->indexOf(m_header) + 1, m_blind);
+    }
+    else
+    {
+        m_head->removeWidget(m_blind);
+        m_blind->setMinimumWidth(0);        // its whole words, before a message's
+        m_blindRow->addWidget(m_blind, 0, Qt::AlignVCenter);
+    }
+}
+
+QString CueRunner::blindText() const
+{
+    return m_blind->isHidden() ? QString() : m_blind->accessibleName();
 }
 
 QString CueRunner::modeText() const
@@ -4231,22 +4742,24 @@ void CueRunner::applyGlanceColours()
                                            "color: palette(window-text); border: 1px solid palette(mid); }")
                             .arg(StateColours::fill(StateColours::Live).name(),
                                  StateColours::onFill(StateColours::Live).name()));
-        if (m_goKey != nullptr)
-        {
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, StateColours::onFill(StateColours::Live));
-            m_goKey->setPalette(kp);
-        }
+        refreshGoKey();
     }
     if (m_stop != nullptr && m_size == Full && (m_stopArm == nullptr || !m_stopArm->isActive()))
         m_stop->setStyleSheet(QStringLiteral("QToolButton#crStop { %1 border-radius: 6px; font-weight: bold; }"
                                              "QToolButton#crStop:disabled { border: 1px solid palette(mid); "
                                              "font-weight: normal; }")
                               .arg(StateColours::outlineStyle(StateColours::Risk, 3)));
+    // Its word sits higher while the controller's keys are under it.
+    int stopKeyRoom = 0;
+    if (QLabel *stopKey = padKeyLabel(m_stopAllBtn))
+    {
+        setInk(stopKey, StateColours::onFill(StateColours::Risk));
+        stopKeyRoom = stopKey->text().isEmpty() ? 0 : QFontMetrics(font()).height() - 2;
+    }
     if (m_stopAllBtn != nullptr)
         m_stopAllBtn->setStyleSheet(QStringLiteral("QToolButton#crStopAll { %1 border: none; border-radius: 4px; "
-                                                   "padding: 0px 18px; }")
-                                    .arg(StateColours::chipStyle(StateColours::Risk)));
+                                                   "padding: 0px 18px %2px 18px; }")
+                                    .arg(StateColours::chipStyle(StateColours::Risk)).arg(stopKeyRoom));
     if (m_blackoutBtn != nullptr)
         m_blackoutBtn->setStyleSheet(QStringLiteral("QToolButton#crBlackout { padding: 0px 16px; "
                                                     "border: 1px solid palette(mid); border-radius: 4px; }"
@@ -4397,20 +4910,87 @@ void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, i
 
     // Disabled GO says why (it looked enabled, greyed green).
     m_go->setAccessibleDescription(canGo(m_doc, ch) ? QString() : tr("Nothing on standby"));
-    if (m_goKey != nullptr)
-    {
-        const QString key = canGo(m_doc, ch) ? tr("Space") : tr("Nothing on standby");
-        if (m_goKey->text() != key)
+    refreshGoKey();
+}
+
+QLabel *CueRunner::makeKeyLabel(QToolButton *button, const QString &name)
+{
+    QLabel *l = new QLabel(button);
+    l->setObjectName(name);
+    l->setFont(font());
+    l->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    l->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
+    button->installEventFilter(this);
+    return l;
+}
+
+void CueRunner::placeKeyLabel(QLabel *label)
+{
+    const QWidget *b = label->parentWidget();
+    /* A narrow button (a 700 pixel Run tab): the keys a little smaller,
+       never cut. A button not laid out yet is fitted on its resize. */
+    QFont f = b->parentWidget()->font();
+    f.setPixelSize(QFontInfo(f).pixelSize());
+    label->setFont(f);
+    if (b->testAttribute(Qt::WA_WState_Created))
+        while (label->sizeHint().width() > b->width() - 6 && f.pixelSize() > 9)
         {
-            m_goKey->setText(key);
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, canGo(m_doc, ch) ? StateColours::onFill(StateColours::Live)
-                                                               : palette().color(QPalette::WindowText));
-            m_goKey->setPalette(kp);
-            const int h = m_goKey->sizeHint().height();
-            m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+            f.setPixelSize(f.pixelSize() - 1);
+            label->setFont(f);
         }
+    const int h = label->sizeHint().height();
+    // Tight in a low button (STOP ALL), so it stays clear of the word.
+    label->setGeometry(0, b->height() - h - (b->height() < 90 ? 2 : 6), b->width(), h);
+}
+
+void CueRunner::addPadKey(QToolButton *button, PadRun::Action action, const QString &name)
+{
+    m_padKeys << PadKey { button, makeKeyLabel(button, name), action };
+}
+
+QLabel *CueRunner::padKeyLabel(const QToolButton *button) const
+{
+    for (const PadKey &k : m_padKeys)
+        if (k.button == button)
+            return k.label;
+    return nullptr;
+}
+
+void CueRunner::refreshPadKeys()
+{
+    if (m_goKey == nullptr)
+        return;
+    const PadRun *run = m_doc->programmer()->padRun();
+    for (const PadKey &k : std::as_const(m_padKeys))
+    {
+        const QString keys = run->keysNow(k.action);
+        if (k.label->text() == keys)
+            continue;
+        k.label->setText(keys);
+        placeKeyLabel(k.label);
+        if (k.button == m_stopAllBtn)
+            applyGlanceColours();
     }
+    m_goPadKeys = run->keysNow(PadRun::Go);
+    refreshGoKey();
+}
+
+void CueRunner::refreshGoKey()
+{
+    if (m_goKey == nullptr)
+        return;
+    // Greyed, GO says why instead of its keys.
+    const bool can = canGo(m_doc, chaser());
+    const QString key = !can ? tr("Nothing on standby")
+                      : m_goPadKeys.isEmpty() ? tr("Space")
+                      : tr("Space") + QStringLiteral("  \u00B7  ") + m_goPadKeys;
+    const QColor ink = can ? StateColours::onFill(StateColours::Live) : palette().color(QPalette::WindowText);
+    if (m_goKey->palette().color(m_goKey->foregroundRole()) != ink)
+        setInk(m_goKey, ink);
+    if (m_goKey->text() == key)
+        return;
+    m_goKey->setText(key);
+    placeKeyLabel(m_goKey);
 }
 
 void CueRunner::refreshSpaceGo()
@@ -4525,7 +5105,18 @@ void CueRunner::syncStagePane()
 {
     if (m_size != Full || m_midRow == nullptr)
         return;
-    const bool want = StagePane::wantedAtThisLevel();
+    /* Student: always, as the way to see what a click did. Above it, on a
+       window with room to spare (the owner, 2026-12-23), with a button to
+       put it away: it draws the live rig, which costs the show computer. */
+    const bool student = StagePane::wantedAtThisLevel();
+    const bool room = width() >= kStageWidth && height() >= kStageHeight;
+    const bool on = QSettings().value(QStringLiteral(SETTINGS_RUN_STAGE), true).toBool();
+    if (m_stageBtn != nullptr)
+    {
+        m_stageBtn->setVisible(!student && room);
+        m_stageBtn->setChecked(on);
+    }
+    const bool want = student || (room && on);
     if (want && m_stagePane == nullptr)
     {
         m_stagePane = new StagePane(m_doc, this);

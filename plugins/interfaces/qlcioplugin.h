@@ -388,6 +388,19 @@ signals:
     void valueChanged(quint32 universe, quint32 input, quint32 channel, uchar value, const QString& key = 0);
 
     /**
+     * The same value, said on the device's own thread as it is read, before
+     * valueChanged() for it is queued to the plugin's (main) thread. Only for
+     * what must never wait for a busy main thread: the spotter's Hold let go
+     * and their Kill (InputPatch, HazardFastPath). A plugin whose devices are
+     * read on their own thread emits it, ahead of each value it will also
+     * send as valueChanged(); connect to it directly, and do next to nothing.
+     *
+     * Never for a value the plugin may still change or hold back (a stick's
+     * rest and dead zone): that one goes out as valueChanged() alone.
+     */
+    void inputReadAtOnce(quint32 input, quint32 channel, uchar value);
+
+    /**
      * Tells that an absolute timeline position has been received on an input
      * line (e.g. MIDI Time Code). Unlike valueChanged() this carries a full
      * 32-bit position rather than a single channel value, so it is delivered
@@ -611,6 +624,22 @@ public:
      */
     virtual QStringList outputProblems(quint32 output, quint32 universe) const
     { Q_UNUSED(output) Q_UNUSED(universe) return QStringList(); }
+
+    /** Whether where a patched output goes has answered since the app opened */
+    enum TargetAnswer
+    {
+        AnswerUnknown,  ///< it can't: a broadcast nobody has claimed, sACN, a USB widget
+        AnswerNone,     ///< it would, and hasn't yet
+        AnswerHeard     ///< it has (outputProblems() says when it stopped)
+    };
+    /**
+     * For what must be there before the show, a hazard above all. A device
+     * that never answered is not one of outputProblems(): nodes are off
+     * between calls, and an app that warns of each is ignored. @p target, when
+     * given, is where it goes ("172.18.2.50"), for AnswerNone.
+     */
+    virtual TargetAnswer targetAnswer(quint32 output, quint32 universe, QString *target = nullptr) const
+    { Q_UNUSED(output) Q_UNUSED(universe) Q_UNUSED(target) return AnswerUnknown; }
 
     /**
      * A device that runs its own looks (a WLED: the console sends "Chase, speed

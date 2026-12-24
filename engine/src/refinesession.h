@@ -237,8 +237,11 @@ public:
      *  0-5 = red, green, blue, white, amber, UV. From what the cue gives
      *  the scope's first fixture with colour; kept as one Colour look (the
      *  open-layer faders, docs/design/SURFACE_STATE_COLOURS.md §3). False:
-     *  not active, nothing with that part, a Build scene. */
-    bool setColourPart(int part, int value);
+     *  not active, nothing with that part, a Build scene, or no change
+     *  (@p value already there: no edit is made). @p from (six parts,
+     *  -1 = unknown) is where a new mix starts: what a board's faders
+     *  show, so the parts not moved stay as they were seen. */
+    bool setColourPart(int part, int value, const QList<int> &from = QList<int>());
     /** The colour mixed for the scope now, part @p part (0..255): pending,
      *  else what the cue gives its first fixture; -1: none. */
     int colourPart(int part) const;
@@ -477,6 +480,10 @@ private:
     /** The intensity the cue gives @p fid's @p channel (its Dimmer look,
      *  else the output as it was before Refine dimmed it), 0..255. */
     int cueLevel(quint32 fid, quint32 channel);
+    /** A light with no dimmer (colour emitters only): its virtual dimmer's
+     *  level in this cue (0-255), and @p full its emitters at full; -1 when
+     *  the cue lights no colour on it (ShowTreeController::cueVirtualDimmers()). */
+    int virtualDimmer(quint32 fid, QHash<quint32, uchar> *full = nullptr) const;
     void onFlashTick();
     void say(const QString &text, int priority = ControllerScheme::WherePriority)
     { emit announce(text, priority); }

@@ -1193,7 +1193,7 @@ void TreeCueStack::playSolo()
     // and with no layer (an empty hit, nothing picked yet), nothing does.
     if (st() != nullptr)
     {
-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId());
+        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue);
         m_soloStage = true;
     }
     if (f != nullptr && sid == m_soloScene && f->isRunning())

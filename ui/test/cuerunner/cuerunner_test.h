@@ -43,10 +43,16 @@ private slots:
      *  missing ack never holds GO. */
     void theCallsColumnShowsWhoStoodBy();
     void theCallsColumnShots();
+    /** The ready check on Run: one press asks, each person's button says how
+     *  they stand, a click ticks them by hand, GO is never held */
+    void theReadyCheckSaysWhoIsMissing();
+    void theReadyCheckShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void aHitArmedByAGoLeavesTheShowUnmodified();
+    void goStaysPutWhenACueHasAHit();
     void theHitStripFiresInOperateOnly();
+    void aRunsOnceHitPlaysAgainFromItsButton();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
     void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();
@@ -70,6 +76,8 @@ private slots:
     void aBackInOperateOffersTheCueItLeft();
     void aBlackoutSaysSoUntilItIsLetGo();
     void designHasNoRecoveryStrip();
+    // A curtain: where it is, and which press would move it.
+    void aCurtainIsSaidHeldAndWarnedOf();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
     void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,
@@ -113,6 +121,12 @@ private slots:
     void theRunTabsListIsThePadsAndIsSaved();
     void theBoxNamesTheOpenedShowsProduction();
     void liveDesignAndTimecode();
+    /** GO in Blind, on the wire (docs/design/LIVE_BLIND.md): Operate's Blind
+     *  view leaves GO live, Design's holds the rig while the list moves on;
+     *  the BLIND chip says which. */
+    void goInBlindOnTheWire();
+    /** The mode and BLIND chips click as the top bar's buttons do. */
+    void theModeAndBlindChipsAreButtons();
     void theNextCueAtATimecodeAndItsCountdown();
     void theTimelineHandOffIsSaidUnderTheList();
     void spaceIsGoInTheRunTab();

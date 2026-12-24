@@ -1147,11 +1147,8 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
-**Print QR Codes…** makes one sheet with every phone's QR in the show, the
-crew stations' and the spotters' (*Crew: House*, *Spotter: Alex*), each
-with the address in words and never its secret, through the system's
-print dialog (a PDF from there). With no network address a phone can
-reach it prints nothing and says so.
+**Print Sheets…** makes a page for each phone user: see [A sheet for each
+phone user](#a-sheet-for-each-phone-user).
 
 **The phones' network.** The **Phones' network** row at the top of the Crew
 tab says which network the crew's and spotters' phones are on. It lists
@@ -1161,7 +1158,7 @@ which is what a show has until you pick one: the show network when this
 computer is on it, else every network. Pick the crew network and **Apply**:
 
 - the crew and spotter pages answer on this computer's address there, and
-  every crew and spotter QR, its caption and Print QR Codes… use that address;
+  every crew and spotter QR, its caption and the printed sheets use that address;
 - a phone on the crew network gets the **crew and spotter pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
@@ -1269,6 +1266,46 @@ hazard interlock, only something you can see before you go.
 printed sheet ends with **Calls by station** — a table per station, in
 running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
 
+### Ready check: are you ready?
+
+As people get into position, one press on the **Run** tab asks all of them
+at once. **Ready Check** goes to every crew station's phone and every
+[hazard spotter's](fixture-manager.md#spotters). It shows on Run once the
+show has a crew station or a named spotter.
+
+**On the phone** a blue box asks *House: are you ready?* with one button,
+**Yes, I'm in place**. Android phones buzz too; iPhones don't. The box
+never covers a **STANDBY**, a **GO** or a spotter's call, and **ARM**,
+**KILL** and **HOLD** stay where they are. Once answered it goes, and the
+top of the page says **✓ In place**.
+
+**On the Run tab** one line sums it up: *3 of 5 in place. Missing: Fly
+rail, SL-SP2*, then *Everyone's in place (5)*. Under it each person has a
+button:
+
+| It says | It means |
+|---|---|
+| **✓ House** (blue) | They answered, and their phone is still there |
+| **✓ Fly rail (by hand)** (blue) | You ticked them |
+| **SL-SP2: no answer yet** | Asked on their phone, not answered |
+| **Fly rail: no phone** | No phone to ask, or its PIN isn't typed yet |
+| **House: phone gone** (amber) | They answered, then closed the page, lost the Wi-Fi or let the phone sleep |
+
+- **Somebody on a radio?** Click their button to tick them by hand. Click
+  again to take it back. A tick by hand stays, phone or no phone.
+- **A phone that goes** stops counting within about two seconds. Back
+  within three seconds, the answer stands. Later than that, the phone asks
+  again.
+- **A follow spot on a game controller** at the desk has no phone. Add a
+  station for its operator (**File ▸ Show Settings ▸ Crew**, *Follow
+  spot*) and tick it by hand, or let them scan its QR and answer on their
+  own phone.
+- **Ask Again** clears every answer and asks everyone. **End Check** stops
+  asking. Opening another show ends it too. Nothing is saved.
+
+**It only asks.** It never holds **GO**, and *in place* is not **ARMED**:
+spotters still arm on their own phones, as ever.
+
 ### Check it on two phones
 
 1. Open a show with a cue list of at least three cues. In **File ▸ Show
@@ -1300,6 +1337,51 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+10. Turn phone 1's Wi-Fi back on and type the PIN on phone 2. On the
+    **Run** tab press **Ready Check**. Expected: a blue *are you ready?* box
+    on both phones, and *0 of 2 in place. Missing: House, Fly rail* on Run.
+11. Tap **Yes, I'm in place** on both. Expected: *Everyone's in place (2)*.
+12. Lock phone 1's screen. Expected: within about two seconds Run says
+    **House: phone gone** in amber and *Missing: House*. Wait five seconds
+    and unlock it. Expected: the phone asks again.
+
+### A sheet for each phone user
+
+**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+page to hand to each person with a phone, crew and spotters alike:
+
+- their **QR code** and the address it opens, and the **crew PIN**;
+- **what they do**, in your own words (type it in the window; it is kept
+  with the show), then the buttons their phone has. A spotter's page names
+  each hazard they watch, who else must clear it, and its clearance and
+  notes, and says how to work it: ARM once, ARM and HOLD (**Must Hold**), or
+  HOLD alone for a burst. It is always the show's list, not Rehearsal's;
+- **their cues, in the order GO plays them**: the cue, what happens (*ON:
+  SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
+  or by itself), the cue to get ready after, and what else is in it: other
+  hazards, scenery that moves, other stations' calls. Skipped cues are left
+  out. The cues run on to more pages when they need to.
+
+Untick anyone who doesn't need a page. Your own cue notes are never on it.
+
+**The PIN on the sheet is the crew PIN**, never the show's: the show's PIN
+also works GO from a phone and opens Design. The crew PIN lets a spotter's
+phone in too, once it has scanned that spotter's QR, and nothing else. The
+show keeps it scrambled, so type it here to print it, or leave it empty for
+a line to write it on. With none set, **Set Crew PIN…** is in the window.
+
+**Print on the computer that runs the show, on the show's network.** The QR
+codes open that computer's address, which the window shows. Print again if
+the address changes, or when the cues do: each page has its date.
+
+**A lost sheet** has both the code and the PIN on it. Press **New QR** for
+that person: the lost one then opens nothing, and a phone that used it is let
+go. Then print them another.
+
+**QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
+House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go
+through the system's print dialog (a PDF from there). With no network
+address a phone can reach, nothing is printed and the tab says so.
 
 ## See also
 

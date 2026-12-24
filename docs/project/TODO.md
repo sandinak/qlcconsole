@@ -63,6 +63,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | G4 cue Link and Loop in the Show Tree | PR #59 | engine tests green in cloud; pool `--strict` not run |
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
+| A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 
@@ -111,6 +112,10 @@ docs/design/DEPTH_PLAN.md, on next):
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Run tab organized: hazards, spotters, crew, remotes and Parked in a column of their own, the next cue's hazards under NEXT and in Calls, a stage picture on a big screen, and a Hazards widget for the Virtual Console (his ask 2026-12-23; ROI: the operator sees every spotter and hazard before GO; it moves what was there, adds no tab or menu bar item) | on PRs #147, #149, #150, #104, #105 | built 12-24; pool `--strict`, a Mac and real phones left. Later: Dry or Live badges, *sent in Setup*, the hand-pulled curtain's Done button |
+| Ready Check on Run: ask every crew and spotter phone *are you ready?* at once (his ask 2026-12-23; ROI: 5 minutes to test a whole show at a competition, and one press says who is missing; on the crew calls and spotters we have, one button, no menu item) | `claude/project-thread-keemu4` | built; pool `--strict` and real phones left |
+| Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
+| Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
@@ -195,6 +200,37 @@ a depth line before it is built.
    (the leftovers in "OLA nodes" under 0.7 below).
 7. **Sharing fixtures with the Open Fixture Library** (web fixture library
    phase 2), if it misses 0.7.
+8. **Strobe ranges handled by the app, the rest of it** (owner, 2026-12-23:
+   "if a range is documented as part of strobe it should be treated that
+   way"). Built for 0.6.x (PR #119): where a fixture's definition says a
+   range strobes, an intensity level never lands in it, a "No strobe" range
+   is never drawn as a strobe, and a channel modifier that already does the
+   limiting is not limited a second time. The Strobe effect that uses each
+   light's own strobe is 0.7's. Left:
+   - **An out-of-date definition in the show.** A show keeps its own copy of
+     each definition, so a fix in the library never reaches it: his LM70s
+     are a plain 0-255 dimmer in the show, while Betopper's manual has them
+     strobing from 135. Notice when the library's definition says something
+     different about a channel in use, show what differs and what it would
+     change on stage, and offer it. Never change the show without a yes.
+   - **The two parts shown apart.** Wherever a level is set (faders, the
+     channel console, the Look Editor, Test), a channel with both reads as
+     Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
+     know about a modifier such as "LED-No Strobe" to dim a light.
+   - **The light's own strobe when it shares the dimmer's channel.** The 0.7
+     Strobe effect (PR #125) uses a light's own strobe only on a Shutter
+     channel; one like the LM70 is flashed by level. Use its strobe range.
+   - **Nine stock definitions too unclear to fix from the file alone**, listed
+     in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
+     maker's manual.
+9. **Assign Spotter on a fixture or a Fixture Group** (owner, 2026-12-23,
+   for after the February show; ROI: a hazard gets its spotters where the
+   light is patched, on the lists Show Settings ▸ Hazards already keeps, one
+   right-click row; depth: Standard). Right-click ▸ Assign Spotter ▸ ticks
+   the show's spotters; the people themselves stay in Show Settings. A group
+   is one row there, its members take its spotters: one that joins gets
+   them, one that leaves keeps what it had, and either change disarms it and
+   shows in Show Review. It is never left with nobody without saying so.
 
 ### Later (after 0.8, not scheduled)
 
@@ -220,6 +256,22 @@ a depth line before it is built.
   - **Machinery and hazards never move from scrubbing**, in either
     direction, and lists don't step: the same holds as Replay, with a test
     for each.
+- **Channels held from the Virtual Console, second only to the Simple Desk**
+  (owner, 2026-12-23): channels mapped to pages on a board through the
+  Virtual Console, held over cues, effects, previews and Park, and under the
+  Simple Desk. The place is kept in the order (`Universe::FaderPriority`,
+  between Park and Desk). Today's sliders keep mixing with cues as they do;
+  what a "held" control is, and how it lets go, is to be agreed first.
+- **Hazards marked by channel and range** (owner, 2026-12-23): a definition
+  says which values of which channel are safe, arm or fire; a laser of class
+  3R and up is dangerous at any intensity, so every channel that can make it
+  emit is held at its safe value. Until then the app holds 0 on every
+  channel, which a few lasers' manuals do not promise is dark.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
+
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
   anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
@@ -966,8 +1018,6 @@ feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
   16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
 - Free-fly still beats against the effect runner's own 20 ms timer (JS
   ticks on the main thread), as every effect does.
-- An effect inside an override hit is still under the hit's own
-  (HitOverride) faders.
 - A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done
@@ -1301,9 +1351,9 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
-Open: build it in
-CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Internal since 2026-12-23 (owner): `make pi` builds and checks it with each
+release; it is not published. Open: build it in
+CI (an arm64 runner), so nobody has to start it; a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)

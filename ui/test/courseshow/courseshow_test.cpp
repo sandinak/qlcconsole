@@ -65,6 +65,8 @@
 #include <QFile>
 #include <QDir>
 #include <QtTest>
+#include <atomic>
+#include <memory>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -119,6 +121,7 @@
 #include "vcbutton.h"
 #include "helpshots.h"
 #include "showstatus.h"
+#include "chaser.h"
 #include "universe.h"
 #include "fixture.h"
 #include "qlcchannel.h"
@@ -466,12 +469,14 @@ QStringList describe(Doc *doc)
     return out;
 }
 
-/* What @a fixture sends now (its first @a n channels), as the rig shows it. */
+/* What @a fixture sends now (its first @a n channels; -1: all), as the rig shows it. */
 QByteArray sends(Doc *doc, const QString &fixture, int n = 3)
 {
     for (Fixture *fx : doc->fixtures())
         if (fx->name() == fixture)
         {
+            if (n < 0)
+                n = int(fx->channels());        // all of it
             QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
             const QByteArray v = us.at(int(fx->universe()))->preGMValues().mid(int(fx->address()), n);
             doc->inputOutputMap()->releaseUniverses(false);
@@ -1812,11 +1817,31 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     press(run, "crGo");
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
-    // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    /* GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+       The Scream is only there for those 2 s, and a busy machine (the
+       coverage run) can leave this thread that long between two looks: so
+       what came up is written down as it happens -- the list's steps, the
+       wash's highest level sent -- not looked for in the act. */
+    Chaser *list = run->chaser();
+    QVERIFY(list != nullptr);
+    QObject watch;
+    QStringList came;
+    connect(list, &Chaser::currentStepChanged, &watch, [&came, list](int step) { came << list->stepCue(step); });
+    auto washPeak = std::make_shared<std::atomic<int>>(0);
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("SR Truss Wash 1"))
+        {
+            const int address = int(fx->address());
+            connect(doc->inputOutputMap()->universes().at(int(fx->universe())), &Universe::universeWritten, &watch,
+                    [washPeak, address](quint32, const QByteArray &data) {
+                        if (address < data.size() && uchar(data.at(address)) > washPeak->load())
+                            washPeak->store(uchar(data.at(address)));
+                    }, Qt::DirectConnection);
+        }
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
+    QTRY_VERIFY2_WITH_TIMEOUT(came.contains(QStringLiteral("1.0.3")), qPrintable(came.join(' ')), kRigWait);
     qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
+    QTRY_VERIFY2_WITH_TIMEOUT(washPeak->load() > 200, qPrintable(QString::number(washPeak->load())), kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
@@ -5038,17 +5063,27 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     // A moving effect shows more than two different frames. It comes up with
     // its cue (effect fades), and a loaded runner delivers the first frames
     // late, so wait for the movement (up to 10 s) rather than count a fixed
-    // 1.5 s; the still checks above keep the fixed window.
-    auto moves = [doc](const QString &fx) {
+    // 1.5 s; the still checks above keep the fixed window. All of @a fixtures,
+    // whole: with no output and no live view an effect rests at 5 ticks a
+    // second (EffectScriptRunner::idleNow()), and at that rate a Sparkle can
+    // leave any 16 of its 768 pixels alone for over 10 s (measured: 13 s), but
+    // not all of them. @a said: what was seen, for the FAIL line.
+    auto moves = [doc](const QStringList &fixtures, QString &said) {
         QSet<QByteArray> seen;
+        QByteArray last;
         QElapsedTimer t;
         t.start();
         while (seen.count() <= 2 && t.elapsed() < 10000)
         {
-            seen.insert(sends(doc, fx, 48));
+            last.clear();
+            for (const QString &fx : fixtures)
+                last += sends(doc, fx, -1);
+            seen.insert(last);
             QTest::qWait(50);
         }
-        return int(seen.count());
+        said = QStringLiteral("%1 different frames of %2 bytes in %3 ms, the last starting %4")
+               .arg(seen.count()).arg(last.size()).arg(t.elapsed()).arg(QString::fromLatin1(last.left(48).toHex(' ')));
+        return seen.count() > 2;
     };
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.5")), "select 1.0.5");
     settle(50);
@@ -5082,9 +5117,14 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         LESSON_STEP(said.startsWith(QStringLiteral("Step Sparkle → layer Steps in 1.0.6 Dance Break")), said);
     }
     {
-        const int n = moves("US Step 1");
-        qInfo() << "[2.4] steps frames with the sparkle" << n << sends(doc, "US Step 1", 12).toHex(' ');
-        LESSON_STEP(n > 2, "the sparkle doesn't move");
+        QStringList steps;
+        for (const char *where : { "US", "CS", "DS" })
+            for (int i = 1; i <= 4; ++i)
+                steps << QStringLiteral("%1 Step %2").arg(QLatin1String(where)).arg(i);
+        QString said;
+        const bool moving = moves(steps, said);
+        qInfo().noquote() << "[2.4] the steps with the sparkle:" << said;
+        LESSON_STEP(moving, QStringLiteral("the sparkle doesn't move: ") + said);
     }
     // Its own colour: white glints in the chorus colour. (↩ Back first: the
     // Look Editor closes, and the layer's rows have the room.)
@@ -5147,9 +5187,10 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         LESSON_STEP(said.startsWith(QStringLiteral("Truss Wave → layer TrussW-RGB in 1.0.6 Dance Break")), said);
     }
     {
-        const int w = moves("SR Truss Wash 1");
-        qInfo() << "[2.4] wash frames with the wave" << w << sends(doc, "SR Truss Wash 1", 9).toHex(' ');
-        LESSON_STEP(w > 2, "the wave doesn't move the washes");
+        QString said;
+        const bool moving = moves({ QStringLiteral("SR Truss Wash 1") }, said);
+        qInfo().noquote() << "[2.4] the wash with the wave:" << said;
+        LESSON_STEP(moving, QStringLiteral("the wave doesn't move the washes: ") + said);
     }
     // Eye candy, not faces: the step tops stay dim and still.
     LESSON_STEP(frames("US Step 1 Top SR") == 1, "the step tops move");

@@ -2051,8 +2051,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_commander->setRecordChooser([this](quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen) {
         return chooseRecordSource(cueId, choices, chosen);
     });
-    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, QString *message) {
-        return makeVcPage(listId, folder, message);
+    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, quint32 hitId, QString *message) {
+        return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
     });
     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
     // section 4): its questions, else the grammar above, unchanged.
@@ -2571,7 +2571,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
             const quint32 listId = currentListId();
             QString msg;
-            makeVcPage(listId, currentLookFolder(), &msg);
+            makeVcPage(listId, currentLookFolder(), &msg, currentHitPlace());
             m_hint->setText(msg);
         });
         connect(m_listConvert, &QPushButton::clicked, this, [this]() {
@@ -3792,6 +3792,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::fixtureRemoved, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::fixtureChanged, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::loaded, this, &ShowTreeView::reload);
+    if (m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this, &ShowTreeView::refreshHazardBadges);
     // Another show: a setting moving in the last one is not this one's.
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_holdEffectRows = false;
@@ -4577,13 +4579,30 @@ void ShowTreeView::buildTree()
     boldFont.setBold(true);
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     const QBrush skipGrey(readableGrey(m_tree->palette()));
+    /* The show's hazards: a cue that has one above off, and the layer that
+       sets it, say whom it needs. Nothing is worked out for a show with
+       none, nor for a cue no layer of which lights one. */
+    m_hazardKey = hazardKey();
+    const QList<quint32> hazardIds = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->hazards()
+                                                                          : QList<quint32>();
+    const QSet<quint32> hazardSet(hazardIds.cbegin(), hazardIds.cend());
+    auto onHazards = [&](const Target &target) {
+        QList<quint32> out;
+        if (hazardSet.isEmpty() || target.isOpaque())
+            return out;
+        const QList<quint32> lit = m_st->targetFixtures(target);
+        for (quint32 id : hazardIds)
+            if (lit.contains(id))
+                out << id;
+        return out;
+    };
 
     /* Scoped hits (Q154): a hit lives under a cue, a list, its production
-       (the Hits section, with folders) or at the top (everywhere). Each
-       place that has hits gets a "Hits" row holding them. The Hits
-       sections come after their lists, so every place's row is made. */
+       (the Hits section, with folders) or at the top (everywhere). A cue's
+       and a list's are rows straight under it; the top's (and a song's)
+       have a "Hits" row over them. The Hits sections come after their
+       lists, so every place's row is made. */
     QHash<quint32, QTreeWidgetItem *> placeItems;
-    QHash<quint32, QTreeWidgetItem *> hitGroups;
     // A song's section row and its hits' row (Q422), by "list:key".
     QHash<QString, QTreeWidgetItem *> songItems;
     QHash<QString, QTreeWidgetItem *> songHitGroups;
@@ -4634,25 +4653,8 @@ void ShowTreeView::buildTree()
             }
             return globalHits;
         }
-        if (QTreeWidgetItem *have = hitGroups.value(hit.scopeOf))
-            return have;
-        QTreeWidgetItem *place = placeItems.value(hit.scopeOf);
-        if (place == nullptr)
-            return nullptr;
-        QTreeWidgetItem *g = new QTreeWidgetItem(place);
-        g->setText(0, tr("Hits"));
-        g->setIcon(0, ItemIcons::hitIcon());
-        g->setData(0, KindRole, HitsNode);
-        g->setData(0, IdRole, sectionId);
-        g->setData(0, ScopeRole, int(hit.scope));
-        g->setData(0, PlaceRole, hit.scopeOf);
-        g->setToolTip(0, hit.scope == HitScope::Cue
-                         ? tr("Hits for this cue: armed only while it is live. A VC button holding one of "
-                              "them fires it here instead of a wider one.")
-                         : tr("Hits for this cue list: armed while it runs (or is the main list, nothing "
-                              "else running)."));
-        hitGroups.insert(hit.scopeOf, g);
-        return g;
+        // A cue's hits sit straight under it, numbered (1.1.2.H1); a list's under the list.
+        return placeItems.value(hit.scopeOf);
     };
 
     for (const Production &prod : m_st->productions())
@@ -4993,6 +4995,33 @@ void ShowTreeView::buildTree()
                                        "on to the cue below.") })
                                .join(QStringLiteral("\n\n")).trimmed();
                 }
+                // A hazard out in it: the red H and the spotters it needs.
+                QList<quint32> cueHazards;
+                if (!hazardSet.isEmpty())
+                {
+                    bool may = list.looks || i >= resolved.count() || !cue.includes.isEmpty();
+                    if (!may)
+                        for (const ResolvedLayer &rl : resolved.at(i).layers)
+                            may = may || (!rl.release && (rl.target.isOpaque() || !onHazards(rl.target).isEmpty()));
+                    if (may)
+                    {
+                        const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id, hazardSet);
+                        for (quint32 id : hazardIds)
+                        {
+                            const QByteArray v = levels.value(id);
+                            if (std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                                cueHazards << id;
+                        }
+                    }
+                }
+                if (!cueHazards.isEmpty())
+                {
+                    QString hazardTip;
+                    const QString badge = hazardBadge(cueHazards, &hazardTip);
+                    badges.prepend(badge);
+                    ci->setData(FlagsCol, HazardPieceRole, badge);
+                    badgeTip = QStringList({ hazardTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed();
+                }
                 if (!list.looks && cue.skip)
                     badges.prepend(tr("skip"));
                 ci->setText(FlagsCol, badges.join(QStringLiteral(", ")));
@@ -5088,6 +5117,23 @@ void ShowTreeView::buildTree()
                             yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? tr("follow")
                                         : yi->text(FlagsCol) + QStringLiteral(", ") + tr("follow"));
                             yi->setData(FlagsCol, FollowPalettesRole, layerFollow);
+                        }
+                    }
+                    // It sets a hazard that is out in this cue.
+                    if (!cueHazards.isEmpty() && !layer.release)
+                    {
+                        QList<quint32> mine;
+                        for (quint32 id : onHazards(layer.target))
+                            if (cueHazards.contains(id))
+                                mine << id;
+                        if (!mine.isEmpty())
+                        {
+                            QString hazardTip;
+                            const QString badge = hazardBadge(mine, &hazardTip);
+                            yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? badge
+                                        : badge + QStringLiteral(", ") + yi->text(FlagsCol));
+                            yi->setData(FlagsCol, HazardPieceRole, badge);
+                            yi->setToolTip(FlagsCol, hazardTip);
                         }
                     }
                     for (int c = SetsCol; c < FlagsCol; ++c)
@@ -5740,6 +5786,7 @@ void ShowTreeView::slotPreviewChanged()
         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
                                     && !isWorkbenchDocked());
     updatePageRig();
+    markLiveRows();         // a hit fired over the cue in edit: its row at once
 }
 
 void ShowTreeView::updateButtons()
@@ -5983,7 +6030,7 @@ void ShowTreeView::updateInspector()
 
     if (kind == LookFolderNode || kind == HitsNode || (kind == ListNode && m_st->isLooks(id)))
     {
-        showLooksPage(id, currentLookFolder());
+        showLooksPage(id, currentLookFolder(), currentHitPlace());
         m_inspectorUpdating = false;
         return;
     }
@@ -7235,8 +7282,9 @@ void ShowTreeView::fitTreeColumns()
         {
             /* T holds "⤳ 12" on a carried row (Q222). F is as wide as what
                it says, up to 80 ("skip, no MIB" ends in "…", the tooltip
-               has it all): a fixed 80 cut a layer's name at 1280 (UX-36). */
-            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, 80)
+               has it all): a fixed 80 cut a layer's name at 1280 (UX-36).
+               With hazards in the show, up to 160: their spotters' names. */
+            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, m_hazardKey.isEmpty() ? 80 : 160)
                           : qMax(24, fm.horizontalAdvance(c == TracksCol ? QStringLiteral("⤳ 99")
                                                                          : QStringLiteral("99")) + 12);
             want.insert(c, w);
@@ -9768,14 +9816,9 @@ void ShowTreeView::slotNewCueList()
 
 void ShowTreeView::slotNewCue()
 {
-    if (currentKind() == HitsNode)
-    {
-        newHit();
-        return;
-    }
     if (selectionInLooks())
     {
-        newLook();
+        newHit();       // where the selected one lives: a cue's, its cue's next number
         return;
     }
     quint32 listId = invalidId();
@@ -12586,9 +12629,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         {
             const QString folder = m_st->cue(cueId) == nullptr ? QString() : m_st->cue(cueId)->folder;
             const quint32 listId = list->id;
-            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
+            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, cueId]() {
                 QString msg;
-                makeVcPage(listId, folder, &msg);
+                makeVcPage(listId, folder, &msg, hitPlaceFor(cueId));
                 m_hint->setText(msg);
             }, QStringLiteral("stMakeVcPageMenu"));
         }
@@ -12683,6 +12726,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                                            : (hit ? tr("Duplicate %1 Hits") : tr("Duplicate %1 Cues")).arg(cues.count()),
                  [this]() { duplicateOrAddCue(); }, QStringLiteral("stDuplicateCue"))
             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+        quint32 hitCue = invalidId();
+        if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
+        {
+            QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
+                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
+            int next = 1;
+            bool tidied = true;
+            for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))
+                tidied = tidied && m_st->cue(h)->hitNo == next++;
+            tidy->setEnabled(!tidied);
+            tidy->setToolTip(tidied ? tr("This cue's hits are H1, H2, H3… in order already")
+                                    : tr("Number this cue's hits H1, H2, H3… in the order they are in now"));
+        }
         if (hit && single)
             menu.add(ContextMenu::Edit, tr("Rename Hit"), [this]() { startRename(); }, QStringLiteral("stRenameHit"));
 
@@ -12748,9 +12804,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         // A Hits section or a folder of hits.
         const quint32 listId = currentListId();
         const QString folder = currentLookFolder();
-        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
+        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, where = currentHitPlace()]() {
             QString msg;
-            makeVcPage(listId, folder, &msg);
+            makeVcPage(listId, folder, &msg, where);
             m_hint->setText(msg);
         }, QStringLiteral("stMakeVcPageMenu"));
         if (kind == LookFolderNode)
@@ -15565,8 +15621,71 @@ QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
     return out;
 }
 
-bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *message)
+ShowTreeView::HitPlace ShowTreeView::hitPlaceFor(quint32 hitId) const
 {
+    HitPlace at;
+    if (!m_st->isLook(hitId))
+        return at;
+    at.scope = m_st->hitScope(hitId, &at.of, &at.song);
+    // Songs off: a file's song hit sits in its production's Hits section.
+    if (at.scope == HitScope::Section && !ShowTree::songPlaces())
+        at.scope = HitScope::Production;
+    return at;
+}
+
+ShowTreeView::HitPlace ShowTreeView::currentHitPlace() const
+{
+    HitPlace at;
+    const QTreeWidgetItem *item = m_tree->currentItem();
+    if (item == nullptr || item->data(0, KindRole).toInt() != HitsNode)
+        return at;
+    at.scope = HitScope(item->data(0, ScopeRole).toInt());
+    at.of = item->data(0, PlaceRole).toUInt();
+    at.song = item->data(0, SectionRole).toString();
+    return at;
+}
+
+QList<quint32> ShowTreeView::hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const
+{
+    if (where.scope != HitScope::Production)
+        return m_st->hitsAt(where.scope, where.of, where.song);
+    QList<quint32> out;
+    for (quint32 id : m_st->looksIn(listId, folder))
+        if (hitPlaceFor(id).scope == HitScope::Production)
+            out << id;
+    return out;
+}
+
+QString ShowTreeView::hitPlaceText(const HitPlace &where) const
+{
+    switch (where.scope)
+    {
+    case HitScope::Global:
+        return tr("everywhere");
+    case HitScope::Section:
+        return m_st->songPlace(where.of, where.song);
+    case HitScope::Cue:
+        if (const CueList *l = m_st->listOfCue(where.of))
+            return m_st->cueLabel(*l, l->indexOf(where.of));
+        break;
+    case HitScope::List:
+        if (const CueList *l = m_st->cueList(where.of))
+            return l->name;
+        break;
+    case HitScope::Production:
+        break;
+    }
+    return QString();
+}
+
+bool ShowTreeView::makeVcPage(quint32 listId, const QString &inFolder, QString *message, const HitPlace &where)
+{
+    /* A folder is the production's own. A place's page is kept under a name
+       of its own ("@2:17"), so it is updated the next time as a folder's is. */
+    const bool ofProduction = where.scope == HitScope::Production;
+    const QString folder = ofProduction ? inFolder
+                                        : QStringLiteral("@%1:%2%3").arg(int(where.scope)).arg(where.of)
+                                              .arg(where.song.isEmpty() ? QString() : QLatin1Char(':') + where.song);
     auto say = [message](const QString &text) {
         if (message != nullptr)
             *message = text;
@@ -15580,7 +15699,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
     const CueList *list = m_st->cueList(listId);
     quint32 prodId = invalidId();
     m_st->cueList(listId, &prodId);
-    const QList<quint32> looks = m_st->looksIn(listId, folder);
+    const QList<quint32> looks = hitsThere(listId, inFolder, where);
     if (list == nullptr || !list->looks || looks.isEmpty())
     {
         say(tr("No hits there yet."));
@@ -15598,14 +15717,15 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
         b->setForegroundColor(qGray(c.rgb()) > 140 ? QColor(Qt::black) : QColor(Qt::white));
     };
     auto makeButton = [&](VCFrame *frame, quint32 lookId, const QPoint &at) -> VCButton * {
-        const int i = list->indexOf(lookId);
+        // Its own list: everywhere's hits are kept in any production.
+        const CueList *in = m_st->listOfCue(lookId);
         const quint32 fid = m_st->lookFunction(lookId);
-        if (i < 0 || fid == invalidId())
+        if (in == nullptr || fid == invalidId())
             return nullptr;
         VCButton *b = new VCButton(frame, m_doc);
         vc->placeWidget(b, frame);
         b->setHit(lookId);
-        b->setCaption(m_st->cueLabel(*list, i));
+        b->setCaption(m_st->cueLabel(*in, in->indexOf(lookId)));
         b->setAction(VCButton::Toggle);
         b->move(at);
         b->resize(QSize(size, size));
@@ -15623,18 +15743,30 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
     if (frame != nullptr)
     {
         QList<quint32> mine = m_st->lookVcButtons(listId, folder);
-        QSet<quint32> lookFids;
-        for (quint32 lookId : looks)
-            lookFids.insert(m_st->lookFunction(lookId));
+        /* By the hit it fires, not its function: that is none while the
+           hit's place is not live. An older show's button has only that. */
+        auto hitsOf = [this](const VCButton *b) {
+            const quint32 plays = m_st->lookOfFunction(b->function());
+            return !b->hits().isEmpty() ? b->hits() : plays == invalidId() ? QList<quint32>() : QList<quint32>({ plays });
+        };
         QSet<quint32> have;
         int removed = 0;
         for (VCButton *b : frame->findChildren<VCButton *>(QString(), Qt::FindDirectChildrenOnly))
         {
-            if (lookFids.contains(b->function()))
+            bool here = false, elsewhere = false;
+            for (quint32 its : hitsOf(b))
             {
-                have.insert(b->function());
-                continue;
+                if (looks.contains(its))
+                    have.insert(its);
+                here = here || looks.contains(its);
+                elsewhere = elsewhere || (m_st->isLook(its) && hitPlaceFor(its).scope != HitScope::Production);
             }
+            if (here)
+                continue;
+            /* A page made when Hits still listed every hit of the show: the
+               button of one that lives under a cue, a list or a song stays. */
+            if (ofProduction && elsewhere)
+                continue;
             if (mine.contains(b->id()))
             {
                 // One it made, for a look gone (deleted, or filed elsewhere).
@@ -15657,7 +15789,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
         };
         for (quint32 lookId : looks)
         {
-            if (have.contains(m_st->lookFunction(lookId)))
+            if (have.contains(lookId))
                 continue;
             QRect r;
             do
@@ -15696,8 +15828,9 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
 
     frame = new VCFrame(contents, m_doc, true);
     vc->placeWidget(frame, contents);
-    frame->setCaption(folder.isEmpty() ? tr("Hits — %1").arg(prod == nullptr ? QString() : prod->name)
-                                       : tr("Hits — %1").arg(folder));
+    frame->setCaption(tr("Hits — %1").arg(!ofProduction ? hitPlaceText(where)
+                                          : !folder.isEmpty() ? folder
+                                          : prod == nullptr ? QString() : prod->name));
     frame->setHeaderVisible(true);
     frame->move(QPoint(10, y));
     frame->resize(QSize(10 + cols * (size + gap), header + rows * (size + gap) + 4));
@@ -15758,7 +15891,7 @@ quint32 ShowTreeView::adoptAsLook(quint32 functionId)
     return id;
 }
 
-void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
+void ShowTreeView::showLooksPage(quint32 listId, const QString &folder, const HitPlace &where)
 {
     const CueList *list = m_st->cueList(listId);
     if (list == nullptr)
@@ -15782,14 +15915,15 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     m_listDetach->hide();
     m_listForm->setRowVisible(m_listScript, false);
     m_listVcPage->show();
-    const QList<quint32> looks = m_st->looksIn(listId, folder);
+    const QList<quint32> looks = hitsThere(listId, folder, where);
     m_listVcPage->setEnabled(!looks.isEmpty());
-    m_listTitle->setText(folder.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(folder));
+    const QString place = where.scope == HitScope::Production ? folder : hitPlaceText(where);
+    m_listTitle->setText(place.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(place));
     QStringList lines;
     for (quint32 id : looks)
     {
         const QStringList fired = lookFiredBy(id);
-        lines << QStringLiteral("• %1%2").arg(m_st->cueLabel(*list, list->indexOf(id)),
+        lines << QStringLiteral("• %1%2").arg(m_st->hitName(id),
                                              fired.isEmpty() ? QString() : QStringLiteral(" — ") + fired.join(QStringLiteral(", ")));
     }
     m_listInfo->setText(tr("%n hit(s) here.", "", int(looks.count()))
@@ -15827,7 +15961,7 @@ void ShowTreeView::lookLinkActivated(const QString &link)
     if (link == QLatin1String("vcpage"))
     {
         QString msg;
-        makeVcPage(list->id, list->cue(lookId)->folder, &msg);
+        makeVcPage(list->id, list->cue(lookId)->folder, &msg, hitPlaceFor(lookId));
         m_hint->setText(msg);
     }
     else if (link == QLatin1String("folder"))
@@ -17025,6 +17159,12 @@ void ShowTreeView::noteTreeTouched()
 
 void ShowTreeView::refreshLiveCues()
 {
+    applyPreviewWhere(false);
+    markLiveRows();
+}
+
+void ShowTreeView::markLiveRows()
+{
     QSet<quint32> live;
     for (const Production &p : m_st->productions())
         for (const CueList &l : p.lists)
@@ -17032,8 +17172,13 @@ void ShowTreeView::refreshLiveCues()
             const quint32 c = m_st->runningCue(l.id);
             if (c != invalidId())
                 live.insert(c);
+            // A hit that is on now, fired in Design or Operate, wears it too.
+            if (l.looks)
+                for (const Cue &h : l.cues)
+                    if (const Function *f = m_doc->function(h.collection))
+                        if (f->isRunning())
+                            live.insert(h.id);
         }
-    applyPreviewWhere(false);
     if (live == m_liveCues)
         return;
     const QSet<quint32> fresh = live - m_liveCues;

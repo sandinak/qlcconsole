@@ -2627,6 +2627,9 @@ void AppViews_Test::theShowTreeAndRunWearTheirOwnIcons()
 void AppViews_Test::pagesSquashWithTheWindow()
 {
     m_app->setWorkspaceView(App::ConsoleView);
+    // With the ready light at its longest: "No outputs: preview only · n to check".
+    ShowStatus::instance()->setStatus("test.squash", ShowStatus::Warning, "A test problem");
+    auto clear = qScopeGuard([]() { ShowStatus::instance()->clearStatus("test.squash"); });
     for (int i = 0; i < m_app->m_tab->count(); i++)
     {
         const QString tab = m_app->m_tab->tabText(i);
@@ -2635,6 +2638,14 @@ void AppViews_Test::pagesSquashWithTheWindow()
         m_app->m_tab->setCurrentIndex(i);
         QCoreApplication::processEvents();
         const int w = m_app->m_tab->widget(i)->minimumSizeHint().width();
+        if (tab == QLatin1String("Run") && qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            for (int width : { 760, 1024 })
+            {
+                m_app->resize(width, 640);
+                QTest::qWait(100);
+                m_app->m_tab->widget(i)->grab().save(QStringLiteral("%1/run-no-outputs-%2.png")
+                                                         .arg(qEnvironmentVariable("QLC_SHOT_DIR")).arg(width));
+            }
         QVERIFY2(w <= 700, qPrintable(QString("%1 is at least %2 px wide").arg(tab).arg(w)));
     }
 }
@@ -3497,15 +3508,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3514,11 +3525,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3531,11 +3542,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this
@@ -5067,7 +5078,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5265,7 +5276,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);
@@ -5299,7 +5310,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);
@@ -6331,6 +6343,19 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
         status->clearStatus(e.key);
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
+    // The Run tab's badge says the same, as calmly: never STAGE AT RISK here.
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QLabel badge;
+    rl->attach(&badge);
+    auto badgeRed = [&badge]() { return badge.styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
+    PreshowCheck::Line noOutput;
+    noOutput.key = QStringLiteral("outputs");
+    noOutput.state = PreshowCheck::NotReady;
+    noOutput.text = QStringLiteral("No universe has an output: nothing reaches the rig.");
+    rl->apply({ noOutput });
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(!badgeRed());
 
     // Universes with fixtures going nowhere: what the chip already says.
     status->setStatus("universes.nooutput", ShowStatus::Warning,
@@ -6343,6 +6368,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     // Something else to look at: counted, still grey.
     status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
     QCOMPARE(chip->text(), QString("No outputs: preview only · 1 to check"));
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("A test problem"));
 
@@ -6360,14 +6386,16 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     /* R2: one ready light. With a rig the chip is Before the House Opens'
        verdict, raised by the footer's entries: a warning is CHECK (amber),
        an error STAGE AT RISK (red). */
-    ReadyLight *rl = ReadyLight::instance();
-    QVERIFY(rl != nullptr);
+    rl->apply({});
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
     QVERIFY(!isRed());
     QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
     status->setStatus("test.error", ShowStatus::Error, "A test error");
     QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(badgeRed());
     status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");

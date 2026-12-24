@@ -18,12 +18,16 @@
 */
 
 #include <QtMath>
+#include <QFontMetricsF>
 #include <QPainter>
+#include <QPainterPath>
 #include <QRadialGradient>
 #include <QTimer>
 
 #include "outputrulekeeper.h"
 #include "showtreecontroller.h"
+#include "fixturerest.h"
+#include "statecolours.h"
 #include "showcontrol.h"
 #include "cuerunner.h"
 #include "hazardviz.h"
@@ -45,6 +49,86 @@ HazardViz::HazardViz(Doc *doc, QObject *parent)
     m_timer = new QTimer(this);
     m_timer->setInterval(kQuietMs);
     connect(m_timer, &QTimer::timeout, this, &HazardViz::poll);
+    if (doc != nullptr && doc->outputRuleKeeper() != nullptr)
+        connect(doc->outputRuleKeeper(), &OutputRuleKeeper::hazardPictureChanged, this, [this]() {
+            if (!m_active)
+                return;
+            poll();
+            emit changed();         // another level of the same state
+        });
+}
+
+QString HazardViz::lookWord(Look look)
+{
+    switch (look)
+    {
+        case LookSafe: return tr("SAFE");
+        case LookNoSpotter: return tr("NO SPOTTER");
+        case LookWaiting: return tr("WAITING");
+        case LookStandby: return tr("STANDBY");
+        case LookArmed: return tr("ARMED");
+        case LookReady: return tr("READY");
+        case LookHoldDown: return tr("HOLD DOWN");
+        case LookActive: return tr("ACTIVE");
+        case LookSkipped: return tr("SKIPPED");
+        case LookRefused: return tr("REFUSED");
+        case LookCut: return tr("CUT");
+        case LookLockedOut: return tr("LOCKED OUT");
+        case LookDryRun: return tr("DRY RUN");
+        case LookFiresForReal: return tr("FIRES FOR REAL");
+        case LookCount: break;
+    }
+    return QString();
+}
+
+QColor HazardViz::lookFill(Look look)
+{
+    switch (look)
+    {
+        case LookSafe:
+        case LookLockedOut: return safeFill();
+        case LookStandby:
+        case LookCut: return StateColours::fill(StateColours::Warn);
+        case LookArmed:
+        case LookReady:
+        case LookHoldDown: return armedFill();
+        case LookActive: return firingFill();
+        case LookRefused:
+        case LookFiresForReal: return StateColours::fill(StateColours::Risk);
+        case LookNoSpotter:
+        case LookWaiting:
+        case LookSkipped:
+        case LookDryRun:
+        case LookCount: break;
+    }
+    return QColor();
+}
+
+QColor HazardViz::lookInk(Look look)
+{
+    switch (look)
+    {
+        case LookStandby:
+        case LookCut: return StateColours::onFill(StateColours::Warn);
+        case LookActive: return onFiring();
+        case LookRefused:
+        case LookFiresForReal: return StateColours::onFill(StateColours::Risk);
+        case LookNoSpotter: return StateColours::text(StateColours::Risk);
+        case LookWaiting:
+        case LookDryRun: return StateColours::text(StateColours::Warn);
+        case LookSkipped: return StateColours::text(StateColours::Muted);
+        default: return onSafeOrArmed();
+    }
+}
+
+QString HazardViz::lookStyle(Look look)
+{
+    const QColor fill = lookFill(look), ink = lookInk(look);
+    // The border is on every one, so a badge keeps its size as it changes.
+    return QStringLiteral("background-color: %1; color: %2; border: 1px solid %3; border-radius: 3px; "
+                          "padding: 1px 6px; font-weight: bold;")
+        .arg(fill.isValid() ? fill.name() : QStringLiteral("transparent"), ink.name(),
+             (fill.isValid() ? fill : ink).name());
 }
 
 QSet<quint32> HazardViz::nextCueHazards(Doc *doc)
@@ -94,6 +178,13 @@ HazardViz::State HazardViz::stateOf(const OutputRuleKeeper *keeper, quint32 fixt
         return Idle;
     if (keeper->hazardLive(fixtureId))
         return Firing;
+    switch (keeper->hazardPicture(fixtureId))
+    {
+        case OutputRuleKeeper::PicturePreview: return Preview;
+        case OutputRuleKeeper::PictureSkipped:    return Skipped;
+        case OutputRuleKeeper::PictureDry:     return Dry;
+        case OutputRuleKeeper::PictureOutput:  break;
+    }
     if (!nextCue.contains(fixtureId) || keeper->isParkedHazard(fixtureId))
         return Idle;
     return readyToFire(keeper, fixtureId) ? Next : Idle;
@@ -108,7 +199,8 @@ bool HazardViz::readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId)
     if (keeper->isBurstHazard(fixtureId))
         return !keeper->hazardCutBySpotter(fixtureId)
                && keeper->hazardHoldCall(fixtureId) == OutputRuleKeeper::CallReady;
-    return keeper->hazardsArmed();
+    // A Running one once every spotter on its list has armed it, not the first.
+    return keeper->armedFor(fixtureId);
 }
 
 QColor HazardViz::stateColour(State s)
@@ -117,6 +209,10 @@ QColor HazardViz::stateColour(State s)
     {
         case Next:   return QColor(255, 204, 0);
         case Firing: return QColor(230, 32, 32);
+        case Preview:
+        case Dry:    return StateColours::fill(StateColours::Safe);
+        // Not a colour of its own: green is for what can't come out.
+        case Skipped: return QColor(168, 174, 184);
         default:     return QColor();
     }
 }
@@ -127,6 +223,9 @@ QString HazardViz::stateName(State s)
     {
         case Next:   return tr("next cue fires it");
         case Firing: return tr("firing");
+        case Preview: return tr("preview only, held safe");
+        case Skipped:  return tr("skipped: its cue fired, but it was not cleared, so nothing came out");
+        case Dry:    return tr("dry run: it would be firing, nothing comes out");
         default:     return tr("idle");
     }
 }
@@ -154,23 +253,28 @@ void HazardViz::refresh()
 qreal HazardViz::age(quint32 fixtureId) const
 {
     auto it = m_since.constFind(fixtureId);
-    if (it == m_since.constEnd() || state(fixtureId) != Firing)
+    if (it == m_since.constEnd() || (state(fixtureId) != Firing && state(fixtureId) != Dry))
         return -1.0;
     return qreal(m_clock.elapsed() - it.value()) / 1000.0;
 }
 
 void HazardViz::poll()
 {
-    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
     const QList<quint32> hazards = k != nullptr ? k->hazards() : QList<quint32>();
     bool changed = hazards != m_hazards;
     if (changed)
     {
         m_hazards = hazards;
         m_burst.clear();
+        m_lasers.clear();
         for (quint32 id : hazards)
+        {
             if (k->isBurstHazard(id))
                 m_burst.insert(id);
+            if (FixtureRest::isLaser(m_doc->fixture(id)))
+                m_lasers.insert(id);
+        }
         for (auto it = m_state.begin(); it != m_state.end(); )
             it = m_hazards.contains(it.key()) ? std::next(it) : m_state.erase(it);
     }
@@ -185,8 +289,21 @@ void HazardViz::poll()
     }
     if (now - m_nextAt >= kNextLookupMs || changed)
     {
-        m_next = nextCueHazards(m_doc);
         m_nextAt = now;
+        // Design: no cue fires one, so none is next; the picture instead.
+        const bool design = m_doc->mode() == Doc::Design;
+        m_next = design ? QSet<quint32>() : nextCueHazards(m_doc);
+        if (design || m_doc->isRehearsalMode())
+            k->updateHazardPicture();
+    }
+    QSet<quint32> alone;
+    for (quint32 id : std::as_const(m_hazards))
+        if (k->hasNoSpotter(id))
+            alone.insert(id);
+    if (alone != m_noSpotter)
+    {
+        m_noSpotter = alone;
+        changed = true;
     }
     int firing = 0;
     for (quint32 id : std::as_const(m_hazards))
@@ -197,10 +314,11 @@ void HazardViz::poll()
         {
             changed = true;
             m_state.insert(id, int(s));
-            if (s == Firing)
+            if (s == Firing || s == Dry)
                 m_since.insert(id, now);
         }
-        if (s == Firing)
+        // What moves: a plume, a haze. A laser is its own beams, drawn as they change.
+        if ((s == Firing || s == Dry) && (m_burst.contains(id) || !m_lasers.contains(id)))
             ++firing;
     }
     // Running hazards stay out: a haze animates for as long as it runs.
@@ -222,14 +340,97 @@ void HazardViz::drawState(QPainter &p, const QPointF &c, State s, qreal radius)
     const QColor col = stateColour(s);
     if (!col.isValid())
         return;
+    // Nothing comes out: a dashed ring, no tint.
+    const bool safe = s == Preview || s == Skipped || s == Dry;
     QColor fill = col;
     fill.setAlpha(90);
     p.save();
-    p.setBrush(fill);
-    QPen ring(col, 3.5);
+    p.setBrush(safe ? QBrush(Qt::NoBrush) : QBrush(fill));
+    QPen ring(col, safe ? 3.0 : 3.5, safe ? Qt::DashLine : Qt::SolidLine);
     ring.setCosmetic(true);         // 3 px whatever the plot's zoom
     p.setPen(ring);
     p.drawEllipse(c, radius, radius);
+    p.restore();
+}
+
+QRectF HazardViz::drawTag(QPainter &p, const QPointF &c, State s, qreal radius, bool noSpotter)
+{
+    if (!noSpotter && s != Preview && s != Skipped && s != Dry)
+        return QRectF();
+    const QTransform world = p.worldTransform();
+    const QPointF at = world.map(c);
+    const qreal r = QLineF(at, world.map(c + QPointF(radius, 0))).length();
+    p.save();
+    p.setWorldTransform(QTransform());
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QFont font(QStringLiteral("Arial"));
+    font.setPixelSize(11);
+    QFont bold = font;
+    bold.setBold(true);
+    const bool safe = s == Preview && !noSpotter;
+    const QString word = noSpotter ? tr("NO SPOTTER") : safe ? tr("SAFE") : s == Dry ? tr("DRY RUN") : tr("SKIPPED");
+    const QString more = noSpotter ? tr("never fires") : safe ? tr("preview only") : s == Dry ? tr("nothing comes out")
+                                                                                                     : QString();
+    const qreal wordW = QFontMetricsF(bold).horizontalAdvance(word) + 10;
+    const qreal moreW = more.isEmpty() ? 0 : QFontMetricsF(font).horizontalAdvance(more) + 8;
+    const QRectF box(at.x() - (wordW + moreW + 4) / 2, at.y() + r + 5, wordW + moreW + 4, 19);
+    const QColor col = noSpotter ? stateColour(Firing) : stateColour(s);
+    p.setPen(QPen(col, 1.2));
+    p.setBrush(QColor(18, 20, 26, 225));
+    p.drawRoundedRect(box, 4, 4);
+    const QRectF pill(box.x() + 2, box.y() + 2, wordW, 15);
+    p.setFont(bold);
+    if (noSpotter)
+    {
+        QPainterPath fill;
+        fill.addRoundedRect(pill, 3, 3);
+        p.fillPath(fill, col);
+        p.setPen(Qt::white);
+    }
+    else if (safe)
+    {
+        // The Simple Desk's SAFE: green, with hashes, the word on plain green.
+        QPainterPath clip;
+        clip.addRoundedRect(pill, 3, 3);
+        p.save();
+        p.setClipPath(clip, Qt::IntersectClip);
+        p.fillRect(pill, col);
+        p.setPen(QPen(col.darker(125), 3));
+        for (qreal x = pill.left() - pill.height(); x < pill.right(); x += 8)
+            p.drawLine(QPointF(x, pill.bottom()), QPointF(x + pill.height(), pill.top()));
+        p.fillRect(pill.adjusted(4, 1, -4, -1), col);
+        p.restore();
+        p.setPen(StateColours::onFill(StateColours::Safe));
+    }
+    else
+        p.setPen(col);
+    p.drawText(pill, Qt::AlignCenter, word);
+    if (!more.isEmpty())
+    {
+        p.setFont(font);
+        p.setPen(QColor(225, 228, 235));
+        p.drawText(QRectF(pill.right(), box.y(), moreW, box.height()), Qt::AlignCenter, more);
+    }
+    p.restore();
+    return box;
+}
+
+void HazardViz::drawSkippedOutline(QPainter &p, const QPointF &c, const QPointF &along, qreal radius)
+{
+    p.save();
+    QPen pen(stateColour(Skipped), 2.0, Qt::DashLine);
+    pen.setCosmetic(true);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (along.isNull())
+        p.drawEllipse(c, radius, radius);
+    else
+    {
+        // drawPlume()'s cone.
+        const QPointF across(-along.y(), along.x());
+        const QPointF tri[3] = { c, c + along + across * 0.42, c + along - across * 0.42 };
+        p.drawPolygon(tri, 3);
+    }
     p.restore();
 }
 

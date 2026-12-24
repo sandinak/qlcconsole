@@ -61,6 +61,13 @@ private slots:
     /** The X-Touch's INT and EXT both patched with its profile (his show on
      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
     void theXTouchsExtPortIsNotASecondBoard();
+    void aHitAssignedToTheXTouchsDropFiresInDesign();
+    /** DROP is Fire Hit from the start: the cue in edit's hits, H1 then H2,
+     *  while held; another cue starts at its own H1. */
+    void theXTouchsDropFiresTheCuesHitsInTurn();
+    /** A tap of a Momentary key plays a Runs Once hit to its end; one that
+     *  reaches a hazard stops the moment the key is let go of. */
+    void aTappedHitThatRunsOncePlaysToItsEnd();
     void theUnpluggedChipKeepsTheFootersHeight();
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */
@@ -153,6 +160,7 @@ private slots:
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
+    void aBlackoutTapHeardLateIsStillATap();
     /** Every board job is saved with the show and loads back the same. */
     void theBoardJobsRoundTripThroughTheShowFile();
     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a
@@ -249,6 +257,7 @@ private slots:
      *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
      *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
     void theXTouchOffersItsLabelStripsOnce();
+    void theXTouchOffersNewStripsWhenAKeysJobChanges();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces

@@ -126,8 +126,9 @@ from the Library lands in the tree right beside it.
   of a [reusable](#reusable-layers-and-cues) layer or cue shows **⟲** and
   how many uses there are. Under the cue lists, **Hits** holds the
   production's busking hits, in their folders; a hit that lives under a
-  cue or a cue list is in a **Hits** row under it, and one for everywhere
-  in a **Hits** row at the bottom of the tree ([Hits](#hits-busking)). A hit,
+  cue sits straight under it by its number, **1.1.2.H1**, a cue list's
+  straight under the list, and one for everywhere in a **Hits** row at the
+  bottom of the tree ([Hits](#hits-busking)). A hit,
   and the **Hits** row over it, wears a yellow **lightning bolt**; a layer
   wears what it lights (a fixture, a group), and a cue has no picture, so a
   hit is never taken for either. A hit a VC button fires shows **VC ×1**.
@@ -2660,7 +2661,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
-| `vcpage` | **Make VC Page** for the selected hit's folder (else every hit) |
+| `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
+| `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
 | `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
@@ -3139,9 +3141,9 @@ called them looks; they open as they were.)
 
   | It lives | Shown | Armed |
   |---|---|---|
-  | under a **cue** (or sub-cue) | a **Hits** row under the cue | while that cue is live |
+  | under a **cue** (or sub-cue) | straight under the cue, after its layers and sub-cues, by its number (**1.1.2.H1**) | while that cue is live |
   | in a **song** (a section of a list) | a **Hits** row under the song's header | while the list's live cue is one of the song's cues -- never while the song is left out tonight |
-  | under a **cue list** | a **Hits** row under the list | while the list runs; with nothing of its production running, while it is the current production's main list |
+  | under a **cue list** | straight under the list, after its cues, by its name | while the list runs; with nothing of its production running, while it is the current production's main list |
   | in a **production** | the production's **Hits** section, in its folders | while the production is current (or none is) |
   | at the **top** | **Hits** marked *everywhere*, at the bottom of the tree | always |
 
@@ -3151,15 +3153,31 @@ called them looks; they open as they were.)
   dimmed, crossed out, and does nothing. A hit a button is holding when
   its place ends — GO moves on, the list stops, another production is
   made current — lets go over its **Fade out**.
+- **A cue's hits have numbers.** The first hit of cue 1.1.2 is
+  **1.1.2.H1**, the next **1.1.2.H2**: say it on headset, write it on a cue
+  sheet, type it. The **H** says it is a hit, so it is never mistaken for
+  sub-cue 1.1.2.1. Where the cue is plain it is just **H1**: the Run tab's
+  buttons (*H1 Ahhh*), Sub GO, the pad, the phone page and the printed cue
+  sheet. **A number stays with its hit**: delete H1 and H2 is still H2; drag
+  them into another order and each keeps its own; a new hit takes the
+  number after the highest. Renumber the cue and its hits go with it
+  (1.1.5.H1). A hit moved or copied to another cue takes the next number
+  there. To close the gaps, right-click a hit ▸ **Renumber Hits**: H1, H2,
+  H3 in the order they are in; one hit's own, type `renumber 1.1.2.H3 to
+  H1`. A hit that is not a cue's (a list's, the production's, everywhere's)
+  has no number and goes by its name. The numbers are saved with the show.
+  An older show gets them when it opens, in tree order; 0.6 plays the hits
+  as before but drops the numbers when it saves, so they count from the top
+  again afterwards.
 - **Make one.** **+ Hit** makes it where you are: right-click a cue →
   **+ Hit for This Cue**, a cue list → **+ Hit for This List**, a
-  production or its Hits section → **+ Hit**, a **Hits** row → **+ Hit**
-  (another for that place), empty space under the tree → **+ Hit for
-  everywhere**. The header's **+ Hit** (with a hit or a Hits row
+  production or its Hits section → **+ Hit**, a hit → **+ Hit** (another
+  for the same place), empty space under the tree → **+ Hit for
+  everywhere**. The header's **+ Hit** (with a hit or a Hits section
   selected), ⇧⌘N and `hit "Stab"` (the production's Hits) work too. The
   first hit of a production makes its Hits section. Name it on its page.
 - **Move it** to change when it fires: drag it onto a cue, a cue
-  list, a production, a **Hits** row or another place's hit;
+  list, a production, a **Hits** section or another place's hit;
   **⌥** copies it there instead. A hit a file has at a song is kept as it came and never fires
   (song places come in a later build). Dragged onto a folder of the production's Hits section,
   it is filed there and is the production's again (only those hits have
@@ -3170,7 +3188,7 @@ called them looks; they open as they were.)
 - **Build it as a cue.** A hit has the same layers, attribute rows,
   child layers, group sets, effects, line aims and reusable layers as a cue,
   and the same drops, pickers and commands (`Towers colour Red dimmer
-  Full`). Its page has no number, mode, includes, hold or *Next cue
+  Full`). Its page has no cue number, mode, includes, hold or *Next cue
   receives*, and its layers no Release: **a hit never tracks** — it plays
   only what it has.
 - **Fade in / Fade out.** A hit's page has its own **Fade in** and **Fade
@@ -3180,16 +3198,23 @@ called them looks; they open as they were.)
   with the show, undo like any edit, and come along when a cue is pasted
   into Hits. A hit played as a step of something else (a chaser, a
   timeline) takes that step's fades instead.
-- **A one-shot in a Toggle hit.** A Toggle button on a hit with a Once or
-  N times effect (a 5.5 s Breathe): when every such effect has finished,
-  the next press plays them again and the hit stays on; a press while one
-  is still playing turns the hit off. To end the hit after its breath has
-  finished, press again during the next breath. Flash and hits without a
-  one-shot are unchanged (see [Effects](effects.md)).
+- **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
+  Breathe) lets go by itself when every such effect has finished, in
+  Design and Operate, and the cue is back: the next press plays it again,
+  from a button, a console key (Start only, Toggle or Momentary) or the
+  pad. A press on a Toggle while it is still playing turns it off (see
+  [Effects](effects.md)).
+- **Play it in Design.** The cue's page has a **HITS** row, a button for each
+  of its hits (*1.1.2.H1 Ahhh*). Hold one and the hit plays over the cue you
+  are viewing, as a preview: machinery and hazards stay as they are. After a
+  GO it fires for real. The button and the hit's row are lit while it is on,
+  and an effect that runs once plays to its end on a click. **Fire Hit** on a
+  board (the X-Touch's **DROP**) does the same, H1 then H2
+  ([its job](control-surfaces.md)).
 - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
   each hit **armed right now**, the narrowest place first: the live
   cue's hits, then the list's, the production's, and hits for
-  *everywhere* last. A button is captioned with the hit's name and coloured by
+  *everywhere* last. A button is captioned with the hit's name (a cue's with its number, *H1 Ahhh*) and coloured by
   its first colour, as **Make VC Page** does. It fires the hit exactly as
   a VC button does: a **Toggle** turns it on and off (an *on* hit has a
   bold outline and the button turns it off), a **Flash** (when a VC button holds the
@@ -3208,13 +3233,13 @@ called them looks; they open as they were.)
   a VC cue list, the phone page or OSC, which never say they are let go,
   a Flash hit plays as a Toggle instead);
   several, each Sub GO fires the next in tree order and wraps, the footer
-  saying *Sub GO: hit Ooh (1 of 2)*. Only that cue's own hits count, not
+  saying *Sub GO: hit H1 Ooh (1 of 2)*. Only that cue's own hits count, not
   the list's, the production's or those for everywhere. A cue with
   sub-cues steps them as always; a cue with neither says *Sub GO: cue
   1.1.2 has no sub-cues and no hits on Sub GO*. Like every hit, it fires in
   **Operate** only; GO to another cue lets go of what Sub GO left on, and
   the emergency stop stops it. The cue's page says what Sub GO does there
-  (*Sub GO: fires hit Vocal*, *Sub GO: fires Ooh, Aah in turn*, *…its
+  (*Sub GO: fires hit H1 Vocal*, *Sub GO: fires H1 Ooh, H2 Aah in turn*, *…its
   sub-cues*), the hit's page *Sub GO fires this while cue 1.1.2 is live*.
 - **Choose which hits Sub GO takes.** On that cue's page, under the
   **Sub GO** line, each of the cue's hits has a tick: Sub GO fires only
@@ -3245,7 +3270,8 @@ called them looks; they open as they were.)
   `Productions/<production>/Hits/<folder>` in other function pickers; a
   button given that collection in an older show fires it as before. **Make VC Page** (on Hits,
   a folder, a hit's page, or `vcpage`) puts a frame on the Virtual Console
-  with one Toggle button per hit there, captioned with its name and
+  with one Toggle button per hit there: on a production's **Hits** the hits
+  that live in the production, on a cue's hit that cue's. Each is captioned with its name and
   coloured by its first colour. **Again**, it updates that frame: a button
   for each hit added since, the buttons it made for hits since deleted (or
   filed elsewhere) taken away; buttons you moved or resized and widgets of
@@ -3308,7 +3334,8 @@ called them looks; they open as they were.)
   - What wins over an override: Highlight, a fixture flash, Focus mode,
     parked channels, a VC Flash button with its Override, the Simple
     Desk, the Grand Master and Blackout. An effect in the override hit
-    plays as effects do; the override is its layers' values. A function
+    plays over the hit's own colours and levels, and wins with them: a red
+    Breathe breathes in red. A function
     the hit plays as it is (an adopted chaser, an EFX) plays above the
     show but mixes as before. A live override also wins over the Design
     preview of a cue. *Decided (can change).*
@@ -3517,10 +3544,26 @@ At a glance:
 
 | Where | What it says or does |
 |---|---|
-| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
+| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN** (click to switch), **BLIND** while it is on, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
+| Under the list | **Hazards**, with each spotter's status ([Hazards](fixture-manager.md#hazards-and-arming)), and **Remotes** |
+
+**Remotes (0.7)** says who else is working the show, a chip each, and
+whether they are there. The row is not there at all while the show has none.
+
+| Chip | Whom |
+|---|---|
+| A control surface or game controller | **HERE**, **NOT HERE** (not plugged in since the show opened) or **DROPPED** in red: it was here and has gone, so its keys and faders do nothing |
+| A [crew station](show-control.md#crew-calls) | **HERE**, **STANDING BY** (they answered the next cue's call), **NOT HERE** (amber when the next cue calls them) or **DROPPED** in amber |
+| **Run page** | The phones, tablets and Companion on the Run page, with how many. **DROPPED** in amber when the last one goes while **Phone GO** is on |
+| **Focus remote** | Only while a phone has that page open |
+
+None of them holds GO: that is only ever your call. A surface or
+controller another desk uses, never plugged in here, is not listed, and
+nor is an OSC, Art-Net or MIDI Show Control sender: those never say whether
+anyone is there.
 
 **Readable at a glance (0.7).** Above the list two panes say what matters
 from across the booth: **ON STAGE**, the cue the audience sees now in large
@@ -3540,7 +3583,21 @@ Before the House Opens' verdict in a word and a symbol: **◉ READY**,
 **▲ CHECK n** or **✕ STAGE AT RISK**. It looks again every few seconds and
 whenever the footer hears of a problem; click it for the page. If it drops
 while the show runs it pulses three times and says why once (*Stage at
-risk: Universe 2 reaches no node*), not again until it has been ready.
+risk: Universe 2 reaches no node*), not again until it has been ready. With
+nothing patched to an output it says **No outputs: preview only**, in grey,
+as the footer does: nothing on a stage is at risk.
+
+**The mode and Blind.** **DESIGN** / **LIVE** in the header is a button:
+click it to switch, as the mode button at the top of the main window does
+(it asks before it stops a show). While Blind is on, a blue **BLIND** chip
+says what GO does, in a window of its own too; click it to turn Blind off:
+
+- **BLIND RIG MUTED** (Design): the lights hold while GO moves the list on.
+  Fixtures set to ignore Blackout still follow it, and a cue's OSC and MIDI
+  messages still go out. Turn Blind off and the lights go to where the list
+  is.
+- **BLIND GO IS LIVE** (Operate): only your screens show the cue you are
+  editing. GO still changes the stage.
 
 **The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
 one line in the message row says what happened and when (*Stopped at 2
@@ -3554,8 +3611,14 @@ shows the stage beside the list, and the Show Tree under the cue page: the
 Rig Overview's own picture, live, with **View** (45°, Top, Front), **Fit**
 and **Rig Overview ⇱** for the full window. A chip says what is live; an
 amber strip says when something keeps the lights off the picture
-(*Not showing the lights: Blackout is on.* with **Turn Off**). It is not
-there, and costs nothing, at Standard and Advanced.
+(*Not showing the lights: Blackout is on.* with **Turn Off**).
+
+**The stage picture on a big screen (Standard and Advanced).** On a window
+at least 1600 wide and 850 tall the Run tab shows the same picture beside
+the list. **Stage Picture** in the header puts it away and brings it back,
+and this computer remembers. Drawing the rig live is work for the computer,
+so turn it off if the show computer runs hot or slow; nothing else changes.
+On a smaller window, and on the Show Tree, it is not there.
 
 In more detail:
 
@@ -3586,11 +3649,44 @@ In more detail:
   covers GO, the other transport buttons or the group masters, and GO
   still works while it is open; nothing on the Run tab moves. Close it
   with its **×**, Esc, **+N More** again, or by using one of its buttons. With nothing to say the row reads
-  *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
+  *No messages*, dimly. A hazard's standby call keeps its room in the hazards column, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /
   DESIGN** stay put.
+- **The column at the right,** under **STOP ALL** and **Blackout**, is what
+  you watch, not what you press to run a cue. From the top:
+  - **Lock Out Hazards**, **Dry or Live** (switch a hazard to a dry run or to
+    fire for real, for the moment; **DRY** stands before the badge of one on
+    a dry run), and **Set Up** (**Spotters…** and **Hazard Buttons…**).
+  - **Hazards:** a row for each, its state on a badge: **SAFE**,
+    **WAITING** (one spotter of two has armed), **ARMED**, **STANDBY**,
+    **READY**, **ACTIVE**, **CUT**, **REFUSED**, **LOCKED OUT**, or **NO
+    SPOTTER** when it can never fire.
+    Beside the badge, *Sent 7:02 PM* is when it was last sent today (only
+    the time, or a **✓**, where there is less room); hover it for the
+    cue, the mode and who cleared it. *Not sent today* says it hasn't been.
+    Sent means this computer sent it: look at the unit to know it lit.
+  - **Spotters:** a row for each and the hazards they watch. **NO PHONE**
+    is one who hasn't joined; **DROPPED**, in red, one whose phone was here
+    and has gone.
+  - **Crew:** a row for each crew station, with **Ready Check** under them.
+    While a check is on, each crew and spotter row has a box that ticks
+    itself as they answer; click it to tick somebody on a radio by hand.
+  - **Remotes** on one line (*3 HERE, 1 NOT*; hover it for the names). One
+    that drops gets a red row of its own.
+  - **Parked** fixtures, with **Unpark**.
+
+  Every hazard and every spotter is always in view. On a short window the
+  second lines go first, then the rows stand two across. The column is
+  hidden in a show with nothing to put in it.
+- **What the next cue does with the hazards** is a line of its own under
+  **NEXT**: *Fires SL-LASER, SR-LASER*, or which stays off and whom it
+  waits for, so you know before you press GO.
+- **The Calls column** says what a cue asks of people: an **H**
+  with the spotters its hazards need (*H SL-SP1 + SL-SP2*, or *H no
+  spotter*), then the crew it calls. On the next cue, ✓ is a station
+  standing by.
 - **The list:** every cue, its sub-cues under it, each with its state —
   **▶** running (with its fade's progress), **▷ STANDBY** (loaded), **NEXT**,
   **SUB NEXT** — its timing (fade; *Sub GO* or *auto 0.5s*; an older show's
@@ -3614,6 +3710,14 @@ In more detail:
   on Windows and Linux, stops everything).
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
+  With a game controller connected, **GO**, **Back**, **Sub GO**, **Sub
+  Back** and **STOP ALL** say its keys under their word, as printed on it:
+  *LT + A* on an Xbox pad, *L2 + ✕* on a PlayStation one. The cue keys show
+  while **Pad:** is in Run and nothing else has the controller, and they work
+  once it is
+  [armed](show-control.md#go-from-the-game-controller-pad-run) (hold LB +
+  RB). **Pause**, **Stop List**, **Blackout** and **Load** have no
+  controller key.
 - **Click a cue, then Load** — in Operate a click only picks the row, so a
   stray click mid-show never changes what the next GO plays. **Load**
   (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on
@@ -3678,7 +3782,9 @@ those two.
 
 - **The info on top, the buttons under it.** The header is the
   production and list, with small **LIVE** / **DESIGN** and timecode chips
-  (the timecode only while there is a source). Under it: the cue on now,
+  (the timecode only while there is a source), and a blue **BLIND** chip
+  while Blind is on. In Operate, click the mode chip to go back to Design,
+  and BLIND to turn Blind off. Under it: the cue on now,
   large, with a thin fade bar while it fades; **NEXT** and what it
   changes; **SUB NEXT** while a sub-cue waits; then, in the compact size,
   the cues after NEXT ("then 3 Chorus"). Under the info: **GO** and **Sub
@@ -3707,6 +3813,15 @@ those two.
   GO while there is a cue to GO to, Sub GO while a sub-cue waits, Back and
   Stop while the list runs, Load next / previous while there is a cue to
   load, and Pause while paused.
+
+### The Hazards VC widget
+
+Virtual Console → Add → **New Hazards**. The show's hazards and their
+spotters, in the same rows as on the Run tab, and **Lock Out Hazards**. It
+can lock every hazard out; it never arms, fires or unlocks one (unlock on
+the Run tab), so it is safe on a page someone else runs. There is nothing to
+set: it always shows every hazard and every spotter, with less detail as it
+gets smaller, and it won't go smaller than that.
 
 ## Group masters
 
@@ -3817,6 +3932,13 @@ with a shutter but no dimmer can be moved in black too. "Closed" is what
 the fixture definition calls closed (a Shutter channel's close setting),
 never a guess, so a strobe channel that has no closed setting doesn't
 count. A light with neither a dimmer nor such a shutter isn't moved.
+
+The dimmer counts wherever the fixture definition has it: one for the
+whole light, or inside its head, as many moving heads have it. A light
+with several heads is dark only when **all** of them are. A **colour
+ring** round a mover's lens has no dimmer, so while it is on the light is
+not dark and isn't moved: set the ring to off in the dark cue. The next
+cue's ring colour comes on with the GO, not before.
 
 - **Dark by its dimmer:** everything else is sent ahead, the next cue's
   shutter included; the GO brings the level up.

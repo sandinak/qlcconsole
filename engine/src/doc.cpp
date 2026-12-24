@@ -81,6 +81,8 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include "crewcalls.h"
+#include "readycheck.h"
+#include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -190,12 +192,15 @@ Doc::Doc(QObject* parent, int universes)
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);
     m_goLog->attach();
     // Relays, house and work lights: Blackout / GM exempt, switch, on at open.
     m_outputRuleKeeper = new OutputRuleKeeper(this);
+    // Asks the crew stations and the spotters, both made above.
+    m_readyCheck = new ReadyCheck(this);
     /* The spotter status lamps (hazard workflow H4) follow what the keeper
        publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
     connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
@@ -428,6 +433,8 @@ void Doc::clearContents()
         m_operate->reset();
     if (m_crewCalls != nullptr)
         m_crewCalls->reset();
+    if (m_readyCheck != nullptr)
+        m_readyCheck->stop();
     if (m_teaching != nullptr)
         m_teaching->reset();
     if (m_showReview != nullptr)
@@ -1938,6 +1945,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setBehaviourSetting(fixture->behaviourSetting());
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
+        newFixture->setHazardWords(fixture->hazardClearanceMm(), fixture->hazardNotes());
         newFixture->setOwner(fixture->owner());
         newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());
@@ -2272,6 +2280,15 @@ FixtureGroup* Doc::fixtureGroup(quint32 id) const
 QList <FixtureGroup*> Doc::fixtureGroups() const
 {
     return m_fixtureGroups.values();
+}
+
+QList <FixtureGroup*> Doc::fixtureGroupsByName() const
+{
+    QList <FixtureGroup*> groups = m_fixtureGroups.values();
+    std::stable_sort(groups.begin(), groups.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
+        return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+    });
+    return groups;
 }
 
 bool Doc::isFixtureGroupIdFree(quint32 id) const
