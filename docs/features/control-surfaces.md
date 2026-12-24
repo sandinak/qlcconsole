@@ -1824,6 +1824,8 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
 | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
 | a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen). A layer released in a cue still plays in that cue, so its strip is lit and its fader rides it there |
+| a hit of the cue, after its layers (Show Tree) | yellow | its level, *80%*; the upper line is the hit as the tree names it, *H1 Stab* |
+| a layer with a hazard in it (fog, haze, a laser, flame...) | red | *SAFE* (in Design a hazard never goes out), *ACTIVE* while it is out; a star when set and not stored, *SAFE** |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
 | a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |
@@ -1853,6 +1855,37 @@ shows the text.
 | **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
 | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
 | **▲** | back out to the cue's layers |
+
+**A cue's hits (0.7).** After the cue's layers, each of its own hits
+has a strip (**H1** first), yellow, its name on top and its level below;
+page over with **BANK** / **CHANNEL** to reach them. Yellow in Cues mode
+means a strip being given a group, and reads *push*: that is another mode.
+
+- **SEL** picks the hit (lit). **SEL** again, or **▼**, goes into it: the
+  hit is selected in the Show Tree and its layers are the strips. Selecting
+  a hit never plays it. **▲** goes back to its cue, with the hit still
+  picked.
+- The **fader** sets the hit's level without firing it: all its lights
+  move up or down together, in proportion, green with a star until
+  **ENTER** stores it (**CANCEL** or **UNDO** lets it go). A hazard in the
+  hit keeps its own level.
+- **SOLO** fires the hit by itself: the cue's own layers are muted while
+  it plays, and come back when it ends, or at **SOLO** again. It plays as
+  a preview, so the machinery stays where it is and a hazard never goes
+  out.
+- **MUTE** cuts the hit at once, and while **MUTE** is lit nothing fires
+  it: not the board, a key, nor its button on the cue's page. **MUTE**
+  again lets it fire.
+
+As with layers these are edits: Design only, and nothing but **ENTER**'s
+store is kept in the show. In Operate and Rehearsal the board says so.
+
+**A hazard's layer (0.7).** A layer that holds a hazard (fog, haze, a
+laser, flame, CO2, confetti, sparks) is red, *SAFE* beneath its name. Its
+fader sets the level the cue will use, and **ENTER** stores it, but in
+Design the hazard stays off: an edit never reaches a hazard. What the
+fader may do with a hazard while a show runs (Rehearsal and Operate) comes
+with the hazard arming work and isn't on the board yet.
 
 **Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
 its lights on the faders: one light a fader, in the order the layer lists

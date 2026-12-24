@@ -169,6 +169,13 @@ public:
     /** The Show Tree layer on strip @p strip in Show Tree or Build mode
      *  (invalid: none, or a Workbench layer that is not a cue's). */
     quint32 stripLayer(quint32 universe, int strip) const;
+    /** The cue's hit on strip @p strip (Show Tree mode, the cue's level,
+     *  after its layers; invalid: none). */
+    quint32 stripHit(quint32 universe, int strip) const;
+    /** A hit's level as its fader shows it: set and not stored yet, else
+     *  the highest of its lights' (hazards left out); -1: none to set. */
+    int hitLevel(quint32 hitId) const;
+    bool hasHitRides() const { return !m_hitRides.isEmpty(); }
 
     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
@@ -420,7 +427,9 @@ public:
         Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
         Nothing,    ///< a layer is here but its fader has nothing to ride: magenta, and why (nothingText())
         Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
-        Muted       ///< Cues: its group muted (MUTE): red, "MUTE"
+        Muted,      ///< Cues: its group muted (MUTE): red, "MUTE"
+        Hit,        ///< Show Tree: a hit of the cue, after its layers: yellow, "H1 Stab" over "80%"
+        Hazard      ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
     };
     /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
      *  value comes from. */
@@ -438,6 +447,11 @@ public:
      *  "NoFdr" (Build: a row that is not a cue's layer), "LetGo" (released
      *  in this cue). Five characters: ">" goes before the selected one's. */
     QString nothingText(quint32 universe, int strip) const;
+    /** A hazard layer's lower line (StripState::Hazard): "SAFE" in Design,
+     *  where a hazard never goes out (the fader sets the level its cue
+     *  will use, ENTER stores it); "ACTIVE" while one of its hazards is
+     *  out; "*" after either while set and not stored. */
+    QString hazardText(quint32 universe, int strip) const;
     /** The X-Touch's backlight colour code for @p s (0 off, 1 red, 2
      *  green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white), +0x20 (the lower line inverted)
      *  when @p selected. */
@@ -505,6 +519,20 @@ private:
     QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
     /** Refused in Operate, said (at most every two seconds per board). */
     bool designOnly(quint32 universe, const SurfaceLayout &l, const QString &what);
+    /** A cue's hits on its strips, after its layers (boardtransporthits.cpp). */
+    QList<quint32> editHits() const;
+    QList<quint32> hitFixtures(quint32 hitId) const;
+    QHash<quint32, int> hitStoredLevels(quint32 hitId) const;
+    QString hitMarker(quint32 universe, int strip) const;
+    void moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    bool storeHitRides(QStringList *notes, QStringList *refused);
+    /** @p key: 0 SEL, 1 MUTE, 2 SOLO. */
+    void pressHitStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
+    SurfaceLamps::State hitKeyLamp(quint32 universe, int strip, int key) const;
+    bool enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId);
+    bool leaveHit(quint32 universe, const SurfaceLayout &l);
+    void followHitSolo();
+    void endHitSolo();
     /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
     QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
     /** The open layer's name, as its own cue resolves it. */
@@ -649,6 +677,14 @@ private:
         QHash<int, int> vpart;  ///< a light's place in the layer -> its V-Pot's part (an index in vpotParts())
     };
     QHash<quint32, Open> m_open;
+    QHash<quint32, int> m_hitRides;         ///< a hit's level set on its fader, not stored yet (0-255)
+    QHash<quint32, quint32> m_hitPick;      ///< universe -> the hit SEL picked
+    struct HitSolo
+    {
+        quint32 cue = 0xFFFFFFFF, hit = 0xFFFFFFFF;
+        QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
+    };
+    HitSolo m_hitSolo;
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
     QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)

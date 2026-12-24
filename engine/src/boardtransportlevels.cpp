@@ -574,6 +574,8 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
             leaveColour(universe, l);
         else if (inside)
             leaveLayer(universe, l);
+        else if (!build && leaveHit(universe, l))
+            ;   // inside a hit: back to its cue
         else
             emit said(build ? tr("%1: already at the Workbench's layers (▼ goes into the selected one).").arg(l.shortName())
                             : tr("%1: already at the cue's layers (▼ goes into the open one).").arg(l.shortName()));
@@ -597,6 +599,8 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
             enterEffect(universe, l);
         else if (inside)
             enterColour(universe, l);
+        else if (!build && m_hitPick.contains(universe) && editHits().contains(m_hitPick.value(universe)))
+            enterHit(universe, l, m_hitPick.value(universe));
         else
             enterLayer(universe, l);
         return true;
