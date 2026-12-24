@@ -342,6 +342,15 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_message->setStyleSheet(QStringLiteral("color: #a06000;"));
     m_message->hide();
     root->addWidget(m_message);
+    /* The page is as tall as its people, hazards and cues: the boxes keep small
+       margins of their own, so it fits a laptop's window unscrolled on every
+       platform's style (a Mac's are the widest). */
+    for (QVBoxLayout *box : { pl, hl, cl })
+    {
+        box->setContentsMargins(9, 5, 9, 5);
+        box->setSpacing(4);
+    }
+    root->setSpacing(6);
     // Every box as tall as what it holds, so the page fits a laptop's screen.
     root->addStretch(1);
 

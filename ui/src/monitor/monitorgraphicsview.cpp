@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <tuple>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QApplication>
@@ -363,6 +364,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
         connect(m_doc, &Doc::fixtureChanged, this, stale);
     }
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
+        // Lights kept out only while selected go back behind their count.
+        if (m_keptWhileSelected)
+            scheduleCountsForZoom();
         if (m_settingRevealSelection)
             return;
         if (!m_revealedFixtures.isEmpty())
@@ -431,6 +435,7 @@ void MonitorGraphicsView::wheelEvent(QWheelEvent *event)
     if (cur > 0.0 && target != cur)
     {
         scale(target / cur, target / cur);
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
     event->accept();
@@ -586,6 +591,7 @@ bool MonitorGraphicsView::viewportEvent(QEvent *event)
             if (cur > 0.0 && target != cur)
             {
                 scale(target / cur, target / cur);
+                scheduleCountsForZoom();
                 emit rulersChanged();
             }
             return true;
@@ -643,6 +649,7 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
     // via its private m_dragMoved before deciding whether to emit
     // itemDropped() at all.
     m_pressViewPos = event->pos();
+    m_dragBegun = false;
     m_lastBand = QRectF();      // Q201: a click, until a band is dragged
     m_dragRefused = false;
     m_dragRefusedNoted = false;
@@ -1335,6 +1342,7 @@ void MonitorGraphicsView::resetViewZoom()
     if (!qFuzzyCompare(viewScale(), 1.0))
     {
         resetTransform();
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
 }
@@ -3119,6 +3127,7 @@ void MonitorGraphicsView::selectMapItem(const QString &kind, quint32 id)
             target->setSelected(true);
         target->ensureVisible();   // scroll the canvas so it's on screen
     }
+    enterPickedAssembly();
     m_extendingSelection = false;
     emit mapSelectionChanged();
 }
@@ -3164,8 +3173,11 @@ void MonitorGraphicsView::selectMapItems(const QList<QPair<QString, quint32> > &
     }
     if (first != nullptr)
         first->ensureVisible();    // scroll the canvas to the first of them
+    enterPickedAssembly();
     m_extendingSelection = false;
+    m_exactPick = true;
     extendSelectionToGroups();
+    m_exactPick = false;
     emit mapSelectionChanged();
 }
 
@@ -3347,6 +3359,8 @@ void MonitorGraphicsView::extendSelectionToGroups()
         const quint32 a = props->assemblyOf(g);
         if (a != 0 && a != m_enteredAssembly)
         {
+            if (m_exactPick)
+                continue;
             parts.insert(a);
             continue;
         }
@@ -3367,6 +3381,34 @@ void MonitorGraphicsView::extendSelectionToGroups()
 quint32 MonitorGraphicsView::assemblyOfItem(QGraphicsItem *gi) const
 {
     return gi != nullptr ? m_doc->monitorProperties()->assemblyOf(itemGroupId(gi)) : 0;
+}
+
+/* Picked by name, a part of a fountain is that part, as if it had been gone
+   into with a double-click ("every time I select F2-TW1 .. it selects all the
+   leds"): the next thing to touch the selection doesn't take the rest of it.
+   All of it picked, or nothing of one, is not going into it. */
+void MonitorGraphicsView::enterPickedAssembly()
+{
+    quint32 in = 0;
+    foreach (QGraphicsItem *gi, m_scene->selectedItems())
+    {
+        const quint32 a = assemblyOfItem(gi);
+        if (a == 0 || (in != 0 && a != in))
+        {
+            in = 0;
+            break;
+        }
+        in = a;
+    }
+    if (in != 0)
+    {
+        bool whole = true;
+        foreach (QGraphicsItem *gi, itemsUnderGroup(in))
+            whole = whole && gi->isSelected();
+        if (whole)
+            in = 0;
+    }
+    m_enteredAssembly = in;
 }
 
 void MonitorGraphicsView::leaveAssembly()
@@ -3942,7 +3984,8 @@ static QPointF centreOf(const QGraphicsItem *it)
 
 double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                                            QList<quint32> *fixturesOut,
-                                                           double *stackFactorOut) const
+                                                           double *stackFactorOut,
+                                                           QRegion *clickableOut) const
 {
     const QGraphicsItem *host = nullptr;
     QRectF hostRect;
@@ -3993,6 +4036,18 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     const double hostArea = hostRect.width() * hostRect.height();
     if (hostArea <= 0.0)
         return 0.0;
+    /* Where a click finds the structure itself, in SCREEN pixels: its own
+       outline, so the corners beside a fountain's round front don't count. */
+    if (clickableOut != nullptr)
+    {
+        const QTransform zoom = QTransform::fromScale(viewScale(), viewScale());
+        *clickableOut = QRegion(zoom.mapRect(hostRect).toAlignedRect());
+        const QList<QPolygonF> outline = host->mapToScene(host->shape()).toFillPolygons();
+        QRegion shape;
+        for (const QPolygonF &poly : outline)
+            shape += QRegion(zoom.map(poly).toPolygon());
+        *clickableOut &= shape;
+    }
 
     MonitorProperties *props = m_doc->monitorProperties();
     const QString key = QStringLiteral("%1:%2").arg(kind).arg(id);
@@ -4041,6 +4096,72 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     return qBound(0.0, coveredArea / hostArea, 1.0);
 }
 
+/* "zoomed in they should show something .. how else could I select?" The share
+   of a structure its lights cover is the same at any zoom, so a fountain full
+   of LED strips stayed a number however close you went. Zoomed in, a light
+   comes out from behind the count once it has a spot of its own to click, and
+   none do unless the structure keeps one too ("so I can still click the
+   thing"). Lights piled on one spot never have one: they stay the count. */
+QSet<quint32> MonitorGraphicsView::fixturesPickableAtZoom(const QList<quint32> &fids,
+                                                          const QRegion &structure) const
+{
+    QSet<quint32> out;
+    const double zoom = viewScale();
+    if (zoom < kShowLightsZoom)
+        return out;
+
+    /* All in screen pixels. A fixture takes clicks a little outside its body
+       (clickMargin()), and a spot counts only this far clear of that. */
+    const int clear = 5;
+    const QTransform toScreen = QTransform::fromScale(zoom, zoom);
+    QHash<quint32, QRect> body, reach;
+    foreach (quint32 fid, fids)
+    {
+        const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+        if (item == nullptr)
+            continue;
+        const QRectF icon = item->iconRect();
+        const qreal grip = item->clickMargin();
+        body[fid] = toScreen.mapRect(item->mapRectToScene(icon)).toAlignedRect();
+        reach[fid] = toScreen.mapRect(item->mapRectToScene(icon.adjusted(-grip, -grip, grip, grip)))
+                         .toAlignedRect().adjusted(-clear, -clear, clear, clear);
+    }
+
+    QRegion left = structure;
+    for (auto it = body.constBegin(); it != body.constEnd(); ++it)
+    {
+        QRegion own(it.value());
+        for (auto other = reach.constBegin(); other != reach.constEnd(); ++other)
+            if (other.key() != it.key())
+                own -= other.value();
+        if (own.isEmpty())
+            continue;
+        out.insert(it.key());
+        left -= reach.value(it.key());
+    }
+    if (left.isEmpty())
+        out.clear();
+    return out;
+}
+
+void MonitorGraphicsView::scheduleCountsForZoom()
+{
+    /* A wheel or a pinch sends many steps: one recount for a run of them, and
+       none at all while nothing is crowded or the plot stays zoomed out. */
+    if (!m_anyCrowded || !m_showMountedFixtures || m_zoomCountsPending)
+        return;
+    if (viewScale() < kShowLightsZoom && m_countsZoom < kShowLightsZoom && !m_keptWhileSelected)
+        return;
+    m_zoomCountsPending = true;
+    QTimer::singleShot(40, this, [this]() {
+        m_zoomCountsPending = false;
+        refreshFixtureCountBadges();
+        for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
+            if (it.value() != nullptr)
+                it.value()->setVisible(fixtureItemShouldBeVisible(it.key()));
+    });
+}
+
 void MonitorGraphicsView::refreshFixtureCountBadges()
 {
     if (m_doc == nullptr || m_doc->monitorProperties() == nullptr)
@@ -4054,12 +4175,20 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
     m_buriedByOwnFixtures.clear();
     QSet<QString> wanted;
+    const QSet<quint32> wereShown = m_shownByZoom;
+    m_shownByZoom.clear();
+    m_anyCrowded = false;
+    m_keptWhileSelected = false;
+    m_countsZoom = viewScale();
 
     for (const QPair<QString, quint32> &sk : structures)
     {
         QList<quint32> fids;
         double stack = 0.0;
-        const double cover = structureCoverageByItsFixtures(sk.first, sk.second, &fids, &stack);
+        QRegion clickable;
+        const double cover = structureCoverageByItsFixtures(
+            sk.first, sk.second, &fids, &stack,
+            m_countsZoom >= kShowLightsZoom ? &clickable : nullptr);
         if (fids.isEmpty())
             continue;
 
@@ -4085,6 +4214,25 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
         if (m_showMountedFixtures)
         {
+            m_anyCrowded = true;
+            QSet<quint32> shown = fixturesPickableAtZoom(fids, clickable);
+            /* One picked while zoomed in stays out while it is selected, or
+               zooming back out to move it would hide it and drop it. */
+            foreach (quint32 fid, fids)
+            {
+                const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+                if (!shown.contains(fid) && wereShown.contains(fid)
+                    && item != nullptr && item->isSelected())
+                {
+                    shown.insert(fid);
+                    m_keptWhileSelected = true;
+                }
+            }
+            m_shownByZoom |= shown;
+            // The count is of what is still hidden.
+            fids.removeIf([&shown](quint32 fid) { return shown.contains(fid); });
+            if (fids.isEmpty())
+                continue;
             // Braces: foreach expands to an if/else, so a braceless if around
             // one is a dangling else.
             foreach (quint32 fid, fids)
@@ -4164,7 +4312,9 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
             : (sk.first == QStringLiteral("pipe"))     ? (QGraphicsItem *)m_pipeItems.value(sk.second, nullptr)
             : (QGraphicsItem *)m_platformItems.value(sk.second, nullptr);
         badge->setPos(centreOf(hostItem));
-        badge->setVisible(true);
+        // Not over its own names while they are out (revealBuriedFixtures()).
+        badge->setVisible(m_revealedFixtures.isEmpty()
+                          || m_revealKind != sk.first || m_revealId != sk.second);
     }
 
     // Drop badges for structures that no longer need one.
@@ -4782,6 +4932,7 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         updateFixture(fid);
         rebuildEmissionOverlay();         // its beam swings with it
     });
+    emit plottedFixturesChanged();
 }
 
 bool MonitorGraphicsView::removeFixture(quint32 id)
@@ -4805,6 +4956,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
     m_fixtures.take(id);
     m_doc->monitorProperties()->removeFixture(id);
     delete item;
+    emit plottedFixturesChanged();
 
     return true;
 }
@@ -4812,6 +4964,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
 void MonitorGraphicsView::clearFixtures()
 {
     QScopedValueRollback<bool> rb(m_itemsRebuilding); m_itemsRebuilding = true;
+    const bool hadAny = !m_fixtures.isEmpty();
     foreach (MonitorFixtureItem *item, m_fixtures)
         delete item;
     m_fixtures.clear();
@@ -4820,6 +4973,8 @@ void MonitorGraphicsView::clearFixtures()
     m_stringDragFid = UINT_MAX;
     if (m_stringHandles != nullptr)
         m_stringHandles->hide();
+    if (hadAny)
+        emit plottedFixturesChanged();
 }
 
 void MonitorGraphicsView::updateImages()
@@ -9595,7 +9750,7 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 
     // Click again (see mousePressEvent): after the release has done all else.
     QGraphicsItem *pickOut = nullptr;
-    if (e->button() == Qt::LeftButton && m_clickAgainItem != nullptr
+    if (e->button() == Qt::LeftButton && m_clickAgainItem != nullptr && !m_dragBegun
         && (e->pos() - m_clickAgainPos).manhattanLength() < QApplication::startDragDistance())
         pickOut = m_clickAgainItem;
     m_clickAgainItem = nullptr;
@@ -9688,13 +9843,10 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
     // what it just stored, so a second call computes a zero delta and writes
     // nothing new.
     //
-    // Only when an actual drag happened, though -- gated the same way each
-    // item's own mouseReleaseEvent gates its itemDropped emit (m_dragMoved),
-    // otherwise a bare click to select something would run every selected
-    // kind's slot for no reason, needlessly marking the document modified.
-    const bool wasDrag = (e->pos() - m_pressViewPos).manhattanLength()
-                          >= QApplication::startDragDistance();
-    if (wasDrag && !refused && m_scene != nullptr)
+    // Only when items were actually dragged, though (m_dragBegun): a bare
+    // click, or a rubber band drawn round things, would otherwise run every
+    // selected kind's slot, which snaps what it is given to the grid.
+    if (m_dragBegun && !refused && m_scene != nullptr)
     {
         /* Guarded: a slot below, or whatever hears what it emits, may rebuild
            the plot's items (a resize or a blocking change runs updateTargets()
@@ -9837,6 +9989,23 @@ void MonitorGraphicsView::mouseMoveEvent(QMouseEvent *event)
         emit cursorReadout(viewportToReadout(event->pos()));
         event->accept();
         return;
+    }
+
+    /* A click is not steady: the hand slips a pixel or two, most of all
+       between the clicks of a double-click. Qt moves an item from the first
+       pixel, and the drop then snapped it to the grid, so opening a light
+       moved it. Nothing is dragged until the pointer has gone the drag
+       distance; from there the item is under the pointer, as always. */
+    if ((event->buttons() & Qt::LeftButton) && !m_dragBegun
+        && m_scene != nullptr && m_scene->mouseGrabberItem() != nullptr)
+    {
+        if ((event->pos() - m_pressViewPos).manhattanLength() < QApplication::startDragDistance())
+        {
+            emit cursorReadout(viewportToReadout(event->pos()));
+            event->accept();
+            return;
+        }
+        m_dragBegun = true;
     }
 
     // While a fixture item is being dragged, highlight any truss the cursor hovers.
@@ -12282,6 +12451,8 @@ void MonitorGraphicsView::revealBuriedFixtures(const QString &kind, quint32 id)
 {
     QList<quint32> fids;
     structureCoverageByItsFixtures(kind, id, &fids);
+    // Those on show already, zoomed in, need no name to be picked by.
+    fids.removeIf([this](quint32 fid) { return m_shownByZoom.contains(fid); });
     if (fids.isEmpty())
         return;
 
@@ -13246,6 +13417,8 @@ void MonitorGraphicsView::slotFixtureMoved(MonitorFixtureItem *item)
     // convert the drop delta into a new trussOffset (Front view only).
     if (isElevation() && item != nullptr)
     {
+        // However it ends below: one Undo puts it back, its height too.
+        auto undoable = qScopeGuard([this]() { commitMoveUndo(); });
         MonitorProperties *props = m_doc->monitorProperties();
         const quint32 fid = m_fixtures.key(item, Fixture::invalidId());
 
@@ -13666,23 +13839,78 @@ void MonitorGraphicsView::slotFixtureMoved(MonitorFixtureItem *item)
     updateTrussAnchorLines();
 }
 
+/* What a drag on the plot can change of a fixture's mount: which structure
+   holds it, where on it, and the side it was turned to by hanging there. */
+static auto mountPlace(FixtureRigProps &rp)
+{
+    return std::tie(rp.trussId, rp.trussOffset, rp.trussCross, rp.trussCrossY, rp.trussMountSide,
+                    rp.mountingType, rp.mountZOffset, rp.hangerId,
+                    rp.pipeId, rp.pipeOffset, rp.pipeAngle,
+                    rp.towerId, rp.towerMountSide, rp.towerShelf, rp.towerU, rp.towerV,
+                    rp.riserPlatformId, rp.riserFace, rp.riserU, rp.riserV,
+                    rp.deckPlatformId, rp.deckHeightOffset, rp.heldBy, rp.placement, rp.groupLocal,
+                    rp.studioMount, rp.studioAngle, rp.studioTilt, rp.studioYaw,
+                    rp.studioFlip, rp.studioFaceChosen);
+}
+
+MonitorGraphicsView::FixturePlace MonitorGraphicsView::fixturePlace(quint32 fid,
+                                                                   const MonitorFixtureItem *item) const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
+    FixturePlace p;
+    p.real = item->realPosition();
+    p.stored = props->fixturePosition(fid, 0, 0);
+    p.mount = props->fixtureRigProps(fid);
+    p.group = props->fixtureGroup(fid);
+    return p;
+}
+
+void MonitorGraphicsView::restoreFixturePlace(quint32 fid, const FixturePlace &was)
+{
+    MonitorFixtureItem *mfi = m_fixtures.value(fid, nullptr);
+    if (mfi == nullptr)
+        return;
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureRigProps rp = props->fixtureRigProps(fid), old = was.mount;
+    const bool remounted = mountPlace(rp) != mountPlace(old);
+    if (remounted)
+    {
+        mountPlace(rp) = mountPlace(old);
+        props->setFixtureRigProps(fid, rp);
+        mfi->setBoundToTruss(rp.trussId != Truss::invalidId());
+    }
+    const bool regrouped = props->fixtureGroup(fid) != was.group;
+    if (regrouped)
+        props->setFixtureGroup(fid, was.group);
+    mfi->setRealPosition(was.real);
+    emit fixtureMoved(fid, was.real);       // the Monitor stores X and Y, as they are in Top...
+    props->setFixturePosition(fid, 0, 0, was.stored);   // ...and this what was stored, height too
+    updateFixture(fid);
+    if (remounted || regrouped)
+        emit mapStructureChanged();
+}
+
 void MonitorGraphicsView::commitMoveUndo()
 {
     // Commit the undo snapshot if anything actually moved.
     if (m_pendingMoveUndo.isEmpty())
         return;
-    QHash<quint32, QPointF> changed;
-    QHashIterator<quint32, QPointF> it(m_pendingMoveUndo);
+    QHash<quint32, FixturePlace> changed;
+    QHashIterator<quint32, FixturePlace> it(m_pendingMoveUndo);
     while (it.hasNext())
     {
         it.next();
         MonitorFixtureItem *mfi = m_fixtures.value(it.key(), NULL);
-        if (mfi != NULL && mfi->realPosition() != it.value())
-            changed.insert(it.key(), it.value());
+        if (mfi == NULL)
+            continue;
+        FixturePlace was = it.value(), now = fixturePlace(it.key(), mfi);
+        if (now.real != was.real || now.stored != was.stored || now.group != was.group
+            || mountPlace(now.mount) != mountPlace(was.mount))
+            changed.insert(it.key(), was);
     }
     if (changed.isEmpty() == false)
     {
-        UndoEntry e; e.type = UndoEntry::FixtureMove; e.fixturePositions = changed;
+        UndoEntry e; e.type = UndoEntry::FixtureMove; e.fixturePlaces = changed;
         pushUndo(e);
     }
     m_pendingMoveUndo.clear();
@@ -13709,7 +13937,7 @@ void MonitorGraphicsView::captureMoveUndo()
     {
         it.next();
         if (it.value() != NULL)
-            m_pendingMoveUndo.insert(it.key(), it.value()->realPosition());
+            m_pendingMoveUndo.insert(it.key(), fixturePlace(it.key(), it.value()));
     }
 }
 
@@ -14066,17 +14294,13 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
 
     if (entry.type == UndoEntry::FixtureMove)
     {
-        QHashIterator<quint32, QPointF> it(entry.fixturePositions);
+        QHashIterator<quint32, FixturePlace> it(entry.fixturePlaces);
         while (it.hasNext())
         {
             it.next();
-            MonitorFixtureItem *mfi = m_fixtures.value(it.key(), NULL);
-            if (mfi == NULL)
-                continue;
-            mfi->setRealPosition(it.value());
-            updateFixture(it.key());
-            emit fixtureMoved(it.key(), it.value());
+            restoreFixturePlace(it.key(), it.value());
         }
+        m_doc->setModified();
     }
     else // TrussMove
     {

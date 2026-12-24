@@ -37,6 +37,7 @@ add_library(${module_name}
     groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
+    sortmemory.cpp sortmemory.h
     layoutdiagnostics.cpp layoutdiagnostics.h
     blockingwindowbanner.cpp blockingwindowbanner.h
     windowplacement.cpp windowplacement.h
