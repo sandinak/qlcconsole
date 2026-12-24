@@ -133,7 +133,9 @@ void ShowControl::go(Chaser *chaser, int step)
     ChaserAction action;
     action.m_action = step < 0 ? ChaserNextStep : ChaserSetStepIndex;
     action.m_stepIndex = qMax(step, 0);
-    action.m_masterIntensity = 1.0;
+    // A list turned down (its fader on the Virtual Console) stays there: at
+    // 1.0 a GO brought the next cue in at full
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     // The Run's own GO: the step it brings may fire a hazard (R1).
@@ -694,7 +696,7 @@ bool ShowControl::execute(const Request &request)
             ChaserAction action;
             action.m_action = ChaserPreviousStep;
             action.m_stepIndex = 0;
-            action.m_masterIntensity = 1.0;
+            action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
             action.m_stepIntensity = 1.0;
             action.m_fadeMode = Chaser::FromFunction;
             {
