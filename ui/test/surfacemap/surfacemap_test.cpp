@@ -36,6 +36,7 @@
 #include <QRadioButton>
 #include <QPointer>
 #include <QtTest>
+#include <QThread>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -2966,6 +2967,58 @@ void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
     doc->resetModified();
 }
 
+void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
+{
+    /* A tap on a guarded Blackout key, with the app slow to hear the
+       let-go: the release is read from the board but still waits in the
+       input patch when the hold's timer runs out. It must count as let go
+       (not a hold): nothing blacks out. Forced here by running the timer's
+       end before the input is delivered. */
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 kBlackout = kClip11;
+    const QString key = QStringLiteral("#%1").arg(kBlackout);
+    QString why;
+    QVERIFY2(maps.applyJob(0, kBlackout, QStringLiteral("blackout"), &why), qPrintable(why));
+    settle();
+    BlackoutKeyGuard *guard = cm->blackoutGuard();
+    guard->setHoldMs(50);
+    const auto back = qScopeGuard([this, guard]() {
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        m_doc->setMode(Doc::Design);
+    });
+    QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(!iom->blackout());
+    QVERIFY(apc.press(key));
+    apc.settle();
+    QVERIFY(guard->isArming());
+    // Read from the board, waiting in the input patch for the app's next frame.
+    QVERIFY(apc.arrive(SimMidiDevice::bytesFor(kBlackout, 0)));
+    QVERIFY(guard->isArming());
+    QThread::msleep(80);                // the hold's time passes while the app is busy
+    QVERIFY(QMetaObject::invokeMethod(guard, "slotHeld", Qt::DirectConnection));
+    QVERIFY2(!iom->blackout(), "a tap heard late made a blackout");
+    QVERIFY(!guard->isArming());
+    QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the tap was not said as one");
+    settle();
+    QVERIFY(!iom->blackout());
+    // A real hold still works.
+    QVERIFY(apc.press(key));
+    QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
+    QVERIFY(apc.release(key));
+    settle();
+    QVERIFY(apc.press(key));
+    QTRY_VERIFY(!iom->blackout());
+    QVERIFY(apc.release(key));
+    settle();
+}
+
 void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
@@ -3021,12 +3074,14 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
     settle();
     QVERIFY(!iom->blackout());
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(150);
+    /* Well past the tap's 40 ms: on a loaded machine the test's own wait
+       ran past a 150 ms hold, so its "tap" was a hold (val, Intel, 12-24). */
+    guard->setHoldMs(600);
     QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(apc.tap(key(kBlackout)));
-    QTest::qWait(250);
+    QTest::qWait(700);
     QVERIFY2(!iom->blackout(), "a single press in Operate made a blackout");
     QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the refusal was not said");
     QVERIFY(apc.press(key(kBlackout)));
