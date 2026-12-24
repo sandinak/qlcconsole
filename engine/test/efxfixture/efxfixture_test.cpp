@@ -631,11 +631,15 @@ void EFXFixture_Test::aColourEfxStaysInItsColours()
     QList<Universe *> ua = m_doc->inputOutputMap()->universes();
     ua[0]->reset();
     QSharedPointer<GenericFader> fader = ua[0]->requestFader();
-    ef->setPointRGB(ua, fader, 400, -30);
-    ua[0]->processFaders();
-    const QColor edge = EFXFixture::m_rgbGradient.pixelColor(255, 0);
-    const char *out = ua[0]->preGMValues().constData();
-    QCOMPARE(QColor(uchar(out[channels[0]]), uchar(out[channels[1]]), uchar(out[channels[2]])), edge);
+    const auto colourAt = [&](float x, float y) {
+        ef->setPointRGB(ua, fader, x, y);
+        ua[0]->processFaders();
+        const QByteArray out = ua[0]->preGMValues();    // a copy: kept while it is read
+        return QColor(uchar(out[channels[0]]), uchar(out[channels[1]]), uchar(out[channels[2]]));
+    };
+    QCOMPARE(colourAt(400, -30), EFXFixture::m_rgbGradient.pixelColor(255, 0));
+    QCOMPARE(colourAt(-20, 128), EFXFixture::m_rgbGradient.pixelColor(0, 128));
+    QCOMPARE(colourAt(100, 300), EFXFixture::m_rgbGradient.pixelColor(100, 255));
 }
 
 void EFXFixture_Test::nextStepLoop()
