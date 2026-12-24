@@ -43,6 +43,7 @@
 #include "qlcfixturedefcache.h"
 #include "inputoutputmap.h"
 #include "qlcfixturemode.h"
+#include "qlcphysical.h"
 #include "ioplugincache.h"
 #include "qlcfixturedef.h"
 #include "showcontrol.h"
@@ -156,6 +157,10 @@ Fixture *ShowOnlyReview5_Test::addLaser(const QString &name, int address)
     def->addChannel(red);
     mode->insertChannel(red, 1);
     def->addMode(mode);
+    // A class 2 in its definition: a light (with none given, a Hazard).
+    QLCPhysical ph = def->physical();
+    ph.setLaserClass(QLCPhysical::LaserClass2);
+    def->setPhysical(ph);
     if (!m_doc->fixtureDefCache()->addFixtureDef(def))
     {
         delete def;
