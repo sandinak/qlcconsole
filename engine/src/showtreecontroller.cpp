@@ -9041,7 +9041,7 @@ void ShowTreeController::syncPreview()
         /* A hit is not on until it is fired, as in the show (owner
            2026-12-23: "this should start with nothing cause the hit isn't
            fired"): its key, its HITS button or Replay plays it. What shows
-           is the cue it is fired over, all it tracks too (his bug, the same
+           is the cue it is fired over, all it tracks too (the owner's bug, the same
            day: a hit picked dropped the tracked looks, and the curtain
            closed). Solo shows the hit, or a layer of it, to work on. */
         if (previewsUnfiredHit())
