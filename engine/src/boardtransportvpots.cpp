@@ -70,7 +70,7 @@ quint64 keyOf(quint32 universe, quint32 channel)
     return (quint64(universe) << 32) | channel;
 }
 
-using LP = BoardCueEdit::LightPart;
+using Part = BoardCueEdit::LightPart;
 
 /** The mode channel of light @p f that part @p part reads (invalid: none). */
 quint32 partChannel(const Fixture *f, int part)
@@ -80,21 +80,21 @@ quint32 partChannel(const Fixture *f, int part)
     const QLCFixtureMode *mode = f != nullptr ? f->fixtureMode() : nullptr;
     if (mode == nullptr)
         return QLCChannel::invalid();
-    if (part == LP::Pan || part == LP::Tilt)
-        return f->channelNumber(part == LP::Pan ? QLCChannel::Pan : QLCChannel::Tilt, QLCChannel::MSB, 0);
-    if (part >= LP::Red && part <= LP::UV)
-        return f->channelNumber(kColours[part - LP::Red], QLCChannel::MSB, 0);
+    if (part == Part::Pan || part == Part::Tilt)
+        return f->channelNumber(part == Part::Pan ? QLCChannel::Pan : QLCChannel::Tilt, QLCChannel::MSB, 0);
+    if (part >= Part::Red && part <= Part::UV)
+        return f->channelNumber(kColours[part - Part::Red], QLCChannel::MSB, 0);
     for (quint32 c = 0; c < quint32(mode->channels().size()); ++c)
     {
         const QLCChannel *ch = mode->channel(c);
         if (ch == nullptr)
             continue;
         const QLCChannel::Preset p = ch->preset();
-        if (part == LP::Zoom && (p == QLCChannel::BeamZoomSmallBig || p == QLCChannel::BeamZoomBigSmall))
+        if (part == Part::Zoom && (p == QLCChannel::BeamZoomSmallBig || p == QLCChannel::BeamZoomBigSmall))
             return c;
-        if (part == LP::Focus && (p == QLCChannel::BeamFocusNearFar || p == QLCChannel::BeamFocusFarNear))
+        if (part == Part::Focus && (p == QLCChannel::BeamFocusNearFar || p == QLCChannel::BeamFocusFarNear))
             return c;
-        if (part == LP::Gobo && ch->group() == QLCChannel::Gobo && ch->controlByte() == QLCChannel::MSB)
+        if (part == Part::Gobo && ch->group() == QLCChannel::Gobo && ch->controlByte() == QLCChannel::MSB)
             return c;
     }
     return QLCChannel::invalid();
@@ -124,7 +124,7 @@ QString BoardTransport::lightPartName(int part)
     static const char *kNames[] = { QT_TR_NOOP("Pan"), QT_TR_NOOP("Tilt"), QT_TR_NOOP("Red"), QT_TR_NOOP("Green"),
                                     QT_TR_NOOP("Blue"), QT_TR_NOOP("White"), QT_TR_NOOP("Amber"), QT_TR_NOOP("UV"),
                                     QT_TR_NOOP("Zoom"), QT_TR_NOOP("Focus"), QT_TR_NOOP("Gobo") };
-    return part >= 0 && part <= LP::Gobo ? tr(kNames[part]) : QString();
+    return part >= 0 && part <= Part::Gobo ? tr(kNames[part]) : QString();
 }
 
 QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
@@ -137,14 +137,14 @@ QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
     switch (family)
     {
         case VPots::Position:
-            for (int p : { int(LP::Pan), int(LP::Tilt) })
+            for (int p : { int(Part::Pan), int(Part::Tilt) })
                 if (has(p))
                     out << p;
             break;
         case VPots::Colour:
             // Mixed with red, green and blue, or not at all (as the Colour level, colourParts()).
-            if (has(LP::Red) && has(LP::Green) && has(LP::Blue))
-                for (int p = LP::Red; p <= LP::UV; ++p)
+            if (has(Part::Red) && has(Part::Green) && has(Part::Blue))
+                for (int p = Part::Red; p <= Part::UV; ++p)
                     if (has(p))
                         out << p;
             break;
@@ -152,16 +152,16 @@ QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
         {
             double lo = 0.0, hi = 0.0;
             if (RigHeads::hasZoomChannel(f) && RigHeads::lensRange(f, lo, hi))
-                out << LP::Zoom;
-            if (has(LP::Focus))
-                out << LP::Focus;
+                out << Part::Zoom;
+            if (has(Part::Focus))
+                out << Part::Focus;
             // The gobo palettes in turn (RefineSession::stepPalette()): none in the show, no gobo part.
-            if (has(LP::Gobo))
+            if (has(Part::Gobo))
                 for (const QLCPalette *p : m_doc->palettes())
                     if (p->type() == QLCPalette::Gobo && m_doc->showTree() != nullptr
                         && !m_doc->showTree()->isInlinePalette(p->id()))
                     {
-                        out << LP::Gobo;
+                        out << Part::Gobo;
                         break;
                     }
             break;
@@ -182,8 +182,8 @@ int BoardTransport::vpotPart(quint32 universe, int strip) const
 
 int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part) const
 {
-    if (part >= LP::Red && part <= LP::UV)
-        return lightColourValue(universe, fixtureId, part - LP::Red, true);
+    if (part >= Part::Red && part <= Part::UV)
+        return lightColourValue(universe, fixtureId, part - Part::Red, true);
     const Fixture *f = m_doc->fixture(fixtureId);
     const quint32 ch = partChannel(f, part);
     ShowTreeController *st = m_doc->showTree();
@@ -207,7 +207,7 @@ QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int p
     const int v = vpotPartValue(universe, fixtureId, part);
     if (v < 0)
         return QString();
-    if (part == LP::Gobo)
+    if (part == Part::Gobo)
     {
         // The wheel's slot by its name ("Star").
         const Fixture *f = m_doc->fixture(fixtureId);
@@ -233,7 +233,7 @@ QString BoardTransport::vpotPartText(quint32 universe, int strip) const
     const QString value = vpotValueText(universe, fid, part);
     const QString name = QString::fromLatin1(kShort[part]);
     // A gobo by its slot's own name alone ("Gobo 3", "Star"): six characters is all a strip has.
-    if (part == LP::Gobo && !value.isEmpty())
+    if (part == Part::Gobo && !value.isEmpty())
         return value;
     return value.isEmpty() ? name : name + QLatin1Char(' ') + value;
 }
@@ -375,7 +375,7 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
         return true;
     const int part = vpotPart(universe, strip);
     QList<int> shown;
-    if (part >= LP::Red && part <= LP::UV)
+    if (part >= Part::Red && part <= Part::UV)
         for (int i = 0; i < 6; ++i)
             shown << qMax(0, lightColourValue(universe, fid, i, true));
     QString why;
@@ -396,7 +396,7 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
     }
     const QString after = vpotValueText(universe, fid, part);
     // At the end of its travel (a zoom already at its widest): said, not a silent turn.
-    if ((part == LP::Zoom || part == LP::Focus) && vpotPartValue(universe, fid, part) == before)
+    if ((part == Part::Zoom || part == Part::Focus) && vpotPartValue(universe, fid, part) == before)
         emit said(tr("%1: %2 %3 %4: as far as it goes that way.").arg(l.shortName(), f->name(),
                                                                        lightPartName(part).toLower(), after));
     else
