@@ -48,14 +48,7 @@ VCSpeedDialPreset &VCSpeedDialPreset::operator=(const VCSpeedDialPreset &preset)
         m_value = preset.m_value;
         m_keySequence = preset.m_keySequence;
 
-        if (preset.m_inputSource != NULL)
-        {
-            m_inputSource = QSharedPointer<QLCInputSource>(new QLCInputSource(preset.m_inputSource->universe(),
-                                                           preset.m_inputSource->channel()));
-
-            m_inputSource->setFeedbackValue(QLCInputFeedback::LowerValue, preset.m_inputSource->feedbackValue(QLCInputFeedback::LowerValue));
-            m_inputSource->setFeedbackValue(QLCInputFeedback::UpperValue, preset.m_inputSource->feedbackValue(QLCInputFeedback::UpperValue));
-        }
+        m_inputSource.reset(preset.m_inputSource.isNull() ? nullptr : preset.m_inputSource->createCopy());
     }
     return *this;
 }
