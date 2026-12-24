@@ -2466,7 +2466,7 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
         put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
-                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED "
+                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED "
                            "(ARMED: its Running hazard runs on its cues), each its own colour and blink; on the iCON P1-M its "
                            "screen's green page writes each spotter's name over the word. Lamps only: pressing one holds, arms and fires nothing. "
                            "Works in Operate. Saved with the show."));

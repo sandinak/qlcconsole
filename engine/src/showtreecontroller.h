@@ -2278,6 +2278,10 @@ public:
      *  never worked out, so asking about a few (the curtains, the hazards)
      *  costs what their own scenes cost, not every look of the cue. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId, const QSet<quint32> &fixtures) const;
+    /** What scenes @a scenes put on @a fixtures together, laid as
+     *  cueLevels() lays a cue's (a function that is no scene adds nothing).
+     *  UI thread. */
+    QHash<quint32, QByteArray> sceneLevels(const QList<quint32> &scenes, const QSet<quint32> &fixtures) const;
     /** A fixture's virtual dimmer in a cue (docs/design/VIRTUAL_DIMMER.md):
      *  the level its look's Dimmer gives it (0-255; 255 with none) and its
      *  colour emitters at full, before that level dims them. */

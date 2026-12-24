@@ -6024,7 +6024,9 @@ void StructureStudioView::setBeams(bool on)
 void StructureStudioView::drawLaserBeam(QPainter &p, const QVector3D &apex, const QVector3D &dir,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     const QVector3D end = apex + d * float(beamThrow(apex, d));
@@ -6128,7 +6130,9 @@ void StructureStudioView::drawStarField(QPainter &p, quint32 fid, const Fixture 
                                         const QVector3D &dir, double halfAngleRad,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     QVector3D u = QVector3D::crossProduct(d, QVector3D(0, 0, 1));
@@ -7319,7 +7323,7 @@ void StructureStudioView::drawMoverSolid(QPainter &p, quint32 fid,
                     // A sky laser on a yoke: its star field, where the head points.
                     Fixture *sfx = m_doc->fixture(fid);
                     const double starDeg = (beamAngle > 0.0 && beamAngle < 170.0) ? beamAngle : 100.0;
-                    drawStarField(p, fid, sfx, sfx != nullptr ? sfx->channelValues() : QByteArray(),
+                    drawStarField(p, fid, sfx, sfx != nullptr ? pictureValues(sfx) : QByteArray(),
                                   lens, beam, qDegreesToRadians(starDeg / 2.0), lightColour,
                                   look.beamLevel * headOutput);
                 }
@@ -11239,6 +11243,10 @@ QByteArray StructureStudioView::valuesForDrawing(Fixture *fx, bool *complete) co
     if (fx == nullptr)
         return QByteArray();
 
+    /* A hazard while the show runs: only ever what really goes out, never
+       the look open in Build. */
+    if (m_doc->mode() == Doc::Operate && m_hazards != nullptr && m_hazards->hazards().contains(fx->id()))
+        return liveValuesFor(fx);
     if (m_liveValues)
     {
         const QByteArray live = liveValuesFor(fx);
@@ -11298,7 +11306,15 @@ QByteArray StructureStudioView::liveValuesFor(Fixture *fx) const
     if (fx == nullptr)
         return QByteArray();
     const QHash<quint32, QByteArray>::const_iterator it = m_liveSnapshot.constFind(fx->id());
-    return (it != m_liveSnapshot.constEnd()) ? it.value() : fx->channelValues();
+    return (it != m_liveSnapshot.constEnd()) ? it.value() : pictureValues(fx);
+}
+
+/* What goes out -- and in Design, a hazard as its cue sets it (the real one
+ * is held safe), wherever drawHazards() marks it. */
+QByteArray StructureStudioView::pictureValues(Fixture *fx) const
+{
+    const OutputRuleKeeper *rules = m_decorations && m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    return rules != nullptr ? rules->drawnValues(fx) : fx->channelValues();
 }
 
 /* One frame, one instant.
@@ -11319,7 +11335,7 @@ void StructureStudioView::takeLiveSnapshot() const
         return;
     foreach (Fixture *fx, m_doc->fixtures())
         if (fx != nullptr)
-            m_liveSnapshot.insert(fx->id(), fx->channelValues());
+            m_liveSnapshot.insert(fx->id(), pictureValues(fx));
 }
 
 /* Which fixtures physically overlap another fixture's body: the world box
@@ -11461,7 +11477,7 @@ bool StructureStudioView::liveInputsChanged() const
         if (fx == nullptr)
             continue;
         const auto it = m_liveSnapshot.constFind(fx->id());
-        if (it == m_liveSnapshot.constEnd() || it.value() != fx->channelValues())
+        if (it == m_liveSnapshot.constEnd() || it.value() != pictureValues(fx))
             return true;
     }
     return false;
@@ -12977,11 +12993,21 @@ void StructureStudioView::drawHazards(QPainter &p) const
             continue;
         const QVector3D centre = fixtureCentre(fid);
         const QPointF c = w2s(centre);
-        const HazardViz::State s = m_hazards->state(fid);
+        HazardViz::State s = m_hazards->state(fid);
+        // The look open here, drawn though nothing plays it: no less safe.
+        if (s == HazardViz::Idle && m_doc->mode() == Doc::Design)
+        {
+            const QByteArray look = m_sceneValues.value(fid);
+            if (std::any_of(look.cbegin(), look.cend(), [](char ch) { return ch != 0; }))
+                s = HazardViz::Preview;
+        }
         const bool burst = m_hazards->isBurst(fid);
-        const qreal age = m_hazards->age(fid);
+        // A laser's light is drawn as its beams: no haze round it.
+        const bool laser = m_hazards->isLaser(fid);
+        const qreal age = s == HazardViz::Preview ? HazardViz::kStillAge : m_hazards->age(fid);
+        const bool effect = s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry;
         m_hazardDrawn.insert(fid, int(s) + (s == HazardViz::Firing ? 16 : 0));
-        if (s == HazardViz::Firing)
+        if ((effect || s == HazardViz::Skipped) && (burst || !laser))
         {
             if (m_plane == Angled)
             {
@@ -13007,18 +13033,31 @@ void StructureStudioView::drawHazards(QPainter &p) const
                         len *= 0.8;
                         tip = c + along;
                     }
-                    HazardViz::drawPlume(p, c, along, age);
+                    if (effect)
+                        HazardViz::drawPlume(p, c, along, age);
+                    else
+                        HazardViz::drawSkippedOutline(p, c, along, 0.0);
                 }
                 else
                 {
                     const QPointF r = w2s(centre + QVector3D(1.5f, 0, 0)) - c;
-                    HazardViz::drawHaze(p, c, qBound(40.0, 1.6 * std::hypot(r.x(), r.y()), 190.0), age);
+                    const qreal cloud = qBound(40.0, 1.6 * std::hypot(r.x(), r.y()), 190.0);
+                    if (effect)
+                        HazardViz::drawHaze(p, c, cloud, age);
+                    else
+                        HazardViz::drawSkippedOutline(p, c, QPointF(), cloud * 0.7);
                 }
             }
-            else
+            else if (effect)
                 HazardViz::drawMark(p, c, burst, age, 1.4);
+            else
+                HazardViz::drawSkippedOutline(p, c, QPointF(), 34.0);
         }
         HazardViz::drawState(p, c, s);
+        const bool noSpotter = m_hazards->hasNoSpotter(fid);
+        HazardViz::drawTag(p, c, s, HazardViz::kRingRadius, noSpotter);
+        if (noSpotter)
+            m_hazardDrawn[fid] += 32;
         if (namesEveryone() || m_highlight.contains(fid))
             m_nameLabels << ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
     }

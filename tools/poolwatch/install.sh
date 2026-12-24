@@ -11,6 +11,8 @@
 #   LINK=       where you answer; put in front of each ask on the /you page
 #   UC_RESTART= Macs (names, commas) where a Universal Control that leaked 8 GB is
 #               force-stopped, at most hourly; macOS starts it again (empty = off)
+#   NA_RESTART= newaudio: restart it when macOS has lost too much of its memory and
+#               nothing and nobody uses it, at most every 12 h (empty = off)
 #   OWN=        Macs that must never sleep (default ender,newaudio,evoms)
 #   TRAVEL=     laptops that leave the house; presleep warns, doesn't fail
 #   PEERS=      Macs that check a route for this one (default dink,val)
@@ -36,7 +38,7 @@ cp "$SRC"/platforms/macos/gate-{lock,ec2,mem}.sh "$SRC"/platforms/macos/gate-{ho
 git -C "$SRC" rev-parse --short HEAD > "$DEST/installed-from" 2>/dev/null || true
 [ -e "$TOOLS/poolwatch.conf" ] || printf '%s\n' \
     "# The gate pool's watchdog (qlcconsole tools/poolwatch/install.sh says what these are)." \
-    "LINK=" "UC_RESTART=" "WATCHER=" > "$TOOLS/poolwatch.conf"
+    "LINK=" "UC_RESTART=" "NA_RESTART=" "WATCHER=" > "$TOOLS/poolwatch.conf"
 sed -e "s|@HOME@|$HOME|g" -e "s|@MAIN_REPO@|${MAIN_REPO:-$HOME/git/qlcconsole}|g" "$HERE/$NAME.plist" > "$PLIST.new"
 plutil -lint -s "$PLIST.new"
 mv "$PLIST.new" "$PLIST"

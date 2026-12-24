@@ -46,6 +46,7 @@
 #include "crewcalls.h"
 #include "showwebaccess.h"
 #include "outputrulekeeper.h"
+#include "showtreecontroller.h"
 #include "showlevel.h"
 #include "teachingsettings.h"
 #include "teachingtips.h"
@@ -234,9 +235,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_crew->setStepSink([this](const QString &what, const std::function<void()> &undo) {
         addStep(what, undo, false);
     });
-    // Print QR Codes…: one sheet, on both tabs, with every phone of the show.
-    m_hazards->setPrinter([this]() { return printQrCodes(); });
-    m_crew->setPrinter([this]() { return printQrCodes(); });
+    // Print Sheets…, on both tabs: a page for every phone user of the show.
+    m_hazards->setPrinter([this]() { return printSheets(); });
+    m_crew->setPrinter([this]() { return printSheets(); });
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     undo->setObjectName(QStringLiteral("showSettingsUndo"));
     undo->setContext(Qt::WindowShortcut);
@@ -526,7 +527,7 @@ QList<PhoneQrSheet::Card> ShowSettingsDialog::qrCards() const
     return out;
 }
 
-QString ShowSettingsDialog::printQrCodes()
+QString ShowSettingsDialog::noQrReason() const
 {
     const QList<PhoneQrSheet::Card> cards = qrCards();
     if (cards.isEmpty())
@@ -543,10 +544,79 @@ QString ShowSettingsDialog::printQrCodes()
             return tr("Not printed: this computer has no network address a phone can reach, so the codes "
                       "would not work. Join it to the show network, then print.");
         }
-    QString why;
+    return QString();
+}
+
+QString ShowSettingsDialog::printQrCodes()
+{
+    QString why = noQrReason();
+    if (!why.isEmpty())
+        return why;
+    const QList<PhoneQrSheet::Card> cards = qrCards();
     if (!PhoneQrSheet::print(cards, this, &why))
         return why;
     return tr("Printed %n QR code(s).", "", int(cards.size()));
+}
+
+QList<PhoneSheetPage> ShowSettingsDialog::sheetPages() const
+{
+    QStringList shows;
+    if (const ShowTreeController *st = m_doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            shows << p.name;
+    QList<PhoneSheetPage> out;
+    for (const PhoneSheet &s : PhoneSheet::build(m_doc))
+    {
+        const bool crew = s.role == PhoneSheet::Crew;
+        const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        if (crew ? !m_crew->qrLive(s.id) : !(k->spotterPhones() && m_hazards->qrLive(s.id)))
+            continue;
+        out << PhoneSheetPage{ s, shows.join(QStringLiteral(", ")),
+                               crew ? m_crew->crewAddress() : m_hazards->spotterAddress(),
+                               crew ? m_crew->stationLink(s.id) : m_hazards->spotterLink(s.id), QString() };
+    }
+    return out;
+}
+
+QString ShowSettingsDialog::printSheets()
+{
+    QString why = noQrReason();
+    if (!why.isEmpty())
+        return why;
+    PhoneSheetDialog dlg(m_doc, sheetPages(), m_crew->pinSetHere(), this);
+    if (!m_readOnly)
+        dlg.setPinSetter([this, &dlg]() {
+            const QString pin = askNewPin(&dlg);
+            return !pin.isEmpty() && m_crew->setCrewPin(pin) ? pin : QString();
+        });
+    PhoneSheetDialog::run(&dlg);
+    if (dlg.choice() == PhoneSheetDialog::Nothing)
+        return QString();
+    // The words typed are the show's at once, one step: Undo and Cancel take them back.
+    CrewCalls *calls = m_doc->crewCalls();
+    const QHash<QString, QString> jobs = m_readOnly ? QHash<QString, QString>() : dlg.changedJobs();
+    if (!jobs.isEmpty())
+    {
+        QHash<QString, QString> was;
+        for (auto it = jobs.cbegin(); it != jobs.cend(); ++it)
+        {
+            was.insert(it.key(), calls->job(it.key()));
+            calls->setJob(it.key(), it.value());
+        }
+        QPointer<CrewCalls> guard(calls);
+        addStep(tr("What they do"), [guard, was]() {
+            for (auto it = was.cbegin(); guard != nullptr && it != was.cend(); ++it)
+                guard->setJob(it.key(), it.value());
+        }, false);
+    }
+    if (dlg.choice() == PhoneSheetDialog::Codes)
+        return printQrCodes();
+    const QList<PhoneSheetPage> pages = dlg.chosen();
+    if (!PhoneSheetPrint::print(pages, this, &why))
+        return why;
+    const QString said = tr("Printed a sheet for %n phone user(s).", "", int(pages.size()));
+    // Cancel would take back the QR codes and the PIN just printed.
+    return m_steps.isEmpty() ? said : said + QLatin1Char(' ') + tr("Press OK to keep what is on them: Cancel takes it back.");
 }
 
 void ShowSettingsDialog::accept()
@@ -642,23 +712,6 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
-        /* The hazard types (H3) are checked before anything is applied, so
-           a refused row never leaves the spotters applied without them. */
-        if (k != nullptr && m_hazards->typesChanged())
-        {
-            why = m_hazards->typesProblem();
-            if (why.isEmpty() && m_hazards->typesGeneration() != k->hazardTypesGeneration())
-                why = tr("The show's hazard types changed since this was opened: open it again.");
-            if (!why.isEmpty())
-            {
-                m_tabs->setCurrentIndex(1);
-                if (!s_testMode)
-                    QMessageBox::warning(this, tr("Show Settings"), why);
-                else
-                    lastRefusal() = why;
-                return false;
-            }
-        }
         /* All or nothing (independent review): a plan the keeper would
            refuse is refused before the PIN changes -- a PIN change lets go
            of every phone's hold and arm (WebAccessSpotter). */
@@ -684,16 +737,8 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
-        if (k != nullptr && m_hazards->typesChanged()
-            && !k->setHazardTypes(m_hazards->types(), m_hazards->typesGeneration(), &why))
-        {
-            m_tabs->setCurrentIndex(1);
-            if (!s_testMode)
-                QMessageBox::warning(this, tr("Show Settings"), why);
-            else
-                lastRefusal() = why;
-            return false;
-        }
+        // What each starts as, once the lists it goes with are in.
+        m_hazards->applyStartsAs();
     }
 
     /* Turning Teaching on sets the show to the Student level (Q341): the

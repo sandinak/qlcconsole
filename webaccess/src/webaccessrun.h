@@ -87,6 +87,8 @@ public:
      *  right or wrong), so a PIN can't be walked through from a phone. */
     enum PinResult { PinOk, PinBad, PinLocked };
     PinResult checkPin(const QString &pin);
+    /** Too many wrong PINs just now: none is taken, right or wrong */
+    bool pinLockedOut() const;
 
     /** The result of one command from a page. */
     /** NoPin: the show has no PIN, which a note needs; Moved: the walk is
@@ -163,6 +165,8 @@ public:
     Result walkNote(quint32 cueId, const QString &text, bool unlocked);
     /** One note a second from a page (WebAccess counts it per connection). */
     static const int kNoteGapMs = 1000;
+    /** A GO from the page older than this when it arrives is not played */
+    static constexpr int kLateMs = 2000;
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes
      *  them (its own and the ones carried in). */
