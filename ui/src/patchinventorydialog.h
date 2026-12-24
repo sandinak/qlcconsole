@@ -22,6 +22,8 @@
 
 #include <QDialog>
 #include <QList>
+#include <QHash>
+#include <QMap>
 
 #include "patchplanner.h"
 
@@ -90,6 +92,11 @@ public:
      *  Place addresses them in. */
     void setAddressOrder(int order);
 
+    /** Move every row in conflict to the next address with room for it in
+     *  its own universe: from where it is up, then from the top. One with no
+     *  room stays, still in conflict. */
+    void useNextFree();
+
 public slots:
     void accept() override;
 
@@ -108,6 +115,17 @@ private:
     QHash<quint32, quint32> channelOverrides() const;
     quint32 rowChannels(int row) const;
     void refreshConflicts();
+    /** Absolute channel -> the fixture on it, for all that is not in this
+     *  table; VENUE_KEEPS for a channel the applied venue keeps. */
+    QHash<quint32, quint32> takenByOthers() const;
+    /** What stops @p a at @p channels: "28 is used by Par 4", the venue, or
+     *  the end of the universe. */
+    QString conflictReason(const PatchPlanner::Assignment &a, quint32 channels,
+                           const QHash<quint32, quint32> &taken) const;
+    /** Where useNextFree() would put @p rows (zero-based addresses). */
+    QHash<int, quint32> nextFree(const QList<PatchPlanner::Assignment> &plan, const QList<int> &rows) const;
+    /** The line by Apply that says why it is off, and the next-free button. */
+    void refreshWhyNot(const QList<PatchPlanner::Assignment> &plan, const QMap<int, QString> &bad);
 
 private:
     /** Inventory fixtures as planned, patched ones where they are now. */
@@ -128,6 +146,9 @@ private:
     QTableWidget *m_table;
     QLabel *m_summary;
     QPushButton *m_apply;
+    QLabel *m_whyNot = nullptr;         //!< why Apply is off, beside it
+    QPushButton *m_nextFree = nullptr;
+    QHash<int, quint32> m_nextFreeAt;   //!< row -> address, for m_nextFree
     class UniverseCombo *m_placeUni; //!< Place: universe, by name
     class QSpinBox *m_placeAddr;    //!< Place: address (1-based)
     class QComboBox *m_placeHow;    //!< Place: keep spacing / pack

@@ -17,6 +17,8 @@
 
 #include <QtTest>
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTimer>
@@ -481,6 +483,52 @@ void HIDRescan_Test::thePluginGoesWithAnOpenStuck()
     // Released: the stuck thread finds the plugin gone, drops its pad, ends.
     m_fake->release();
     QTRY_COMPARE_WITH_TIMEOUT(HIDPlugin::workerThreads(), 0, 5000);
+}
+
+void HIDRescan_Test::slotReadAtOnce(quint32 line, quint32 channel, uchar value)
+{
+    Q_UNUSED(value)
+    if (line != 0)
+        return;
+    m_atOnceChannel = channel;
+    m_atOnce++;
+}
+
+void HIDRescan_Test::aButtonIsSaidAtOnce()
+{
+    m_fake->list(kOtherPath, 0x054c, 0x0ce6, kOtherName);
+    m_plugin->setTestBackend(quintptr(m_fake));
+    m_plugin->rescanDevices();
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_plugin->inputs().size()), 1, 3000);
+    QTRY_VERIFY(!m_plugin->isScanning() && m_plugin->openingCount() == 0);
+    // The sticks' readout first, then the patch: still ahead of the queued one.
+    m_plugin->setInputDiagnostics(true);
+    QVERIFY(m_plugin->openInput(0, 0));
+    QTest::qWait(50);
+    const quint32 axes = quint32(m_plugin->inputStickAxes(0).size());
+    QVERIFY(axes > 0);
+
+    m_atOnce = 0;
+    // By name: the plugin's DLL has its own QLCIOPlugin (dllsignals_test).
+    QVERIFY(connect(m_plugin, SIGNAL(inputReadAtOnce(quint32,quint32,uchar)),
+                    this, SLOT(slotReadAtOnce(quint32,quint32,uchar)), Qt::DirectConnection));
+    QSignalSpy heard(m_plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    auto send = [this](quint32 ch, uint value) {
+        std::thread([=]() { m_plugin->injectVirtualInput(0, ch, value); }).join();
+    };
+    const quint32 button = 8;           // past every stick and trigger axis
+    send(button, 255);
+    QCOMPARE(m_atOnce.load(), 1);         // no event handled since
+    QCOMPARE(m_atOnceChannel.load(), button);
+    QCOMPARE(heard.count(), 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(heard.count(), 1);
+    send(0, 200);                       // a stick: the slow way alone
+    QCOMPARE(m_atOnce.load(), 1);
+    m_plugin->setInputDiagnostics(false);
+    m_plugin->closeInput(0, 0);
+    send(button, 0);
+    QCOMPARE(m_atOnce.load(), 1);
 }
 
 QTEST_MAIN(HIDRescan_Test)

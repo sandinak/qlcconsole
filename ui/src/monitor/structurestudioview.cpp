@@ -10,6 +10,7 @@
 */
 
 #include <algorithm>
+#include <QApplication>
 #include <QPainter>
 #include <QMatrix4x4>
 #include <QFontMetricsF>
@@ -11828,6 +11829,8 @@ void StructureStudioView::wheelEvent(QWheelEvent *e)
 
 void StructureStudioView::mousePressEvent(QMouseEvent *e)
 {
+    m_pressPx = e->pos();
+    m_dragBegun = false;
     /* Shift-drag pans -- but Shift-click on a FIXTURE adds it to the
        selection, as Shift does in the list beside it ("I can't shift select
        multiple fixtures in the display .. but CAN select them on the list"). */
@@ -12087,6 +12090,18 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
             m_hoverKnob = over;
             setCursor(over ? Qt::OpenHandCursor : Qt::ArrowCursor);
         }
+    }
+    /* A click's slip of a pixel or two (a double-click's, most of all) is not
+       a drag: nothing moves until the pointer has gone the drag distance. */
+    if ((m_dragFid != Fixture::invalidId() || m_dragBarId != UINT_MAX
+         || m_dragPipeBarId != Pipe::invalidId()) && !m_dragBegun)
+    {
+        if ((e->pos() - m_pressPx).manhattanLength() < QApplication::startDragDistance())
+        {
+            update();
+            return;
+        }
+        m_dragBegun = true;
     }
     if (m_dragFid != Fixture::invalidId() && !m_locked && !m_dragGroup.isEmpty())
     {
