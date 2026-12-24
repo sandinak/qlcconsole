@@ -62,6 +62,8 @@ public:
     struct Remote
     {
         QString name;
+        /** A crew station (whom the show calls), not a board or a page */
+        bool crew = false;
         State state = Here;
         /** How many are connected (the web pages; else 1) */
         int count = 1;

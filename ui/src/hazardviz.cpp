@@ -54,6 +54,7 @@ QString HazardViz::lookWord(Look look)
     {
         case LookSafe: return tr("SAFE");
         case LookNoSpotter: return tr("NO SPOTTER");
+        case LookWaiting: return tr("WAITING");
         case LookStandby: return tr("STANDBY");
         case LookArmed: return tr("ARMED");
         case LookReady: return tr("READY");
@@ -82,6 +83,7 @@ QColor HazardViz::lookFill(Look look)
         case LookActive: return firingFill();
         case LookRefused: return StateColours::fill(StateColours::Risk);
         case LookNoSpotter:
+        case LookWaiting:
         case LookSkipped:
         case LookCount: break;
     }
@@ -97,6 +99,7 @@ QColor HazardViz::lookInk(Look look)
         case LookActive: return onFiring();
         case LookRefused: return StateColours::onFill(StateColours::Risk);
         case LookNoSpotter: return StateColours::text(StateColours::Risk);
+        case LookWaiting: return StateColours::text(StateColours::Warn);
         case LookSkipped: return StateColours::text(StateColours::Muted);
         default: return onSafeOrArmed();
     }

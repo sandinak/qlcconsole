@@ -91,6 +91,7 @@ public:
     {
         LookSafe = 0,       ///< nothing can come out
         LookNoSpotter,      ///< nobody is ticked: it never fires
+        LookWaiting,        ///< cleared by some of its spotters, not all
         LookStandby,        ///< the next cue fires it: press and hold now
         LookArmed,          ///< everyone has cleared it
         LookReady,          ///< the same, for one held down

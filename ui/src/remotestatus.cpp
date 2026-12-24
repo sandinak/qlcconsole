@@ -72,6 +72,7 @@ QList<RemoteStatus::Remote> RemoteStatus::read(const Doc *doc)
                     called = called || c.station == s.id;
             Remote r;
             r.name = s.name;
+            r.crew = true;
             if (crew->hasPhone(s.id))
             {
                 m_seen.insert(key, s.name);
