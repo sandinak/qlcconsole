@@ -3132,6 +3132,7 @@ void FixtureManager::slotFadeConfig()
     if (cfg.exec() == QDialog::Rejected)
         return; // User pressed cancel
     m_doc->setModified();
+    AppUtil::updateFixtureReadiness(m_doc);     // a missing modifier replaced
 }
 
 void FixtureManager::slotRemap()

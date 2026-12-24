@@ -221,6 +221,7 @@
 #include "showstatus.h"
 #include "showstatusdialog.h"
 #include "showembedding.h"
+#include "channelsselection.h"
 #include "showdifferencesdialog.h"
 #include "showsettingsdialog.h"
 #include "fixturecreator.h"
@@ -1928,6 +1929,8 @@ void App::initDoc()
     });
     auto recheckFixtures = [fixtureReadiness]() { fixtureReadiness->start(); };
     connect(m_doc, &Doc::fixtureAdded, fixtureReadiness, recheckFixtures);
+    // A modifier saved, or switched to this computer's: none missing now
+    connect(m_doc->showEmbedding(), &ShowEmbedding::changed, fixtureReadiness, recheckFixtures);
     connect(m_doc, &Doc::fixtureRemoved, fixtureReadiness, recheckFixtures);
     connect(m_doc, &Doc::fixtureChanged, fixtureReadiness, recheckFixtures);
     connect(m_doc, &Doc::loaded, fixtureReadiness, recheckFixtures);
@@ -2307,6 +2310,15 @@ void App::initDoc()
         });
     ShowStatus::instance()->setAction("fixtures.nodefinition", tr("Fetch Definitions"),
         [this](QWidget *parent, const QVariantList &) { recoverUnavailableDefinitions(parent); });
+    ShowStatus::instance()->setAction("fixtures.nomodifier", tr("Choose Modifiers…"),
+        [this](QWidget *parent, const QVariantList &items) {
+            ChannelsSelection cfg(m_doc, parent, ChannelsSelection::ConfigurationMode);
+            if (!items.isEmpty())
+                cfg.expandFixture(items.first().toUInt());
+            if (cfg.exec() == QDialog::Accepted)
+                m_doc->setModified();
+            AppUtil::updateFixtureReadiness(m_doc);
+        });
     ShowStatus::instance()->setAction("storage.onlineonly", tr("Download Now"),
         [this](QWidget *parent, const QVariantList &items) {
             QStringList paths;
@@ -2396,6 +2408,7 @@ void App::initDoc()
             { "embedded.showonly",      "fixtures.tools" },
             { "embedded.differ",        "fixtures.tools" },
             { "fixtures.nodefinition",  "fixtures.tools" },
+            { "fixtures.nomodifier",    "fixtures.tools" },
         };
         for (const auto &f : kFixLevels)
             ShowStatus::instance()->setActionLevel(QString::fromLatin1(f.status), QString::fromLatin1(f.level));
@@ -9221,8 +9234,8 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
 
     /* The definitions and scripts the show carries, put in use before any of
        it loads: where this computer has none, or a different one, the show's
-       own (docs/design/SHOW_EMBEDDING_DESIGN.md). Its folder's Fixtures/, EffectScripts/
-       and RGBScripts/ too, for what neither has. */
+       own (docs/design/SHOW_EMBEDDING_DESIGN.md). Its folder's Fixtures/, EffectScripts/,
+       RGBScripts/ and ChannelModifiers/ too, for what neither has. */
     if (m_doc->showEmbedding()->readWorkspace(fileName))
         m_doc->showEmbedding()->apply(QFileInfo(fileName).absolutePath());
 
