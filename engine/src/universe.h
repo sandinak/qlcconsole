@@ -389,6 +389,10 @@ private:
 
     /** A new output patch, its closing frame this universe's */
     OutputPatch *newOutputPatch();
+
+    /** What a new output patch's Blackout is (setNewPatchBlackout()) */
+    bool m_newPatchBlackout = false;
+
 private:
     // Connect to inputPatch's valueChanged signal
     void connectInputPatch();
@@ -697,6 +701,12 @@ public:
      *  Show-only rules (review 13: before the first frame after a load).
      *  A closing frame still goes out. Safe from any thread. */
     void setLoadHold(bool hold) { m_loadHold.store(hold, std::memory_order_relaxed); }
+
+    /** Whether Blackout is on, for the output patches made from here on: an
+     *  output added, or a show opened, under Blackout starts dark. The
+     *  patches there already are told by InputOutputMap, whose
+     *  m_universeMutex the caller holds. */
+    void setNewPatchBlackout(bool on) { m_newPatchBlackout = on; }
     bool loadHold() const { return m_loadHold.load(std::memory_order_relaxed); }
 
     /** Whether a real run of the show may drive the Show-only channels:

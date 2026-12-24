@@ -184,6 +184,7 @@ bool InputOutputMap::applyBlackout(bool blackout)
 
     foreach (Universe *universe, m_universeArray)
     {
+        universe->setNewPatchBlackout(blackout);
         for (int i = 0; i < universe->outputPatchesCount(); i++)
         {
             OutputPatch *op = universe->outputPatch(i);
@@ -343,6 +344,7 @@ bool InputOutputMap::addUniverse(quint32 id)
                 // In Blind: inhibited from its first frame, as the others are.
                 uni->setInhibitOutput(m_outputInhibited);
                 uni->setLoadHold(m_loadHold);
+                uni->setNewPatchBlackout(m_blackout);
                 connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
                 watchShowOnly(uni);
                 m_universeArray.append(uni);
@@ -357,6 +359,7 @@ bool InputOutputMap::addUniverse(quint32 id)
         uni->setHazardFastPath(&m_hazardFast);
         uni->setInhibitOutput(m_outputInhibited);
         uni->setLoadHold(m_loadHold);
+        uni->setNewPatchBlackout(m_blackout);
         connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
         watchShowOnly(uni);
         m_universeArray.append(uni);

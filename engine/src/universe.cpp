@@ -1411,6 +1411,7 @@ OutputPatch *Universe::newOutputPatch()
 {
     OutputPatch *patch = new OutputPatch(m_id, this);
     patch->setFrameLock(&m_frameMutex);
+    patch->setBlackout(m_newPatchBlackout);     // made while Blackout is on: dark too
     patch->setClosingFrame([this](QByteArray &frame, bool blackout) {
         return closingFrame(frame, blackout);
     });
