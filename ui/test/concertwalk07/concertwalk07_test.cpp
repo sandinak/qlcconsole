@@ -1591,7 +1591,7 @@ void ConcertWalk07_Test::theTabsHoldEveryEffectOnce()
     QTabBar *bar = browser->tabs();
     for (int i = 0; i < bar->count(); ++i)
     {
-        const QString t = bar->tabText(i);
+        const QString t = browser->tabNames().at(i);    // tabText() has && for an &
         pointTo(bar, bar->tabRect(i).center());
         QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(i).center());
         QTRY_COMPARE(bar->currentIndex(), i);
