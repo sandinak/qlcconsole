@@ -34,7 +34,7 @@ either.
 | Cue lists own the stage (GO, auto-follow, timecode, the clock's GOs) | no (Show Tree previews) | **yes** | yes |
 | Virtual Console, boards, pads, phone, MSC/OSC in | editing | **live** | live |
 | Last look kept on a stop | no | **yes** | yes |
-| Hazards | never fire; drawn SAFE | **arm before firing, spotter calls, as Operate**; one its cue fired uncleared is drawn SKIPPED | arm before firing, spotter calls; going in disarms all |
+| Hazards | never fire; drawn SAFE | **arm before firing, spotter calls, as Operate**; one its cue fired uncleared is drawn SKIPPED; a Burst starts as a **dry run** (nothing comes out), a Running one Live, each switchable on Run | arm before firing, spotter calls; going in disarms all |
 | Edit cues, looks, timing, notes (Show Tree, Workbench, cue sheet) | yes | **yes** (see "Edit scope") | no (Edit Live only) |
 | Patch, fixtures, universes, show settings | yes | **no** (as Operate) | no |
 | Stop | one press | **one press** | two presses (3 s) |

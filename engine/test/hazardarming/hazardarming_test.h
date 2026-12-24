@@ -441,6 +441,26 @@ private slots:
     void nobodyOnItsListNeverFires();
     /** Into Operate, from Design or Rehearsal: disarmed, what is out off. */
     void intoOperateDisarms();
+    /** Dry in Rehearsal by default (a Burst): the call, the press and the
+     *  cue all run, the picture shows it, and nothing ever comes out. */
+    void aDryRunFiresNothing();
+    /** Dry to Live fires neither the cue that is up nor a press made for
+     *  the dry run; the next cue under a new press does. */
+    void liveNeverFiresTheCueThatIsUp();
+    /** Live to Dry takes it off at once, by its cue or by hand */
+    void dryTakesItOffAtOnce();
+    /** Live is not cleared: nobody on the list, not armed, not held */
+    void liveNeverSkipsASpotter();
+    /** The switch goes with every change of mode; Rehearsal to Operate and
+     *  back never lets the cue that is up out */
+    void theSwitchGoesWithTheMode();
+    /** What each hazard starts as is saved, read back, and is this show's;
+     *  a word it cannot read is Dry */
+    void startsAsIsSaved();
+    /** FIRES FOR REAL and DRY RUN: when they are said, and in every chip */
+    void dryAndLiveAreSaid();
+    /** Another kind of hazard starts as that kind does, not mid-cue */
+    void anotherKindNeverRelights();
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();

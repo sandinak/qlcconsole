@@ -471,6 +471,63 @@ public:
      *  with is let through (the hold is not on it). Any thread. */
     bool hazardLive(quint32 fixtureId) const;
 
+    /* Dry or Live (docs/design/HAZARD_WORKFLOW.md, "Dry run"): whether a
+     * hazard its spotters have cleared really comes out. Dry, its cue, its
+     * standby call and its spotters all work as they do Live, and the real
+     * unit stays at off: a rehearsal of the workflow that spends no
+     * confetti. Each hazard starts Dry or Live per mode (saved in the
+     * show), and may be switched for the moment. Neither ever clears a
+     * hazard: Live still fires only what every spotter has cleared. */
+    enum class ShowMode { Design = 0, Rehearsal, Operate };
+    enum class Firing { Dry = 0, Live };
+    /** The mode the app is in, as a hazard's Dry or Live goes by. Any thread. */
+    ShowMode showMode() const { return ShowMode(m_showMode.load(std::memory_order_acquire)); }
+    /** What hazard @p fixtureId starts as in @p mode: the show's setting, or
+     *  defaultStartsAs(). Design is always Dry. Any thread. */
+    Firing startsAs(quint32 fixtureId, ShowMode mode) const;
+    /** Without a setting: Dry in Design; in Rehearsal Dry for a Burst
+     *  (confetti, CO2, flame, sparks), Live for a Running one (a laser,
+     *  haze); Live in Operate. Any thread. */
+    Firing defaultStartsAs(quint32 fixtureId, ShowMode mode) const;
+    /** Set what hazard @p fixtureId starts as in @p mode, kept in the show.
+     *  Design cannot be set. Made Live now, it stays off until a cue
+     *  reached later fires it. Main thread. */
+    void setStartsAs(quint32 fixtureId, ShowMode mode, Firing firing);
+    /** Whether hazard @p fixtureId is dry now: nothing lets it out. Always
+     *  in Design. Any thread. */
+    bool hazardDryNow(quint32 fixtureId) const;
+    /** Switch hazard @p fixtureId for the moment, over what it starts as: in
+     *  Rehearsal or Operate only, until the mode changes or another show is
+     *  opened; never saved. Dry takes it off at once. Live never fires the
+     *  cue that is up: only one reached after it, cleared by its spotters
+     *  as ever, a Burst by a press made after the switch. False when
+     *  refused (Design, or no hazard). Main thread. */
+    bool setFiringNow(quint32 fixtureId, Firing firing);
+    /** Back to what it starts as (setFiringNow() undone) */
+    void clearFiringNow(quint32 fixtureId);
+    /** Whether hazard @p fixtureId was switched for the moment */
+    bool firingChangedNow(quint32 fixtureId) const;
+    /** What a dry hazard would send now -- cleared, and its cue up -- while
+     *  the real one stays at off. Empty when it would send nothing, or is
+     *  not dry. Any thread. */
+    QByteArray hazardDryOutput(quint32 fixtureId) const;
+    bool hazardDryRunning(quint32 fixtureId) const { return !hazardDryOutput(fixtureId).isEmpty(); }
+    /** What has to be said, loudly, while it lasts */
+    enum class FiringAlert
+    {
+        None = 0,
+        /** Rehearsal: it is Live, and one of its kind or this one starts Dry */
+        FiresForReal,
+        /** Operate: it is Dry, so the audience never sees it */
+        DryInShow
+    };
+    FiringAlert firingAlert(quint32 fixtureId) const;
+    /** The hazards with @p alert, in the show's order. Main thread. */
+    QList<quint32> hazardsWithAlert(FiringAlert alert) const;
+    /** "FIRES FOR REAL: CO2 jet", "DRY RUN: Confetti" -- what the alerts
+     *  come to now; empty with none. Main thread. */
+    QString firingAlertText() const;
+
     /** What a rig view draws for a hazard (the plot, the Rig Overview). It
      *  only ever changes a picture: nothing here writes an output. */
     enum HazardPicture
@@ -483,14 +540,18 @@ public:
         PicturePreview,
         /** Rehearsal: the cue playing sets it above off, but it was not
          *  cleared, or is locked out, so nothing comes out. */
-        PictureSkipped
+        PictureSkipped,
+        /** Rehearsal or Operate: cleared, and its cue is up, but it is dry
+         *  (hazardDryNow()), so nothing comes out. */
+        PictureDry
     };
     /** How hazard @p fixtureId is drawn now; @p levels (when given): the
-     *  levels the cue sets, for PicturePreview and PictureSkipped. Main
+     *  levels the cue sets, for the others but PictureOutput. Main
      *  thread. */
     HazardPicture hazardPicture(quint32 fixtureId, QByteArray *levels = nullptr) const;
     /** @p fx's channel values as a rig view draws them: its output, or in
-     *  Design what a hazard would do (PicturePreview). Main thread. */
+     *  Design, or dry, what a hazard would do (PicturePreview, PictureDry).
+     *  Main thread. */
     QByteArray drawnValues(Fixture *fx) const;
     /** Work the hazards' pictures out again now (a view does, a few times a
      *  second while it is shown: a palette edited says nothing by itself).
@@ -1447,6 +1508,35 @@ private:
      *  or not (arming stays allowed: it is theirs, for the run to come) */
     std::atomic<bool> m_design { true };
     bool noRunFires() const { return m_design.load(std::memory_order_acquire) || nothingFires(); }
+    /** ShowMode, moved on in changeFiring() with what follows from it */
+    std::atomic<int> m_showMode { int(ShowMode::Design) };
+    /** What each hazard starts as, where the show says so (m_hazardMutex) */
+    struct StartsAs
+    {
+        bool rehearsalSet = false, operateSet = false;
+        Firing rehearsal = Firing::Dry, operate = Firing::Dry;
+    };
+    QHash<quint32, StartsAs> m_startsAs;
+    /** Switched for the moment (m_hazardMutex) */
+    QHash<quint32, Firing> m_firingNow;
+    /** What every dry hazard would send, as last said (main thread) */
+    QHash<quint32, QByteArray> m_dryOut;
+    Firing defaultStartsAsLocked(quint32 fixtureId, ShowMode mode) const;
+    Firing startsAsLocked(quint32 fixtureId, ShowMode mode) const;
+    bool dryLocked(quint32 fixtureId) const;
+    /** The hazards dry now */
+    QSet<quint32> dryOnesLocked() const;
+    /** After a change of anything dryLocked() goes by: each of @p wasDry that
+     *  is Live now has no grant, no reach and no press left from before, and
+     *  a hand on one now dry goes. */
+    void settleFiringLocked(const QSet<quint32> &wasDry);
+    /** Make @p change to what dryLocked() goes by, and lay what follows
+     *  before anything else can fire (main thread) */
+    void changeFiring(const std::function<void()> &change, const QString &why);
+    /** The mode as the Doc has it now: what was switched for the moment goes */
+    void followShowMode();
+    /** What hazard @p fixtureId is granted and let send, dry or not */
+    QByteArray grantedOutputLocked(quint32 fixtureId) const;
     /** hazardPicture()'s levels, by hazard; main thread */
     QHash<quint32, QByteArray> m_picture;
     std::atomic<bool> m_picturePending { false };

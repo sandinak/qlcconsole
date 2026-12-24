@@ -4724,6 +4724,36 @@ void stallMainThread(int ms)
 }
 }
 
+void WebAccess_Test::thePhoneSaysDryAndLive()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    sp->addClient(page);
+    sp->pick(page, k->spotterName(sl));
+    auto state = [&]() { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
+    auto said = [&](const char *what) { return state().value(QLatin1String(what)).toString(); };
+    m_doc->setMode(Doc::Design);
+    QVERIFY(said("dry").isEmpty() && said("real").isEmpty());
+    m_doc->setRehearsalMode(true);
+    QCOMPARE(said("mode"), QStringLiteral("REHEARSAL"));
+    QCOMPARE(said("dry"), QStringLiteral("DRY RUN: CO2 jet. Nothing comes out."));
+    QVERIFY(said("real").isEmpty());
+    quint32 jet = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("CO2 jet"))
+            jet = f->id();
+    QVERIFY(k->setFiringNow(jet, OutputRuleKeeper::Firing::Live));
+    QVERIFY(said("dry").isEmpty());
+    QCOMPARE(said("real"), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(said("mode"), QStringLiteral("LIVE"));
+    QVERIFY(said("dry").isEmpty() && said("real").isEmpty());
+    sp->removeClient(page);
+    m_doc->setMode(Doc::Design);
+}
+
 quint32 WebAccess_Test::phoneHazardShow()
 {
     auto add = [this](const QString &name, quint32 address) {

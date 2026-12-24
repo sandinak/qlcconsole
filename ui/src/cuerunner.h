@@ -38,6 +38,7 @@ class QProgressBar;
 class QTreeWidget;
 class QToolButton;
 class QPushButton;
+class QMenu;
 class QAction;
 class QComboBox;
 class QLabel;
@@ -456,6 +457,13 @@ private:
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    /** FIRES FOR REAL / DRY RUN, steady while it lasts (OutputRuleKeeper::firingAlertText()) */
+    QLabel *m_hazardAlert = nullptr;
+    /** Each hazard's Dry or Live, for the moment (setFiringNow()) */
+    QPushButton *m_hazardFiring = nullptr;
+    void fillFiringMenu(QMenu *menu);
+    /** Asked once before a hazard is made Live; made dry at once */
+    void switchFiring(quint32 fixtureId, bool live);
     QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */

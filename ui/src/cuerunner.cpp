@@ -43,6 +43,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -1266,8 +1267,11 @@ void CueRunner::refreshHazards()
         // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
         const QString hold = k->holdNameFor(id);
         QString state;
+        const bool dry = m_doc->mode() != Doc::Design && k->hazardDryNow(id);
         if (k->hazardLive(id))
             state = tr("ACTIVE");
+        else if (k->hazardDryRunning(id))
+            state = tr("DRY RUN — it would be on now, nothing comes out");
         else if (m_doc->mode() == Doc::Design)
             state = tr("SAFE — nothing fires in Design");
         else if (burst && k->hazardResumable(id))
@@ -1295,6 +1299,11 @@ void CueRunner::refreshHazards()
                 if (const QString text = k->armingText(id); !text.isEmpty())
                     state = tr("DISARMED — %1").arg(text);
         }
+        // Whatever its spotters have done: what a GO really does with it.
+        if (dry && !k->hazardDryRunning(id))
+            state = tr("%1 · DRY RUN, nothing comes out").arg(state);
+        else if (k->firingAlert(id) == OutputRuleKeeper::FiringAlert::FiresForReal)
+            state = tr("%1 · FIRES FOR REAL").arg(state);
         /* Its spotters (H1): every one on its list holds (arms) it. The
            Board operator's alone, as every show before H1: not said. */
         const QList<quint32> list = k->spottersOf(id);
@@ -1323,6 +1332,21 @@ void CueRunner::refreshHazards()
     m_hazardDead->setVisible(!dead.isEmpty());
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
+    // Steady, not flashing, and gone only when it is no longer so.
+    const QString alert = k != nullptr ? k->firingAlertText() : QString();
+    const bool real = k != nullptr && !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    m_hazardAlert->setText(alert);
+    m_hazardAlert->setStyleSheet(real
+        ? QStringLiteral("QLabel { %1 border-radius: 3px; padding: 3px 8px; font-weight: bold; }")
+              .arg(StateColours::chipStyle(StateColours::Risk))
+        : QStringLiteral("QLabel { color: %1; border: 2px solid %1; border-radius: 3px; padding: 2px 8px; font-weight: bold; }")
+              .arg(StateColours::text(StateColours::Warn).name()));
+    m_hazardAlert->setVisible(!alert.isEmpty());
+    m_hazardFiring->setEnabled(m_doc->mode() != Doc::Design);
+    m_hazardFiring->setToolTip(m_doc->mode() == Doc::Design
+        ? tr("In Design every hazard is a dry run. Switch one in Rehearsal or Operate.")
+        : tr("Switch a hazard between a dry run and firing for real, until the mode changes. Its spotters still "
+             "have to clear it."));
     const bool lockedOut = k != nullptr && k->hazardsLockedOut();
     m_hazardLockout->setChecked(lockedOut);
     m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
@@ -1373,7 +1397,7 @@ void CueRunner::refreshHazards()
             const QString text = k->armingText(id);
             if (text.isEmpty())
             {
-                armedNames << fx->name();
+                armedNames << (k->hazardDryNow(id) ? tr("%1 (dry run)").arg(fx->name()) : fx->name());
                 continue;
             }
             if (!waiting.contains(text))
@@ -1425,6 +1449,50 @@ void CueRunner::refreshHazards()
     }
     m_hazardBadge->setVisible((look != OutputRuleKeeper::LookNone || !armWord.isEmpty()) && !callLines.isEmpty());
     m_hazardBox->setVisible(!lines.isEmpty());
+}
+
+void CueRunner::fillFiringMenu(QMenu *menu)
+{
+    menu->clear();
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || m_doc->mode() == Doc::Design)
+        return;
+    for (quint32 id : k->hazards())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx == nullptr)
+            continue;
+        const bool dry = k->hazardDryNow(id);
+        // A menu takes one & as a mnemonic's.
+        const QString name = QString(fx->name()).replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction *a = menu->addAction(dry ? tr("%1: Fire for Real…").arg(name) : tr("%1: Dry Run").arg(name));
+        a->setObjectName(QStringLiteral("firing%1").arg(id));
+        connect(a, &QAction::triggered, this, [this, id, dry]() { switchFiring(id, dry); });
+    }
+}
+
+void CueRunner::switchFiring(quint32 fixtureId, bool live)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr)
+        return;
+    if (live)
+    {
+        QMessageBox box(QMessageBox::Warning, tr("Fire for Real"),
+                        tr("Let %1 fire for real?").arg(fx->name()), QMessageBox::Cancel, this);
+        box.setInformativeText(tr("From the next cue that sets it, it goes off for real once every spotter on its list "
+                                  "has cleared it. The cue that is up now doesn't fire it. It goes back to how it "
+                                  "starts when the mode changes."));
+        QPushButton *yes = box.addButton(tr("Fire for Real"), QMessageBox::AcceptRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        const QPointer<CueRunner> self(this);
+        box.exec();
+        // Asked while the show runs: whatever it was about may be gone.
+        if (self.isNull() || box.clickedButton() != yes || m_doc->fixture(fixtureId) == nullptr)
+            return;
+    }
+    k->setFiringNow(fixtureId, live ? OutputRuleKeeper::Firing::Live : OutputRuleKeeper::Firing::Dry);
 }
 
 void CueRunner::refreshParked()
@@ -2129,6 +2197,13 @@ void CueRunner::buildFullLayout()
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
         hv->addLayout(callRow);
+        m_hazardAlert = new QLabel(m_hazardBox);
+        m_hazardAlert->setObjectName(QStringLiteral("crHazardAlert"));
+        m_hazardAlert->setWordWrap(true);
+        m_hazardAlert->setToolTip(tr("FIRES FOR REAL: in this rehearsal its cue sets it off once its spotters clear it. "
+                                     "DRY RUN: its cue plays, and nothing comes out. Switch it with Dry or Live."));
+        m_hazardAlert->hide();
+        hv->addWidget(m_hazardAlert);
         /* A key this computer has for the hazards that can't be pressed: said
            before the list, or it looks set up (the owner, 2026-12-22). */
         m_hazardDead = new QLabel(m_hazardBox);
@@ -2172,6 +2247,13 @@ void CueRunner::buildFullLayout()
                 k->setHazardLockout(on);
         });
         hb->addWidget(m_hazardLockout);
+        m_hazardFiring = new QPushButton(tr("Dry or Live"), m_hazardBox);
+        m_hazardFiring->setObjectName(QStringLiteral("crHazardFiring"));
+        QMenu *firing = new QMenu(m_hazardFiring);
+        firing->setObjectName(QStringLiteral("crHazardFiringMenu"));
+        connect(firing, &QMenu::aboutToShow, this, [this, firing]() { fillFiringMenu(firing); });
+        m_hazardFiring->setMenu(firing);
+        hb->addWidget(m_hazardFiring);
         hb->addWidget(m_hazardSpotters);
         hb->addWidget(m_hazardSetUp);
         hb->addStretch(1);

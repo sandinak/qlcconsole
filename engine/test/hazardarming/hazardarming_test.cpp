@@ -834,6 +834,7 @@ void HazardArming_Test::byHandABurstNeedsItsHold()
     K *k = m_doc->outputRuleKeeper();
     const uint abs = named("CO2 jet")->universeAddress();
     m_doc->setRehearsalMode(true);
+    QVERIFY(k->setFiringNow(named("CO2 jet")->id(), K::Firing::Live));    // a Burst starts dry here
     k->armHazards();
     QVERIFY(!k->setHandLevel(abs, 255));                    // armed is not held
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
@@ -1318,6 +1319,380 @@ void HazardArming_Test::intoOperateDisarms()
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
     waitForCheck();
     QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aDryRunFiresNothing()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id(), wash = named("Stage wash")->id();
+    QVERIFY(k->hazardDryNow(jet) && k->hazardDryNow(hazer));       // Design: every one
+    QVERIFY(!k->setFiringNow(jet, K::Firing::Live));              // and never switched
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->hazardDryNow(jet) && !k->hazardDryNow(hazer) && !k->hazardDryNow(wash));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    // The spotter is called and answers as they would for real.
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::CallStandby));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::CallReady));
+    QSignalSpy pictures(k, SIGNAL(hazardPictureChanged()));
+    go();                                                          // The blast
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+    }
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 255);                                    // Live: a Running one
+    QVERIFY(!k->hazardLive(jet) && k->hazardDryRunning(jet) && !k->hazardDryRunning(hazer));
+    QVERIFY(k->hazardsSkipped().isEmpty());                        // it was cleared
+    QVERIFY(pictures.count() > 0);
+    QByteArray levels;
+    QCOMPARE(int(k->hazardPicture(jet, &levels)), int(K::PictureDry));
+    QCOMPARE(int(uchar(levels.at(0))), 255);
+    QCOMPARE(int(uchar(k->drawnValues(named("CO2 jet")).at(0))), 255);
+    QCOMPARE(int(uchar(named("CO2 jet")->channelValues().at(0))), 0);
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("CO2 jet DRY RUN: would have fired at 255")));
+    QVERIFY(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("CO2 jet fired")));
+    // Let go: the picture ends as the jet would.
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    waitForCheck();
+    QVERIFY(!k->hazardDryRunning(jet));
+    QVERIFY(k->hazardCutBySpotter(jet));
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureOutput));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::liveNeverFiresTheCueThatIsUp()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    // Ready for the dry run, then switched: that press was not for the real one.
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::CallReady));
+    QVERIFY(k->setFiringNow(jet, K::Firing::Live));
+    QVERIFY(k->firingChangedNow(jet));
+    waitForCheck();
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::CallRefused));
+    go();                                                          // The blast
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+        QCOMPARE(at("Hazer"), 0);
+    }
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->hazardDryRunning(hazer));
+    // The hazer, its cue up and armed: Live, and still off.
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Live));
+    waitForCheck();
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("Hazer"), 0);
+    }
+    QVERIFY(!k->hazardLive(hazer) && !k->hazardDryRunning(hazer));
+    // The next cue tracks both on: under a new press, for real.
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::CallReady));
+    go();                                                          // After
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+
+    // A burst running dry, held all through: switched mid-burst, it stays off.
+    m_chaser->stop(FunctionParent::master());
+    tick(5);
+    m_doc->setRehearsalMode(true);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    waitForCheck();
+    QVERIFY(k->hazardDryRunning(jet));
+    QVERIFY(k->setFiringNow(jet, K::Firing::Live));
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+    }
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    // Nor does the next cue's tracking carry the held burst over.
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::dryTakesItOffAtOnce()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!k->hazardDryNow(jet) && !k->hazardDryNow(hazer));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->setFiringNow(jet, K::Firing::Dry));
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 0);
+    QCOMPARE(at("Stage wash"), 128);
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureDry));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+
+    // By hand on the Simple Desk: refused dry, and gone the moment it is.
+    m_chaser->stop(FunctionParent::master());
+    tick(5);
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    const uint abs = named("Hazer")->universeAddress();
+    QVERIFY(k->setHandLevel(abs, 200));
+    tick(1);
+    QCOMPARE(at("Hazer"), 200);
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(k->handLevels().isEmpty());
+    QString why;
+    QVERIFY(!k->setHandLevel(abs, 200, &why));
+    QVERIFY2(why.contains(QStringLiteral("dry run")), qPrintable(why));
+    QVERIFY(k->hazardDeskReason(hazer).contains(QStringLiteral("dry run")));
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Live));
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);                                      // the old level does not come back
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::liveNeverSkipsASpotter()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        if (pass == 1)                                             // armed and held, by nobody it needs
+        {
+            QVERIFY(k->setSpottersOf(jet, {}) && k->setSpottersOf(hazer, {}));
+            k->rebuild();
+        }
+        m_doc->setRehearsalMode(true);
+        QVERIFY(k->setFiringNow(jet, K::Firing::Live));
+        QVERIFY(k->setFiringNow(hazer, K::Firing::Live));
+        if (pass == 1)
+        {
+            QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+            go();
+            waitForCheck();
+            QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+        }
+        else
+            go();
+        waitForCheck();
+        go();
+        waitForCheck();
+        QCOMPARE(at("Stage wash"), 128);
+        QVERIFY2(at("CO2 jet") == 0 && at("Hazer") == 0, qPrintable(QString::number(pass)));
+        // Uncleared, a dry run runs nothing either: it was skipped.
+        QVERIFY(k->setFiringNow(jet, K::Firing::Dry));
+        QVERIFY(!k->hazardDryRunning(jet));
+        if (pass == 1)
+            QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+        m_chaser->stop(FunctionParent::master());
+        tick(5);
+        m_doc->setMode(Doc::Design);
+    }
+}
+
+void HazardArming_Test::theSwitchGoesWithTheMode()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->setFiringNow(jet, K::Firing::Live) && k->setFiringNow(hazer, K::Firing::Dry));
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(m_doc->isRehearsalMode(), false);
+    QVERIFY(!k->hazardDryNow(jet) && !k->hazardDryNow(hazer));
+    QVERIFY(k->setFiringNow(jet, K::Firing::Dry));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!k->firingChangedNow(jet) && !k->firingChangedNow(hazer));
+    QVERIFY(k->hazardDryNow(jet) && !k->hazardDryNow(hazer));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(k->hazardDryNow(jet) && k->hazardDryNow(hazer));
+
+    // Dry in Operate, armed, its cue up; into Rehearsal, where it is Live:
+    // the same mode to the Doc, and the hazer never lights by it.
+    k->setStartsAs(hazer, K::ShowMode::Operate, K::Firing::Dry);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QVERIFY(k->hazardDryRunning(hazer));
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!k->hazardDryNow(hazer));
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("Hazer"), 0);
+    }
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    // Switched back: to what it starts as.
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    k->clearFiringNow(hazer);
+    QVERIFY(!k->hazardDryNow(hazer) && !k->firingChangedNow(hazer));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::startsAsIsSaved()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    using F = K::Firing;
+    using M = K::ShowMode;
+    QCOMPARE(k->startsAs(jet, M::Design), F::Dry);
+    QCOMPARE(k->startsAs(jet, M::Rehearsal), F::Dry);
+    QCOMPARE(k->startsAs(jet, M::Operate), F::Live);
+    QCOMPARE(k->startsAs(hazer, M::Design), F::Dry);
+    QCOMPARE(k->startsAs(hazer, M::Rehearsal), F::Live);
+    QCOMPARE(k->startsAs(hazer, M::Operate), F::Live);
+    auto save = [k]() {
+        QByteArray out;
+        QXmlStreamWriter w(&out);
+        k->saveXML(&w);
+        return out;
+    };
+    auto load = [k](const QByteArray &xml) {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        k->loadXML(r);
+    };
+    QVERIFY(!save().contains("HazardStarts"));                      // untouched: as it always saved
+    m_doc->resetModified();
+    k->setStartsAs(jet, M::Design, F::Live);
+    QCOMPARE(k->startsAs(jet, M::Design), F::Dry);
+    QVERIFY(!m_doc->isModified());
+    k->setStartsAs(jet, M::Rehearsal, F::Live);
+    QVERIFY(m_doc->isModified());
+    k->setStartsAs(hazer, M::Operate, F::Dry);
+    // Only for the moment: never in the show.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->setFiringNow(hazer, F::Dry));
+    const QByteArray xml = save();
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(xml, save());
+    load(QByteArray("<OutputRuleSettings/>"));
+    QCOMPARE(k->startsAs(jet, M::Rehearsal), F::Dry);
+    QCOMPARE(k->startsAs(hazer, M::Operate), F::Live);
+    load(xml);
+    QCOMPARE(k->startsAs(jet, M::Rehearsal), F::Live);
+    QCOMPARE(k->startsAs(jet, M::Operate), F::Live);
+    QCOMPARE(k->startsAs(hazer, M::Rehearsal), F::Live);
+    QCOMPARE(k->startsAs(hazer, M::Operate), F::Dry);
+    load(QStringLiteral("<OutputRuleSettings><HazardStarts Fixture=\"%1\" Operate=\"live?\"/></OutputRuleSettings>")
+             .arg(hazer).toUtf8());
+    QCOMPARE(k->startsAs(hazer, M::Operate), F::Dry);
+    // Another show's hazards are its own.
+    m_doc->clearContents();
+    QCOMPARE(k->startsAs(hazer, M::Operate), F::Live);
+}
+
+void HazardArming_Test::dryAndLiveAreSaid()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    using A = K::FiringAlert;
+    QCOMPARE(k->firingAlert(jet), A::None);
+    m_doc->setRehearsalMode(true);
+    // As they start: nothing to say.
+    QVERIFY(k->firingAlertText().isEmpty());
+    QSignalSpy said(k, SIGNAL(hazardsChanged()));
+    QVERIFY(k->setFiringNow(jet, K::Firing::Live));
+    QVERIFY(said.count() > 0);
+    QCOMPARE(k->firingAlert(jet), A::FiresForReal);
+    QCOMPARE(k->firingAlertText(), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    for (const QString &chip : k->hazardChipVariants())
+        QVERIFY2(chip.contains(QStringLiteral("FIRES FOR REAL")), qPrintable(chip));
+    // Nobody on its list: it can't, and says that instead.
+    QVERIFY(k->setSpottersOf(jet, {}));
+    k->rebuild();
+    QCOMPARE(k->firingAlert(jet), A::None);
+    QVERIFY(k->setSpottersOf(jet, { K::kBoardOperator }));
+    k->rebuild();
+    QCOMPARE(k->firingAlert(jet), A::FiresForReal);
+    k->clearFiringNow(jet);
+    QCOMPARE(k->firingAlert(jet), A::None);
+    // Set to start Live: a Burst for real in Rehearsal is still said.
+    k->setStartsAs(jet, K::ShowMode::Rehearsal, K::Firing::Live);
+    QCOMPARE(k->firingAlert(jet), A::FiresForReal);
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    QCOMPARE(k->firingAlert(hazer), A::None);
+    // In the show: dry is what's said.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(k->firingAlertText().isEmpty());
+    QVERIFY(k->setFiringNow(hazer, K::Firing::Dry));
+    QCOMPARE(k->firingAlert(hazer), A::DryInShow);
+    QCOMPARE(k->firingAlertText(), QStringLiteral("DRY RUN: Hazer"));
+    for (const QString &chip : k->hazardChipVariants())
+        QVERIFY2(chip.contains(QStringLiteral("DRY RUN")), qPrintable(chip));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(k->firingAlertText().isEmpty());
+}
+
+void HazardArming_Test::anotherKindNeverRelights()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *jet = named("CO2 jet");
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();                                                          // The blast, armed
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    // A Running one now, armed as the step was reached, and Live here.
+    jet->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    QVERIFY(!k->isBurstHazard(jet->id()) && !k->hazardDryNow(jet->id()));
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    go();                                                          // the next cue does
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
     m_doc->setMode(Doc::Design);
 }
 
@@ -2049,7 +2424,11 @@ void HazardArming_Test::aGoFiresInRehearsalAndOperateOnly()
     for (const QString &mode : { QStringLiteral("Design"), QStringLiteral("Rehearsal"), QStringLiteral("Operate") })
     {
         if (mode == QLatin1String("Rehearsal"))
+        {
             m_doc->setRehearsalMode(true);
+            // A Burst starts dry there; switched, it fires for real.
+            QVERIFY(m_doc->outputRuleKeeper()->setFiringNow(named("CO2 jet")->id(), K::Firing::Live));
+        }
         else
             m_doc->setMode(mode == QLatin1String("Design") ? Doc::Design : Doc::Operate);
         go();                               // the preset
@@ -3299,6 +3678,7 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
 void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
 {
     K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);           // in Design the chip says SAFE
     const quint32 hazer = named("Hazer")->id();
     const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));

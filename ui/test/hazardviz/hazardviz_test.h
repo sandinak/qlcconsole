@@ -52,6 +52,9 @@ private slots:
     /** Rehearsal: a hazard nobody cleared is outlined, HELD. */
     void rehearsalOutlinesWhatWasHeld();
     /** An empty spotter list is tagged NO SPOTTER, in Design and out. */
+    /** Dry, held through its cue: drawn as it would look, tagged, and off;
+     *  the plot and the rig view alike, in Rehearsal and in Operate */
+    void aDryRunIsDrawn();
     void nobodyOnItsListIsSaid();
     void theTagKeepsItsSizeAndItsWord();
     void shots();

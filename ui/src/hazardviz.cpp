@@ -109,6 +109,7 @@ HazardViz::State HazardViz::stateOf(const OutputRuleKeeper *keeper, quint32 fixt
     {
         case OutputRuleKeeper::PicturePreview: return Preview;
         case OutputRuleKeeper::PictureSkipped:    return Skipped;
+        case OutputRuleKeeper::PictureDry:     return Dry;
         case OutputRuleKeeper::PictureOutput:  break;
     }
     if (!nextCue.contains(fixtureId) || keeper->isParkedHazard(fixtureId))
@@ -136,7 +137,9 @@ QColor HazardViz::stateColour(State s)
         case Next:   return QColor(255, 204, 0);
         case Firing: return QColor(230, 32, 32);
         case Preview:
-        case Skipped:  return StateColours::fill(StateColours::Safe);
+        case Dry:    return StateColours::fill(StateColours::Safe);
+        // Not a colour of its own: green is for what can't come out.
+        case Skipped: return QColor(168, 174, 184);
         default:     return QColor();
     }
 }
@@ -149,6 +152,7 @@ QString HazardViz::stateName(State s)
         case Firing: return tr("firing");
         case Preview: return tr("preview only, held safe");
         case Skipped:  return tr("skipped: its cue fired, but it was not cleared, so nothing came out");
+        case Dry:    return tr("dry run: it would be firing, nothing comes out");
         default:     return tr("idle");
     }
 }
@@ -176,7 +180,7 @@ void HazardViz::refresh()
 qreal HazardViz::age(quint32 fixtureId) const
 {
     auto it = m_since.constFind(fixtureId);
-    if (it == m_since.constEnd() || state(fixtureId) != Firing)
+    if (it == m_since.constEnd() || (state(fixtureId) != Firing && state(fixtureId) != Dry))
         return -1.0;
     return qreal(m_clock.elapsed() - it.value()) / 1000.0;
 }
@@ -237,10 +241,11 @@ void HazardViz::poll()
         {
             changed = true;
             m_state.insert(id, int(s));
-            if (s == Firing)
+            if (s == Firing || s == Dry)
                 m_since.insert(id, now);
         }
-        if (s == Firing)
+        // What moves: a plume, a haze. A laser is its own beams, drawn as they change.
+        if ((s == Firing || s == Dry) && (m_burst.contains(id) || !m_lasers.contains(id)))
             ++firing;
     }
     // Running hazards stay out: a haze animates for as long as it runs.
@@ -263,7 +268,7 @@ void HazardViz::drawState(QPainter &p, const QPointF &c, State s, qreal radius)
     if (!col.isValid())
         return;
     // Nothing comes out: a dashed ring, no tint.
-    const bool safe = s == Preview || s == Skipped;
+    const bool safe = s == Preview || s == Skipped || s == Dry;
     QColor fill = col;
     fill.setAlpha(90);
     p.save();
@@ -277,7 +282,7 @@ void HazardViz::drawState(QPainter &p, const QPointF &c, State s, qreal radius)
 
 QRectF HazardViz::drawTag(QPainter &p, const QPointF &c, State s, qreal radius, bool noSpotter)
 {
-    if (!noSpotter && s != Preview && s != Skipped)
+    if (!noSpotter && s != Preview && s != Skipped && s != Dry)
         return QRectF();
     const QTransform world = p.worldTransform();
     const QPointF at = world.map(c);
@@ -290,8 +295,9 @@ QRectF HazardViz::drawTag(QPainter &p, const QPointF &c, State s, qreal radius, 
     QFont bold = font;
     bold.setBold(true);
     const bool safe = s == Preview && !noSpotter;
-    const QString word = noSpotter ? tr("NO SPOTTER") : safe ? tr("SAFE") : tr("SKIPPED");
-    const QString more = noSpotter ? tr("never fires") : safe ? tr("preview only") : QString();
+    const QString word = noSpotter ? tr("NO SPOTTER") : safe ? tr("SAFE") : s == Dry ? tr("DRY RUN") : tr("SKIPPED");
+    const QString more = noSpotter ? tr("never fires") : safe ? tr("preview only") : s == Dry ? tr("nothing comes out")
+                                                                                                     : QString();
     const qreal wordW = QFontMetricsF(bold).horizontalAdvance(word) + 10;
     const qreal moreW = more.isEmpty() ? 0 : QFontMetricsF(font).horizontalAdvance(more) + 8;
     const QRectF box(at.x() - (wordW + moreW + 4) / 2, at.y() + r + 5, wordW + moreW + 4, 19);

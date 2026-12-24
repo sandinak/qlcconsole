@@ -1063,7 +1063,7 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
         // A laser's own light is drawn (its beams): no haze round it.
         if (m_hazardViz->isBurst(fid) || !m_hazardViz->isLaser(fid))
         {
-            if (s == HazardViz::Firing || s == HazardViz::Preview)
+            if (s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry)
                 HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid),
                                     s == HazardViz::Preview ? HazardViz::kStillAge : m_hazardViz->age(fid), r / 13.0);
             else if (s == HazardViz::Skipped)

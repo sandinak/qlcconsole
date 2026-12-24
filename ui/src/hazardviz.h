@@ -48,7 +48,10 @@ class OutputRuleKeeper;
  *           played) sets it above off. Drawn as it would look; the real
  *           unit is held safe (OutputRuleKeeper::PicturePreview);
  *   Skipped an outline tagged SKIPPED: Rehearsal, where the cue playing sets
- *           it above off and it was not cleared, or is locked out.
+ *           it above off and it was not cleared, or is locked out;
+ *   Dry     GREEN, dashed, tagged DRY RUN: Rehearsal or Operate, cleared and
+ *           its cue up, drawn as it would look, while the real unit stays
+ *           off (OutputRuleKeeper::PictureDry).
  *
  *  One per view. It only READS the keeper and the cue runner's list; it
  *  polls on a timer that runs while the view is shown (setActive()), 5 Hz
@@ -60,7 +63,7 @@ class QLC_UI_EXPORT HazardViz : public QObject
     Q_OBJECT
 
 public:
-    enum State { Idle = 0, Next, Firing, Preview, Skipped };
+    enum State { Idle = 0, Next, Firing, Preview, Skipped, Dry };
 
     explicit HazardViz(Doc *doc, QObject *parent = nullptr);
 

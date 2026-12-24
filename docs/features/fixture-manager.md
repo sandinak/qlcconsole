@@ -1500,9 +1500,12 @@ draw each hazard with its state, so you can see it without reading a list:
 - **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
   picked or played, or the look you have open, sets it above off. Its light
   or effect is drawn as a still picture, and the real unit stays off.
-- **Dashed green outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+- **Dashed gray outline, SKIPPED** — in **Rehearsal**: its cue fired but its
   spotters had not cleared it, or hazards are locked out, so nothing came
   out. In Operate only what really comes out is drawn.
+- **Dashed green ring, DRY RUN, nothing comes out** — its cue is up and its
+  spotters cleared it, but it is on a dry run (below): the effect is drawn
+  moving, as it would look, and the real unit stays off.
 - **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
   any mode.
 
@@ -1523,6 +1526,35 @@ kill and disarm is kept, with its
 time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
+
+**Dry or Live.** Some hazards cost money every time (confetti, CO₂), so a
+hazard can go through a rehearsal without coming out. On a **dry run** its
+cue, its standby call and its spotters all work as they do in the show, the
+rig views draw it tagged **DRY RUN**, and the real unit stays off. **Live**
+means it comes out, once every spotter on its list has cleared it: Live never
+stands in for a spotter.
+
+| Mode | Burst (confetti, CO₂, flame, sparks) | Running (laser, haze, fog) |
+|---|---|---|
+| Design | dry, always | dry, always |
+| Rehearsal | starts dry | starts Live |
+| Operate | starts Live | starts Live |
+
+**Dry or Live** in the Run tab's Hazards box switches one for the moment, in
+Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
+Run** takes it off at once. The cue that is up when you switch to real doesn't
+fire it, and neither does a Hazard hold pressed for the dry run: it fires from
+the next cue that sets it, on a new press. What it starts as comes back
+whenever the mode changes. On the Simple Desk a hazard on a dry run stays
+locked.
+
+Two alerts stay up as long as they are true, on the Run tab, in the footer and
+(for their own hazards) on the spotters' phones: **FIRES FOR REAL: CO2 jet**,
+solid red, when a hazard that would start dry is Live in Rehearsal, and **DRY
+RUN: CO2 jet** when one is dry in Operate, where the audience would miss it.
+The hazard log says what a dry run would have done: *CO2 jet DRY RUN: would
+have fired at 255, nothing came out*. An older version of qlcconsole doesn't
+know about dry runs: there a cleared hazard fires in Rehearsal too.
 
 **The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
 master switch at the board. Every hazard goes off at once, and nothing arms,
