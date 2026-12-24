@@ -623,6 +623,16 @@ public:
     /** Clears the search and puts the expanded rows back; the selection stays. */
     void clearTreeSearch();
 
+    /** Lists only the cues tagged Needs work, under their songs, alone or with
+     *  a search. A bar over the tree says so while it is on. A cue whose tag
+     *  is cleared meanwhile stays until the filter goes off, and a row
+     *  selected from elsewhere (a cue just added) comes into view. */
+    void setNeedsWorkOnly(bool on);
+    bool isNeedsWorkOnly() const { return m_needsWorkOnly; }
+    /** Selects the next (@a by 1) or previous (-1) cue that needs work, as a
+     *  click on it would (wraps). */
+    void needsWorkMove(int by);
+
     /** W6: the Library is ONE widget with ONE model, used by this tab and by
      *  Build. Build lends it (lendLibrary()) while it is the tab shown and
      *  gives it back when the Show Tree is: same instance, same Recent and
@@ -1596,6 +1606,21 @@ private:
     int m_searchAt = 0;
     void applyTreeSearch();
     void setupTreeSearch();
+    QToolButton *m_needsWorkButton = nullptr;   //!< the filter, with how many there are
+    QFrame *m_needsWorkBar = nullptr;           //!< shown while the filter is on
+    QLabel *m_needsWorkLabel = nullptr;
+    QToolButton *m_needsWorkPrevious = nullptr;
+    QToolButton *m_needsWorkNext = nullptr;
+    bool m_needsWorkOnly = false;
+    QSet<quint32> m_needsWorkKept;              //!< cues listed since the filter went on
+    QSet<QString> m_needsWorkShown;             //!< rows selected from elsewhere since, by key
+    QSet<QString> m_needsWorkPassed;            //!< what was selected when it went on, by key
+    void setupNeedsWorkBar(class QVBoxLayout *column);
+    void updateNeedsWorkBar();
+    void narrowToNeedsWork();
+    bool noteNeedsWorkSelection();
+    QSet<QString> selectedRowKeys() const;
+    QList<QTreeWidgetItem *> needsWorkRows() const;
     static QString treeSearchKey(const QTreeWidgetItem *item);
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
