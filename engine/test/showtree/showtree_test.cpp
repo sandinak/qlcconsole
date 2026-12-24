@@ -46,6 +46,7 @@
 #include "qlcfile.h"
 #include "fixture.h"
 #include "chaser.h"
+#include "controlmap.h"
 #include "showfunction.h"
 #include "track.h"
 #include "show.h"
@@ -11357,7 +11358,7 @@ void ShowTree_Test::lookCommands()
     QVERIFY(!cmd.run("vcpage", r.context).ok);                // no VC here
     quint32 madeList = invalidId();
     QString madeFolder("-");
-    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, QString *msg) {
+    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, quint32, QString *msg) {
         madeList = listId;
         madeFolder = folder;
         *msg = "VC page Looks: 2 buttons";
@@ -11486,6 +11487,80 @@ void ShowTree_Test::aCuesHitsAreNumbered()
     QCOMPARE(st->hitCode(c), QString("1.1.1.H1"));
     QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
     QVERIFY(!st->renumberHits(c1));
+}
+
+/* The owner, 2026-12-23: "also deleted a hit and it renamed this one for hit
+   4 to hit 3". A hit nobody named, wherever it lives, keeps the "Hit 4" it
+   goes by: in the tree, on its collection and as its key's name. */
+void ShowTree_Test::deletingAHitRenamesNoOther()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
+    const quint32 first = st->addHit(HitScope::Production, prod, "Testing");
+    const quint32 cues = st->addHit(HitScope::Cue, cue);
+    const quint32 third = st->addHit(HitScope::List, list);
+    const quint32 fourth = st->addHit(HitScope::Production, prod);
+    const quint32 fifth = st->addHit(HitScope::Global, prod);
+    auto label = [&](quint32 hit) {
+        const CueList *l = st->listOfCue(hit);
+        return st->cueLabel(*l, l->indexOf(hit));
+    };
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
+    // The X-Touch's DROP, say.
+    cm->setBinding({ 0, 20, ControlMap::hit(fourth), ControlMap::Momentary });
+    cm->setBinding({ 0, 21, ControlMap::hit(cues), ControlMap::Momentary });
+    auto nothingRenamed = [&]() {
+        QCOMPARE(label(third), QString("Hit 3"));
+        QCOMPARE(label(fourth), QString("Hit 4"));
+        QCOMPARE(label(fifth), QString("Hit 5"));
+        QCOMPARE(st->hitName(fourth), QString("Hit 4"));
+        QCOMPARE(st->hitCode(cues), QString("1.1.2.H1"));
+        QVERIFY(st->hitCode(fourth).isEmpty());
+        QVERIFY2(m_doc->function(st->lookFunction(fourth))->name().contains("Hit 4"),
+                 qPrintable(m_doc->function(st->lookFunction(fourth))->name()));
+        // Each key fires the hit it did.
+        const ControlMap::Binding *key = cm->bindingOn(0, 20);
+        QVERIFY(key != nullptr);
+        QCOMPARE(key->target.id, fourth);
+        QCOMPARE(cm->targetName(key->target), QString("Hit 4 (no name)"));
+        key = cm->bindingOn(0, 21);
+        QVERIFY(key != nullptr);
+        QCOMPARE(key->target.id, cues);
+        QCOMPARE(cm->targetName(key->target), QString("Hit: 1.1.2.H1"));
+    };
+    nothingRenamed();
+    QVERIFY(st->removeCue(first));
+    nothingRenamed();
+
+    // Saved and read back too, the gap kept.
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        st->saveXML(&w);
+    }
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(st->loadXML(r));
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+
+    // Another place in the production: the name it had. The next one made takes no other's.
+    QVERIFY(st->setHitScope({ fourth }, HitScope::List, list));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    const quint32 next = st->addHit(HitScope::Production, prod);
+    QCOMPARE(label(next), QString("Hit 6"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
+
+    // The cue deleted: its hit goes or moves up, and still renames none.
+    QVERIFY(st->removeCue(cue));
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
 }
 
 void ShowTree_Test::hitNumbersAreSavedAndRead()

@@ -49,9 +49,10 @@ SimpleDeskEngine::SimpleDeskEngine(Doc* doc)
     qDebug() << Q_FUNC_INFO;
     Q_ASSERT(doc != NULL);
     doc->masterTimer()->registerDMXSource(this);
-    /* The emergency stop (ALL OFF, Stop All): what the Simple Desk had up,
-       on any channel but pan and tilt, and not moved since, is let go of -- a level held
-       with nothing running is what Stop All is for (E7: told later if the
+    /* The emergency stop (STOP ALL) is over the Simple Desk (owner,
+       2026-12-23): everything it had up and not moved since is let go of,
+       its playbacks stopped -- a level held with nothing running is what
+       STOP ALL is for (E7: told later if the
        stop came from another thread, so a channel pushed again in the
        meantime keeps its new value). */
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
@@ -70,32 +71,77 @@ SimpleDeskEngine::SimpleDeskEngine(Doc* doc)
             return;
         m_repatched = true;
         setChanged(true);
+        locker.unlock();
+        dropHazardLevels();
+        publishLevels(true);
     };
     connect(doc, &Doc::fixtureAdded, this, repatched);
     connect(doc, &Doc::fixtureChanged, this, repatched);
     connect(doc, &Doc::fixtureRemoved, this, repatched);
+    // A held light that is a hazard from now on: never left up.
+    if (doc->outputRuleKeeper() != nullptr)
+    {
+        connect(doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this,
+                &SimpleDeskEngine::dropHazardLevels);
+        connect(doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this, &SimpleDeskEngine::readHand);
+    }
+    connect(doc, &Doc::modeChanged, this, &SimpleDeskEngine::checkMode);
+    connect(doc, &Doc::rehearsalModeChanged, this, &SimpleDeskEngine::checkMode);
+    m_shut.store(lookOnly());
+}
+
+bool SimpleDeskEngine::lookOnly() const
+{
+    return m_doc->isLocked();
+}
+
+void SimpleDeskEngine::checkMode()
+{
+    m_shut.store(lookOnly(), std::memory_order_release);
+    if (!lookOnly())
+        return;
+    const int held = int(heldChannels().size());
+    // As a stop does: heads and curtains stay, the playbacks are stopped,
+    // and a hazard kept off here stays off until a GO fires it.
+    releaseForStop(UINT_MAX);
+    if (held > 0)
+        emit letGoForOperate(held);
+}
+
+void SimpleDeskEngine::readHand()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr)
+        return;
+    const QMap<uint, uchar> now = k->handLevels();
+    QMutexLocker locker(&m_mutex);
+    const bool changed = m_hand.keys() != now.keys();
+    m_hand = now;
+    locker.unlock();
+    if (changed)
+        emit heldChannelsChanged();
 }
 
 void SimpleDeskEngine::releaseForStop(quint32 session)
 {
     QList<uint> drop;
+    QList<CueStack*> running;
     {
         QMutexLocker locker(&m_mutex);
         for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
-        {
-            if (m_channelEpochs.value(it.key()) >= session)
-                continue;           // pushed after the stop: the hand's
-            /* Pan and tilt stay where the desk has them, as Stop ALL leaves
-               every head (FixtureRest): let go of, the channel would fall
-               to its definition's default -- usually 0 -- and the head
-               would swing across the stage. */
-            if (FixtureRest::holdsPositionAt(m_doc, it.key()))
-                continue;
-            drop << it.key();
-        }
+            if (m_channelEpochs.value(it.key()) < session)      // else pushed after the stop: the hand's
+                drop << it.key();
+        for (CueStack *cs : std::as_const(m_cueStacks))
+            if (cs->isRunning())
+                running << cs;
     }
+    for (CueStack *cs : std::as_const(running))
+        cs->stop();
+    /* Pan, tilt and machinery stay where the desk had them, as STOP ALL
+       leaves every one (FixtureRest): reset, the channel would fall to its
+       definition's default and the head swing across the stage. */
     for (uint ch : std::as_const(drop))
-        resetChannel(ch);
+        letGo(ch, FixtureRest::holdsPositionAt(m_doc, ch) || movesMachinery(ch));
 }
 
 SimpleDeskEngine::~SimpleDeskEngine()
@@ -122,7 +168,15 @@ void SimpleDeskEngine::clearContents()
         delete cs;
     m_cueStacks.clear();
     m_values.clear();
+    m_hand.clear();
+    m_channelEpochs.clear();
+    m_commandQueue.clear();
+    m_resetKeeps.clear();
+    // Its faders go too: they held this show's channels into the next one.
+    for (auto it = m_fadersMap.constBegin(); it != m_fadersMap.constEnd(); ++it)
+        m_commandQueue.append(QPair<int,quint32>(DropFader, it.key()));
     locker.unlock();
+    publishLevels();
     emit heldChannelsChanged();
 }
 
@@ -130,9 +184,87 @@ void SimpleDeskEngine::clearContents()
  * Universe Values
  ****************************************************************************/
 
-void SimpleDeskEngine::setValue(uint channel, uchar value)
+quint32 SimpleDeskEngine::refusedHazard(uint channel) const
 {
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    return k != nullptr ? k->hazardAt(channel) : Fixture::invalidId();
+}
+
+bool SimpleDeskEngine::movesMachinery(uint channel) const
+{
+    const Fixture *fx = m_doc->fixture(m_doc->fixtureForAddress(channel));
+    return fx != nullptr && FixtureRest::freezesOnStop(fx);
+}
+
+void SimpleDeskEngine::publishLevels(bool repatched)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr)
+        return;
+    QMap<uint, uchar> levels;
+    {
+        QMutexLocker locker(&m_mutex);
+        levels = m_values;
+    }
+    k->setDeskLevels(levels, repatched);
+}
+
+void SimpleDeskEngine::dropHazardLevels()
+{
+    QList<uint> drop;
+    {
+        QMutexLocker locker(&m_mutex);
+        for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
+            if (it.value() > 0)
+                drop << it.key();
+    }
+    for (uint ch : std::as_const(drop))
+        if (refusedHazard(ch) != Fixture::invalidId())
+            resetChannel(ch);
+}
+
+bool SimpleDeskEngine::keepsOff(quint32 fixtureId) const
+{
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (fx == nullptr)
+        return false;
+    QMutexLocker locker(&m_mutex);
+    const auto it = m_values.lowerBound(fx->universeAddress());
+    return it != m_values.constEnd() && it.key() < fx->universeAddress() + fx->channels();
+}
+
+bool SimpleDeskEngine::setByHand(uint channel, uchar value, QString *why)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 hazard = refusedHazard(channel);
+    if (lookOnly())
+    {
+        if (why != nullptr)
+            *why = tr("Operate: Simple Desk only shows what goes out. Change it in Rehearsal or Design.");
+        return false;
+    }
+    bool up = false;
+    {
+        QMutexLocker locker(&m_mutex);
+        up = m_hand.contains(channel);
+    }
+    if (hazard == Fixture::invalidId() || k == nullptr || (value == 0 && !up))
+        return setValue(channel, value);
+    const bool done = k->setHandLevel(channel, value, why);
+    readHand();
+    return done;
+}
+
+bool SimpleDeskEngine::setValue(uint channel, uchar value)
+{
+    if (lookOnly())
+        return false;
     //qDebug() << Q_FUNC_INFO << "channel:" << channel << ", value:" << value;
+
+    /* A hazard is turned off here, never on: nothing above 0 is ever kept,
+       so arming it, a hold or a mode change finds nothing to let out. */
+    if (value > 0 && refusedHazard(channel) != Fixture::invalidId())
+        return false;
 
     QMutexLocker locker(&m_mutex);
     const bool taken = !m_values.contains(channel);
@@ -146,14 +278,20 @@ void SimpleDeskEngine::setValue(uint channel, uchar value)
     m_values[channel] = value;
     setChanged(true);
     locker.unlock();
+    publishLevels();
     if (taken)
         emit heldChannelsChanged();
+    return true;
 }
 
 QList<uint> SimpleDeskEngine::heldChannels() const
 {
     QMutexLocker locker(&m_mutex);
-    return m_values.keys();
+    QList<uint> held = m_values.keys();
+    for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+        if (!m_values.contains(it.key()))
+            held << it.key();
+    return held;
 }
 
 uchar SimpleDeskEngine::value(uint channel) const
@@ -162,23 +300,30 @@ uchar SimpleDeskEngine::value(uint channel) const
     if (m_values.contains(channel) == true)
         return m_values[channel];
     else
-        return 0;
+        return m_hand.value(channel, 0);
 }
 
 bool SimpleDeskEngine::hasChannel(uint channel)
 {
     QMutexLocker locker(&m_mutex);
-    return m_values.contains(channel);
+    return m_values.contains(channel) || m_hand.contains(channel);
 }
 
 void SimpleDeskEngine::setCue(const Cue& cue)
 {
     qDebug() << Q_FUNC_INFO;
 
+    if (lookOnly())
+        return;
+    QMap<uint, uchar> values = cue.values();
+    for (auto it = values.begin(); it != values.end();)
+        it = it.value() > 0 && refusedHazard(it.key()) != Fixture::invalidId() ? values.erase(it) : std::next(it);
+
     QMutexLocker locker(&m_mutex);
-    m_values = cue.values();
+    m_values = values;
     setChanged(true);
     locker.unlock();
+    publishLevels();
     emit heldChannelsChanged();
 }
 
@@ -192,8 +337,30 @@ void SimpleDeskEngine::resetUniverse(int universe)
 {
     qDebug() << Q_FUNC_INFO;
 
+    if (lookOnly())
+        return;                 // it holds nothing, and changes nothing
+    QSet<quint32> hands;
+    {
+        QMutexLocker locker(&m_mutex);
+        for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+            if (int(it.key() >> 9) == universe)
+                hands.insert(it.key());
+    }
+    for (quint32 ch : std::as_const(hands))
+        if (m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->releaseHand(refusedHazard(ch));
+
+    // A curtain stays where it is: a reset to 0 would run its motor.
+    QSet<quint32> keeps;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
+            for (quint32 i = 0; i < fx->channels(); ++i)
+                if (int((fx->universeAddress() + i) >> 9) == universe)
+                    keeps.insert(fx->universeAddress() + i);
+
     // remove values previously set on universe
     QMutexLocker locker(&m_mutex);
+    m_resetKeeps += keeps;
     QMapIterator <uint,uchar> it(m_values);
     while (it.hasNext() == true)
     {
@@ -207,19 +374,53 @@ void SimpleDeskEngine::resetUniverse(int universe)
     m_commandQueue.append(QPair<int,quint32>(ResetUniverse, universe));
     setChanged(true);
     locker.unlock();
+    publishLevels();
     emit heldChannelsChanged();
 }
 
+void SimpleDeskEngine::releaseAll()
+{
+    const QList<uint> held = heldChannels();
+    for (uint ch : held)
+        resetChannel(ch);
+}
+
 void SimpleDeskEngine::resetChannel(uint channel)
+{
+    if (lookOnly())
+        return;                 // it holds nothing, and changes nothing
+    const quint32 hazard = refusedHazard(channel);
+    const Fixture *fx = hazard != Fixture::invalidId() ? m_doc->fixture(hazard) : nullptr;
+    if (fx == nullptr)
+    {
+        letGo(channel, movesMachinery(channel));
+        return;
+    }
+    // A hazard is held whole, by hand or kept off: let go of whole.
+    m_doc->outputRuleKeeper()->releaseHand(hazard);
+    readHand();
+    QList<uint> kept;
+    {
+        QMutexLocker locker(&m_mutex);
+        for (quint32 c = 0; c < fx->channels(); ++c)
+            if (m_values.contains(fx->universeAddress() + c))
+                kept << fx->universeAddress() + c;
+    }
+    for (uint ch : std::as_const(kept))
+        letGo(ch, false);
+}
+
+void SimpleDeskEngine::letGo(uint channel, bool stays)
 {
     QMutexLocker locker(&m_mutex);
     if (m_values.contains(channel))
         m_values.remove(channel);
 
     // add command to queue. Will be taken care of at the next writeDMX call
-    m_commandQueue.append(QPair<int,quint32>(ResetChannel, channel));
+    m_commandQueue.append(QPair<int,quint32>(stays ? ReleaseChannel : ResetChannel, channel));
     setChanged(true);
     locker.unlock();
+    publishLevels();
     emit heldChannelsChanged();
 }
 
@@ -359,7 +560,7 @@ GenericFader::ChannelRef SimpleDeskEngine::getFader(QList<Universe *> universes,
     QSharedPointer<GenericFader> fader = m_fadersMap.value(universeID, QSharedPointer<GenericFader>());
     if (fader.isNull())
     {
-        fader = universes[universeID]->requestFader(Universe::SimpleDesk);
+        fader = universes[universeID]->requestFader(Universe::Desk);     // over everything but safety
         fader->setName(QStringLiteral("Simple Desk"));     // WhyOn names it
         m_fadersMap[universeID] = fader;
     }
@@ -382,7 +583,20 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
                 if (universe >= (quint32)ua.count())
                     continue;
 
-                ua[universe]->reset(0, 512);
+                // Around the machinery: its channels stay as they are.
+                for (int from = 0; from < 512;)
+                {
+                    if (m_resetKeeps.contains((universe << 9) | quint32(from)))
+                    {
+                        ++from;
+                        continue;
+                    }
+                    int to = from + 1;
+                    while (to < 512 && !m_resetKeeps.contains((universe << 9) | quint32(to)))
+                        ++to;
+                    ua[universe]->reset(from, to - from);
+                    from = to;
+                }
 
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
                 if (!fader.isNull())
@@ -396,7 +610,8 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
                         Fixture *fixture = m_doc->fixture(fc.fixture());
                         quint32 chIndex = fc.channel();
 
-                        if (fixture != NULL && fixture->isPatched())
+                        if (fixture != NULL && fixture->isPatched()
+                            && !m_resetKeeps.contains(fixture->universeAddress() + chIndex))
                         {
                             const QLCChannel *ch = fixture->channel(chIndex);
                             if (ch != NULL)
@@ -414,6 +629,21 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
                     }
                     ua[universe]->dismissFader(fader);
                     m_fadersMap.remove(universe);
+                }
+            }
+            else if (command.first == DropFader)
+            {
+                QSharedPointer<GenericFader> fader = m_fadersMap.take(command.second);
+                if (!fader.isNull() && command.second < (quint32)ua.count())
+                    ua[command.second]->dismissFader(fader);
+            }
+            else if (command.first == ReleaseChannel)
+            {
+                QSharedPointer<GenericFader> fader = m_fadersMap.value(command.second >> 9, QSharedPointer<GenericFader>());
+                if (!fader.isNull())
+                {
+                    FadeChannel fc(m_doc, Fixture::invalidId(), command.second);
+                    fader->remove(&fc);
                 }
             }
             else if (command.first == ResetChannel)
@@ -447,6 +677,7 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             }
         }
         m_commandQueue.clear();
+        m_resetKeeps.clear();
     }
 
     if (hasChanged())
@@ -478,10 +709,15 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
         setChanged(false);
     }
 
+    const bool shut = m_shut.load(std::memory_order_acquire);
     foreach (CueStack *cueStack, m_cueStacks)
     {
         if (cueStack == NULL)
             continue;
+
+        // Operate: nothing here plays, not one frame, however it was started.
+        if (shut && cueStack->isRunning())
+            cueStack->stop();
 
         if (cueStack->isRunning())
         {

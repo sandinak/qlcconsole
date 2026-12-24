@@ -4942,7 +4942,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
         if (!m_vcPageMaker)
             return fail(tr("No Virtual Console here."));
         QString msg;
-        if (!m_vcPageMaker(section, folder, &msg))
+        if (!m_vcPageMaker(section, folder, m_st->isLook(ctx.cue) ? ctx.cue : invalidId(), &msg))
             return fail(msg.isEmpty() ? tr("Couldn't make the VC page.") : msg);
         res.message = msg;
         res.keepSelection = true;

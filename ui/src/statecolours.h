@@ -62,7 +62,8 @@ public:
         Risk,       //!< the audience will see it
         Blind,      //!< edits don't reach the stage
         Muted,      //!< secondary text
-        Rehearse    //!< Rehearsal mode: the show runs, editing open (REHEARSAL_MODE.md)
+        Rehearse,   //!< Rehearsal mode: the show runs, editing open (REHEARSAL_MODE.md)
+        Safe        //!< a hazard that can't fire: SAFE, KEPT OFF, LOCKED OUT
     };
     Q_ENUM(Role)
 

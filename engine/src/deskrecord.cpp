@@ -312,7 +312,7 @@ DeskRecord::~DeskRecord()
 
 QList<DeskRecord::Role> DeskRecord::roles()
 {
-    return { Stop, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill };
+    return { Stop, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill, HazardLockout };
 }
 
 QString DeskRecord::roleName(Role role)
@@ -326,6 +326,7 @@ QString DeskRecord::roleName(Role role)
         case HazardHold:    return tr("Hazard hold");
         case HazardArm:     return tr("Hazard arm");
         case HazardKill:    return tr("Hazard kill");
+        case HazardLockout: return tr("Hazard lockout");
     }
     return QString();
 }
@@ -341,6 +342,7 @@ QString DeskRecord::roleKey(Role role)
         case HazardHold:    return QStringLiteral("hazardhold");
         case HazardArm:     return QStringLiteral("hazardarm");
         case HazardKill:    return QStringLiteral("hazardkill");
+        case HazardLockout: return QStringLiteral("hazardlockout");
     }
     return QString();
 }
@@ -1050,9 +1052,21 @@ void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 cha
         return;
     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->assignListening())
         return;
+    /* Let go already at the device, the main thread having been busy: this
+       press is older than that let-go (heard next), so it holds nothing. */
+    if (role == HazardHold && m_doc->inputOutputMap() != nullptr
+        && m_doc->inputOutputMap()->hazardFastPath()->letGoAtDevice())
+        return;
     m_down.insert(k);
     if (role == HazardHold)
         keeper->setHazardHold(true);
+    else if (role == HazardLockout)
+    {
+        // Pressed again, off: every hazard is then left disarmed.
+        const bool on = !keeper->hazardsLockedOut();
+        keeper->setHazardLockout(on);
+        emit fired(on ? tr("Hazards locked out") : tr("Hazard lockout off"));
+    }
     else
     {
         keeper->armHazards();
@@ -3205,6 +3219,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         case HazardHold:
         case HazardArm:
         case HazardKill:
+        case HazardLockout:
             hazardInput(role, k, universe, channel, value);
             break;
         case Stop:

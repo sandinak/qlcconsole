@@ -316,7 +316,7 @@ public:
     /** `vcpage`: Make VC page for the looks of Looks section @a listId in
      *  @a folder ("": all of them) -- the VC is the UI's. Returns false
      *  (and @a message why) when nothing was made. */
-    typedef std::function<bool(quint32 listId, const QString &folder, QString *message)> VcPageMaker;
+    typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
 
 public:
