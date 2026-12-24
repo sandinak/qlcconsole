@@ -6330,6 +6330,10 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     const QList<ShowStatus::Entry> before = status->allEntries();
     for (const ShowStatus::Entry &e : before)
         status->clearStatus(e.key);
+    // And the ready light's last look at that test's show: it looks again
+    // only from the event loop, which this test never turns.
+    QVERIFY(ReadyLight::instance() != nullptr);
+    ReadyLight::instance()->apply({});
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
 
