@@ -1183,7 +1183,7 @@ GenericFader::ChannelRef RGBMatrix::getFader(Universe *universe, quint32 fixture
     return fader->getChannelFader(doc(), universe, fixtureID, channel);
 }
 
-void RGBMatrix::updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime)
+void RGBMatrix::updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime, uint fadeOutTime)
 {
     fc->setStart(fc->current());
     fc->setTarget(value);
@@ -1191,7 +1191,7 @@ void RGBMatrix::updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime)
     fc->setReady(false);
     // fade in/out depends on target value
     if (value == 0)
-        fc->setFadeTime(fadeOutSpeed());
+        fc->setFadeTime(fadeOutTime);
     else
         fc->setFadeTime(fadeTime);
 }
@@ -1199,6 +1199,14 @@ void RGBMatrix::updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime)
 void RGBMatrix::updateMapChannels(const RGBMap& map, const FixtureGroup *grp, QList<Universe *> universes)
 {
     uint fadeTime = (overrideFadeInSpeed() == defaultSpeed()) ? fadeInSpeed() : overrideFadeInSpeed();
+    uint fadeOutTime = fadeOutSpeed();
+    if (tempoType() == Beats)
+    {
+        // Counted in beats, as the steps and the last fade out are
+        const int beat = doc()->masterTimer()->beatTimeDuration();
+        fadeTime = beatsToTime(fadeTime, beat);
+        fadeOutTime = beatsToTime(fadeOutTime, beat);
+    }
 
     // Create/modify fade channels for ALL heads in the group
     QMapIterator<QLCPoint, GroupHead> it(grp->headsMap());
@@ -1322,7 +1330,7 @@ void RGBMatrix::updateMapChannels(const RGBMap& map, const FixtureGroup *grp, QL
                 continue;
 
             GenericFader::ChannelRef fc = getFader(universes.at(universeIndex), grpHead.fxi, channelList.at(i));
-            updateFaderValues(fc.get(), valueList.at(i), fadeTime);
+            updateFaderValues(fc.get(), valueList.at(i), fadeTime, fadeOutTime);
         }
     }
 }

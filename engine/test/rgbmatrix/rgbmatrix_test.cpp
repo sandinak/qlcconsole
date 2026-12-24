@@ -954,6 +954,35 @@ void RGBMatrix_Test::aStoppedMatrixFadesOut()
     QVERIFY2(reds.at(5) > 80 && reds.at(5) < 170, qPrintable(QString("half way: %1").arg(reds.at(5))));
     QCOMPARE(reds.last(), 0);
 }
+
+void RGBMatrix_Test::onBeatsItStepsAndFadesInBeats()
+{
+    SmallRig rig(kRgb);
+    MasterTimer *timer = rig.doc.masterTimer();
+    timer->setBeatSourceType(MasterTimer::External);
+    timer->requestBpmNumber(120);               // a beat is 500 ms
+    rig.wide(4);
+    rig.script("Stripes");
+    rig.mtx->setColor(0, QColor(250, 0, 0));
+    rig.mtx->setTempoType(Function::Beats);
+    rig.mtx->setDuration(2000);                 // two beats a step
+    rig.mtx->setFadeInSpeed(1000);              // one beat
+    rig.start();
+    const int beat = 500 / MasterTimer::tick();
+    const QList<int> half = rig.after(beat / 2, 1);
+    QVERIFY2(half.first() > 90 && half.first() < 160,
+             qPrintable(QString("half a beat into a one-beat fade: %1").arg(half.first())));
+    QCOMPARE(rig.after(beat / 2 + 1, 1), QList<int> { 250 });
+
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 0);
+    timer->requestBeat();
+    tick(&rig.doc, 1);
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 0);
+    timer->requestBeat();
+    tick(&rig.doc, 1);
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 1);
+}
+
 /* Building an RGB matrix makes and destroys a temporary RGBAudio
    (RGBAlgorithm::algorithm()); its destructor asked the Doc for the audio
    capture, which made one -- an FFT plan and a beat tracker per show

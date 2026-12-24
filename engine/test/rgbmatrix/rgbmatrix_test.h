@@ -81,6 +81,8 @@ private slots:
     void aPersistentMatrixPicksUpWhereItStopped();
     /** Stopped with a fade out: down to nothing over it, then let go */
     void aStoppedMatrixFadesOut();
+    /** On beats: a step a beat, and the fades counted in beats too */
+    void onBeatsItStepsAndFadesInBeats();
 
 private:
     Doc* m_doc;
