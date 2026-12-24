@@ -1150,6 +1150,8 @@ void CueRunner::refreshHazards()
         QString state;
         if (k->hazardLive(id))
             state = tr("OUT NOW");
+        else if (m_doc->mode() == Doc::Design)
+            state = tr("SAFE — nothing fires in Design");
         else if (burst && k->hazardResumable(id))
             state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
         else if (burst && k->hazardCutAtLimit(id) > 0)

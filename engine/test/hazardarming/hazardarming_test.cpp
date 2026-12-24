@@ -1101,13 +1101,18 @@ void HazardArming_Test::parkAndEditsNeverFire()
     QCOMPARE(at("Hazer"), 0);
     m_doc->showTree()->stopPreview();
     tick(5);
-    // A run fires it; a pick after takes that away at once.
+    // A run fires it in Operate; back in Design it is out, picks and all.
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     go();
     waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
     go();
     waitForCheck();
     QCOMPARE(at("Hazer"), 255);
-    m_doc->showTree()->pickCue(m_c1);
+    m_doc->setMode(Doc::Design);
+    m_doc->showTree()->pickCue(m_c2);
     tick(1);
     QCOMPARE(at("Hazer"), 0);
     QCOMPARE(at("CO2 jet"), 0);
@@ -1122,6 +1127,197 @@ void HazardArming_Test::parkAndEditsNeverFire()
     QCOMPARE(at("Hazer"), 0);
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->programmer()->unparkAllFixtures();
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aRunInDesignFiresNothing()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id(), wash = named("Stage wash")->id();
+    QCOMPARE(m_doc->mode(), Doc::Design);
+    QSignalSpy pictures(k, SIGNAL(hazardPictureChanged()));
+
+    // Cleared every way there is, then the run: its lights play, its hazards don't.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(k->hazardChipText().contains(QStringLiteral("SAFE (Design)")));
+    go();
+    waitForCheck();
+    k->updateHazardCall();
+    QCOMPARE(int(k->hazardHoldCall(jet)), int(K::NoCall));      // no spotter is called
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    for (const QString &chip : k->hazardChipVariants())
+        QVERIFY2(chip.contains(QStringLiteral("SAFE")), qPrintable(chip));
+    go();                                                          // The blast
+    for (int i = 0; i < 20; ++i)
+    {
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+        QCOMPARE(at("Hazer"), 0);
+    }
+    waitForCheck();
+    QCOMPARE(at("Stage wash"), 128);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(jet) && !k->hazardLive(hazer));
+
+    // The picture says what the cue would do, and only the picture.
+    k->updateHazardPicture();
+    QVERIFY(pictures.count() > 0);
+    QByteArray levels;
+    QCOMPARE(int(k->hazardPicture(jet, &levels)), int(K::PicturePreview));
+    QCOMPARE(int(uchar(levels.at(0))), 255);
+    QCOMPARE(int(uchar(k->drawnValues(named("Hazer")).at(0))), 255);
+    QCOMPARE(int(uchar(named("Hazer")->channelValues().at(0))), 0);
+    QCOMPARE(int(k->hazardPicture(wash)), int(K::PictureOutput));
+
+    // Into Operate with that cue still up: it was never cleared there.
+    m_doc->setMode(Doc::Operate);
+    waitForCheck();
+    k->updateHazardPicture();
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 0);
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureOutput));   // the picture is the output
+    QCOMPARE(int(uchar(k->drawnValues(named("Hazer")).at(0))), 0);
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("Design")));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::backToDesignTakesItOut()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    m_doc->setMode(Doc::Design);
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);
+}
+
+void HazardArming_Test::thePictureOfAPickedCue()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    m_doc->showTree()->pickCue(m_c4);                              // Low haze: 50, no jet
+    tick(20);
+    k->updateHazardPicture();
+    QByteArray levels;
+    QCOMPARE(int(k->hazardPicture(hazer, &levels)), int(K::PicturePreview));
+    QCOMPARE(int(uchar(levels.at(0))), 50);
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureOutput));  // the cue sets it out
+    QCOMPARE(at("Hazer"), 0);
+    // Parked is off, in the picture as well.
+    m_doc->programmer()->parkFixtures({ hazer });
+    tick(2);
+    k->updateHazardPicture();
+    QCOMPARE(int(k->hazardPicture(hazer)), int(K::PictureOutput));
+    m_doc->programmer()->unparkAllFixtures();
+    m_doc->showTree()->stopPreview();
+    tick(5);
+    k->updateHazardPicture();
+    QCOMPARE(int(k->hazardPicture(hazer)), int(K::PictureOutput));
+}
+
+void HazardArming_Test::rehearsalShowsWhatWasHeld()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    m_doc->setRehearsalMode(true);
+    QCOMPARE(m_doc->mode(), Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));                // armed; nobody holds the jet
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    k->updateHazardPicture();
+    QCOMPARE(at("Hazer"), 255);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureSkipped));
+    QCOMPARE(int(k->hazardPicture(hazer)), int(K::PictureOutput)); // really out
+    // Held is drawn as an outline: its values stay what goes out.
+    QCOMPARE(int(uchar(k->drawnValues(named("CO2 jet")).at(0))), 0);
+    // The cue that sets it out ends it.
+    go();
+    waitForCheck();
+    go();                                                          // Low haze, jet out
+    waitForCheck();
+    k->updateHazardPicture();
+    QCOMPARE(int(k->hazardPicture(jet)), int(K::PictureOutput));
+    // The same run in Operate shows only what goes out.
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::nobodyOnItsListNeverFires()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id(), wash = named("Stage wash")->id();
+    QVERIFY(!k->hasNoSpotter(jet) && !k->hasNoSpotter(hazer));     // no list: the Board operator's
+    QVERIFY(k->setSpottersOf(jet, {}) && k->setSpottersOf(hazer, {}));
+    k->rebuild();
+    QVERIFY(k->hasNoSpotter(jet) && k->hasNoSpotter(hazer));
+    QVERIFY(!k->hasNoSpotter(wash));
+    for (int mode = 0; mode < 3; ++mode)                           // Design, Rehearsal, Operate
+    {
+        if (mode == 1)
+            m_doc->setRehearsalMode(true);
+        else
+            m_doc->setMode(mode == 0 ? Doc::Design : Doc::Operate);
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+        for (int i = 0; i < 2; ++i)                                // Preset, The blast
+        {
+            go();
+            waitForCheck();
+            QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+        }
+        QCOMPARE(at("Stage wash"), 128);
+        QVERIFY2(at("CO2 jet") == 0 && at("Hazer") == 0, qPrintable(QString::number(mode)));
+        QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+        m_chaser->stop(FunctionParent::master());
+        tick(5);
+        m_doc->setRehearsalMode(false);
+        m_doc->setMode(Doc::Design);
+    }
+}
+
+void HazardArming_Test::intoOperateDisarms()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    // From Design.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!k->hazardsArmed());
+    m_doc->setMode(Doc::Design);
+    // From Rehearsal, with one out: no modeChanged() says so.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->hazardsArmed());
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!k->hazardsArmed());
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);
+    // Armed again in Operate: only from the next GO that sets it.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
     m_doc->setMode(Doc::Design);
 }
 
@@ -1512,8 +1708,9 @@ void HazardArming_Test::theHoldIsRefusedOnTheKill()
 void HazardArming_Test::aProgrammerEditNeverDrivesAHazard()
 {
     QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    m_doc->setRehearsalMode(true);          // the show runs, editing open
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
-    // Design: a run to the low haze (50).
+    // A run to the low haze (50).
     for (int i = 0; i < 4; ++i)
     {
         go();
@@ -1526,6 +1723,7 @@ void HazardArming_Test::aProgrammerEditNeverDrivesAHazard()
     tick(5);
     QVERIFY2(at("Hazer") != 200, "the programmer drove a hazard");
     QVERIFY(at("Hazer") <= 50);
+    m_doc->setMode(Doc::Design);
 }
 
 /****************************************************************************
@@ -1545,6 +1743,7 @@ void HazardArming_Test::aVcOrTestStepNeverFires()
     ch->setName(QStringLiteral("VC chase"));
     m_doc->addFunction(ch);
     ch->addStep(ChaserStep(sc->id()));
+    m_doc->setMode(Doc::Operate);
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // held
     ch->start(m_doc->masterTimer(), FunctionParent(FunctionParent::ManualVCWidget, 7));
     tick(5);
@@ -1554,6 +1753,7 @@ void HazardArming_Test::aVcOrTestStepNeverFires()
              qPrintable(k->hazardSkippedText()));
     ch->stop(FunctionParent(FunctionParent::ManualVCWidget, 7));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
 }
 
 void HazardArming_Test::aSecondDocNeverKillsTheFastPath()
@@ -1777,12 +1977,11 @@ void HazardArming_Test::aStepFromAnotherRouteNeverFires()
 {
     QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
     K *k = m_doc->outputRuleKeeper();
+    go();                                   // the preset, from the Run, in Design
+    waitForCheck();
+    // Operate: the list plays on (its sources still the master's).
     m_doc->setMode(Doc::Operate);
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
-    go();                                   // the preset, from the Run
-    waitForCheck();
-    // Design: the list plays on (its sources still the master's).
-    m_doc->setMode(Doc::Design);
     QVERIFY(m_chaser->isRunning());
     QVERIFY(k->m_hazardArmed.load());
     // A step as the programmer's step button (or any VC widget) takes it.
@@ -1799,6 +1998,7 @@ void HazardArming_Test::aStepFromAnotherRouteNeverFires()
     QCOMPARE(at("Hazer"), 0);
     QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer held — fire it from Run")),
              qPrintable(k->hazardSkippedText()));
+    m_doc->setMode(Doc::Design);
 }
 
 void HazardArming_Test::aWebStartNeverFires()
@@ -1843,18 +2043,21 @@ void HazardArming_Test::aStartupFunctionNeverFires()
     m_doc->setMode(Doc::Design);
 }
 
-void HazardArming_Test::aGoStillFiresInDesignAndOperate()
+void HazardArming_Test::aGoFiresInRehearsalAndOperateOnly()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
-    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    for (const QString &mode : { QStringLiteral("Design"), QStringLiteral("Rehearsal"), QStringLiteral("Operate") })
     {
-        m_doc->setMode(mode);
+        if (mode == QLatin1String("Rehearsal"))
+            m_doc->setRehearsalMode(true);
+        else
+            m_doc->setMode(mode == QLatin1String("Design") ? Doc::Design : Doc::Operate);
         go();                               // the preset
         waitForCheck();
         QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
         go();                               // the blast, held
         waitForCheck();
-        QVERIFY2(at("CO2 jet") == 255, mode == Doc::Design ? "Design" : "Operate");
+        QVERIFY2(at("CO2 jet") == (mode == QLatin1String("Design") ? 0 : 255), qPrintable(mode));
         QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
         tick(1);
         QCOMPARE(at("CO2 jet"), 0);

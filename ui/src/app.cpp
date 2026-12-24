@@ -14035,7 +14035,7 @@ void App::updateHazardFooter()
     QString colour = st == OutputRuleKeeper::HazardsDisarmed
                          ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
                          : QStringLiteral("#d32f2f");
-    if (k->hazardsLockedOut())
+    if (k->hazardsLockedOut() || m_doc->mode() == Doc::Design)
         colour = StateColours::text(StateColours::Safe).name();     // whatever is held
     QString extra;
     switch (look)
@@ -14059,6 +14059,9 @@ void App::updateHazardFooter()
     if (k->hazardsLockedOut())
         tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
                   "on the Run tab.") << QString();
+    if (m_doc->mode() == Doc::Design)
+        tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
+                  "the cue sets, marked SAFE.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")

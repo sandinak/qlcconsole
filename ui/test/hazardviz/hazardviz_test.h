@@ -45,6 +45,14 @@ private slots:
     void fixtureNamesToggle();
     void nothingIsPolledWhileHidden();
     void thePlotAlsoKnowsTheStates();
+    /** Design: the cue's hazard drawn SAFE on the plot and the rig view, in
+     *  a still picture, with nothing going out; armed or not. */
+    void designDrawsTheCueMarkedSafe();
+    /** Rehearsal: a hazard nobody cleared is outlined, HELD. */
+    void rehearsalOutlinesWhatWasHeld();
+    /** An empty spotter list is tagged NO SPOTTER, in Design and out. */
+    void nobodyOnItsListIsSaid();
+    void theTagKeepsItsSizeAndItsWord();
     void shots();
 
 private:

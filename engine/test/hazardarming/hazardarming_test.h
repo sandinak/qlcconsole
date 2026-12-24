@@ -427,6 +427,19 @@ private slots:
     void theControlsAreRefusedOnGoAndTheKeyboard();
     /** Park still wins; an edit pick in Design never fires, armed or not. */
     void parkAndEditsNeverFire();
+    /** Design (owner, 2026-12-24): a run fires no hazard, armed, held or
+     *  not, and calls no spotter; the picture has what the cue sets, and
+     *  Operate starts with nothing cleared. */
+    void aRunInDesignFiresNothing();
+    void backToDesignTakesItOut();
+    /** hazardPicture() of a cue picked in Design. */
+    void thePictureOfAPickedCue();
+    /** Rehearsal: a hazard its cue sets, but nobody cleared, is Held. */
+    void rehearsalShowsWhatWasHeld();
+    /** An empty spotter list: nothing fires it, in any mode. */
+    void nobodyOnItsListNeverFires();
+    /** Into Operate, from Design or Rehearsal: disarmed, what is out off. */
+    void intoOperateDisarms();
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();
@@ -500,7 +513,7 @@ private slots:
     void aStartupFunctionNeverFires();
     /** The Run's own GO still fires, in Design and in Operate; and the
      *  list going on by itself after a held GO. */
-    void aGoStillFiresInDesignAndOperate();
+    void aGoFiresInRehearsalAndOperateOnly();
     void anAutoFollowAfterAHeldGoStillFires();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();

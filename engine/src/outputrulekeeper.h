@@ -463,9 +463,39 @@ public:
     bool isBurstHazard(quint32 fixtureId) const;
     /** Whether hazard @p fixtureId is parked (held at off) */
     bool isParkedHazard(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId has nobody on its spotter list (or only
+     *  ones since removed): it never fires, in any mode. The Board operator
+     *  counts as one, and a hazard with no list of its own is theirs. */
+    bool hasNoSpotter(quint32 fixtureId) const;
     /** Whether hazard @p fixtureId may be out now: what a run reached it
      *  with is let through (the hold is not on it). Any thread. */
     bool hazardLive(quint32 fixtureId) const;
+
+    /** What a rig view draws for a hazard (the plot, the Rig Overview). It
+     *  only ever changes a picture: nothing here writes an output. */
+    enum HazardPicture
+    {
+        /** What really goes out (dark while it is held safe) */
+        PictureOutput = 0,
+        /** Design: what the cue picked, the cue a GO played, or the look
+         *  playing sets it to. The real unit is held safe: no run fires a
+         *  hazard in Design (owner, 2026-12-24), armed or not. */
+        PicturePreview,
+        /** Rehearsal: the cue playing sets it above off, but it was not
+         *  cleared, or is locked out, so nothing comes out. */
+        PictureSkipped
+    };
+    /** How hazard @p fixtureId is drawn now; @p levels (when given): the
+     *  levels the cue sets, for PicturePreview and PictureSkipped. Main
+     *  thread. */
+    HazardPicture hazardPicture(quint32 fixtureId, QByteArray *levels = nullptr) const;
+    /** @p fx's channel values as a rig view draws them: its output, or in
+     *  Design what a hazard would do (PicturePreview). Main thread. */
+    QByteArray drawnValues(Fixture *fx) const;
+    /** Work the hazards' pictures out again now (a view does, a few times a
+     *  second while it is shown: a palette edited says nothing by itself).
+     *  hazardPictureChanged() when one changed. Main thread. */
+    void updateHazardPicture();
 
     /** The spotter's Hold control down (true) or let go of (false). Let
      *  go: every Burst back to safe at once (from the next frame). After a
@@ -1112,6 +1142,8 @@ signals:
     void deskLevelsChanged();
     /** A hazard's arming, hold, list or skips changed. Main thread. */
     void hazardsChanged();
+    /** hazardPicture() changed for a hazard. Main thread. */
+    void hazardPictureChanged();
     /** A line was added to hazardLog() (with its time). Main thread. */
     void hazardLogged(const QString &line);
     /** noteHandOnHazard(): why it stays dark. Main thread. */
@@ -1398,6 +1430,17 @@ private:
     {
         return m_rehearsing.load(std::memory_order_acquire) || m_lockedOut.load(std::memory_order_acquire);
     }
+    /** Design: a run's step reaches no hazard and calls no spotter, armed
+     *  or not (arming stays allowed: it is theirs, for the run to come) */
+    std::atomic<bool> m_design { true };
+    bool noRunFires() const { return m_design.load(std::memory_order_acquire) || nothingFires(); }
+    /** hazardPicture()'s levels, by hazard; main thread */
+    QHash<quint32, QByteArray> m_picture;
+    std::atomic<bool> m_picturePending { false };
+    /** Into Operate, from Design or from Rehearsal: everything disarmed */
+    void disarmForShow();
+    /** updateHazardPicture() soon, once for a burst of changes. Any thread. */
+    void scheduleHazardPicture();
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };

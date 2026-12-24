@@ -1434,14 +1434,27 @@ begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
-**Disarmed, always:** every show opened, the emergency stop, **Stop ALL**
+**In Design no hazard fires**, armed, held or neither. Cues, GO and Back
+all work, and the rig views draw what each cue would do, marked **SAFE**;
+the real units stay off and no spotter is called. The footer says
+**Hazards: SAFE (Design)**. **Rehearsal** and **Operate** fire hazards for
+real, and only as their spotters let them. **Going into Operate**, from
+Design or from Rehearsal, turns off what is out and disarms everything:
+each spotter arms again for the show.
+
+**A hazard with nobody on its spotter list never fires**, in any mode. The
+Board operator counts as somebody, and a hazard nobody was picked for is
+the Board operator's. The rig views tag one **NO SPOTTER** in red and Show
+Review lists it as an error (**FIX-22**).
+
+**Disarmed, always:** every show opened, going into Operate, the emergency stop, **Stop ALL**
 and **Fade and stop**, the computer going to sleep or waking, and the
 spotter's device lost (unplugged, its patch gone, its role turned off).
 A Hold still held through a disarm counts only once it is let go of and
 pressed again. Letting go of the Hold and the Kill act straight from the
 device's input, even when the app is busy. A **Park** wins (a parked
-hazard stays off), and picking a cue in Design — or a programmer edit
-after a run in Design — takes back what a run let fire.
+hazard stays off), and picking a cue or going back to Design takes back
+what a run let fire.
 
 **Once a hazard, a hazard.** A fixture guessed a Hazard stays one when
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
@@ -1477,6 +1490,14 @@ draw each hazard with its state, so you can see it without reading a list:
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
 - **Red ring** — **firing**: its output is live now (the Run tab says OUT NOW).
+- **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
+  picked or played, or the look you have open, sets it above off. Its light
+  or effect is drawn as a still picture, and the real unit stays off.
+- **Dashed green outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+  spotters had not cleared it, or hazards are locked out, so nothing came
+  out. In Operate only what really comes out is drawn.
+- **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
+  any mode.
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled

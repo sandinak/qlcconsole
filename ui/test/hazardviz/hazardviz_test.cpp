@@ -405,6 +405,129 @@ void HazardViz_Test::thePlotAlsoKnowsTheStates()
     QVERIFY(!plot->hazardViz()->active());
 }
 
+void HazardViz_Test::designDrawsTheCueMarkedSafe()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Design);
+    const quint32 jet = id("CO2 jet"), hazer = id("Hazer");
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    MonitorGraphicsView *plot = new MonitorGraphicsView(m_doc, &host);
+    host.resize(1280, 520);
+    view->resize(640, 520);
+    plot->setGeometry(640, 0, 640, 520);
+    view->setBeams(false);
+    view->setPlane(StructureStudioView::Top);
+    view->reload();
+    host.show();
+    settle();
+    k->armHazards();                                   // armed, and still only a picture
+    k->setHazardHold(true);
+    go();                                              // Preset
+    go();                                              // CO2 hit
+    k->updateHazardPicture();
+    view->hazardViz()->refresh();
+    plot->hazardViz()->refresh();
+    QVERIFY(!k->hazardLive(jet));
+    QCOMPARE(int(uchar(m_doc->fixture(jet)->channelValues().at(0))), 0);
+    QCOMPARE(view->hazardViz()->state(jet), HazardViz::Preview);
+    QCOMPARE(plot->hazardViz()->state(jet), HazardViz::Preview);
+    QCOMPARE(view->hazardViz()->state(hazer), HazardViz::Idle);
+    QVERIFY(!view->hazardViz()->animating());          // a still picture
+    for (int plane : { int(StructureStudioView::Top), int(StructureStudioView::Angled) })
+    {
+        view->setPlane(StructureStudioView::Plane(plane));
+        view->reload();
+        const QImage img = view->grab().toImage();
+        QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Preview));
+        const QPointF c = view->worldToScreen(fixtureWorldCentre(m_doc, jet));
+        QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kRed), 0);
+    }
+    // The same rig a picture goes by the cue's values, and only the hazard's.
+    QCOMPARE(int(uchar(view->pictureValues(m_doc->fixture(jet)).at(0))), 255);
+    (void)plot->grab();
+    k->setHazardHold(false);
+}
+
+void HazardViz_Test::rehearsalOutlinesWhatWasHeld()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    m_doc->setRehearsalMode(true);
+    const quint32 jet = id("CO2 jet");
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    host.resize(640, 520);
+    view->resize(640, 520);
+    view->reload();
+    host.show();
+    settle();
+    go();                                              // Preset
+    go();                                              // CO2 hit, nobody holding
+    k->updateHazardPicture();
+    view->hazardViz()->refresh();
+    QVERIFY(!k->hazardLive(jet));
+    QCOMPARE(view->hazardViz()->state(jet), HazardViz::Skipped);
+    (void)view->grab();
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Skipped));
+    QCOMPARE(int(uchar(view->pictureValues(m_doc->fixture(jet)).at(0))), 0);
+    // Operate shows only what goes out.
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    k->updateHazardPicture();
+    view->hazardViz()->refresh();
+    QVERIFY(view->hazardViz()->state(jet) != HazardViz::Skipped);
+}
+
+void HazardViz_Test::nobodyOnItsListIsSaid()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 jet = id("CO2 jet"), hazer = id("Hazer");
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    host.resize(640, 520);
+    view->resize(640, 520);
+    view->reload();
+    host.show();
+    settle();
+    QVERIFY(k->setSpottersOf(jet, {}));
+    k->rebuild();
+    for (bool design : { false, true })
+    {
+        m_doc->setMode(design ? Doc::Design : Doc::Operate);
+        view->hazardViz()->refresh();
+        (void)view->grab();
+        QVERIFY(view->hazardViz()->hasNoSpotter(jet) && !view->hazardViz()->hasNoSpotter(hazer));
+        QCOMPARE(view->hazardsDrawn().value(jet) & 32, 32);
+        QCOMPARE(view->hazardsDrawn().value(hazer) & 32, 0);
+    }
+}
+
+void HazardViz_Test::theTagKeepsItsSizeAndItsWord()
+{
+    auto ink = [](HazardViz::State s, qreal zoom, QRectF *where) {
+        QImage img(400, 300, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        p.scale(zoom, zoom);
+        *where = HazardViz::drawTag(p, QPointF(200, 100) / zoom, s, HazardViz::kRingRadius / zoom);
+        p.end();
+        int n = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                n += qAlpha(img.pixel(x, y)) > 0;
+        return n;
+    };
+    QRectF one, four, held;
+    QVERIFY(ink(HazardViz::Preview, 1.0, &one) > 100);
+    QVERIFY(ink(HazardViz::Preview, 4.0, &four) > 100);
+    QVERIFY2(qAbs(one.width() - four.width()) < 2 && qAbs(one.height() - four.height()) < 2,
+             "the tag grows with the zoom");
+    QVERIFY(one.top() > 100);                          // under the ring, not over the unit
+    QVERIFY(ink(HazardViz::Skipped, 1.0, &held) > 50);
+    QCOMPARE(ink(HazardViz::Firing, 1.0, &held), 0);
+    QCOMPARE(ink(HazardViz::Idle, 1.0, &held), 0);
+}
+
 /* The pool's --shots (QLC_SHOT_DIR): the rig with a hazard ready (yellow) and
    firing (red), flat and angled, at the three sizes. */
 void HazardViz_Test::shots()
