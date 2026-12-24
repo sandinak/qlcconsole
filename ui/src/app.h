@@ -987,6 +987,8 @@ private:
     /** Which cue each list was on, for the Run tab's offer after a crash
      *  (engine/src/cueresume.h); the Doc's, made with it. */
     class CueResume *m_cueResume = nullptr;
+    /** The hazards' record on disk (none in the tests' offscreen runs) */
+    class HazardRecord *m_hazardRecord = nullptr;
     QTimer *m_blindMotionTimer = nullptr;
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */

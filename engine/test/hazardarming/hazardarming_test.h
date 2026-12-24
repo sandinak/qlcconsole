@@ -412,6 +412,9 @@ private slots:
     void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
+    /** HazardRecord: the date, the show, the mode, the cue and who, in a
+     *  file that is there once the app is gone; off the main thread. */
+    void theRecordIsKeptInAFile();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
      *  nor a computer key; learned on a button of its own. */
     void theControlsAreRefusedOnGoAndTheKeyboard();

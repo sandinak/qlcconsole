@@ -230,6 +230,7 @@ private:
     QString m_phonesText;
     QPushButton *m_setPin = nullptr;
     QPushButton *m_print = nullptr;
+    QPushButton *m_record = nullptr;
     StepSink m_sink;
     std::function<QString()> m_printer;
     QPushButton *m_newQr = nullptr;

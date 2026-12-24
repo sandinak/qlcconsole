@@ -18,6 +18,8 @@
 */
 
 #include <QCheckBox>
+#include <QDesktopServices>
+#include <QDir>
 #include <QComboBox>
 #include <QFontMetrics>
 #include <QGridLayout>
@@ -43,6 +45,8 @@
 #include <memory>
 
 #include "hazardsettingspage.h"
+#include "hazardrecord.h"
+#include "statecolours.h"
 #include <QPointer>
 #include "monitor/monitor.h"
 #include "showsettingsdialog.h"
@@ -62,10 +66,42 @@ namespace
 {
 std::function<void()> s_afterPin;
 const char *kRed = "color: #c62828; font-weight: bold;";
-const char *kTickedChip = "QToolButton { border: 2px solid #43a047; border-radius: 10px; padding: 2px 8px; "
+/* A person is a round chip filled with the selection's colour; a hazard is a
+   square one outlined as a warning. The two sections list the same pairs, so
+   the shape and the mark say which kind a chip is (the owner, 2026-12-23:
+   the two read as one). Neither is green: green only ever means SAFE. */
+const char *kPersonChip = "QToolButton { background: palette(highlight); color: palette(highlighted-text); "
+                          "border: 2px solid palette(highlight); border-radius: 10px; padding: 2px 8px; "
                           "font-weight: bold; }";
 const char *kUntickedChip = "QToolButton { border: 1px dashed #8a8a8a; border-radius: 10px; padding: 2px 8px; } "
                             "QToolButton::menu-indicator { image: none; }";
+
+QString hazardChipStyle()
+{
+    return QStringLiteral("QToolButton { %1 border-radius: 2px; padding: 2px 8px; font-weight: bold; }")
+        .arg(StateColours::outlineStyle(StateColours::Warn, 2));
+}
+
+/** A section's heading, larger than its rows, and beside it what its rows say. */
+QWidget *sectionHeading(const QString &title, const QString &says, const QString &name, QWidget *parent)
+{
+    QWidget *w = new QWidget(parent);
+    QHBoxLayout *h = new QHBoxLayout(w);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(12);
+    QLabel *t = new QLabel(title, w);
+    t->setObjectName(name);
+    QFont f = t->font();
+    f.setBold(true);
+    f.setPointSizeF(f.pointSizeF() * 1.25);
+    t->setFont(f);
+    h->addWidget(t);
+    QLabel *s = new QLabel(says, w);
+    s->setObjectName(name + QStringLiteral("Says"));
+    s->setWordWrap(true);
+    h->addWidget(s, 1);
+    return w;
+}
 
 /** The spotters' rows are widgets: the item under one draws nothing. */
 class RowDelegate final : public QStyledItemDelegate
@@ -111,7 +147,9 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     root->addWidget(m_readOnlyLine);
 
     // The spotters: the Board operator and the named people, each with their hazards.
-    QGroupBox *people = new QGroupBox(tr("Spotters"), this);
+    root->addWidget(sectionHeading(tr("Spotters"), tr("One row per person: the hazards each one watches."),
+                                   QStringLiteral("hazardSpottersHeading"), this));
+    QGroupBox *people = new QGroupBox(this);
     QVBoxLayout *pl = new QVBoxLayout(people);
     /* Hazard workflow H2 (board Q410 A): the phone path in one tick. */
     QHBoxLayout *phoneRow = new QHBoxLayout();
@@ -227,7 +265,9 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     qrCol->addLayout(qrButtons);
 
     // Each hazard and its spotters, as chips.
-    QGroupBox *hazards = new QGroupBox(tr("Hazards"), this);
+    root->addWidget(sectionHeading(tr("Hazards"), tr("One row per device: everyone who must clear it before it fires."),
+                                   QStringLiteral("hazardHazardsHeading"), this));
+    QGroupBox *hazards = new QGroupBox(this);
     QVBoxLayout *hl = new QVBoxLayout(hazards);
     m_noHazards = new QLabel(tr("This show has no hazard yet. Set a fixture's Behaves as to Hazard (Burst or "
                                 "Running) in Fixture Properties; it starts on the Board operator."), hazards);
@@ -254,7 +294,19 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_cues->setObjectName(QStringLiteral("hazardCueNeeds"));
     m_cues->setAccessibleName(tr("Cues that fire hazards and the spotters each needs"));
     m_cues->setSelectionMode(QAbstractItemView::NoSelection);
-    cl->addWidget(m_cues);
+    QHBoxLayout *recordRow = new QHBoxLayout();
+    recordRow->addWidget(m_cues, 1);
+    cl->addLayout(recordRow);
+    m_record = new QPushButton(tr("Open Hazard Record"), cues);
+    m_record->setObjectName(QStringLiteral("hazardRecordOpen"));
+    m_record->setToolTip(tr("The folder this computer keeps the hazards' record in: a file for each run of the app, "
+                            "with the date, the mode, the cue and who armed, held, fired or killed."));
+    connect(m_record, &QPushButton::clicked, this, []() {
+        const QString dir = HazardRecord::defaultDir();
+        QDir().mkpath(dir);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+    });
+    recordRow->addWidget(m_record, 0, Qt::AlignBottom);
     root->addWidget(cues);
 
     m_problems = new QLabel(this);
@@ -268,6 +320,15 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_message->setStyleSheet(QStringLiteral("color: #a06000;"));
     m_message->hide();
     root->addWidget(m_message);
+    /* The page is as tall as its people, hazards and cues: the boxes keep small
+       margins of their own, so it fits a laptop's window unscrolled on every
+       platform's style (a Mac's are the widest). */
+    for (QVBoxLayout *box : { pl, hl, cl })
+    {
+        box->setContentsMargins(9, 5, 9, 5);
+        box->setSpacing(4);
+    }
+    root->setSpacing(6);
     // Every box as tall as what it holds, so the page fits a laptop's screen.
     root->addStretch(1);
 
@@ -974,10 +1035,11 @@ QWidget *HazardSettingsPage::spotterRow(quint32 id)
         ++held;
         QToolButton *b = new QToolButton(chips);
         b->setObjectName(QStringLiteral("hazardOfSpotter_%1_%2").arg(id).arg(fid));
-        b->setText(tr("%1  ✕").arg(fx->name()));
+        b->setText(tr("⚠ %1  ✕").arg(fx->name()));
+        b->setFont(row->font());
         b->setAccessibleName(tr("Take %1 off %2").arg(who, fx->name()));
         b->setToolTip(tr("Click to take %1 off %2.").arg(who, fx->name()));
-        b->setStyleSheet(QString::fromLatin1(kTickedChip));
+        b->setStyleSheet(hazardChipStyle());
         b->setEnabled(!m_readOnly);
         connect(b, &QToolButton::clicked, this, [set]() { set(false); });
         flow->addWidget(b);
@@ -991,6 +1053,7 @@ QWidget *HazardSettingsPage::spotterRow(quint32 id)
         add->setToolTip(tr("Pick a hazard %1 must hold or arm.").arg(who));
         add->setPopupMode(QToolButton::InstantPopup);
         add->setMenu(menu);
+        add->setFont(row->font());
         add->setStyleSheet(QString::fromLatin1(kUntickedChip));
         add->setEnabled(!m_readOnly);
         flow->addWidget(add);
@@ -1133,7 +1196,7 @@ void HazardSettingsPage::rebuildRows()
         QWidget *head = new QWidget(m_rowsHost);
         QVBoxLayout *hv = new QVBoxLayout(head);
         hv->setContentsMargins(0, 0, 0, 0);
-        QLabel *name = new QLabel(QStringLiteral("<b>%1</b> · %2").arg(fx->name().toHtmlEscaped(),
+        QLabel *name = new QLabel(QStringLiteral("<b>⚠ %1</b> · %2").arg(fx->name().toHtmlEscaped(),
                                                                       burst ? tr("Burst") : tr("Running")),
                                   head);
         name->setTextFormat(Qt::RichText);
@@ -1147,7 +1210,7 @@ void HazardSettingsPage::rebuildRows()
             lso = lso && s == OutputRuleKeeper::kBoardOperator;
         if (list.isEmpty())
         {
-            needs->setText(tr("No spotter: never fires"));
+            needs->setText(tr("NO SPOTTER: never fires, in any mode"));
             needs->setStyleSheet(QStringLiteral("color: #c62828; font-weight: bold;"));
         }
         else if (lso)
@@ -1228,7 +1291,8 @@ void HazardSettingsPage::rebuildRows()
             b->setToolTip(on ? tr("%1 must %2 %3. Click to take them off its list.")
                                    .arg(person, burst ? tr("hold") : tr("arm"), fx->name())
                              : tr("Click: %1 must %2 %3 too.").arg(person, burst ? tr("hold") : tr("arm"), fx->name()));
-            b->setStyleSheet(QString::fromLatin1(on ? kTickedChip : kUntickedChip));
+            b->setFont(m_rowsHost->font());
+            b->setStyleSheet(QString::fromLatin1(on ? kPersonChip : kUntickedChip));
             b->setEnabled(!m_readOnly);
             connect(b, &QToolButton::toggled, this, [this, fid, s](bool checked) {
                 // Laid out again once this chip is done with (it is deleted).

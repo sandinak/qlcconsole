@@ -2191,7 +2191,7 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
                      qPrintable(QStringLiteral("%1 px past the window").arg(whole->verticalScrollBar()->maximum())));
     // The flame left with nobody: said, in words and in bold red.
     page->chip(flameId, OutputRuleKeeper::kBoardOperator)->click();
-    QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));
+    QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("NO SPOTTER: never fires, in any mode"));
     QVERIFY(page->problemLine()->isVisible());
     QVERIFY(page->problemLine()->text().contains(QStringLiteral("Flame bar 1 has no spotter")));
     // On a 1024x640 screen, Add, Rename and Remove are in view, unscrolled.

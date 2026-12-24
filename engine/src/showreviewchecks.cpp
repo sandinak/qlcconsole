@@ -1233,11 +1233,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                                                       : QList<quint32>({ OutputRuleKeeper::kBoardOperator });
         // The show is incomplete: nobody, or somebody with no hold -- never fires.
         if (list.isEmpty())
-        {
-            alone << fx->name();
-            aloneIds << id;
-            continue;
-        }
+            continue;               // said below, for every hazard
         QStringList lost;
         for (quint32 s : list)
             if (keeper != nullptr && !keeper->spotterHasHoldId(s))
@@ -1280,9 +1276,19 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         (isBurst ? burst : running) << fx->name();
         (isBurst ? burstIds : runningIds) << id;
     }
+    /* Nobody on its list: whether or not a cue uses it yet (the owner,
+       2026-12-23: "a hazard with no spotters is never allowed to fire and
+       should indicate that and throw a review error"). */
+    if (keeper != nullptr)
+        for (quint32 id : keeper->hazards())
+            if (const Fixture *fx = ctx.doc()->fixture(id); fx != nullptr && keeper->spottersOf(id).isEmpty())
+            {
+                alone << fx->name();
+                aloneIds << id;
+            }
     if (!alone.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("Cues fire %1, but it has no spotter: it never fires. Give it its spotters in "
+            tr("NO SPOTTER on %1: it never fires, in any mode. Tick who must clear it in "
                "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
             fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
     if (!lso.isEmpty())

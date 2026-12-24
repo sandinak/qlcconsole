@@ -1333,10 +1333,16 @@ void ShowReview_Test::fix22SpotterLists()
     // Nobody: it never fires.
     QVERIFY(k->setSpottersOf(jet->id(), {}));
     now = got();
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet, but it has no spotter: it never "
-                                                          "fires.*@hazards$"))).size() == 1,
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:NO SPOTTER on CO2 jet: it never fires.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
+    // No cue uses it: still an error. The Board operator ticked is a spotter: none.
+    QVERIFY(m_doc->deleteFunction(s->id()));
+    k->rebuild();
+    QVERIFY(k->hazardsCued().isEmpty());
+    QCOMPARE(got().filter(QStringLiteral("2:NO SPOTTER on CO2 jet")).size(), 1);
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator }));
+    QVERIFY(got().filter(QStringLiteral("NO SPOTTER")).isEmpty());
 }
 
 /****************************************************************************

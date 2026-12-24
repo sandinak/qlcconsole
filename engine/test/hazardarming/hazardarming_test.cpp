@@ -38,6 +38,7 @@
 #undef private
 
 #include "hazardarming_test.h"
+#include "hazardrecord.h"
 #include "simmididevice.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -652,6 +653,47 @@ void HazardArming_Test::stopsAndOpeningDisarm()
     m_doc->clearContents();
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardHeld());
+}
+
+void HazardArming_Test::theRecordIsKeptInAFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    {
+        HazardRecord record(m_doc, dir.path());
+        record.setShowFile(QStringLiteral("/shows/Dance.qlcc"));
+        // Nothing happened yet: no file.
+        QVERIFY(QDir(dir.path()).entryList({ QStringLiteral("*.log") }).isEmpty());
+        m_doc->setRehearsalMode(true);
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+        go();
+        waitForCheck();
+        go();                               // the blast: the hazer to full
+        waitForCheck();
+        QCOMPARE(at("Hazer"), 255);
+        m_doc->outputRuleKeeper()->killHazards();
+        QCoreApplication::processEvents();
+        m_doc->setRehearsalMode(false);
+        m_doc->setMode(Doc::Design);
+    }
+    // The app is gone: the lines are there.
+    const QStringList files = QDir(dir.path()).entryList({ QStringLiteral("hazards-*.log") });
+    QCOMPARE(files.size(), 1);
+    QFile f(dir.filePath(files.first()));
+    QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString all = QString::fromUtf8(f.readAll());
+    const QStringList lines = all.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QVERIFY2(lines.size() >= 3, qPrintable(all));
+    QVERIFY2(lines.first().endsWith(QStringLiteral("Show: Dance.qlcc")), qPrintable(all));
+    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    for (const QString &l : lines)
+        QVERIFY2(l.startsWith(today), qPrintable(l));       // (a run over midnight aside)
+    QCOMPARE(lines.filter(QStringLiteral("Show: ")).size(), 1);
+    QVERIFY2(!lines.filter(QRegularExpression(QStringLiteral("REHEARSAL · no cue · .*arm"),
+                                              QRegularExpression::CaseInsensitiveOption)).isEmpty(), qPrintable(all));
+    const ShowTreeController *st = m_doc->showTree();
+    const QString cue = st->cueLabel(st->productions().first().lists.first(), 1);
+    QVERIFY2(!lines.filter(QStringLiteral("REHEARSAL · %1 · Hazer on at 255").arg(cue)).isEmpty(), qPrintable(all));
 }
 
 void HazardArming_Test::theSpottersDeviceLostDisarms()
@@ -5247,7 +5289,7 @@ void HazardArming_Test::anUnmappedHazardNeverFires()
             // An empty list.
             QVERIFY(k->setSpottersOf(jet, {}));
             QVERIFY(k->spottersOf(jet).isEmpty());
-            expect = QStringLiteral("2:Cues fire CO2 jet, but it has no spotter: it never fires");
+            expect = QStringLiteral("2:NO SPOTTER on CO2 jet: it never fires");
         }
         else if (round == 1)
         {
@@ -5273,7 +5315,7 @@ void HazardArming_Test::anUnmappedHazardNeverFires()
             QVERIFY(k->setSpottersOf(jet, { sl }));
             QVERIFY(k->removeSpotter(sl));
             QVERIFY(k->spottersOf(jet).isEmpty());
-            expect = QStringLiteral("2:Cues fire CO2 jet, but it has no spotter: it never fires");
+            expect = QStringLiteral("2:NO SPOTTER on CO2 jet: it never fires");
         }
         const QStringList got = fix22();
         QVERIFY2(got.filter(expect).size() == 1, qPrintable(got.join('\n')));
