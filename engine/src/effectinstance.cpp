@@ -4287,10 +4287,12 @@ void EffectInstance::holdLookUnderTail(QList<DmxWrite> &writes) const
         const int head = mode->headForChannel(w.channel);
         for (quint32 c = 0; c < fxi->channels(); ++c)
         {
-            const int of = mode->headForChannel(c);
+            // Which head a channel is on last: it looks through every head.
             const QLCChannel *ch = fxi->channel(c);
-            if ((head >= 0 && of >= 0 && of != head) || !lights(ch) || !hasSceneBaseValue(w.fixtureId, c)
-                || done.contains(key(w.fixtureId, c)))
+            if (done.contains(key(w.fixtureId, c)) || !lights(ch) || !hasSceneBaseValue(w.fixtureId, c))
+                continue;
+            const int of = mode->headForChannel(c);
+            if (head >= 0 && of >= 0 && of != head)
                 continue;
             done.insert(key(w.fixtureId, c));
             DmxWrite held { w.universeId, w.addr - int(w.channel) + int(c),
