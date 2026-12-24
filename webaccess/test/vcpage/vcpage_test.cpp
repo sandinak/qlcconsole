@@ -296,4 +296,31 @@ void VCPage_Test::aChannelThatIsNotThereNeverStopsTheOutput()
     QVERIFY(outputGoesOn());
 }
 
+void VCPage_Test::theDeskPageShowsItsOwnChannels()
+{
+    const uint universes = m_doc->inputOutputMap()->universesCount();
+    m_sd->setAbsoluteChannelValue(511, 40);
+    m_sd->setAbsoluteChannelValue(512, 50);
+    auto channels = [this](const QString &args) {
+        const QStringList a = send({ "QLC+API|getChannelsValues|" + args });
+        return a.isEmpty() ? QString("no answer") : a.last().section('|', 2);
+    };
+    // number, value, type, whether the desk has it
+    QCOMPARE(channels("1|512|1"), QString("512|40||1"));
+    // The last page asks past the end when a page isn't a divisor of 512
+    QCOMPARE(channels("1|511|30"), QString("511|0||0|512|40||1"));
+    QCOMPARE(channels("2|1|1"), QString("1|50||1"));
+    QCOMPARE(channels(QString("%1|511|30").arg(universes)), QString("511|0||0|512|0||0"));
+    // No such universe, a start before the first, more than there are
+    QCOMPARE(channels(QString("%1|1|1").arg(universes + 5)), QString("1|0||0"));
+    QCOMPARE(channels("1|-5|1").section('|', 0, 0), QString("1"));
+    QCOMPARE(channels("1|1|2000000000").count('|'), 512 * 4 - 1);
+    QCOMPARE(channels("1|1|-3"), QString());
+    QVERIFY(outputGoesOn());
+
+    const QString html = WebAccessSimpleDesk::getHTML(m_doc, m_sd);
+    QVERIFY(html.contains("var currentUniverse = 1;"));
+    QCOMPARE(html.count("<option "), int(universes));
+}
+
 QTEST_MAIN(VCPage_Test)

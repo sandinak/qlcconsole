@@ -142,6 +142,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **The web Simple Desk's last page**: Next and Previous reach it, and it stops at channel 512 instead of going on into the next universe.
 - **The web Simple Desk can't stop the show's output**: asked for a channel in a universe the show doesn't have (an old page, or another program using the web commands), it kept hold of the DMX output, and every light froze until the app was restarted.
 - **0.7: a USB DMX line closed while its device is still opening stops** (coverage review, 2026-12-24): a quick re-patch or a rescan could hang the app, or leave a Pro sending. `DMXUSB_Test::openDmxClosedWhileItOpensStops`, `::everyWidgetClosedRightAfterOpeningStops`, `::aProClosedWhileItOpensStops`.
 - **0.7: a second USB DMX dongle works for every kind of widget** (coverage review, 2026-12-24): an Open DMX on the serial driver, a Vince, DMX4ALL, Eurolite or usbdmx.com one on output line 2 or later was never opened. `DMXUSB_Test::everyWidgetSendsOnASecondLine`.

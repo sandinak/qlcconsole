@@ -49,6 +49,7 @@ private slots:
     /** A channel past the last universe is 0, and the show's output goes on:
      *  the universes stayed locked, and every light froze */
     void aChannelThatIsNotThereNeverStopsTheOutput();
+    void theDeskPageShowsItsOwnChannels();
 
 private:
     /** Sends @p commands from the page: what it has heard since the last time,
