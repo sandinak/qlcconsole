@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <QFormLayout>
+#include <QProxyStyle>
 #include <QScrollArea>
 #include <QGridLayout>
 #include "../common/fixtureeditor.h"
@@ -7210,6 +7212,77 @@ static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
     return nullptr;
 }
 
+/* His Hit 4's page (2026-12-23): When, Sub GO and Cue looks were cut off top
+   and bottom. And a hit has a Hold, on its page alone: a cue has none there. */
+void ShowTreeView_Test::theHitPageHasAHoldAndShowsItsLinesWhole()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Coup De Gras"), "Production Show");
+    const quint32 cue = st->addCue(list, -1, "Solo Start");
+    const quint32 hit = st->addHit(HitScope::Cue, cue, "Hit 4");
+    // As a Mac lays a form out: its fields stay at the size they ask for.
+    class MacForms final : public QProxyStyle
+    {
+    public:
+        int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                      QStyleHintReturn *data) const override
+        {
+            return hint == SH_FormLayoutFieldGrowthPolicy ? int(QFormLayout::FieldsStayAtSizeHint)
+                                                          : QProxyStyle::styleHint(hint, option, widget, data);
+        }
+    };
+    const QString style = QApplication::style()->name();
+    QApplication::setStyle(new MacForms);
+    auto styleBack = qScopeGuard([style]() { QApplication::setStyle(style); });
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    QVERIFY(view.selectNode(cue));
+    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueHold");
+    QVERIFY(hold != nullptr && !hold->isVisibleTo(&view));
+    QVERIFY(view.selectNode(hit));
+    QVERIFY(clickCueTabOf(&view, hold));
+    QVERIFY(hold->isVisibleTo(&view));
+    QCOMPARE(hold->value(), 0.0);
+    QCOMPARE(hold->text(), QString("0.00 s"));
+    // Not set is no change: leaving the box makes no undo step.
+    const int steps = st->undoSteps().size();
+    emit hold->editingFinished();
+    QCOMPARE(st->undoSteps().size(), steps);
+    hold->setValue(1.5);
+    emit hold->editingFinished();
+    QCOMPARE(st->cue(hit)->hold, 1500u);
+    // The cue still waits for GO.
+    QVERIFY(view.selectNode(cue));
+    QCOMPARE(st->cue(cue)->hold, Function::infiniteSpeed());
+    QCOMPARE(hold->value(), -1.0);
+    QVERIFY(view.selectNode(hit));
+    QCOMPARE(hold->value(), 1.5);
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (int width : { 1000, 1200, 1500, 1900, 1100 })
+    {
+        view.resize(width, 800);
+        QTest::qWait(60);
+        for (const char *name : { "stHitWhen", "stCueSubGo", "stCueLooks", "stLookFiredBy", "stCueReuse" })
+        {
+            const QLabel *l = view.findChild<QLabel *>(name);
+            QVERIFY2(l != nullptr, name);
+            if (!l->isVisibleTo(&view))
+                continue;
+            const QString size = QString("%1 at %2: %3 px for %4").arg(name).arg(width).arg(l->height())
+                                     .arg(l->heightForWidth(l->width()));
+            QVERIFY2(l->height() >= l->heightForWidth(l->width()), qPrintable(size));
+            // And its row does not cut it.
+            QVERIFY2(l->parentWidget()->rect().contains(l->geometry()), qPrintable(size));
+        }
+        if (!shots.isEmpty())
+            view.grab().save(QString("%1/hitpage-%2.png").arg(shots).arg(width));
+    }
+}
+
 void ShowTreeView_Test::hitsLiveUnderTheirPlace()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -7445,7 +7518,7 @@ void ShowTreeView_Test::looksSectionInTheTree()
     QVERIFY(hitIn->isVisibleTo(&view));
     QVERIFY(clickCueTabOf(&view, hitOut));
     QVERIFY(hitOut->isVisibleTo(&view));
-    QVERIFY(!view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
+    QVERIFY(view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
     hitIn->setValue(1.5);
     hitOut->setValue(3);
     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
@@ -7477,9 +7550,12 @@ void ShowTreeView_Test::looksSectionInTheTree()
     // Its layer page has no Release (a look never passes anything on).
     QVERIFY(view.selectNode(layer, hit));
     QVERIFY(!view.findChild<QCheckBox *>("stLayerRelease")->isVisibleTo(&view));
-    // Selected in Design, it plays on the rig.
+    // Selected in Design, it is not on until it is fired; Solo shows it.
     QCOMPARE(st->previewedCue(), hit);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    st->setPreviewSolo(hit, invalidId());
     QCOMPARE(int(settleDmx(m_doc)[0]), 255);
+    st->setPreviewSolo(invalidId(), invalidId());
     // A cue's page still has them all.
     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
     QVERIFY(view.findChild<QLineEdit *>("stCueNumber")->isVisibleTo(&view));

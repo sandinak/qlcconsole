@@ -2588,43 +2588,33 @@ void ShowTree_Test::anEmptyHitShowsItsCueAndSoloShowsOnlyIt()
     QCOMPARE(int(settle(3)[0]), 0);
     QVERIFY(st->runHeldOffStage());
 
-    // The hit with layers: both; Solo on its USTs layer -- only that.
+    // The hit with layers: not on either; Solo on its USTs layer -- only that.
     st->pickCue(stab);
-    v = settle(1);
+    v = settle(3);
     QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 255);
+    QCOMPARE(int(v[2]), 0);
     st->setPreviewSolo(stab, stabUsts);
     v = settle(3);
     QCOMPARE(int(v[0]), 0);
     QCOMPARE(int(v[2]), 255);
     st->setPreviewSolo(invalidId(), invalidId());
-    QCOMPARE(int(settle(1)[0]), 255);
+    QCOMPARE(int(settle(3)[0]), 255);
 
-    // Mute, Solo's opposite (the board's MUTE): the hit without its USTs
-    // layer, then with it again; nothing in the show changes.
+    // Mute, Solo's opposite (the board's MUTE), nothing in the show changes;
+    // another cue in preview lets go of it.
     const int undoBefore = st->undoSteps().size();
-    st->setPreviewMute(stab, stabUsts, true);
-    QVERIFY(st->isPreviewMuted(stab, stabUsts));
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 0);
-    st->setPreviewMute(stab, stabTowers, true);     // both: the cue under it
-    QCOMPARE(st->previewFunctions().count(), 1);
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 0);
-    st->setPreviewMute(stab, stabTowers, false);
-    st->setPreviewMute(stab, stabUsts, false);
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 255);
-    QCOMPARE(st->undoSteps().size(), undoBefore);
-    // Another cue in preview lets go of the mutes: back on the hit, all of it.
-    st->setPreviewMute(stab, stabUsts, true);
+    const quint32 towersLayer = st->cue(c1)->layers.first().id;
     st->pickCue(c1);
-    QVERIFY(!st->isPreviewMuted(stab, stabUsts));
+    st->setPreviewMute(c1, towersLayer, true);
+    QVERIFY(st->isPreviewMuted(c1, towersLayer));
+    QCOMPARE(int(settle(3)[0]), 0);
+    st->setPreviewMute(c1, towersLayer, false);
+    QCOMPARE(int(settle(3)[0]), 255);
+    st->setPreviewMute(c1, towersLayer, true);
     st->pickCue(stab);
-    QCOMPARE(int(settle(3)[2]), 255);
+    QVERIFY(!st->isPreviewMuted(c1, towersLayer));
+    QCOMPARE(int(settle(3)[0]), 255);
+    QCOMPARE(st->undoSteps().size(), undoBefore);
 
     // The preview stopped: the run (One) is the stage again.
     st->stopPreview();
@@ -2667,29 +2657,41 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
         return ok;
     };
 
-    // The hit picked first of all: over the cue it lives under.
+    /* Fired over what is picked, held and let go of: its own levels, then
+       the cue's again. */
+    auto fires = [&](quint32 hit, int a, int b, int c) {
+        const QHash<quint32, uchar> was = settle(1);
+        const bool on = st->fireHitOverPreview(hit) && shows(a, b, c);
+        m_doc->function(st->lookFunction(hit))->stop(FunctionParent::master());
+        return on && shows(int(was[0]), int(was[1]), int(was[2]));
+    };
+
+    // The hit picked first of all: the cue it lives under, all it tracks.
+    // The hit itself is not on until it is fired (owner 2026-12-23).
     st->pickCue(stab);
     QCOMPARE(st->previewUnderCue(), c2);
-    QVERIFY(shows(255, 127, 255));
-    // The cue: only the hit goes. And back.
+    QVERIFY(st->previewsUnfiredHit());
+    QVERIFY(shows(255, 127, 0));
+    QVERIFY(fires(stab, 255, 127, 255));
+    // The cue: the same. And back.
     st->pickCue(c2);
     QCOMPARE(st->previewUnderCue(), invalidId());
     QVERIFY(shows(255, 127, 0));
     st->pickCue(stab);
-    QVERIFY(shows(255, 127, 255));
+    QVERIFY(shows(255, 127, 0));
 
-    // Blind draws the same.
+    // Blind, where nothing is fired, draws the hit over its cue.
     const QHash<quint32, QByteArray> blind = st->blindLevels(stab);
     QCOMPARE(int(uchar(blind.value(m_fixtures[0]).at(0))), 255);
     QCOMPARE(int(uchar(blind.value(m_fixtures[2]).at(0))), 255);
     // The hit's own levels stay its own.
     QVERIFY(!st->cueLevels(stab).contains(m_fixtures[0]));
 
-    // Solo: the hit's layer alone, then over its cue again.
+    // Solo: the hit's layer alone, then its cue again.
     st->setPreviewSolo(stab, stabUsts);
     QVERIFY(shows(0, 0, 255));
     st->setPreviewSolo(invalidId(), invalidId());
-    QVERIFY(shows(255, 127, 255));
+    QVERIFY(shows(255, 127, 0));
 
     // A plain hit at 0 leaves the cue's level up, as when it is fired; an
     // override hit takes it down.
@@ -2699,7 +2701,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QVERIFY(shows(255, 0, 0));
     QVERIFY(st->setHitsOverride({ dip }, true));
     st->pickCue(dip);
-    QVERIFY(shows(0, 127, 0));
+    QVERIFY(shows(255, 127, 0));
+    QVERIFY(fires(dip, 0, 127, 0));
     QCOMPARE(int(uchar(st->blindLevels(dip).value(m_fixtures[0]).at(0))), 0);
     // Let go of: the cue is as it was.
     st->pickCue(c2);
@@ -2709,7 +2712,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     st->pickCue(c1);
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), c1);
-    QVERIFY(shows(255, 0, 127));
+    QVERIFY(shows(255, 0, 0));
+    QVERIFY(fires(anywhere, 255, 0, 127));
 
     // A GO took the stage since: over what the list plays.
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
@@ -2719,9 +2723,10 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QCoreApplication::processEvents();
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), c1);
-    QVERIFY(shows(255, 0, 127));
+    QVERIFY(shows(255, 0, 0));
+    QVERIFY(fires(anywhere, 255, 0, 127));
 
-    // Nothing up at all: alone.
+    // Nothing up at all: dark until fired, then alone.
     st->stopPreview();
     chaser->stop(FunctionParent::master());
     settle(3);
@@ -2730,7 +2735,9 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QVERIFY(st->removeCue(c2));
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), invalidId());
-    QVERIFY(shows(0, 0, 127));
+    QVERIFY(shows(0, 0, 0));
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    QVERIFY(fires(anywhere, 0, 0, 127));
 }
 
 /* docs/design/LIVE_BLIND.md, Design: "if I select something in the tree
@@ -11071,14 +11078,17 @@ void ShowTree_Test::aLookBakesToACollectionOfItsOwn()
     v = settle();
     QCOMPARE(int(v[0]), 0);
 
-    // Selected in Design: it previews; in Perform nothing does.
+    // Soloed in Design, it previews; in Perform nothing does.
     st->previewCue(hit);
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    st->setPreviewSolo(hit, invalidId());
     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
     QCOMPARE(int(settle()[0]), 255);
     m_doc->setMode(Doc::Operate);
     QCoreApplication::processEvents();
     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::NotDesign));
     QCOMPARE(int(settle()[0]), 0);
+    st->setPreviewSolo(invalidId(), invalidId());
     st->stopPreview();
     m_doc->setMode(Doc::Design);
 
@@ -11832,14 +11842,14 @@ void ShowTree_Test::aFlashButtonPlaysAHitWhileHeld()
     stopAll();
     QCOMPARE(settle(5).value(0), uchar(0));
 
-    // Held: on. Released: off.
+    // Held: on. Released: it plays out (seen, however short the press), off.
     fired->flash(m_doc->masterTimer(), false, false);
     QVERIFY(fired->flashing());
     QCOMPARE(settle(10).value(0), uchar(255));
     fired->unFlash(m_doc->masterTimer());
     QVERIFY(!fired->flashing());
-    QCOMPARE(settle(10).value(0), uchar(0));
-    QVERIFY(!fired->isRunning());
+    QTRY_COMPARE(settle(1).value(0), uchar(0));
+    QTRY_VERIFY((settle(1), !fired->isRunning()));
 
     // Toggled on already: a flash on top doesn't turn it off on release.
     fired->start(m_doc->masterTimer(), FunctionParent::master());

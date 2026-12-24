@@ -90,13 +90,22 @@ Blind: the cue in edit), all of them when nothing is on show or with
   draw nothing (`ShowTreeController::runHeldOffStage()`); every cue of the
   list, so an auto-follow never flashes through. The run keeps going and is
   the stage again when the preview stops or the next GO takes it.
-- **A selected hit shows over its cue** (2026-12-23, Branson: "when
-  selecting a hit in a scene .. the tracked things revert .. including the
-  curtain .. should probably hold those and show the hit"). It played alone
-  until then. The cue under it (`ShowTreeController::cueUnderHit()`): the
-  one it lives under, else the last cue up. Blind draws the same. An empty
-  hit so shows its cue, no longer a dark rig; Solo on a hit is the hit
-  alone, and an empty one then dark.
+- **A selected hit shows its cue, not itself** (2026-12-23, Branson: "this
+  should start with nothing cause the hit isn't fired right.. when I fire it
+  should go full and then fade out"; "a hit should have a lifetime .. that's
+  why it's a hit not a sub cue"). What shows is the cue it is fired over
+  (`ShowTreeController::cueUnderHit()`): the one it lives under, else the
+  last cue up, with all it tracks, the curtain too (his report the same day,
+  when a hit picked played alone). For one day it showed over that cue as if
+  fired. Its key, its HITS button and Replay fire it; Solo is the hit alone,
+  steadily, and an empty one then dark. Blind, where nothing is fired, draws
+  the hit over its cue.
+- **A hit ends by itself** (`ShowTreeController::lifeStep()`): fade in, its
+  Hold (`Cue::hold`; "waits for GO" reads as 0), a Runs Once effect's run, a
+  looping wave's one cycle, then its fade out. Held by what fired it, it
+  stays up past that. **Decided (can change):** hazards, lasers, fog,
+  machinery and switches are left to their own rules (`hitStopsAtRelease()`);
+  a hit a chaser or a timeline plays ends as its step says.
 - **A Run click in Design previews.** It was load-only; in Design it now
   also shows the cue (what you click is what you see; GO plays the same).
 - **Build's Workbench in Operate is unchanged**: what it loads plays live,

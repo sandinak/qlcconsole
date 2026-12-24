@@ -28,6 +28,7 @@
 
 #include "mastertimer.h"
 #include "collection.h"
+#include "showtreecontroller.h"
 #include "monitorproperties.h"
 #include "universe.h"
 #include "function.h"
@@ -558,7 +559,10 @@ void Collection::unFlash(MasterTimer *timer)
     if (m_flashStarted && flashing())
     {
         m_flashStarted = false;
-        stop(FunctionParent::master());
+        // A hit plays out (its Hold) and ends by itself; a hazard's stops now.
+        ShowTreeController *st = doc() != nullptr ? doc()->showTree() : nullptr;
+        if (st == nullptr || !st->hitPlaysOut(id()))
+            stop(FunctionParent::master());
     }
     Function::unFlash(timer);
 }

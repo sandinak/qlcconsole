@@ -1714,6 +1714,9 @@ private:
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
+    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
+    uint holdOnPage(const ShowTree::Cue &c) const;
+    void showHoldOnPage(const ShowTree::Cue &c);
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;

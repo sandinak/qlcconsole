@@ -701,27 +701,30 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
     tick(3);
     LEVELS(255, 255, 52);
 
-    // A hit: over the cue it lives under, which stays up. A plain one adds
-    // to it (C to Full); an override one takes the lights (B to Half).
+    // A hit is fired: over the cue it lives under, which stays up, then out
+    // by itself. A plain one adds to it (C to Full); an override one takes
+    // the lights (B to Half). Picked, it is not on.
     for (bool takes : { false, true })
     {
         const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, takes ? "Takes" : "Bump");
         QVERIFY(hit != ShowTree::invalidId());
         const quint32 layer = st->addLayer(hit, takes ? r.b : r.c);
         QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(takes ? r.half : r.full)));
-        const_cast<ShowTree::Cue *>(st->cue(hit))->override = takes;
+        if (takes)
+            QVERIFY(st->setHitsOverride({ hit }, true));
         const int b = takes ? 128 : 255, c = takes ? 52 : 255;
         st->pickCue(hit);
         tick(10);
-        LEVELS(255, b, c);
-        QVERIFY(st->replay(hit));
-        tick(10);
         LEVELS(255, 255, 52);
-        PLAYED_OUT();
+        for (int again = 0; again < 2; ++again)     // on already: from its start
+        {
+            QVERIFY(st->replay(hit));
+            tick(6);
+            LEVELS(255, b, c);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 3000);
         tick(3);
-        LEVELS(255, b, c);
-        tick(40);
-        LEVELS(255, b, c);
+        LEVELS(255, 255, 52);
     }
     st->stopPreview();
 }
@@ -736,16 +739,17 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
     const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, "Takes");
     const quint32 layer = st->addLayer(hit, r.b);
     QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(r.half)));
-    const_cast<ShowTree::Cue *>(st->cue(hit))->override = true;
+    QVERIFY(st->setHitsOverride({ hit }, true));
+    ShowTree::Cue held = *st->cue(hit);
+    held.hold = 3000;                   // up long enough to look at
+    st->setCue(held);
     auto replayed = [&]() {
         QVERIFY(st->replay(hit));
-        tick(10);
-        LEVELS(255, 255, 52);           // the cue, up all the while
-        PLAYED_OUT();
+        tick(6);
         for (int i = 0; i < 20; ++i)
         {
             tick(2);
-            LEVELS(255, 128, 52);
+            LEVELS(255, 128, 52);       // the cue up all the while
         }
     };
 
@@ -759,7 +763,7 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
     QCOMPARE(st->runningCue(r.list), r.c2);
     st->pickCue(hit);
     tick(10);
-    LEVELS(255, 128, 52);
+    LEVELS(255, 255, 52);               // picked, not fired
     replayed();
     if (QTest::currentTestFailed())
         return;
@@ -772,7 +776,7 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
     LEVELS(0, 128, 0);
     st->setPreviewSolo(ShowTree::invalidId(), ShowTree::invalidId());
     tick(10);
-    LEVELS(255, 128, 52);
+    LEVELS(255, 255, 52);
     replayed();
     if (QTest::currentTestFailed())
         return;

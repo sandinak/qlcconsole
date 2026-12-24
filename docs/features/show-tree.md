@@ -192,7 +192,7 @@ from the Library lands in the tree right beside it.
     so the GO you test it with plays the new time; **Esc** in the field
     puts the old time back.
   - **A layer** shows what it contains, then one row per attribute.
-  - **A hit** shows its name, note, fade in / out, *Fired by* (the VC
+  - **A hit** shows its name, note, fade in / out, Hold, *Fired by* (the VC
     buttons, **Make VC Page**, **Move to Folder…**), **When** (where it
     lives, so when it fires, and whether it is armed now), its looks and
     layers; **Hits** or a hit folder lists its hits and has **Make VC Page**.
@@ -2593,7 +2593,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
 | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
-| `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
+| `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again. A hit: its Hold, the least time it is up |
 | `link 12` · `link off` | After the selected cue the list goes to cue 12 instead of the next one; `off`: the next one again |
 | `loop 3` · `loop go` · `loop 1 thru 5` · `loop 1 thru 5 3` · `loop off` | The cues from 1 to 5 play again: 3 times in all, or (`go`, or no number) until GO. With no cues named the loop ends at the selected cue and starts at the first of the cues that Auto-follow into it |
 | `curve smooth` · `curve easein` · `easeout` · `straight` | The selected cue's [fade curve](#fade-curves-and-delays) |
@@ -3191,19 +3191,29 @@ called them looks; they open as they were.)
   Full`). Its page has no cue number, mode, includes, hold or *Next cue
   receives*, and its layers no Release: **a hit never tracks** — it plays
   only what it has.
-- **Fade in / Fade out.** A hit's page has its own **Fade in** and **Fade
-  out** (seconds): the hit comes up over its fade in when a button fires
-  it, and goes away over its fade out when the button lets go (Flash) or
-  turns it off (Toggle). 0, the default, snaps on and off. Both are saved
-  with the show, undo like any edit, and come along when a cue is pasted
-  into Hits. A hit played as a step of something else (a chaser, a
-  timeline) takes that step's fades instead.
+- **Fade in / Hold / Fade out.** A hit ends by itself: that is what makes
+  it a hit and not a sub-cue. Fired, it comes up over its **Fade in**, stays
+  for its **Hold**, and goes over its **Fade out** (all in seconds on the
+  hit's page; 0, the default, for each). **Hold is the least time it is up:**
+  let go of the key early and the hit still waits it out, then fades; keep
+  the key held past it and the hit stays up until you let go, then fades.
+  With 0 a tap still shows for a fifth of a second. A Hold never delays a GO
+  or another hit. This is the same from a console key (Start only, Toggle or
+  Momentary), the **HITS** buttons, **Replay**, Sub GO and a Flash button. A
+  Toggle pressed again while the hit is up ends it early. A hit that reaches
+  a hazard, a laser, fog, machinery or a switch keeps its own rules: letting
+  go stops it at once, and nothing times it. All three are saved with the
+  show and undo like any edit; the fades come along when a cue is pasted
+  into Hits. A hit played as a step of something else (a chaser, a timeline)
+  takes that step's times instead. For something to stay on until you say
+  so, make a [sub-cue](#sub-cues).
 - **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
   Breathe) lets go by itself when every such effect has finished, in
   Design and Operate, and the cue is back: the next press plays it again,
   from a button, a console key (Start only, Toggle or Momentary) or the
   pad. A press on a Toggle while it is still playing turns it off (see
-  [Effects](effects.md)).
+  [Effects](effects.md)). With a longer **Hold**, it stays for that. A wave
+  that loops (a Breathe on Loop) plays one cycle at least; held, it goes on.
 - **Play it in Design.** The cue's page has a **HITS** row, a button for each
   of its hits (*1.1.2.H1 Ahhh*). Hold one and the hit plays over the cue you
   are viewing, as a preview: machinery and hazards stay as they are. After a
@@ -3216,9 +3226,9 @@ called them looks; they open as they were.)
   cue's hits, then the list's, the production's, and hits for
   *everywhere* last. A button is captioned with the hit's name (a cue's with its number, *H1 Ahhh*) and coloured by
   its first colour, as **Make VC Page** does. It fires the hit exactly as
-  a VC button does: a **Toggle** turns it on and off (an *on* hit has a
-  bold outline and the button turns it off), a **Flash** (when a VC button holds the
-  hit as Flash) plays while pressed and lets go on release; the hit's **Fade in** and
+  a VC button does: a **Toggle** fires it (an *on* hit has a
+  bold outline and the button ends it early), a **Flash** (when a VC button holds the
+  hit as Flash) stays up while pressed; the hit's **Fade in**, **Hold** and
   **Fade out** apply. Like every surface, the buttons work in **Operate**
   only; in Design they are dimmed. With the Teaching show on, a press is
   written to *What just happened*, as a VC button's is. The strip wraps
@@ -3227,7 +3237,7 @@ called them looks; they open as they were.)
   (the Run tab's, the X-Touch's or P1-M's **F1**, any control given Sub
   GO) fires the hits made with **+ Hit for This Cue**, while that cue is
   live: one hit, each Sub GO plays it as its own trigger would (a
-  **Toggle** turns it on and off; a **Flash** -- a VC button holds it as
+  **Toggle** fires it, again ends it early; a **Flash** -- a VC button holds it as
   Flash, or its control is held as Flash -- plays while Sub GO is held,
   from a board's Sub GO key or the Run tab's button; from ⌥⌘↩, the pad,
   a VC cue list, the phone page or OSC, which never say they are let go,
@@ -3356,13 +3366,18 @@ called them looks; they open as they were.)
   whichever of the room's lights fill each role; a layer on a role the
   room lacks shows **none in** and the venue's name. See
   [Roles](venues.md#roles-house-lights-and-stage-light-in-any-room).
-- **Seeing it.** Selected in Design, a hit plays on the rig over its cue,
-  as it does when you fire it: the cue it lives under stays up with all it
-  tracks, the curtain too, and selecting something else takes only the hit
-  away. A hit that lives anywhere else plays over the cue you had selected
-  last (or the one a list is playing, after a GO). An empty hit shows just
-  the cue. The line at the top of the tree and the footer say *Stab over 2.0.1
-  Two*. **Solo** on its page shows the hit alone. In Operate nothing previews — what runs owns the stage.
+- **Seeing it.** Selected in Design, a hit is not on, as it isn't in the show
+  until you fire it: the rig shows the cue it lives under, with all that cue
+  tracks, the curtain too. A hit that lives anywhere else shows the cue you
+  had selected last (or the one a list is playing, after a GO). Its key, its
+  **HITS** button or **Replay** fires it over that cue, and it ends by
+  itself. While you edit it, the hit is fired again once a change to its
+  layers, looks, times or effect stops (**Replay After a Change**, on
+  Replay's arrow). **Solo** keeps the hit alone on the rig, or a layer of it,
+  to work on. The line at the top of the tree says *2.0.1 Two. Stab is not
+  fired: fire it, or Solo to see it*. In Operate nothing previews — what runs
+  owns the stage. In Blind, where nothing is fired, the screen draws the hit
+  over its cue.
   **Record as New Cue → everything lit** records a hit a button fired as
   its layers.
 - **Copy to a Hit** (right-click a cue) freezes what the cue puts on stage —
@@ -3978,8 +3993,8 @@ and *MIB · n* counts the lights a list set **On** is moving.
 
 ## Limits and not yet
 
-- **A hit has no fade, transition or speed master of its own** yet; a VC
-  button's Flash and the hit's scenes' own settings are what there is. A
+- **A hit has no transition or speed master of its own** yet; its fades, its
+  Hold and its scenes' own settings are what there is. A
   hit's MIDI trigger is set on its VC button.
 - **Make VC Page** isn't on Undo (the console has its own Delete).
 - **A Dimmer dims a colour it doesn't own** (no dimmer channel) only when

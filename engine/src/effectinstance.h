@@ -124,6 +124,9 @@ public:
     void sceneStarted();
     /** It ends by itself (Once, N times, a one-shot) rather than looping. */
     bool endsByRuns() const;
+    /** One cycle of a wave that loops (its script names a cycleParam), in
+     *  ms; 0: it ends by itself, or has no cycle. */
+    int loopCycleMs() const;
     /** ...and has: it holds its last frame. Main thread. */
     bool runDone() const { return m_oneShotDone; }
     /** It plays for hits only, and a hit lets go once its runs are over

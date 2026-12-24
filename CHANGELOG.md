@@ -12,6 +12,68 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Changed
+- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+- **Patch / Re-address says why Apply is off:** a conflict names the fixture
+  (or the venue, or the end of the universe) that is in the way, and **Use
+  Next Free** moves what is in conflict to the next free address.
+
+### Fixed
+- **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
+- **A very quick tap on a hit always plays it** (a gate run, 2026-12-24): pressed and let go while the show's clock was late by more than a fifth of a second, the hit was let go of before it had begun. `SurfaceMap_Test`.
+- **A hit's When, Sub GO and Cue looks lines are whole on a Mac** (his picture, 2026-12-23): their top and bottom were cut off. `ShowTreeView_Test`.
+- **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
+- **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+- **Plot Layers keeps closed folders closed.** With something selected on
+  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
+  something else opened folders you had just closed. They now stay closed; a
+  closed folder with something selected inside is outlined. Show in Plot
+  Layers still opens the way to the row.
+- **A light picked in Plot Layers is only that light.** Picking the row of a
+  light filed in a fountain's group selected every light and part of the
+  fountain on the plot. A click on the plot still takes the whole fountain.
+- **⌘Z takes back a group change.** Putting a light in a fixture group or a
+  plot group, taking it out, or moving a group had no undo. Each is now one
+  step, and ⌘Z and ⇧⌘Z also work with the keys in Plot Layers or the
+  Inventory.
+- **The Fixtures list shows a new address at once.** A fixture moved in
+  Fixture Properties kept its old address in the list until something else
+  redrew it.
+- **OK in Fixture Properties takes an address you have typed but not left,**
+  or stays open and says why the fixture can't move there.
+
+### Fixed
+### Added
+- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
+- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
+  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
+- **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
+- **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
+- **A hit fired from a key in Design shows on stage** (dink, 2026-12-23: DROP on the X-Touch "doesn't light and doesn't fire"): the preview of the cue in edit covered the hit, and with the hit itself picked its key was dark and did nothing. The hit now plays over the cue in preview (no machinery, no hazards), its row in the Show Tree is marked while it is on, and the key goes from ready to running. A quick tap on a Momentary hit no longer leaves it on.
+- **Assign to Control says what you are assigning as soon as you press the control** (his "the list should update when it assigns", 2026-12-23): Who Has It names the hit, *not saved until you press Assign Drop*, the button is named after the control, a hit with no name goes by its number, and the X-Touch's SAVE, UNDO, CANCEL and ENTER say they are the board's in its Show Tree and Build modes.
+- **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+
+## [0.6.1] - 2026-12-23
+
+0.6.1 is a fix release for shows in use. If you only read one line: with the
+Rig Overview open, 0.6.0 could use more and more memory and could crash on a
+show with WLED props, three fixture group bugs could change what a cue
+lights, and Refine and Quick Focus could move the wrong light when the one
+you picked was past universe 1. Update before your next show.
+
+Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
+fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
+it, but saving it there drops the note that keeps the deleted group's number
+from being used again.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
 ### Added
 - **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
 - **0.7: the Simple Desk is over everything but safety** (his ask, 2026-12-23: "Simple desk should be the highest precedence"): with a cue picked in Design, the curtain on U4:1 set to full on the Simple Desk moved neither the output nor the Rig Overview, because the pick's hold on machinery sat over it and the pictures drew the cue. A channel held there now beats cues, effects, previews, Park and the curtain hold until it is let go of, on stage and in the plot, the Rig Overview and the Lighting Studio; the Grand Master and Blackout still work on it, and STOP ALL lets go of all of it (pan and tilt too, left where they point) and stops the desk's playbacks. **In Operate it shows what goes out and takes no changes**; going into Operate lets go of all it held and says how many. The footer says **Simple Desk Holds N**, lists them and lets go in one click; a curtain let go of stays where it is unless a cue is running it; another show starts with nothing held. **A hazard says where it stands** beside each fader and the fixture's name (**SAFE** in green with hashes, **ARMED** or **HOLD DOWN** in amber, **ACTIVE** in red). Its faders work by hand only in Rehearsal and only while it is armed (a burst: while its Hazard hold is down), after a warning that the real unit will fire; anything that closes it takes the level away for good, and **Off** turns one off until a GO fires it again. A laser with no class in its definition is locked like the rest. Fixture Properties' **Laser class** list says that 3a and IIIa, as on older US labels, are 3R. The desk opens in the **fixture view** (whole fixtures side by side; the pages by address are one click away, and the choice is kept), with a scroll bar that stays on screen: macOS hid it, so nothing said there was more to the right. Help: *Simple Desk wins*.

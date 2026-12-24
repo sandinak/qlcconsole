@@ -2129,6 +2129,11 @@ bool ControlMap::press(const Binding &b, bool placeLive)
             const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
             // What is running can always be let go; only a start is held back.
             const bool running = f != nullptr && f->isRunning();
+            /* Held, a hit stays up past its own time, until the release,
+               whatever the control's mode. A Start only press while it is on
+               starts its time again. */
+            if (may && hit != 0xFFFFFFFF && b.mode != StopOnly && m_doc->showTree() != nullptr)
+                m_doc->showTree()->holdHit(hit, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
             /* On, its effects' runs (Once, N times) over: the press plays them
                again, as a button's and the pad's do. Start only did nothing. */
             if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
@@ -2223,6 +2228,8 @@ void ControlMap::release(const Binding &b)
         releaseJob(b);
         return;
     }
+    if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
+        m_doc->showTree()->letHit(b.target.id, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
     if (b.mode != Momentary)
         return;
     switch (b.target.type)
@@ -2237,9 +2244,10 @@ void ControlMap::release(const Binding &b)
                waits for the next tick, so it is not running yet. It is let go
                of all the same (it stayed on before). */
             Function *f = m_doc->function(fid);
-            // An effect that runs once plays to its end, however short the press.
+            // A hit plays out, however short the press: its fade in, its
+            // Hold, an effect that runs once. Hazards and machinery stop now.
             if (b.target.type == HitTarget && m_doc->showTree() != nullptr
-                && m_doc->showTree()->hitPlaysToEnd(b.target.id))
+                && !m_doc->showTree()->hitStopsAtRelease(b.target.id))
             {
                 m_doc->showTree()->playOutHit(b.target.id);
                 break;

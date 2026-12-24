@@ -6334,7 +6334,12 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
             // A hit is shown over the cue that is up under it.
             const quint32 under = tree->previewUnderCue();
             if (const ShowTree::CueList *ul = tree->listOfCue(under))
-                onRigCue = tr("%1 over %2").arg(onRigCue.value(), tree->cueLabel(*ul, ul->indexOf(under)));
+            {
+                // Not fired, the cue is all that is on.
+                const QString underCue = tree->cueLabel(*ul, ul->indexOf(under));
+                onRigCue = tree->firedHits().contains(tree->previewedCue())
+                               ? tr("%1 over %2").arg(onRigCue.value(), underCue) : underCue;
+            }
         }
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr

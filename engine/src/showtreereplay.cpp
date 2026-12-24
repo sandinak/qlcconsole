@@ -119,6 +119,18 @@ bool ShowTreeController::replay(quint32 cueId, quint32 layerId, QString *why)
     if (m_doc->masterTimer() == nullptr)
         return no(QString());
 
+    /* A hit is fired, as a tap on its key fires it: over its cue, to full,
+       then out by itself. (Soloed, it is up already: it goes out and comes
+       in again, as a cue's layer does.) */
+    if (isLook(cueId) && m_soloCue != cueId)
+    {
+        if (cueFunctions(cueId).isEmpty())
+            return no(tr("This hit plays nothing yet"));
+        if (!replayHit(cueId))
+            return false;
+        emit replayed(cueId, layerId);
+        return true;
+    }
     if (layerId == invalidId() && m_soloCue == cueId)
         layerId = m_soloLayer;      // Solo: it alone is what plays
 
@@ -506,6 +518,25 @@ void ShowTreeController::checkCueTimes()
         m_timesCue = m_previewCue;
     }
     m_times = now;
+    /* A hit in edit is not on stage: a layer or a look of it added, changed
+       or taken away is shown by firing it, once the change stops. */
+    QString signature;
+    ResolvedCue rc;
+    if (previewsUnfiredHit() && resolvedCue(m_previewCue, &rc))
+        for (const ResolvedLayer &rl : std::as_const(rc.layers))
+        {
+            signature += rl.target.signature() + QLatin1Char(':');
+            const QList<ShowTree::Look> looks = rl.playedLooks();
+            for (const ShowTree::Look &look : looks)
+                for (quint32 pid : look.palettes)
+                    signature += QStringLiteral("%1=%2,").arg(look.key).arg(pid);
+        }
+    if (same && signature != m_hitSignature && !signature.isEmpty())
+    {
+        m_settleCue = true;
+        armRefire();
+    }
+    m_hitSignature = signature;
 }
 
 void ShowTreeController::armRefire()
@@ -534,8 +565,18 @@ void ShowTreeController::slotSettled()
     m_settleCue = false;
     if (m_doc->isLocked())
         return;
-    if (times && m_previewState == PreviewState::Playing && replay(m_previewCue))
+    if (times && (m_previewState == PreviewState::Playing || previewsUnfiredHit()) && replay(m_previewCue))
         return;                 // its effects play from their start too
+    // An effect of the hit in edit: it is not on, so it is fired to show it.
+    if (previewsUnfiredHit())
+        for (quint32 fid : cueFunctions(m_previewCue))
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                for (quint32 pid : s->palettes())
+                    if (effects.contains(pid))
+                    {
+                        replay(m_previewCue);
+                        return;
+                    }
     if (EffectScriptRunner *runner = m_doc->effectScriptRunner())
         for (quint32 pid : effects)
             runner->refireForEdit(pid);

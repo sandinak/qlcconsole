@@ -2125,6 +2125,9 @@ public:
     /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
      *  hit plays alone: Solo, no cue was up). */
     quint32 previewUnderCue() const;
+    /** The hit in edit is not on stage by being in edit: only fired
+     *  (firedHits()), or in Solo. */
+    bool previewsUnfiredHit() const;
     /** Stop the preview (leaving the tab, nothing selected). */
     void stopPreview();
     /** The cue the preview was asked for (invalid: none). */
@@ -2356,6 +2359,28 @@ public:
     bool hitStopsAtRelease(quint32 hitId) const;
     static constexpr int kHitTapMs = 200;
 
+    /** A hit ends by itself (owner 2026-12-23: "a hit should have a
+     *  lifetime"): it fades in, stays its Hold, plays a Runs Once effect to
+     *  its end and a wave for one cycle at least, then fades out. A control
+     *  that is held keeps it up past that, until it is let go of. A hit that
+     *  hitStopsAtRelease() keeps its own rules: what started it stops it.
+     *  Where hit @a hitId's Hold is not set: 0. */
+    static uint hitHoldMs(const ShowTree::Cue &hit);
+    /** How long @a hitId is up at least, its fade in included (its Runs
+     *  Once effects aside: those end when they end). */
+    uint hitLifeMs(quint32 hitId) const;
+    /** @a who (a control) holds @a hitId up, until letHit(). Pressed while
+     *  the hit is on, its time starts again. */
+    void holdHit(quint32 hitId, const QString &who);
+    void letHit(quint32 hitId, const QString &who);
+    /** @a who lets go of every hit it holds. */
+    void letHits(const QString &who);
+    /** Function @a fid is a hit that plays out once let go of (a Flash
+     *  button's release): lifeStep() stops it, not the caller. */
+    bool hitPlaysOut(quint32 fid);
+    /** @a hitId has a Hold, and is on until it is over. */
+    bool hitHoldLeft(quint32 hitId) const;
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2404,6 +2429,7 @@ private:
     /** The hit in preview, stopping to play again; and what waits for it. */
     quint32 m_refireHit = 0xFFFFFFFF;
     bool m_refireHeld = false;
+    void startRefire(quint32 hitId);
     void refireStep();
     QTimer *m_refireTimer = nullptr;
     /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
@@ -2418,6 +2444,22 @@ private:
     QTimer *m_releaseTimer = nullptr;
     void releaseStep();
     void letGoOfHit(quint32 hitId);
+    /** The hits running, each with when its time began (on its collection's
+     *  own clock); not those the lifetime leaves alone. */
+    QHash<quint32, quint32> m_hitLives;
+    QHash<quint32, QSet<QString>> m_hitHolds;   ///< holdHit(): who holds it
+    QTimer *m_lifeTimer = nullptr;
+    bool hitStarted(quint32 fid);
+    void hitStopped(quint32 fid);
+    /** Its time starts again, on already. */
+    void hitAgain(quint32 hitId);
+    /** @a hitId is not over yet, held or not. */
+    bool isHitLiving(quint32 hitId) const;
+    void lifeStep();
+    /** Hit @a hitId from its start, as a tap on its key plays it. */
+    bool replayHit(quint32 hitId);
+    /** What the hit in edit plays, as checkCueTimes() last saw it. */
+    QString m_hitSignature;
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** The cue (never a hit) last up in Design: what a hit picked next
