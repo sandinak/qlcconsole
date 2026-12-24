@@ -122,6 +122,7 @@ brackets.
 | **Tracking** | A light holds its state into the following cues until a cue changes it. A **tracked** value shows in grey: *tracked from 1.0.0*. [1.1] |
 | **= tracked** | A value a cue sets to exactly what tracks in anyway (*Blue = tracked from 1.0.1*). It plays the same, but a later change to the earlier cue stops there. **Tidy Repeats…** on the cue list's page takes them all out. [1.2] |
 | **S / T / R / M / F** | The Show Tree's columns, each named when you hover its header. On a cue, **S** (Sets) counts the layers it sets, **T** (Tracks in) the layers tracking in, **R** (Releases) the layers it lets go; on a layer, a dot marks which. **M** (Mode): **B** Block, **C** Cue-only. **F** (Flags): base, skip, no MIB and the like. [1.1] |
+| **In / Hold / Out** | The Show Tree's time columns, in seconds: a cue's fade in and fade out, and how long a hit stays up. **0** is at once. [1.4] |
 | **GO** | Plays the next cue. In the **Run** tab: the green button or Space. [1.1] |
 | **Run tab** | The operator's screen: the cue list, NEXT, and big GO / Back / Stop buttons. [1.1] |
 | **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. One button at the top right reads the mode you are in; click it to switch. [1.5] |

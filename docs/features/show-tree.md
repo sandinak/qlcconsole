@@ -95,14 +95,19 @@ from the Library lands in the tree right beside it.
   layers. Grey **⤳** rows under a cue are layers it doesn't hold itself but
   that are on stage in it. Beside each is only the number of the cue it
   came from: plain for *tracked from*, **⊕ 1.0.0** for *included from*,
-  **↳ 4.1** for a sub-cue, **■ base** for the base. Then a narrow column
-  each, headed by a letter (hover the header for its name and meaning):
+  **↳ 4.1** for a sub-cue, **■ base** for the base: that is the **Info**
+  column, which also marks the **main** list. Then a narrow column
+  each (hover the header for its name and meaning):
   - **S** (Sets), **T** (Tracks in), **R** (Releases) — on a cue, how many
     layers it sets here, how many track into it, how many it lets go; on a
     layer, a **●** in the one that applies (a carried row's is under T).
   - **M** (Mode) — on a cue, **B** for Block, **C** for Cue-only; blank
     when it tracks. On a cue list, **⇢** for Tracking, **B** for
     Non-tracking (hover it, or the list's name, for the words).
+  - **In**, **Hold**, **Out** — on a cue, its fade in and fade out in
+    seconds (**0**: at once). **Hold** is a hit's: how long it stays up
+    before it fades out. A cue has none, it stays until the next GO; one
+    that plays the next by itself says **↧ N s** under F.
   - **F** (Flags) — the rest, in words: **base**, **skip**, **no MIB**, **focus** (a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
     **⊕ N** (includes N), **×N** (reusable, N uses), **mix**, **VC ×N**,
     **follow** (a [follow spot](stage-targets.md#moving-a-follow-spot) in
@@ -110,7 +115,8 @@ from the Library lands in the tree right beside it.
     is bound to move it).
 
   Right-click the header to hide a column you don't need; it stays hidden.
-  In a narrow pane the columns shrink, and fold away before the names do.
+  In a narrow pane the times fold away first, then the letter columns shrink
+  and fold, before the names do.
 - **Hover for the details.** A grey row's tooltip names the layer, where
   it came from, and each value it brings (*Colour: Blue*, *Dimmer: Full*),
   with its own cue when a value came from somewhere else. A cue row's
@@ -119,7 +125,7 @@ from the Library lands in the tree right beside it.
   cue page has the same list in full under **Tracked in**.
 - **Sizing the tree.** Drag the lines between the Library, the tree and
   the page to share the room; drag the line after the names to make the
-  column beside them (a list's **main** mark, where a grey row came from) wider or
+  **Info** column beside them (a list's **main** mark, where a grey row came from) wider or
   narrower; the letter columns keep their width. The names get the rest, and
   text too long for its column ends in "…". Both are remembered. A layer
   that plays a function as it is shows **▣**. A use

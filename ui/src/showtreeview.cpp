@@ -2301,16 +2301,22 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     /* One letter each, the full name and meaning on hover ("the new
        columns are too wide .. S for sets .. T for tracks .. R for
        releases with mouseover on title"). */
-    m_tree->setHeaderLabels({ tr("Show"), tr(""), tr("S"), tr("T"), tr("R"), tr("M"), tr("F"), tr("Looks") });
+    m_tree->setHeaderLabels({ tr("Show"), tr("Info"), tr("S"), tr("T"), tr("R"), tr("M"), tr("F"), tr("Looks"),
+                              tr("In"), tr("Hold"), tr("Out") });
     // A: the Looks column reads after the info column, before the flags.
     m_tree->header()->moveSection(LooksCol, SetsCol);
+    // The times read between the mode and the flags.
+    for (int c : { int(FadeInCol), int(HoldCol), int(FadeOutCol) })
+        m_tree->header()->moveSection(m_tree->header()->visualIndex(c), m_tree->header()->visualIndex(FlagsCol));
     m_tree->headerItem()->setToolTip(LooksCol, tr("Looks. What each cue and layer looks like: its colours, "
                                                   "level and position (grey: carried in). Click one to change "
                                                   "it: this cue, from here on, or everywhere."));
     {
         // What each column is, on its header (Q104).
         const QStringList tips = {
-            QString(), QString(),
+            QString(),
+            tr("Info. What a row is, in a word: a list GO plays (main), the current production, how a "
+               "sub-cue starts, and where a grey layer is tracked from."),
             tr("S \u2014 Sets. A cue: how many layers it sets here. A layer: \u25cf it sets values "
                "in this cue."),
             tr("T \u2014 Tracks in. A cue: how many layers track into it from earlier cues. A carried "
@@ -2320,7 +2326,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                "on), blank: it tracks. A list: \u21e2 tracking, B non-tracking. Right-click a cue: Mode."),
             tr("F \u2014 Flags. base: the list's base cue. skip: GO passes over it. no MIB: no move in "
                "black into it. focus: a venue focus cue (GO arms Venue focus). \u2295 includes, "
-               "\u00d7 reusable uses, mix, VC buttons that fire it.") };
+               "\u00d7 reusable uses, mix, VC buttons that fire it."),
+            QString(),
+            tr("In \u2014 Fade in. How many seconds a cue or a hit takes to come up. 0: at once."),
+            tr("Hold. How many seconds a hit stays up before it fades out. Only a hit has one: a "
+               "cue stays until the next GO."),
+            tr("Out \u2014 Fade out. How many seconds what a cue or a hit had on takes to go. 0: at once.") };
         /* In a Teaching show each tip ends with the glossary's line for the
            word it names (hover; the right-click menu keeps the first
            sentence). */
@@ -2330,7 +2341,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             { QStringLiteral("tracking") },
             { QStringLiteral("release") },
             { QStringLiteral("block"), QStringLiteral("cue-only") },
-            { QStringLiteral("base cue"), QStringLiteral("skip") } };
+            { QStringLiteral("base cue"), QStringLiteral("skip") },
+            {}, {}, {}, {} };
         auto apply = [this, tips]() {
             for (int c = 0; c < tips.size(); ++c)
                 if (!tips.at(c).isEmpty())
@@ -5019,11 +5031,17 @@ void ShowTreeView::buildTree()
                 if (!list.looks && cue.skip)
                     badges.prepend(tr("skip"));
                 ci->setText(FlagsCol, badges.join(QStringLiteral(", ")));
+                // Its times, 0 said too (at once). Hold is a hit's: a cue's
+                // auto-follow is the ↧ among the flags.
+                ci->setText(FadeInCol, QString::number(cue.fadeIn / 1000.0));
+                ci->setText(FadeOutCol, QString::number(cue.fadeOut / 1000.0));
+                if (list.looks && int(cue.hold) > 0)
+                    ci->setText(HoldCol, QString::number(cue.hold / 1000.0));
                 const QString trackingTip = list.looks ? QString() : cueTrackingTip(cue.id);
                 for (int c = InfoCol; c < TreeColumnCount; ++c)
                 {
                     ci->setForeground(c, grey);
-                    if (c >= SetsCol && c < FlagsCol)
+                    if (c != InfoCol && c != FlagsCol && c != LooksCol)
                         ci->setTextAlignment(c, Qt::AlignCenter);
                     ci->setToolTip(c, QStringList({ trackingTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed());
                 }
@@ -5262,7 +5280,7 @@ void ShowTreeView::buildTree()
                     }
                 if (list.isSubCues())
                 {
-                    // ↳ .1 Hit · Sub GO / auto 0.5s, fade 1.5s.
+                    // ↳ .1 Hit · Sub GO / auto 0.5s (its fades have columns).
                     QStringList sb;
                     if (i == 0 && list.firstWithGo)
                         sb << tr("with GO (older show)");
@@ -5270,8 +5288,6 @@ void ShowTreeView::buildTree()
                         sb << tr("auto %1s").arg(cue.wait / 1000.0);
                     else
                         sb << tr("Sub GO");
-                    if (cue.fadeIn > 0)
-                        sb << tr("fade %1s").arg(cue.fadeIn / 1000.0);
                     ci->setText(0, QStringLiteral("↳ ") + ci->text(0));
                     ci->setText(1, sb.join(QStringLiteral(" · ")));
                     ci->setToolTip(0, tr("Sub-cue: it starts from what is on stage before it; its changes are "
@@ -7243,6 +7259,7 @@ void ShowTreeView::measureInfoColumn()
 {
     m_infoNeeds = 0;
     m_flagsNeeds = 0;
+    m_timesNeed.clear();
     if (m_tree == nullptr)
         return;
     const QFontMetrics fm = m_tree->fontMetrics();
@@ -7254,6 +7271,9 @@ void ShowTreeView::measureInfoColumn()
         const QString flags = (*it)->text(FlagsCol);
         if (!flags.isEmpty())
             m_flagsNeeds = qMax(m_flagsNeeds, fm.horizontalAdvance(flags) + 12);
+        for (int c : { int(FadeInCol), int(HoldCol), int(FadeOutCol) })
+            if (const QString time = (*it)->text(c); !time.isEmpty())
+                m_timesNeed[c] = qMax(m_timesNeed.value(c), fm.horizontalAdvance(time) + 12);
     }
 }
 
@@ -7298,6 +7318,28 @@ void ShowTreeView::fitTreeColumns()
         m_tree->header()->resizeSection(it.key(), w);
         room -= w;
     }
+    /* The times: as wide as the longest, together or not at all, and only
+       where the names and the info column still keep their 220 px. */
+    QHash<int, int> times;
+    int timesTotal = 0;
+    for (int c : { int(FadeInCol), int(HoldCol), int(FadeOutCol) })
+        if (!m_hiddenColumns.contains(c))
+        {
+            times.insert(c, qMax(m_tree->header()->minimumSectionSize(),
+                                 qMax(fm.horizontalAdvance(m_tree->headerItem()->text(c)) + 12, m_timesNeed.value(c))));
+            timesTotal += times.value(c);
+        }
+    const bool timesFit = room - timesTotal >= 220;
+    for (int c : { int(FadeInCol), int(HoldCol), int(FadeOutCol) })
+        if (!timesFit || !times.contains(c))
+            m_tree->header()->hideSection(c);
+        else
+        {
+            m_tree->header()->showSection(c);
+            m_tree->header()->resizeSection(c, times.value(c));
+        }
+    if (timesFit)
+        room -= timesTotal;
     /* The names keep at least 60% of what is left, however wide InfoCol was
        set -- and, until its width is set by hand, InfoCol is no wider than
        the widest text in it: empty, it gave a layer's name nothing ("Tow…"
@@ -7310,7 +7352,9 @@ void ShowTreeView::fitTreeColumns()
         m_tree->header()->hideSection(LooksCol);
     else
     {
-        const int looks = qBound(160, room * 3 / 10, 320);
+        // Beside the times it gives way first, down to 110 px.
+        const int least = timesFit && !times.isEmpty() ? 110 : 160;
+        const int looks = qMin(qBound(160, room * 3 / 10, 320), qMax(least, room - 220));
         if (room - looks < 220)
             m_tree->header()->hideSection(LooksCol);
         else
@@ -7320,7 +7364,8 @@ void ShowTreeView::fitTreeColumns()
             room -= looks;
         }
     }
-    const int infoWant = m_badgeChosen ? m_badgeWidth : qMin(m_badgeWidth, qMax(24, m_infoNeeds));
+    const int infoLeast = fm.horizontalAdvance(m_tree->headerItem()->text(InfoCol)) + 12;
+    const int infoWant = m_badgeChosen ? m_badgeWidth : qMin(m_badgeWidth, qMax(infoLeast, m_infoNeeds));
     const int badges = qBound(24, infoWant, qMax(24, room * 2 / 5));
     m_tree->header()->resizeSection(NameCol, qMax(40, room - badges));
     m_tree->header()->resizeSection(InfoCol, badges);

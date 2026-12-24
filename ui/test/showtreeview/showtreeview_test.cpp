@@ -243,9 +243,11 @@ static QStringList treeText(QTreeWidget *tree)
         QString line = QString(depth * 2, QLatin1Char(' ')) + (*it)->text(0);
         // The info column as it reads, each flag column by its header (Q104).
         QStringList cols;
-        // The Looks column (A) has its own tests: it repeats the layer's looks.
+        // The Looks column (A) and the times have their own tests: the one
+        // repeats the layer's looks, the others are on every cue.
         for (int c = 1; c < tree->columnCount(); ++c)
-            if (c != ShowTreeView::LooksCol && !(*it)->text(c).isEmpty())
+            if (c != ShowTreeView::LooksCol && c != ShowTreeView::FadeInCol && c != ShowTreeView::HoldCol
+                && c != ShowTreeView::FadeOutCol && !(*it)->text(c).isEmpty())
                 cols << (c == ShowTreeView::InfoCol ? (*it)->text(c)
                                                     : tree->headerItem()->text(c) + " " + (*it)->text(c));
         if (!cols.isEmpty())
@@ -12912,6 +12914,82 @@ void ShowTreeView_Test::pickersDockInTheWindow()
     view.openDockedPicker(QStringLiteral("Three"), third, third, [&applied]() { applied += 1000; });
     view.findChild<QPushButton *>("stPickerApply")->click();
     QCOMPARE(applied, 1001);
+}
+
+/* In, Hold and Out: every cue's fades between Mode and Flags, 0 said too; a
+   hold on a hit only, a cue's auto-follow staying the arrow in Flags. They
+   follow an edit and an undo, hide from the header, and fold together
+   before the names give way. QLC_SHOT_DIR: the tree with them. */
+void ShowTreeView_Test::theTimesHaveColumns()
+{
+    QSettings().remove("showtree/hiddenColumns");
+    QSettings().remove("showtree/badgeColumn2");
+    auto settingsBack = qScopeGuard([] { QSettings().remove("showtree/hiddenColumns"); });
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "L", ListMode::Tracking);
+    auto timed = [&](quint32 list, const QString &name, uint in, uint out, int hold) {
+        const quint32 id = st->addCue(list, -1, name);
+        Cue cue = *st->cue(id);
+        cue.fadeIn = in;
+        cue.fadeOut = out;
+        if (hold >= 0)
+            cue.hold = uint(hold);
+        return st->setCue(cue) ? id : invalidId();
+    };
+    const quint32 opening = timed(list, "Announcer", 2000, 0, -1);
+    st->addLayer(opening, groupTarget(towers->id()));
+    const quint32 stomp = timed(list, "STOMP", 0, 800, 200);
+    const quint32 hit = timed(st->addLooksSection(prod), "Ahhh", 0, 1250, 2500);
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1500, 600);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.tree();
+    QHeaderView *header = tree->header();
+    QSplitter *split = view.findChild<QSplitter *>("stSplitter");
+    QVERIFY(split != nullptr);
+    split->setSizes({ 150, 900, 450 });
+    QTRY_VERIFY(tree->viewport()->width() > 800);
+    tree->expandAll();
+
+    QCOMPARE(tree->headerItem()->text(ShowTreeView::InfoCol), QString("Info"));
+    const QList<int> order { ShowTreeView::ModeCol, ShowTreeView::FadeInCol, ShowTreeView::HoldCol,
+                             ShowTreeView::FadeOutCol, ShowTreeView::FlagsCol };
+    for (int i = 0; i < order.count(); ++i)
+    {
+        QVERIFY(!header->isSectionHidden(order.at(i)));
+        QCOMPARE(header->visualIndex(order.at(i)), header->visualIndex(ShowTreeView::ModeCol) + i);
+    }
+    auto times = [&](quint32 id) {
+        const QTreeWidgetItem *row = rowOf(tree, ShowTreeView::CueNode, id);
+        return row == nullptr ? QString("no row")
+                              : QStringList({ row->text(ShowTreeView::FadeInCol), row->text(ShowTreeView::HoldCol),
+                                              row->text(ShowTreeView::FadeOutCol) }).join("|");
+    };
+    QCOMPARE(times(opening), QString("2||0"));
+    QCOMPARE(times(stomp), QString("0||0.8"));
+    QCOMPARE(rowOf(tree, ShowTreeView::CueNode, stomp)->text(ShowTreeView::FlagsCol), QString::fromUtf8("↧ 0.2 s"));
+    QCOMPARE(times(hit), QString("0|2.5|1.25"));
+
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+        QVERIFY(view.grab().save(shotDir + "/showtree-times.png"));
+
+    Cue cue = *st->cue(opening);
+    cue.fadeIn = 3500;
+    QVERIFY(st->setCue(cue));
+    QTRY_COMPARE(times(opening), QString("3.5||0"));
+    QVERIFY(st->undo());
+    QTRY_COMPARE(times(opening), QString("2||0"));
+
+    // A narrow pane: the three go together, and the names keep the room.
+    split->setSizes({ 600, 300, 600 });
+    QTRY_VERIFY(tree->viewport()->width() <= 420);
+    for (int c : { int(ShowTreeView::FadeInCol), int(ShowTreeView::HoldCol), int(ShowTreeView::FadeOutCol) })
+        QVERIFY(header->isSectionHidden(c));
 }
 
 /* UX eval F3: the Colour and Level pickers open at what the layer plays now
