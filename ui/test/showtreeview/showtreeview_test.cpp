@@ -13005,7 +13005,10 @@ void ShowTreeView_Test::targetMovesAreRowsUnderTheirCues()
         QVERIFY2(a != nullptr && a->isEnabled(), name);
         a->trigger();
     };
-    QSignalSpy plot(&view, &ShowTreeView::moveOnPlot);
+    // By name: the class isn't exported, and on Windows a pointer to its signal
+    // taken here isn't the library's.
+    QSignalSpy plot(&view, SIGNAL(moveOnPlot(quint32,quint32)));
+    QVERIFY(plot.isValid());
     run(c3, "stMoveOnPlot");
     QCOMPARE(plot.count(), 1);
     QCOMPARE(plot.first().at(0).toUInt(), c3);
