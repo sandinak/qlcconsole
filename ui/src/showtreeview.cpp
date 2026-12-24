@@ -8692,6 +8692,44 @@ void ShowTreeView::addSaveAsFormation(QMenu *m, quint32 cueId, quint32 layerId, 
     });
 }
 
+/* What is set on a look row goes with a Delete that says what it takes and
+   from where ("no delete effect", 2026-12-24): last in its menu, above the
+   palette's own Delete Palette…, which takes it from the whole show. The same
+   edit as Clear (inherit), for whoever looks for a delete. Greyed, with the
+   reason, where nothing is set here: a value from another cue is not this
+   row's to delete. */
+void ShowTreeView::addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
+                                 const QString &source)
+{
+    const QList<QPair<quint32, quint32>> refs = isMulti(cueId, layerId)
+        ? m_multi : QList<QPair<quint32, quint32>>({ qMakePair(cueId, layerId) });
+    bool set = false, off = false;
+    for (const QPair<quint32, quint32> &ref : refs)
+    {
+        const Cue *c = m_st->cue(ref.first);
+        const Layer *l = c == nullptr ? nullptr : c->layer(ref.second);
+        const Look *look = l == nullptr ? nullptr : l->look(key);
+        if (look != nullptr)
+            (look->none ? off : set) = true;
+    }
+    const QString what = menuItemCase(keyLabel(key));
+    QAction *a = menu.add(ContextMenu::Remove, refs.count() > 1 ? tr("Delete %1 from %2 Layers").arg(what).arg(refs.count())
+                                                  : tr("Delete %1 from This Layer").arg(what),
+                                 [this, cueId, layerId, key]() { clearAttribute(cueId, layerId, key); },
+                                 QStringLiteral("stDeleteLook"));
+    if (a == nullptr)
+        return;
+    a->setEnabled(set);
+    if (set)
+        a->setToolTip(tr("Takes it out of this layer only. What an earlier cue set here plays again, if there is any."));
+    else if (off)
+        a->setToolTip(tr("It is off here, so there is nothing to delete. Clear (inherit) takes the off away."));
+    else if (!source.isEmpty())
+        a->setToolTip(tr("It is set in cue %1, not here. None (off here) stops it in this cue.").arg(source));
+    else
+        a->setToolTip(tr("Nothing is set here"));
+}
+
 void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const Target &target,
                                  const QString &onlyKey)
 {
@@ -8731,6 +8769,12 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
        itself is a look row: fillAttributeMenu(), with its palette's menu.) */
     auto finishCanon = [&]() {
         ContextMenu::fileAsPlace(menu);
+        if (!onlyKey.isEmpty())
+        {
+            ContextMenu cm(menu);
+            addDeleteLook(cm, cueId, layerId, onlyKey);
+            cm.finish();
+        }
         menu->setToolTipsVisible(true);
     };
     // A Formation palette (Q197): all three at once, shared. On the
@@ -9108,6 +9152,8 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
     // Build, the Library and the Workbench (ContextMenus::palette).
     ContextMenu::fileAsPlace(&menu);
     ContextMenu cm(&menu);
+    if (key != QLatin1String("Effect."))
+        addDeleteLook(cm, cueId, layerId, key, source);
     if (!rowTarget.isEmpty() && key != QLatin1String("Effect."))
         if (const CueList *list = m_st->listOfCue(cueId))
         {

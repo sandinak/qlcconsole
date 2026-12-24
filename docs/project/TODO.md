@@ -129,6 +129,22 @@ STRATEGY.md guardrails):
 
 ### Later (0.8 and after, not scheduled)
 
+- **Channels held from the Virtual Console, second only to the Simple Desk**
+  (owner, 2026-12-23): channels mapped to pages on a board through the
+  Virtual Console, held over cues, effects, previews and Park, and under the
+  Simple Desk. The place is kept in the order (`Universe::FaderPriority`,
+  between Park and Desk). Today's sliders keep mixing with cues as they do;
+  what a "held" control is, and how it lets go, is to be agreed first.
+- **Hazards marked by channel and range** (owner, 2026-12-23): a definition
+  says which values of which channel are safe, arm or fire; a laser of class
+  3R and up is dangerous at any intensity, so every channel that can make it
+  emit is held at its safe value. Until then the app holds 0 on every
+  channel, which a few lasers' manuals do not promise is dark.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
+
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
   anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,

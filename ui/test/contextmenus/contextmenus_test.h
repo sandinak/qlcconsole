@@ -59,6 +59,8 @@ private slots:
     void aPaletteHasOneMenuEverywhere();
     void severalPalettesDuplicateInOneStep();
     void aLookRowPutsItsOwnItemsOnTop();
+    /** "no delete effect" (2026-12-24) */
+    void aLookRowHasADelete();
     /** vc-context-menu: a line row's ⋯ and the cue's Line ⋯ */
     void aLineRowFollowsTheCanon();
     void aFunctionHasOneMenuEverywhere();

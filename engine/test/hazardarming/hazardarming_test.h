@@ -404,6 +404,15 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
@@ -449,7 +458,6 @@ private slots:
      *  tap and a press never let go are refused. */
     void theHoldIsLearnedFromAPressHeld();
     /** 10: a GO in Blind grants nothing. */
-    void blindNeverFreezesAHazardOn();
     void aGoInBlindGrantsNothing();
     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
      *  are flagged in Show Review. */

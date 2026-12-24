@@ -2856,6 +2856,19 @@ bool Universe::writePastGM(int address, uchar value)
     return write(address, value, true);
 }
 
+bool Universe::writeDesk(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    if (Q_UNLIKELY(writeBlocked(address)))
+        return false;
+    // Not this frame nor the last one (pastGM() counts both). Before the
+    // write: write() works out the post-GM value.
+    m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed) - 2,
+                                 std::memory_order_relaxed);
+    return write(address, value, true);
+}
+
 bool Universe::writeMultiple(int address, quint32 value, int channelCount)
 {
     if (!clipToUniverse(address, value, channelCount))

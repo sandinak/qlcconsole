@@ -339,6 +339,55 @@ public:
      *  and one releaseMachineryForEdit() keeps drawn. Main thread. */
     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
 
+    /****************************************************************
+     * The Simple Desk: over everything but safety (Universe::Desk)
+     ****************************************************************/
+    /** What the Simple Desk holds now: absolute address -> value. Said by
+     *  the desk at every change, whole. It is laid on the output by the
+     *  desk's own fader; here it is for
+     *  - a curtain (any machinery): where a stop, an edit pick or a Back
+     *    holds it follows the hand, so letting go of the desk leaves it
+     *    there; while editing it is drawn where the hand has it, not where
+     *    the cue in edit would put it (heldForEdit());
+     *  - a hazard: a channel of it held (only ever at 0: hazardAt()) turns
+     *    the whole unit off, and it stays off, once let go too, until the
+     *    next GO that fires it.
+     *  @p repatched: the fixtures changed under it. Main thread. */
+    void setDeskLevels(const QMap<uint, uchar> &levels, bool repatched = false);
+    QMap<uint, uchar> deskLevels() const { return m_deskLevels; }
+    /** True while the desk holds a channel of curtain (machine) @p fixtureId */
+    bool deskMovesMachine(quint32 fixtureId) const;
+    /** The channels of machine @p fixtureId the Simple Desk holds (fixture
+     *  channel -> value) */
+    QMap<quint32, uchar> deskMachineLevels(quint32 fixtureId) const;
+    /** The hazard absolute address @p abs belongs to, else
+     *  Fixture::invalidId(): the desk never takes it above 0, armed or
+     *  not. Any thread. */
+    quint32 hazardAt(quint32 abs) const;
+    /** Why the desk doesn't raise hazard @p fixtureId, and what does fire it */
+    QString hazardDeskReason(quint32 fixtureId) const;
+
+    /* A hazard worked by hand, on the Simple Desk's own faders (owner,
+     * 2026-12-23: to test its DMX). Only in Rehearsal, only while every
+     * spotter on its list has armed it (Running) or holds it (Burst), never
+     * parked, in Blind, in a Rehearse run or locked out. Its fire layer is
+     * its own, each gate read on the output's thread: a disarm, a Kill, a
+     * hold let go of, a Burst's limit and the lockout close it at once.
+     * What closed it takes the levels away for good: arming or holding
+     * again finds nothing to let out. While the hand has it, its cue does
+     * not; let go of, it stays off until a later GO fires it. */
+    /** Whether the hand may raise hazard @p fixtureId now; @p why: what
+     *  stops it, when not. Main thread. */
+    bool handMayRaise(quint32 fixtureId, QString *why = nullptr) const;
+    /** One channel of a hazard set by hand (absolute address); the unit's
+     *  others stay as they went out. False, nothing changed, when it may
+     *  not. Main thread. */
+    bool setHandLevel(quint32 abs, uchar value, QString *why = nullptr);
+    /** The hand lets go of hazard @p fixtureId (all of it): off */
+    void releaseHand(quint32 fixtureId);
+    /** What the hand holds on hazards: absolute address -> value. Any thread. */
+    QMap<uint, uchar> handLevels() const;
+
     /** Q350 (Fixture::OneShotBehaviour): a Back from a run. Each one-shot
      *  (a kabuki, a dropping scrim) is held where it is -- dropped stays
      *  dropped -- until the next GO, so going back never fires it again.
@@ -913,6 +962,15 @@ public:
      *  and takes back every grant, as a Kill would; turning it off leaves
      *  them disarmed (armed again only on purpose). Any thread. */
     void setRehearsing(bool on);
+    /** The master lockout: while on, nothing arms, holds or fires a hazard
+     *  -- no cue, phone, board or hand on the Simple Desk -- until it is
+     *  turned off at the desk. Turned on, it is a Kill first; turned off,
+     *  every hazard is left disarmed and a hold still down must be let go
+     *  of and pressed again. Kept on this computer, not in the show: still
+     *  on when the app is opened again. hazardsChanged() says it. Main
+     *  thread. */
+    void setHazardLockout(bool on);
+    bool hazardsLockedOut() const { return m_lockedOut.load(std::memory_order_acquire); }
     bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
     /** Any arm on: the Board operator's or a spotter's phone's. Not
      *  "something may fire": that is anyHazardArmed() */
@@ -1070,6 +1128,8 @@ signals:
     /** holdStageMachinery() held, or let go of, the machinery. On the main
      *  thread. */
     void stageMachineryChanged();
+    /** setDeskLevels() changed something. Main thread. */
+    void deskLevelsChanged();
     /** A hazard's arming, hold, list or skips changed. Main thread. */
     void hazardsChanged();
     /** A line was added to hazardLog() (with its time). Main thread. */
@@ -1191,6 +1251,11 @@ private:
     void forgetDrawnMachinery();
     void checkPreviewedMachinery();
     std::unique_ptr<OutputLayer> m_editLayer;
+    /** What the Simple Desk holds (main thread) */
+    QMap<uint, uchar> m_deskLevels;
+    /** The machinery among it (guarded by m_machineMutex): fixture ->
+     *  channel -> value */
+    QHash<quint32, QMap<quint32, uchar>> m_deskMachines;
     /** One-shots held by a Back until the next GO (guarded) */
     QHash<quint32, QByteArray> m_backHeld;
     quint32 m_backGen = 0;
@@ -1326,6 +1391,11 @@ private:
          *  the main thread (finishPhoneWork()) */
         std::atomic<bool> phoneLetGo { false };
         std::atomic<bool> phoneDisarmed { false };
+        /** The hand's own gates (setHandLevel()): this hold down under the
+         *  very let-go count the hand raised it at, this arm on */
+        std::atomic<quint32> handGen { 0 };
+        FaderGate handGate;
+        FaderGate handArmGate;
     };
     HoldLine m_holds[kHolds];
     /** H1: one fire layer per kind and set of holds, its gate open only
@@ -1336,6 +1406,8 @@ private:
     struct GateSet
     {
         bool burst = true;
+        /** The hand's (setHandLevel()), not a cue's */
+        bool hand = false;
         quint32 mask = 0;
         FaderGate gate;
         const FaderGate *others[kHolds] = {};
@@ -1345,11 +1417,17 @@ private:
     };
     std::vector<std::unique_ptr<GateSet> > m_gateSets;
     /** The set for @p burst and @p mask, made now if new (apply mutex) */
-    GateSet *gateSet(bool burst, quint32 mask);
+    GateSet *gateSet(bool burst, quint32 mask, bool hand = false);
     /** Whether every gate of @p mask is open now (any thread) */
     bool gatesOpen(bool burst, quint32 mask) const;
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
+    std::atomic<bool> m_lockedOut { false };       ///< setHazardLockout()
+    /** No run fires, arms or calls anything now */
+    bool nothingFires() const
+    {
+        return m_rehearsing.load(std::memory_order_acquire) || m_lockedOut.load(std::memory_order_acquire);
+    }
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };
@@ -1547,6 +1625,46 @@ private:
     static constexpr qint64 kBurstDeadlineGraceMs = 250;
     /** Each Reach's own number (safety re-review S-b) */
     quint32 m_reachSerial = 0;
+    /** The hazards the Simple Desk holds off (m_hazardMutex), and the last
+     *  step reached when it took or let go of each: only a later one fires
+     *  it again */
+    QSet<quint32> m_deskOff;
+    QHash<quint32, quint32> m_deskOffSerial;
+    /** Those of m_deskOff the desk holds at 0; the rest the hand has */
+    QSet<quint32> m_deskZero;
+    /** m_deskOff worked out again (m_hazardMutex held); true: it changed */
+    bool retakeDeskLocked();
+    /** What the hand has up (m_hazardMutex): hazard -> its every channel */
+    QHash<quint32, QByteArray> m_hand;
+    /** How long each Burst has been up by hand under this press of its
+     *  holds: it is cut at its limit, and pumping the fader buys no more */
+    struct HandBurst
+    {
+        qint64 usedMs = 0;
+        qint64 upSince = -1;
+        quint64 press = 0;      //!< its holds' let-go counts, summed
+    };
+    QHash<quint32, HandBurst> m_handBursts;     // main thread
+    /** The hand's gate over all its holds: Rehearsal on, and the step the
+     *  levels were laid at still the current one */
+    std::atomic<bool> m_handOpen { false };
+    std::atomic<quint32> m_handStep { 1 };
+    std::atomic<quint32> m_handGrant { 0 };
+    std::atomic<qint64> m_handDeadline { -1 };
+    /** [0] Running, [1] Burst (with the limit) */
+    FaderGate m_handCommon[2];
+    QTimer *m_handTimer = nullptr;
+    /** Whether the output lets the hand's levels for such a hazard out */
+    bool handGatesOpen(bool burst, quint32 mask) const;
+    /** Whether every hold (arm) of @p mask is on now, granted or not */
+    bool holdsOn(bool burst, quint32 mask) const;
+    quint64 pressCount(quint32 mask) const;
+    uint handLimitMs(quint32 fixtureId) const;
+    /** Every hand level whose gate has closed goes. Main thread. */
+    void checkHands();
+    void dropHands(const QSet<quint32> &ids, const QString &why);
+    void updateHandClock();
+    void updateHandOpen();
     /** Tests only: run between the two reads of a step's Hold state, and
      *  in a grant between its working out and its write-back */
     static std::function<void()> s_testBetweenHoldReads;

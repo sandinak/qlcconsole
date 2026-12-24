@@ -31,7 +31,11 @@
 #include "fixturedefupdates.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "qlcmodifierscache.h"
+#include "channelmodifier.h"
 #include "rgbscriptscache.h"
+#include "inputoutputmap.h"
+#include "universe.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "effectscript.h"
@@ -50,6 +54,7 @@
 #define KXMLEmbeddedFixture     QStringLiteral("FixtureDefinition")
 #define KXMLEmbeddedEffect      QStringLiteral("EffectScript")
 #define KXMLEmbeddedRGB         QStringLiteral("RGBScript")
+#define KXMLEmbeddedModifier    QStringLiteral("ChannelModifier")
 
 namespace
 {
@@ -139,6 +144,12 @@ namespace
         return n + QString(KExtFixture);
     }
 
+    QString modifierFileName(const QString &name)
+    {
+        const QString n = safeFileName(name.simplified());
+        return (n.isEmpty() ? QStringLiteral("modifier") : n) + KExtModifierTemplate;
+    }
+
     QString subFolder(ShowEmbedding::Kind kind)
     {
         switch (kind)
@@ -146,6 +157,7 @@ namespace
             case ShowEmbedding::FixtureDefinition: return QStringLiteral("Fixtures");
             case ShowEmbedding::EffectScript:      return QStringLiteral("EffectScripts");
             case ShowEmbedding::RGBScript:         return QStringLiteral("RGBScripts");
+            case ShowEmbedding::Modifier:          return QStringLiteral("ChannelModifiers");
         }
         return QString();
     }
@@ -179,6 +191,7 @@ namespace
             case ShowEmbedding::FixtureDefinition: return QObject::tr("fixture definition");
             case ShowEmbedding::EffectScript:      return QObject::tr("effect script");
             case ShowEmbedding::RGBScript:         return QObject::tr("RGB script");
+            case ShowEmbedding::Modifier:          return QObject::tr("channel modifier");
         }
         return QString();
     }
@@ -198,6 +211,8 @@ QString ShowEmbedding::Item::key() const
             return QStringLiteral("effect:") + file;
         case RGBScript:
             return QStringLiteral("rgb:") + file;
+        case Modifier:
+            return QStringLiteral("modifier:") + name;
     }
     return QString();
 }
@@ -209,6 +224,8 @@ QString ShowEmbedding::Item::displayName() const
         what = manufacturer + QLatin1Char(' ') + model;
     else if (kind == RGBScript && !name.isEmpty())
         what = QStringLiteral("%1 (%2)").arg(name, file);
+    else if (kind == Modifier)
+        what = name;
     else
         what = file;
     return QStringLiteral("%1 (%2)").arg(what, kindWord(kind));
@@ -438,6 +455,8 @@ bool ShowEmbedding::loadXML(QXmlStreamReader &xml)
             it.kind = EffectScript;
         else if (xml.name() == KXMLEmbeddedRGB)
             it.kind = RGBScript;
+        else if (xml.name() == KXMLEmbeddedModifier)
+            it.kind = Modifier;
         else
         {
             qWarning() << Q_FUNC_INFO << "Unknown embedded item" << xml.name();
@@ -465,6 +484,7 @@ bool ShowEmbedding::loadXML(QXmlStreamReader &xml)
                              "(its checksum does not match)").arg(it.displayName());
         }
         if ((it.kind == FixtureDefinition && (it.manufacturer.isEmpty() || it.model.isEmpty()))
+            || (it.kind == Modifier && it.name.isEmpty())
             || (it.kind != FixtureDefinition && it.file.isEmpty()) || it.bytes.isEmpty())
             continue;
         if (!hasItem(it.key()))
@@ -484,6 +504,8 @@ void ShowEmbedding::saveXML(QXmlStreamWriter *xml) const
             xml->writeStartElement(KXMLEmbeddedFixture);
         else if (it.kind == EffectScript)
             xml->writeStartElement(KXMLEmbeddedEffect);
+        else if (it.kind == Modifier)
+            xml->writeStartElement(KXMLEmbeddedModifier);
         else
             xml->writeStartElement(KXMLEmbeddedRGB);
         if (it.kind == FixtureDefinition)
@@ -529,6 +551,8 @@ void ShowEmbedding::apply(const QString &showFolder)
         it.usingShow = false;
         if (it.kind == FixtureDefinition)
             applyFixture(it);
+        else if (it.kind == Modifier)
+            applyModifier(it);
         else
             applyScript(it);
     }
@@ -634,6 +658,41 @@ void ShowEmbedding::applyScript(Item &item)
     item.usingShow = true;
 }
 
+void ShowEmbedding::applyModifier(Item &item)
+{
+    QLCModifiersCache *cache = m_doc->modifiersCache();
+    ChannelModifier *computer = cache->modifier(item.name);
+    if (computer != nullptr && computer->isMissing())
+        computer = nullptr;
+    item.state = computer != nullptr ? Different : ShowOnly;
+
+    std::unique_ptr<ChannelModifier> mod(new ChannelModifier());
+    if (!mod->fromXML(item.bytes, ChannelModifier::UserTemplate))
+    {
+        qWarning() << Q_FUNC_INFO << "the show's copy of" << item.displayName() << "does not load";
+        m_problems << (item.state == ShowOnly
+                       ? tr("The show's copy of %1 cannot be read").arg(item.displayName())
+                       : tr("The show's copy of %1 cannot be read; this computer's is used")
+                             .arg(item.displayName()));
+        return;
+    }
+    mod->setName(item.name);        // what the fixtures ask for
+    if (computer != nullptr)
+    {
+        item.computerPath = computer->sourceFile();
+        bool ok = false;
+        const QByteArray bytes = readFile(item.computerPath, &ok);
+        item.computerSha = sha256(ok ? bytes : computer->toXML());
+        if (computer->sameCurve(*mod))
+        {
+            item.state = Identical;
+            return;
+        }
+    }
+    cache->setShowModifier(mod.release());
+    item.usingShow = true;
+}
+
 void ShowEmbedding::applyShowFolder(const QString &showFolder)
 {
     const QDir root(showFolder);
@@ -671,6 +730,39 @@ void ShowEmbedding::applyShowFolder(const QString &showFolder)
             m_showDefs.insert(it.key(), def);
             it.file = f;
             it.bytes = readFile(path);
+            it.sha256 = sha256(it.bytes);
+            it.from = QStringLiteral("showfolder");
+            it.fromModified = QFileInfo(path).lastModified();
+            it.embedded = QDateTime::currentDateTimeUtc();
+            it.fromShowFolder = true;
+            it.showPath = path;
+            it.state = ShowOnly;
+            it.usingShow = true;
+            m_items << it;
+        }
+    }
+
+    /* Channel modifiers, by the name a fixture asks for. */
+    const QDir modDir(root.absoluteFilePath(QStringLiteral("ChannelModifiers")));
+    if (modDir.exists())
+    {
+        const QStringList files = modDir.entryList(QStringList() << QStringLiteral("*") + KExtModifierTemplate,
+                                                   QDir::Files | QDir::Readable);
+        for (const QString &f : files)
+        {
+            const QString path = modDir.absoluteFilePath(f);
+            bool ok = false;
+            Item it;
+            it.kind = Modifier;
+            it.file = f;
+            it.bytes = readFile(path, &ok);
+            std::unique_ptr<ChannelModifier> mod(new ChannelModifier());
+            if (!ok || !mod->fromXML(it.bytes, ChannelModifier::UserTemplate) || mod->name().isEmpty())
+                continue;
+            it.name = mod->name();
+            if (hasItem(it.key()) || m_doc->modifiersCache()->modifier(it.name) != nullptr)
+                continue;
+            m_doc->modifiersCache()->setShowModifier(mod.release());
             it.sha256 = sha256(it.bytes);
             it.from = QStringLiteral("showfolder");
             it.fromModified = QFileInfo(path).lastModified();
@@ -791,6 +883,8 @@ void ShowEmbedding::restoreComputer()
     m_showDefs.clear();
     m_displaced.clear();
     m_undo.clear();
+    if (m_doc->modifiersCache() != nullptr)
+        m_doc->modifiersCache()->restoreComputer();
     if (m_doc->rgbScriptsCache() != nullptr)
         m_doc->rgbScriptsCache()->clearShowScripts();
     if (cache != nullptr)
@@ -891,6 +985,62 @@ void ShowEmbedding::collect()
         it.manufacturer = def->manufacturer();
         it.model = def->model();
         add(it, def->definitionSourceFile());
+    }
+
+    /* Channel modifiers of the user's own. By curve, not by file: the one in
+       use may have been edited here, or its file be gone. */
+    foreach (Fixture *fx, m_doc->fixtures())
+    {
+        if (fx == nullptr)
+            continue;
+        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
+        for (ChannelModifier *mod : mods)
+        {
+            if (mod == nullptr || mod->type() == ChannelModifier::SystemTemplate)
+                continue;
+            Item it;
+            it.kind = Modifier;
+            it.name = mod->name();
+            if (seen.contains(it.key()))
+                continue;
+            seen.insert(it.key());
+            const Item *old = nullptr;
+            for (const Item &o : m_items)
+                if (o.key() == it.key())
+                    old = &o;
+            if (old != nullptr)
+            {
+                /* A stand-in: the copy the show has is one that can't be
+                   read. Kept, as it was. */
+                ChannelModifier was;
+                if (mod->isMissing()
+                    || (was.fromXML(old->bytes, ChannelModifier::UserTemplate) && was.sameCurve(*mod)))
+                {
+                    out << *old;
+                    continue;
+                }
+            }
+            if (mod->isMissing())
+                continue;           // only its name, and the fixture has that
+            const QString path = mod->sourceFile();
+            bool ok = false;
+            it.bytes = readFile(path, &ok);
+            ChannelModifier there;
+            const bool inFile = ok && there.fromXML(it.bytes, ChannelModifier::UserTemplate)
+                                && there.sameCurve(*mod);
+            if (!inFile)
+                it.bytes = mod->toXML();
+            it.sha256 = sha256(it.bytes);
+            it.file = inFile ? QFileInfo(path).fileName() : modifierFileName(it.name);
+            it.from = inFile ? classify(path) : QStringLiteral("user");
+            it.fromModified = inFile ? QFileInfo(path).lastModified() : now;
+            it.embedded = now;
+            it.state = Identical;
+            it.computerPath = path;
+            it.computerSha = it.sha256;
+            it.usingShow = false;
+            out << it;
+        }
     }
 
     /* Scripts the looks use. */
@@ -1009,6 +1159,44 @@ ShowEmbedding::Compatibility ShowEmbedding::compatibility(const QString &key) co
            names the fixtures and the functions it would change. */
         const FixtureDefUpdates::Impact im = FixtureDefUpdates::impact(m_doc, from, to, tr("this computer's copy"));
         c.problems << im.refused << im.confirm;
+        c.compatible = c.problems.isEmpty();
+        return c;
+    }
+
+    if (it.kind == Modifier)
+    {
+        /* Any curve fits any channel, but every one of these would send
+           something else: which, and what each sends at full. */
+        ChannelModifier show;
+        ChannelModifier *here = m_doc->modifiersCache()->computerModifier(it.name);
+        if (here == nullptr || !show.fromXML(it.bytes, ChannelModifier::UserTemplate))
+            return c;
+        foreach (Fixture *fx, m_doc->fixtures())
+        {
+            if (fx == nullptr)
+                continue;
+            const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
+            for (auto m = mods.constBegin(); m != mods.constEnd(); ++m)
+            {
+                if (m.value() == nullptr || m.value()->name() != it.name)
+                    continue;
+                const QLCChannel *ch = fx->channel(m.key());
+                const int now = show.getValue(255), then = here->getValue(255);
+                c.problems << (now != then
+                    ? tr("%1, channel %2 %3: at full it sends %4 now, %5 with this computer's")
+                          .arg(fx->name()).arg(m.key() + 1).arg(ch != nullptr ? ch->name() : QString())
+                          .arg(now).arg(then)
+                    : tr("%1, channel %2 %3: the same at full, other values on the way there")
+                          .arg(fx->name()).arg(m.key() + 1).arg(ch != nullptr ? ch->name() : QString()));
+            }
+        }
+        const int kMost = 12;
+        if (c.problems.size() > kMost)
+        {
+            const int more = int(c.problems.size()) - kMost;
+            c.problems = c.problems.mid(0, kMost);
+            c.problems << tr("and %n more channel(s)", "", more);
+        }
         c.compatible = c.problems.isEmpty();
         return c;
     }
@@ -1149,12 +1337,33 @@ void ShowEmbedding::repointScripts(const QString &fromPath, const QString &toPat
     }
 }
 
+void ShowEmbedding::repointModifier(ChannelModifier *from, ChannelModifier *to)
+{
+    const QList<Universe *> universes = m_doc->inputOutputMap()->claimUniverses();
+    foreach (Fixture *fx, m_doc->fixtures())
+    {
+        if (fx == nullptr)
+            continue;
+        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
+        for (auto it = mods.constBegin(); it != mods.constEnd(); ++it)
+        {
+            if (it.value() != from)
+                continue;
+            fx->setChannelModifier(it.key(), to);
+            const quint32 address = fx->universeAddress() + it.key();
+            if (fx->isPatched() && address / 512 < quint32(universes.count()))
+                universes.at(address / 512)->setChannelModifier(ushort(address % 512), to);
+        }
+    }
+    m_doc->inputOutputMap()->releaseUniverses(true);
+}
+
 bool ShowEmbedding::useComputers(const QString &key, QString *error)
 {
     Item *it = find(key);
     if (it == nullptr || !it->usingShow)
         return true;
-    if (it->state == ShowOnly || it->computerPath.isEmpty())
+    if (it->state == ShowOnly || (it->computerPath.isEmpty() && it->kind != Modifier))
     {
         if (error != nullptr)
             *error = tr("This computer has no copy of %1.").arg(it->displayName());
@@ -1231,6 +1440,22 @@ bool ShowEmbedding::useComputers(const QString &key, QString *error)
         for (Fixture *fx : users)
             fx->setFixtureDefinition(to, to->mode(fx->fixtureMode()->name()));
     }
+    else if (it->kind == Modifier)
+    {
+        ChannelModifier *from = m_doc->modifiersCache()->modifier(it->name);
+        ChannelModifier *to = m_doc->modifiersCache()->useComputerModifier(it->name);
+        if (to == nullptr)
+        {
+            if (error != nullptr)
+                *error = tr("This computer has no copy of %1.").arg(it->displayName());
+            return false;
+        }
+        Switched undo;
+        undo.key = key;
+        undo.modifier = from;
+        m_undo << undo;
+        repointModifier(from, to);
+    }
     else
     {
         Switched undo;
@@ -1283,6 +1508,14 @@ bool ShowEmbedding::undoChoices()
                     fx->setFixtureDefinition(sw.show, sw.show->mode(m.value()));
             }
         }
+        else if (it->kind == Modifier)
+        {
+            if (sw.modifier == nullptr)
+                continue;
+            ChannelModifier *computer = m_doc->modifiersCache()->modifier(it->name);
+            m_doc->modifiersCache()->setShowModifier(sw.modifier);
+            repointModifier(computer, sw.modifier);
+        }
         else
         {
             const QString computer = it->computerPath;
@@ -1298,6 +1531,39 @@ bool ShowEmbedding::undoChoices()
     m_doc->setModified();
     emit changed();
     return true;
+}
+
+void ShowEmbedding::modifierSaved(const QString &name)
+{
+    m_doc->modifiersCache()->keepShowModifier(name);
+    Item probe;
+    probe.kind = Modifier;
+    probe.name = name;
+    const QString key = probe.key();
+    for (int i = m_undo.size() - 1; i >= 0; --i)
+        if (m_undo.at(i).key == key)
+            m_undo.removeAt(i);
+    if (Item *it = find(key))
+    {
+        it->usingShow = false;
+        it->state = Identical;
+    }
+    foreach (Fixture *fx, m_doc->fixtures())
+    {
+        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
+        bool used = false;
+        for (const ChannelModifier *mod : mods)
+            used = used || (mod != nullptr && mod->name() == name);
+        if (used)
+        {
+            // The same modifier, its curve new: what each channel rests at too
+            ChannelModifier *mod = m_doc->modifiersCache()->modifier(name);
+            repointModifier(mod, mod);
+            m_doc->setModified();
+            break;
+        }
+    }
+    emit changed();
 }
 
 void ShowEmbedding::computerFileChanged(const QString &path)
@@ -1366,9 +1632,22 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
         userDir = QLCFixtureDefCache::userDefinitionDirectory();
     else if (it->kind == EffectScript)
         userDir = EffectScriptCache::userScriptsDirectory();
+    else if (it->kind == Modifier)
+        userDir = QLCModifiersCache::userTemplateDirectory();
     else
         userDir = RGBScriptsCache::userScriptsDirectory();
     userDir.mkpath(QStringLiteral("."));
+
+    /* The app's own of a name is read before the user's: a file beside it
+       would never be used. */
+    if (it->kind == Modifier && !it->computerPath.isEmpty()
+        && isUnder(it->computerPath, QLCModifiersCache::systemTemplateDirectory().absolutePath()))
+    {
+        if (error != nullptr)
+            *error = tr("%1 has the name of one that comes with qlcconsole, so it can't be "
+                        "installed. The show goes on using its own copy.").arg(it->displayName());
+        return false;
+    }
 
     /* Over this computer's own file when it is one of the user's; beside the
        app's (a user copy replaces a shipped one), or new, in the user folder. */
@@ -1380,15 +1659,18 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
         QString name = safeFileName(it->file);
         if (it->kind == FixtureDefinition && !name.endsWith(KExtFixture, Qt::CaseInsensitive))
             name = fixtureFileName(*it);
+        if (it->kind == Modifier)
+            name = modifierFileName(it->name);
         target = userDir.absoluteFilePath(name);
         /* A definition this computer does not have, whose file name another
            one has: beside it, not over it. (A script's file name is its name,
            so one there is the same script.) */
-        if (it->kind == FixtureDefinition)
+        if (it->kind == FixtureDefinition || it->kind == Modifier)
         {
-            const QString stem = QFileInfo(name).completeBaseName();
+            const QString ext = it->kind == Modifier ? QString(KExtModifierTemplate) : QString(KExtFixture);
+            const QString stem = name.left(name.size() - ext.size());
             for (int n = 2; QFileInfo(target).exists() || QFileInfo(target).isSymLink(); ++n)
-                target = userDir.absoluteFilePath(QStringLiteral("%1 %2%3").arg(stem).arg(n).arg(KExtFixture));
+                target = userDir.absoluteFilePath(QStringLiteral("%1 %2%3").arg(stem).arg(n).arg(ext));
         }
     }
 
@@ -1413,6 +1695,12 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
             def->setDefinitionSourceFile(target);
         if (QLCFixtureDef *old = m_displaced.take(key))
             m_retired << old;
+    }
+    else if (it->kind == Modifier)
+    {
+        if (ChannelModifier *mod = m_doc->modifiersCache()->modifier(it->name))
+            mod->setSourceFile(target);
+        m_doc->modifiersCache()->keepShowModifier(it->name);
     }
     else
     {

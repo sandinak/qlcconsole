@@ -45,6 +45,7 @@
 #include "qlcui_export.h"
 
 class QProgressDialog;
+class SignalWatcher;
 class QDateTime;
 class QSettings;
 class QXmlStreamWriter;
@@ -879,6 +880,7 @@ public:
     /** The footer chip "Testing channels: N held" (Connections' Test mode);
      *  hidden while Test is off. */
     QToolButton *testChannelsChip() const { return m_statusTestChip; }
+    QToolButton *simpleDeskChip() const { return m_statusSimpleDeskChip; }
     /** The footer's chip for this computer's desk (DeskChip). */
     class DeskChip *deskChip() const { return m_statusDeskChip; }
     class SurfaceChips *surfaceChips() const { return m_statusSurfaceChips; }
@@ -1392,6 +1394,9 @@ public:
 private slots:
     /** Slot called by autosave timer to perform autosave */
     void slotAutosave();
+    /** Write the show's recovery copy to @a autosavePath, as it is now;
+     *  false when it could not (m_autosaveFailure says why) */
+    bool writeAutosave(const QString &autosavePath);
     /** The status chip says the last autosave failed, and @a why on hover */
     void autosaveFailed(const QString &why);
 
@@ -1404,6 +1409,45 @@ private:
 
     /** Remove autosave file for current document */
     void removeAutosaveFile();
+
+    /** The user's qlcconsole folder (an unnamed show's autosave is there) */
+    static QString userDataFolder();
+
+    /*********************************************************************
+     * Saved, and quit, from outside (appsignals.cpp)
+     *********************************************************************/
+public:
+    /** From now on a Unix signal is answered (main() calls it once the show
+     *  is open): SIGUSR1 saves; SIGUSR2, SIGTERM, SIGHUP and SIGINT save and
+     *  quit. In Operate and Rehearsal each writes a recovery copy and the
+     *  show runs on. Work that could not be saved keeps the app open. */
+    void listenForSignals();
+
+    /** Where the answer to the last signal is written, one line */
+    static QString signalResultFile();
+
+private slots:
+    void slotSignalCaught(int signo);
+    /** Save and quit as asked, or look again in a moment */
+    void answerSignal();
+
+private:
+    /** Save without asking anything; true when closing now loses nothing */
+    bool saveForSignal(bool live, QString *said);
+    void finishSignal(const QString &said, bool quit);
+
+    SignalWatcher *m_signalWatcher = nullptr;
+    bool m_signalPending = false;
+    bool m_signalQuit = false;
+    QString m_signalName;
+    int m_signalCloses = 0;
+    QElapsedTimer m_signalClock;
+    /** How long a show being opened is waited for */
+    int m_signalPatienceMs = 60000;
+    /** closeEvent() asks nothing: the show was saved for a signal */
+    bool m_quitBySignal = false;
+    /** Ends the event loop; a test puts its own here */
+    std::function<void()> m_signalExit = []() { QCoreApplication::exit(0); };
 
 public:
     /** What to do with a saved show's autosave when the show is opened */
@@ -1626,6 +1670,10 @@ private:
     /** "Testing channels: N held": Test mode on Connections' DMX map is on
      *  (hidden otherwise); a click turns it off. */
     class QToolButton* m_statusTestChip = nullptr;
+    /** "Simple Desk Holds 3": shown while it holds any channel. Its menu
+     *  lists each one and lets go of it, or of all. */
+    class QToolButton* m_statusSimpleDeskChip = nullptr;
+    void updateSimpleDeskChip();
     /** Add @p chip to the footer with its icon (FooterBadge) before it. */
     void addFooterChip(class QStatusBar *sb, QWidget *chip, const QString &id, bool permanent = false,
                        bool withBadge = true);

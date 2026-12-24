@@ -5950,7 +5950,8 @@ void MonitorGraphicsView::updatePlatforms()
         const QList<QPolygonF> parts = sceneryParts(sc, pose, &flown);
         SceneryItem *sci = new SceneryItem(sc, m_doc, anchor, parts, m_pov != PovTop);
         sci->setParts(anchor, parts, flown, pose);
-        sci->setHeldMark(sceneryHeldForEdit(sc));
+        sci->setHeldMark(sceneryHeldForEdit(sc), sceneryHeldForEdit(sc)
+                         && m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()));
         sci->setMovable(!m_layoutLocked);
         m_scene->addItem(sci);
         m_sceneryItems.insert(sc->id(), sci);
@@ -6567,7 +6568,8 @@ void MonitorGraphicsView::refreshScenery(quint32 sceneryId)
     if (sci == nullptr || sc == nullptr)
         return;
     const Scenery::Pose pose = sceneryPose(sc);
-    sci->setHeldMark(sceneryHeldForEdit(sc));
+    sci->setHeldMark(sceneryHeldForEdit(sc), sceneryHeldForEdit(sc)
+                         && m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()));
     if (sci->hasPose() && sci->pose() == pose)
         return;
     bool flown = false;

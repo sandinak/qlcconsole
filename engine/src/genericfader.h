@@ -84,6 +84,9 @@ struct FaderGate
      *  every hold and arm let go (safety re-reviews R1, F4) */
     const std::atomic<quint32> *killsAsked = nullptr;
     const std::atomic<quint32> *killsDone = nullptr;
+    /** The hazards' master lockout (OutputRuleKeeper::setHazardLockout()):
+     *  closed while it is on */
+    const std::atomic<bool> *lockout = nullptr;
     /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
      *  header here, tests include this under #define private public) */
     static qint64 nowMs();
@@ -94,6 +97,8 @@ struct FaderGate
            gate's reads is then seen as asked != finished -- never a stale
            "held" read with both counters caught up. */
         const quint32 done = killsAsked != nullptr ? killsDone->load(std::memory_order_seq_cst) : 0;
+        if (lockout != nullptr && lockout->load(std::memory_order_seq_cst))
+            return false;
         if (!flag->load(std::memory_order_acquire)
             || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
             return false;
