@@ -618,3 +618,19 @@ void OSC_Test::anOutputWithNoTargetSaysSo()
     QVERIFY(plugin.outputProblems(0, 3).isEmpty());
     plugin.closeOutput(1, 4);
 }
+
+void OSC_Test::aNewNetworkLeavesTheLinesInPlace()
+{
+    // Patched on line 1, whose address sorts after any this computer has
+    // (loopback, at least): those are the networks that appear.
+    OSCPlugin plugin;
+    OSCIO patched;
+    patched.IPAddress = "99.0.0.1";
+    patched.controller = NULL;
+    plugin.m_IOmapping = QList<OSCIO>() << patched;
+    plugin.m_ifaceScan.invalidate();
+
+    const QStringList lines = plugin.outputs();
+    QVERIFY2(lines.count() > 1, "this computer has no IPv4 address at all");
+    QCOMPARE(lines.first(), QString("99.0.0.1"));
+}

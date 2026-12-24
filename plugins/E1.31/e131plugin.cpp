@@ -55,6 +55,13 @@ void E131Plugin::init()
     else
         m_ifaceWaitTime = 0;
 
+    /* A line's position is what a patch holds, for the whole session: lines
+       already in the list never move. A network that appears mid-show is
+       added after them (sorted among the new ones only); this used to sort
+       the whole list, and a Wi-Fi joining sent a patched universe out by
+       another interface. One that goes stays, for the same reason. As
+       ArtNetPlugin::init(). */
+    QList<E131IO> discovered;
     foreach (QNetworkInterface iface, QNetworkInterface::allInterfaces())
     {
         foreach (QNetworkAddressEntry entry, iface.addressEntries())
@@ -76,14 +83,20 @@ void E131Plugin::init()
                         break;
                     }
                 }
+                for (int j = 0; alreadyInList == false && j < discovered.count(); j++)
+                {
+                    if (discovered.at(j).address == tmpIO.address)
+                        alreadyInList = true;
+                }
                 if (alreadyInList == false)
                 {
-                    m_IOmapping.append(tmpIO);
+                    discovered.append(tmpIO);
                 }
             }
         }
     }
-    std::sort(m_IOmapping.begin(), m_IOmapping.end(), addressCompare);
+    std::sort(discovered.begin(), discovered.end(), addressCompare);
+    m_IOmapping.append(discovered);
 }
 
 QString E131Plugin::name() const

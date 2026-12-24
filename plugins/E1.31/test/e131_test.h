@@ -64,6 +64,9 @@ private slots:
     /** What an sACN source sends reaches the input: the right universe,
      *  the channels that changed, a short packet's channels only. */
     void aUnicastSourceDrivesTheInput();
+
+    /** A network that appears mid-show never renumbers the patched lines. */
+    void aNewNetworkLeavesTheLinesInPlace();
 };
 
 #endif
