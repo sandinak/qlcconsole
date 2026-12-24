@@ -4257,11 +4257,19 @@ void WebAccess_Test::theCrewPinLetsASpottersPhoneInAndNoFurther()
     jet->setUniverse(0);
     jet->setAddress(20);
     m_doc->addFixture(jet);
+    // A Running one too, to arm.
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setUniverse(0);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
     runShow();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
     const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
     QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
     QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
     m_doc->operateSettings()->setRemoteGo(true);
@@ -4297,6 +4305,17 @@ void WebAccess_Test::theCrewPinLetsASpottersPhoneInAndNoFurther()
     heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|needpin")));
+    // Armed with the new one, then the crew PIN cleared: disarmed, and locked again.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|9753"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(lso));
+    QVERIFY(m_doc->crewCalls()->setPin(QString()));
+    QTRY_VERIFY(!k->isSpotterArmed(lso));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|needpin")));
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("9753")));
     // Too many wrong ones: the right crew PIN is refused too, until the lockout ends.
     for (int i = 0; i < 6; ++i)
         ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|0000"));

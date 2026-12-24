@@ -234,7 +234,7 @@ void PhoneSheetPrint::paint(QPainter *painter, const QRect &area, const PhoneShe
                       tr("%1, page %2 of %3. Made %4: cues change, so check the date.")
                           .arg(page.sheet.name).arg(index + 1).arg(pages)
                           .arg(QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat)));
-    painter->drawText(foot, Qt::AlignRight | Qt::AlignVCenter, tr("Lost it? Tell the board operator."));
+    painter->drawText(foot, Qt::AlignRight | Qt::AlignVCenter, tr("Lost it? Tell the board operator: it needs a New QR."));
     painter->restore();
 }
 
@@ -358,7 +358,8 @@ PhoneSheetDialog::PhoneSheetDialog(Doc *doc, const QList<PhoneSheetPage> &pages,
 
     const QString address = pages.isEmpty() ? QString() : QUrl(pages.first().address).authority();
     QLabel *where = new QLabel(tr("The codes open this computer, at %1. Print on the computer that runs the show, "
-                                  "on the show's network, and print again if that address changes.").arg(address), this);
+                                  "on the show's network, and print again if that address changes. "
+                                  "A lost sheet has a code and the PIN on it: press New QR for that person.").arg(address), this);
     where->setObjectName(QStringLiteral("phoneSheetWhere"));
     where->setWordWrap(true);
     root->addWidget(where);

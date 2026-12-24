@@ -1326,6 +1326,10 @@ a line to write it on. With none set, **Set Crew PIN…** is in the window.
 codes open that computer's address, which the window shows. Print again if
 the address changes, or when the cues do: each page has its date.
 
+**A lost sheet** has both the code and the PIN on it. Press **New QR** for
+that person: the lost one then opens nothing, and a phone that used it is let
+go. Then print them another.
+
 **QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
 House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go
 through the system's print dialog (a PDF from there). With no network
