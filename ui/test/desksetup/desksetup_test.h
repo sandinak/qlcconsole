@@ -110,10 +110,14 @@ private slots:
      *  one: the stations, spotters, tokens, PINs and web access as they
      *  were, and a phone paired meanwhile let go; ids are never reused */
     void cancelTakesBackWhatWorkedAtOnce();
-    /** Print QR Codes… (both tabs): one sheet with every crew station and
+    /** Print Sheets… ▸ QR Codes Only… (both tabs): one sheet with every crew station and
      *  spotter, labelled with role and name, the address in words, never
      *  a token; no reachable address says so and prints nothing */
     void onePrintedSheetHoldsEveryPhone();
+    /** Print Sheets…: a page for each phone user with their QR, the crew
+     *  PIN (never the show's), their job (kept with the show, one step) and
+     *  their cues, on as many pages as they need; no secret in words */
+    void eachPhoneUserGetsASheet();
     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
      *  just added, at 1024x640, 1280x800 and 1470x956 */
     void phoneTabsShots();

@@ -36,7 +36,8 @@ class QWidget;
  */
 
 /**
- * Print QR Codes… (File ▸ Show Settings, the Crew and Hazards tabs): one
+ * Print Sheets… ▸ QR Codes Only… (File ▸ Show Settings, the Crew and
+ * Hazards tabs; PhoneSheetDialog has the page for each person): one
  * printable sheet with every phone's QR in the show -- each crew station's
  * and, with Spotters use their phones on, each spotter's -- labelled with
  * its role and name ("Crew: House", "Spotter: Alex") and the address it
@@ -71,6 +72,9 @@ public:
     /** The system's print dialog (a PDF from there), then every page.
      *  False when cancelled or the printer could not start (@p why). */
     static bool print(const QList<Card> &cards, QWidget *parent, QString *why = nullptr);
+    /** @p printer set up (Letter, upright, 12 mm margins) and the system's
+     *  print dialog asked. False: cancelled. */
+    static bool askPrinter(QPrinter *printer, QWidget *parent, const QString &docName, const QString &title);
     /** Tests: answer the print dialog instead of showing it */
     static void setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker);
 };

@@ -63,6 +63,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | G4 cue Link and Loop in the Show Tree | PR #59 | engine tests green in cloud; pool `--strict` not run |
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
+| A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 

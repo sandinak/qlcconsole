@@ -1660,7 +1660,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   phone to, in words: this computer's address on the **show network** (the
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
-  with several addresses gets a picker beside **Print QR Codes…**; with none
+  with several addresses gets a picker beside **Print Sheets…**; with none
   the page says **No network address a phone can reach**. **A crew
   network** (its own Wi-Fi for the phones) is picked once, in **Show
   Settings ▸ Crew ▸ Phones' network**, for the spotters and the crew
@@ -1668,7 +1668,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   picker here goes away, and the tab says *Phones' network: 10.20.0.0/24
   … Set on the Crew tab*. If this computer is not on it the tab says so in
   red (*The crew network 10.20.0.0/24 is not on this computer*), no QR is
-  drawn and **Print QR Codes…** prints nothing and says why. Setting one up: see
+  drawn and **Print Sheets…** prints nothing and says why. Setting one up: see
   [Setting up a crew network](show-control.md#setting-up-a-crew-network). The QR opens
   **/spotter** already paired to that person; the page keeps it for the
   browser tab and takes it off the address bar.
@@ -1687,19 +1687,21 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   hold or arm on a paired phone still asks for the PIN; its **KILL** works
   as soon as it is paired, before the PIN and even while wrong PINs have
   the phone or the crew network locked out (a KILL only makes things
-  safer). The page says so above HOLD: *KILL works now. Type the show PIN
+  safer). The page says so above HOLD: *KILL works now. Type your PIN
   to hold or arm.* A KILL from a paired phone that has not given the PIN
   yet is logged with its station: **Kill from the SL pyro phone (paired,
   no PIN yet)** (**(paired, no PIN)** in a show with no PIN to give). A phone that paired nothing (no card, a wrong or reissued
   one) kills nothing. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name
   (the names are not even sent): it scans.
-- **Print QR Codes…** (here and on the Crew tab) makes one sheet with every
-  phone's QR in the show, the crew stations' and the spotters', each
-  labelled with its role and name (*Crew: House*, *Spotter: Alex*) and the
-  address in words (twelve to a page), through the system's print dialog
-  (a PDF from there). With no network address a phone can reach it prints
-  nothing and says so: those codes would not work.
+- **Print Sheets…** (here and on the Crew tab) makes a page for each phone
+  user: their QR and PIN, what they do, and the cues to watch for. Or every
+  QR code on one sheet. See [A sheet for each phone
+  user](show-control.md#a-sheet-for-each-phone-user).
+- **The PIN a spotter types** is the crew PIN (Show Settings ▸ Crew ▸ Set
+  Crew PIN…), once their phone has scanned their QR. It opens their own page
+  and nothing else. The show's PIN works too, but it also works GO from a
+  phone and opens Design, so keep it to the operator.
 
 ### Spotters on phones
 

@@ -69,6 +69,9 @@
 #include "crewsettingspage.h"
 #include "crewcalls.h"
 #include "phoneqrsheet.h"
+#include "phonesheetdialog.h"
+#include <QTextDocument>
+#include <memory>
 #include <QDoubleSpinBox>
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
@@ -1281,7 +1284,7 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QVERIFY(hz->spotterAddress().isEmpty());
     QVERIFY(hz->qrLabel()->pixmap().isNull());
     QVERIFY2(hz->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(hz->qrCaption()->text()));
-    // Print QR Codes… prints none of them, and says why (no dead card).
+    // Print Sheets… prints none of them, and says why (no dead card).
     QVERIFY2(dlg.printQrCodes().contains(QStringLiteral("10.20.0.0/24 is not on this computer")),
              qPrintable(dlg.printQrCodes()));
     QVERIFY(!hz->newQrButton()->isEnabled());              // nor a new QR no phone could scan
@@ -1320,6 +1323,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     auto off = qScopeGuard([]() {
         ShowSettingsDialog::setTestMode(false);
         PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
         ShowWebAccess::setTestNetworks(QStringList(), QStringList());
     });
     /* The host's own networks never decide what is asserted (safety review S5): this computer is on
@@ -1452,7 +1456,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
         QVERIFY(!page->spotterList()->item(i)->toolTip().contains(token));
     // The button names whom it acts on.
     QCOMPARE(page->newQrButton()->text(), QStringLiteral("New QR for SL pyro"));
-    // Print QR Codes…: one sheet with every spotter.
+    // Print Sheets… ▸ QR Codes Only…: one sheet with every spotter.
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -1464,6 +1468,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
             printer->setOutputFileName(pdf);
             return true;
         });
+        PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) { d->codesButton()->click(); });
         QVERIFY(page->printButton()->isEnabled());
         page->printButton()->click();
         QCOMPARE(asked, 1);
@@ -1897,6 +1902,7 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
         ShowSettingsDialog::setTestMode(false);
         ShowSettingsDialog::testAnswers().clear();
         PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
         ShowWebAccess::setTestNetworks(QStringList(), QStringList());
     });
     ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
@@ -1926,8 +1932,8 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     QPushButton *crewPrint = dlg.crewPage()->printButton();
     QPushButton *hazardPrint = dlg.hazardsPage()->printButton();
     QVERIFY(crewPrint != nullptr && hazardPrint != nullptr);
-    QCOMPARE(crewPrint->text(), QStringLiteral("Print QR Codes…"));
-    QCOMPARE(hazardPrint->text(), QStringLiteral("Print QR Codes…"));
+    QCOMPARE(crewPrint->text(), QStringLiteral("Print Sheets…"));
+    QCOMPARE(hazardPrint->text(), QStringLiteral("Print Sheets…"));
     QVERIFY(crewPrint->isVisible());
     // Every station and spotter, labelled with role and name, the address in words.
     const QList<PhoneQrSheet::Card> cards = dlg.qrCards();
@@ -1954,7 +1960,8 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     for (const QString &t : tokens)
         for (const QString &d : drawn)
             QVERIFY2(!d.contains(t), qPrintable(d));
-    // Printed from either tab through the print dialog (a PDF here).
+    // Printed from either tab (QR Codes Only…) through the print dialog (a PDF here).
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) { d->codesButton()->click(); });
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString pdf = dir.filePath(QStringLiteral("phones.pdf"));
@@ -1989,6 +1996,155 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     hazardPrint->click();
     QCOMPARE(asked, 2);
     QVERIFY(dlg.hazardsPage()->messageLine()->text().contains(QStringLiteral("no network address")));
+}
+
+void DeskSetup_Test::eachPhoneUserGetsASheet()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 fly = crew->addStation(QStringLiteral("Fly rail"));
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sl }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    m_doc->webAccess()->setEnabled(true);
+    m_doc->webAccess()->setNetwork(true);
+    // Sixty calls: more than a page holds.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Dance Hysteria")), QStringLiteral("Main"));
+    for (int i = 0; i < 60; ++i)
+    {
+        const quint32 cue = st->addCue(list, i - 1, QStringLiteral("Cue %1").arg(i + 1));
+        QVERIFY(st->setCueCall(cue, fly, QString(), QStringLiteral("Drape %1").arg(i + 1)));
+    }
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QTemporaryDir dir;
+    const QString pdf = dir.filePath(QStringLiteral("sheets.pdf"));
+    int asked = 0;
+    PhoneQrSheet::setPrintAsker([&](QPrinter *printer, QWidget *) {
+        ++asked;
+        printer->setOutputFormat(QPrinter::PdfFormat);
+        printer->setOutputFileName(pdf);
+        return true;
+    });
+    QList<PhoneSheetPage> pages;
+    PhoneSheetDialog::setRunner([&](PhoneSheetDialog *d) {
+        d->show();
+        QCOMPARE(d->table()->rowCount(), 2);
+        // No crew PIN yet: it says why one is wanted, and sets it here.
+        QVERIFY2(d->pinNote()->text().contains(QStringLiteral("No crew PIN yet")), qPrintable(d->pinNote()->text()));
+        QVERIFY(!d->pinEdit()->isEnabled());
+        ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("2468");
+        d->findChild<QPushButton *>(QStringLiteral("phoneSheetSetPin"))->click();
+        QVERIFY(crew->checkPin(QStringLiteral("2468")));
+        QCOMPARE(d->pinEdit()->text(), QStringLiteral("2468"));
+        QVERIFY(d->printButton()->isEnabled());
+        // A wrong one is not printed.
+        d->pinEdit()->setText(QStringLiteral("4321"));
+        QVERIFY(!d->printButton()->isEnabled());
+        d->pinEdit()->setText(QStringLiteral("2468"));
+        // The address, and where to print, in words.
+        const QString where = d->findChild<QLabel *>(QStringLiteral("phoneSheetWhere"))->text();
+        QVERIFY2(where.contains(QStringLiteral("172.18.2.10:")) && where.contains(QStringLiteral("runs the show")),
+                 qPrintable(where));
+        qobject_cast<QLineEdit *>(d->table()->cellWidget(0, 3))->setText(QStringLiteral("Pull the main drape"));
+        if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+        {
+            QDir().mkpath(QString::fromLocal8Bit(env));
+            QCoreApplication::processEvents();
+            d->grab().save(QDir(QString::fromLocal8Bit(env)).absoluteFilePath(QStringLiteral("print-sheets.png")));
+        }
+        pages = d->chosen();
+        d->printButton()->click();
+    });
+    dlg.crewPage()->printButton()->click();
+    QCOMPARE(asked, 1);
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("a sheet for 2")),
+             qPrintable(dlg.crewPage()->messageLine()->text()));
+    {
+        QFile f(pdf);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readAll().startsWith("%PDF"));
+    }
+    QCOMPARE(pages.size(), 2);
+    // The words: name, PIN, job, address, cues; never the pairing secret, never the show's PIN.
+    for (const PhoneSheetPage &p : pages)
+    {
+        const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(p));
+        const QString words = doc->toPlainText();
+        for (const QString &want : { p.sheet.name, QStringLiteral("2468"), p.address, QStringLiteral("Dance Hysteria") })
+            QVERIFY2(words.contains(want), qPrintable(want + QStringLiteral(" not in: ") + words));
+        for (const QString &secret : { crew->stations().first().token, k->spotterToken(sl), crew->showId(),
+                                       k->spotterShowId(), QStringLiteral("4321") })
+            QVERIFY2(!words.contains(secret), qPrintable(words));
+        const bool rail = p.sheet.role == PhoneSheet::Crew;
+        QVERIFY(words.contains(rail ? QStringLiteral("Pull the main drape") : QStringLiteral("KILL")));
+        QVERIFY(words.contains(rail ? QStringLiteral("Drape 60") : QStringLiteral("No cue uses your hazards yet")));
+        // Sixty calls run on to more pages; each page paints.
+        const int count = PhoneSheetPrint::pageCount(p);
+        QVERIFY2(rail ? count > 1 : count == 1, qPrintable(QString::number(count)));
+        for (int i = 0; i < count; ++i)
+        {
+            QImage img(1700, 2200, QImage::Format_RGB32);
+            img.fill(Qt::red);
+            QPainter painter(&img);
+            PhoneSheetPrint::paint(&painter, img.rect(), p, i);
+            painter.end();
+            QCOMPARE(img.pixelColor(img.width() - 2, img.height() - 2), QColor(Qt::white));
+            int dark = 0;
+            for (int y = 0; y < img.height(); y += 4)
+                for (int x = 0; x < img.width(); x += 4)
+                    dark += qGray(img.pixel(x, y)) < 100 ? 1 : 0;
+            QVERIFY2(dark > 500, "an empty page");
+        }
+    }
+    // The job is the show's, one step; Undo takes it back (then the PIN).
+    const QString key = PhoneSheet::key(PhoneSheet::Crew, fly);
+    QCOMPARE(crew->job(key), QStringLiteral("Pull the main drape"));
+    QVERIFY(dlg.undoLastStep());
+    QVERIFY(crew->job(key).isEmpty() && crew->hasPin());
+    // Cancelled: nothing printed, nothing kept.
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) {
+        qobject_cast<QLineEdit *>(d->table()->cellWidget(0, 3))->setText(QStringLiteral("Not kept"));
+        d->reject();
+    });
+    dlg.hazardsPage()->printButton()->click();
+    QCOMPARE(asked, 1);
+    QVERIFY(crew->job(key).isEmpty());
+    // A crew PIN that is the show's too is never printed.
+    QVERIFY(dlg.crewPage()->setCrewPin(QStringLiteral("4321")));
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) {
+        QCOMPARE(d->pinEdit()->text(), QStringLiteral("4321"));
+        QVERIFY(!d->printButton()->isEnabled());
+        QVERIFY(d->pinNote()->text().contains(QStringLiteral("show's PIN too")));
+        // Left empty: a line to write it on.
+        d->pinEdit()->clear();
+        QVERIFY(d->printButton()->isEnabled());
+        const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(d->chosen().first()));
+        QVERIFY(doc->toPlainText().contains(QStringLiteral("Type the PIN: ____")));
+        d->reject();
+    });
+    dlg.crewPage()->printButton()->click();
 }
 
 void DeskSetup_Test::phoneTabsShots()

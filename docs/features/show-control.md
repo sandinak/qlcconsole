@@ -1147,11 +1147,8 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
-**Print QR Codes…** makes one sheet with every phone's QR in the show, the
-crew stations' and the spotters' (*Crew: House*, *Spotter: Alex*), each
-with the address in words and never its secret, through the system's
-print dialog (a PDF from there). With no network address a phone can
-reach it prints nothing and says so.
+**Print Sheets…** makes a page for each phone user: see [A sheet for each
+phone user](#a-sheet-for-each-phone-user).
 
 **The phones' network.** The **Phones' network** row at the top of the Crew
 tab says which network the crew's and spotters' phones are on. It lists
@@ -1161,7 +1158,7 @@ which is what a show has until you pick one: the show network when this
 computer is on it, else every network. Pick the crew network and **Apply**:
 
 - the crew and spotter pages answer on this computer's address there, and
-  every crew and spotter QR, its caption and Print QR Codes… use that address;
+  every crew and spotter QR, its caption and the printed sheets use that address;
 - a phone on the crew network gets the **crew and spotter pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
@@ -1300,6 +1297,39 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+
+### A sheet for each phone user
+
+**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+page to hand to each person with a phone, crew and spotters alike:
+
+- their **QR code** and the address it opens, and the **crew PIN**;
+- **what they do**, in your own words (type it in the window; it is kept
+  with the show), then the buttons their phone has. A spotter's page names
+  each hazard they watch, who else must clear it, and its clearance and
+  notes;
+- **their cues, in the order GO plays them**: the cue, what happens (*ON:
+  SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
+  or by itself), the cue to get ready after, and what else is in it: other
+  hazards, scenery that moves, other stations' calls. Skipped cues are left
+  out. The cues run on to more pages when they need to.
+
+Untick anyone who doesn't need a page. Your own cue notes are never on it.
+
+**The PIN on the sheet is the crew PIN**, never the show's: the show's PIN
+also works GO from a phone and opens Design. The crew PIN lets a spotter's
+phone in too, once it has scanned that spotter's QR, and nothing else. The
+show keeps it scrambled, so type it here to print it, or leave it empty for
+a line to write it on. With none set, **Set Crew PIN…** is in the window.
+
+**Print on the computer that runs the show, on the show's network.** The QR
+codes open that computer's address, which the window shows. Print again if
+the address changes, or when the cues do: each page has its date.
+
+**QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
+House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go
+through the system's print dialog (a PDF from there). With no network
+address a phone can reach, nothing is printed and the tab says so.
 
 ## See also
 

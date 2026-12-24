@@ -507,6 +507,11 @@ private slots:
      *  it unstamped: nothing fires. */
     void aStartDuringFadeAndStopNeverFires();
 
+    /** A phone user's sheet: a spotter's cues in running order (on, stays
+     *  on, off), how each comes and what else is in it; a station's calls;
+     *  a skipped cue left out; the job kept with the show */
+    void aPhoneUsersSheetListsTheirCues();
+
 private:
     static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
