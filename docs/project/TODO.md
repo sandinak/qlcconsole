@@ -216,6 +216,17 @@ a depth line before it is built.
   Move in Black included), what the light does while the head is stopped,
   and how the head rejoins its cue without a sudden swing. Wants an ROI
   line first.
+- **Ask hazers and foggers over RDM if they're there and ready** (owner,
+  2026-12-23), without firing them. The first step uses what 0.7 has: the
+  fixture's stored RDM UID, and does it answer. "Ready" (warm, fluid,
+  faults) needs the status and sensor messages: `rdmprotocol.h` has their
+  ids, nothing reads the values, and each maker decides what to report. It
+  only works through an output that carries RDM both ways: nothing behind a
+  transmit-only node such as the CR041R can answer, so the check says it
+  can't tell, never Ready. Hazers already follow the hazard rules as
+  Running hazards; low ground fog and other machines should fit them too.
+  To scope first: which machines the rig has and what they answer. Wants an
+  ROI line first.
 
 Everything else below: the leftovers of shipped features, the work that
 needs the real rig, the asked-for backlog and the ideas. Nothing there is
