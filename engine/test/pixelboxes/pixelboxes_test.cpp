@@ -976,6 +976,8 @@ QList<QList<int> > PixelBoxes_Test::play(int ms)
                 m_born.insert(inst, m_now);
             m_own.insert(inst, own);
             inst->setOffStageClock(m_now - m_born.value(inst));
+            // ... and its fade's: by the wall, a fast machine never saw one end
+            inst->setDepthClock(inst->depthClockMs() + 20);
         }
         runner->slotTick();
         tick();
