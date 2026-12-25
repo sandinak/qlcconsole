@@ -96,8 +96,9 @@ answer.
 9. SM: "Go straight to the solo!" The op **double-clicks the 1.0.4 Solo
    row**: it goes on **▷ STANDBY**. Then **GO**: the solo starts.
 10. Press **Stop**, and again when it reads **Press Again** (in Operate
-    Stop takes two presses). The stage goes dark; NEXT is back on 1.0.0.
-11. Play the song and run the whole list, called by the SM. **Stop**,
+    Stop takes two presses). The stage goes dark; NEXT stays on
+    1.0.4, so GO would bring the Solo back.
+11. **⇧**-click **Back**: NEXT is back on 1.0.0. Play the song and run the whole list, called by the SM. **Stop**,
     switch roles, run it again.
 12. Press **Stop** (twice), then click the top right button, which now
     reads **Operate**, to go back to **Design**.

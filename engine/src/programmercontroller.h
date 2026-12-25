@@ -178,7 +178,8 @@ public:
     /** Toggle highlight on/off. When on, selected fixtures are driven to
      *  full white on every DMX tick (bypasses running functions). */
     bool isHighlightActive() const;
-    void setHighlightActive(bool active);
+    /** @p fadeMs: off over that long (Fade and stop). */
+    void setHighlightActive(bool active, uint fadeMs = 0);
 
     /*********************************************************************
      * Focus mode (docs/design/FOCUS_MODE_DESIGN.md)
@@ -449,6 +450,8 @@ public:
     void resetMoveInBlack();
     /** Fixtures auto move-in-black is pre-positioning right now. */
     int moveInBlackPresetCount() const;
+    /** A stop: the automatic move in black's pre-sets go (MarkPlanner::letGo()) */
+    void letGoOfMoveInBlack();
 
     bool saveMoveInBlackXML(QXmlStreamWriter *doc) const;
     bool loadMoveInBlackXML(QXmlStreamReader &root);

@@ -115,6 +115,8 @@ private slots:
     void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
     void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
     void anyDevicePatchedHereIsSeenHere();
+    void aBoardNotUsedHereIsNotMissing();
+    void aBoardGoneForAMonthIsNotMissing();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:
