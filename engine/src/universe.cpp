@@ -1897,7 +1897,8 @@ void Universe::applyAutoOpen()
         {
             if (r.shutter >= m_usedChannels)
                 m_usedChannels = r.shutter + 1;
-            m_post[r.shutter] = char(r.open);
+            // Through its modifier, as the same value from a look goes out.
+            m_post[r.shutter] = char(applyModifiers(r.shutter, r.open));
         }
         else
         {
