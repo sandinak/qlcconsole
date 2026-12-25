@@ -98,6 +98,8 @@ void VCPage_Test::init()
     connect(m_page, &QWebSocket::textMessageReceived, this, [this](const QString &m) { m_heard << m; });
     m_page->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_web->listenPort())));
     QTRY_VERIFY(!m_web->m_webSocketsList.isEmpty());
+    // Up at the page's end too: what it sends before that is dropped
+    QTRY_COMPARE(m_page->state(), QAbstractSocket::ConnectedState);
 }
 
 void VCPage_Test::cleanup()
