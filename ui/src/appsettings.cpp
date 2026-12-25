@@ -39,6 +39,7 @@
 #include <QTimer>
 #include <QTabWidget>
 
+#include "menusections.h"
 #include "statecolours.h"
 #include "showfeatures.h"
 #include "appsettings.h"
@@ -152,6 +153,14 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                          "sideways with Shift + the wheel, or a drag on the "
                                          "space between them."));
         winForm->addRow(QString(), m_scrollBarsCheck);
+        m_menuSectionsCheck = new QCheckBox(tr("Colour menu sections"), winGroup);
+        m_menuSectionsCheck->setObjectName(QStringLiteral("settingsColourMenuSections"));
+        m_menuSectionsCheck->setChecked(MenuSections::coloured());
+        m_menuSectionsCheck->setToolTip(tr("Right-click menus: this tab's own items on grey, what acts on the "
+                                           "selection the same way everywhere on a dim shade of the selection's "
+                                           "colour, and what takes something away on red. Off: plain menus, with "
+                                           "only what takes something away in red."));
+        winForm->addRow(QString(), m_menuSectionsCheck);
         // Moved here from the Window menu: a preference, not a window.
         m_shiftClickCheck = new QCheckBox(tr("Shift-click a tab to open it in a window"), winGroup);
         m_shiftClickCheck->setObjectName(QStringLiteral("settingsShiftClickBreaksOut"));
@@ -1040,6 +1049,8 @@ void AppSettings::accept()
         m_app->setTheme(theme);
     if (m_scrollBarsCheck->isChecked() != m_app->alwaysShowScrollBars())
         m_app->setAlwaysShowScrollBars(m_scrollBarsCheck->isChecked());
+    if (m_menuSectionsCheck->isChecked() != MenuSections::coloured())
+        MenuSections::setColoured(m_menuSectionsCheck->isChecked());
     if (m_shiftClickCheck->isChecked() != m_app->shiftClickBreaksOut())
         m_app->setShiftClickBreaksOut(m_shiftClickCheck->isChecked());
     for (auto it = m_footerChecks.constBegin(); it != m_footerChecks.constEnd(); ++it)

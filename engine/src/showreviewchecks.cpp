@@ -40,6 +40,8 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "stagemachines.h"
+#include "crewcalls.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
@@ -48,6 +50,7 @@
 #include "teachingsettings.h"
 #include "powerdistribution.h"
 #include "showembedding.h"
+#include "channelmodifier.h"
 #include "fixturegroup.h"
 #include "qlcphysical.h"
 #include "rgbmatrix.h"
@@ -309,6 +312,40 @@ static void fix01(ReviewContext &ctx, QList<ReviewFinding> &out)
                 it.value().count()).arg(it.key(), nameList(ctx, it.value())),
             fixtureKeys(it.value()), it.key().toUtf8() + ':' + idBytes(it.value()),
             QStringLiteral("status:fixtures.nodefinition"), variantIds(it.value()));
+}
+
+static void fix30(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    struct Users { QStringList channels; QList<quint32> ids; };
+    QMap<QString, Users> byName;
+    for (Fixture *fx : ctx.doc()->fixtures())
+    {
+        if (fx == nullptr)
+            continue;
+        const QList<quint32> missing = fx->missingModifierChannels();
+        for (quint32 c : missing)
+        {
+            Users &u = byName[fx->channelModifier(c)->name()];
+            const QLCChannel *ch = fx->channel(c);
+            u.channels << tr("%1 channel %2 %3").arg(fx->name()).arg(c + 1)
+                              .arg(ch != nullptr ? ch->name() : QString()).trimmed();
+            if (!u.ids.contains(fx->id()))
+                u.ids << fx->id();
+        }
+    }
+    for (auto it = byName.constBegin(); it != byName.constEnd(); ++it)
+    {
+        const int kMost = 6;
+        QString who = it.value().channels.mid(0, kMost).join(QStringLiteral(", "));
+        if (it.value().channels.size() > kMost)
+            who = tr("%1 and %2 more").arg(who).arg(it.value().channels.size() - kMost);
+        out << ReviewContext::make(QStringLiteral("FIX-30"), ReviewFinding::Blocker,
+            tr("The channel modifier '%1' is not on this computer, nor in the show: %2. Until it is "
+               "back the values go out unchanged, with no curve and no limit: a dimmer it kept out "
+               "of a strobe range can strobe. The show keeps the name.").arg(it.key(), who),
+            fixtureKeys(it.value().ids), it.key().toUtf8() + ':' + idBytes(it.value().ids),
+            QStringLiteral("status:fixtures.nomodifier"), variantIds(it.value().ids));
+    }
 }
 
 static void fix05(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -1227,6 +1264,33 @@ static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
                "until you have.").arg(fx->name()),
             fixtureKeys({ fx->id() }), QByteArray("off"), QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
+}
+
+/* Machinery a person moves whose move is called to nobody's phone. */
+static void fix31(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    const StageMachines *machines = doc->stageMachines();
+    if (!machines->hasHandMoved())
+        return;
+    QSet<quint32> said;
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            const Chaser *ch = l.isSubCues() || l.looks ? nullptr : qobject_cast<Chaser *>(doc->function(l.chaser));
+            for (int step = 0; ch != nullptr && step < ch->stepsCount(); ++step)
+                for (const StageMachines::HandMove &m : machines->handMoves(ch, step))
+                {
+                    if (said.contains(m.fixture) || !doc->crewCalls()->stationName(m.station).isEmpty())
+                        continue;
+                    said.insert(m.fixture);
+                    out << ReviewContext::make(QStringLiteral("FIX-31"), ReviewFinding::Warning,
+                        tr("%1 is moved by a person, but no crew station is chosen for it: its cues call nobody's "
+                           "phone (first in cue %2).").arg(m.name, ch->stepCue(step)),
+                        fixtureKeys({ m.fixture }), QByteArray::number(m.station), QStringLiteral("fixtures"),
+                        variantIds({ m.fixture }));
+                }
+        }
 }
 
 /* Board Q352/Q353: the hazards some scene sets above off (a cue's, a VC
@@ -2412,6 +2476,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A fixture whose definition isn't on this computer stands in as a plain dimmer: its "
              "colours, gobos and moves can't be programmed or played. Install the definition, or "
              "save the show as .qlcc where it is so the show carries it."), fix01 },
+        { QStringLiteral("FIX-30"), tr("Missing channel modifier"), S::Fixtures,
+          tr("A channel modifier shapes or limits what a channel sends. One this computer has no "
+             "file of, and the show no copy of, does nothing: the channel's values go out as they "
+             "are. Save the show as .qlcc where the modifier is, so the show carries it."), fix30 },
         { QStringLiteral("FIX-05"), tr("Not on the plot"), S::Fixtures,
           tr("Focus, aiming and the Rig Overview need to know where a light hangs. A fixture in a "
              "focus call that isn't on the plot can't be aimed."), fix05 },
@@ -2484,6 +2552,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "on into the next cue stays out there too: the spotter has to keep holding through it, and "
              "its Burst limit counts the whole span. Set it to Out in the next cue, or accept it if it is "
              "meant."), fix25 },
+        { QStringLiteral("FIX-31"), tr("Moved by hand, but nobody is called"), S::Fixtures,
+          tr("A curtain or other machinery moved by a person is called by its cue. With no crew station "
+             "chosen, only the Run tab says so. Choose who moves it in Fixture Properties ▸ Moved by, "
+             "or accept it if the board operator calls it by voice."), fix31 },
         { QStringLiteral("FIX-18"), tr("No beam angle or pan/tilt range"), S::Fixtures,
           tr("A definition that says 0 for its lens or its pan/tilt range gives the rig view nothing to "
              "draw and the aim solver nothing to turn. They assume a default by fixture type (a moving "
@@ -2533,7 +2605,7 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "pattern spreads it. Check the pattern with the laser safety officer, or accept it "
              "with the note naming who approved it."), pwr10 },
         { QStringLiteral("FILE-03"), tr("Definitions not carried with the show"), S::Files,
-          tr("A .qlcc carries the definitions and scripts it uses. A copy that couldn't be read, "
+          tr("A .qlcc carries the definitions, scripts and channel modifiers it uses. A copy that couldn't be read, "
              "or that differs from this computer's, is worth a look before the show moves."),
           file03 },
         { QStringLiteral("TEACH-01"), tr("Teaching mode is on"), S::Teaching,

@@ -75,6 +75,7 @@ void EffectDesigner::copyEffect(const QLCPalette *from, QLCPalette *to)
     to->setValues(from->values());
     to->setScriptPath(from->scriptPath());
     to->setPersistent(from->persistent());
+    to->setEarlyGo(from->earlyGo());
     to->setEffectPreset(from->effectPreset());
     to->setWledEffect(from->wledEffect());
     to->setEffectInputBindings(from->effectInputBindings());
@@ -100,6 +101,7 @@ bool EffectDesigner::sameEffect(const QLCPalette *a, const QLCPalette *b)
         return a == b;
     return a->scriptPath() == b->scriptPath() && a->effectPreset() == b->effectPreset()
            && a->wledEffect() == b->wledEffect() && a->persistent() == b->persistent()
+           && a->earlyGo() == b->earlyGo()
            && a->effectParamValues() == b->effectParamValues()
            && a->effectStringParams() == b->effectStringParams()
            && a->effectInputBindings() == b->effectInputBindings()

@@ -184,6 +184,8 @@ bool RefineSession::start(quint32 cueId, quint32 layerId, QString *why)
     m_colourCache.valid = false;
     /* In Design, the cue up as the Show Tree previews it: a kept edit is
        seen at once. In Operate the show is running and stays as it is. */
+    if (m_doc->mode() != Doc::Operate && st->stopHeld())
+        st->resumePreview();        // asked for after a STOP ALL: seen again
     if (m_doc->mode() != Doc::Operate && st->previewedCue() != cueId)
         st->previewCue(cueId);
     rebuildWrites();

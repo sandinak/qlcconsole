@@ -79,6 +79,32 @@ notices and the readiness list; renaming a venue renames it in the records.
 Gap: a rack board first plugged in at one venue is that venue's until it is
 seen with no venue or at a second venue.
 
+## Phase 1c (built, 2026-12-24): this computer says which boards it uses
+
+The owner on ender with build 7087: "I am still being pinged for missing
+board", the X-Touch. Phase 1b counts a board seen with no venue applied,
+or seen before venues were kept, as travelling with the computer, so a
+board plugged into ender once warned there for good. Which boards belong
+is the computer's, not the show's:
+
+- **Not Used on This Computer** (the footer's not-connected line, the
+  surfaces chip's menu, the Boards row): `surfaces/notHere/<device>` in
+  this computer's settings. `expectedHere()` is false, so the board is
+  BoardElsewhere, quiet everywhere phase 1 is quiet. The show is
+  untouched. `markSeenHere()` clears it: plugged in here again, it is used
+  again by itself. **Used on This Computer** on the Boards row undoes it.
+- **Gone 30 days** (`kQuietAfterDays`): `surfaces/lastLive/<device>`,
+  stamped whenever it is live (each load, each patch, hourly while
+  plugged in) and when it goes. A device seen before the stamp counts from
+  the first load that has it.
+- **Hazard keys** (DeskRecord, per computer): a role on such a board has
+  an `awayReason()`. The Desk chip says nothing of it, but `stateText()`
+  says why, Show Review's FIX-22 still lists it, the Run tab's Hazards box
+  still shows it, and the person is told once when they say the board is
+  not used, with Open Hazards…. While this computer's Hazard kill is set
+  and can't be pressed (for any reason), `OutputRuleKeeper::armHazards()`
+  refuses: no arming with no way to kill at once.
+
 ## Phase 2 (built): a board is known by its USB ID, whatever its port is called
 
 Triggers are stored by universe + channel, and a board comes back to its kept

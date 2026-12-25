@@ -136,6 +136,31 @@ public:
      *  another desk's. A device not expected is not missing when absent. */
     static bool expectedHere(const QString &device, const QString &venue);
     static bool expectedHere(const Doc *doc, const QString &device);
+    /** A person said @p device is not used on this computer (the missing
+     *  board's "Not Used on This Computer"): it is not expected here at any
+     *  venue, so not missing when absent. Kept in this computer's settings,
+     *  never the show; cleared by itself once it is live here again
+     *  (markSeenHere()). */
+    static bool notUsedHere(const QString &device);
+    static void setNotUsedHere(const QString &device, bool notUsed);
+    /** setNotUsedHere() for @p universe's unplugged board (its kept input),
+     *  said to everything that warns of it (devicesChanged(), the desk's
+     *  changed()). Returns the device's name; empty when the universe has
+     *  no unplugged input. */
+    QString setNotUsed(quint32 universe, bool notUsed);
+    /** The device @p universe's input is kept for while it is unplugged
+     *  (empty: live, or no input). */
+    static QString awayDevice(const Doc *doc, quint32 universe);
+    /** Days since @p device was last live here; -1 when not known (seen
+     *  before this was kept, or never seen). */
+    static int daysSinceLiveHere(const QString &device);
+    /** A board not live here for this many days is not expected here any
+     *  more: plugged in once, long ago, it is not this computer's board. */
+    static constexpr int kQuietAfterDays = 30;
+    /** Why @p device is not expected here, in words for its row ("Not used
+     *  on this computer", "Not plugged in here for 41 days"); empty when it
+     *  is expected, or was never here (another desk's). */
+    static QString notExpectedReason(const QString &device, const QString &venue);
     /** The venue applied in @p doc (empty: none). */
     static QString venueOf(const Doc *doc);
     /** @p universe's input is kept for a device not expected here

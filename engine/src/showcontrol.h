@@ -66,8 +66,10 @@ public:
     explicit ShowControl(Doc *doc, QObject *parent = nullptr);
 
     /** SubGo / SubBack: through the sub-cues of the cue playing
-     *  (docs/design/SUBCUES_DESIGN.md) -- OSC /subgo and /subback; MSC has none. */
-    enum Command { Go, Stop, Pause, Resume, Load, AllOff, Reset, Back, SubGo, SubBack };
+     *  (docs/design/SUBCUES_DESIGN.md) -- OSC /subgo and /subback; MSC has none.
+     *  ToStart: the list's first cue is next (Shift + Back); nothing plays or
+     *  stops, a list playing plays on. */
+    enum Command { Go, Stop, Pause, Resume, Load, AllOff, Reset, Back, SubGo, SubBack, ToStart };
     Q_ENUM(Command)
 
     /** Where a command came from: OSC, MSC, or this console (a key, the
@@ -401,23 +403,42 @@ public:
     int loadedSubCue(quint32 chaserId) const { return m_loaded.value(chaserId).subCue; }
     /** The LOADed cue of @a chaserId is now step @a step (its cue moved
      *  when the Show Tree reordered the list); -1 lets go of it. */
-    void moveLoaded(quint32 chaserId, int step)
+    void moveLoaded(quint32 chaserId, int step) { movePlace(m_loaded, chaserId, step); }
+
+    /** Stop stops in place (owner, 2026-12-23): the cue a stopped list is
+     *  on -- the one it was stopped on, or in Design the one picked since --
+     *  which the next GO plays. -1: none, GO starts at the first cue. What
+     *  Design and Rehearsal leave is forgotten on entering Operate, so a
+     *  show never starts at the cue last worked on; a Stop in Operate is
+     *  kept through a visit to Design. */
+    int stoppedStep(quint32 chaserId) const { return stoppedPlace(chaserId).step; }
+    /** Design: cue @a step (sub-cue @a subCue) of @a chaserId was picked: GO
+     *  starts there when the list is stopped. Nothing plays or changes a list
+     *  playing. No effect outside Design. */
+    void pickPlace(quint32 chaserId, int step, int subCue = -1);
+    /** Everything is about to stop (Stop All, Fade and stop): outside
+     *  Operate each list playing keeps its place, as with Stop. */
+    void keepPlaces();
+    /** The steps the standby and the stopped places are on (-1: none), and
+     *  put back after the list's cues moved: each still the same cue. */
+    QList<int> heldSteps(quint32 chaserId) const
     {
-        if (!m_loaded.contains(chaserId))
-            return;
-        if (step < 0)
-            m_loaded.remove(chaserId);
-        else
-            m_loaded[chaserId].step = step;
+        return { m_loaded.value(chaserId).step, m_stoppedAt.value(chaserId).step, m_workAt.value(chaserId).step };
+    }
+    void moveHeldSteps(quint32 chaserId, const QList<int> &steps)
+    {
+        movePlace(m_loaded, chaserId, steps.value(0, -1));
+        movePlace(m_stoppedAt, chaserId, steps.value(1, -1));
+        movePlace(m_workAt, chaserId, steps.value(2, -1));
     }
 
     /** The step a GO with no cue plays next on @a chaser -- what's on
      *  standby: the loaded cue; else, playing, the next not skipped; else
-     *  the first not skipped. -1: none (the end of a single-shot list, or
+     *  the cue it stopped on (stoppedStep()); else the first not skipped. -1: none (the end of a single-shot list, or
      *  every step skipped). */
     int standbyStep(const Chaser *chaser) const;
-    /** The sub-cue of standbyStep() on standby: a LOADed sub-cue; -1 when
-     *  what's on standby is a main cue. */
+    /** The sub-cue of standbyStep() on standby: a LOADed sub-cue, or
+     *  the one the list stopped on; -1 when what's on standby is a main cue. */
     int standbySubCue(const Chaser *chaser) const;
 
     /** Cue @a step (sub-cue @a subCue, -1 for the cue itself) of
@@ -462,6 +483,8 @@ signals:
      *  All Off stopped every list. Once per command, when carried out (the
      *  crash-resume record, CueResume, follows it with cueTaken()). */
     void cueListStopped(quint32 chaserId);
+    /** ToStart on @a chaserId: its first cue is next. */
+    void wentToStart(quint32 chaserId);
 
     /** A GO, Back, Sub GO or Sub Back is about to put a cue on stage, from
      *  anywhere (a key, the Run tab, OSC, MSC, the VC): emitted before it
@@ -672,6 +695,26 @@ private:
         int subCue = -1;                ///< a LOADed sub-cue of step; -1: none
     };
     QHash<quint32, Standby> m_loaded;   ///< chaser id -> cue on standby
+    QHash<quint32, Standby> m_stoppedAt; ///< ... -> the cue Stop left it on, in Operate
+    QHash<quint32, Standby> m_workAt;   ///< ... -> in Design and Rehearsal: stopped on, or picked in Design
+    static void movePlace(QHash<quint32, Standby> &places, quint32 chaserId, int step)
+    {
+        if (!places.contains(chaserId))
+            return;
+        if (step < 0)
+            places.remove(chaserId);
+        else
+            places[chaserId].step = step;
+    }
+    /** Operate itself, not Rehearsal. */
+    bool inShow() const;
+    /** Where a stopped @a chaserId stands (stoppedStep()). */
+    Standby stoppedPlace(quint32 chaserId) const;
+    /** @a chaser stops now: its place kept. */
+    void keepPlace(const Chaser *chaser);
+    /** What GO with no cue plays: loaded, or (stopped) the place kept. */
+    Standby standbyPlace(const Chaser *chaser) const;
+    void forgetPlace(quint32 chaserId);
     int m_mscDeviceId;
     bool m_mscEnabled;
     QString m_mscInputPlugin;           ///< empty: any input

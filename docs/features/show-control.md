@@ -30,7 +30,7 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - **Numbered lists.** Give a chase a **Cue list** number to drive it by
   name: MSC's cue-list field, or `/list/2/…` in OSC.
 - **Skipping a step.** Untick a step in the chaser editor's **Step** column
-  (or right-click → **Skip This Step**; several at once work too) to leave
+  (or right-click → **Skip This Step**; several at once work too; under it is the menu of the function the step plays, and **Remove Step**) to leave
   it out without deleting it: GO, Next, Back and the steps that run on by
   themselves pass over it. It shows greyed and struck through, in the
   editor and in the Virtual Console cue list. Asked for by number — GO cue
@@ -41,6 +41,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - The footer's **Next:** says what the main cue list's GO plays next — its
   cue number and name. It is status only: click it for the **Run** tab,
   where GO, Back, Stop and LOAD are.
+- In Design the footer's **Next:** is grey while the rig pictures show
+  another cue; point at it to see which. Never in Operate.
 - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
   **Control** → GO / Back (Main Cue List).
 - **Back** on the first cue a list plays (or the first one not skipped)
@@ -874,13 +876,13 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 | Command | What happens |
 |---|---|
-| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped — the first, if the list isn't playing. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
+| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
 | **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
-| **STOP** | Stops the list. With a cue, only if that cue is the one playing. |
+| **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |
 | **PAUSE** / **RESUME** | Holds the list where it is, and carries on. |
-| **RESET** | Stops the list and forgets what's on standby. |
+| **RESET** | Stops the list and forgets what's on standby and where it stopped: GO starts at the first cue. |
 | **ALL OFF** | Stops everything that's running — the panic button. |
 
 ## After a crash
@@ -1263,6 +1265,10 @@ asks for the PIN once, then shows
   standby words and the cue, and a big **Standing by** button;
 - **GO** in green, with the GO words, for five seconds when that cue fires,
   then the next standby;
+- a move it was asked to make (**Main drape: pull open**) with a **Done**
+  button, which stays until it is pressed. A
+  [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand)
+  makes these calls itself;
 - **NO LINK** in red when it has not heard from the console for a moment.
 
 **On the Run tab** the **Calls** column (shown once the show has a station)
