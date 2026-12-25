@@ -50,7 +50,7 @@ A phone only ever gives permission, and losing the phone takes it away:
 - **The spotter lifts their finger**, locks the phone or switches to another
   app: the hazard cuts at once.
 - **The phone drops off the Wi-Fi** or its battery dies: the hazard cuts
-  within about a second. The phone tells the console it is still there four
+  within about a second, an armed one (haze, lasers) too. The phone tells the console it is still there four
   times a second.
 - **The phone comes back:** nothing fires by itself. The spotter lifts and
   presses again, or arms again.

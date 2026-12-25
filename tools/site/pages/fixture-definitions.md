@@ -60,8 +60,6 @@ patch them all in one go.
 - **The patch list** says what hangs where, on which address. Save it as a
   spreadsheet, print it, or print a label for each light.
 
-![The patch list grouped by where each fixture hangs, with its Group by, Show and Owner controls and the export and label buttons](../../../docs/images/patch-list.png)
-
 ## Coming next
 
 **Search online** in Add Fixture, to find a definition that isn't on your

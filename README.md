@@ -347,7 +347,7 @@ course's [install page](docs/course/install.md), which says which release
 the lessons use.
 
 How big a show a computer can run (about 100 universes on a Raspberry Pi 5,
-256 on a Linux i7, 768 on an Apple M4, computed by the engine at a test load
+256 on a Linux i7, 900 on an Apple M4 Max, computed by the engine at a test load
 heavier than a real show, before output)
 is measured on the [Performance](docs/performance.md) page.
 

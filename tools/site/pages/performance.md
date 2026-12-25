@@ -69,7 +69,7 @@ A measurable slowdown is a bug, treated like a failing test.
 
 ![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-6.png)
 
-The checks for our February 2027 show found a few slow spots. A 4-hour
+The checks on the show we are preparing for February 2027 found a few slow spots. A 4-hour
 run of that show on the show Mac, outputs pointed at the Mac itself,
 played 722,000 frames with none late.
 
