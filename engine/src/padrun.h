@@ -112,8 +112,7 @@ class Doc;
  *      FOCUS names the focus's pad.
  *
  * Hits (show-tree.md "Hits"; owner 2026-12-24): each button has one job in
- * the whole show, the show's hit buttons (HitButtons, File ▸ Show Settings ▸
- * Hit Buttons): RT held, A B X Y are the cue's hits by number and the D-pad
+ * the whole show, the show's hit buttons (HitButtons): RT held, A B X Y are the cue's hits by number and the D-pad
  * the show's others by the number each keeps. A cue with no hit of that
  * number: the button buzzes long and plays nothing, never another hit. The
  * press starts it (one that is on starts its time again) and the button let

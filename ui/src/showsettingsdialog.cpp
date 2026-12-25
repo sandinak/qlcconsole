@@ -42,7 +42,6 @@
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
-#include "hitbuttonspage.h"
 #include "crewcalls.h"
 #include "showwebaccess.h"
 #include "outputrulekeeper.h"
@@ -223,9 +222,6 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_crew = new CrewSettingsPage(m_doc);
     m_tabs->addTab(scrolled(m_crew, QStringLiteral("showSettingsCrewScroll")), tr("Crew"));
 
-    // The buttons that always fire hits (HitButtons), on every board of the show.
-    m_hitButtons = new HitButtonsPage(m_doc);
-    m_tabs->addTab(scrolled(m_hitButtons, QStringLiteral("showSettingsHitButtonsScroll")), tr("Hit Buttons"));
     /* What a phone needs works at once (a station or spotter added, the
        phones tick, New QR, the PINs), each its own step: Undo and Cancel
        take it back. */
@@ -242,13 +238,12 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     undo->setObjectName(QStringLiteral("showSettingsUndo"));
     undo->setContext(Qt::WindowShortcut);
     connect(undo, &QShortcut::activated, this, [this]() { undoLastStep(); });
-    // Running the show: the Hazards, Crew and Hit Buttons tabs, to read (they change in Design).
+    // Running the show: the Hazards and Crew tabs, to read (they change in Design).
     m_readOnly = m_doc->mode() == Doc::Operate;
     if (m_readOnly)
     {
         m_hazards->setReadOnly(true);
         m_crew->setReadOnly(true);
-        m_hitButtons->setReadOnly(true);
         m_tabs->setTabEnabled(0, false);
         if (page == General)
             page = Hazards;
@@ -256,8 +251,7 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_tabs->setCurrentIndex(int(page));
     auto topic = [this]() {
         const int at = m_tabs->currentIndex();
-        setProperty("helpTopic", at == 3   ? QStringLiteral("show-control.md#hit-buttons")
-                                 : at == 2 ? QStringLiteral("show-control.md#crew-calls")
+        setProperty("helpTopic", at == 2   ? QStringLiteral("show-control.md#crew-calls")
                                  : at == 1 ? QStringLiteral("fixture-manager.md#spotters")
                                            : QStringLiteral("getting-started.md#show-settings"));
     };
@@ -771,7 +765,6 @@ bool ShowSettingsDialog::applyAll()
     m_hazards->pinChanged();
     // The crew stations (no PIN is needed to name them: a phone sees nothing until one is set).
     m_crew->apply();
-    m_hitButtons->apply();
     /* Phones on never answer from every network while the show network is there: an All networks
        chosen since moves to the show network when there, said in the footer (Q437 review). */
     if (ShowWebAccess *web = m_doc->webAccess())

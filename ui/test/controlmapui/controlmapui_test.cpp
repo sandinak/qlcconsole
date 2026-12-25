@@ -27,7 +27,6 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QKeyEvent>
-#include <QWheelEvent>
 #include <QTabWidget>
 #include <QLabel>
 #include <QTimer>
@@ -93,10 +92,7 @@
 #include "qlcinputchannel.h"
 #include "programmercontroller.h"
 #include "controlmap.h"
-#include "../../../engine/test/common/resource_paths.h"
 #include "hitbuttons.h"
-#include "hitbuttonspage.h"
-#include "showsettingsdialog.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -4222,7 +4218,7 @@ void ControlMapUi_Test::padButtonsTakeNoTriggerNotEvenAHit()
             QVERIFY(d.universe() == 0 && d.channel() == ch);
             ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
             QVERIFY2(box->isRefusing() && box->text().contains("the pad's Run map")
-                         && box->text().contains("Hit Buttons"), qPrintable(box->text()));
+                         && box->text().contains("own buttons there"), qPrintable(box->text()));
             QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
             QVERIFY(!box->moveButton()->isVisibleTo(&d));
             box->cancelButton()->click();
@@ -4305,7 +4301,7 @@ void ControlMapUi_Test::theHitButtonsAreShownWithoutArming()
     const int r = rowOf(rt);
     QVERIFY2(r >= 0, qPrintable(t->item(0, 0) != nullptr ? t->item(0, 0)->text() : QString()));
     QVERIFY(t->isVisible());
-    QCOMPARE(t->item(r, 1)->text(), QString::fromUtf8("the hit buttons (Show Settings \u25b8 Hit Buttons)"));
+    QCOMPARE(t->item(r, 1)->text(), QString::fromUtf8("the hit buttons"));
     QVERIFY(!(t->item(r, 1)->flags() & Qt::ItemIsSelectable));
     QVERIFY(t->cellWidget(r, 2) == nullptr && t->cellWidget(r, 3) == nullptr);   // nothing to change
     t->selectRow(r);
@@ -4336,118 +4332,6 @@ void ControlMapUi_Test::theHitButtonsAreShownWithoutArming()
     QCOMPARE(t->rowCount(), 2);
     QVERIFY(cm->removeBinding(ControlMap::hit(p.hit)));
     QCOMPARE(t->rowCount(), 1);
-}
-
-/* File, Show Settings, Hit Buttons: the boards the show has, the defaults
-   filled in, set on OK only, back to them in one click. */
-void ControlMapUi_Test::showSettingsHasTheHitButtons()
-{
-    const PadShow p = padShow(m_doc);
-    HitButtons *hits = m_doc->hitButtons();
-    auto back = qScopeGuard([hits]() { hits->reset(); });
-    const quint32 a = quint32(GamepadRole::A), b = quint32(GamepadRole::B);
-    const QString pad = HitButtons::padBoard(), xtouch = QStringLiteral("Behringer X-Touch");
-    auto job = [](QComboBox *pick) { return pick->currentData().toInt(); };
-    {
-        ShowSettingsDialog d(m_doc, nullptr, ShowSettingsDialog::HitButtonsTab);
-        d.show();
-        QCOMPARE(d.tabs()->tabText(d.tabs()->currentIndex()), QStringLiteral("Hit Buttons"));
-        HitButtonsPage *page = d.hitButtonsPage();
-        QVERIFY(page != nullptr && page->isVisible());
-        // No board patched here: the game controller, and which boards could be.
-        QCOMPARE(page->boards(), QStringList{ pad });
-        QLabel *more = page->findChild<QLabel *>("hitButtonsMore");
-        QVERIFY(more != nullptr && more->text().contains(xtouch));
-        QCOMPARE(job(page->picker(pad, a)), HitButtons::cueHit(1));
-        QPushButton *defaults = page->findChild<QPushButton *>("hitButtonsDefaults");
-        QVERIFY(!defaults->isEnabled());                // nothing to put back
-        // A given H2: B has it too, said before OK.
-        QComboBox *pick = page->picker(pad, a);
-        pick->setCurrentIndex(pick->findData(HitButtons::cueHit(2)));
-        QLabel *note = page->findChild<QLabel *>("hitButtonsNote");
-        QVERIFY2(note->isVisible() && note->text().contains("H2"), qPrintable(note->text()));
-        QVERIFY(defaults->isEnabled());
-        defaults->click();
-        QCOMPARE(job(pick), HitButtons::cueHit(1));
-        QVERIFY(!note->isVisible());
-        pick->setCurrentIndex(pick->findData(HitButtons::showHit(1)));
-        page->picker(pad, b)->setCurrentIndex(page->picker(pad, b)->findData(int(HitButtons::Nothing)));
-        // The wheel over a picker scrolls the page.
-        QWheelEvent wheel(QPointF(5, 5), pick->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, -120), Qt::NoButton,
-                          Qt::NoModifier, Qt::NoScrollPhase, false);
-        QCoreApplication::sendEvent(pick, &wheel);
-        QCOMPARE(job(pick), HitButtons::showHit(1));
-        d.reject();
-    }
-    QVERIFY(hits->changes().isEmpty());                 // Cancel keeps nothing
-    // An X-Touch set to something of its own stays listed where it isn't plugged in.
-    HitButtons::Changes changes;
-    changes.insert({ xtouch, 215 }, HitButtons::showHit(1));
-    hits->setChanges(changes, { xtouch });
-    {
-        ShowSettingsDialog d(m_doc, nullptr, ShowSettingsDialog::HitButtonsTab);
-        d.show();
-        HitButtonsPage *page = d.hitButtonsPage();
-        QCOMPARE(page->boards(), QStringList({ pad, xtouch }));
-        QCOMPARE(job(page->picker(xtouch, 212)), HitButtons::cueHit(1));
-        QCOMPARE(job(page->picker(xtouch, 215)), HitButtons::showHit(1));
-        QVERIFY(page->findChild<QLabel *>("hitButtonsBusking") != nullptr);
-        page->picker(pad, a)->setCurrentIndex(page->picker(pad, a)->findData(HitButtons::showHit(1)));
-        d.accept();
-    }
-    QCOMPARE(hits->padJob(GamepadRole::A), HitButtons::showHit(1));
-    QCOMPARE(hits->job(xtouch, 215), HitButtons::showHit(1));
-    QCOMPARE(hits->busking(), QStringList{ xtouch });
-    // Operate: to read only.
-    m_doc->setMode(Doc::Operate);
-    {
-        ShowSettingsDialog d(m_doc, nullptr, ShowSettingsDialog::HitButtonsTab);
-        QVERIFY(!d.hitButtonsPage()->picker(pad, a)->isEnabled());
-    }
-    m_doc->setMode(Doc::Design);
-    Q_UNUSED(p)
-}
-
-/* With QLC_SHOT_DIR: the Hit Buttons tab for the visual check, with the game
-   controller alone and with every board that has hit buttons. */
-void ControlMapUi_Test::hitButtonShots()
-{
-    const QByteArray env = qgetenv("QLC_SHOT_DIR");
-    if (env.isEmpty())
-        QSKIP("QLC_SHOT_DIR is not set");
-    const QDir dir(QString::fromLocal8Bit(env));
-    QDir().mkpath(dir.absolutePath());
-    HitButtons *hits = m_doc->hitButtons();
-    auto back = qScopeGuard([hits]() { hits->reset(); });
-    auto save = [&](const QString &name) {
-        ShowSettingsDialog d(m_doc, nullptr, ShowSettingsDialog::HitButtonsTab);
-        d.show();
-        QCoreApplication::processEvents();
-        QVERIFY(d.grab().save(dir.absoluteFilePath(name)));
-        if (QWidget *page = d.hitButtonsPage())
-            QVERIFY(page->grab().save(dir.absoluteFilePath(QStringLiteral("page-") + name)));
-    };
-    save(QStringLiteral("hit-buttons-pad.png"));
-    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
-    QVERIFY2(stub != nullptr, "no I/O plugin stub");
-    auto clear = qScopeGuard([stub]() {
-        stub->m_channelRoles.clear();
-        stub->m_deviceKind.clear();
-    });
-    InputOutputMap *iom = m_doc->inputOutputMap();
-    quint32 u = 1;
-    for (const char *file : { "Behringer-X-Touch.qxi", "MaizeDMX-Playback-Controller.qxi", "KORG-nanoKONTROL2.qxi" })
-    {
-        QLCInputProfile *prof = QLCInputProfile::loader(QStringLiteral(QLC_TEST_RESOURCE_ROOT)
-                                                        + QStringLiteral("inputprofiles/") + QLatin1String(file));
-        QVERIFY2(prof != nullptr, file);
-        const QString name = prof->name();
-        if (!iom->addProfile(prof))
-            delete prof;
-        QVERIFY(iom->setInputPatch(u, stub->name(), QString(), u, name));
-        ++u;
-    }
-    save(QStringLiteral("hit-buttons-all.png"));
 }
 
 /* The PMJ's row in Control Surfaces is there only with a PMJ (the owner,

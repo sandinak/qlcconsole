@@ -21,6 +21,9 @@
 #include <QXmlStreamWriter>
 
 #include "hitbuttons.h"
+#include "qlcinputprofile.h"
+#include "qlcinputchannel.h"
+#include "surfacelayout.h"
 #include "padnames.h"
 #include "doc.h"
 
@@ -78,24 +81,37 @@ const QList<HitButtons::Button> &HitButtons::buttons()
             out << Button { padBoard(), quint32(face[i]), PadNames::name(face[i], PadNames::Xbox), cueHit(i + 1) };
         for (int i = 0; i < 4; ++i)
             out << Button { padBoard(), quint32(dpad[i]), PadNames::name(dpad[i], PadNames::Xbox), showHit(i + 1) };
-        // The four keys of the row under ENTER, up to and with DROP. In the Timeline they are its keys.
-        const QString xtouch = QStringLiteral("Behringer X-Touch");
-        const char *keys[] = { "MARKER", "NUDGE", "CYCLE", "DROP" };
-        for (int i = 0; i < 4; ++i)
-            out << Button { xtouch, quint32(212 + i), QString::fromLatin1(keys[i]), cueHit(i + 1) };
-        const QString maize = QStringLiteral("MaizeDMX Playback Controller");
-        for (int i = 0; i < 10; ++i)
-            out << Button { maize, quint32(128 + i), QString::number(i + 1), cueHit(i + 1) };
-        for (int i = 0; i < 10; ++i)
-            out << Button { maize, quint32(143 + i), QStringLiteral("\u25C1 %1").arg(i + 1), showHit(i + 1) };
-        const QString nano = QStringLiteral("KORG nanoKONTROL2");
-        for (int i = 0; i < 8; ++i)
-            out << Button { nano, quint32(32 + i), QStringLiteral("S %1").arg(i + 1), cueHit(i + 1) };
-        for (int i = 0; i < 8; ++i)
-            out << Button { nano, quint32(64 + i), QStringLiteral("R %1").arg(i + 1), showHit(i + 1) };
+        // The boards' own: each type's layout names its hit keys, as it does its GO and STOP (<Role>Hit 3</Role>).
+        for (const QString &file : SurfaceLayout::builtInTypes())
+        {
+            const QScopedPointer<QLCInputProfile> type(QLCInputProfile::loader(file));
+            if (type.isNull())
+                continue;
+            const SurfaceLayout drawn = SurfaceLayout::forProfile(type->name());
+            QMap<int, Button> keys;     // H1 on, then the show's
+            const QMap<quint32, QLCInputChannel *> channels = type->channels();
+            for (auto it = channels.cbegin(); it != channels.cend(); ++it)
+            {
+                const int does = jobFromRole(it.value()->role());
+                if (does == Nothing)
+                    continue;
+                const QString face = drawn.isValid() ? drawn.faceHeardOn(it.key()) : QString();
+                keys.insert(does, Button { type->name(), it.key(), face.isEmpty() ? it.value()->name() : face, does });
+            }
+            out << keys.values();
+        }
         return out;
     }();
     return all;
+}
+
+int HitButtons::jobFromRole(const QString &role)
+{
+    const QString kind = role.section(QLatin1Char(' '), 0, 0);
+    const int n = role.section(QLatin1Char(' '), 1).toInt();
+    if (n < 1 || n > kMost)
+        return Nothing;
+    return kind == QLatin1String("Hit") ? cueHit(n) : kind == QLatin1String("ShowHit") ? showHit(n) : int(Nothing);
 }
 
 QStringList HitButtons::boards()
@@ -118,7 +134,19 @@ const HitButtons::Button *HitButtons::find(const QString &board, quint32 control
 int HitButtons::job(const QString &board, quint32 control) const
 {
     const Button *b = find(board, control);
-    return b == nullptr ? int(Nothing) : m_changes.value(qMakePair(board, control), b->job);
+    return m_changes.value(qMakePair(board, control), b == nullptr ? int(Nothing) : b->job);
+}
+
+QList<quint32> HitButtons::controls(const QString &board) const
+{
+    QList<quint32> out;
+    for (const Button &b : buttons())
+        if (b.board == board && job(board, b.control) != Nothing)
+            out << b.control;
+    for (auto it = m_changes.cbegin(); it != m_changes.cend(); ++it)
+        if (it.key().first == board && it.value() != Nothing && !out.contains(it.key().second))
+            out << it.key().second;
+    return out;
 }
 
 const HitButtons::Button *HitButtons::buttonFor(const QString &board, int which) const
@@ -131,14 +159,44 @@ const HitButtons::Button *HitButtons::buttonFor(const QString &board, int which)
     return nullptr;
 }
 
+void HitButtons::setJob(const QString &board, quint32 control, int does)
+{
+    Changes changes = m_changes;
+    if (does != Nothing)
+        for (quint32 other : controls(board))
+            if (other != control && job(board, other) == does)
+                changes.insert(qMakePair(board, other), Nothing);
+    changes.insert(qMakePair(board, control), does);
+    setChanges(changes, m_busking);
+}
+
+bool HitButtons::isDefault(const QString &board) const
+{
+    for (auto it = m_changes.cbegin(); it != m_changes.cend(); ++it)
+        if (it.key().first == board)
+            return false;
+    return true;
+}
+
+void HitButtons::backToDefault(const QString &board)
+{
+    Changes changes;
+    for (auto it = m_changes.cbegin(); it != m_changes.cend(); ++it)
+        if (it.key().first != board)
+            changes.insert(it.key(), it.value());
+    setChanges(changes, m_busking);
+}
+
 void HitButtons::setChanges(const Changes &changes, const QStringList &busking)
 {
-    // A button set to its own default is no change (a board this build doesn't know is kept).
+    // A key set to its own default is no change, nor is no hit on a key that has none out of
+    // the box (a board this build doesn't know is kept).
     Changes kept;
     for (auto it = changes.cbegin(); it != changes.cend(); ++it)
     {
         const Button *b = find(it.key().first, it.key().second);
-        if (b == nullptr || b->job != it.value())
+        const bool known = b != nullptr || boards().contains(it.key().first);
+        if (!known || it.value() != (b != nullptr ? b->job : int(Nothing)))
             kept.insert(it.key(), it.value());
     }
     QStringList free = busking;

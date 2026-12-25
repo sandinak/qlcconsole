@@ -4562,11 +4562,12 @@ QList<ControlMap::Binding> ControlMap::makeHitKeys() const
         if (ip == nullptr)
             continue;
         QList<quint32> controls;
-        for (const HitButtons::Button &b : HitButtons::buttons())
-            // A key this computer has a role or a job for is that (its STOP, a console key).
-            if (b.board == ip->profileName() && hitButtonJob(key(u, b.control)) != HitButtons::Nothing
-                && deskLampOn(key(u, b.control)) == nullptr)
-                controls << b.control;
+        const HitButtons *hits = m_doc->hitButtons();
+        if (hits != nullptr && !hits->isBusking(ip->profileName()))
+            for (const quint32 control : hits->controls(ip->profileName()))
+                // A key this computer has a role or a job for is that (its STOP, a console key).
+                if (deskLampOn(key(u, control)) == nullptr)
+                    controls << control;
         if (controls.isEmpty())
             continue;
         // One the show's Virtual Console listens to is its: played live, by hand.
@@ -5253,7 +5254,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             if (m_doc->surfaceSetup() != nullptr)
                 m_doc->surfaceSetup()->boardLog()->note(
                     PadUniverse, tr("A hit was on the game controller's RT. RT is now held for the hit buttons "
-                                    "(File \u25b8 Show Settings \u25b8 Hit Buttons), so it was taken off."));
+                                    "(A, B, X, Y and the D-pad), so it was taken off."));
             continue;
         }
         /* On the pad, a control this build does not know (a newer build's),

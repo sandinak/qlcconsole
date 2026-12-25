@@ -41,9 +41,11 @@ class Doc;
 #define KXMLQLCHitButtons QStringLiteral("HitButtons")
 
 /**
- * The show's hit buttons (File ▸ Show Settings ▸ Hit Buttons; owner
- * 2026-12-24): which button of the game controller and of each board fires
- * which hit, the same for the whole show, so a button never moves.
+ * The show's hit buttons (owner 2026-12-24): which button of the game
+ * controller and of each board fires which hit, the same for the whole
+ * show, so a button never moves. They are part of each board type's default
+ * layout, beside its GO, Back and STOP: "default layouts per board type that
+ * just identify the hits as well as the other buttons".
  *
  * A button has a job: the hit of that number of the cue that is on ("H1" to
  * "H10", ShowTree::Cue::hitNo), or one of the show's other hits -- a song's,
@@ -52,7 +54,11 @@ class Doc;
  * ShowTreeController::hitOnButton(). A cue with no hit of that number: the
  * button does nothing, never another hit.
  *
- * The buttons and what they do out of the box are buttons(). The game
+ * The buttons and what they do out of the box are buttons(): a board's come
+ * from its type's profile (<Role>Hit 3</Role>, <Role>ShowHit 2</Role>), as
+ * its other jobs do (SurfaceLayout::roles()), and are found by the profile's
+ * name, plugged in or not. A click on a key of the board's drawing gives it
+ * another (SurfaceMaps::applyJob()); the show keeps only that. The game
  * controller's (the board kPad) work with RT held, armed (PadRun). A board's
  * are heard through the ControlMap; a key with another job of this
  * computer's, or a trigger put there by hand where the show is now, does
@@ -108,6 +114,13 @@ public:
     int liveJob(const QString &board, quint32 control) const
     { return isBusking(board) ? int(Nothing) : job(board, control); }
     int padJob(GamepadRole::Role role) const { return job(padBoard(), quint32(role)); }
+    /** The controls of @a board that fire a hit, its own and any changed in this show. */
+    QList<quint32> controls(const QString &board) const;
+    /** @a control of @a board fires @a job from now on (Nothing: no hit); a key that had it lets go. */
+    void setJob(const QString &board, quint32 control, int job);
+    /** Whether @a board's hit keys are as its type has them, and back to that. */
+    bool isDefault(const QString &board) const;
+    void backToDefault(const QString &board);
     /** The first button of @a board with @a job; null: none. */
     const Button *buttonFor(const QString &board, int job) const;
 
@@ -118,7 +131,7 @@ public:
     QStringList busking() const { return m_busking; }
     bool isBusking(const QString &board) const { return m_busking.contains(board); }
     void setBusking(const QString &board, bool busking);
-    /** All of it at once (Show Settings, on OK). */
+    /** All of it at once. */
     void setChanges(const Changes &changes, const QStringList &busking);
 
     /** Back to a new show's: the defaults. */
@@ -131,6 +144,7 @@ signals:
     void changed();
 
 private:
+    static int jobFromRole(const QString &role);
     static int jobFromText(const QString &text, bool *ok);
     static const Button *find(const QString &board, quint32 control);
 

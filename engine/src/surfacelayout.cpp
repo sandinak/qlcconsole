@@ -577,6 +577,16 @@ QString SurfaceLayout::builtInTypePath(const QString &fileName)
     return QStringLiteral(":/surfacetypes/") + fileName;
 }
 
+QStringList SurfaceLayout::builtInTypes()
+{
+    QStringList out;
+    QDirIterator it(builtInTypePath(QString()), QStringList() << QStringLiteral("*.qxi"), QDir::Files);
+    while (it.hasNext())
+        out << it.next();
+    out.sort();
+    return out;
+}
+
 SurfaceLayout SurfaceLayout::forProfile(const QString &profileName)
 {
     if (profileName.isEmpty())

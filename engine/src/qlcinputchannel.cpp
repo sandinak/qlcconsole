@@ -355,7 +355,9 @@ QStringList QLCInputChannel::roleKinds()
         // A board writes into a cue: the encoders' turns kept (BoardCueEdit).
         << QStringLiteral("RecordCue") << QStringLiteral("UpdateCue")
         // The next hit of the cue in edit (any board, from its map).
-        << QStringLiteral("FireHit");
+        << QStringLiteral("FireHit")
+        // The type's hit keys: "Hit 3" the cue's H3, "ShowHit 3" the show's (HitButtons).
+        << QStringLiteral("Hit") << QStringLiteral("ShowHit");
 }
 
 bool QLCInputChannel::roleTakesIndex(const QString &kind)
@@ -364,7 +366,8 @@ bool QLCInputChannel::roleTakesIndex(const QString &kind)
         << QStringLiteral("SpeedRate") << QStringLiteral("SpeedTap")
         << QStringLiteral("Level") << QStringLiteral("Select") << QStringLiteral("Load")
         << QStringLiteral("Reset") << QStringLiteral("Param") << QStringLiteral("Page")
-        << QStringLiteral("FadeStop");      // its seconds ("FadeStop 5")
+        << QStringLiteral("FadeStop")       // its seconds ("FadeStop 5")
+        << QStringLiteral("Hit") << QStringLiteral("ShowHit");
     return indexed.contains(kind);
 }
 

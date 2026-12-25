@@ -124,8 +124,8 @@ ControlLearnDialog::ControlLearnDialog(Doc *doc, const ControlMap::Target &targe
     const bool estop = target.type == ControlMap::EmergencyStopTarget;
     // A hit has its own button already: this is for one more.
     if (target.type == ControlMap::HitTarget)
-        how->setText(tr("A hit already has its own button on your boards and game controller (File \u25b8 Show "
-                        "Settings \u25b8 Hit Buttons). To fire it from another one too, press the key, pad or "
+        how->setText(tr("A hit already has its own button on your boards and game controller. To fire it from "
+                        "another one too, press the key, pad or "
                         "button on your MIDI controller (or send the OSC message), or a key on the computer "
                         "keyboard. Nothing fires while this window is open."));
     if (estop)
@@ -584,7 +584,7 @@ QAction *ControlLearnDialog::addTo(QMenu *menu, Doc *doc, const ControlMap::Targ
     a->setObjectName(QStringLiteral("assignToControl"));
     a->setToolTip(target.type == ControlMap::HitTarget
                       ? tr("Fire this hit from one more MIDI or OSC control or computer key: choose this, then "
-                           "press it. Its own button is in File \u25b8 Show Settings \u25b8 Hit Buttons")
+                           "press it. Its own button is on the board's drawing in Control \u25b8 Control Surfaces\u2026")
                       : tr("Fire this from a MIDI or OSC control or a computer key: choose this, then press "
                            "the key, pad or button (Control Map)"));
     return a;

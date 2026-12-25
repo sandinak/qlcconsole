@@ -3176,7 +3176,7 @@ void PadRun_Test::noHitWithoutTheArm()
     m_doc->setMode(Doc::Design);
 }
 
-void PadRun_Test::aHitButtonDoesWhatShowSettingsSays()
+void PadRun_Test::aHitButtonTheShowChangedDoesThat()
 {
     makeShow();
     const quint32 h1 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Stab");

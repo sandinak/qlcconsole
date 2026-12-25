@@ -354,7 +354,6 @@ add_library(${module_name}
     hazardlimitsdialog.cpp hazardlimitsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
-    hitbuttonspage.cpp hitbuttonspage.h
     phoneqrsheet.cpp phoneqrsheet.h
     phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
