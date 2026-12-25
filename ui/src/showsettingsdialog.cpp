@@ -91,8 +91,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     vl->addWidget(m_openInOperate);
     m_lockDesign = new QCheckBox(tr("Going back to Design asks for the PIN"), box);
     m_lockDesign->setObjectName(QStringLiteral("showSettingsLockDesign"));
-    m_lockDesign->setToolTip(tr("With a PIN set: the show stays in Operate until the PIN is given, "
-                                "and Live Edit is off. Untick it to use the PIN for Teaching mode only."));
+    m_lockDesign->setToolTip(tr("Off unless you tick it. With a PIN set, the show then stays in Operate "
+                                "until the PIN is given, and Live Edit is off. Phones and Teaching mode "
+                                "ask for the PIN either way."));
     TeachingTips::attach(m_doc, m_lockDesign, m_lockDesign->toolTip(),
                          { QStringLiteral("design"), QStringLiteral("operate") });
     m_lockDesign->setChecked(op->lockDesignSetting());
@@ -182,10 +183,10 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     pinRow->addWidget(m_removePin);
     pl->addLayout(pinRow);
 
-    QLabel *note = new QLabel(tr("One PIN for the show. It keeps curious hands off: going back to "
-                                 "Design from Operate asks for it (if ticked), and so does turning "
-                                 "Teaching mode off, letting real output through or unlocking the "
-                                 "show's connections and fixtures. It is not a lock "
+    QLabel *note = new QLabel(tr("One PIN for the show. It keeps curious hands off: phones ask for it, "
+                                 "and so does turning Teaching mode off, letting real output through or "
+                                 "unlocking the show's connections and fixtures. Going back to Design "
+                                 "from Operate asks for it only if that is ticked above. It is not a lock "
                                  "against someone who can edit the show file. Keep a copy without "
                                  "the PIN."), pbox);
     note->setWordWrap(true);

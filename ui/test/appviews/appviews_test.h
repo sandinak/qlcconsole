@@ -326,6 +326,7 @@ private slots:
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit
      *  off) until it's given; "Open in Operate" opens the saved show there. */
     void aPinKeepsTheShowInOperate();
+    void aPinAloneNeverHoldsTheShowInOperate();
     void operateStaysOnTheTabInFront();
     void operateOffersBeforeTheHouseOpensFirst();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button

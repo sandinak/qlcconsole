@@ -11,6 +11,7 @@ Versions here are independent of the QLC+ base version embedded in the
 in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relate).
 
 ## [Unreleased]
+- **0.7: a PIN no longer holds the show in Operate** (his report 2026-12-25: "this latest build won't come out of operate", "it was locked on a pin", "should not be default"): setting a PIN, for the spotters' phones say, also made going back to Design ask for it. **Going back to Design asks for the PIN** (File ▸ Show Settings) is now off until you tick it, and shows already saved with a PIN open with it off. When it is on, the prompt says so and where to turn it off. The web page's Design / Operate toggle still asks for the show's PIN. `AppViews_Test::aPinAloneNeverHoldsTheShowInOperate`.
 
 ### Changed
 - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.

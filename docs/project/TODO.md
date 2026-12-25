@@ -251,6 +251,16 @@ companion. The Rig Overview is good enough for what the app is for.
 
 ### Later (after 0.8, not scheduled)
 
+- **To consider: a run-only lock for a fixed show** (owner, 2026-12-25: "that
+  should all go in future state for consideration"). A prebuilt show handed
+  to operators at a stock facility, a ship or a theme park, that they run and
+  cannot edit. Not tied to a release, and the use case isn't settled. It
+  would be for running only, unlike today's **Going back to Design asks for
+  the PIN**, which is off unless ticked. Open questions:
+  - What stays allowed while locked (GO, Back, STOP ALL and the masters;
+    trims, parking a dead light, re-patching a swapped fixture?).
+  - How support unlocks it remotely, and what happens when the network is out.
+  - Whether anybody needs it.
 - **Scrub a cue: scroll through its time, forward and back** (owner,
   2026-12-23: a future feature; the next step after Replay, PR #135).
   Stop anywhere in a cue and see its fades, delays and effects at that

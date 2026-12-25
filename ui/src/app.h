@@ -751,17 +751,18 @@ public slots:
     /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
      *  the patch lock's button, a board's Design / Operate key): it always
      *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
-     *  asks there (Keep Running / Stop the Show and Edit), a show locked
-     *  with a PIN asks for its PIN: one question, never two. */
+     *  asks there (Keep Running / Stop the Show and Edit), a show set
+     *  to ask for its PIN there (locksDesign()) asks for that: one question, never two. */
     void slotModeDesignAsked();
     void slotModeToggle();
     /** Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as
      *  in Operate with the lock off. From Design: the questions going live
      *  asks (programmer edits, Teaching), not Before the House Opens; from
-     *  Operate: the show's PIN if it has one. */
+     *  Operate: the show's PIN if Design asks for it. */
     void slotModeRehearsal();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
-        Teaching's question on the console (the PIN still applies). */
+        Teaching's question on the console (any PIN the show has is
+        asked for on the console). */
     void slotModeToggleFromWeb();
     void slotModeChanged(Doc::Mode mode);
 

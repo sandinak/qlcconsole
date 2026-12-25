@@ -242,13 +242,17 @@ Control Surfaces…**, first in the Control menu.
 
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
-- **Set PIN…**: a PIN of 4 to 8 digits. In Operate, going back to Design
-  (the mode button, the footer switch, Control ▸ Design, ⌘F12) asks for
-  it, and Live Edit is off. Use it to keep a running show safe from a
-  curious click at the desk: a school concert, a lobby left running.
-  **Change PIN…** and **Remove PIN** ask for the current PIN first.
-  Untick **Going back to Design asks for the PIN** to keep the PIN for
-  Teaching mode only.
+- **Set PIN…**: a PIN of 4 to 8 digits, for phones, Teaching mode and
+  unlocking the patch. **Change PIN…** and **Remove PIN** ask for the
+  current PIN first. A PIN alone never holds you in Operate.
+- **Going back to Design asks for the PIN**: off until you tick it, and
+  only for a show with a PIN. Leaving Operate for Design or Rehearsal
+  (the mode button, the footer switch, Control ▸ Design, ⌘F12) then asks
+  for the PIN, and Live Edit is off. Use it to keep a running show safe
+  from a curious click at the desk: a school concert, a lobby left
+  running. Shows saved before this was off by default open with it off.
+  The web page's Design / Operate toggle asks for the PIN, on this
+  computer, whenever the show has one.
 - **Allow GO from the phone Run page**: web access serves a Run page for
   a phone or tablet (see [The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
   Off in every show until you tick it; with a PIN set, the page asks for
@@ -382,18 +386,18 @@ Operate**, or **-p**).
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
 | A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
-| Going back to the other mode | — | Asks for the show's PIN when one is set |
+| Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
 both. Going back to Design always asks first (0.7): with nothing running,
 *Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
-all and **Keep Running** stays. A show locked with a PIN asks for the PIN
-instead. The phone's toggle (web access) skips the *Go back to Design?*
+all and **Keep Running** stays. A show set to ask for its PIN there asks
+for that instead. The phone's toggle (web access) skips the *Go back to Design?*
 question: nobody may be at the console to answer it. A board's
 **SHIFT + Design/Operate** skips it too when nothing is running (the
 Shift held with the key is the confirmation); a running show or a PIN
-still asks. See [Running the show](#running-the-show) and
+set to be asked for there still asks. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
 
 ### Rehearsal mode

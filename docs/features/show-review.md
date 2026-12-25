@@ -101,8 +101,7 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
     **PAT-02**: the later fixture moves to the first free address that fits
     (the venue's kept channels respected). It is one undo step (⌘Z on the
     Fixtures tab), and the line under the list says what it did. In
-    Operate the patch is locked: press **Design** (the PIN, if the show
-    has one), then Fix.
+    Operate the patch is locked: press **Design**, then Fix.
   - **Go There**: opens the place, with the item selected. The change is
     yours. Every safety finding (hazards FIX-22..24, lasers, the
     emergency stop) is Go There at most, never one click.

@@ -115,8 +115,8 @@ any of its targets are unpatched.
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
 - **Operate locks the patch.** In Operate the Fixtures and Connections tabs
   wear a lock, show a bar ("Operate: the patch is locked. Design to change
-  it") with a **Design** button (it asks for the show's PIN when one is
-  set), and every editing control is greyed with that sentence as its
+  it") with a **Design** button (it asks for the show's PIN when that
+  is ticked in Show Settings), and every editing control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
 - **Lock** (0.7) keeps a finished patch from being changed by mistake, in
   Design too. Press **Lock** in the Fixtures toolbar, or at the top right of
