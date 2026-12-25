@@ -65,6 +65,7 @@
 #include "video.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
+#include "crewcalls.h"
 #include "doc.h"
 #include "movespeed.h"
 #include "stagetarget.h"
@@ -1302,6 +1303,29 @@ void ShowReview_Test::aLaserThatMayNotBeHeldOff()
                               "Laserworld-PRO-730RGB: Normal", "Ghost-Green-30: 4 Channel" })
         QVERIFY2(none.contains(QLatin1String(must)), must);
     QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
+}
+
+void ShowReview_Test::fix31()
+{
+    Fixture *drape = dimmer("Main drape", 40);
+    drape->setBehaviourSetting(Fixture::MachineryBehaviour);
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "Main");
+    const quint32 cue = st->addCue(list, -1, "Curtain");
+    ShowTree::Target layer;
+    layer.function = open->id();
+    QVERIFY(st->addLayer(cue, layer) != ShowTree::invalidId());
+    QVERIFY(quiet("FIX-31"));               // a motor's
+    drape->setMovedByPerson(true);
+    QVERIFY(fires("FIX-31"));
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(quiet("FIX-31"));
+    QVERIFY(m_doc->crewCalls()->removeStation(rail));
+    QVERIFY(fires("FIX-31"));               // the station went
 }
 
 void ShowReview_Test::fix22fix23()

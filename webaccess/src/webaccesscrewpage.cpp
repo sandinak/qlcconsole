@@ -50,6 +50,12 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #cue{font-size:17px;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
 #call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
 #call.GO{background:#10301b;border-color:var(--go2)}#call.GO b{color:var(--go2)}
+#moves div{border-radius:16px;padding:12px 16px;margin:0 0 10px;background:#10301b;border:2px solid var(--go2)}
+#moves b{display:block;font-size:26px;overflow-wrap:anywhere}
+#moves span{color:var(--dim);font-size:15px}
+#moves button{display:block;width:100%;min-height:72px;margin-top:10px;border-radius:16px;border:3px solid var(--go2);background:var(--card);color:var(--go2);font:inherit;font-size:26px;font-weight:800}
+#moves button:disabled{border-style:dashed;border-color:var(--line);color:var(--dim)}
+#main.stale #moves{opacity:.35;filter:grayscale(1)}
 h2{font-size:14px;letter-spacing:.08em;color:var(--dim);margin:6px 0}
 ul{list-style:none;margin:0 0 10px;padding:0}
 li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
@@ -86,6 +92,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
 <div id="call"><b id="word">NO CALL</b><div id="text"></div><div id="cue"></div></div>
+<div id="moves"></div>
 <h2 id="uph">COMING UP</h2>
 <ul id="up"></ul>
 <div id="hint"></div>
@@ -117,7 +124,8 @@ function label(){var ok=linked();
  if(!ok){a.disabled=true;a.className='';a.textContent='NO LINK'}
  else if(st.call==='STANDBY'&&st.acked){a.disabled=true;a.className='done';a.textContent='STANDING BY ✓'}
  else if(st.call==='STANDBY'){a.disabled=false;a.className='';a.textContent='Standing by'}
- else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}}
+ else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}
+ [].forEach.call($('moves').querySelectorAll('button'),function(b){b.disabled=!ok})}
 /* The ready check (the Run tab's Ready Check): asked until answered, never while there is a call. */
 var askedRound=-1;
 function ask(ok){var c=st.check,a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&!st.call;
@@ -128,6 +136,14 @@ function ask(ok){var c=st.check,a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&!st.ca
  $('askq').textContent=(st.station||'')+': are you ready?';
  if(c.round!==askedRound){askedRound=c.round;if(navigator.vibrate)navigator.vibrate([200,100,200])}}
 $('asky').onclick=function(){if(st.check)send('QLC+CREW|place|'+st.check.round)};
+/* What this station was asked to move by hand: each stays until its Done. Drawn again only when it changed, so a button under the finger stays. */
+var movesDrawn='';
+function drawMoves(){var m=st.moves||[],k=JSON.stringify(m);if(k===movesDrawn)return;movesDrawn=k;
+ var d=$('moves');clear(d);
+ m.forEach(function(x){var c=el('div');c.appendChild(el('b','',x.text));c.appendChild(el('span','','called in cue '+x.cue));
+  var b=el('button','','Done');b.type='button';
+  b.onclick=function(){send('QLC+CREW|done|'+x.fixture+'|'+x.serial);if(navigator.vibrate)navigator.vibrate(30)};
+  c.appendChild(b);d.appendChild(c)})}
 setInterval(label,250);
 function draw(){
  var locked=!!st.locked,open=!locked&&!!st.known;
@@ -145,6 +161,7 @@ function draw(){
  var l=$('up');clear(l);
  (st.upcoming||[]).forEach(function(u){var li=el('li');li.appendChild(el('span','n',u.standby||''));
   li.appendChild(el('span','c',cueWords(u)));l.appendChild(li)});
+ drawMoves();
  $('uph').style.display=(st.upcoming||[]).length?'':'none';
  label()}
 $('ack').onclick=function(){if(this.disabled||st.call!=='STANDBY'||!st.cue)return;send('QLC+CREW|ack|'+st.cue.id);if(navigator.vibrate)navigator.vibrate(30)};
@@ -184,6 +201,7 @@ function connect(){
    draw()}
   else if(p[0]==='CREW'&&p[1]==='pin')pinSaid(p[2]);
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
+  else if(p[0]==='CREW'&&p[1]==='doneack'&&p[2]!=='ok'){$('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That move was called again: look at it once more.'}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){
    $('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That standby has moved on.'}};
 }

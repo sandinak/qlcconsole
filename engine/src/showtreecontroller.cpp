@@ -9153,7 +9153,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
     // The Workbench's Solo stops the preview: its cue has the curtains then.
-    const bool solo = !own && m_soloPlaying && m_doc->mode() == Doc::Design && cue(m_soloPlayingCue) != nullptr
+    const bool solo = !own && m_soloPlaying && !m_doc->isLocked() && cue(m_soloPlayingCue) != nullptr
                       && (!m_previewHeld || listsRunning().isEmpty());
     if (!own && !solo)
     {
@@ -9183,7 +9183,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
         m_machineryGlide = -1;
         m_machineryCue = invalidId();
         // Nothing playing for real: drawn on where the cue had them.
-        keeper->releaseMachineryForEdit(uint(glide), m_doc->mode() == Doc::Design && !m_previewHeld
+        keeper->releaseMachineryForEdit(uint(glide), !m_doc->isLocked() && !m_previewHeld
                                                          && listsRunning().isEmpty());
         return;
     }
@@ -9193,7 +9193,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
 
 bool ShowTreeController::runHasStage() const
 {
-    return m_doc->mode() == Doc::Operate || (m_previewHeld && !listsRunning().isEmpty());
+    return m_doc->isLocked() || (m_previewHeld && !listsRunning().isEmpty());
 }
 
 QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const

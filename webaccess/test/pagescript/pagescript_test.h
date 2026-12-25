@@ -53,6 +53,8 @@ private slots:
      *  a call or a hold, never while there is no link */
     void theCrewPageSaysItIsInPlace();
     void theSpotterPageSaysItIsInPlace();
+    /** A move by hand: its Done sends that call, and no link greys it */
+    void theCrewPageSaysAMoveIsDone();
 
     /* The Run page */
     void runButtonsSendTheirWords();

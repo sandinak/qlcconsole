@@ -109,6 +109,19 @@ by that spotter's QR, with *Spotters use their phones* on, and that page
 alone (`WebAccessSpotter::crewPinOpens()`). A printed sheet carries it, and
 the show's PIN on a sheet would hand every student GO and Design.
 
+### Calls a hand-moved machine makes
+
+Machinery set to **Moved by: a person** (`Fixture::isMovedByPerson()`,
+`<MovedBy Station="1">Person</MovedBy>` in its `<Fixture>`) makes its own
+calls: `StageMachines::handMoves()` finds the cues that move it, and
+`CrewCalls::callsOf()` / `upcoming()` / `onNow()` add them to the typed ones.
+Nothing is written on the cue. A move called at its GO stays on the station's
+phone (`moves` in the state, each with its fixture and a serial) until
+`QLC+CREW|done|<fixture>|<serial>`, answered `CREW|doneack|ok|needpin|nocall`;
+the Run tab has the same Done. The serial is the call's own, so a late Done
+never lands on a newer call. Until then the curtain is "called open", never
+"open"; GO does not wait. Live only, like the acks.
+
 ## 4. The console
 
 - **Show Settings ▸ Crew** (a tab of the dialog the spotters live in; no

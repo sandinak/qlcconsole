@@ -1593,10 +1593,11 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
     QCOMPARE(back->toolTip(), plainTip);
 
     go->click();
-    settle();
+    QCOMPARE(int(settle()[1]), 127);            // as warned
     runner.refresh();
     const QString shuts = "Back moves Dim 2: 50% open to closed";
-    QCOMPARE(runner.machinesText(), "Dim 2: 50% open, set in this cue · " + shuts);
+    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, set in this cue"));
+    QCOMPARE(runner.movesText(), shuts);
     QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
     QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
              qPrintable(runner.nextText()));
@@ -1604,7 +1605,147 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
     go->click();
     settle();
     runner.refresh();
-    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open, held since 2"), qPrintable(runner.machinesText()));
+}
+
+void CueRunner_Test::aCurtainPulledByHandHasADoneButton()
+{
+    Fixture *drape = m_doc->fixture(m_fixtures[1]);
+    drape->setStageLook(Fixture::CurtainLook);
+    show();
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    CueRunner runner(m_doc, CueRunner::Full);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    QWidget *row = runner.findChild<QWidget *>("crHandDone");
+    QVERIFY(row != nullptr);
+    auto done = [&]() { return row->findChildren<QToolButton *>(); };
+
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY(done().isEmpty());
+    const QString ask = "Dim 2: move to: 50% open (Fly rail)";
+    QVERIFY2(runner.nextText().startsWith("NEXT 2 Two — calls " + ask), qPrintable(runner.nextText()));
+    QCOMPARE(runner.movesText(), "GO calls " + ask);
+    QTreeWidget *tree = runner.cueTree();
+    QCOMPARE(tree->topLevelItem(1)->text(tree->columnCount() - 1), QString("Fly rail — no phone"));
+
+    go->click();
+    settle();
+    runner.refresh();
+    QCOMPARE(runner.machinesText(), QString("Dim 2: called 50% open in 2"));
+    QCOMPARE(done().count(), 1);
+    QToolButton *button = done().first();
+    QCOMPARE(button->text(), QString("Done: Dim 2 50% open"));
+    // The same button through a refresh: it is under the finger.
+    runner.refresh();
+    QCOMPARE(done().value(0), button);
+    // Nobody presses it, and GO goes on.
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY(runner.nowText().contains("Three"));
+    QCOMPARE(runner.machinesText(), QString("Dim 2: called 50% open in 2"));
+    // It called nobody: cue 2's sub-cues weren't played.
+    QCOMPARE(tree->topLevelItem(2)->text(tree->columnCount() - 1), QString());
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        runner.resize(1280, 760);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        QVERIFY(runner.grab().save(QDir(dir).filePath("runtab-hand-curtain.png")));
+    }
+    done().first()->click();
+    QCoreApplication::processEvents();
+    QVERIFY(done().isEmpty());
+    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, held since 2"));
+    runner.stop();
+}
+
+void CueRunner_Test::aHandMoveAndAHazardInOneCueAreBothCalled()
+{
+    const QList<quint32> ids = show();
+    const quint32 two = ids[2];
+    // Cue 2 opens a drape somebody pulls, and fires the haze.
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 rail = crew->addStation("Fly rail"), house = crew->addStation("House");
+    Fixture *drape = m_doc->fixture(m_fixtures[1]);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    Fixture *hazer = m_doc->fixture(m_fixtures[2]);
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    FixtureGroup *haze = new FixtureGroup(m_doc);
+    haze->setName("Haze");
+    m_doc->addFixtureGroup(haze);
+    haze->assignFixture(hazer->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTreeController *st = m_doc->showTree();
+    st->setTargetLook(two, groupTarget(haze->id()), st->lookForPalette(full->id()));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter("SL spotter");
+    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+
+    CueRunner runner(m_doc, CueRunner::Full);
+    QTreeWidget *tree = runner.cueTree();
+    auto calls = [&](int row) { return tree->topLevelItem(row)->text(tree->columnCount() - 1); };
+    StateRows *crewRows = runner.findChild<StateRows *>("crCrew");
+    QVERIFY(crewRows != nullptr);
+    auto crewRow = [&](quint32 station) {
+        for (const StateRows::Row &r : crewRows->rows())
+            if (r.id == station)
+                return r;
+        return StateRows::Row();
+    };
+    runner.findChild<QToolButton *>("crGo")->click();
+    settle();
+    runner.refresh();
+    // Cue 2 is next: neither has crowded the other out.
+    QCOMPARE(calls(0), QString());
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail — no phone"));
+    QVERIFY2(runner.nextText().contains("Dim 2: move to: 50% open (Fly rail)"), qPrintable(runner.nextText()));
+    // Crew marks the rail as the cue's, as for a call somebody typed; not House.
+    const StateRows::Row wanted = crewRow(rail), idle = crewRow(house);
+    QCOMPARE(wanted.word, QString("NOT HERE"));
+    QVERIFY(wanted.fill.isValid());
+    QVERIFY(!idle.fill.isValid());
+    // Their phones stand by: the hazard's name stays.
+    crew->setPhones({ rail });
+    runner.refresh();
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail — no ack"));
+    crew->acknowledge(rail, two);
+    QVERIFY(crew->acknowledged(rail, two));
+    runner.refresh();
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail ✓"));
+    QCOMPARE(crewRow(rail).word, QString("STANDING BY"));
+
+    // Played: Done has its button, and the hazard still has its row.
+    runner.findChild<QToolButton *>("crGo")->click();
+    settle();
+    runner.refresh();
+    QWidget *row = runner.findChild<QWidget *>("crHandDone");
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->findChildren<QToolButton *>().count(), 1);
+    StateRows *hazards = runner.findChild<StateRows *>("crHazards");
+    QVERIFY(hazards != nullptr);
+    QCOMPARE(hazards->rows().size(), 1);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        for (const QSize &size : { QSize(1024, 640), QSize(1440, 860) })
+        {
+            runner.resize(size);
+            runner.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&runner));
+            QVERIFY(runner.grab().save(QDir(dir).filePath(QString("runtab-hand-and-hazard-%1.png").arg(size.width()))));
+        }
+    row->findChildren<QToolButton *>().first()->click();
+    QCoreApplication::processEvents();
+    QVERIFY(row->findChildren<QToolButton *>().isEmpty());
+    QCOMPARE(hazards->rows().size(), 1);
+    runner.stop();
 }
 
 void CueRunner_Test::goSubGoBackAndWhatChanges()

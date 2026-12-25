@@ -128,9 +128,10 @@ public:
     QString headerText() const;
     QString nowText() const;
     QString nextText() const;
-    /** Where the curtains and lifts are, and what Back would move (the Run
-     *  tab; empty: no machine) */
+    /** Where the curtains and lifts are (the Run tab; empty: no machine) */
     QString machinesText() const;
+    /** What GO and Back would move now (the Run tab) */
+    QString movesText() const;
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
@@ -429,6 +430,8 @@ private:
     void tint(QLabel *label, quint32 cueId, bool dim);
     static QString backTip();
     void refreshMachines(const Chaser *ch);
+    /** A Done button per move a person was asked for and hasn't made */
+    void refreshHandDone();
 
     Doc *m_doc;
     Size m_size;
@@ -465,6 +468,10 @@ private:
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;
     QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
+    QLabel *m_moves = nullptr;              //!< the Run tab: movesText()
+    QWidget *m_handDone = nullptr;          //!< the Run tab: refreshHandDone()'s buttons
+    QList<QPair<quint32, quint32> > m_handCalls;    //!< each one's fixture and call
+    QStringList m_handWords;                //!< and its text
     QLabel *m_next = nullptr;
     QLabel *m_subNext = nullptr;
     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)

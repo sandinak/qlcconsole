@@ -77,6 +77,7 @@
 #include "vclabel.h"
 #include "simpledesk.h"
 #include "function.h"
+#include "scene.h"
 #include "doc.h"
 #include "chaser.h"
 #include "showcontrol.h"
@@ -5947,6 +5948,152 @@ void WebAccess_Test::theReadyCheckAsksCrewAndSpotters()
     dropPage(ws);
     QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::Left);
     QCOMPARE(check->summary(), QStringLiteral("0 of 2 in place. Missing: House, SL laser"));
+}
+
+void WebAccess_Test::aCrewPhoneSaysTheCurtainIsDone()
+{
+    crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    const quint32 house = crew->stations().first().id, rail = crew->addStation(QStringLiteral("Fly rail"));
+    Fixture *drape = new Fixture(m_doc);
+    drape->setName(QStringLiteral("Main drape"));
+    drape->setChannels(1);
+    drape->setAddress(400);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(m_doc->addFixture(drape));
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTree::Target layer;
+    layer.function = open->id();
+    Chaser *list = PadRun::playedList(m_doc);
+    QVERIFY(list != nullptr);
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &lid);
+    QVERIFY(st->addLayer(st->cueOfStep(lid, 1), layer) != ShowTree::invalidId());
+
+    auto page = [&](quint32 station, QStringList *heard) {
+        QWebSocket *ws = runPage(heard);
+        ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+        ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+        ws->sendTextMessage(crewPair(crew, station));
+        crewBeatOn(ws);
+        return ws;
+    };
+    QStringList heard, other;
+    QWebSocket *ws = page(rail, &heard), *houseWs = page(house, &other);
+    // GO plays Open; Verse is next, and calls the rail with nothing typed.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("call").toString(), QStringLiteral("STANDBY"));
+    QCOMPARE(crewStateObject(heard).value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(!crewStateObject(heard).contains("moves"));
+    // GO: to be moved, until it says so.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    const QJsonObject move = crewStateObject(heard).value("moves").toArray().first().toObject();
+    QCOMPARE(move.value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(!machines->handCalls().first().done);
+    const quint32 serial = quint32(move.value("serial").toDouble());
+    const QString done = QStringLiteral("QLC+CREW|done|%1|%2").arg(drape->id());
+    // Another station's phone, or a call that isn't this one: nothing.
+    houseWs->sendTextMessage(done.arg(serial));
+    QTRY_VERIFY(heardAn(other, QStringLiteral("CREW|doneack|nocall")));
+    QVERIFY(!crewStateObject(other).contains("moves"));
+    ws->sendTextMessage(done.arg(serial + 1));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|nocall")));
+    QVERIFY(!machines->handCalls().first().done);
+    ws->sendTextMessage(done.arg(serial));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|ok")));
+    QVERIFY(machines->handCalls().first().done);
+    QTRY_VERIFY(!crewStateObject(heard).contains("moves"));
+    dropPage(houseWs);
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
+{
+    crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ReadyCheck *check = m_doc->readyCheck();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    const quint32 rail = crew->addStation(QStringLiteral("Fly rail"));
+    auto unit = [&](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *drape = unit(QStringLiteral("Main drape"), 400), *hazer = unit(QStringLiteral("Hazer"), 401);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL spotter"));
+    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+    // One cue, Verse: the drape opens and the haze goes.
+    Scene *look = new Scene(m_doc);
+    look->setValue(drape->id(), 0, 255);
+    look->setValue(hazer->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(look));
+    ShowTree::Target layer;
+    layer.function = look->id();
+    Chaser *list = PadRun::playedList(m_doc);
+    QVERIFY(list != nullptr);
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &lid);
+    QVERIFY(st->addLayer(st->cueOfStep(lid, 1), layer) != ShowTree::invalidId());
+
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    ws->sendTextMessage(crewPair(crew, rail));
+    crewBeatOn(ws);
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    const QJsonObject move = crewStateObject(heard).value("moves").toArray().first().toObject();
+    QCOMPARE(move.value("text").toString(), QStringLiteral("Main drape: pull open"));
+
+    // Asked too whether it is in place, with the move not yet made.
+    check->start();
+    QTRY_VERIFY(!crewStateObject(heard).value("check").toObject().isEmpty());
+    QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, rail), ReadyCheck::InPlace);
+    // In place isn't done...
+    QVERIFY(!machines->handCalls().first().done);
+    QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|done|%1|%2").arg(drape->id()).arg(quint32(move.value("serial").toDouble())));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|ok")));
+    QVERIFY(machines->handCalls().first().done);
+    QTRY_VERIFY(!crewStateObject(heard).contains("moves"));
+    // ... and done takes nobody out of place, nor clears the hazard.
+    QCOMPARE(check->state(ReadyCheck::Crew, rail), ReadyCheck::InPlace);
+    QVERIFY(!k->isSpotterArmed(sl));
+    for (const QString &m : std::as_const(heard))
+        if (m.startsWith(QStringLiteral("CREW|")))
+            QVERIFY2(!m.contains(QStringLiteral("Hazer")), qPrintable(m));
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
 }
 
 void WebAccess_Test::aCrewCardOfAnotherShowPairsNothing()
