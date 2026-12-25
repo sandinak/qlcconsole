@@ -37,6 +37,11 @@ private slots:
      *  with Review…; after Use This Computer's, neither. Never switched by
      *  itself. */
     void anOlderEmbeddedDefinitionIsSaidOnThePlot();
+    /** A modifier with no file here and no copy in the show: the footer
+     *  names the light and channel, Channel Behaviour & Modifiers confirmed
+     *  leaves its name on, and its own window says what it is; saved there
+     *  under its name, it is back and the footer is quiet. */
+    void aMissingModifierSurvivesChannelBehaviour();
 
 private:
     QByteArray m_realHome;

@@ -67,6 +67,7 @@
 #include "mastertimer.h"
 #include "programmercontroller.h"
 #include "showcontrol.h"
+#include "stagemachines.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturedef.h"
 #include "simpledeskengine_test.h"
@@ -873,6 +874,8 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
     QCOMPARE(outAt(m_doc, 100), 90);
     QCOMPARE(outAt(m_doc, panAt), 33);
     QCOMPARE(outAt(m_doc, 20), 150);
+    const StageMachines *machines = m_doc->stageMachines();
+    QVERIFY2(machines->held(curtain->id()).endsWith("set on Simple Desk"), qPrintable(machines->held(curtain->id())));
 
     held.clear();
     m_doc->showControl()->allOff(ShowControl::RouteKey);
@@ -886,6 +889,11 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
     QCOMPARE(outAt(m_doc, 20), 0);
     QCOMPARE(outAt(m_doc, 100), 90);
     QCOMPARE(outAt(m_doc, panAt), 33);
+    // It is held there now, not the desk's, and drawn where it is.
+    QVERIFY2(machines->held(curtain->id()).endsWith(", held"), qPrintable(machines->held(curtain->id())));
+    QByteArray drawn;
+    QVERIFY(!m_doc->outputRuleKeeper()->heldForEdit(curtain->id(), &drawn) || drawn.isEmpty()
+            || int(uchar(drawn.at(0))) == 90);
     // A hand after the stop: the desk's again.
     QVERIFY(eng.setValue(10, 120));
     writeDesk(m_doc, &eng);

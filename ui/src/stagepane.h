@@ -22,7 +22,6 @@
 
 #include <QPointer>
 #include <QWidget>
-#include <functional>
 
 #include "qlcui_export.h"
 
@@ -63,13 +62,9 @@ public:
     static bool wantedAtThisLevel();
 
     StructureStudioView *view() const { return m_view; }
+    /** What the picture shows: the camera tag's words (OnView::now()). */
     QString liveText() const;
     QString blockedText() const;
-
-    /** What is live, said by the host first (the Timeline: its show
-     *  playing). @a source sets @a playing and returns the chip's text,
-     *  or an empty string for the pane's own (the Show Tree's cues). */
-    void setLiveSource(const std::function<QString(bool *playing)> &source);
 
     /** A × on its bar (closeRequested()): for a host where it is shown on
      *  request, as the Timeline's. Off by default. */
@@ -102,7 +97,6 @@ private:
     QToolButton *m_fit = nullptr;
     QToolButton *m_popOut = nullptr;
     QToolButton *m_close = nullptr;
-    std::function<QString(bool *)> m_liveSource;
     QTimer *m_timer = nullptr;
 };
 
