@@ -530,6 +530,9 @@ private slots:
     /** Patches unpatched and patched again while a device thread sends
      *  values without a pause: none lands on a patch that has gone. */
     void aPatchGoesWhileItsDeviceSends();
+    /** Many Kills read before the main thread gets to them queue one finish,
+     *  and the next Kill after it is finished too. */
+    void manyKillsQueueOneFinish();
 
 private:
     /** @p control read by its device's thread at @p value (0..127), as the

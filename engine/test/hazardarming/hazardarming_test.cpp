@@ -6754,4 +6754,39 @@ void HazardArming_Test::aPatchGoesWhileItsDeviceSends()
     QCOMPARE(taps, 1);
 }
 
+void HazardArming_Test::manyKillsQueueOneFinish()
+{
+    struct Queued : public QObject
+    {
+        int calls = 0;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            calls += e->type() == QEvent::MetaCall ? 1 : 0;
+            return false;
+        }
+    };
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    const quint32 line = quint32(m_pmj->line()), ch = m_pmj->channelOf(QStringLiteral("3-Down"));
+    K *k = m_doc->outputRuleKeeper();
+    QCoreApplication::processEvents();
+    QVERIFY(!k->killPending());
+    Queued queued;
+    k->installEventFilter(&queued);
+    for (int round = 1; round <= 3; ++round)
+    {
+        std::thread([&]() {
+            for (int i = 0; i < 1000; ++i)
+            {
+                emit m_stub->inputReadAtOnce(line, ch, 127);
+                emit m_stub->inputReadAtOnce(line, ch, 0);
+            }
+        }).join();
+        QVERIFY(k->killPending());          // every gate shut until it is finished
+        QCoreApplication::processEvents();
+        QVERIFY(!k->killPending());
+        QCOMPARE(queued.calls, round);
+    }
+    k->removeEventFilter(&queued);
+}
+
 QTEST_GUILESS_MAIN(HazardArming_Test)

@@ -327,7 +327,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
                    [](void *keeper) {
                        // From the input thread: finished on the main thread (F2).
                        OutputRuleKeeper *k = static_cast<OutputRuleKeeper *>(keeper);
-                       QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
+                       /* One queued however many Kills come first: on Windows a
+                          pile of them kept Qt's timer thread looking through
+                          the event queue, its lock held, for good. */
+                       if (!k->m_inputKillQueued.exchange(true, std::memory_order_seq_cst))
+                           QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
                    }, this, &m_armedAtKill);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
@@ -5033,6 +5037,8 @@ bool OutputRuleKeeper::killPending() const
 
 void OutputRuleKeeper::finishInputKill()
 {
+    // Before killPending(): a Kill counted after that look queues its own.
+    m_inputKillQueued.exchange(false, std::memory_order_seq_cst);
     if (m_shutDown || !killPending())
         return;                 // the slow path, or another Kill, finished it
     killHazards();
