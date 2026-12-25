@@ -214,7 +214,8 @@ private slots:
     /** Q293: a right-click on the footer shows or hides a chip, the same
      *  setting Settings ▸ Appearance shows; a chip whose feature is off for
      *  the show is greyed in both. */
-    void rightClickingTheFooterTogglesAChip();
+    void rightClickingAFooterItemHidesIt();
+    void viewFooterSaysWhatHasNothingToShow();
     /** Q293 pictures (QLC_SHOT_DIR): Tabs & Features over the window and the
      *  footer's right-click menu, at three sizes. */
     void tabsAndFeaturesShots();

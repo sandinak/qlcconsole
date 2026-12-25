@@ -138,8 +138,8 @@ In Operate use **Hazard kill**.
 
 The footer is the one place that says whether the show is safe to run and
 what is holding the rig. Each chip has an icon; hover any chip for what it
-says in full. **View ▸ Footer**, or a right-click on the footer, puts away a chip you don't need on this
-computer; the chips that report a safety state are always shown (marked
+says in full. Right-click a chip and choose **Hide** to put away one you don't need on this
+computer, and bring it back in **View ▸ Footer**; the chips that report a safety state are always shown (marked
 *always* below).
 
 | Chip | What it tells you | More |
@@ -552,7 +552,7 @@ there carry over.
 - **Footer**: how the speed masters show their beat (**Speed master beat**: Blink, Bar across
   each beat or No beat; **Show the beat**: Always, or Only while something
   on it plays). See [Speed masters](effects.md#speed-masters). Which chips
-  the footer shows is chosen by right-clicking it, or in **View ▸ Footer**
+  the footer shows is chosen in **View ▸ Footer**
   ([The footer, chip by chip](#the-footer-chip-by-chip)).
 - **Always show scroll bars**: draw every scroll bar all the time. macOS
   normally shows them only while you scroll (when **System Settings ▸

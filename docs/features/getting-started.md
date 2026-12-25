@@ -329,9 +329,10 @@ The measurements, charts and method are on the
    | warning triangle | Hazards, move in black |
    | disk | Saved / unsaved |
 
-   **View ▸ Footer**, or a right-click on the footer (the same menu), lists
-   every chip with its icon: untick one to put it
-   away on this computer, **Reset Footer** brings them all back. The chips
+   **View ▸ Footer** lists every chip with its icon: tick one to show it,
+   untick it to put it away on this computer; **Reset Footer** brings them
+   all back. Right-click a chip in the footer and choose **Hide** to put
+   that one away. The chips
    that report a safety state (Ready / Not ready, hazards, Edit Live, the
    Pad, overrides, test mode, a desk that is not patched) and the
    **STUDENT** mark are greyed and ticked: they are always shown. When the
@@ -547,8 +548,8 @@ Some things have no switch:
 
 - **A live state is never hidden.** The Grand Master below full, or a
   speed master away from its tempo, is said in the footer (**GM 30%**,
-  **Speed 1 ×0.50**) while its own chip is put away, by the feature or by
-  the footer's right-click. A venue applied keeps its chip with Venues off:
+  **Speed 1 ×0.50**) while its own chip is put away, by the feature or
+  hidden from the footer. A venue applied keeps its chip with Venues off:
   turning Venues off while one is applied asks first (**Clear the Venue
   and Turn Off**, **Keep It Applied** or **Cancel**), and the dialog's
   Venues row says which venue is applied. Cleared, its corrections leave
@@ -686,12 +687,15 @@ while something holds the rig, **MTC** once a timecode source is picked,
 the **power estimate** for a show with its power set up, and **Load** if
 you turn it on.
 
-**Right-click the footer** to show or hide its chips; **View ▸ Footer** is
-the same menu. **Engine load** is off at first. The choice is this
-computer's, not the show's. A chip whose feature is off for the show
-is greyed there, with where to turn it back on; **Tabs & Features…** at
-the foot of the menu opens that page ([Features](#features)). Chips with a
-menu of their own (Review, the venue) keep it. In Classic QLC+ the menu
+**View ▸ Footer** shows and hides the footer's chips. To hide one where it
+stands, right-click it and choose **Hide**: the menu is about that chip only
+(Review and the control surfaces have their own actions above it), and
+**View ▸ Footer** brings it back. A chip that reports a safety state can't
+be hidden, and its menu says so. **Engine load** is off at first. The choice
+is this computer's, not the show's. In **View ▸ Footer**, a chip whose
+feature is off for the show is greyed and says *off for this show*
+([Features](#features) turns it on), and one that is ticked but has nothing
+to say yet reads *nothing to show now*. In Classic QLC+ the menu
 leaves out the chips Classic's footer never shows (speed masters, power
 estimate, engine load, next cue and timecode).
 
@@ -953,7 +957,7 @@ says, whatever this is set to.
   times slower, and the screen lags behind.
 - In the Rig Overview, **Quality: Fast** draws a frame in about half the
   time of **Smooth**, and hiding layers you don't need leaves less to draw.
-- The footer's **Load** (right-click the footer and tick **Engine Load**) shows how much of each 20 ms DMX tick the show uses; as
+- The footer's **Load** (tick **Engine Load** in **View ▸ Footer**) shows how much of each 20 ms DMX tick the show uses; as
   it nears the whole tick, the output can't keep time and starts to
   stutter. Click the chip to see which running functions cost the most
   (milliseconds per tick and share); click one to open it, click away to

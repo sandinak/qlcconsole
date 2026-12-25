@@ -554,9 +554,8 @@ public:
     static QList<QPair<int, QString> > themeChoices();
 
     /** The footer's optional chips, each shown or hidden for this computer
-     *  (QSettings workspace/showFooter*): set in View ▸ Footer or by
-     *  a right-click on the footer (footerChipMenu()), one menu
-     *  (fillFooterMenu()). */
+     *  (QSettings workspace/showFooter*): set in View ▸ Footer;
+     *  a right-click on the chip hides it (footerItemMenu()). */
     enum FooterChip { FooterLoad, FooterPower, FooterGrandMaster, FooterSpeedMasters };
     bool footerChipShown(FooterChip chip) const;
     void setFooterChipShown(FooterChip chip, bool on);
@@ -567,9 +566,13 @@ public:
     bool footerChipWanted(FooterChip chip) const;
     /** The Load chip, clicked: the heaviest running functions (measured while open) */
     void showLoadBreakdown();
-    /** The footer's right-click: the same items as View ▸ Footer.
-     *  Opened at @p globalPos when @p exec. */
-    class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
+    /** The id of the footer item (its chip or icon) at @p pos on the
+     *  status bar; empty for the bare footer. */
+    QString footerItemAt(const QPoint &pos) const;
+    /** A footer item's right-click: its own actions (Review, the control
+     *  surfaces), then Hide; a safety chip says it can't be hidden. Opened
+     *  at @p globalPos when @p exec. Null for no such item. */
+    class QMenu *footerItemMenu(const QString &id, const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
 
@@ -588,9 +591,6 @@ public:
     class QMenu *footerMenu() const { return m_footerMenu; }
     /** (Re)make the submenu's items; as it opens, and a test. */
     void populateFooterMenu();
-    /** The one list of footer chips, put in @p menu: a tick for each, Reset
-     *  Footer and Tabs & Features…. */
-    void fillFooterMenu(class QMenu *menu);
     /** Fit the footer at once (a test; it is otherwise queued). */
     void fitFooterNow() { fitStatusBar(); }
 

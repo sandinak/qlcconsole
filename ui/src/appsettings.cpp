@@ -174,9 +174,9 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         QGroupBox *footGroup = new QGroupBox(tr("Footer"), appearancePage);
         footGroup->setObjectName(QStringLiteral("settingsFooter"));
         QVBoxLayout *footLayout = new QVBoxLayout(footGroup);
-        // Which chips show is chosen in one place, the footer's own menu.
-        QLabel *footHint = new QLabel(tr("To choose what the footer shows, right-click it, or use "
-                                         "View ▸ Footer."), footGroup);
+        // Which chips show is chosen in one place, View ▸ Footer.
+        QLabel *footHint = new QLabel(tr("Choose what the footer shows in View ▸ Footer. Right-click "
+                                         "an item in the footer to hide it."), footGroup);
         footHint->setObjectName(QStringLiteral("settingsFooterHint"));
         footHint->setWordWrap(true);
         footHint->setStyleSheet(QStringLiteral("color: gray;"));

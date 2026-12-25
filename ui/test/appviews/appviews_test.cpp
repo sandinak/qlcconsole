@@ -142,6 +142,7 @@
 #include "controlmap.h"
 #include "boardtransport.h"
 #include "footerbar.h"
+#include "footericons.h"
 #include "messagelog.h"
 #include "showstatusdialog.h"
 #include "deskrecord.h"
@@ -4604,7 +4605,7 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
 /* View ▸ Workspace ▸ Tabs & Features…, as a person uses it: tick or untick
    the features named (by their row), then OK. False when the page has no
    features list. */
-static QMenu *rightClickFooter(App *app);
+static QMenu *rightClickFooter(App *app, const QPoint &at);
 
 static bool chooseFeatures(App *app, const QMap<QString, bool> &want)
 {
@@ -5695,13 +5696,11 @@ void AppViews_Test::classicCanStillTurnFeaturesBackOn()
     QVERIFY(m_app->findChild<QAction *>(QStringLiteral("viewVenueAction"))->isVisible());
     QCOMPARE(barTexts(m_app), QStringList({ "Fixtures", "Functions", "Shows", "Virtual Console",
                                             "Simple Desk", "Inputs/Outputs" }));
-    // The footer's right-click: only what Classic's footer shows.
-    QMenu *menu = rightClickFooter(m_app);
-    QVERIFY(menu != nullptr);
+    // View ▸ Footer: only what Classic's footer shows.
+    emit m_app->footerMenu()->aboutToShow();
     QStringList names;
-    for (QAction *a : menu->actions())
+    for (QAction *a : m_app->footerMenu()->actions())
         names << a->objectName();
-    menu->close();
     QVERIFY(names.contains(QStringLiteral("footerShow_gm")));
     for (const char *id : { "speed", "load", "power", "next", "timecode" })
         QVERIFY2(!names.contains(QStringLiteral("footerShow_%1").arg(QLatin1String(id))), id);
@@ -5750,84 +5749,126 @@ void AppViews_Test::theFollowSpotAppearsOnceTheShowHasOne()
     QVERIFY(view->currentText() != QStringLiteral("Operator plan"));
 }
 
-/* The footer's right-click menu, as a person opens it: a right-click on
-   the footer away from any chip. */
-static QMenu *rightClickFooter(App *app)
+/* The footer's right-click menu, as a person opens it: a right-click at
+   @p at on the footer. Null when none opens. */
+static QMenu *rightClickFooter(App *app, const QPoint &at)
 {
     QStatusBar *sb = app->statusBar();
-    const QPoint at(sb->width() / 2, sb->height() / 2);
     QContextMenuEvent ev(QContextMenuEvent::Mouse, at, sb->mapToGlobal(at));
     QApplication::sendEvent(sb, &ev);
     for (QWidget *w : QApplication::topLevelWidgets())
         if (QMenu *m = qobject_cast<QMenu *>(w))
-            if (m->objectName() == QStringLiteral("footerChipMenu") && m->isVisible())
+            if (m->isVisible() && m->findChild<QAction *>("footerHide") != nullptr)
                 return m;
     return nullptr;
 }
 
-void AppViews_Test::rightClickingTheFooterTogglesAChip()
+/** View ▸ Footer's item for @p id, its menu made as when it opens. */
+static QAction *viewFooterItem(App *app, const char *id)
+{
+    emit app->footerMenu()->aboutToShow();
+    return app->footerMenu()->findChild<QAction *>(QStringLiteral("footerShow_%1").arg(QLatin1String(id)));
+}
+
+void AppViews_Test::rightClickingAFooterItemHidesIt()
 {
     m_app->clearDocument();
     m_app->setWorkspaceView(App::ConsoleView);
     const bool wasGM = m_app->footerChipShown(App::FooterGrandMaster);
     auto back = qScopeGuard([this, wasGM]() {
         m_app->setFooterChipShown(App::FooterGrandMaster, wasGM);
+        m_app->setFooterShown(QStringLiteral("saved"), true);
         m_app->clearDocument();
     });
+    // Room for the item in full, and no message lying over it.
+    const QSize was = m_app->size();
+    auto sizeBack = qScopeGuard([this, was]() { m_app->resize(was); });
+    if (!m_app->isVisible())
+        m_app->show();                  // run by itself: the footer is laid out only when shown
+    m_app->resize(1920, 1000);
+    m_app->statusBar()->clearMessage();
     m_app->setFooterChipShown(App::FooterGrandMaster, true);
-    QVERIFY(!m_app->m_statusGrandMasterBox->isHidden());
+    QWidget *gmBox = m_app->m_statusGrandMasterBox;
+    auto laidOut = [this, gmBox]() {
+        m_app->fitFooterNow();
+        m_app->statusBar()->layout()->activate();
+        return !gmBox->isHidden() && gmBox->width() >= gmBox->minimumSizeHint().width() && gmBox->width() > 20;
+    };
+    QTRY_VERIFY(laidOut());
 
-    QMenu *menu = rightClickFooter(m_app);
+    // On the chip: Hide for that item alone, not the whole list.
+    QMenu *menu = rightClickFooter(m_app, gmBox->geometry().center());
     QVERIFY(menu != nullptr);
-    QAction *gm = menu->findChild<QAction *>("footerShow_gm");
-    QVERIFY(gm != nullptr);
-    QVERIFY(gm->isCheckable() && gm->isChecked() && gm->isEnabled());
-    gm->trigger();
+    QCOMPARE(menu->actions().size(), 1);
+    QAction *hide = menu->findChild<QAction *>("footerHide");
+    QCOMPARE(hide->text(), QStringLiteral("Hide “Grand Master”"));
+    QVERIFY(hide->isEnabled());
+    hide->trigger();
     menu->close();
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
+    QVERIFY(gmBox->isHidden());
     QCOMPARE(QSettings().value("workspace/showFooterGM").toBool(), false);
-    {
-        // View ▸ Footer is the same list, item for item, and says the same.
-        auto listed = [](QMenu *m) {
-            QStringList out;
-            for (QAction *a : m->actions())
-                out << QStringLiteral("%1|%2|%3|%4").arg(a->objectName(), a->text())
-                           .arg(a->isChecked()).arg(a->isEnabled());
-            return out;
-        };
-        QMenu *view = m_app->footerMenu();
-        emit view->aboutToShow();
-        menu = rightClickFooter(m_app);
-        QVERIFY(menu != nullptr);
-        QCOMPARE(listed(menu), listed(view));
-        menu->close();
-        QAction *there = view->findChild<QAction *>("footerShow_gm");
-        QVERIFY(there != nullptr && there->isEnabled() && !there->isChecked());
-        there->trigger();
-    }
-    QVERIFY(!m_app->m_statusGrandMasterBox->isHidden());
-    menu = rightClickFooter(m_app);
-    QVERIFY(menu != nullptr);
-    for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerShow_gm"))
-            QVERIFY(a->isChecked());
-    menu->close();
+    // It says where it went, and View ▸ Footer brings it back.
+    QVERIFY2(m_app->statusBar()->currentMessage().contains("View ▸ Footer"),
+             qPrintable(m_app->statusBar()->currentMessage()));
+    m_app->statusBar()->clearMessage();
+    QAction *item = viewFooterItem(m_app, "gm");
+    QVERIFY(item != nullptr && item->isEnabled() && !item->isChecked());
+    item->trigger();
+    QVERIFY(!gmBox->isHidden());
+    QVERIFY(viewFooterItem(m_app, "gm")->isChecked());
 
-    // Off for the show: greyed, saying where it is turned on.
-    QVERIFY(chooseFeatures(m_app, { { "Grand Master", false } }));
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
-    menu = rightClickFooter(m_app);
+    // On an item's icon: the same item.
+    QCoreApplication::processEvents();
+    m_app->fitFooterNow();
+    m_app->statusBar()->layout()->activate();
+    FooterBadge *badge = m_app->footerBadge(QStringLiteral("saved"));
+    QVERIFY(badge != nullptr && badge->isVisibleTo(m_app->statusBar()));
+    QCOMPARE(m_app->footerItemAt(badge->geometry().center()), QStringLiteral("saved"));
+
+    // A safety item says it can't be hidden.
+    menu = m_app->footerItemMenu(QStringLiteral("hazard"), QPoint(), false);
     QVERIFY(menu != nullptr);
-    bool seen = false;
-    for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerShow_gm"))
-        {
-            seen = true;
-            QVERIFY(!a->isEnabled());
-            QVERIFY2(a->toolTip().contains("Tabs & Features"), qPrintable(a->toolTip()));
-        }
-    QVERIFY(seen);
-    menu->close();
+    hide = menu->findChild<QAction *>("footerHide");
+    QVERIFY(!hide->isEnabled());
+    QCOMPARE(hide->text(), QStringLiteral("“Hazards” Can't Be Hidden"));
+    delete menu;
+
+    // Show Review keeps its own actions, above Hide.
+    menu = m_app->footerItemMenu(QStringLiteral("review"), QPoint(), false);
+    QVERIFY(menu != nullptr);
+    QVERIFY(menu->actions().size() > 1);
+    QCOMPARE(menu->actions().last()->objectName(), QStringLiteral("footerHide"));
+    delete menu;
+
+    // The bare footer has no menu.
+    QVERIFY(m_app->footerItemMenu(QString(), QPoint(), false) == nullptr);
+
+    // The right button never does what a click does: STAGE / Ready opens nothing.
+    QWidget *mode = m_app->m_statusModeLabel;
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(2, 2), mode->mapToGlobal(QPointF(2, 2)),
+                      Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QVERIFY(m_app->eventFilter(mode, &press));
+
+    // Off for the show: greyed in View ▸ Footer, saying so and where it is turned on.
+    QVERIFY(chooseFeatures(m_app, { { "Grand Master", false } }));
+    QVERIFY(gmBox->isHidden());
+    item = viewFooterItem(m_app, "gm");
+    QVERIFY(!item->isEnabled());
+    QCOMPARE(item->text(), QStringLiteral("Grand Master (off for this show)"));
+    QVERIFY2(item->toolTip().contains("Tabs & Features"), qPrintable(item->toolTip()));
+}
+
+void AppViews_Test::viewFooterSaysWhatHasNothingToShow()
+{
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    // No control surface in the show: ticked, and the menu says why it isn't in the footer.
+    QVERIFY(m_app->footerChip(QStringLiteral("surfaces"))->isHidden());
+    QAction *item = viewFooterItem(m_app, "surfaces");
+    QVERIFY(item != nullptr && item->isChecked());
+    QCOMPARE(item->text(), QStringLiteral("Control surfaces (nothing to show now)"));
+    // One that is there reads plainly.
+    QCOMPARE(viewFooterItem(m_app, "saved")->text(), QStringLiteral("Saved / unsaved"));
 }
 
 void AppViews_Test::tabsAndFeaturesShots()
@@ -5904,7 +5945,7 @@ void AppViews_Test::tabsAndFeaturesShots()
         }
         // The footer's right-click, over the window's foot.
         QPixmap foot = m_app->grab();
-        if (QMenu *menu = rightClickFooter(m_app))
+        if (QMenu *menu = rightClickFooter(m_app, m_app->m_statusGrandMasterBox->geometry().center()))
         {
             settle();
             const QPixmap m = menu->grab();
