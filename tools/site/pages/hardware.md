@@ -3,9 +3,8 @@ slug: hardware
 title: Hardware
 menu_order: 2
 ---
-What the console runs on, what gets the DMX to the lights, and the boards
-and controllers you run the show from. Each has its own page, with what
-we've run ourselves.
+What the console runs on, the lights it knows, what gets the DMX to them,
+and the boards and controllers you run the show from. Each has its own page.
 
 ## Computers
 
@@ -15,6 +14,13 @@ join in from their phones over Wi-Fi.
 
 [Computers and operating systems](/hardware/computers/) ·
 [Performance](/features/performance/)
+
+## Fixtures
+
+Almost 1,800 lights are ready to pick, and you can add or make a definition
+for any other. Keep an inventory, labels and a patch list of what you have.
+
+[Fixtures and their definitions](/hardware/fixture-definitions/)
 
 ## DMX out
 
