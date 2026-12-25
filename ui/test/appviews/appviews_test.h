@@ -451,6 +451,14 @@ private slots:
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
 
+    /** Every stage in File ▸ New from Template: no output, its lights the
+     *  app's own definitions at addresses of their own, all in groups, none a
+     *  hazard, movers that reach every target; and each group takes a colour
+     *  and a level in a first cue. Near the end: it loads the app's own fixture
+     *  definitions, which the tests before it run without. */
+    void everyTemplateOpensSafeAndComplete_data();
+    void everyTemplateOpensSafeAndComplete();
+
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)
      *  doesn't land on a freed Doc. Last: it deletes the app. */

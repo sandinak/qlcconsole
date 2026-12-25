@@ -572,13 +572,15 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        well"); at Student it is one more too, greyed with the rest of Add:
        77. Student 76 since
        2026-12-18: View > Tips is one item more, the owner's pick (both View >
-       Tips and Settings > General > Tips, docs/design/TIPS.md). */
-    const int kBefore = 100;
+       Tips and Settings > General > Tips, docs/design/TIPS.md). 106 and 83 since 2026-12-24: six more stages in
+       File > New from Template, the owner's ask ("we need more templates to
+       open"); one closed submenu, as before. */
+    const int kBefore = 106;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 77, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 83, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
