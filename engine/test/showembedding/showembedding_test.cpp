@@ -23,7 +23,11 @@
 #include "qlcfixturedefcache.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "qlcmodifierscache.h"
+#include "channelmodifier.h"
+#include "inputoutputmap.h"
 #include "rgbscriptscache.h"
+#include "universe.h"
 #include "showembedding.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -214,6 +218,37 @@ namespace
         return static_cast<RGBScript *>(m->algorithm())->fileName();
     }
 
+    const QString kNoStrobe = QStringLiteral("LED-No Strobe");
+    const QString kModKey = QStringLiteral("modifier:LED-No Strobe");
+
+    /* A straight curve that stops at @p top. */
+    QByteArray limiter(int top, const QString &author = QStringLiteral("test"))
+    {
+        return QString("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE ChannelModifier>\n"
+                       "<ChannelModifier xmlns=\"http://www.qlcplus.org/ChannelModifier\">\n"
+                       " <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4</Version>\n"
+                       "  <Author>%1</Author>\n </Creator>\n <Name>LED-No Strobe</Name>\n"
+                       " <Handler Original=\"0\" Modified=\"0\"/>\n"
+                       " <Handler Original=\"255\" Modified=\"%2\"/>\n</ChannelModifier>\n")
+            .arg(author).arg(top).toUtf8();
+    }
+
+    QString userModifier()
+    {
+        return QLCModifiersCache::userTemplateDirectory().absoluteFilePath("LED-No Strobe.qxmt");
+    }
+
+    /* What universe 1 sends on @p channel for a full level. */
+    int sentAtFull(Doc *doc, int channel)
+    {
+        const QList<Universe *> unis = doc->inputOutputMap()->claimUniverses();
+        unis.first()->reset(channel, 1);
+        unis.first()->write(channel, 255);
+        const int sent = uchar(unis.first()->postGMValues()->at(channel));
+        doc->inputOutputMap()->releaseUniverses(false);
+        return sent;
+    }
+
     bool under(const QString &path, const QString &dir)
     {
         const QString d = QFileInfo(dir).canonicalFilePath();
@@ -272,6 +307,7 @@ Doc *ShowEmbedding_Test::startDoc()
     Doc *doc = new Doc(this);
     doc->fixtureDefCache()->load(QLCFixtureDefCache::userDefinitionDirectory());
     doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR));
+    doc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
     doc->rgbScriptsCache()->load(RGBScriptsCache::userScriptsDirectory());
     doc->effectScriptRunner()->cache()->rescan();
     return doc;
@@ -926,6 +962,225 @@ void ShowEmbedding_Test::transferPicturesHaveAPlaceEach()
     // ... and the open show still names its own, nothing copied beside it.
     QCOMPARE(tower->facesPattern(), m_root->filePath("B/a.png"));
     QVERIFY(!QFile::exists(show + "/images/a.png"));
+    delete doc;
+}
+
+/* Computer A: a lamp whose dimmer (channel 1) has a modifier of A's own. */
+QString ShowEmbedding_Test::buildModifierShow(bool embed)
+{
+    newComputer();
+    write(userModifier(), limiter(134));
+    Doc *doc = startDoc();
+    Fixture *fx = new Fixture(doc);
+    fx->setName("LM70 #1");
+    fx->setChannels(3);
+    fx->setAddress(20);
+    ChannelModifier *mod = doc->modifiersCache()->modifier(kNoStrobe);
+    if (mod != nullptr)
+    {
+        fx->setChannelModifier(2, mod);
+        doc->addFixture(fx);
+    }
+    const QString path = m_root->filePath(embed ? "shows/A/lamp.qlcc" : "shows/A/lamp.qxw");
+    save(doc, path, embed);
+    delete doc;
+    return path;
+}
+
+void ShowEmbedding_Test::aMissingModifierKeepsItsName()
+{
+    const QString path = buildModifierShow(false);
+    QVERIFY(read(path).contains("Name=\"LED-No Strobe\""));
+
+    newComputer();
+    Doc *doc = startDoc();
+    open(doc, path);
+    Fixture *fx = fixtureNamed(doc, "LM70 #1");
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->missingModifierChannels(), QList<quint32>() << 2);
+    QVERIFY(fx->channelModifier(2) != nullptr);
+    QCOMPARE(fx->channelModifier(2)->name(), kNoStrobe);
+    for (int v = 0; v < 256; ++v)
+        QCOMPARE(int(fx->channelModifier(2)->getValue(uchar(v))), v);
+    QCOMPARE(sentAtFull(doc, 22), 255);
+
+    // Saved as it was, in both kinds of file; the show has no curve to carry.
+    const QString again = m_root->filePath("shows/B/lamp.qxw");
+    save(doc, again, false);
+    QVERIFY(read(again).contains("<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/>"));
+    const QString qlcc = m_root->filePath("shows/B/lamp.qlcc");
+    save(doc, qlcc, true);
+    QVERIFY(read(qlcc).contains("<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/>"));
+    QVERIFY(!doc->showEmbedding()->hasItem(kModKey));
+
+    // The name does not outlive the show.
+    doc->clearContents();
+    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) == nullptr);
+    delete doc;
+
+    // With the file there, it is what it was, and the next save carries it.
+    write(userModifier(), limiter(134));
+    doc = startDoc();
+    open(doc, qlcc);
+    fx = fixtureNamed(doc, "LM70 #1");
+    QVERIFY(fx->missingModifierChannels().isEmpty());
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    save(doc, qlcc, true);
+    QCOMPARE(doc->showEmbedding()->item(kModKey).bytes, limiter(134));
+    delete doc;
+}
+
+void ShowEmbedding_Test::theShowCarriesItsModifiers()
+{
+    const QString path = buildModifierShow(true);
+    newComputer();
+    Doc *doc = startDoc();
+    open(doc, path);
+    ShowEmbedding *e = doc->showEmbedding();
+    QCOMPARE(e->showOnly().size(), 1);
+    QCOMPARE(e->showOnly().first().key(), kModKey);
+    QCOMPARE(e->showOnly().first().displayName(), QString("LED-No Strobe (channel modifier)"));
+    Fixture *fx = fixtureNamed(doc, "LM70 #1");
+    QVERIFY(fx->missingModifierChannels().isEmpty());
+    QCOMPARE(sentAtFull(doc, 22), 134);
+
+    // Opened, played, saved: this computer's folder has nothing new.
+    const QString again = m_root->filePath("shows/B/lamp.qlcc");
+    save(doc, again, true);
+    QCOMPARE(e->item(kModKey).bytes, limiter(134));
+    QVERIFY(QLCModifiersCache::userTemplateDirectory().entryList(QDir::Files).isEmpty());
+
+    // Collect for Transfer writes it out beside the show.
+    QVERIFY(e->writeTransferFolder(m_root->filePath("transfer")));
+    QCOMPARE(read(m_root->filePath("transfer/ChannelModifiers/LED-No Strobe.qxmt")), limiter(134));
+
+    QString error;
+    QVERIFY2(e->installShows(kModKey, &error), qPrintable(error));
+    QCOMPARE(read(userModifier()), limiter(134));
+    QVERIFY(e->showOnly().isEmpty());
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    doc->clearContents();
+    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) != nullptr);     // installed
+    delete doc;
+
+    // A copy that can't be read: said, the name kept, the copy kept.
+    QByteArray bytes = read(again);
+    bytes.replace("<Handler ", "<Handled ");
+    write(again, bytes);
+    newComputer();
+    doc = startDoc();
+    open(doc, again);
+    QVERIFY(!doc->showEmbedding()->problems().isEmpty());
+    QCOMPARE(fixtureNamed(doc, "LM70 #1")->missingModifierChannels(), QList<quint32>() << 2);
+    save(doc, again, true);
+    QVERIFY(doc->showEmbedding()->hasItem(kModKey));
+    delete doc;
+
+    // The folder beside a show without its own copy.
+    const QString qxw = m_root->filePath("transfer/lamp.qxw");
+    QVERIFY(QFile::copy(buildModifierShow(false), qxw));
+    newComputer();
+    doc = startDoc();
+    open(doc, qxw);
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    delete doc;
+}
+
+void ShowEmbedding_Test::aDifferentModifierUsesTheShows()
+{
+    const QString path = buildModifierShow(true);
+    newComputer();
+    write(userModifier(), limiter(200));
+    Doc *doc = startDoc();
+    open(doc, path);
+    ShowEmbedding *e = doc->showEmbedding();
+    QCOMPARE(e->differences().size(), 1);
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    const ShowEmbedding::Compatibility c = e->compatibility(kModKey);
+    QVERIFY(!c.compatible);
+    QCOMPARE(c.problems.size(), 1);
+    QVERIFY2(c.problems.first().startsWith("LM70 #1, channel 3 ")
+             && c.problems.first().endsWith("at full it sends 134 now, 200 with this computer's"),
+             qPrintable(c.problems.first()));
+
+    QString error;
+    e->clearUndo();
+    QVERIFY2(e->useComputers(kModKey, &error), qPrintable(error));
+    QCOMPARE(sentAtFull(doc, 22), 200);
+    QVERIFY(e->differences().isEmpty());
+    QVERIFY(e->undoChoices());
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    QCOMPARE(e->differences().size(), 1);
+
+    // Used and saved: the show carries this computer's.
+    QVERIFY(e->useComputers(kModKey));
+    const QString used = m_root->filePath("shows/B/lamp.qlcc");
+    save(doc, used, true);
+    QCOMPARE(e->item(kModKey).bytes, limiter(200));
+
+    // Kept instead: not said again, on this computer.
+    open(doc, path);
+    QCOMPARE(e->differences().size(), 1);
+    e->keepShows(kModKey);
+    QVERIFY(e->differences().isEmpty());
+    const QString kept = m_root->filePath("shows/C/lamp.qlcc");
+    save(doc, kept, true);
+    open(doc, kept);
+    QVERIFY(e->differences().isEmpty());
+    QCOMPARE(sentAtFull(doc, 22), 134);
+    delete doc;
+
+    // The same curve saved by somebody else is no difference.
+    write(userModifier(), limiter(134, "somebody else"));
+    doc = startDoc();
+    open(doc, path);
+    QVERIFY(doc->showEmbedding()->differences().isEmpty());
+    QCOMPARE(int(doc->showEmbedding()->item(kModKey).state), int(ShowEmbedding::Identical));
+    delete doc;
+}
+
+void ShowEmbedding_Test::aModifierEditedHereIsWhatTheShowCarries()
+{
+    const QString path = buildModifierShow(true);
+    newComputer();
+    write(userModifier(), limiter(200));
+    Doc *doc = startDoc();
+    open(doc, path);
+    ShowEmbedding *e = doc->showEmbedding();
+
+    // What the modifier window's Save does.
+    write(userModifier(), limiter(120));
+    ChannelModifier edited;
+    QVERIFY(edited.fromXML(limiter(120), ChannelModifier::UserTemplate));
+    ChannelModifier *mod = doc->modifiersCache()->modifier(kNoStrobe);
+    mod->setModifierMap(edited.modifierMap());
+    mod->setSourceFile(userModifier());
+    e->modifierSaved(kNoStrobe);
+    QVERIFY(doc->isModified());
+    QVERIFY(e->differences().isEmpty());
+    QCOMPARE(sentAtFull(doc, 22), 120);
+    const QString again = m_root->filePath("shows/B/lamp.qlcc");
+    save(doc, again, true);
+    QCOMPARE(e->item(kModKey).bytes, limiter(120));
+
+    // It is this computer's now: the next show gets it too.
+    doc->clearContents();
+    QCOMPARE(int(doc->modifiersCache()->modifier(kNoStrobe)->getValue(255)), 120);
+    delete doc;
+}
+
+void ShowEmbedding_Test::closingPutsThisComputersModifiersBack()
+{
+    const QString path = buildModifierShow(true);
+    newComputer();
+    write(userModifier(), limiter(200));
+    Doc *doc = startDoc();
+    ChannelModifier *mine = doc->modifiersCache()->modifier(kNoStrobe);
+    open(doc, path);
+    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) != mine);
+    doc->clearContents();
+    QCOMPARE(doc->modifiersCache()->modifier(kNoStrobe), mine);
+    QCOMPARE(int(mine->getValue(255)), 200);
     delete doc;
 }
 

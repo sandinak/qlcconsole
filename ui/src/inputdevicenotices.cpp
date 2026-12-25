@@ -33,6 +33,9 @@
 #include "controlsurfaceswindow.h"
 #include "padpairinghelp.h"
 #include "surfaceautopatch.h"
+#include "surfacesetup.h"
+#include "deskrecord.h"
+#include "controllerjobs.h"
 #include "programmercontroller.h"
 #include "venuecorrections.h"
 #include "doc.h"
@@ -84,7 +87,87 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
             main = main->parentWidget();
         ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
     });
+    /* Which boards belong here is this computer's to say, not the show's
+       (the owner, 2026-12-24: a board of another desk's still warned on
+       ender). Kept in this computer's settings; the show is untouched, and
+       the board is used again by itself when it is plugged in here. */
+    QPointer<InputDeviceNotices> self(this);
+    ShowStatus::instance()->addAction(STATUS_KEY, tr("Not Used on This Computer"),
+                                      [self](QWidget *parent, const QVariantList &items) {
+        if (self.isNull())
+            return;
+        self->notUsedHere(parent, items);
+    });
+    if (m_doc != nullptr && m_doc->surfaceSetup() != nullptr && m_doc->surfaceSetup()->autoPatch() != nullptr)
+        connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged, this, &InputDeviceNotices::schedule);
     schedule();
+}
+
+void InputDeviceNotices::notUsedHere(QWidget *parent, const QVariantList &universes)
+{
+    SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
+    SurfaceAutoPatch *ap = ss != nullptr ? ss->autoPatch() : nullptr;
+    if (ap == nullptr)
+        return;
+    QStringList devices;
+    for (const QVariant &v : universes)
+    {
+        const QString device = ap->setNotUsed(v.toUInt(), true);
+        if (!device.isEmpty() && !devices.contains(device))
+            devices << device;
+    }
+    if (devices.isEmpty())
+        return;
+    emit notice(tr("%1: not used on this computer. The show keeps it; it is used again by itself when it is plugged in here.")
+                    .arg(devices.join(QStringLiteral(", "))), false);
+    schedule();
+
+    /* This computer's hazard keys on it: said once, now, with the way to put
+       them on a board it has. Not again in the footer; Show Review and the
+       Run tab still name them, and nothing arms while Kill is there. */
+    const QString text = hazardKeysOn(m_doc, devices);
+    if (text.isEmpty())
+        return;
+    QWidget *main = parent;
+    while (main != nullptr && main->parentWidget() != nullptr)
+        main = main->parentWidget();
+    QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton, main);
+    box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ Hazards. "
+                              "Until then hazards on the Board operator's list can't be armed from this computer."));
+    QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
+    box.addButton(tr("Later"), QMessageBox::RejectRole);
+    box.setDefaultButton(learn);
+    box.exec();
+    if (box.clickedButton() == learn)
+        ControlSurfacesWindow::open(m_doc, main, ControlSurfacesWindow::HazardsTab);
+}
+
+QString InputDeviceNotices::hazardKeysOn(const Doc *doc, const QStringList &devices)
+{
+    const DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
+    if (desk == nullptr)
+        return QString();
+    QStringList roles;
+    QString on;
+    for (DeskRecord::Role r : { DeskRecord::HazardArm, DeskRecord::HazardHold, DeskRecord::HazardKill, DeskRecord::HazardLockout })
+    {
+        const DeskRecord::Binding &b = desk->binding(r);
+        if (!b.isSet())
+            continue;
+        for (const QString &d : devices)
+            if (b.device == d || b.device == ControllerJobs::midiModelName(d))
+            {
+                roles << DeskRecord::roleName(r);
+                on = b.device;
+                break;
+            }
+    }
+    if (roles.isEmpty())
+        return QString();
+    return roles.size() == 1 ? tr("%1 is on %2, which this computer doesn't use: it can't be pressed here.")
+                                   .arg(roles.first(), on)
+                             : tr("%1 are on %2, which this computer doesn't use: they can't be pressed here.")
+                                   .arg(roles.join(tr(", ")), on);
 }
 
 QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
@@ -496,7 +579,9 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
         items.count() == 1 ? first : tr("%1 input devices not connected").arg(items.count()),
         tr("The patch is kept, with its profile and controller roles. It reconnects "
            "by itself when the device is switched on or wakes -- nothing to re-patch. "
-           "Show in Control Surfaces… lists what the show has on it and how it is patched."),
+           "Show in Control Surfaces… lists what the show has on it and how it is patched. "
+           "Not Used on This Computer: this computer stops warning of it (the show keeps it) "
+           "until it is plugged in here again."),
         items, universes);
 }
 
