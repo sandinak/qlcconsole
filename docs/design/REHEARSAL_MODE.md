@@ -39,7 +39,7 @@ either.
 | Patch, fixtures, universes, show settings | yes | **no** (as Operate) | no |
 | Stop | one press | **one press** | two presses (3 s) |
 | Run tab double-click | jumps | **jumps** | loads (STANDBY) |
-| Leaving it | — | **no PIN, no prompt**; to Design asks Keep Running / Stop the Show and Edit, as Operate does | the show's PIN |
+| Leaving it | — | **no PIN, no prompt**; to Design asks Keep Running / Stop the Show and Edit, as Operate does | the show's PIN, if Show Settings ask for it there (off by default since 2026-12-25) |
 | Before the House Opens offered on entering | — | **no** | yes |
 | Open the show in it | no | **yes** (Show Settings: Open in Design / Rehearsal / Operate) | yes |
 | Colour, word | theme | **amber, REHEARSAL** | green, LIVE |

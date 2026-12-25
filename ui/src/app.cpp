@@ -3193,6 +3193,15 @@ bool App::askBeforeLive()
     return true;
 }
 
+/* Why the PIN is asked and where to turn that off: the person at the desk
+   may not be the one who ticked it (his report 2026-12-25). */
+static QString designLockWords(const QString &ask)
+{
+    return App::tr("This show asks for its PIN to leave Operate. %1\n\n"
+                   "To turn this off: once in Design, untick \"Going back to Design asks for the PIN\" "
+                   "in File ▸ Show Settings…").arg(ask);
+}
+
 void App::slotModeRehearsal()
 {
     if (m_doc->isRehearsalMode())
@@ -3204,7 +3213,7 @@ void App::slotModeRehearsal()
         ShowOperate *lock = m_doc->operateSettings();
         if (lock != nullptr && lock->locksDesign()
             && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
-                    tr("This show is locked in Operate. Enter its PIN to go to Rehearsal.")))
+                    designLockWords(tr("Enter the PIN to go to Rehearsal."))))
             return;
         m_doc->setRehearsalMode(true);
         return;
@@ -3416,12 +3425,12 @@ bool App::writeStudentHandout(const HandoutOptions &options, QString *why)
 
 void App::slotModeDesign()
 {
-    /* A show locked with a PIN (File ▸ Show Settings) stays in Operate
-       unless it is given. */
+    /* A show set to ask for its PIN here (File ▸ Show Settings, off by
+       default) stays in Operate unless it is given. */
     ShowOperate *lock = m_doc->operateSettings();
     if (m_doc->isLocked() && lock != nullptr && lock->locksDesign()
         && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
-                tr("This show is locked in Operate. Enter its PIN to go back to Design.")))
+                designLockWords(tr("Enter the PIN to go back to Design."))))
         return;
 
     if (m_doc->masterTimer()->runningFunctions() > 0)
@@ -3479,7 +3488,7 @@ void App::slotModeDesignAsked()
 void App::updateLiveEditActions()
 {
     /* Live Edit edits the show in Operate: not in Design, and not in a show
-       locked with a PIN (docs/features/getting-started.md, Show settings).
+       that asks for its PIN to leave Operate (docs/features/getting-started.md, Show settings).
        Kept from here alone, on a mode change and on a change of the lock
        (a show loaded from web access in Operate brings its own). */
     if (m_liveEditAction == nullptr || m_doc == nullptr)
@@ -3498,8 +3507,21 @@ void App::updateLiveEditActions()
 void App::slotModeToggleFromWeb()
 {
     /* Q204: nobody is at the console to answer Teaching's "Run this show
-       for real?" -- the phone's toggle skips it (the Design lock's PIN is
-       still asked by slotModeDesign()). */
+       for real?" -- the phone's toggle skips it. */
+
+    /* A page may not take a show with a PIN out of Operate on its own,
+       whether or not the way out at the computer asks for the PIN. */
+    const ShowOperate *op = m_doc->operateSettings();
+    if (m_doc->isLocked() && op != nullptr && op->hasPin() && !op->locksDesign())
+    {
+        if (!ShowSettingsDialog::askForPin(this, op->pinHash(),
+                tr("A web page asks to take this show back to Design. Enter the show's PIN to allow it, "
+                   "or Cancel to stay in Operate.")))
+            return;
+        // Somebody here may have left Operate while it was asked: never back into it.
+        if (m_doc->mode() != Doc::Operate)
+            return;
+    }
     const bool was = m_unattendedOperate;
     m_unattendedOperate = true;
     slotModeToggle();
@@ -4189,15 +4211,15 @@ void App::initMenuBar()
         level->bind(collect, QStringLiteral("file.collect"));
         fileMenu->addSeparator();
 
-        // Settings saved with the show (Q180): open in Operate, the PIN to
-        // leave it, Teaching, the spotters and the crew stations.
+        // Settings saved with the show (Q180): open in Operate, the PIN,
+        // Teaching, the spotters and the crew stations.
         m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
         m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
         // The show's settings beside the app's: ⌘, and ⇧⌘, on every tab.
         m_fileShowSettingsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma));
         m_fileShowSettingsAction->setShortcutContext(Qt::ApplicationShortcut);
         m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
-                                                "and a PIN that going back to Design asks for"));
+                                                "Teaching mode, its PIN, the spotters and the crew"));
         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
         fileMenu->addAction(m_fileShowSettingsAction);
 

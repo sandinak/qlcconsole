@@ -1461,11 +1461,11 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     if (m_doc == nullptr)
         return 0;
     /* Q358: a fix that edits the patch follows the Operate lock -- the
-       Design button (the PIN, if the show has one), never done from here. */
+       Design button (and its questions), never done from here. */
     if (m_doc->mode() == Doc::Operate)
     {
-        m_said = tr("The show is in Operate and its patch is locked: press Design (the PIN, if the "
-                    "show has one), then Fix.");
+        m_said = tr("The show is in Operate and its patch is locked: press Design, "
+                    "then Fix.");
         m_summary->setText(m_said);
         return 0;
     }

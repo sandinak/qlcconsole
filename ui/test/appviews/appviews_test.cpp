@@ -7254,6 +7254,7 @@ void AppViews_Test::operateLocksThePatchTabsAndTheirDesignButtonAsksForThePin()
     QVERIFY(!cl->bar()->isVisibleTo(tabs->widget(conn)) && !fl->bar()->isVisibleTo(tabs->widget(fix)));
 
     doc->operateSettings()->setPin("2468");
+    doc->operateSettings()->setLockDesign(true);
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(tabs->tabText(conn).contains(lockGlyph));
@@ -7311,6 +7312,10 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
         QCheckBox *remote = dlg.findChild<QCheckBox *>("showSettingsRemoteGo");
         QVERIFY(remote != nullptr && !remote->isChecked());
         remote->setChecked(true);
+        // Setting a PIN never ticks the Design lock: it is ticked by hand
+        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
+        QVERIFY(lock != nullptr && lock->isEnabled() && !lock->isChecked());
+        lock->setChecked(true);
         // The PIN is in the show at once (its own step, Cancel takes it back); the rest waits for OK
         QVERIFY(doc->operateSettings()->hasPin());
         QVERIFY(!doc->operateSettings()->remoteGo());
@@ -7321,6 +7326,8 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QVERIFY(doc->operateSettings()->checkPin("2468"));
     QVERIFY(doc->operateSettings()->openInOperate());
     QVERIFY(doc->isModified());
+
+    QVERIFY(doc->operateSettings()->locksDesign());
 
     // Operate: locked. No settings, no Live Edit
     m_app->slotModeOperate();
@@ -7369,6 +7376,74 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QVERIFY(!doc->isModified());
     ShowSettingsDialog::testAnswers() = { "2468" };
     m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+}
+
+/* His report 2026-12-25 ("this latest build won't come out of operate", "it
+   was locked on a pin"): a PIN set for the spotters' phones held the show in
+   Operate. The lock is off unless ticked, in a show saved by an older build
+   too: no way out at the computer asks for the PIN. The web page's does. */
+void AppViews_Test::aPinAloneNeverHoldsTheShowInOperate()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowSettingsDialog::setTestMode(true);
+    auto cleanup = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        m_app->doc()->operateSettings()->setPin(QString());
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+
+    // A show saved by a build before the change: a PIN and no LockDesign
+    QTemporaryDir dir;
+    const QString path = dir.filePath("spotters.qlcc");
+    doc->operateSettings()->setPin("2468");
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray xml = f.readAll();
+        f.close();
+        QVERIFY(xml.contains(" LockDesign=\"0\""));     // so an older build does not lock it
+        xml.replace(" LockDesign=\"0\"", "");
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(f.write(xml), qint64(xml.size()));
+    }
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(doc->operateSettings()->hasPin());
+    QVERIFY(!doc->operateSettings()->locksDesign());
+    QVERIFY(!doc->isModified());
+
+    // A wrong PIN waits as the answer: a prompt anywhere would take it and stay
+    ShowSettingsDialog::testAnswers() = { "1111" };
+    m_app->startInOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(m_app->m_liveEditAction->isEnabled());
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    m_app->startInOperate();
+    m_app->slotModeRehearsal();
+    QVERIFY(doc->isRehearsalMode());
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    m_app->startInOperate();
+    emit doc->controlMap()->modeSwitchAsked(false);         // a board's key
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QCOMPARE(ShowSettingsDialog::testAnswers(), QStringList({ "1111" }));
+
+    // The web page's toggle asks here: wrong or Cancel stays, the PIN goes
+    m_app->startInOperate();
+    m_app->slotModeToggleFromWeb();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(ShowSettingsDialog::testAnswers().isEmpty());
+    m_app->slotModeToggleFromWeb();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    m_app->slotModeToggleFromWeb();
     QCOMPARE(doc->mode(), Doc::Design);
 }
 
@@ -7535,6 +7610,9 @@ void AppViews_Test::liveEditFollowsTheLockInOperate()
     // running stops. It goes: on again.
     capture->setChecked(true);
     doc->operateSettings()->setPin("2468");
+    QVERIFY(liveEdit->isEnabled());             // a PIN alone locks nothing
+    QVERIFY(capture->isChecked());
+    doc->operateSettings()->setLockDesign(true);
     QVERIFY(doc->operateSettings()->locksDesign());
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(!liveEdit->isEnabled());
@@ -7798,8 +7876,8 @@ void AppViews_Test::teachingModeIsGuardedByThePin()
     }
     QVERIFY(!doc->teachingSettings()->holdShowControlInBlind());
 
-    // The lock-Design box is only for a show with a PIN, and off keeps the
-    // PIN for Teaching alone: a student can still leave Operate
+    // The lock-Design box is only for a show with a PIN, and off unless
+    // ticked: a student can still leave Operate
     QVERIFY(doc->operateSettings()->hasPin());
     QVERIFY(!doc->operateSettings()->locksDesign());
 }
@@ -7959,6 +8037,7 @@ void AppViews_Test::aStudentHandoutIsACopy()
 
     // The teacher's own show: a PIN that locks Design, opens in Operate, no Teaching
     doc->operateSettings()->setPin("1111");
+    doc->operateSettings()->setLockDesign(true);
     doc->operateSettings()->setOpenInOperate(true);
     const QString master = dir.filePath("Master.qlcc");
     QCOMPARE(m_app->saveXML(master), QFile::NoError);
