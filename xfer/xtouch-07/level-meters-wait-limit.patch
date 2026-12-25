@@ -1,0 +1,41 @@
+From cd3619bef7961a90c4ab8fd0059785408699d6d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 07:02:42 +0000
+Subject: [PATCH] Meters test: a 5 s limit on waiting for the frame thread
+
+The plain wait (80baa9991) had no limit: a frame thread that never took the
+lock would hang the test until QtTest's own limit. Now it fails with a
+message after 5 s, letting the thread go first. (The train thread's review.)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ engine/test/surfacesim/surfacesim_test.cpp | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index d00cedc19..822b43308 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -11963,8 +11963,17 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+     });
+     frame->start();
+     // No event loop while the frame is held (QTRY_VERIFY runs one): a refresh waiting in it reads this frame, for good.
+-    while (!held)
++    QElapsedTimer waited;
++    waited.start();
++    while (!held && waited.elapsed() < 5000)
+         QThread::msleep(1);
++    if (!held)
++    {
++        release = true;
++        frame->wait();
++        delete frame;
++        QFAIL("the frame thread never took the frame in 5 s");
++    }
+     QElapsedTimer took;
+     took.start();
+     bt->meterTick();
+-- 
+2.43.0
+
