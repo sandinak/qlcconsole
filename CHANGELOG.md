@@ -12,6 +12,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Fixed
+- **0.7: a stop that worked no longer leaves "STOP held. Press it again." in the footer.** On a board whose stop is two keys (X-Touch One, iCON P1-M, PMJ) or Shift and STOP, the key that goes down first right after a GO is held by the double-GO guard and said so. The second key stopped everything, and that line stayed in amber beside it, on the Run tab and the phone's page for a few seconds too. It now goes as soon as everything has stopped, by the board, the keyboard or a phone, and so do *cue list released* and *Shift + STOP stops*; *stopped. Shift + Play releases the stop* goes once it is released. `XTouchOne_Test::aStopThatWorkedTakesItsWordsDown`, `FooterBar_Test::aProblemAnsweredGoesByItself`.
+
 ### Changed
 - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.
 

@@ -2639,6 +2639,8 @@ void App::initDoc()
     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
             [this](const QString &why) { FooterBar::problem(this, why, 4000); });
+    // ... until that is done ("STOP held. Press it again.", and everything stopped).
+    connect(m_doc->deskRecord(), &DeskRecord::answered, MessageLog::instance(), &MessageLog::markAnswered);
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });

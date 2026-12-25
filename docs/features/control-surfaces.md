@@ -1149,7 +1149,11 @@ the running cue lists as the Run tab's **Stop** does, each fading out with
 its cues' fade out. It is never ALL OFF, never a Blackout and never the
 emergency stop, and the STOP lamp does not light for it (that lamp is the
 emergency stop's). The footer says *FaderPort: cue list released. Shift +
-STOP stops everything.* (a chord board says its chord). With nothing
+STOP stops everything.* (a chord board says its chord). Within a second of a
+GO the double-GO guard holds it and the footer says *STOP held by the
+double-GO guard. Press it again.*; the emergency stop is never held. Once
+everything has stopped, by this board or any other way, those lines go from
+the footer by themselves. With nothing
 running: in Operate the footer says the board's chord, in Design nothing
 happens and nothing is said. A mixer board's STOP in its Timeline mode (the
 P1-M's FLIP) keeps its Timeline meaning. The same STOP pressed while this

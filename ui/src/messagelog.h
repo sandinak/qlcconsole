@@ -69,6 +69,9 @@ public:
     int unseenProblems(const QList<qint64> &except = QList<qint64>()) const;
 
     void markSeen(qint64 id);
+    /** The problem that says @p text is over (what it asked for is done):
+     *  nobody needs to see it any more. Its line stays in the list. */
+    void markAnswered(const QString &text);
     void markAllSeen();
     void clear();
 

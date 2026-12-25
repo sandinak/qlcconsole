@@ -223,6 +223,28 @@ void FooterBar_Test::aProblemFoldsAndIsCountedUntilSeen()
     QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
 }
 
+void FooterBar_Test::aProblemAnsweredGoesByItself()
+{
+    Window w;
+    const QString held = QStringLiteral("X-Touch One: STOP held by the double-GO guard. Press it again.");
+    w.bar->showProblem(kRefused);
+    w.bar->showProblem(held, 5000);
+    QVERIFY(w.bar->problemLabel()->text().contains(held));
+    MessageLog::instance()->markAnswered(QStringLiteral("Something else"));
+    QVERIFY(w.bar->problemLabel()->isVisible());
+
+    MessageLog::instance()->markAnswered(held);
+    QVERIFY(!w.bar->problemLabel()->isVisible());
+    QVERIFY(w.bar->currentMessage().isEmpty());
+    // The other one is still to be read, and the list has both.
+    QCOMPARE(MessageLog::instance()->unseenProblems(), 1);
+    QVERIFY(w.bar->missedChip()->text().endsWith(QStringLiteral("1")));
+    QCOMPARE(MessageLog::instance()->entries().size(), 2);
+    // Folded already: no longer counted either.
+    MessageLog::instance()->markAnswered(kRefused);
+    QVERIFY(!w.bar->missedChip()->isVisible());
+}
+
 void FooterBar_Test::repeatsAreCountedAndANewerProblemKeepsTheFirst()
 {
     Window w;

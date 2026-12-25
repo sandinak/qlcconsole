@@ -661,6 +661,9 @@ signals:
     void fired(const QString &what);
     /** A press did nothing, and why ("GO: the Run tab has no cue list"). */
     void refused(const QString &why);
+    /** What refused(@a why) asked for is done (the stop made, or let go of):
+     *  its words need not stand any longer. */
+    void answered(const QString &why);
     /** A line for the footer that is neither a refusal nor a firing (how a
      *  stop on a chord board is let go). */
     void said(const QString &what);
@@ -690,6 +693,14 @@ private:
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);
+    /** refused(@p why), whose words are about making a stop (or, with
+     *  @p release, about letting go of one): answered() once that is done,
+     *  whoever does it -- this board, another, the keyboard, a phone. */
+    void refusedOverStop(const QString &why, bool release = false);
+    /** answered() for each of @p said, now empty. */
+    void answerAll(QStringList &said);
+    QStringList m_stopSaid;             ///< refusedOverStop()'s, until a stop
+    QStringList m_releaseSaid;          ///< and until the stop is let go of
     void goPressed(bool back, bool toStart = false);
     /** A hazard role's control: Hold down / up, Arm, Kill. */
     void hazardInput(Role role, quint64 k, quint32 universe, quint32 channel, uchar value);

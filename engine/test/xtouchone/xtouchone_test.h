@@ -66,6 +66,7 @@ private slots:
     /** STOP alone is the cue lists' stop; with Fast Forward it is ALL OFF,
      *  said on the screen; PLAY caught by the same hand releases nothing. */
     void theTwoStops();
+    void aStopThatWorkedTakesItsWordsDown();
     /** Every key with no job, the wheel and the knob: nothing moves. */
     void whatHasNoJobDoesNothing();
     /** PLAY held down is one GO. */
