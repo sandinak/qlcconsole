@@ -175,6 +175,14 @@ namespace FixtureRest
      *  patch does and never waits for the MasterTimer. */
     QLC_ENGINE_EXPORT void restAfterStop(Doc *doc);
 
+    /** A stop of everything: what holds lights up with nothing playing goes
+     *  too, over @p fadeMs -- Highlight, and a timeline's look (Hold at
+     *  end). A curtain that look holds stays held: the stop's own hold
+     *  (OutputRuleKeeper::holdStageMachinery(), called first) goes at the
+     *  next GO, and one on a relay would drop there. Park stays: it is there
+     *  to outlast a stop. Main thread. */
+    QLC_ENGINE_EXPORT void letGoOfHolds(Doc *doc, uint fadeMs = 0);
+
     /** Q326, every stop (Stop ALL timed or not, the emergency stop): each
      *  Show-only pan and tilt channel (holdsPosition()) held at what went
      *  out there last (Universe::holdShowOnlyPositions()), so no Show-only

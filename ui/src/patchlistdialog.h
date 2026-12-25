@@ -54,12 +54,18 @@ public:
     /** The columns. A fixture's mode carries its channel count when the
      *  mode's name doesn't say it ("Open + Fly (2 ch)"). */
     enum { PatchColumn = 0, FixtureColumn, MakeColumn, ModeColumn, ConnectionColumn,
-           GoesToColumn, MountedColumn, OwnerColumn, GelColumn, ColumnCount };
+           GoesToColumn, MountedColumn, OwnerColumn, GelColumn,
+           GroupsColumn, ColumnCount };
     /** On the Patch cell: true for a fixture that is not patched (and is
      *  highlighted, "— not patched"). */
     enum { UnpatchedRole = Qt::UserRole + 1 };
 
     PatchListDialog(Doc *doc, QWidget *parent = NULL);
+
+    /** Shows it beside the app (not modal: its rows' menu goes to the plot,
+     *  the Workbench and the cues), closed by itself. @p universe as
+     *  setUniverse(). */
+    static void open(Doc *doc, QWidget *parent, int universe = -1);
 
     /** Every fixture in the show. */
     const PatchList &list() const { return m_list; }
@@ -117,7 +123,12 @@ private:
     /** Highlight @p item's Patch cell: amber, italic, "— not patched". */
     static void markUnpatched(QTreeWidgetItem *item);
 
+    /** Pick these fixtures' rows, and no others. */
+    void selectFixtures(const QList<quint32> &ids);
+    void reload();
+
 private:
+    Doc *m_doc;
     PatchList m_list;
     QString m_title;
     QList<PatchList::Row> m_shown;     //!< the fixture rows, in the order shown

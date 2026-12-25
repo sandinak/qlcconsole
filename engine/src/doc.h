@@ -781,7 +781,8 @@ public:
      *  that function releases its faders). Must be called on the timer thread
      *  with the tick's live @p universes. Caller decides whether to invoke. */
     void captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                         bool append = false) const;
+                         bool append = false,
+                         const QSet<quint32> *only = nullptr) const;
 
 private:
     ProgrammerController *m_programmer = nullptr;

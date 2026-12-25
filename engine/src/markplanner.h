@@ -74,6 +74,10 @@ public:
      *  Pure query; safe to call regardless of isEnabled(). */
     QList<quint32> dangleFixtures() const;
 
+    /** After a stop: every pre-set of the planner's let go of now, not at its
+     *  next look. Manual marks stay. Main thread. */
+    void letGo();
+
 signals:
     void enabledChanged(bool enable);
     /** Emitted whenever the dangling-fixture set changes (including going

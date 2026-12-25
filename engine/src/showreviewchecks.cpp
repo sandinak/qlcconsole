@@ -40,6 +40,8 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "stagemachines.h"
+#include "crewcalls.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
@@ -1262,6 +1264,33 @@ static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
                "until you have.").arg(fx->name()),
             fixtureKeys({ fx->id() }), QByteArray("off"), QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
+}
+
+/* Machinery a person moves whose move is called to nobody's phone. */
+static void fix31(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    const StageMachines *machines = doc->stageMachines();
+    if (!machines->hasHandMoved())
+        return;
+    QSet<quint32> said;
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            const Chaser *ch = l.isSubCues() || l.looks ? nullptr : qobject_cast<Chaser *>(doc->function(l.chaser));
+            for (int step = 0; ch != nullptr && step < ch->stepsCount(); ++step)
+                for (const StageMachines::HandMove &m : machines->handMoves(ch, step))
+                {
+                    if (said.contains(m.fixture) || !doc->crewCalls()->stationName(m.station).isEmpty())
+                        continue;
+                    said.insert(m.fixture);
+                    out << ReviewContext::make(QStringLiteral("FIX-31"), ReviewFinding::Warning,
+                        tr("%1 is moved by a person, but no crew station is chosen for it: its cues call nobody's "
+                           "phone (first in cue %2).").arg(m.name, ch->stepCue(step)),
+                        fixtureKeys({ m.fixture }), QByteArray::number(m.station), QStringLiteral("fixtures"),
+                        variantIds({ m.fixture }));
+                }
+        }
 }
 
 /* Board Q352/Q353: the hazards some scene sets above off (a cue's, a VC
@@ -2523,6 +2552,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "on into the next cue stays out there too: the spotter has to keep holding through it, and "
              "its Burst limit counts the whole span. Set it to Out in the next cue, or accept it if it is "
              "meant."), fix25 },
+        { QStringLiteral("FIX-31"), tr("Moved by hand, but nobody is called"), S::Fixtures,
+          tr("A curtain or other machinery moved by a person is called by its cue. With no crew station "
+             "chosen, only the Run tab says so. Choose who moves it in Fixture Properties ▸ Moved by, "
+             "or accept it if the board operator calls it by voice."), fix31 },
         { QStringLiteral("FIX-18"), tr("No beam angle or pan/tilt range"), S::Fixtures,
           tr("A definition that says 0 for its lens or its pan/tilt range gives the rig view nothing to "
              "draw and the aim solver nothing to turn. They assume a default by fixture type (a moving "

@@ -289,6 +289,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   next cue. It stays out there too: the spotter keeps holding through it,
   and the cue's **Burst limit** counts the whole span. Set it to **Out** in
   the next cue, or accept it if it is meant.
+- **FIX-31** Moved by hand, but nobody is called (a warning): a curtain set
+  to **Moved by: A person** with no crew station, so its cues call nobody's
+  phone. Choose one in Fixture Properties, or accept it if you call it by
+  voice. See [A curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand).
 - **FIX-19** Loaded gobo missing from a light: a Gobo look named after
   glass you loaded and named in some lights (Gobo Wheels, "Moon") reaches a
   light that has no glass of that name, so that light ignores it. A warning,

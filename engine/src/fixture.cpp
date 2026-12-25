@@ -1118,6 +1118,17 @@ void Fixture::setBehaviourSetting(int behaviour)
     emit changed(m_id);
 }
 
+void Fixture::setMovedByPerson(bool person, quint32 station)
+{
+    if (!person)
+        station = 0;
+    if (m_movedByPerson == person && m_movedByStation == station)
+        return;
+    m_movedByPerson = person;
+    m_movedByStation = station;
+    emit changed(m_id);
+}
+
 QList<Fixture::Behaviour> Fixture::behaviours()
 {
     return { LightBehaviour, MachineryBehaviour, OneShotBehaviour, SwitchBehaviour,
@@ -2005,6 +2016,12 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             behavesByDefinition = xmlDoc.attributes().value(QStringLiteral("From")) == QLatin1String("Definition");
             behaviour = stringToBehaviour(xmlDoc.readElementText().trimmed());
         }
+        else if (xmlDoc.name() == KXMLFixtureMovedBy)
+        {
+            const quint32 station = xmlDoc.attributes().value(QStringLiteral("Station")).toUInt();
+            if (xmlDoc.readElementText().trimmed() == QLatin1String("Person"))
+                setMovedByPerson(true, station);
+        }
         else if (xmlDoc.name() == KXMLFixtureHazardKeep)
         {
             /* Read the stricter way: a limit below the shortest (100 ms) or
@@ -2412,6 +2429,14 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     }
     else if (behaviourOverridden())
         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
+    if (isMovedByPerson())
+    {
+        doc->writeStartElement(KXMLFixtureMovedBy);
+        if (movedByStation() != 0)
+            doc->writeAttribute(QStringLiteral("Station"), QString::number(movedByStation()));
+        doc->writeCharacters(QStringLiteral("Person"));
+        doc->writeEndElement();
+    }
     /* H3: what it kept of a hazard type row it left (an older build skips it) */
     if (hasHazardKeep() || m_hazardClearanceMm > 0.0 || !m_hazardNotes.isEmpty())
     {

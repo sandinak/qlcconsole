@@ -2556,7 +2556,327 @@ void OutputRules_Test::emergencyStopDropsALastLookCapturedBeforeIt()
     QCoreApplication::processEvents();
     frame(Flame);
     QCOMPARE(sent(Flame), 0);
-    QCOMPARE(sent(Stage), 90);          // the rest of the look stays
+    QCOMPARE(sent(Stage), 0);           // and the look goes with the rest
+    QVERIFY(!m_doc->lastLook()->isActive());
+}
+
+void OutputRules_Test::stopAllLetsGoOfHighlightAndHoldAtEnd()
+{
+    // A timeline running in Operate, and a light found with Highlight.
+    Fixture *found = addDimmer("Found", Flame, 0);
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->lastLookEnabled());
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 120);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    auto play = [&]() {
+        show->start(m_doc->masterTimer(), FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Flame);
+    };
+
+    // Its own stop keeps the look (Hold at end): the rule STOP ALL is not.
+    play();
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Stage), 120);
+    QVERIFY(m_doc->lastLook()->isActive());
+
+    // STOP ALL lets go of that held look, and of Highlight.
+    m_doc->setProgrammerSelection({ found->id() });
+    m_doc->programmer()->setHighlightActive(true);
+    tickFrame(Flame);
+    QCOMPARE(sent(Flame), 255);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Flame), 0);
+    QCOMPARE(sent(Stage), 0);
+    QVERIFY(!m_doc->programmer()->isHighlightActive());
+    QVERIFY(!m_doc->lastLook()->isActive());
+
+    // Pressed while the timeline runs: it takes no look on its way out.
+    play();
+    QCOMPARE(sent(Stage), 120);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QVERIFY(!show->isRunning());
+    QCOMPARE(sent(Stage), 0);
+    QVERIFY(!m_doc->lastLook()->isActive());
+
+    // Played again and stopped on its own, it holds its look as ever.
+    play();
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Stage), 120);
+    m_doc->lastLook()->clear();
+    m_doc->clearProgrammerSelection();
+}
+
+void OutputRules_Test::stopAllGoesDarkAtOnce_data()
+{
+    QTest::addColumn<bool>("leaving");
+    QTest::newRow("the look playing") << false;
+    QTest::newRow("the look already fading out") << true;
+}
+
+void OutputRules_Test::stopAllGoesDarkAtOnce()
+{
+    // A look with a fade out of its own: STOP ALL doesn't wait for it.
+    QFETCH(bool, leaving);
+    enum { Dim = 50, Pan, PanFine, Tilt, TiltFine, Colour };
+    Fixture *mover = addShowOnlyMover(QStringLiteral("Dark at once"), Dim);
+    QVERIFY(mover != nullptr);
+    mover->setOutputRules({});              // an ordinary head
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    auto lookOf = [&]() {
+        Scene *s = new Scene(m_doc);
+        s->setValue(mover->id(), 0, 255);
+        s->setValue(mover->id(), 1, 200);
+        s->setValue(mover->id(), 5, 90);
+        s->setFadeOutSpeed(5000);
+        m_doc->addFunction(s);
+        return s;
+    };
+    Scene *look = lookOf();
+    look->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 255);
+
+    // Stopped by itself it fades, as ever.
+    if (leaving)
+    {
+        look->stop(FunctionParent::master());
+        for (int i = 0; i < 25; i++)
+            tickFrame(Dim);
+        QVERIFY2(sent(Dim) > 150 && sent(Dim) < 255, qPrintable(QString::number(sent(Dim))));
+    }
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 3; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 0);
+    QTest::qWait(300);                      // at rest once nothing fades
+    tickFrame(Dim);
+    QCOMPARE(sent(Dim), 0);
+    QCOMPARE(sent(Colour), 0);
+    QCOMPARE(sent(Pan), 200);               // the head stays
+
+    // The next run fades out again.
+    Scene *next = lookOf();
+    next->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 255);
+    next->stop(FunctionParent::master());
+    for (int i = 0; i < 25; i++)
+        tickFrame(Dim);
+    QVERIFY2(sent(Dim) > 150 && sent(Dim) < 255, qPrintable(QString::number(sent(Dim))));
+    m_uni->cutFaderFadeOuts();
+}
+
+void OutputRules_Test::stopAllPutsAWheelAtRestOnABusyMachine()
+{
+    // The timer late: the look is still ending when the rig is put at rest.
+    enum { Dim = 50, Pan, PanFine, Tilt, TiltFine, Colour };
+    Fixture *mover = addShowOnlyMover(QStringLiteral("Late wheel"), Dim);
+    QVERIFY(mover != nullptr);
+    mover->setOutputRules({});
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(mover->id(), 5, 90);
+    m_doc->addFunction(look);
+    look->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Colour);
+    QCOMPARE(sent(Colour), 90);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 15; i++)
+    {
+        frame(Colour);                      // frames go out, no tick yet
+        QTest::qWait(20);
+    }
+    QVERIFY(look->isRunning());
+    for (int i = 0; i < 3; i++)
+        tickFrame(Colour);
+    QVERIFY(!look->isRunning());
+    QTRY_COMPARE_WITH_TIMEOUT(frame(Colour), 0, 3000);
+}
+
+void OutputRules_Test::fadeAndStopFadesHighlightAndHoldAtEnd_data()
+{
+    QTest::addColumn<bool>("running");
+    QTest::newRow("held after the timeline ended") << false;
+    QTest::newRow("the timeline still running") << true;
+}
+
+void OutputRules_Test::fadeAndStopFadesHighlightAndHoldAtEnd()
+{
+    // Fade and stop over a second: the look and the light found with
+    // Highlight fade with it, and a curtain on a relay stays.
+    QFETCH(bool, running);
+    const int Lift = 45;
+    const int fadeMs = 1000;
+    Fixture *found = addDimmer("Found", Flame, 0);
+    Fixture *curtain = addDimmer("Curtain", Lift, 0);
+    curtain->setBehaviourSetting(int(Fixture::MachineryBehaviour));
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 200);
+    look->setValue(curtain->id(), 0, 255);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Stage);
+    if (!running)
+    {
+        show->stop(FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Stage);
+    }
+    m_doc->setProgrammerSelection({ found->id() });
+    m_doc->programmer()->setHighlightActive(true);
+    tickFrame(Stage);
+    QCOMPARE(sent(Stage), 200);
+    QCOMPARE(sent(Flame), 255);
+    QCOMPARE(sent(Lift), 255);
+
+    // Beside the timer this thread plays, as in checkMoverHoldsThroughStopAll().
+    MasterTimer *mt = m_doc->masterTimer();
+    Doc *doc = m_doc;
+    std::future<void> done = std::async(std::launch::async, [doc, fadeMs]() {
+        FixtureRest::stopAll(doc, fadeMs);
+    });
+    QElapsedTimer guard;
+    guard.start();
+    while (done.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready && guard.elapsed() < 10000)
+        if (mt->m_stopAllFunctions)
+            tickFrame(Stage);
+    QVERIFY(done.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+
+    const int half = fadeMs / 2 / int(MasterTimer::tick());
+    for (int i = 0; i < half; i++)
+    {
+        tickFrame(Stage);
+        QCOMPARE(sent(Lift), 255);
+    }
+    QVERIFY2(sent(Stage) > 40 && sent(Stage) < 160, qPrintable(QString::number(sent(Stage))));
+    QVERIFY2(sent(Flame) > 40 && sent(Flame) < 215, qPrintable(QString::number(sent(Flame))));
+    for (int i = 0; i < half + 25; i++)
+        tickFrame(Stage);
+    QCOMPARE(sent(Stage), 0);
+    QCOMPARE(sent(Flame), 0);
+    QCOMPARE(sent(Lift), 255);
+    QVERIFY(!m_doc->programmer()->isHighlightActive());
+    // The stop's own hold gone, as the next GO does: the curtain stays.
+    m_doc->outputRuleKeeper()->releaseStageMachinery();
+    for (int i = 0; i < 5; i++)
+        tickFrame(Stage);
+    QCOMPARE(sent(Lift), 255);
+    m_doc->lastLook()->clear();
+    m_doc->clearProgrammerSelection();
+}
+
+void OutputRules_Test::stopAllKeepsACurtainAHoldAtEndHolds_data()
+{
+    QTest::addColumn<bool>("running");
+    QTest::newRow("held after the timeline ended") << false;
+    QTest::newRow("the timeline still running") << true;
+}
+
+void OutputRules_Test::stopAllKeepsACurtainAHoldAtEndHolds()
+{
+    // A curtain on a relay (an intensity channel: nothing under it, it drops).
+    QFETCH(bool, running);
+    Fixture *curtain = addDimmer("Curtain", Flame, 0);
+    curtain->setBehaviourSetting(int(Fixture::MachineryBehaviour));
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 120);
+    look->setValue(curtain->id(), 0, 255);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    if (!running)
+    {
+        show->stop(FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Flame);
+    }
+    QCOMPARE(sent(Flame), 255);
+    QCOMPARE(sent(Stage), 120);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+    {
+        tickFrame(Flame);
+        QCOMPARE(sent(Flame), 255);
+    }
+    QCOMPARE(sent(Stage), 0);
+
+    // The next GO lets go of the stop's own hold; its cue has no curtain.
+    Scene *stage = new Scene(m_doc);
+    stage->setValue(m_doc->fixtureForAddress(Stage), 0, 60);
+    m_doc->addFunction(stage);
+    Chaser *c = new Chaser(m_doc);
+    ChaserStep cs(stage->id());
+    cs.hold = 100000;
+    c->addStep(cs);
+    m_doc->addFunction(c);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = c->id();
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    int low = 255;
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 3000 && (m_doc->outputRuleKeeper()->stageMachineryHeld() || clock.elapsed() < 300))
+    {
+        tickFrame(Flame);
+        low = qMin(low, sent(Flame));
+        QTest::qWait(10);
+    }
+    QVERIFY(!m_doc->outputRuleKeeper()->stageMachineryHeld());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(qMin(low, sent(Flame)), 255);
+    QCOMPARE(sent(Stage), 60);
     m_doc->lastLook()->clear();
 }
 

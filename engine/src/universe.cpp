@@ -484,6 +484,14 @@ void Universe::setFaderFadeOut(int fadeTime)
     }
 }
 
+void Universe::cutFaderFadeOuts()
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+            fader->cutFadeOut();
+}
+
 void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
@@ -850,7 +858,7 @@ void Universe::processFaders()
 
             // destroy a fader if it's been requested
             // and it's not fading out
-            if (fader->deleteRequested() && !fader->isFadingOut())
+            if (fader->isCutOut() || (fader->deleteRequested() && !fader->isFadingOut()))
             {
                 noteDeparted(fader);
                 fader->removeAll();
@@ -1496,6 +1504,7 @@ OutputPatch *Universe::newOutputPatch()
 {
     OutputPatch *patch = new OutputPatch(m_id, this);
     patch->setFrameLock(&m_frameMutex);
+    patch->setBlackout(m_newPatchBlackout);     // made while Blackout is on: dark too
     patch->setClosingFrame([this](QByteArray &frame, bool blackout) {
         return closingFrame(frame, blackout);
     });
