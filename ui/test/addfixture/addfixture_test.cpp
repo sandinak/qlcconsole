@@ -718,6 +718,60 @@ void AddFixture_Test::searchOnlineRefusesAFileThatIsNotTheListedOne()
     QVERIFY(QDir(QLCFixtureDefCache::userDefinitionDirectory()).entryList(QStringList() << QStringLiteral("*.qxf")).isEmpty());
 }
 
+/* The real thing, by hand only (needs the network): with QLC_FIXTURE_LIVE=1,
+   the published index (QLC_FIXTURE_INDEX_URL or the default) is read, an
+   Open Fixture Library fixture this build doesn't ship is searched for,
+   picked, downloaded, checked and installed, and patched into the show. */
+void AddFixture_Test::searchOnlineLive()
+{
+    if (qEnvironmentVariable("QLC_FIXTURE_LIVE") != QLatin1String("1"))
+        QSKIP("QLC_FIXTURE_LIVE=1 runs it against the published list");
+    ScratchHome scratch;
+    OnlineFixtureLibrary *lib = OnlineFixtureLibrary::instance();
+    lib->setIndexUrl(OnlineFixtureLibrary::defaultIndexUrl());
+    lib->load(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!lib->isLoading(), 60000);
+    QVERIFY2(!lib->index().isEmpty(), qPrintable(lib->lastError()));
+    qInfo("list: %d fixtures, generated %s", int(lib->index().entries().size()),
+          qPrintable(lib->index().generated()));
+    QVERIFY(!lib->index().isStale(QDateTime::currentDateTimeUtc()));
+
+    const QString want = qEnvironmentVariable("QLC_FIXTURE_LIVE_MODEL");
+    FixtureIndex::Entry pick;
+    for (const FixtureIndex::Entry &e : lib->index().entries())
+        if (e.source == QLatin1String("ofl")
+            && m_doc->fixtureDefCache()->fixtureDef(e.manufacturer, e.model) == NULL
+            && (want.isEmpty() || (e.manufacturer + QLatin1Char(' ') + e.model) == want))
+        {
+            pick = e;
+            break;
+        }
+    QVERIFY2(!pick.model.isEmpty(), "no OFL fixture this build lacks");
+    qInfo("picking %s %s", qPrintable(pick.manufacturer), qPrintable(pick.model));
+
+    AddFixture af(NULL, m_doc);
+    af.onlineCheck()->setChecked(true);
+    af.m_searchEdit->setText(pick.manufacturer + QLatin1Char(' ') + pick.model);
+    QTreeWidgetItem *item = onlineItem(af.m_tree, pick.manufacturer + QLatin1Char(' ') + pick.model);
+    QVERIFY(item != NULL);
+    QCOMPARE(item->text(1), QStringLiteral("Open Fixture Library"));
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY_WITH_TIMEOUT(af.fixtureDef() != NULL || af.m_onlineError, 60000);
+    QVERIFY2(af.fixtureDef() != NULL, qPrintable(af.m_fixturesCount->text()));
+    QVERIFY(af.mode() != NULL);
+
+    Fixture *fxi = new Fixture(m_doc);
+    fxi->setName(af.name().isEmpty() ? pick.model : af.name());
+    fxi->setUniverse(af.universe());
+    fxi->setAddress(af.address());
+    fxi->setFixtureDefinition(af.fixtureDef(), af.mode());
+    QVERIFY(m_doc->addFixture(fxi));
+    qInfo("patched %s at %u.%u, %u channels, mode %s", qPrintable(fxi->name()), fxi->universe() + 1,
+          fxi->address() + 1, fxi->channels(), qPrintable(af.mode()->name()));
+    QCOMPARE(fxi->channels(), quint32(af.mode()->channels().size()));
+    m_doc->deleteFixture(fxi->id());
+}
+
 QTEST_MAIN(AddFixture_Test)
 
 void AddFixture_Test::inventoryModeHidesAddressAndIgnoresOverlap()
