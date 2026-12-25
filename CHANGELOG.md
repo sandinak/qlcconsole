@@ -13,6 +13,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Changed
+- **Dev: the AWS Linux host starts only when it is needed** (2026-12-24): a gate starts it once no other Linux host has been usable for 5 minutes, or the gate has waited 45, not as soon as the home ones are busy. With no home host up, ssh goes straight to it.
+- **Dev: the gate checks the pool watchdog and the AWS start and stop** (2026-12-25): `check-all.sh` runs `tools/poolwatch/poolwatch.py --self-test` and `platforms/macos/gate-ec2.sh --self-test` with the other process tools, so a change to either can no longer pass a gate untested.
 - **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
 - **No Raspberry Pi download.** The README and the guide say to build from source on a Pi. **Dev:** `make pi` builds the Pi package on the Pi 5 and checks it (`platforms/linux/check-pi-deb.sh`) with each release, for internal use; `make attach` refuses it.
 - **Show Review warns about a laser that may not be held off** (his OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes.
