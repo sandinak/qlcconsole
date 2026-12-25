@@ -1320,8 +1320,9 @@ page to hand to each person with a phone, crew and spotters alike:
 - **their cues, in the order GO plays them**: the cue, what happens (*ON:
   SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
   or by itself), the cue to get ready after, and what else is in it: other
-  hazards, scenery that moves, other stations' calls. Skipped cues are left
-  out. The cues run on to more pages when they need to.
+  hazards, scenery that moves, other stations' calls. A curtain pulled by
+  hand is on its crew station's page as the calls its cues make. Skipped
+  cues are left out. The cues run on to more pages when they need to.
 
 Untick anyone who doesn't need a page. Your own cue notes are never on it.
 

@@ -26,6 +26,7 @@
 #include "fixturerest.h"
 #include "phonesheet.h"
 #include "crewcalls.h"
+#include "stagemachines.h"
 #include "function.h"
 #include "fixture.h"
 #include "doc.h"
@@ -82,7 +83,7 @@ QList<Played> playedCues(const Doc *doc, const QSet<quint32> &watched)
             p.cue.name = c.name;
             p.cue.comes = how;
             p.cue.after = after;
-            p.calls = c.calls;
+            p.calls = doc->crewCalls()->callsOnPaper(c.id);     // a curtain pulled by hand calls too
             p.before = before;
             if (!watched.isEmpty())
                 p.levels = st->cueLevels(c.id, watched);
@@ -255,8 +256,16 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
                     line.also << (who.isEmpty() ? QObject::tr("Hazard: %1").arg(nameOf(id))
                                                 : QObject::tr("Hazard: %1 (%2)").arg(nameOf(id), who));
                 }
+            // One that calls its own station is in that call, here or below.
+            auto called = [&](quint32 id) {
+                return StageMachines::isHandMoved(doc->fixture(id))
+                       && std::any_of(c.calls.cbegin(), c.calls.cend(), [&](const CrewCall &call) {
+                              return !crew->stationName(call.station).isEmpty()
+                                     && (call.standby + call.go).contains(nameOf(id), Qt::CaseInsensitive);
+                          });
+            };
             for (quint32 id : std::as_const(machinery))
-                if (c.levels.contains(id) && c.levels.value(id) != c.before.value(id)
+                if (!called(id) && c.levels.contains(id) && c.levels.value(id) != c.before.value(id)
                     && (isOn(c.levels.value(id)) || isOn(c.before.value(id))))
                     line.also << QObject::tr("%1 moves").arg(nameOf(id));
             for (const CrewCall &call : c.calls)

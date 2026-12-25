@@ -157,6 +157,9 @@ public:
      *  typed one of the same station that doesn't name the machine). For
      *  the cue GO plays next, from where everything is now. */
     QList<ShowTree::CrewCall> callsOf(quint32 cueId) const;
+    /** The same with its list run from the top, whatever is on now: what
+     *  goes on paper (the cue sheet, the phone users' sheets) */
+    QList<ShowTree::CrewCall> callsOnPaper(quint32 cueId) const;
     /** The cue GO plays next in that list (invalid: none) */
     quint32 nextCue() const;
 
