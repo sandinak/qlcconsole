@@ -5,7 +5,7 @@ menu_order: 2
 parent: made-for
 ---
 qlcconsole is free lighting software that fits how a show choir works: a set
-of songs, risers full of performers, and a different room every weekend.
+of songs, risers full of performers, and a different room each time.
 
 ![The Rig Overview: a show choir stage lit by the show, with risers, trusses, towers and the cyc](../../../docs/course/images/lesson-1-1/rig-chorus.png)
 
