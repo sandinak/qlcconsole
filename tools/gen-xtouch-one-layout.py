@@ -105,7 +105,7 @@ d = dict(
     ratings=dict(order=10, cells={
         "go": [5, "big lit Play/Rew, the next cue on its screen"],
         "stop": [4, "STOP + \u25b6\u25b6 together; STOP alone only releases the cue lists"],
-        "gm": [5, "100 mm motor fader, touch"],
+        "gm": [5, "3.9 in (100 mm) motor fader, touch"],
         "groups": [0, "one fader, the Grand Master's"],
         "cues": [4, "the next cue's number and name, F-keys for songs and the sub-cue GO"],
         "timeline": [0, "none"],
