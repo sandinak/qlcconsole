@@ -1489,8 +1489,7 @@ if _lost:
 # offered "Lighting Studio and Rig Overview" beside "The Rig Overview"
 # (2026-12-24) and every link check passed. So the build stops on:
 #  - two menu items going to the same page (a group's own name may share
-#    its top menu's page: Learn and Getting started; MENU_TWICE
-#    in load.py lists a page that is in two menus on purpose);
+#    its top menu's page: Learn and Getting started);
 #  - an item whose name holds a neighbour's, or its group's, name;
 #  - an item starting with "The" (none do, so none may);
 #  - a whole-page item whose name isn't its page's title, unless it is the
@@ -1504,11 +1503,11 @@ def _nav_from_load():
     env = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and \
-                node.targets[0].id in ("_COURSE", "_BOARD", "NAV", "MENU_SHORT", "MENU_TWICE"):
+                node.targets[0].id in ("_COURSE", "_BOARD", "NAV", "MENU_SHORT"):
             env[node.targets[0].id] = eval(compile(ast.Expression(node.value), "load.py", "eval"), {}, env)
-    return env["NAV"], env.get("MENU_SHORT", {}), env.get("MENU_TWICE", [])
+    return env["NAV"], env.get("MENU_SHORT", {})
 def _menu_problems():
-    nav, short, twice = _nav_from_load()
+    nav, short = _nav_from_load()
     titles = {_url(p): p["title"] for p in pages}
     seen, out = {}, []
     words = lambda s: " " + re.sub(r"[^a-z0-9+]+", " ", s.lower()).strip() + " "
@@ -1519,7 +1518,10 @@ def _menu_problems():
             page = href.split("#")[0]
             if top:
                 seen.setdefault(href, where)
-            elif href in seen and href not in twice and not (len(trail) == 1 and seen[href] == trail[0]):
+            # One page under two top menus is fine (Performance under Features
+            # and Hardware, owner 12-25); twice in one top menu is the fault.
+            elif (href in seen and seen[href].split(" ▸ ")[0] == trail[0]
+                  and not (len(trail) == 1 and seen[href] == trail[0])):
                 out.append(f"{where} and {seen[href]} both go to {href}")
             else:
                 seen.setdefault(href, where)

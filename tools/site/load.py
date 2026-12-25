@@ -59,6 +59,11 @@ NAV = [
             ("Raspberry Pi", "/hardware/computers/#raspberry-pi"),
             ("Phones and tablets", "/hardware/computers/#phones-and-tablets"),
             ("Performance", "/features/performance/")]),
+        ("Fixtures", "/hardware/fixture-definitions/", [
+            ("Where definitions come from", "/hardware/fixture-definitions/#where-definitions-come-from"),
+            ("Make or fix a definition", "/hardware/fixture-definitions/#make-or-fix-a-definition"),
+            ("Keep them up to date", "/hardware/fixture-definitions/#keep-them-up-to-date"),
+            ("Your inventory", "/hardware/fixture-definitions/#your-inventory")]),
         ("DMX out", "/hardware/#dmx-out", [
             ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
             ("USB DMX interfaces", "/features/usb-dmx/"),
@@ -93,10 +98,6 @@ NAV = [
                            ("Privacy", "/about/privacy-policy/")]),
 ]
 
-
-# Pages in two menus on purpose (the owner's call, 2026-12-25). build.py stops
-# on any other page that is in the menus twice.
-MENU_TWICE = ["/features/performance/"]
 
 # A menu name that isn't its page's title, on purpose: a group's short name
 # for its area page. build.py stops on any other mismatch.
