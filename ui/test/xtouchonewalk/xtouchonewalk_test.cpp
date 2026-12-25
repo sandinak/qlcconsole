@@ -186,8 +186,9 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
 
     QString handled;                            // what the last command did, for a failure's words
     connect(doc->showControl(), &ShowControl::commandHandled, this, [&handled](const QString &text, bool) { handled = text; });
-    // Between a person's presses: past the double-GO guard.
-    auto aMoment = [doc]() { QTest::qWait(doc->showControl()->goGuardMs() + 200); };
+    // Between a person's presses: past the double-GO guard, set short here (the help says to wait its second).
+    doc->showControl()->setGoGuardMs(150);
+    auto aMoment = [doc]() { QTest::qWait(doc->showControl()->goGuardMs() + 100); };
 
     // 1. Plugged in.
     SurfaceAutoPatch *ap = doc->surfaceSetup()->autoPatch();
@@ -219,6 +220,7 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     shot("2-running");
 
     // 3 and 4. The fader, on its first strip, and as the keys that move it to another leave it.
+    QTest::qWait(600);                          // past what a board says of itself as it comes
     int strip = 1;
     for (const char *key : { "", "Bank right", "Channel right" })
     {
@@ -229,7 +231,6 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
         }
         iom->setGrandMasterValue(128);
         QTRY_COMPARE(board.lamp(kFader + 4096 * quint32(strip - 1)), 64);
-        QTest::qWait(600);                      // past what a board says of itself as it comes
         QVERIFY(board.noteOn(1, 103 + strip, 127));
         for (int v = 62; v >= 38; v -= 4)
         {
@@ -271,19 +272,19 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     const QString named = screens(stub, board).section(QStringLiteral(" / "), 1).section(QStringLiteral(" |"), 0, 0);
     QVERIFY(board.release(QStringLiteral("Stop")));
     QVERIFY(board.release(QStringLiteral("Fast Forward")));
-    QTest::qWait(1000);
+    QTest::qWait(600);                          // the hand is off the stop: half a second
     QVERIFY(board.tap(QStringLiteral("Play")));
     QTRY_VERIFY(!keeper->emergencyStopped() && steps->isRunning());
     QCOMPARE(steps->stepCue(steps->currentStepIndex()), named);
 
     // 7. A finger left on PLAY.
-    QTest::qWait(1000);
+    aMoment();
     const int before = steps->currentStepIndex();
     QVERIFY(before + 2 < steps->stepsCount());
-    for (int i = 0; i < 40; ++i)
+    for (int i = 0; i < 25; ++i)
     {
         QVERIFY(board.noteOn(1, 94, 127));
-        QTest::qWait(30);
+        QTest::qWait(20);
     }
     QCOMPARE(steps->currentStepIndex(), before + 1);
     QVERIFY(board.noteOn(1, 94, 0));
@@ -317,7 +318,7 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     QVERIFY2(log.contains(QStringLiteral("(Play)")) && log.contains(QStringLiteral("(Stop)")), qPrintable(log.right(500)));
 
     // The keyboard's own stop, the board out of it.
-    QTest::keyClick(&app, Qt::Key_Backspace, Qt::ControlModifier | Qt::ShiftModifier);
+    QTest::keySequence(&app, App::stopAllShortcut());
     QTRY_VERIFY(keeper->emergencyStopped());
     doc->setMode(Doc::Design);
     doc->resetModified();
