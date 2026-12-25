@@ -63,6 +63,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | G4 cue Link and Loop in the Show Tree | PR #59 | engine tests green in cloud; pool `--strict` not run |
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
+| A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 
@@ -111,6 +112,8 @@ docs/design/DEPTH_PLAN.md, on next):
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
+| Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
@@ -229,17 +232,28 @@ a depth line before it is built.
 
 ### Later (after 0.8, not scheduled)
 
-- **Handouts for the house crew, with a power report** (owner,
-  2026-12-23): paper made from the show for the people at the house boards.
-  Lighting gets the songs, their sections and each one's base colors, to
-  enhance; sound gets the songs and solos; the house stage manager gets the
-  riser layout and the outlets each rack and tower needs. Then a power
-  report: the load per rack and tower, starting from the wattage in the
-  fixture definitions, naming every fixture that has none instead of
-  guessing it. Start from the Cue Sheet and the power distribution; the
-  show has nowhere to say who sings a solo or how many outlets a rack
-  needs. For the February show these are made outside the app. Wants an
-  ROI line first.
+- **Scrub a cue: scroll through its time, forward and back** (owner,
+  2026-12-23: a future feature; the next step after Replay, PR #135).
+  Stop anywhere in a cue and see its fades, delays and effects at that
+  moment, then roll on or back. ROI: check one moment of a long fade or a
+  wave without replaying the whole cue each time. Depth: extra, never
+  needed to build or run a cue. Design only, greyed in Operate like Replay.
+  - **Two ways in, he may mean either:** the X-Touch jog wheel, and a mouse
+    wheel or trackpad scroll. Ask him which comes first. The jog already
+    picks the next or previous cue in the Show Tree, so scrubbing needs a
+    mode or a held key there (check his own key map first). A scroll needs
+    a place of its own, such as a time bar on the cue page, so scrolling
+    the page never moves the lights.
+  - **The hard part:** Replay only restarts. Going backwards needs the look
+    at any given time: the levels the cue started from, each fade worked
+    out at time t, and each effect's state at time t. Effects run forward
+    from their own clock, and one that builds on its last step or on chance
+    can't simply be asked for an earlier moment. To scope first: which
+    effects can be worked out from the time alone, and whether the rest are
+    re-run from the cue's start or kept as snapshots.
+  - **Machinery and hazards never move from scrubbing**, in either
+    direction, and lists don't step: the same holds as Replay, with a test
+    for each.
 - **Channels held from the Virtual Console, second only to the Simple Desk**
   (owner, 2026-12-23): channels mapped to pages on a board through the
   Virtual Console, held over cues, effects, previews and Park, and under the
@@ -256,6 +270,17 @@ a depth line before it is built.
   gas shut off and one laser in its case. The rules and what stops it are in
   [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
+- **Handouts for the house crew, with a power report** (owner,
+  2026-12-23): paper made from the show for the people at the house boards.
+  Lighting gets the songs, their sections and each one's base colors, to
+  enhance; sound gets the songs and solos; the house stage manager gets the
+  riser layout and the outlets each rack and tower needs. Then a power
+  report: the load per rack and tower, starting from the wattage in the
+  fixture definitions, naming every fixture that has none instead of
+  guessing it. Start from the Cue Sheet and the power distribution; the
+  show has nowhere to say who sings a solo or how many outlets a rack
+  needs. For the February show these are made outside the app. Wants an
+  ROI line first.
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
   anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
@@ -843,7 +868,7 @@ preview or a Solo has the stage (`ShowTreeController::runHeldOffStage()`),
 back when the preview stops or on GO. Edits with nothing running already reached the rig in one
 frame (measured on DanceHysteria-0.6). Tests: showtree_test
 (anEditThatTakesLightAwayShowsOverARunningList,
-anEmptyHitShowsNothingAndSoloShowsOnlyIt,
+anEmptyHitShowsItsCueAndSoloShowsOnlyIt,
 anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
 (theEditIsAllThatShowsOverARunningList), effectinstance_test
 (anEffectOfASceneHeldOffStageDrawsNothing). Leftovers:
