@@ -1,0 +1,1757 @@
+From 647dd5b12cc80802f7b47947157f26dca940a85f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 03:13:23 +0000
+Subject: [PATCH] X-Touch and P1-M: each strip's level meter is its layer's
+ output now (0.7)
+
+The owner's ask (2026-12-25): "do we use the level meters at all on the
+xtouch?" (nothing drove them) and "can we use that to show active settings
+per layer?".
+
+In Show Tree and Build mode each strip's Mackie meter (channel pressure D0,
+strip << 4 | 0-13) shows the brightest of its layer's lights on the output:
+a chase, an effect, a fade or a hit moves it while the fader holds still.
+AUX: the colour part the strip names; inside a layer each light's; the
+Colour level each part's; a hit's strip only while it plays. Nothing for a
+hazard's layer, machinery, a target's move, a muted layer or one quiet under
+another's solo, the Effect level, and Cues / Timeline / Speed mode.
+
+- boardtransportmeters.cpp: what each strip reads is worked out at
+  refresh() (each light's channels kept until the patch changes; only a
+  strip whose lights changed again); a 100 ms tick copies each universe's
+  last finished frame with Universe::tryPreGMValues(), never waiting for
+  one being built, sends a change at once and a lit meter again every
+  180 ms (the board lets it fall ~300 ms a step). Not logged per message
+  (InputOutputMap::sendMeter() skips feedbackSent); the Board Log says
+  meters on/off and the longest tick.
+- Layout: strips "meters": "mcu" (X-Touch, P1-M); a printed meter's
+  "segments" (the X-Touch's 8, PR 138 draws them).
+- The Connections map lights its printed meters as the board does, and
+  draws a motor fader's cap where its motor was sent (the value as sent,
+  not the key-light rule's: that drew 47 % as 35 %).
+- CoreMIDI sent every feedback message as three bytes: for D0 / C0 the
+  third (00) was running status that cleared strip 1's meter.
+  QLCMIDIProtocol::channelMessageLength(); Mac file built only on a Mac.
+
+Cost on a copy of the February show (Debug, 4-core cloud box): a tick
+0.03 ms on "Music Start", 0.22 ms on the pixel cues (24,000 channels;
+2.3 ms before the sorted, kept channels); refresh() 0.2 to 1.8 ms more.
+
+Tests: SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow (new),
+theXTouchsBuildModeIsTheWorkbenchsLayers (meters added),
+SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut (new),
+Midi_Test::aMetersMessageIsTwoBytes (new). surfacesim 244, surfacemap 90,
+midi 12, universe 39 pass here (Linux, Qt 6.12.1).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ CHANGELOG.md                                  |   1 +
+ docs/design/SURFACE_DEFAULTS.md               |   4 +-
+ docs/dev/TEST_MAP.md                          |   4 +
+ docs/features/control-surfaces.md             |  23 +
+ engine/src/CMakeLists.txt                     |   2 +-
+ engine/src/boardtransport.cpp                 |  18 +
+ engine/src/boardtransport.h                   |  78 ++++
+ engine/src/boardtransportmeters.cpp           | 412 ++++++++++++++++++
+ engine/src/inputoutputmap.cpp                 |  14 +
+ engine/src/inputoutputmap.h                   |  10 +
+ engine/src/surfacelayout.cpp                  |   2 +
+ engine/src/surfacelayout.h                    |   9 +-
+ engine/src/universe.cpp                       |  14 +
+ engine/src/universe.h                         |   7 +
+ engine/test/common/surfacesim/simmididevice.h |  11 +-
+ engine/test/surfacesim/surfacesim_test.cpp    | 303 +++++++++++++
+ engine/test/surfacesim/surfacesim_test.h      |   8 +
+ plugins/midi/src/common/midiprotocol.cpp      |  12 +
+ plugins/midi/src/common/midiprotocol.h        |   9 +
+ .../midi/src/macx/coremidioutputdevice.cpp    |   7 +-
+ plugins/midi/test/midi_test.cpp               |  18 +
+ plugins/midi/test/midi_test.h                 |   5 +
+ .../layouts/Behringer-X-Touch.layout.json     |   2 +-
+ .../layouts/iCON-P1-M.layout.json             |   2 +-
+ ui/src/surfacemap.cpp                         | 102 ++++-
+ ui/src/surfacemap.h                           |  18 +
+ ui/test/surfacemap/surfacemap_test.cpp        | 116 +++++
+ ui/test/surfacemap/surfacemap_test.h          |   6 +
+ 28 files changed, 1194 insertions(+), 23 deletions(-)
+ create mode 100644 engine/src/boardtransportmeters.cpp
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index b6d28fb17..b1e9a1f06 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **0.7: the X-Touch's level meters show each layer's output** (the owner's ask, 2026-12-25: "can we use that to show active settings per layer?"): in Show Tree and Build mode each strip's meter is what its layer puts out now, the brightest of its lights, so a chase, an effect, a fade or a hit moves it while the fader holds still; with **AUX** up, the colour its lower line names; inside a layer each light's own; a hit's strip only while it plays. A hazard's layer, machinery, a target's move, a muted layer and Cues, Timeline and Speed mode show nothing. The iCON P1-M's meters work the same, and the Connections map draws them lit, with the motor faders where their motors were sent (they were drawn where a hand last left them). The meters read the output ten times a second without ever waiting for it (0.03 ms a reading on a copy of the February show, 0.2 ms on its pixel cues, in a debug build), and stay out of the Board Log. On a Mac a meter message went out as three bytes, the third clearing strip 1's meter: two now.
+ - **0.7: a cue's target moves on the X-Touch** (his OK, 2026-12-24): in Show Tree mode, after a cue's layers and hits, a strip for each target the cue moves (cyan, its name over where it goes; a move tracked in from an earlier cue blue). The fader sets how far the target goes, from where it comes from to where the cue has it, shown in the preview until **ENTER** records it; **MUTE** leaves it where it comes from, **SOLO** plays only the lights aimed at it, **REC** turns Record Moves in Cue on for that cue.
+ - **0.7: at the cue's layers each X-Touch V-Pot turns its own layer, the whole of it** (his yes, 2026-12-24): in Show Tree and Build mode, before you go into a layer, a strip's V-Pot pans the strip's layer (a push: tilt), turns its colour after **AUX** and its zoom, focus and gobo after **BUSES**, as a light's V-Pot does inside it. Every light moves by the same amount, so a fan stays a fan; it is pending (green) until **ENTER**. A hazard's layer is never turned, a curtain or lift says only a run moves it. Before, the V-Pots turned only the layer opened from the tree, and **AUX** / **BUSES** went into it.
+ - **0.7: see, drag and type a target's move** (his asks 2026-12-24: "can we show an image with the tracks", "why not make it where you can edit in the workbench", points for "key things", "should be target {name} to {position}"): pick a move's row in the Show Tree and the stage from above shows each moved target's track. Drag the end to change where it goes (lights follow, one undo step); it snaps to a stage area (DSC, SL, USR…) or one of the show's marks. The row, its menu (**Target Announcer To ▸**) and the command line say it the same way: `target Announcer to DSC`, also `to home` and `to off stage`. A layer aimed at a moved target shows the same picture. A mark dragged on the plot takes the moves to it along and says which cues changed.
+diff --git a/docs/design/SURFACE_DEFAULTS.md b/docs/design/SURFACE_DEFAULTS.md
+index 33484ebca..530eb33e0 100644
+--- a/docs/design/SURFACE_DEFAULTS.md
++++ b/docs/design/SURFACE_DEFAULTS.md
+@@ -146,7 +146,7 @@ gives it.
+ - REC, SOLO, MUTE and SEL are drawn as four wide bars across the strip above
+   the fader. On the board they are a small stack beside the fader, at mid
+   height.
+-- The meters are missing.
++- The meters are missing. (0.7: drawn, and lit in Show Tree and Build mode with each layer's output.)
+ - **SHIFT** and **TRACK** are drawn as hard keys at the top right, and
+   **F1-F8** as a 2 x 4 key block. None of these exist as keys. They are
+   screen panels.
+@@ -169,7 +169,7 @@ gives it.
+ |---|---|---|---|
+ | Faders 1-7 | Group level 1-7, motor, bank of 7 | same | Track 1-7 level |
+ | **Fader 8** | **Grand Master**, on both channel 8 and channel 9, so the Master key no longer matters (Q1) | GM | GM |
+-| Meters (new) | Each group's output level | the same | Each track's level |
++| Meters (new) | Each group's output level (not built: dark in Cues) | the same | Each track's level (not built) |
+ | MUTE | Flash a Group | Flash a Group | Mute the track |
+ | SOLO | free | Highlight the group (new) | Solo the track |
+ | REC | free | free | Arm the track |
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 9323f99ad..17a7cef9c 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3322,3 +3322,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A move's track drawn and dragged | Drag follows, Esc, one step a drop, snaps to a mark, menu by name, another track picked, a tracked move and Operate only show, the link to the source, the picture on a layer | **ShowTreeView_Test::aMovesTrackIsDrawnAndDragged** (ui/test/showtreeview) | none | covered | high | |
+ | Mnew | Command line: target <name> to <place> | Marks, areas, home, off stage; "to" inside a name; quotes only when two readings; no cue, no such target or place: refused with what there is | **ShowTree_Test::commandLineTargetMoves** (engine/test/showtree) | none | covered | high | |
+ | Mnew | Target moves as Show Tree rows | Own and tracked rows, their text and columns, menu, Delete, undo | **ShowTreeView_Test::targetMovesAreRowsUnderTheirCues** (ui/test/showtreeview), **AppViews_Test::moveOnThePlotOpensTheStudioRecording** (ui/test/appviews) | none | covered | med | |
++| Mnew | X-Touch level meters: each strip's is its layer's output now | A simulated X-Touch, cue 1 with Dim, a 4-channel wash in red, a hazer and a hit: none in Cues mode; in Show Tree mode Dim and the wash read 255 (sent as two-byte D0 messages, value 13), the hazer's strip and a spare nothing, the hit 0 until it fires (255 while it plays, 0 stopped); a lit meter sent again at 180 ms, not at 100; a writer over Dim moves its meter to 64 (value 3) and not its motor; AUX reads the wash's red (255), the V-Pot's push its green (0); MUTE: nothing; the wash re-patched: its meter reads the new address a turn later; a frame held by another thread never waited for (the last frame kept); no D0 in the Board Log, "Meters on" / "Meters off" there; Cues mode darkens the lit meters and sends nothing more | **SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow** (engine/test/surfacesim) | none | covered | high | Fails on the old code (no meters); the re-patch check fails without Doc::fixtureChanged clearing the kept channels |
++| Mnew | X-Touch meters in Build mode | The Workbench's cue layer row reads its lights' output (255), a scene row nothing | **SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers** (engine/test/surfacesim) | none | covered | high | Fails on the old code (no meters) |
++| Mnew | The board map draws the meters lit and the motor faders where sent | A P1-M in Show Tree mode with a layer at Full: strip 1's meter 11 of 12 segments lit (the red one never), strip 2's dark, as pixels green / orange / dim red; the motor faders drawn at 100 % and 0 %; at half, the meter and the fader (50 %, not the key-light rule's 35 %) follow; Cues: dark | **SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut** (ui/test/surfacemap) | none | covered | high | Fails on the old code (no meters drawn, faders drawn from input only) |
++| Mnew | A meter message is two bytes | Program change and channel pressure are two bytes, every other channel message three; a meter's feedback (channel 512) is D0 and the strip/level byte, two bytes | **Midi_Test::aMetersMessageIsTwoBytes** (plugins/midi/test) | none | covered | high | CoreMIDI sent three bytes, the third (00) running status that cleared strip 1's meter; the Mac file is built only on a Mac |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index 47048e46c..873ed104f 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -1901,6 +1901,29 @@ Design the hazard stays off: an edit never reaches a hazard. What the
+ fader may do with a hazard while a show runs (Rehearsal and Operate) comes
+ with the hazard arming work and isn't on the board yet.
+ 
++**Level meters (0.7).** In Show Tree and Build mode each strip's meter
++shows what its layer puts out now: the brightest of its lights on the
++output. The fader is the layer's level; the meter moves by itself with a
++chase, an effect, a fade or a hit while the fader holds still (a candle
++effect flickers its meter, a layer fading in climbs). With **AUX** up (the
++colour V-Pots) the meter is the colour part the strip's lower line names:
++the brightest red of the layer's lights, say. Inside a layer each light's
++strip shows that light, and at its colour parts each part. A hit's strip
++is dark until the hit fires, then shows its lights while it plays.
++Nothing shows on a hazard's layer (a meter never says a hazard is out),
++stage machinery, a target's move, a layer muted or quiet while another is
++soloed, an effect's settings, or in Cues, Timeline and Speed mode. Two
++layers that share a light both show it: the output does not say which
++layer lit it. The board's top (red) light is never lit; on a mixer it
++means clipping.
++
++The meters read the output ten times a second and never wait for it, so
++they never hold up a key, **GO** or Blackout. They are not written in the
++Board Log, which would fill in seconds: it says when the meters go on and
++off, and how long the longest reading took. The iCON P1-M lights its
++12-segment meters the same way, and the Connections map draws them lit as
++the board does.
++
+ **Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
+ its lights on the faders: one light a fader, in the order the layer lists
+ them, eight at a time (**BANK** / **CHANNEL** page them). The display says
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+index c38d0b4ea..70c46a7f3 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -51,7 +51,7 @@ add_library(${module_name} SHARED
+     layerrides.cpp layerrides.h
+     grandmasterpickup.h
+     encoderbank.cpp encoderbank.h
+-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp
++    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
+     encoderattributes.cpp encoderattributes.h
+     showoperate.cpp showoperate.h
+     crewcalls.cpp crewcalls.h
+diff --git a/engine/src/boardtransport.cpp b/engine/src/boardtransport.cpp
+index 430dedfa8..0e76640d0 100644
+--- a/engine/src/boardtransport.cpp
++++ b/engine/src/boardtransport.cpp
+@@ -148,6 +148,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
+        parked), not left holding a job to a group that is gone (a later group
+        given that id would take it over unasked). */
+     connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
++    // What a meter reads is each light's channels: the patch changing works them out again.
++    connect(m_doc, &Doc::fixtureAdded, this, &BoardTransport::meterPatchChanged);
++    connect(m_doc, &Doc::fixtureRemoved, this, &BoardTransport::meterPatchChanged);
++    connect(m_doc, &Doc::fixtureChanged, this, &BoardTransport::meterPatchChanged);
+     // A strip's group muted or unmuted (its MUTE, the Run tab, a new show): MUTE's lamp follows.
+     if (GroupMasters *gm = m_doc->groupMasters())
+         connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
+@@ -234,6 +238,14 @@ void BoardTransport::reset()
+     m_flashing.clear();
+     m_lamps.clear();
+     m_lampsSwept.clear();
++    // A new show: the meters read again from its first refresh (the board's own fall to dark).
++    const QList<quint32> metered = m_meters.keys();
++    m_meters.clear();
++    m_meterFrames.clear();
++    m_meterKeys.clear();
++    updateMeterTimer();
++    for (quint32 u : metered)
++        emit metersChanged(u);
+     for (quint32 u : were)
+         emit modeChanged(u);
+     updateDisplayTimer();
+@@ -255,6 +267,8 @@ void BoardTransport::resend(quint32 universe)
+         if (quint32(k >> 32) == universe)
+             m_sent.remove(k);
+     m_names.remove(universe);
++    if (m_meters.contains(universe))
++        m_meters[universe].sent.fill(-1);   // and every meter
+     m_lamps.forget(universe);       // a board that came back: every lamp again
+     m_lampsSwept.remove(universe);  // and every idle one dark
+     refresh(universe);
+@@ -264,6 +278,8 @@ void BoardTransport::resendAll()
+ {
+     m_sent.clear();
+     m_names.clear();
++    for (Meters &m : m_meters)
++        m.sent.fill(-1);
+     m_lamps.clear();
+     m_lampsSwept.clear();
+     refreshAll();
+@@ -1677,6 +1693,8 @@ void BoardTransport::refresh(quint32 universe)
+     stripLights(universe);
+     stripNames(universe);
+     refreshDisplay(universe);
++    // What each strip's meter reads (boardtransportmeters.cpp), worked out here so a tick only reads bytes.
++    meterSources(universe);
+     const QString chip = chipText(universe);
+     if (m_chipSent.value(universe) != chip)
+     {
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index eff02174d..5b74013ec 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -476,6 +476,40 @@ public:
+      *  colour byte per strip (8), F7. */
+     static QByteArray xtouchStripColours(const QList<uchar> &colours);
+ 
++    /** A board's level meters (boardtransportmeters.cpp; a layout's
++     *  "meters": "mcu", the X-Touch's and the P1-M's). In Show Tree and
++     *  Build mode each strip's meter is what its layer puts out NOW, the
++     *  brightest of its lights on the output, where the fader is the level
++     *  set: a chase moves the meter while the fader holds still. With the
++     *  colour V-Pots up (the X-Touch's AUX) a strip's colour part instead.
++     *  A hit's strip: its lights. Inside a layer each light's own, at the
++     *  Colour level each part's. A hazard's layer, a curtain's, a muted or
++     *  a released one, a target's move, the Effect level's faders and the
++     *  Cues and Timeline modes: nothing. Read every kMeterTickMs from the
++     *  last finished frame, never waiting for one being built (a key's
++     *  press waits behind the main thread); sent only on a change, and
++     *  again every kMeterKeepMs while lit (the board lets a meter fall by
++     *  itself, about 300 ms a step). Never in the Board Log. */
++    static constexpr int kMeterTickMs = 100;
++    static constexpr int kMeterKeepMs = 180;
++    /** @p universe's board shows its meters now. */
++    bool showsMeters(quint32 universe) const;
++    /** Each strip's meter now, as last read (0-255; -1: nothing on it);
++     *  empty: the board shows none. The drawing and the tests read it. */
++    QList<int> meterLevels(quint32 universe) const;
++    /** The Mackie meter value for @p level (0-255): 0 dark, else 1-13
++     *  (0xD the top LED under the red one; 0xE, overload, is never sent:
++     *  a light at full is no clip). */
++    static uchar mcuMeterValue(int level);
++    /** The channel pressure data byte for strip @p strip (0-7) at Mackie
++     *  value @p value: strip << 4 | value. */
++    static uchar mcuMeterByte(int strip, uchar value) { return uchar(((strip & 0x07) << 4) | (value & 0x0F)); }
++    /** How many meter messages went to the boards (tests). */
++    int meterMessages() const { return m_meterMessages; }
++    /** How long the last meterTick() took (ns), and the longest since the
++     *  meters started (the show's cost, said in the Board Log once). */
++    qint64 lastMeterTickNs() const { return m_meterTickNs; }
++
+     /** The strip and transport keys of a board (those with a lamp). */
+     static QList<quint32> lampKeysOf(const SurfaceLayout &l);
+     /** How many lamp messages this object's keys were sent (tests). */
+@@ -494,6 +528,10 @@ public slots:
+     void buildChanged();
+     /** One input value (InputOutputMap::inputValueChanged). */
+     void handleInput(quint32 universe, quint32 channel, uchar value);
++    /** One reading of every board's meters (the meter timer's; the tests
++     *  call it): the frames read, each meter sent where it changed or is
++     *  due again. */
++    void meterTick();
+ 
+ signals:
+     void modeChanged(quint32 universe);
+@@ -504,6 +542,8 @@ signals:
+     void chipChanged(quint32 universe);
+     /** A press that did nothing or something worth saying, in words (the footer). */
+     void said(const QString &text);
++    /** A board's meters read differently (meterLevels()): the drawing follows. */
++    void metersChanged(quint32 universe);
+ 
+ private:
+     /** A fixture group deleted: the strips that were its master and flash
+@@ -794,6 +834,44 @@ private:
+     QHash<quint32, QPair<int, int>> m_assign;
+     QHash<quint64, quint32> m_flashing;  ///< a SOLO held (Cues): the group it flashes
+     QTimer *m_displayTimer = nullptr;
++    /** The level meters (boardtransportmeters.cpp): what each strip's
++     *  reads, worked out at refresh() so a tick only reads bytes. */
++    struct MeterSpec
++    {
++        QList<quint32> fixtures;        ///< the lights a strip reads
++        int part = -1;                  ///< their colour part (0-5: R G B W A UV), -1 their level
++        quint32 gate = 0xFFFFFFFF;      ///< a function that must be running for it to read (a hit's), else none
++        bool operator==(const MeterSpec &o) const { return fixtures == o.fixtures && part == o.part && gate == o.gate; }
++    };
++    struct Meters
++    {
++        QList<MeterSpec> specs;         ///< per strip: what it reads
++        QList<QList<quint64>> sources;  ///< per strip: (universe << 32 | address) of each channel it reads, sorted
++        QList<QList<quint32>> stripUniverses;   ///< per strip: the universes those are on
++        QSet<quint32> universes;        ///< all of them
++        bool stale = false;             ///< the patch changed: every strip worked out again at refresh()
++        QList<int> levels;              ///< per strip: as last read (0-255, -1 nothing)
++        QList<int> sent;                ///< per strip: the Mackie value last sent (-1 none)
++        QList<qint64> sentAt;           ///< per strip: when (ms)
++    };
++    QHash<quint32, Meters> m_meters;
++    QHash<quint32, QByteArray> m_meterFrames;   ///< universe -> its last finished frame read
++    QTimer *m_meterTimer = nullptr;
++    int m_meterMessages = 0;
++    qint64 m_meterTickNs = 0;
++    qint64 m_meterTickMaxNs = 0;
++    /** The board's meters worked out again (refresh()); off: zeroed. */
++    void meterSources(quint32 universe);
++    MeterSpec meterSpec(quint32 universe, int strip) const;
++    /** @p spec's channels, sorted, each once (each light's from m_meterKeys). */
++    QList<quint64> meterKeys(const MeterSpec &spec) const;
++    /** (light << 8 | colour part + 1) -> its channels; a patch change clears it. */
++    mutable QHash<quint64, QList<quint64>> m_meterKeys;
++    /** The patch changed (Doc::fixtureChanged...): m_meterKeys and each board's strips again at refresh(). */
++    void meterPatchChanged();
++    bool m_meterRefreshQueued = false;
++    void updateMeterTimer();
++    bool sendMeter(quint32 universe, int strip, uchar value);
+     bool m_refreshQueued = false;
+     /** the context of the tracks' connections: one set at a time */
+     QObject *m_trackWatch = nullptr;
+diff --git a/engine/src/boardtransportmeters.cpp b/engine/src/boardtransportmeters.cpp
+new file mode 100644
+index 000000000..a694935b1
+--- /dev/null
++++ b/engine/src/boardtransportmeters.cpp
+@@ -0,0 +1,412 @@
++/*
++  Q Light Controller Plus - qlcconsole
++  boardtransportmeters.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++/*
++ * A board's level meters (the owner 2026-12-25: "can we use that to show
++ * active settings per layer?"). The X-Touch has one per strip, four green
++ * LEDs, three orange and a red one; the P1-M twelve segments. Both are
++ * Mackie Control meters: channel pressure D0 on MIDI channel 1, its data
++ * byte the strip (high nibble) and a level 0-13 (low nibble); the board
++ * lets a meter fall by itself, about 300 ms a step (1.8 s from full to
++ * dark), so a level that holds is sent again before then.
++ *
++ * In Show Tree and Build mode the fader is the level SET and the meter the
++ * level OUT: the brightest of the strip's lights on the output now. A
++ * chase, an effect, a fade or a hit moves the meter while the fader holds
++ * still; a layer ridden to 60 % reads 60 % on both once the fade is done.
++ *
++ *  - The cue's layers: each layer's lights (each one's dimmer, every
++ *    head's, else its colour emitters). With the colour V-Pots up (AUX)
++ *    the strip's colour part instead (red, green...), as its lower line
++ *    says. A hit's strip: its lights.
++ *  - Inside a layer: each light's own. At the Colour level each part's
++ *    (the brightest red of the layer's lights...).
++ *  - Nothing: a hazard's layer (fog, haze, a laser: a meter never says
++ *    one is out), stage machinery (a curtain), a layer muted, or quiet
++ *    while another is soloed, one released with no lights, a target's
++ *    move, the Effect level's faders, and the Cues, Timeline and Speed
++ *    modes.
++ *  - Lights shared by two layers show the same output on both: the
++ *    output does not say which layer lit them.
++ *
++ * Cost: what each strip reads (the universe and address of each channel)
++ * is worked out in refresh(), already under the Show Tree's read cache,
++ * and again only for a strip whose lights changed; each light's channels
++ * once, until the patch changes (a pixel bar is 192 of them: the February
++ * show's pixel cues read 24,000 channels on eight strips). A tick (every
++ * 100 ms, only while a board shows meters) copies the last finished frame
++ * of each universe it reads -- or, while one is being built, keeps the
++ * last it had: a meter never waits for the lights, so it never holds up a
++ * key's press behind it -- and takes the brightest byte of each strip, its
++ * channels sorted so each frame is found once. Only a change is sent, and
++ * a lit meter again every 180 ms. None of it goes in the Board Log (that
++ * would be tens of lines a second): the log says when meters go on and
++ * off, and the longest tick.
++ */
++
++#include "boardtransport.h"
++#include "showtreecontroller.h"
++#include "inputoutputmap.h"
++#include "boardcueedit.h"
++#include "surfacelayout.h"
++#include "fixturerest.h"
++#include "qlcfixturemode.h"
++#include "qlcchannel.h"
++#include "qlcpalette.h"
++#include "universe.h"
++#include "function.h"
++#include "fixture.h"
++#include "doc.h"
++
++#include <QElapsedTimer>
++#include <QDateTime>
++#include <QTimer>
++#include <algorithm>
++#include <cmath>
++
++using namespace ShowTree;
++
++namespace
++{
++const quint32 kNone = 0xFFFFFFFF;
++// The MIDI plugin's channel pressure (plugins/midi/src/common/midiprotocol.h), MIDI channel 1.
++constexpr quint32 kChannelPressure = 512;
++
++quint64 addressKey(const Fixture *f, quint32 channel)
++{
++    return (quint64(f->universe()) << 32) | quint32(f->address() + channel);
++}
++
++/** Light @p f's level channels: its dimmer (each head's when it has no
++ *  master), else its colour emitters (a light with no dimmer). None: a
++ *  hazard, stage machinery, no fixture mode. */
++QList<quint64> intensityOf(const Fixture *f)
++{
++    QList<quint64> out;
++    if (f == nullptr || f->fixtureMode() == nullptr || FixtureRest::isHazard(f) || FixtureRest::freezesOnStop(f))
++        return out;
++    const quint32 master = f->masterIntensityChannel();
++    if (master != QLCChannel::invalid())
++        return { addressKey(f, master) };
++    for (int h = 0; h < f->heads(); ++h)
++    {
++        const quint32 ch = f->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, h);
++        if (ch != QLCChannel::invalid())
++            out << addressKey(f, ch);
++    }
++    if (!out.isEmpty())
++        return out;
++    for (quint32 ch : QLCPalette::virtualDimmerChannels(f))
++        out << addressKey(f, ch);
++    return out;
++}
++
++/** Light @p f's colour part @p part (0-5: R G B W A UV), every head's. */
++QList<quint64> colourOf(const Fixture *f, int part)
++{
++    static const int kColours[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
++                                    QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
++    QList<quint64> out;
++    if (f == nullptr || f->fixtureMode() == nullptr || part < 0 || part > 5 || FixtureRest::isHazard(f))
++        return out;
++    for (int h = 0; h < f->heads(); ++h)
++    {
++        const quint32 ch = f->channelNumber(kColours[part], QLCChannel::MSB, h);
++        if (ch != QLCChannel::invalid())
++            out << addressKey(f, ch);
++    }
++    return out;
++}
++}
++
++uchar BoardTransport::mcuMeterValue(int level)
++{
++    if (level <= 0)
++        return 0;
++    // 1-13 (0xD the top LED under the red one): any light on lights the first.
++    return uchar(qBound(1, int(std::lround(qMin(level, 255) * 13.0 / 255.0)), 13));
++}
++
++bool BoardTransport::showsMeters(quint32 universe) const
++{
++    return m_meters.contains(universe);
++}
++
++QList<int> BoardTransport::meterLevels(quint32 universe) const
++{
++    return m_meters.value(universe).levels;
++}
++
++BoardTransport::MeterSpec BoardTransport::meterSpec(quint32 universe, int strip) const
++{
++    MeterSpec spec;
++    ShowTreeController *st = m_doc->showTree();
++    if (st == nullptr)
++        return spec;
++    auto partOf = [this, universe, strip]() {
++        const int part = vpotFamily(universe) == VPots::Colour ? vpotPart(universe, strip) : -1;
++        return part >= BoardCueEdit::Red && part <= BoardCueEdit::UV ? part - BoardCueEdit::Red : -1;
++    };
++    const Level lv = level(universe);
++    if (lv == Level::Cue)
++    {
++        const quint32 layer = stripLayer(universe, strip);
++        if (layer == kNone)
++        {
++            /* A hit's strip: its lights (hitFixtures() leaves a hazard's
++               out), while it plays: dark until it fires, though the cue
++               lights them too. A move, a spare: nothing. */
++            const quint32 hit = mode(universe) == ShowTree ? stripHit(universe, strip) : kNone;
++            if (hit != kNone && !st->isPreviewHitMuted(hit))
++            {
++                spec.fixtures = hitFixtures(hit);
++                spec.gate = st->lookFunction(hit);
++            }
++            return spec;
++        }
++        const quint32 cue = stripCue(universe, strip);
++        // Muted, or quiet while another layer is soloed: it plays nothing.
++        if (st->isPreviewMuted(cue, layer))
++            return spec;
++        if (st->previewSoloLayer() != kNone && st->previewedCue() == cue && st->previewSoloLayer() != layer)
++            return spec;
++        // The lights its V-Pot may turn: none for a hazard's, a curtain's, an opaque one.
++        spec.fixtures = layerVPotLights(universe, strip);
++        spec.part = partOf();
++        return spec;
++    }
++    if (lv == Level::Layer)
++    {
++        const quint32 fid = stripFixture(universe, strip);
++        if (fid != kNone)
++            spec.fixtures = { fid };
++        spec.part = partOf();
++        return spec;
++    }
++    if (lv == Level::Colour)
++    {
++        spec.part = colourParts(universe).value(strip, -1);
++        if (spec.part >= 0)
++            spec.fixtures = colourFixtures(universe);
++        return spec;
++    }
++    return spec;    // the Effect level: a setting's fader has no output of its own
++}
++
++QList<quint64> BoardTransport::meterKeys(const MeterSpec &spec) const
++{
++    QList<quint64> out;
++    for (quint32 fid : spec.fixtures)
++    {
++        // Each light's channels once (a pixel bar is 192 of them), until the patch changes.
++        const quint64 key = (quint64(fid) << 8) | quint64(spec.part + 1);
++        auto it = m_meterKeys.constFind(key);
++        if (it == m_meterKeys.constEnd())
++        {
++            const Fixture *f = m_doc->fixture(fid);
++            it = m_meterKeys.insert(key, spec.part < 0 ? intensityOf(f) : colourOf(f, spec.part));
++        }
++        out << *it;
++    }
++    // Sorted, each once: a tick finds each universe's frame once.
++    std::sort(out.begin(), out.end());
++    out.erase(std::unique(out.begin(), out.end()), out.end());
++    return out;
++}
++
++void BoardTransport::meterSources(quint32 universe)
++{
++    const SurfaceLayout l = layoutOf(universe);
++    const bool want = l.strips().mcuMeters && isEditMode(mode(universe));
++    if (!want)
++    {
++        const auto it = m_meters.constFind(universe);
++        if (it == m_meters.constEnd())
++            return;
++        /* Off: each meter that was lit dark at once (the board would let it
++           fall over 2 s), also one resend() left to be sent again. */
++        for (int s = 0; s < it->sent.size(); ++s)
++            if (it->sent.at(s) > 0 || it->levels.value(s) > 0)
++                sendMeter(universe, s, 0);
++        note(universe, tr("Meters off; the longest reading took %1 ms")
++                           .arg(double(m_meterTickMaxNs) / 1e6, 0, 'f', 2));
++        m_meters.remove(universe);
++        emit metersChanged(universe);
++        updateMeterTimer();
++        return;
++    }
++    const bool fresh = !m_meters.contains(universe);
++    Meters &m = m_meters[universe];
++    const int n = l.strips().count();
++    m.specs.resize(n);
++    m.sources.resize(n);
++    m.stripUniverses.resize(n);
++    for (int s = 0; s < n; ++s)
++    {
++        /* Worked out again only when what the strip reads changed (a fader
++           ridden, a key lit, refreshes the board; the lights it reads stay). */
++        MeterSpec spec = meterSpec(universe, s);
++        if (!m.stale && spec == m.specs.at(s))
++            continue;
++        m.sources[s] = meterKeys(spec);
++        m.specs[s] = spec;
++        QList<quint32> on;
++        for (quint64 k : std::as_const(m.sources.at(s)))
++            if (on.isEmpty() || on.constLast() != quint32(k >> 32))
++                on << quint32(k >> 32);
++        m.stripUniverses[s] = on;
++    }
++    m.stale = false;
++    m.universes.clear();
++    for (const QList<quint32> &on : std::as_const(m.stripUniverses))
++        for (quint32 u : on)
++            m.universes.insert(u);
++    while (m.levels.size() < n)
++        m.levels << -1;
++    while (m.sent.size() < n)
++        m.sent << -1;
++    while (m.sentAt.size() < n)
++        m.sentAt << 0;
++    if (fresh)
++    {
++        m_meterTickMaxNs = 0;
++        note(universe, tr("Meters on: each strip's output now, read every %1 ms (not logged)").arg(kMeterTickMs));
++    }
++    updateMeterTimer();
++}
++
++void BoardTransport::meterPatchChanged()
++{
++    // A light added, gone, moved or given another mode: every strip's channels worked out again.
++    m_meterKeys.clear();
++    if (m_meters.isEmpty())
++        return;
++    for (Meters &m : m_meters)
++        m.stale = true;     // read as they were until then: no meter drops for a turn
++    // A turn later, once for a run of changes (a patch edit), not at the board's next press.
++    if (m_meterRefreshQueued)
++        return;
++    m_meterRefreshQueued = true;
++    QTimer::singleShot(0, this, [this]() {
++        m_meterRefreshQueued = false;
++        const QList<quint32> boards = m_meters.keys();
++        for (quint32 u : boards)
++            refresh(u);
++    });
++}
++
++void BoardTransport::updateMeterTimer()
++{
++    const bool want = !m_meters.isEmpty();
++    if (want && m_meterTimer == nullptr)
++    {
++        m_meterTimer = new QTimer(this);
++        m_meterTimer->setInterval(kMeterTickMs);
++        connect(m_meterTimer, &QTimer::timeout, this, &BoardTransport::meterTick);
++    }
++    if (m_meterTimer == nullptr)
++        return;
++    if (want && !m_meterTimer->isActive())
++        m_meterTimer->start();
++    else if (!want && m_meterTimer->isActive())
++        m_meterTimer->stop();
++}
++
++bool BoardTransport::sendMeter(quint32 universe, int strip, uchar value)
++{
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    // The data byte goes through the plugin's DMX-to-MIDI halving: twice it.
++    if (iom == nullptr || !iom->sendMeter(universe, kChannelPressure, uchar(mcuMeterByte(strip, value) << 1)))
++        return false;
++    ++m_meterMessages;
++    return true;
++}
++
++void BoardTransport::meterTick()
++{
++    if (m_meters.isEmpty())
++    {
++        updateMeterTimer();
++        return;
++    }
++    QElapsedTimer took;
++    took.start();
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    if (iom == nullptr)
++        return;
++    // Each universe a meter reads: its last finished frame, never waited for.
++    QSet<quint32> wanted;
++    for (const Meters &m : std::as_const(m_meters))
++        wanted.unite(m.universes);
++    for (quint32 u : std::as_const(wanted))
++        if (Universe *uni = iom->universe(u))
++            uni->tryPreGMValues(&m_meterFrames[u]);     // busy: the last one it had (none yet: empty)
++    for (auto it = m_meterFrames.begin(); it != m_meterFrames.end();)
++        it = wanted.contains(it.key()) ? std::next(it) : m_meterFrames.erase(it);
++    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
++    for (auto it = m_meters.begin(); it != m_meters.end(); ++it)
++    {
++        Meters &m = it.value();
++        bool changed = false;
++        for (int s = 0; s < m.sources.size(); ++s)
++        {
++            const QList<quint64> &src = m.sources.at(s);
++            int level = src.isEmpty() ? -1 : 0;
++            // A hit's: only while it plays.
++            const quint32 gate = m.specs.at(s).gate;
++            const Function *gf = gate != kNone ? m_doc->function(gate) : nullptr;
++            const bool open = gate == kNone || (gf != nullptr && gf->isRunning());
++            // Sorted by universe (meterKeys()): each frame found once, done at full.
++            quint32 at = kNone;
++            const uchar *frame = nullptr;
++            int size = 0;
++            for (int i = 0; open && level < 255 && i < src.size(); ++i)
++            {
++                const quint64 k = src.at(i);
++                if (quint32(k >> 32) != at)
++                {
++                    at = quint32(k >> 32);
++                    const auto f = m_meterFrames.constFind(at);
++                    frame = f != m_meterFrames.constEnd() ? reinterpret_cast<const uchar *>(f->constData()) : nullptr;
++                    size = f != m_meterFrames.constEnd() ? int(f->size()) : 0;
++                }
++                const int addr = int(quint32(k));
++                if (frame != nullptr && addr < size && frame[addr] > level)
++                    level = frame[addr];
++            }
++            if (m.levels.at(s) != level)
++            {
++                m.levels[s] = level;
++                changed = true;
++            }
++            const int v = mcuMeterValue(level);
++            // A change at once; a lit meter again before the board lets it fall.
++            if (v != m.sent.at(s) || (v > 0 && now - m.sentAt.at(s) >= kMeterKeepMs))
++                if (sendMeter(it.key(), s, uchar(v)))
++                {
++                    m.sent[s] = v;
++                    m.sentAt[s] = now;
++                }
++        }
++        if (changed)
++            emit metersChanged(it.key());
++    }
++    m_meterTickNs = took.nsecsElapsed();
++    m_meterTickMaxNs = qMax(m_meterTickMaxNs, m_meterTickNs);
++}
+diff --git a/engine/src/inputoutputmap.cpp b/engine/src/inputoutputmap.cpp
+index ded6bbf0f..50071fd58 100644
+--- a/engine/src/inputoutputmap.cpp
++++ b/engine/src/inputoutputmap.cpp
+@@ -2420,6 +2420,20 @@ bool InputOutputMap::sendFeedBack(quint32 universe, quint32 channel, uchar value
+     return sendFeedBackNow(universe, channel, value, params);
+ }
+ 
++bool InputOutputMap::sendMeter(quint32 universe, quint32 channel, uchar value)
++{
++    if (universe >= universesCount() || isSetupHeld(universe) || isFeedbackGoing(universe))
++        return false;
++    // A returning board is spoken to with its lights first; the meters wait for the next tick.
++    if (m_holdCount.load() > 0 && isFeedbackHeld(universe))
++        return false;
++    OutputPatch *patch = m_universeArray.at(universe)->feedbackPatch();
++    if (patch == NULL || !patch->isPatched())
++        return false;
++    patch->plugin()->sendFeedBack(universe, patch->output(), channel, value, QVariant());
++    return true;
++}
++
+ bool InputOutputMap::isFeedbackHeld(quint32 universe) const
+ {
+     QMutexLocker locker(&m_feedbackMutex);
+diff --git a/engine/src/inputoutputmap.h b/engine/src/inputoutputmap.h
+index 6ffc5e6da..9e2f8686d 100644
+--- a/engine/src/inputoutputmap.h
++++ b/engine/src/inputoutputmap.h
+@@ -1141,6 +1141,16 @@ public:
+      */
+     bool sendFeedBack(quint32 universe, quint32 channel, uchar value, const QVariant &params);
+ 
++    /** A board's level meter (Mackie channel pressure: BoardTransport sends
++     *  a strip's many times a second while a board shows its meters): out
++     *  at once as sendFeedBack() sends it, but never held for a returning
++     *  board (a meter is now or nothing; the next one follows), never kept
++     *  as lastFeedback() (the channel is every strip's), and not said by
++     *  feedbackSent(): the Board Log and the surface map's lamps would be
++     *  flooded with it. False: not sent (no feedback line, the board held,
++     *  its port going, its setup listening). */
++    bool sendMeter(quint32 universe, quint32 channel, uchar value);
++
+     /** What sendFeedBack() last sent to @p channel of @p universe's
+      *  feedback line (what the board's light was told: the surface map
+      *  shows it). False: nothing was sent there yet. Any thread. */
+diff --git a/engine/src/surfacelayout.cpp b/engine/src/surfacelayout.cpp
+index fce8750fe..6aa222688 100644
+--- a/engine/src/surfacelayout.cpp
++++ b/engine/src/surfacelayout.cpp
+@@ -413,6 +413,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
+         pr.rect = rectOf(o);
+         pr.colour = QColor(o.value(QStringLiteral("colour")).toString());
+         pr.local = o.value(QStringLiteral("local")).toBool();
++        pr.segments = qBound(2, o.value(QStringLiteral("segments")).toInt(12), 24);
+         l.m_printed << pr;
+     }
+     const QJsonObject pub = root.value(QStringLiteral("published")).toObject();
+@@ -512,6 +513,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
+     }
+     else
+         l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
++    l.m_strips.mcuMeters = strips.value(QStringLiteral("meters")).toString() == QLatin1String("mcu");
+     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
+     for (auto it = transport.begin(); it != transport.end(); ++it)
+         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
+diff --git a/engine/src/surfacelayout.h b/engine/src/surfacelayout.h
+index 74b6dd88d..bcbe349e9 100644
+--- a/engine/src/surfacelayout.h
++++ b/engine/src/surfacelayout.h
+@@ -126,7 +126,9 @@ public:
+      *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
+      *  Kinds: key, layer (its "colour" hex), panel, meter, strip (a touch
+      *  strip's LED column). "local": a key
+-     *  that works inside the board only, drawn dashed. */
++     *  that works inside the board only, drawn dashed. A meter's
++     *  "segments": its LEDs (the X-Touch's 8, the P1-M's 12, the default),
++     *  the top one red; the meters, left to right, are strips 1-8's. */
+     struct Printed
+     {
+         QString kind;
+@@ -134,6 +136,7 @@ public:
+         QRectF rect;
+         QColor colour;
+         bool local = false;
++        int segments = 12;
+     };
+ 
+     /** What the maker publishes about the board (its manual: "published":
+@@ -195,6 +198,10 @@ public:
+          *  strips have Behringer's backlight colours too (the strip state
+          *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
+         QString displayColour;
++        /** "meters": "mcu": a level meter per strip that Mackie Control
++         *  channel pressure lights (the X-Touch's eight LEDs, the P1-M's
++         *  twelve): each strip's live output there (boardtransportmeters.cpp). */
++        bool mcuMeters = false;
+         int count() const { return int(faders.size()); }
+     };
+ 
+diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
+index 33d5fba76..1b7325b5f 100644
+--- a/engine/src/universe.cpp
++++ b/engine/src/universe.cpp
+@@ -2117,6 +2117,20 @@ const QByteArray Universe::preGMValues() const
+     return QByteArray(m_preGMValues->constData(), m_preGMValues->size());
+ }
+ 
++bool Universe::tryPreGMValues(QByteArray *out) const
++{
++    if (out == nullptr || !m_frameMutex.tryLock())
++        return false;
++    // A copy of the bytes, as preGMValues(): the universe's buffer stays its own. Into
++    // @p out's own buffer, so a reader ten times a second allocates nothing.
++    const int n = int(m_preGMValues->size());
++    out->resize(n);
++    if (n > 0)
++        memcpy(out->data(), m_preGMValues->constData(), size_t(n));
++    m_frameMutex.unlock();
++    return true;
++}
++
+ uchar Universe::preGMValue(int address) const
+ {
+     /* Below zero too: an inert channel (a fixture in the inventory, not
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index c63b64fa3..814bb6f19 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -1157,6 +1157,13 @@ public:
+      */
+     const QByteArray preGMValues() const;
+ 
++    /** preGMValues() into @p out, unless a frame is being built this
++     *  moment: then false, @p out as it was, and nothing waited for. For a
++     *  reader that would rather keep the last frame it has than hold up
++     *  its own thread (a board's level meters, BoardTransport, ten times a
++     *  second on the main thread, where a key's press waits behind it). */
++    bool tryPreGMValues(QByteArray *out) const;
++
+     /**
+      * Get the current pre-Grand-Master value (used by functions and everyone
+      * else INSIDE QLC+) at specified address.
+diff --git a/engine/test/common/surfacesim/simmididevice.h b/engine/test/common/surfacesim/simmididevice.h
+index e811879ac..8cd96b1bb 100644
+--- a/engine/test/common/surfacesim/simmididevice.h
++++ b/engine/test/common/surfacesim/simmididevice.h
+@@ -498,17 +498,10 @@ public:
+ 
+     static int messageLength(uchar cmd)
+     {
+-        switch (MIDI_CMD(cmd))
+-        {
+-            case MIDI_PROGRAM_CHANGE:
+-            case MIDI_CHANNEL_AFTERTOUCH:
+-                return 2;
+-            default:
+-                break;
+-        }
+         if (MIDI_IS_SYSCOMMON(cmd))
+             return 1;
+-        return 3;
++        // As the plugin writes it (CoreMIDI's packet, 2026-12-25: three bytes for channel pressure).
++        return QLCMIDIProtocol::channelMessageLength(cmd);
+     }
+ 
+ private:
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index dffd4d3ed..64e58ad4a 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -78,6 +78,11 @@
+ #include "outputrulekeeper.h"
+ #include "fixturegroup.h"
+ #include "qlcpalette.h"
++#include "genericfader.h"
++#include "fadechannel.h"
++#include "universe.h"
++#include <QThread>
++#include <atomic>
+ #include "qlccapability.h"
+ #include "showcontrol.h"
+ #include "mastertimer.h"
+@@ -7159,6 +7164,11 @@ void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
+     QCOMPARE(xt.lamp(128u + kXtSel1 + 2), 0);
+     QCOMPARE(xt.lamp(128u + kXtSolo1 + 1), 0);      // no Solo on a scene row
+     QCOMPARE(dimLevel(m_doc), 255);                 // cue 1 on stage (the preview)
++    // The meters (0.7): the cue's layer reads its lights' output; a scene row reads nothing.
++    bt->meterTick();
++    QVERIFY(bt->showsMeters(u));
++    QCOMPARE(bt->meterLevels(u).value(0), 255);
++    QCOMPARE(bt->meterLevels(u).value(1), -1);
+     // Fader 2, the scene's: no job, said; nothing rides.
+     QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+     QVERIFY(xt.set(QStringLiteral("#4609"), 40));
+@@ -11688,6 +11698,299 @@ void SurfaceSim_Test::layersVPotTurnsTheWholeLayer()
+    effect for the next of its kind, live; each swap undoes the one before
+    (one step however far it spins); ENTER keeps it, UNDO puts the one it
+    was back; OUTPUTS again goes back up. */
++void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
++{
++    const quint32 u = plugXTouch(m_doc, m_stub);
++    QVERIFY(u != UINT_MAX);
++    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
++    BoardTransport *bt = m_doc->controlMap()->transport();
++    ShowTreeController *st = m_doc->showTree();
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    const int kAux = 66, kCues = 62;
++    QVERIFY(SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch")).strips().mcuMeters);
++    qint64 now = 100000;
++    bt->setClock([&now]() { return now; });
++    const auto realClock = qScopeGuard([bt]() { bt->setClock(nullptr); });
++
++    // A wash (dimmer, red, green, blue) in red, and a hazer: each its own layer of cue 1, after runList()'s Dim.
++    QLCFixtureDef *def = new QLCFixtureDef();
++    def->setManufacturer(QStringLiteral("Test"));
++    def->setModel(QStringLiteral("Meter Wash"));
++    def->setType(QLCFixtureDef::ColorChanger);
++    QLCFixtureMode *mode = new QLCFixtureMode(def);
++    mode->setName(QStringLiteral("4ch"));
++    const QList<QLCChannel::Preset> presets = { QLCChannel::IntensityDimmer, QLCChannel::IntensityRed,
++                                                QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
++    QLCFixtureHead head;
++    for (int k = 0; k < presets.size(); ++k)
++    {
++        QLCChannel *ch = new QLCChannel();
++        ch->setPreset(presets.at(k));
++        ch->setName(QStringLiteral("Ch %1").arg(k + 1));
++        def->addChannel(ch);
++        mode->insertChannel(ch, k);
++        head.addChannel(k);
++    }
++    mode->insertHead(-1, head);
++    def->addMode(mode);
++    Fixture *wash = new Fixture(m_doc);
++    wash->setName(QStringLiteral("Wash"));
++    wash->setFixtureDefinition(def, mode);
++    wash->setUniverse(0);
++    wash->setAddress(10);
++    m_doc->addFixture(wash);
++    Fixture *haze = new Fixture(m_doc);
++    haze->setName(QStringLiteral("Hazer"));
++    haze->setUniverse(0);
++    haze->setAddress(40);
++    haze->setChannels(1);
++    m_doc->addFixture(haze);
++    haze->setBehaviourSetting(Fixture::HazardRunningBehaviour);
++    QVERIFY(FixtureRest::isHazard(haze));
++    QLCPalette *full = nullptr;
++    for (QLCPalette *p : m_doc->palettes())
++        if (p->name() == QLatin1String("Full"))
++            full = p;
++    QVERIFY(full != nullptr);
++    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
++    red->setName(QStringLiteral("Red"));
++    red->setValue(QColor(255, 0, 0));
++    QVERIFY(m_doc->addPalette(red));
++    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
++    QVERIFY(list != nullptr && !list->cues.isEmpty());
++    const quint32 c1 = list->cues.at(0).id;
++    const quint32 dimLayer = list->cues.at(0).layers.first().id;
++    quint32 layerOf[2] = { ShowTree::invalidId(), ShowTree::invalidId() };
++    int k = 0;
++    for (Fixture *f : { wash, haze })
++    {
++        FixtureGroup *g = new FixtureGroup(m_doc);
++        g->setName(f->name());
++        m_doc->addFixtureGroup(g);
++        g->assignFixture(f->id());
++        ShowTree::Target t;
++        t.groups << g->id();
++        layerOf[k] = st->addLayer(c1, t, f->name());
++        QVERIFY(layerOf[k] != ShowTree::invalidId());
++        QVERIFY(st->setLayerLook(c1, layerOf[k], st->lookForPalette(full->id())));
++        ++k;
++    }
++    QVERIFY(st->setLayerLook(c1, layerOf[0], st->lookForPalette(red->id())));
++    // A hit of cue 1 on what its first layer lights (Dim): its strip after the layers.
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
++    QVERIFY(hit != ShowTree::invalidId());
++    st->setLayerLook(hit, st->addLayer(hit, list->cues.at(0).layers.first().target), st->lookForPalette(full->id()));
++    Function *hitFn = m_doc->function(st->lookFunction(hit));
++    QVERIFY(hitFn != nullptr);
++    BoardTransport::EditHandler h;
++    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
++    bt->setEditHandler(h);
++    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
++
++    /* The meters' messages since the last look: (strip, value), each two
++       bytes on the wire (D0 on MIDI channel 1, strip << 4 | value). */
++    auto meters = [&xt]() {
++        QList<QPair<int, int>> out;
++        for (const SimMidiDevice::Out &o : xt.takeOutput())
++        {
++            if (o.channel != 512)
++                continue;
++            if (o.midi.size() != 2 || uchar(o.midi.at(0)) != 0xD0)
++                return QList<QPair<int, int>>() << qMakePair(-1, int(o.midi.size()));
++            out << qMakePair(int(uchar(o.midi.at(1))) >> 4, int(uchar(o.midi.at(1))) & 0x0F);
++        }
++        return out;
++    };
++    auto sentTo = [](const QList<QPair<int, int>> &m, int strip) {
++        QList<int> v;
++        for (const auto &p : m)
++            if (p.first == strip)
++                v << p.second;
++        return v;
++    };
++
++    // Cues mode: no meters, nothing sent.
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    bt->meterTick();
++    QVERIFY(!bt->showsMeters(u));
++    QVERIFY(bt->meterLevels(u).isEmpty());
++    QVERIFY(meters().isEmpty());
++
++    // Show Tree mode: Dim, Wash and Hazer on strips 1-3.
++    QVERIFY(xtKey(xt, kXtAudio));
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    const int ds = 0, ws = 1, hs = 2, hits = 3;
++    QCOMPARE(bt->stripLayer(u, ds), dimLayer);
++    QCOMPARE(bt->stripLayer(u, ws), layerOf[0]);
++    QCOMPARE(bt->stripLayer(u, hs), layerOf[1]);
++    QCOMPARE(bt->stripHit(u, hits), hit);
++    QCOMPARE(dimLevel(m_doc), 255);
++    QVERIFY(bt->showsMeters(u));
++    meters();
++    bt->meterTick();
++    QList<int> lv = bt->meterLevels(u);
++    QCOMPARE(lv.size(), 8);
++    QCOMPARE(lv.at(ds), 255);
++    QCOMPARE(lv.at(ws), 255);                   // its dimmer
++    QCOMPARE(lv.at(hs), -1);                    // a hazard's layer: never a meter
++    QCOMPARE(lv.at(hits), 0);                   // a hit not fired: dark, though the cue lights Dim
++    QCOMPARE(lv.at(4), -1);                     // a spare strip
++    QList<QPair<int, int>> m = meters();
++    QVERIFY2(!m.contains(qMakePair(-1, 3)), "a meter went out as three bytes");
++    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });  // 0xD: the top LED under the red one
++    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
++    QCOMPARE(sentTo(m, hs), QList<int>{ 0 });   // dark, once (whatever lit it before: Logic's)
++    QCOMPARE(sentTo(m, hits), QList<int>{ 0 });
++    QCOMPARE(sentTo(m, 4), QList<int>{ 0 });
++
++    // Held there: nothing again until the board would let it fall (180 ms), then each lit one.
++    now += 100;
++    bt->meterTick();
++    QVERIFY(meters().isEmpty());
++    now += BoardTransport::kMeterKeepMs - 100;
++    bt->meterTick();
++    m = meters();
++    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });
++    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
++    QCOMPARE(m.size(), 2);
++
++    // The hit fired: its strip reads its lights while it plays; stopped, dark again.
++    hitFn->start(m_doc->masterTimer(), FunctionParent::master());
++    QCOMPARE(dimLevel(m_doc), 255);
++    QVERIFY(hitFn->isRunning());
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(hits), 255);
++    QCOMPARE(sentTo(meters(), hits), QList<int>{ 13 });
++    hitFn->stop(FunctionParent::master());
++    dimLevel(m_doc);
++    QVERIFY(!hitFn->isRunning());
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(hits), 0);
++    QCOMPARE(sentTo(meters(), hits), QList<int>{ 0 });
++
++    /* The output moves under the cue (a chase, an effect: here a writer
++       over it): the meter follows on its own tick, the fader holds still. */
++    Universe *uni = iom->universe(0);
++    QVERIFY(uni != nullptr);
++    QSharedPointer<GenericFader> over = uni->requestFader(Universe::Override);
++    {
++        GenericFader::ChannelRef fc = over->getChannelFader(m_doc, uni, Fixture::invalidId(), 0);
++        fc->addFlag(FadeChannel::Override);
++        fc->setStart(64);
++        fc->setCurrent(64);
++        fc->setTarget(64);
++    }
++    const auto dropOver = qScopeGuard([uni, over]() { uni->dismissFader(over); });
++    QCOMPARE(dimLevel(m_doc), 64);
++    const int motorBefore = xt.lampMessages(513u + 4096u * ds);
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ds), 64);
++    QCOMPARE(int(BoardTransport::mcuMeterValue(64)), 3);
++    m = meters();
++    QCOMPARE(sentTo(m, ds), QList<int>{ 3 });
++    QVERIFY(sentTo(m, ws).isEmpty());           // unchanged, not due yet
++    QCOMPARE(xt.lampMessages(513u + 4096u * ds), motorBefore);
++
++    // AUX: the colour V-Pots; the wash's meter is its red now, the V-Pot's push: its green (none).
++    QVERIFY(xtKey(xt, kAux));
++    QCOMPARE(bt->vpotFamily(u), BoardTransport::VPots::Colour);
++    QCOMPARE(bt->vpotPart(u, ws), int(BoardCueEdit::Red));
++    dimLevel(m_doc);
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), 255);
++    QCOMPARE(bt->meterLevels(u).at(ds), 64);    // no colour: its level still
++    QVERIFY(xtKey(xt, 32 + ws));
++    QCOMPARE(bt->vpotPart(u, ws), int(BoardCueEdit::Green));
++    meters();
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), 0);
++    QCOMPARE(sentTo(meters(), ws), QList<int>{ 0 });
++    QVERIFY(xtKey(xt, kAux));
++    QCOMPARE(bt->vpotFamily(u), BoardTransport::VPots::Position);
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), 255);
++
++    // MUTE on the wash: it plays nothing, its meter has nothing; again: back.
++    QVERIFY(xtKey(xt, kXtMute1 + ws));
++    QVERIFY(st->isPreviewMuted(c1, layerOf[0]));
++    meters();
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), -1);
++    QCOMPARE(sentTo(meters(), ws), QList<int>{ 0 });
++    QVERIFY(xtKey(xt, kXtMute1 + ws));
++    dimLevel(m_doc);
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), 255);
++
++    /* The wash patched elsewhere: its meter reads it there, a turn later
++       (each light's channels are kept until the patch changes). The cue
++       still plays the old address until it starts again; the new one has
++       a writer of its own. */
++    wash->setAddress(5);
++    {
++        GenericFader::ChannelRef fc = over->getChannelFader(m_doc, uni, wash->id(), 0);
++        fc->addFlag(FadeChannel::Override);
++        fc->setStart(200);
++        fc->setCurrent(200);
++        fc->setTarget(200);
++    }
++    settle();
++    dimLevel(m_doc);
++    QCOMPARE(int(uchar(uni->preGMValues().at(5))), 200);
++    QCOMPARE(int(uchar(uni->preGMValues().at(10))), 255);
++    bt->meterTick();
++    QCOMPARE(bt->meterLevels(u).at(ws), 200);
++
++    /* A frame being built (the universe thread holding its frame) is never
++       waited for: the tick keeps the last frame it read and goes on. */
++    std::atomic<bool> held(false), release(false);
++    QThread *frame = QThread::create([uni, &held, &release]() {
++        uni->m_frameMutex.lock();
++        held = true;
++        while (!release)
++            QThread::msleep(5);
++        uni->m_frameMutex.unlock();
++    });
++    frame->start();
++    QTRY_VERIFY(held.load());
++    QElapsedTimer took;
++    took.start();
++    bt->meterTick();
++    const qint64 ms = took.elapsed();
++    release = true;
++    frame->wait();
++    delete frame;
++    QVERIFY2(ms < 500, qPrintable(QStringLiteral("the tick waited %1 ms for the frame").arg(ms)));
++    QCOMPARE(bt->meterLevels(u).at(ds), 64);
++    QVERIFY(bt->lastMeterTickNs() > 0);
++
++    // None of it in the Board Log (tens a second): only that meters went on.
++    const QList<SurfaceBoardLog::Entry> log = m_doc->surfaceSetup()->boardLog()->entries(u);
++    for (const SurfaceBoardLog::Entry &e : log)
++        QVERIFY2(e.bytes.isEmpty() || uchar(e.bytes.at(0)) != 0xD0, qPrintable(e.text));
++    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("Meters on")));
++
++    // Back to Cues: the lit meters dark at once, no more meters.
++    QVERIFY(bt->meterMessages() > 0);
++    meters();
++    QVERIFY(xtKey(xt, kCues));
++    QCOMPARE(bt->mode(u), BoardTransport::Cues);
++    QVERIFY(!bt->showsMeters(u));
++    m = meters();
++    QCOMPARE(sentTo(m, ds), QList<int>{ 0 });
++    QCOMPARE(sentTo(m, ws), QList<int>{ 0 });
++    const int sent = bt->meterMessages();
++    now += 1000;
++    bt->meterTick();
++    QCOMPARE(bt->meterMessages(), sent);
++    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("Meters off")));
++}
++
+ void SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt()
+ {
+     const quint32 u = plugXTouch(m_doc, m_stub);
+diff --git a/engine/test/surfacesim/surfacesim_test.h b/engine/test/surfacesim/surfacesim_test.h
+index 6520a8597..bc475c721 100644
+--- a/engine/test/surfacesim/surfacesim_test.h
++++ b/engine/test/surfacesim/surfacesim_test.h
+@@ -329,6 +329,14 @@ private slots:
+     void theXTouchsVPotsAimThePickedLightWithoutAPad();
+     void eachLightsVPotTurnsItsPositionColourOrBeam();
+     void layersVPotTurnsTheWholeLayer();
++    /* The owner 12-25 ("can we use that to show active settings per
++       layer?"): in Show Tree mode each X-Touch strip's level meter is
++       what its layer puts out now -- two bytes, D0 and strip << 4 | 0-13
++       -- moving with the output while its fader holds still, sent again
++       before the board lets it fall, the colour part with AUX up, nothing
++       for a hazard's or a muted layer, never in the Board Log, never
++       waiting for a frame being built; dark again back in Cues. */
++    void aStripsMeterIsWhatItsLayerPutsOutNow();
+     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
+     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
+        past a layer's lights (and colour) puts its effect's settings on the
+diff --git a/plugins/midi/src/common/midiprotocol.cpp b/plugins/midi/src/common/midiprotocol.cpp
+index f7a491b13..700867b13 100644
+--- a/plugins/midi/src/common/midiprotocol.cpp
++++ b/plugins/midi/src/common/midiprotocol.cpp
+@@ -131,6 +131,18 @@ int QLCMIDIProtocol::feedbackMidiChannel(quint32 channel, int lineChannel, int p
+     return lineChannel;
+ }
+ 
++int QLCMIDIProtocol::channelMessageLength(uchar cmd)
++{
++    switch (MIDI_CMD(cmd))
++    {
++        case MIDI_PROGRAM_CHANGE:
++        case MIDI_CHANNEL_AFTERTOUCH:
++            return 2;
++        default:
++            return 3;
++    }
++}
++
+ bool QLCMIDIProtocol::feedbackToMidi(quint32 channel, uchar value,
+                                      uchar midiChannel, bool sendNoteOff, uchar* cmd,
+                                      uchar* data1, uchar* data2)
+diff --git a/plugins/midi/src/common/midiprotocol.h b/plugins/midi/src/common/midiprotocol.h
+index 41ad0f244..ee1ddbfb0 100644
+--- a/plugins/midi/src/common/midiprotocol.h
++++ b/plugins/midi/src/common/midiprotocol.h
+@@ -71,6 +71,15 @@ namespace QLCMIDIProtocol
+                         uchar* cmd, uchar* data1,
+                         uchar* data2);
+ 
++    /**
++     * How many bytes the channel message with status @a cmd has: 2 for a
++     * program change and channel pressure (one data byte), 3 for the rest.
++     * Written as three, the extra 0 is read as running status: "D0 35 00"
++     * is channel pressure 35 and then 00 -- a Mackie Control meter set and
++     * strip 1's cleared in one go (the X-Touch's level meters).
++     */
++    int channelMessageLength(uchar cmd);
++
+     /**
+      * The MIDI channel feedback for QLC+ channel @a channel goes out on,
+      * for feedbackToMidi()'s midiChannel.
+diff --git a/plugins/midi/src/macx/coremidioutputdevice.cpp b/plugins/midi/src/macx/coremidioutputdevice.cpp
+index a23446122..e1f641b72 100644
+--- a/plugins/midi/src/macx/coremidioutputdevice.cpp
++++ b/plugins/midi/src/macx/coremidioutputdevice.cpp
+@@ -185,8 +185,11 @@ void CoreMidiOutputDevice::writeFeedback(uchar cmd, uchar data1, uchar data2)
+     message[1] = data1;
+     message[2] = data2;
+ 
+-    /* Add the MIDI command to the packet list */
+-    packet = MIDIPacketListAdd(list, sizeof(buffer), packet, 0, sizeof(message), message);
++    /* Add the MIDI command to the packet list: two bytes for channel
++       pressure and a program change (a third, 0, was read as running
++       status: every X-Touch meter message also cleared strip 1's). */
++    const ByteCount length = ByteCount(QLCMIDIProtocol::channelMessageLength(cmd));
++    packet = MIDIPacketListAdd(list, sizeof(buffer), packet, 0, length, message);
+     if (packet == 0)
+     {
+         qWarning() << "MIDIOut buffer overflow";
+diff --git a/plugins/midi/test/midi_test.cpp b/plugins/midi/test/midi_test.cpp
+index 1e61d0962..c0c92ce5b 100644
+--- a/plugins/midi/test/midi_test.cpp
++++ b/plugins/midi/test/midi_test.cpp
+@@ -91,6 +91,24 @@ void Midi_Test::feedbackGoesOutOnTheControlsOwnChannel()
+     QCOMPARE(QLCMIDIProtocol::feedbackMidiChannel(go, 0, 2), 2);
+ }
+ 
++void Midi_Test::aMetersMessageIsTwoBytes()
++{
++    for (int ch = 0; ch < 16; ++ch)
++    {
++        QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(MIDI_CHANNEL_AFTERTOUCH | ch)), 2);
++        QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(MIDI_PROGRAM_CHANGE | ch)), 2);
++        for (uchar cmd : { uchar(MIDI_NOTE_OFF), uchar(MIDI_NOTE_ON), uchar(MIDI_NOTE_AFTERTOUCH),
++                           uchar(MIDI_CONTROL_CHANGE), uchar(MIDI_PITCH_WHEEL) })
++            QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(cmd | ch)), 3);
++    }
++    // Strip 4's meter at 0xB, as BoardTransport sends it (channel 512, the data byte twice).
++    uchar cmd = 0, d1 = 0, d2 = 0;
++    QVERIFY(QLCMIDIProtocol::feedbackToMidi(512, uchar(((3 << 4) | 0x0B) << 1), 0, true, &cmd, &d1, &d2));
++    QCOMPARE(int(cmd), 0xD0);
++    QCOMPARE(int(d1), 0x3B);
++    QCOMPARE(QLCMIDIProtocol::channelMessageLength(cmd), 2);
++}
++
+ void Midi_Test::mtcQuarterFrame()
+ {
+     MidiMtcDecoder dec;
+diff --git a/plugins/midi/test/midi_test.h b/plugins/midi/test/midi_test.h
+index 7d30fc4dd..9a45fee14 100644
+--- a/plugins/midi/test/midi_test.h
++++ b/plugins/midi/test/midi_test.h
+@@ -31,6 +31,11 @@ private slots:
+     /** Feedback for a control that names its MIDI channel goes out there,
+      *  whatever the feedback line is set to (his PMJ, 2026-11-25). */
+     void feedbackGoesOutOnTheControlsOwnChannel();
++    /** Channel pressure (a Mackie meter: D0, strip and level) and a
++     *  program change are two bytes; every other channel message three.
++     *  The Mac's plugin wrote three for all (2026-12-25): the extra 0 is
++     *  running status, a second message that cleared strip 1's meter. */
++    void aMetersMessageIsTwoBytes();
+     void mtcQuarterFrame();
+     void mtcFullFrame();
+     void mtcPartialIgnored();
+diff --git a/resources/inputprofiles/layouts/Behringer-X-Touch.layout.json b/resources/inputprofiles/layouts/Behringer-X-Touch.layout.json
+index 21d8025a8..589bb3b8b 100644
+--- a/resources/inputprofiles/layouts/Behringer-X-Touch.layout.json
++++ b/resources/inputprofiles/layouts/Behringer-X-Touch.layout.json
+@@ -15,7 +15,7 @@
+   "guards": ["stop", "release"],
+   "pages": [],
+   "encoderBank": "xtouch",
+-  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": {"kind": "mcu", "colour": "xtouch"}},
++  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": {"kind": "mcu", "colour": "xtouch"}, "meters": "mcu"},
+   "transport": {"mode": 168, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "cycle": 214, "marker": 212, "nudge": 213, "click": 217, "timecode": 181, "scrub": 229, "jog": 60, "save": 208, "undo": 209, "cancel": 210, "enter": 211, "addScene": 182, "addEfx": 183, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177, "up": 224, "down": 225, "left": 226, "right": 227, "attrColour": 194, "attrBeam": 195, "attrEffect": 196},
+   "modeKeys": {"190": "cues", "191": "timeline", "192": "showtree", "193": "build", "197": "speed"},
+   "timecodeDisplay": "mcu",
+diff --git a/resources/inputprofiles/layouts/iCON-P1-M.layout.json b/resources/inputprofiles/layouts/iCON-P1-M.layout.json
+index d6c99e014..584b6e7fd 100644
+--- a/resources/inputprofiles/layouts/iCON-P1-M.layout.json
++++ b/resources/inputprofiles/layouts/iCON-P1-M.layout.json
+@@ -23,7 +23,7 @@
+   "stopChord": [221, 223],
+   "pages": [],
+   "encoderBank": "icon-p1m",
+-  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": "mcu"},
++  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": "mcu", "meters": "mcu"},
+   "transport": {"mode": 178, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "cycle": 214, "jog": 60, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177},
+   "published": {"source": "iCON Pro Audio P1-M manual P1M-PD3A102, p. 9 (top panel layout); product page", "widthMm": 405, "heightMm": 204, "counts": {"fader": 8, "encoder": 9, "panel": 16, "meter": 8, "layer": 5, "key": 65}},
+   "sections": [
+diff --git a/ui/src/surfacemap.cpp b/ui/src/surfacemap.cpp
+index c0c258e3c..8c5365597 100644
+--- a/ui/src/surfacemap.cpp
++++ b/ui/src/surfacemap.cpp
+@@ -20,6 +20,7 @@
+ #include <QRegularExpression>
+ #include <QPainterPath>
+ #include <cmath>
++#include <algorithm>
+ #include <QFileDialog>
+ #include <QMessageBox>
+ #include <QComboBox>
+@@ -580,7 +581,12 @@ void SurfaceMapView::refresh()
+ 
+         uchar sent = 0;
+         if (iom != nullptr && iom->lastFeedback(m_universe, c.channel, &sent))
++        {
+             cell.lamp = sent;
++            // A motor fader's cap is where its motor was sent (noteMotor()), unless a hand moved it since.
++            if (c.isFader() && c.touch != 0xFFFFFFFF && cell.movedAt < 0)
++                cell.value = sent;
++        }
+         if (c.lamp != SurfaceLayout::NoLamp)
+             lines << lampWords(c.channel, boardOwns, deskOwner != nullptr || !show.isEmpty()).toHtmlEscaped();
+         cell.tip = lines.join(QStringLiteral("<br>"));
+@@ -910,6 +916,23 @@ void SurfaceMapView::noteLamp(quint32 universe, quint32 channel, uchar value)
+     update(toWidget(m_layout.controls().at(i).rect).toAlignedRect().adjusted(-4, -4, 4, 4));
+ }
+ 
++void SurfaceMapView::noteMotor(quint32 universe, quint32 channel, uchar value)
++{
++    if (universe != m_universe)
++        return;
++    /* A motor fader (it has a touch sensor): the motor puts its cap where
++       it was sent, so it is drawn there (the meter beside it is what the
++       layer puts out now). The value as sent, not the lamp rule's. */
++    const int i = cellIndex(channel);
++    if (i < 0)
++        return;
++    const SurfaceLayout::Control &c = m_layout.controls().at(i);
++    if (!c.isFader() || c.touch == 0xFFFFFFFF || channel != c.channel || m_cells.at(i).value == value)
++        return;
++    m_cells[i].value = value;
++    update(toWidget(c.rect).toAlignedRect().adjusted(-4, -4, 4, 4));
++}
++
+ bool SurfaceMapView::event(QEvent *event)
+ {
+     if (event->type() == QEvent::ToolTip)
+@@ -997,27 +1020,87 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
+     }
+ }
+ 
++QList<int> SurfaceMapView::meterOrder() const
++{
++    QList<int> out;
++    const QList<SurfaceLayout::Printed> &printed = m_layout.printed();
++    for (int i = 0; i < printed.size(); ++i)
++        if (printed.at(i).kind == QLatin1String("meter"))
++            out << i;
++    std::stable_sort(out.begin(), out.end(), [&printed](int a, int b) {
++        return printed.at(a).rect.left() < printed.at(b).rect.left();
++    });
++    return out;
++}
++
++int SurfaceMapView::litSegments(int level, int segments)
++{
++    const int v = BoardTransport::mcuMeterValue(level);
++    if (v <= 0 || segments < 2)
++        return 0;
++    // 1-13 over the LEDs under the red one: any light on lights the first.
++    return qBound(1, int(std::lround(v * (segments - 1) / 13.0)), segments - 1);
++}
++
++int SurfaceMapView::meterLit(int strip) const
++{
++    const QList<int> order = meterOrder();
++    if (strip < 0 || strip >= order.size())
++        return 0;
++    return litSegments(m_meterLevels.value(strip, -1), m_layout.printed().at(order.at(strip)).segments);
++}
++
++void SurfaceMapView::setMeterLevels(const QList<int> &levels)
++{
++    if (levels == m_meterLevels)
++        return;
++    const QList<int> was = m_meterLevels;
++    m_meterLevels = levels;
++    // Only the meters that changed are painted again (ten times a second while they move).
++    const QList<int> order = meterOrder();
++    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
++    for (int s = 0; s < order.size(); ++s)
++    {
++        const SurfaceLayout::Printed &pr = printed.at(order.at(s));
++        if (litSegments(was.value(s, -1), pr.segments) != litSegments(levels.value(s, -1), pr.segments))
++            update(toWidget(pr.rect).toAlignedRect().adjusted(-2, -2, 2, 2));
++    }
++}
++
+ /* What the board prints and builds in that sends nothing we use: a meter, a
+    key of its own (dashed: it works inside the board), a layer key in its
+    colour, a screen panel with no job yet. Drawn dimmer than a control. */
+ void SurfaceMapView::paintPrinted(QPainter &p)
+ {
+     const double s = scale();
++    const QList<int> meters = meterOrder();
+     QFont f = font();
+     f.setPixelSize(qMax(8, int(s * 0.2)));
+     p.setFont(f);
+-    for (const SurfaceLayout::Printed &pr : m_layout.printed())
++    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
++    for (int pi = 0; pi < printed.size(); ++pi)
+     {
++        const SurfaceLayout::Printed &pr = printed.at(pi);
+         const QRectF r = toWidget(pr.rect).adjusted(2, 2, -2, -2);
+         if (pr.kind == QLatin1String("meter"))
+         {
+-            // Twelve segments, lowest at the bottom.
++            /* Its LEDs, lowest at the bottom: the top one red, the three
++               under it orange, the rest green (the X-Touch's 4 + 3 + 1,
++               the P1-M's 8 + 3 + 1). Lit as the board lights them: the
++               strip's meter now (setMeterLevels()). */
++            const int strip = int(meters.indexOf(pi));
++            const int lit = strip >= 0 ? meterLit(strip) : 0;
++            const int n = pr.segments;
+             p.setPen(Qt::NoPen);
+-            const double seg = r.height() / 12.0;
+-            for (int k = 0; k < 12; ++k)
++            const double seg = r.height() / double(n);
++            for (int k = 0; k < n; ++k)
+             {
+-                p.setBrush(k < 8 ? QColor(0x2a, 0x5a, 0x3a) : k < 11 ? QColor(0x6a, 0x5a, 0x22) : QColor(0x6a, 0x2a, 0x2a));
+-                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), seg - 2));
++                const bool on = k < lit;
++                const QColor c = k == n - 1 ? (on ? QColor(0xff, 0x3b, 0x30) : QColor(0x6a, 0x2a, 0x2a))
++                                 : k >= n - 4 ? (on ? QColor(0xff, 0x9f, 0x1c) : QColor(0x6a, 0x5a, 0x22))
++                                              : (on ? QColor(0x3d, 0xdc, 0x6a) : QColor(0x2a, 0x5a, 0x3a));
++                p.setBrush(c);
++                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), qMax(1.0, seg - 2)));
+             }
+             continue;
+         }
+@@ -2069,6 +2152,11 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
+                         l->setStyleSheet(QStringLiteral("color: #b9770e;"));
+                     }
+             });
++    // A mixer board's level meters (BoardTransport, never feedbackSent: tens a second).
++    connect(cm->transport(), &BoardTransport::metersChanged, this, [this](quint32 u) {
++        if (SurfaceMapView *mv = m_views.value(u))
++            mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(u));
++    });
+     connect(iom, &InputOutputMap::feedbackSent, this,
+             [this, iom](quint32 u, quint32 ch, uchar v, const QVariant &params) {
+                 if (SurfaceMapView *mv = m_views.value(u))
+@@ -2077,6 +2165,7 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
+                     InputPatch *ip = iom->inputPatch(u);
+                     const SurfaceLayout lay = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+                     mv->noteLamp(u, ch, SurfaceLamps::shownValue(lay, ch, v, params));
++                    mv->noteMotor(u, ch, v);
+                 }
+             });
+     rebuild();
+@@ -2285,6 +2374,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
+     v->addWidget(table);
+     v->addWidget(mv);
+     m_views.insert(universe, mv);
++    mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(universe));
+     m_tables.insert(universe, table);
+     connect(mv, &SurfaceMapView::controlClicked, this,
+             [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });
+diff --git a/ui/src/surfacemap.h b/ui/src/surfacemap.h
+index b69fa1a20..29ec20fbf 100644
+--- a/ui/src/surfacemap.h
++++ b/ui/src/surfacemap.h
+@@ -191,6 +191,21 @@ public slots:
+     void noteInput(quint32 universe, quint32 channel, uchar value);
+     /** A value sent to the board's light (InputOutputMap::feedbackSent). */
+     void noteLamp(quint32 universe, quint32 channel, uchar value);
++    /** A value sent to a motor fader (feedback, as sent): its cap is drawn there. */
++    void noteMotor(quint32 universe, quint32 channel, uchar value);
++    /** A mixer board's level meters now (BoardTransport::meterLevels():
++     *  strip by strip, 0-255, -1 nothing on it; empty: the board shows
++     *  none): lit on the board's printed meters, left to right, as the
++     *  board lights its own. */
++    void setMeterLevels(const QList<int> &levels);
++
++public:
++    /** How many of strip @p strip's meter LEDs are drawn lit now (0: dark).
++     *  Never the top, red one: a light at full is no overload. */
++    int meterLit(int strip) const;
++    /** The LEDs a meter of @p segments lights for @p level (0-255), as the
++     *  board does from the Mackie value (BoardTransport::mcuMeterValue()). */
++    static int litSegments(int level, int segments);
+ 
+ signals:
+     /** A control was clicked (its own channel), at @p globalPos. */
+@@ -248,6 +263,9 @@ private:
+     mutable QHash<quint32, QString> m_subPainted;
+     void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
+     qint64 m_selected = -1;
++    QList<int> m_meterLevels;   ///< setMeterLevels()
++    /** The printed meters' indices in m_layout.printed(), left to right: strip 1's first. */
++    QList<int> meterOrder() const;
+     QElapsedTimer m_clock;
+     QTimer *m_fade;
+ };
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index 2535cca15..bcd812c2a 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -2250,6 +2250,122 @@ bool saidContains(const QSignalSpy &spy, const QString &text)
+ }
+ }
+ 
++void SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut()
++{
++    m_stub->m_hasFeedback = true;
++    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
++    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
++                      profile("iCON-P1-M.qxi"));
++    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
++    settle();
++    const JobShow show = jobShow(m_doc);
++    ShowTreeController *st = m_doc->showTree();
++    BoardTransport *bt = m_doc->controlMap()->transport();
++    ShowTree::Target front;
++    front.groups << show.front->id();
++    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
++    full->setValue(255);
++    m_doc->addPalette(full);
++    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
++    half->setValue(128);
++    m_doc->addPalette(half);
++    const quint32 cue = show.cues.at(1);
++    const quint32 layer = st->addLayer(cue, front);
++    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(full->id())));
++    SurfaceMaps maps(m_doc);
++    settle();
++    SurfaceMapView *mv = maps.view(0);
++    QVERIFY(mv != nullptr);
++    const SurfaceLayout &lay = mv->layout();
++    QVERIFY(lay.strips().mcuMeters);
++    QList<SurfaceLayout::Printed> meters;
++    for (const SurfaceLayout::Printed &p : lay.printed())
++        if (p.kind == QLatin1String("meter"))
++            meters << p;
++    QCOMPARE(meters.size(), 8);
++    std::sort(meters.begin(), meters.end(), [](const SurfaceLayout::Printed &a, const SurfaceLayout::Printed &b) {
++        return a.rect.left() < b.rect.left();
++    });
++    QCOMPARE(meters.first().segments, 12);
++    // What the dimmer puts out after a few frames (the cue's preview running).
++    auto frames = [this]() {
++        for (int i = 0; i < 4; ++i)
++        {
++            m_doc->masterTimer()->timerTick();
++            settle();
++        }
++        return outAt(m_doc, 0);
++    };
++
++    // Cues: no meters, none drawn lit.
++    QVERIFY(!bt->showsMeters(0));
++    QCOMPARE(mv->meterLit(0), 0);
++
++    // Show Tree, the cue picked: strip 1 is its layer at Full, the rest have nothing.
++    QVERIFY(bt->setMode(0, BoardTransport::ShowTree));
++    st->pickCue(cue);
++    settle();
++    bt->refreshAll();
++    QCOMPARE(frames(), 255);
++    bt->meterTick();
++    settle();
++    QCOMPARE(bt->meterLevels(0).value(0), 255);
++    QCOMPARE(mv->meterLit(0), 11);              // all but the red one
++    QCOMPARE(mv->meterLit(1), 0);
++    // The motor faders drawn where they were sent: strip 1 at its layer's level, strip 2 parked.
++    bt->refreshAll();       // picked up at what the stage puts out (LayerRides::level())
++    settle();
++    QCOMPARE(mv->valueText(513), QStringLiteral("100 %"));
++    QCOMPARE(mv->valueText(4609), QStringLiteral("0 %"));
++    QCOMPARE(SurfaceMapView::litSegments(255, 8), 7);   // the X-Touch's 4 green + 3 orange
++    QCOMPARE(SurfaceMapView::litSegments(1, 12), 1);    // any light on: the first
++
++    // As pixels: strip 1's bottom LED lit green, its red one not; strip 2's dark.
++    const int width = 1100;
++    mv->resize(width, mv->heightForWidth(width));
++    auto ledAt = [&](const QImage &img, int strip, int k) {
++        const QRect r1 = mv->cellRect(513), r8 = mv->cellRect(29185);
++        const double s = double(r8.left() - r1.left())
++                         / (lay.controls().at(lay.indexOf(29185)).rect.left() - lay.controls().at(lay.indexOf(513)).rect.left());
++        const QPointF o(r1.left() - lay.controls().at(lay.indexOf(513)).rect.left() * s,
++                        r1.top() - lay.controls().at(lay.indexOf(513)).rect.top() * s);
++        const QRectF g = meters.at(strip).rect;
++        const QRectF r = QRectF(o.x() + g.left() * s, o.y() + g.top() * s, g.width() * s, g.height() * s).adjusted(2, 2, -2, -2);
++        const double seg = r.height() / meters.at(strip).segments;
++        return QColor(img.pixel(QPoint(int(r.center().x()), int(r.bottom() - (k + 0.5) * seg))));
++    };
++    QImage img = mv->grab().toImage();
++    QCOMPARE(ledAt(img, 0, 0), QColor(0x3d, 0xdc, 0x6a));
++    QCOMPARE(ledAt(img, 0, 10), QColor(0xff, 0x9f, 0x1c));
++    QCOMPARE(ledAt(img, 0, 11), QColor(0x6a, 0x2a, 0x2a));
++    QCOMPARE(ledAt(img, 1, 0), QColor(0x2a, 0x5a, 0x3a));
++    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
++    if (!shots.isEmpty())
++        img.save(shots + QStringLiteral("/board-meters-p1m.png"));
++
++    // The layer at half: the meter follows the output.
++    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(half->id())));
++    st->pickCue(cue);
++    settle();
++    QCOMPARE(frames(), 128);
++    bt->meterTick();
++    settle();
++    QCOMPARE(mv->meterLit(0), SurfaceMapView::litSegments(128, 12));
++    QVERIFY(mv->meterLit(0) > 0 && mv->meterLit(0) < 11);
++    // Its motor at half too: the value sent, not the key-light rule's (that drew 35 %).
++    bt->refreshAll();
++    settle();
++    QCOMPARE(mv->valueText(513), QStringLiteral("50 %"));
++
++    // Back to Cues: every meter dark.
++    QVERIFY(bt->setMode(0, BoardTransport::Cues));
++    settle();
++    QVERIFY(!bt->showsMeters(0));
++    QCOMPARE(mv->meterLit(0), 0);
++    img = mv->grab().toImage();
++    QCOMPARE(ledAt(img, 0, 0), QColor(0x2a, 0x5a, 0x3a));
++}
++
+ /* Bench R1.1-R1.4 (build 6432, dink): the X-Touch as his show has it -- its
+    INT port and its EXT port each a board, the strips given groups on the
+    Boards tab (fader 1 a group made after fader 2's) -- in the whole app.
+diff --git a/ui/test/surfacemap/surfacemap_test.h b/ui/test/surfacemap/surfacemap_test.h
+index 8ea11297d..5e4be9744 100644
+--- a/ui/test/surfacemap/surfacemap_test.h
++++ b/ui/test/surfacemap/surfacemap_test.h
+@@ -124,6 +124,12 @@ private slots:
+      *  says on it that X10 + X9 together stop, alone it does not. */
+     void theMaizeStopKeySaysItsChord();
+     void theP1mIsDrawnAsTheRealBoard();
++    /** A board's level meters on its drawing (the owner 12-25): in Show
++     *  Tree mode each printed meter is lit as the board lights its own,
++     *  strip by strip from what its layer puts out (BoardTransport::
++     *  meterLevels()), never the red top LED; dark on a strip with
++     *  nothing, and every meter dark again back in Cues. */
++    void aBoardsMetersAreDrawnLitAsItsLayersPutOut();
+     /** The control table: one row per control, the columns, a sort, the
+      *  filter box, and a row and its control select each other. */
+     void theControlTableAndTheDrawingSelectEachOther();
+-- 
+2.43.0
+
