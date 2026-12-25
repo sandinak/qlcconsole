@@ -286,7 +286,9 @@ cue's fade, or at once if it has none
 
 **Heads never run on.** An effect that moves heads never outlasts its cue.
 From wherever they are, with no jump, the heads go to the next cue's
-position on the cue's fade.
+position on the cue's fade in. If that position look has a fade time, delay
+or curve of its own ([Fade curves and delays](show-tree.md#fade-curves-and-delays)),
+the heads follow those.
 
 ### Make a layer
 
