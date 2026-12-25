@@ -1427,7 +1427,8 @@ Each cue has a **mode** too, set on its page or by typing it:
 | **Block** (⊘) | nothing: only its own layers and includes | everything on stage |
 | **Cue-only** (◐) | the cue before | what it started from: its changes don't pass on |
 
-- **Mode from the menu.** Right-click a cue → **Mode ▸** List default /
+- **Mode from the menu.** Right-click a cue → **Skip, Blocking &
+  Mode ▸** → **Mode ▸** List default /
   Track / Block / Cue-only; with several cues selected it sets them all,
   one undo step. In the Workbench, a layer's right-click menu has the
   cue's **Cue Mode ▸** too.
@@ -1605,7 +1606,8 @@ A cue can be **skipped** without deleting it: a song cut from tonight's
 set, a cue you are not ready for in rehearsal. Put it back the same way.
 
 - **To skip a cue:**
-  - right-click it → **Skip Cue** (on a skipped cue: **Unskip Cue**);
+  - right-click it → **Skip, Blocking & Mode ▸** → **Skip Cue** (on a
+    skipped cue: **Unskip Cue**);
   - select it and press **⌘/**;
   - tick **Skip: GO passes over it** on its page;
   - type `skip 0.0.3`, `skip 0.0.3 thru 0.0.5` or `skip 0.0.3, 0.0.7`
@@ -1779,7 +1781,8 @@ rank downstage, and every look aimed at them follows, with no second look.
   the targets stand in this cue now (a formation) and uses it from this
   cue on; **Rename…** renames the one
   the cue plays.
-- **By right-click.** Right-click a cue ▸ **Blocking ▸**: **Tracks (…)**,
+- **By right-click.** Right-click a cue ▸ **Skip, Blocking & Mode ▸** ▸
+  **Blocking ▸**: **Tracks (…)**,
   **Default**, each set (the cue's own ticked), then **New Blocking from
   Positions Now…**. With several cues selected it sets all of them, in one
   undo step; it is the same choice as the cue page's row.
@@ -2059,8 +2062,8 @@ other cue is renumbered:
 A number a sub-cue already answers to is skipped (with sub-cues 4.1 to 4.5,
 a cue dropped between 4 and 4.6 becomes 4.0.5). If nothing fits three levels
 down, the drop is refused and the hint says to use **Renumber This Level…**
-first. **Move up** and **Move Down** on a cue's right-click menu renumber in
-the same way.
+first. **Move Up or Down ▸** on a cue's right-click menu, or **⌘↑** / **⌘↓** in the
+tree (Design mode), renumbers in the same way.
 
 Several selected cues dragged together move as a block. They keep their
 order, and each is numbered in turn after the one before it (three cues
@@ -2278,7 +2281,7 @@ every cue.
   timecode out, and press the button (it reads **Tap at: 2 — Chorus**) as
   each section starts. Each tap sets that section's start, its cues follow,
   and the next section is up. Each tap is its own undo step.
-- **Ripple Timecode…** (a cue's right-click menu, only in a list that
+- **Ripple Timecode…** (a cue's right-click menu ▸ **Renumber or Ripple Timecode ▸**, only in a list that
   follows timecode): **Insert time** or **Remove time** at the cue — it and
   everything after move later or earlier — or **Stretch** its section to a
   length, its cues spread in proportion and everything after moving by the
@@ -3017,13 +3020,15 @@ menus](fixture-manager.md#right-click-menus)):
   when one is selected;
 - a cue: **Open in Workbench** | **Assign to Control…** (a MIDI or OSC control or a key
   fires it: [the window](control-surfaces.md#assign-to-control) lists
-  who has each control, and a press there fires nothing), **Skip Cue**, **Don't
-  Move in Black into This Cue**, **Mode ▸**, **Colour ▸**, **Record as New
+  who has each control, and a press there fires nothing), **Skip,
+  Blocking & Mode ▸** (**Skip Cue**, **Don't Move in Black into This Cue**,
+  **Blocking ▸**, **Mode ▸**), **Colour ▸**, **Record as New
   Cue**, **Copy to a Hit** (what it puts on stage, as a new hit),
-  **Renumber This Level…** ([Reordering and
+  **Renumber This Level…** (on a list that follows timecode, in
+  **Renumber or Ripple Timecode ▸**; [Reordering and
   numbering](#reordering-and-numbering)) | **Make Sub-cue(s) of …** /
   **Make Main Cue(s)** (⌘] / ⌘[), **Make Cue Reusable…** (or, on a use, **Unlink Here**),
-  **Move Up** / **Move Down** | **Copy**, **Paste After This Cue** /
+  **Move Up or Down ▸** (⌘↑ / ⌘↓) | **Copy**, **Paste After This Cue** /
   **Paste into This Cue**, **Duplicate** | **Delete Cue**. Its base cue,
   mode and includes are on its page;
 - a hit: the same, with **Make VC Page** and **Move to Folder ▸**; Hits or
@@ -4181,6 +4186,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
+| **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](#reordering-and-numbering)) |
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place ([Reordering and numbering](#reordering-and-numbering)); with **⌥**, include it |
 | Click / **⌘-click** / **⇧-click** (in the tree) | Select a row / add or remove one / take the rows between |

@@ -2777,9 +2777,7 @@ void ContextMenus_Test::whatTheTreeMakesIsInBothMenus()
     {
         QMenu menu;
         view.fillTreeMenu(&menu, view.m_tree->currentItem());
-        // Not VERIFY_CANON: a cue's own menu has 19 items, over the law's 16
-        // (CONTEXT_MENUS.md §6.7, still to fold).
-        QCOMPARE(ContextMenu::checkCanon(&menu), QStringList());
+        VERIFY_CANON(&menu);
         QAction *add = menu.findChild<QAction *>("stNewLayerMenu");
         QVERIFY(add != nullptr && !add->isEnabled());
         QVERIFY2(add->toolTip().contains("Library"), qPrintable(add->toolTip()));
@@ -2813,6 +2811,228 @@ void ContextMenus_Test::whatTheTreeMakesIsInBothMenus()
     const quint32 made = view.currentCueId();
     QVERIFY(made != show.cue2);
     QVERIFY(st->isLook(made));
+}
+
+/* A cue's own menu had 19 items at the top level. How it plays (Skip, Move in
+   Black, Blocking, Mode) and moving it up or down are a submenu each, named
+   for what is in them: on one cue, several, a sub-cue, a cue on a list that
+   follows timecode (one item more) and a hit. */
+void ContextMenus_Test::aCuesMenuFoldsHowItPlays()
+{
+    m_doc->setMode(Doc::Design);
+    const TreeShow show = makeTreeShow(m_doc, m_groupA, halfPalette(m_doc));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue3 = st->addCue(show.list, 1, "Three");
+    const quint32 sub = st->addSubCue(show.cue, "Inside");
+    const quint32 sub2 = st->addSubCue(show.cue, "Inside too", sub);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, show.cue2, "Bang");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 1000);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QVERIFY(view.selectNode(show.cue2));
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        for (const char *name : { "", "stCuePlaysMenu", "stMoveCueMenu" })
+        {
+            QMenu *own = *name == '\0' ? nullptr : menu.findChild<QMenu *>(name);
+            if (own == nullptr && *name != '\0')
+                continue;
+            for (QMenu *m : { &menu, own })
+                if (m != nullptr)
+                {
+                    m->ensurePolished();
+                    m->resize(m->sizeHint());
+                }
+            const QPoint beside(menu.width() - 4, own == nullptr ? 0 : menu.actionGeometry(own->menuAction()).top());
+            menu.setActiveAction(own == nullptr ? nullptr : own->menuAction());
+            if (own != nullptr)
+                own->hide();
+            QPixmap shot(QSize(menu.width() + (own == nullptr ? 0 : own->width()),
+                               qMax(menu.height(), own == nullptr ? 0 : beside.y() + own->height()))
+                         * menu.devicePixelRatio());
+            shot.setDevicePixelRatio(menu.devicePixelRatio());
+            shot.fill(Qt::transparent);
+            QPainter p(&shot);
+            p.drawPixmap(0, 0, menu.grab());
+            if (own != nullptr)
+                p.drawPixmap(beside, own->grab());
+            p.end();
+            QVERIFY(shot.save(QStringLiteral("%1/cue-menu%2.png").arg(shots, QLatin1String(name))));
+        }
+    }
+
+    auto check = [&](const QList<quint32> &ids, const QString &plays, const QStringList &inPlays,
+                     const QString &move, const QStringList &inMove) {
+        view.m_tree->clearSelection();
+        QList<QTreeWidgetItem *> rows;
+        for (quint32 id : ids)
+        {
+            QVERIFY(view.selectNode(id));
+            rows << view.m_tree->currentItem();
+        }
+        for (QTreeWidgetItem *row : rows)
+            row->setSelected(true);
+        QMenu menu;
+        view.fillTreeMenu(&menu, rows.first());
+        VERIFY_CANON(&menu);
+        QVERIFY2(realItems(&menu) <= kMaxTopLevel, qPrintable(texts(&menu)));
+        QMenu *p = menu.findChild<QMenu *>("stCuePlaysMenu");
+        QCOMPARE(p == nullptr ? QString() : p->title(), plays);
+        QStringList seen;
+        if (p != nullptr)
+            for (QAction *a : p->actions())
+                seen << a->text();
+        QCOMPARE(seen, inPlays);
+        QMenu *m = menu.findChild<QMenu *>("stMoveCueMenu");
+        QVERIFY(m != nullptr);
+        QCOMPARE(m->title(), move);
+        seen.clear();
+        for (QAction *a : m->actions())
+            seen << a->text();
+        QCOMPARE(seen, inMove);
+    };
+    const QString mib = QStringLiteral("Don't Move in Black into This Cue");
+    const QStringList upDown = { "Move Up", "Move Down" };
+    auto numbers = [&](const char *name) {
+        view.selectNode(show.cue2);
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        QStringList out;
+        for (QAction *a : *name == '\0' ? menu.actions() : menu.findChild<QMenu *>(name)->actions())
+            if (a->text().startsWith("Re") || a->text().startsWith("Ripple"))
+                out << a->text();
+        return out;
+    };
+    // Renumber is in the menu itself; with timecode it shares a submenu with Ripple.
+    for (const bool timecode : { false, true })
+    {
+        if (timecode)
+            QVERIFY(st->setListFollowTimecode(show.list, true));
+        QCOMPARE(numbers(""), QStringList({ "Replay", "Record as New Cue",
+                                            timecode ? "Renumber or Ripple Timecode" : "Renumber This Level…" }));
+        check({ show.cue2 }, "Skip, Blocking && Mode", { "Skip Cue", mib, "Blocking", "Mode" }, "Move Up or Down", upDown);
+    }
+    QCOMPARE(numbers("stRenumberMenu"), QStringList({ "Renumber This Level…", "Ripple Timecode…" }));
+    check({ show.cue2, cue3 }, "Skip, Blocking && Mode (2 Cues)",
+          { "Skip Cue (2 Cues)", mib + " (2 Cues)", "Blocking (2 Cues)", "Mode (2 Cues)" },
+          "Move 2 Cues Up or Down", { "Move 2 Cues Up", "Move 2 Cues Down" });
+    check({ sub }, "Skip && Blocking", { "Skip Cue", mib, "Blocking" }, "Move Up or Down", upDown);
+    check({ hit }, QString(), {}, "Move Up or Down", upDown);
+
+    // They act from in there: the last sub-cue goes up; the way that is
+    // blocked is greyed and says why.
+    QVERIFY(view.selectNode(sub2));
+    QMenu menu;
+    view.fillTreeMenu(&menu, view.m_tree->currentItem());
+    QAction *down = menu.findChild<QAction *>("stMoveCueDown");
+    QVERIFY(down != nullptr && !down->isEnabled());
+    QCOMPARE(down->toolTip(), QString("Already last in its list"));
+    menu.findChild<QAction *>("stMoveCueUp")->trigger();
+    QCOMPARE(st->listOfCue(sub)->cues.first().id, sub2);
+}
+
+/* ⌘↑ / ⌘↓ in the tree are the menu's Move Up / Move Down ("move up and down
+   should be also shortcut keys", 2026-12-25): one cue, two as a block, a
+   sub-cue, a hit; each press one undo step. Nothing at the ends, across
+   lists or in Operate, with the reason in the hint. */
+void ContextMenus_Test::keysMoveACueUpOrDown()
+{
+    m_doc->setMode(Doc::Design);
+    const TreeShow show = makeTreeShow(m_doc, m_groupA, halfPalette(m_doc));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue3 = st->addCue(show.list, 1, "Three");
+    const quint32 sub = st->addSubCue(show.cue, "Inside");
+    const quint32 sub2 = st->addSubCue(show.cue, "Inside too", sub);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, show.cue2, "Bang");
+    const quint32 hit2 = st->addHit(ShowTree::HitScope::Cue, show.cue2, "Boom");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 1000);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    auto order = [st](quint32 anyCue) {
+        QList<quint32> out;
+        for (const ShowTree::Cue &c : st->listOfCue(anyCue)->cues)
+            out << c.id;
+        return out;
+    };
+    auto press = [&view](Qt::Key key) {
+        view.m_tree->setFocus();
+        QTest::keyClick(view.m_tree, key, Qt::ControlModifier);
+    };
+    using Ids = QList<quint32>;
+
+    // The menu names the keys.
+    QVERIFY(view.selectNode(show.cue2));
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        QCOMPARE(menu.findChild<QAction *>("stMoveCueUp")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Up));
+        QCOMPARE(menu.findChild<QAction *>("stMoveCueDown")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Down));
+    }
+    // One cue: up, then down twice; it stays selected.
+    const int steps = st->undoDepth();
+    press(Qt::Key_Up);
+    QCOMPARE(order(show.cue), Ids({ show.cue2, show.cue, cue3 }));
+    QCOMPARE(st->undoDepth(), steps + 1);
+    QCOMPARE(view.currentCueId(), show.cue2);
+    press(Qt::Key_Up);
+    QCOMPARE(st->undoDepth(), steps + 1);
+    QCOMPARE(view.m_hint->text(), QString("Already first in its list"));
+    press(Qt::Key_Down);
+    press(Qt::Key_Down);
+    QCOMPARE(order(show.cue), Ids({ show.cue, cue3, show.cue2 }));
+    press(Qt::Key_Down);
+    QCOMPARE(st->undoDepth(), steps + 3);
+    while (st->undoDepth() > steps)
+        QVERIFY(st->undo());
+    QCOMPARE(order(show.cue), Ids({ show.cue, show.cue2, cue3 }));
+
+    // Two as a block.
+    auto pick = [&view](const Ids &ids) {
+        QList<QTreeWidgetItem *> rows;
+        view.m_tree->clearSelection();
+        for (quint32 id : ids)
+        {
+            view.selectNode(id);
+            rows << view.m_tree->currentItem();
+        }
+        for (QTreeWidgetItem *row : rows)
+            row->setSelected(true);
+    };
+    pick({ show.cue, show.cue2 });
+    press(Qt::Key_Down);
+    QCOMPARE(order(show.cue), Ids({ cue3, show.cue, show.cue2 }));
+    QCOMPARE(view.selectedCues(), Ids({ show.cue, show.cue2 }));
+    press(Qt::Key_Up);
+    QCOMPARE(order(show.cue), Ids({ show.cue, show.cue2, cue3 }));
+
+    // A sub-cue inside its cue, a hit among its cue's hits.
+    pick({ sub2 });
+    press(Qt::Key_Up);
+    QCOMPARE(order(sub), Ids({ sub2, sub }));
+    const Ids hits = order(hit);
+    pick({ hit2 });
+    press(Qt::Key_Up);
+    QVERIFY(order(hit).indexOf(hit2) < order(hit).indexOf(hit));
+    QVERIFY(order(hit) != hits);
+
+    // Cues of two lists, and Operate: nothing moves.
+    const int before = st->undoDepth();
+    pick({ sub, show.cue2 });
+    press(Qt::Key_Up);
+    QVERIFY2(view.m_hint->text().contains("different lists"), qPrintable(view.m_hint->text()));
+    m_doc->setMode(Doc::Operate);
+    pick({ show.cue2 });
+    press(Qt::Key_Up);
+    QVERIFY2(view.m_hint->text().contains("Design mode"), qPrintable(view.m_hint->text()));
+    QCOMPARE(st->undoDepth(), before);
+    m_doc->setMode(Doc::Design);
 }
 
 /* A grey (carried-in) layer: Bring Into This Cue and Start Here Instead are

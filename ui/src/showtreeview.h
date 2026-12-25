@@ -812,6 +812,10 @@ public:
     /** ⌘/ in the tree: the selected cues skipped -- or, when every one of
      *  them is skipped already, put back. False: no cue selected. */
     bool toggleSkipSelected();
+    /** ⌘↑ (@a by -1) / ⌘↓ (1) in the tree: the selected cues of one list, or
+     *  hits, one place up or down as a block -- the cue menu's Move Up or
+     *  Down. Design mode only. False, the hint saying why: nothing moved. */
+    bool shiftSelectedCues(int by);
     /** Mode ▸ (the tree's cue menu, the Workbench's layer menu): List
      *  default / Track / Block / Cue-only for cues @a cueIds, the one they
      *  all have ticked. One undo step. */

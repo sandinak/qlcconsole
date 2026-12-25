@@ -2288,6 +2288,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         outSc->setObjectName(QStringLiteral("stMakeMainCuesKey"));
         outSc->setContext(Qt::WidgetShortcut);
         connect(outSc, &QShortcut::activated, this, [this]() { convertSelectedCues(1); });
+        // ⌘↑ / ⌘↓: the selected cues (or hits) one place up or down.
+        QShortcut *upSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up), m_tree);
+        upSc->setObjectName(QStringLiteral("stMoveCueUpKey"));
+        upSc->setContext(Qt::WidgetShortcut);
+        connect(upSc, &QShortcut::activated, this, [this]() { shiftSelectedCues(-1); });
+        QShortcut *downSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down), m_tree);
+        downSc->setObjectName(QStringLiteral("stMoveCueDownKey"));
+        downSc->setContext(Qt::WidgetShortcut);
+        connect(downSc, &QShortcut::activated, this, [this]() { shiftSelectedCues(1); });
     }
     /* ⌘D duplicates, Esc backs out then clears the selection: the edit keys
        every list has (EditKeys). ⌘D is Duplicate only; Control ▸ Dump DMX is
@@ -10045,6 +10054,44 @@ bool ShowTreeView::toggleSkipSelected()
     return setCuesSkipped(cues, !all);
 }
 
+bool ShowTreeView::shiftSelectedCues(int by)
+{
+    if (m_doc->isLocked())
+    {
+        m_hint->setText(tr("⌘↑ and ⌘↓ move cues in Design mode only."));
+        return false;
+    }
+    QList<quint32> cues;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
+            cues << (*it)->data(0, IdRole).toUInt();
+    const CueList *list = cues.isEmpty() ? nullptr : m_st->listOfCue(cues.first());
+    if (list == nullptr)
+    {
+        m_hint->setText(tr("⌘↑ and ⌘↓ move the selected cues: select a cue."));
+        return false;
+    }
+    int first = list->cues.count(), last = -1;
+    for (quint32 c : cues)
+    {
+        const int i = list->indexOf(c);
+        if (i < 0)
+        {
+            m_hint->setText(tr("The selected cues are in different lists: select cues of one list to move them."));
+            return false;
+        }
+        first = qMin(first, i);
+        last = qMax(last, i);
+    }
+    const int to = by < 0 ? first - 1 : last + 1;
+    if (to < 0 || to >= list->cues.count())
+    {
+        m_hint->setText(by < 0 ? tr("Already first in its list") : tr("Already last in its list"));
+        return false;
+    }
+    return dropCues(cues, list->cues.at(to).id, by > 0);
+}
+
 void ShowTreeView::slotRecordCue()
 {
     const quint32 cueId = currentCueId();
@@ -12980,32 +13027,40 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                   list->looks ? m_doc->controlMap()->placeOfHit(cueId) : ControlMap::inCue(cueId));
         if (!hit && list != nullptr)
         {
+            // How it plays, in one submenu named for what is in it (a cue's menu
+            // had 19 items, CONTEXT_MENUS.md §4.3). A sub-cue has no Mode.
+            QMenu *plays = menu.addMenu(ContextMenu::Kind,
+                                        (list->isSubCues() ? tr("Skip && Blocking") : tr("Skip, Blocking && Mode")) + what,
+                                        QStringLiteral("stCuePlaysMenu"));
+            plays->setToolTipsVisible(true);
             // Skip cue / Unskip cue: the selected cues (all skipped: Unskip).
             bool skipped = true;
             for (quint32 c : cues)
                 skipped = skipped && m_st->isCueSkipped(c);
-            QAction *sk = menu.add(ContextMenu::Kind, (skipped ? tr("Unskip Cue") : tr("Skip Cue")) + what,
-                                   [this, cues, skipped]() { setCuesSkipped(cues, !skipped); },
-                                   QStringLiteral("stSkipCue"));
+            QAction *sk = plays->addAction((skipped ? tr("Unskip Cue") : tr("Skip Cue")) + what, this,
+                                           [this, cues, skipped]() { setCuesSkipped(cues, !skipped); });
+            sk->setObjectName(QStringLiteral("stSkipCue"));
             sk->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
             sk->setToolTip(skipped ? tr("GO plays it again")
                                    : tr("GO, auto-follow and Back pass over it; a jump still plays it"));
             // Q38: Don't move in black into this cue (the selected cues).
             const bool no = list->cue(cueId)->noMoveInBlack;
-            QAction *nm = menu.add(ContextMenu::Kind, tr("Don't Move in Black into This Cue") + what,
-                                   [this, cues, no]() { m_st->setCuesNoMoveInBlack(cues, !no); },
-                                   QStringLiteral("stCueNoMib"));
+            QAction *nm = plays->addAction(tr("Don't Move in Black into This Cue") + what, this,
+                                           [this, cues, no]() { m_st->setCuesNoMoveInBlack(cues, !no); });
+            nm->setObjectName(QStringLiteral("stCueNoMib"));
             nm->setCheckable(true);
             nm->setChecked(no);
             // Blocking ▸ (the selected cues): the cue page's Blocking row, here.
-            cueBlockingMenu(menu.addMenu(ContextMenu::Kind, cues.count() == 1 ? tr("Blocking")
-                                                                              : tr("Blocking (%1 Cues)").arg(cues.count()),
-                                         QStringLiteral("stCueBlockingMenu")), cues);
+            QMenu *blocking = plays->addMenu(tr("Blocking") + what);
+            blocking->setObjectName(QStringLiteral("stCueBlockingMenu"));
+            cueBlockingMenu(blocking, cues);
             // Mode ▸ Track / Block / Cue-only (the selected cues).
             if (!list->isSubCues())
-                cueModeMenu(menu.addMenu(ContextMenu::Kind, cues.count() == 1 ? tr("Mode")
-                                                                              : tr("Mode (%1 Cues)").arg(cues.count()),
-                                         QStringLiteral("stCueModeMenu")), cues);
+            {
+                QMenu *mode = plays->addMenu(tr("Mode") + what);
+                mode->setObjectName(QStringLiteral("stCueModeMenu"));
+                cueModeMenu(mode, cues);
+            }
         }
         // Colour ▸: the selected cues' text.
         colourMenu(menu.addMenu(ContextMenu::Kind, cues.count() == 1 ? tr("Colour")
@@ -13024,12 +13079,16 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                 if (made != invalidId())
                     selectNode(made);
             }, QStringLiteral("stCopyToLook"));
-            menu.add(ContextMenu::Kind, tr("Renumber This Level…"), [this, cueId]() { renumberLevel(cueId); },
-                     QStringLiteral("stRenumberLevel"));
-            QMenu *staging = new QMenu(menu.menu());
-            timecodeMenu(staging, cueId);     // Q198: only on a list that follows timecode
-            for (QAction *a : staging->actions())
-                menu.add(ContextMenu::Kind, a);
+            // Q198: on a list that follows timecode its Ripple goes with
+            // Renumber, in a submenu; any other list has just Renumber.
+            QMenu *numbers = new QMenu(tr("Renumber or Ripple Timecode"), menu.menu());
+            numbers->setObjectName(QStringLiteral("stRenumberMenu"));
+            numbers->setToolTipsVisible(true);
+            QAction *level = numbers->addAction(tr("Renumber This Level…"), this,
+                                                [this, cueId]() { renumberLevel(cueId); });
+            level->setObjectName(QStringLiteral("stRenumberLevel"));
+            timecodeMenu(numbers, cueId);
+            menu.add(ContextMenu::Kind, numbers->actions().size() > 1 ? numbers->menuAction() : level);
         }
         // Every cue of one song selected: Renumber Song… where a single
         // cue's Renumber This Level… is.
@@ -13109,15 +13168,24 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         }
         if (oneList)
         {
-            QAction *up = menu.add(ContextMenu::Organise, single ? tr("Move Up") : (hit ? tr("Move %1 Hits Up") : tr("Move %1 Cues Up")).arg(cues.count()), [this, list, cues, first]() {
+            QMenu *move = menu.addMenu(ContextMenu::Organise,
+                                       single ? tr("Move Up or Down")
+                                              : (hit ? tr("Move %1 Hits Up or Down") : tr("Move %1 Cues Up or Down")).arg(cues.count()),
+                                       QStringLiteral("stMoveCueMenu"));
+            move->setToolTipsVisible(true);
+            QAction *up = move->addAction(single ? tr("Move Up") : (hit ? tr("Move %1 Hits Up") : tr("Move %1 Cues Up")).arg(cues.count()), this, [this, list, cues, first]() {
                 dropCues(cues, list->cues.at(first - 1).id, false);
-            }, QStringLiteral("stMoveCueUp"));
+            });
+            up->setObjectName(QStringLiteral("stMoveCueUp"));
+            up->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up));
             up->setEnabled(first > 0);
             if (first <= 0)
                 up->setToolTip(tr("Already first in its list"));
-            QAction *down = menu.add(ContextMenu::Organise, single ? tr("Move Down") : (hit ? tr("Move %1 Hits Down") : tr("Move %1 Cues Down")).arg(cues.count()), [this, list, cues, last]() {
+            QAction *down = move->addAction(single ? tr("Move Down") : (hit ? tr("Move %1 Hits Down") : tr("Move %1 Cues Down")).arg(cues.count()), this, [this, list, cues, last]() {
                 dropCues(cues, list->cues.at(last + 1).id, true);
-            }, QStringLiteral("stMoveCueDown"));
+            });
+            down->setObjectName(QStringLiteral("stMoveCueDown"));
+            down->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down));
             down->setEnabled(last + 1 < list->cues.count());
             if (last + 1 >= list->cues.count())
                 down->setToolTip(tr("Already last in its list"));
