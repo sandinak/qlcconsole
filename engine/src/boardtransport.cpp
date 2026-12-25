@@ -148,6 +148,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
        parked), not left holding a job to a group that is gone (a later group
        given that id would take it over unasked). */
     connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
+    // What a meter reads is each light's channels: the patch changing works them out again.
+    connect(m_doc, &Doc::fixtureAdded, this, &BoardTransport::meterPatchChanged);
+    connect(m_doc, &Doc::fixtureRemoved, this, &BoardTransport::meterPatchChanged);
+    connect(m_doc, &Doc::fixtureChanged, this, &BoardTransport::meterPatchChanged);
     // A strip's group muted or unmuted (its MUTE, the Run tab, a new show): MUTE's lamp follows.
     if (GroupMasters *gm = m_doc->groupMasters())
         connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
@@ -234,6 +238,14 @@ void BoardTransport::reset()
     m_flashing.clear();
     m_lamps.clear();
     m_lampsSwept.clear();
+    // A new show: the meters read again from its first refresh (the board's own fall to dark).
+    const QList<quint32> metered = m_meters.keys();
+    m_meters.clear();
+    m_meterFrames.clear();
+    m_meterKeys.clear();
+    updateMeterTimer();
+    for (quint32 u : metered)
+        emit metersChanged(u);
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -255,6 +267,8 @@ void BoardTransport::resend(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_sent.remove(k);
     m_names.remove(universe);
+    if (m_meters.contains(universe))
+        m_meters[universe].sent.fill(-1);   // and every meter
     m_lamps.forget(universe);       // a board that came back: every lamp again
     m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
@@ -264,6 +278,8 @@ void BoardTransport::resendAll()
 {
     m_sent.clear();
     m_names.clear();
+    for (Meters &m : m_meters)
+        m.sent.fill(-1);
     m_lamps.clear();
     m_lampsSwept.clear();
     refreshAll();
@@ -1677,6 +1693,8 @@ void BoardTransport::refresh(quint32 universe)
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);
+    // What each strip's meter reads (boardtransportmeters.cpp), worked out here so a tick only reads bytes.
+    meterSources(universe);
     const QString chip = chipText(universe);
     if (m_chipSent.value(universe) != chip)
     {

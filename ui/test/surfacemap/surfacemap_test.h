@@ -124,6 +124,12 @@ private slots:
      *  says on it that X10 + X9 together stop, alone it does not. */
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
+    /** A board's level meters on its drawing (the owner 12-25): in Show
+     *  Tree mode each printed meter is lit as the board lights its own,
+     *  strip by strip from what its layer puts out (BoardTransport::
+     *  meterLevels()), never the red top LED; dark on a strip with
+     *  nothing, and every meter dark again back in Cues. */
+    void aBoardsMetersAreDrawnLitAsItsLayersPutOut();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();

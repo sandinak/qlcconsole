@@ -1141,6 +1141,16 @@ public:
      */
     bool sendFeedBack(quint32 universe, quint32 channel, uchar value, const QVariant &params);
 
+    /** A board's level meter (Mackie channel pressure: BoardTransport sends
+     *  a strip's many times a second while a board shows its meters): out
+     *  at once as sendFeedBack() sends it, but never held for a returning
+     *  board (a meter is now or nothing; the next one follows), never kept
+     *  as lastFeedback() (the channel is every strip's), and not said by
+     *  feedbackSent(): the Board Log and the surface map's lamps would be
+     *  flooded with it. False: not sent (no feedback line, the board held,
+     *  its port going, its setup listening). */
+    bool sendMeter(quint32 universe, quint32 channel, uchar value);
+
     /** What sendFeedBack() last sent to @p channel of @p universe's
      *  feedback line (what the board's light was told: the surface map
      *  shows it). False: nothing was sent there yet. Any thread. */

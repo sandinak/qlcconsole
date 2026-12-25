@@ -146,7 +146,7 @@ gives it.
 - REC, SOLO, MUTE and SEL are drawn as four wide bars across the strip above
   the fader. On the board they are a small stack beside the fader, at mid
   height.
-- The meters are missing.
+- The meters are missing. (0.7: drawn, and lit in Show Tree and Build mode with each layer's output.)
 - **SHIFT** and **TRACK** are drawn as hard keys at the top right, and
   **F1-F8** as a 2 x 4 key block. None of these exist as keys. They are
   screen panels.
@@ -169,7 +169,7 @@ gives it.
 |---|---|---|---|
 | Faders 1-7 | Group level 1-7, motor, bank of 7 | same | Track 1-7 level |
 | **Fader 8** | **Grand Master**, on both channel 8 and channel 9, so the Master key no longer matters (Q1) | GM | GM |
-| Meters (new) | Each group's output level | the same | Each track's level |
+| Meters (new) | Each group's output level (not built: dark in Cues) | the same | Each track's level (not built) |
 | MUTE | Flash a Group | Flash a Group | Mute the track |
 | SOLO | free | Highlight the group (new) | Solo the track |
 | REC | free | free | Arm the track |

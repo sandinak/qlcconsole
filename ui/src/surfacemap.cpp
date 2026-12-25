@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 #include <QPainterPath>
 #include <cmath>
+#include <algorithm>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QComboBox>
@@ -589,7 +590,12 @@ void SurfaceMapView::refresh()
 
         uchar sent = 0;
         if (iom != nullptr && iom->lastFeedback(m_universe, c.channel, &sent))
+        {
             cell.lamp = sent;
+            // A motor fader's cap is where its motor was sent (noteMotor()), unless a hand moved it since.
+            if (c.isFader() && c.touch != 0xFFFFFFFF && cell.movedAt < 0)
+                cell.value = sent;
+        }
         if (c.lamp != SurfaceLayout::NoLamp)
             lines << lampWords(c.channel, boardOwns, deskOwner != nullptr || !show.isEmpty()).toHtmlEscaped();
         cell.tip = lines.join(QStringLiteral("<br>"));
@@ -919,6 +925,23 @@ void SurfaceMapView::noteLamp(quint32 universe, quint32 channel, uchar value)
     update(toWidget(m_layout.controls().at(i).rect).toAlignedRect().adjusted(-4, -4, 4, 4));
 }
 
+void SurfaceMapView::noteMotor(quint32 universe, quint32 channel, uchar value)
+{
+    if (universe != m_universe)
+        return;
+    /* A motor fader (it has a touch sensor): the motor puts its cap where
+       it was sent, so it is drawn there (the meter beside it is what the
+       layer puts out now). The value as sent, not the lamp rule's. */
+    const int i = cellIndex(channel);
+    if (i < 0)
+        return;
+    const SurfaceLayout::Control &c = m_layout.controls().at(i);
+    if (!c.isFader() || c.touch == 0xFFFFFFFF || channel != c.channel || m_cells.at(i).value == value)
+        return;
+    m_cells[i].value = value;
+    update(toWidget(c.rect).toAlignedRect().adjusted(-4, -4, 4, 4));
+}
+
 bool SurfaceMapView::event(QEvent *event)
 {
     if (event->type() == QEvent::ToolTip)
@@ -1006,27 +1029,87 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
     }
 }
 
+QList<int> SurfaceMapView::meterOrder() const
+{
+    QList<int> out;
+    const QList<SurfaceLayout::Printed> &printed = m_layout.printed();
+    for (int i = 0; i < printed.size(); ++i)
+        if (printed.at(i).kind == QLatin1String("meter"))
+            out << i;
+    std::stable_sort(out.begin(), out.end(), [&printed](int a, int b) {
+        return printed.at(a).rect.left() < printed.at(b).rect.left();
+    });
+    return out;
+}
+
+int SurfaceMapView::litSegments(int level, int segments)
+{
+    const int v = BoardTransport::mcuMeterValue(level);
+    if (v <= 0 || segments < 2)
+        return 0;
+    // 1-13 over the LEDs under the red one: any light on lights the first.
+    return qBound(1, int(std::lround(v * (segments - 1) / 13.0)), segments - 1);
+}
+
+int SurfaceMapView::meterLit(int strip) const
+{
+    const QList<int> order = meterOrder();
+    if (strip < 0 || strip >= order.size())
+        return 0;
+    return litSegments(m_meterLevels.value(strip, -1), m_layout.printed().at(order.at(strip)).segments);
+}
+
+void SurfaceMapView::setMeterLevels(const QList<int> &levels)
+{
+    if (levels == m_meterLevels)
+        return;
+    const QList<int> was = m_meterLevels;
+    m_meterLevels = levels;
+    // Only the meters that changed are painted again (ten times a second while they move).
+    const QList<int> order = meterOrder();
+    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
+    for (int s = 0; s < order.size(); ++s)
+    {
+        const SurfaceLayout::Printed &pr = printed.at(order.at(s));
+        if (litSegments(was.value(s, -1), pr.segments) != litSegments(levels.value(s, -1), pr.segments))
+            update(toWidget(pr.rect).toAlignedRect().adjusted(-2, -2, 2, 2));
+    }
+}
+
 /* What the board prints and builds in that sends nothing we use: a meter, a
    key of its own (dashed: it works inside the board), a layer key in its
    colour, a screen panel with no job yet. Drawn dimmer than a control. */
 void SurfaceMapView::paintPrinted(QPainter &p)
 {
     const double s = scale();
+    const QList<int> meters = meterOrder();
     QFont f = font();
     f.setPixelSize(qMax(8, int(s * 0.2)));
     p.setFont(f);
-    for (const SurfaceLayout::Printed &pr : m_layout.printed())
+    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
+    for (int pi = 0; pi < printed.size(); ++pi)
     {
+        const SurfaceLayout::Printed &pr = printed.at(pi);
         const QRectF r = toWidget(pr.rect).adjusted(2, 2, -2, -2);
         if (pr.kind == QLatin1String("meter"))
         {
-            // Twelve segments, lowest at the bottom.
+            /* Its LEDs, lowest at the bottom: the top one red, the three
+               under it orange, the rest green (the X-Touch's 4 + 3 + 1,
+               the P1-M's 8 + 3 + 1). Lit as the board lights them: the
+               strip's meter now (setMeterLevels()). */
+            const int strip = int(meters.indexOf(pi));
+            const int lit = strip >= 0 ? meterLit(strip) : 0;
+            const int n = pr.segments;
             p.setPen(Qt::NoPen);
-            const double seg = r.height() / 12.0;
-            for (int k = 0; k < 12; ++k)
+            const double seg = r.height() / double(n);
+            for (int k = 0; k < n; ++k)
             {
-                p.setBrush(k < 8 ? QColor(0x2a, 0x5a, 0x3a) : k < 11 ? QColor(0x6a, 0x5a, 0x22) : QColor(0x6a, 0x2a, 0x2a));
-                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), seg - 2));
+                const bool on = k < lit;
+                const QColor c = k == n - 1 ? (on ? QColor(0xff, 0x3b, 0x30) : QColor(0x6a, 0x2a, 0x2a))
+                                 : k >= n - 4 ? (on ? QColor(0xff, 0x9f, 0x1c) : QColor(0x6a, 0x5a, 0x22))
+                                              : (on ? QColor(0x3d, 0xdc, 0x6a) : QColor(0x2a, 0x5a, 0x3a));
+                p.setBrush(c);
+                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), qMax(1.0, seg - 2)));
             }
             continue;
         }
@@ -2078,6 +2161,11 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                         l->setStyleSheet(QStringLiteral("color: #b9770e;"));
                     }
             });
+    // A mixer board's level meters (BoardTransport, never feedbackSent: tens a second).
+    connect(cm->transport(), &BoardTransport::metersChanged, this, [this](quint32 u) {
+        if (SurfaceMapView *mv = m_views.value(u))
+            mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(u));
+    });
     connect(iom, &InputOutputMap::feedbackSent, this,
             [this, iom](quint32 u, quint32 ch, uchar v, const QVariant &params) {
                 if (SurfaceMapView *mv = m_views.value(u))
@@ -2086,6 +2174,7 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                     InputPatch *ip = iom->inputPatch(u);
                     const SurfaceLayout lay = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
                     mv->noteLamp(u, ch, SurfaceLamps::shownValue(lay, ch, v, params));
+                    mv->noteMotor(u, ch, v);
                 }
             });
     rebuild();
@@ -2294,6 +2383,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     v->addWidget(table);
     v->addWidget(mv);
     m_views.insert(universe, mv);
+    mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(universe));
     m_tables.insert(universe, table);
     connect(mv, &SurfaceMapView::controlClicked, this,
             [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });

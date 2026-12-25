@@ -498,17 +498,10 @@ public:
 
     static int messageLength(uchar cmd)
     {
-        switch (MIDI_CMD(cmd))
-        {
-            case MIDI_PROGRAM_CHANGE:
-            case MIDI_CHANNEL_AFTERTOUCH:
-                return 2;
-            default:
-                break;
-        }
         if (MIDI_IS_SYSCOMMON(cmd))
             return 1;
-        return 3;
+        // As the plugin writes it (CoreMIDI's packet, 2026-12-25: three bytes for channel pressure).
+        return QLCMIDIProtocol::channelMessageLength(cmd);
     }
 
 private:

@@ -329,6 +329,14 @@ private slots:
     void theXTouchsVPotsAimThePickedLightWithoutAPad();
     void eachLightsVPotTurnsItsPositionColourOrBeam();
     void layersVPotTurnsTheWholeLayer();
+    /* The owner 12-25 ("can we use that to show active settings per
+       layer?"): in Show Tree mode each X-Touch strip's level meter is
+       what its layer puts out now -- two bytes, D0 and strip << 4 | 0-13
+       -- moving with the output while its fader holds still, sent again
+       before the board lets it fall, the colour part with AUX up, nothing
+       for a hazard's or a muted layer, never in the Board Log, never
+       waiting for a frame being built; dark again back in Cues. */
+    void aStripsMeterIsWhatItsLayerPutsOutNow();
     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the

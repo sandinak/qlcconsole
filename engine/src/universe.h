@@ -1164,6 +1164,13 @@ public:
      */
     const QByteArray preGMValues() const;
 
+    /** preGMValues() into @p out, unless a frame is being built this
+     *  moment: then false, @p out as it was, and nothing waited for. For a
+     *  reader that would rather keep the last frame it has than hold up
+     *  its own thread (a board's level meters, BoardTransport, ten times a
+     *  second on the main thread, where a key's press waits behind it). */
+    bool tryPreGMValues(QByteArray *out) const;
+
     /**
      * Get the current pre-Grand-Master value (used by functions and everyone
      * else INSIDE QLC+) at specified address.
