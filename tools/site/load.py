@@ -25,7 +25,7 @@ _BOARD = "/features/control-surfaces/"
 NAV = [
     ("Features", "/features/", [
         ("Plan the rig", "/features/the-rig/", [
-            ("Lighting Studio", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
+            ("Lighting Studio", "/features/the-rig/#the-lighting-studio"),
             ("Rig Overview", "/features/rig-overview/"),
             ("Focus from the stage", "/features/the-rig/#focus-from-the-stage"),
             ("Venues and touring", "/features/the-rig/#venues-house-rig-and-tour-package")]),
@@ -176,7 +176,40 @@ HEADER = ("""<style>
 .qband a:focus-visible{outline:3px solid #ff9f2e;outline-offset:2px;border-radius:4px}
 body:not(.home) .wp-block-post-content>h2,body:not(.home) .qc-guide h2{position:relative;padding-left:16px}
 body:not(.home) .wp-block-post-content>h2::before,body:not(.home) .qc-guide h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:4px;border-radius:2px;background:#ff9f2e}
-body:not(.home) .wp-block-post-content th{background:#f4f4f2}
+body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f2}
+/* the front page's first band sits right under the menu (its style tag, not the band, came first, so the theme spaced the band off) */
+.wp-block-post-content>.qx{margin-block-start:0}
+/* the reading area: long code and wide tables scroll in their own box, never the page */
+.wp-block-post-content pre{overflow-x:auto;max-width:100%}
+.wp-block-post-content img{max-width:100%;height:auto}
+/* and nothing in it can widen the page (Chrome lets a block table's rows do so) */
+.wp-block-post-content{overflow-x:clip}
+.wp-block-post-content p>code,.wp-block-post-content li>code{overflow-wrap:anywhere}
+.wp-block-post-content pre{background:#f4f4f2;border:1px solid #e4e4e0;border-radius:8px;padding:.8em 1em}
+.qc-roles-wrap{max-width:100%;contain:paint}
+.qc-tscroll{overflow-x:auto;max-width:var(--wp--style--global--content-size,760px);margin:1em auto;contain:paint;
+ background:linear-gradient(90deg,#fff 30%,rgba(255,255,255,0)) left/40px 100% no-repeat local,linear-gradient(270deg,#fff 30%,rgba(255,255,255,0)) right/40px 100% no-repeat local,
+ radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.32),transparent) left/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.32),transparent) right/16px 100% no-repeat scroll}
+.wp-block-post-content .qc-tscroll>table{margin:0!important;max-width:none!important;display:table;overflow:visible}
+@media(max-width:700px){.qc-tscroll th,.qc-tscroll td{min-width:7.5em}.qc-tscroll td:first-child,.qc-tscroll th:first-child{min-width:6em}}
+.qlc-fb input,.qlc-fb textarea,.qlc-fb select{max-width:100%;box-sizing:border-box;font:inherit;padding:.45em .6em;border:1px solid #c9ccd1;border-radius:8px}
+.qlc-fb textarea{width:100%}
+.qlc-fb fieldset{border:1px solid #e3e5e8;border-radius:10px;padding:.6em 1em}
+.qlc-fb input[type=radio]{padding:0;accent-color:#ff9f2e}
+.qlc-fb button,.qlc-fb input[type=submit]{background:#ff9f2e;color:#1b1206;border:0;border-radius:999px;padding:.6em 1.4em;font-weight:700;cursor:pointer}
+/* the help's tables: room between columns and a line between rows */
+.qc-guide td,.qc-guide th{padding:.45em .75em;border-bottom:1px solid #e3e5e8;vertical-align:top}
+/* a guide's small headings read as headings */
+.wp-block-post-content h3{font-weight:700}
+.qc-guide h3{font-size:1.3em}
+/* a table wider than a phone says so (the script marks it) */
+.qc-tscroll.more::before,.qc-roles-wrap.more::before{content:"Swipe sideways for more →";position:sticky;left:0;display:block;font-size:13px;font-weight:600;color:#a35a00;padding:.2em 0 .4em}
+.qc-guide h4,.wp-block-post-content h4{font-size:1.12em;font-weight:700;margin:1.5em 0 .4em}
+.qc-guide h5,.qc-guide h6{font-size:1em;font-weight:700;margin:1.3em 0 .3em}
+/* gallery captions under their picture, not over it (on a phone they covered it) */
+.wp-block-gallery.has-nested-images figure.wp-block-image{flex-direction:column;align-items:stretch}
+.wp-block-gallery.has-nested-images figure.wp-block-image figcaption{position:static;background:none;color:inherit;max-height:none;overflow:visible;text-shadow:none;padding:.35em 0 0;font-size:13px;line-height:1.35;text-align:left}
+.wp-block-gallery.has-nested-images figure.wp-block-image:has(figcaption):before{display:none}
 /* in the News list each post keeps the theme's linked title; its band is just its opening line */
 .wp-block-query .qband{background:none;color:inherit;margin:0 auto 1em!important;max-width:var(--wp--style--global--content-size,760px)!important;border:0}
 .wp-block-query .qband::after,.wp-block-query .qband h1,.wp-block-query .qband .crumbs{display:none}
@@ -206,6 +239,13 @@ f.querySelector(".qh-more").addEventListener("click",function(e){
 if(e.detail&&e.pointerType==="mouse"&&wide.matches)return;
 if(f.classList.contains("on"))set(f,false);else only(f);});
 f.addEventListener("keydown",function(e){if(e.key==="Escape"&&f.classList.contains("on")){set(f,false);f.querySelector(".qh-more").focus();}});});
+/* Tables wider than the screen get a "swipe" line. */
+function wide2(){[].forEach.call(document.querySelectorAll(".qc-tscroll,.qc-roles-wrap"),function(w){w.classList.toggle("more",w.scrollWidth>w.clientWidth+2);});}
+addEventListener("load",wide2);addEventListener("resize",wide2);
+/* A top menu stays open while focus is in it (keyboard): resting on another
+   one moves focus off the first, so two never show at once. */
+[].forEach.call(h.querySelectorAll(".qh-sub"),function(t){t.addEventListener("pointerenter",function(e){
+var a=document.activeElement;if(e.pointerType==="mouse"&&a&&h.contains(a)&&!t.contains(a)){a.blur();only(null);}});});
 h.addEventListener("focusout",function(e){if(wide.matches&&!h.contains(e.relatedTarget))only(null);});
 })();</script>""")
 

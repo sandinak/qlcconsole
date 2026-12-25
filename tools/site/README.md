@@ -90,6 +90,59 @@ A new cut needs a new N (load.py finds uploads by name), in montage.py
 and home.html. It pauses, with controls, for a visitor who asks for
 reduced motion.
 
+## The menus, checked by the build
+
+On 2026-12-24 the live menu offered *Lighting Studio and Rig Overview*
+beside *The Rig Overview*, and every link and title check had passed. So
+build.py now reads `NAV` (and `MENU_SHORT`) from load.py and stops on:
+
+- two menu items going to the same page or the same `#section` (a top
+  menu may share its page with its first group: Learn and Getting started);
+- an item whose name holds a neighbour's or its group's name;
+- an item starting with *The* (none does, so the menus read alike);
+- a whole-page item whose name isn't its page's title, unless the title
+  starts with it (*Akai LPD8* for *Akai LPD8 and LPD8 mk2*, a trailing
+  *(legacy)* aside) or `MENU_SHORT` lists it as a group's short name;
+- two site pages, or two guide pages, with the same title. A guide page may
+  share its title with a site page (each one's band says which it is).
+
+## Before every publish: a visitor's walk
+
+Checks catch what they were written for. A person (or a fresh agent that
+didn't write the change) looks at the site the way a visitor does, every
+time, and `publish.sh` refuses to run without a record of it:
+
+1. `tools/site/preview.sh` makes a private copy of the site on this
+   machine from the checkout: WordPress with the same theme, loaded by the
+   same load.py, at `http://127.0.0.1:8099/` (first run about 10 minutes).
+2. List the pages the change touched: build the live commit too
+   (`publish.sh --build` in a checkout of it) and run
+   `tools/site/changed-pages.py OLD/site.json NEW/site.json > pages.txt`
+   (or pass `all` for every page).
+3. `node tools/site/walk.js http://127.0.0.1:8099 WALKDIR pages.txt` opens
+   every menu and submenu and every listed page at desktop and phone width
+   and saves the pictures with a contact sheet, `WALKDIR/index.html`, and a
+   short *Look here first* list (a label shown twice, text cut off, a page
+   wider than a phone, no title or two).
+4. Someone who didn't write the change reads the sheet: names that repeat
+   or overlap, a menu name that isn't the page's, wrong or stale words,
+   cut-off text, pictures that don't fit, anything that reads oddly. Fix
+   and walk again until nothing is left.
+5. Commit the record as `tools/site/walks/YYYY-MM-DD-<sha12>.md`:
+
+   ```
+   commit: <the full sha that was walked>
+   date: 2026-12-25
+   walked: menus + 24 pages, desktop and phone (WALKDIR or a link to the sheet)
+   reviewer: who read it (not the change's author)
+   verdict: pass
+   ```
+
+   with what was found and fixed below it. `publish.sh` takes the newest
+   record whose commit differs from the one being published only in
+   `tools/site/walks/`, and stops on a dirty checkout. A change after the
+   walk, even one word, needs a new walk.
+
 ## Publishing
 
 ```sh

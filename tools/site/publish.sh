@@ -32,6 +32,29 @@ if [ "${1:-}" = "--build" ]; then
     exit 0
 fi
 
+# A visitor's walk first (README, "Before every publish"): a dated record in
+# tools/site/walks/ of a walk of the preview at this very commit, read by
+# someone who didn't write the change, saying "verdict: pass". Only the
+# records themselves may have changed since the commit it walked.
+cd "$REPO"
+if [ -n "$(git status --porcelain -- . ':!tools/site/walks')" ]; then
+    echo "publish.sh: the checkout has uncommitted changes; publish a commit that was walked" >&2
+    exit 1
+fi
+walked=""
+for rec in $(ls -r tools/site/walks/*.md 2>/dev/null); do
+    c="$(sed -n 's/^commit: *//p' "$rec" | head -1)"
+    grep -qi '^verdict: *pass' "$rec" || continue
+    [ -n "$c" ] && git cat-file -e "$c^{commit}" 2>/dev/null || continue
+    if git diff --quiet "$c" HEAD -- . ':!tools/site/walks'; then walked="$rec"; break; fi
+done
+if [ -z "$walked" ]; then
+    echo "publish.sh: no walk record for $(git rev-parse --short HEAD) (tools/site/walks/, verdict: pass). Walk the preview first: tools/site/README.md, Before every publish" >&2
+    exit 1
+fi
+echo "walked: $walked"
+cd - >/dev/null
+
 python3 -c "import json,sys; print('\n'.join(json.load(open(sys.argv[1]))['images']))" "$OUT/site.json" > "$OUT/images.txt"
 "${SSH[@]}" 'rm -rf /tmp/qlcsite && mkdir -p /tmp/qlcsite/img'
 RSYNC=(rsync -a --partial -e "ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20")
