@@ -1399,9 +1399,11 @@ void CueRunner::fitSide()
     if (m_side == nullptr || m_safety == nullptr)
         return;
     /* As wide as what is in it needs, or the rows' badges are cut off at the
-       right (macOS's buttons are wider than STOP ALL and Blackout there). */
-    const int strip = qMax(qMax(m_safety->minimumSizeHint().width(), m_side->widget()->minimumSizeHint().width()),
-                           qMin(420, width() * 22 / 100));
+       right (macOS's buttons are wider than STOP ALL and Blackout there).
+       With room for its scroll bar, there or not: one that comes takes it
+       from the rows, and STOP ALL must not move for it. */
+    const int need = m_side->widget()->minimumSizeHint().width() + m_side->verticalScrollBar()->sizeHint().width();
+    const int strip = qMax(qMax(m_safety->minimumSizeHint().width(), need), qMin(420, width() * 22 / 100));
     if (m_safety->width() != strip || m_safety->minimumWidth() != strip)
         m_safety->setFixedWidth(strip);
     m_side->setFixedWidth(strip);

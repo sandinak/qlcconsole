@@ -27,6 +27,7 @@
 #include <QBuffer>
 #include <QHeaderView>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QXmlStreamWriter>
@@ -840,6 +841,15 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
     QVERIFY(k->setSpotterArmed(one, true));
     settle(50);
 
+    // Where a list of rows is in the column, both ways, and what crowds it.
+    auto where = [side](const StateRows *rows) {
+        const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
+        return QStringLiteral("visible %1, x %2..%3 of %4, y %5..%6 of %7, scroll bar %8, content %9 needs %10")
+            .arg(rows->isVisible()).arg(at.left()).arg(at.right()).arg(side->viewport()->width())
+            .arg(at.top()).arg(at.bottom()).arg(side->viewport()->height())
+            .arg(side->verticalScrollBar()->isVisible() ? side->verticalScrollBar()->width() : 0)
+            .arg(side->widget()->width()).arg(side->widget()->minimumSizeHint().width());
+    };
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     const struct { int theme; const char *suffix; } themes[] = { { App::ThemeDefault, "" },
                                                                  { App::ThemeVSCodeDark, "-dark" } };
@@ -852,9 +862,8 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
         {
             const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
             QVERIFY2(rows->isVisible() && side->viewport()->rect().contains(at),
-                     qPrintable(QStringLiteral("%1 at %2x%3: %4..%5 of %6").arg(rows->objectName())
-                                    .arg(size.width()).arg(size.height()).arg(at.top()).arg(at.bottom())
-                                    .arg(side->viewport()->height())));
+                     qPrintable(QStringLiteral("%1 at %2x%3: ").arg(rows->objectName()).arg(size.width()).arg(size.height())
+                                + where(rows)));
             QVERIFY(rows->height() >= rows->heightAt(rows->level()));
         }
         QCOMPARE(side->width(), safety->width());
@@ -903,10 +912,31 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
         {
             const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
             QVERIFY2(rows->isVisible() && side->viewport()->rect().contains(at),
-                     qPrintable(QStringLiteral("%1, wide buttons: %2 px in %3").arg(rows->objectName())
-                                    .arg(at.width()).arg(side->viewport()->width())));
+                     qPrintable(QStringLiteral("%1, wide buttons: ").arg(rows->objectName()) + where(rows)));
         }
         QCOMPARE(side->width(), safety->width());
+        /* ... and a column too tall for the window: it scrolls, its bar over
+           nothing, the hazards and spotters still whole at the top. */
+        QWidget *check = run->findChild<QWidget *>(QStringLiteral("readyCheckAsk"));
+        QVERIFY(check != nullptr);
+        const int low = check->minimumHeight();
+        const QRect stopAllNow(safety->mapToGlobal(QPoint(0, 0)), safety->size());
+        check->setMinimumHeight(200);
+        settle(100);
+        QVERIFY(side->verticalScrollBar()->isVisible());
+        for (const StateRows *rows : { hazards, spotters })
+        {
+            const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
+            QVERIFY2(rows->isVisible() && side->viewport()->rect().contains(at),
+                     qPrintable(QStringLiteral("%1, scrolling: ").arg(rows->objectName()) + where(rows)));
+        }
+        QCOMPARE(QRect(safety->mapToGlobal(QPoint(0, 0)), safety->size()), stopAllNow);
+        const QTreeWidget *list = run->findChild<QTreeWidget *>(QStringLiteral("crCues"));
+        QVERIFY(list != nullptr);
+        const int name = static_cast<const QAbstractItemView *>(list)->sizeHintForColumn(2);
+        QVERIFY2(list->header()->sectionSize(2) >= name,
+                 qPrintable(QStringLiteral("wide buttons: Name %1 of %2").arg(list->header()->sectionSize(2)).arg(name)));
+        check->setMinimumHeight(low);
         setUp->setMinimumWidth(before);
         QVERIFY(QMetaObject::invokeMethod(run->findChild<QWidget *>(QStringLiteral("crHazardBox")), "refresh"));
         settle(100);
