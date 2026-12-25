@@ -4867,6 +4867,11 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed, quint64 phone)
             return false;           // the desk disarms with its Kill
         if (nothingFires())
             return false;           // Rehearse, or locked out: nothing arms
+        if (!armRefusal().isEmpty())
+        {
+            armHazards();           // says why, in the hazard log
+            return false;
+        }
         armHazards();
         return true;
     }
@@ -6335,6 +6340,18 @@ void OutputRuleKeeper::setHazardLockout(bool on)
     emitHazardsChanged();
 }
 
+void OutputRuleKeeper::setArmRefusal(const QString &why)
+{
+    QMutexLocker locker(&m_armRefusalMutex);
+    m_armRefusal = why;
+}
+
+QString OutputRuleKeeper::armRefusal() const
+{
+    QMutexLocker locker(&m_armRefusalMutex);
+    return m_armRefusal;
+}
+
 void OutputRuleKeeper::armHazards()
 {
     if (m_rehearsing.load(std::memory_order_acquire))
@@ -6345,6 +6362,11 @@ void OutputRuleKeeper::armHazards()
     if (m_lockedOut.load(std::memory_order_acquire))
     {
         logHazard(tr("Arm refused: hazards are locked out"));
+        return;
+    }
+    if (const QString why = armRefusal(); !why.isEmpty())
+    {
+        logHazard(tr("Arm refused: %1").arg(why));
         return;
     }
     if (thread() == QThread::currentThread())

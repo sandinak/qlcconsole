@@ -107,6 +107,14 @@ public:
 
     /** Say what changed now instead of after the settle time. */
     void settleNow();
+    /** "Not Used on This Computer" on the footer's line for @p universes:
+     *  their boards are not expected here (SurfaceAutoPatch::setNotUsed()),
+     *  and this computer's hazard keys on them are said once. */
+    void notUsedHere(QWidget *parent, const QVariantList &universes);
+    /** "Hazard arm, Hazard kill are on X-Touch INT, which this computer
+     *  doesn't use: …" for this computer's hazard keys on @p devices; empty
+     *  when none is there. */
+    static QString hazardKeysOn(const Doc *doc, const QStringList &devices);
 
     /** "Controller", "MIDI device" or "Input device", for @p plugin. */
     static QString kindName(const QString &plugin);
