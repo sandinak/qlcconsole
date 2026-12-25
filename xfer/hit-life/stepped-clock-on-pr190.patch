@@ -1,0 +1,1163 @@
+From 8b3f2c9518330f547926085231c4181e7763643b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 05:38:02 +0000
+Subject: [PATCH] Test: hits and Replay are stepped by hand, not timed on the
+ machine's clock
+
+HitRuns_Test and ShowPlayback_Test failed on GitHub's Mac (PR 169, PR 178):
+effects, a hit's shortest time and Replay's stages read the real clock while
+the engine's ticks came late, so levels were caught part way.
+
+They read ShowClock now: the real clock in the app, stepped with the ticks in
+a test (engine/test/common/steppedshow.h). hitruns 76 s -> 7 s, showplayback
+65 s -> 10 s. A tick is also forced between an effect's end and its hit's, so
+the flash of solid red there is caught every time, not by luck.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hyshSQZSofkFb1tNS4
+---
+ CHANGELOG.md                                  |   1 +
+ engine/src/CMakeLists.txt                     |   1 +
+ engine/src/effectinstance.h                   |   5 +-
+ engine/src/effectscriptrunner.h               |   1 +
+ engine/src/mastertimer.h                      |   1 +
+ engine/src/padrun.h                           |   1 +
+ engine/src/showclock.cpp                      |  42 ++++
+ engine/src/showclock.h                        |  50 ++++
+ engine/src/showtreecontroller.h               |   8 +-
+ engine/src/universe.h                         |   1 +
+ engine/test/common/steppedshow.h              | 161 ++++++++++++
+ engine/test/hitruns/hitruns_test.cpp          | 229 ++++++++----------
+ engine/test/hitruns/hitruns_test.h            |  10 +-
+ .../test/showplayback/showplayback_test.cpp   |  45 ++--
+ engine/test/showplayback/showplayback_test.h  |   4 +
+ 15 files changed, 390 insertions(+), 170 deletions(-)
+ create mode 100644 engine/src/showclock.cpp
+ create mode 100644 engine/src/showclock.h
+ create mode 100644 engine/test/common/steppedshow.h
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2f5c8de38..525555d73 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -120,6 +120,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: X-Touch lights nobody uses are kept dark, and the board map says why a light is on** (owner, 2026-12-23, build 7080): MARKER, NUDGE and CYCLE lit outside the Timeline were another program's (the board keeps a light as the last program left it; the app only darkened its own). Now every idle light is sent dark when the board comes and on each mode change, and each key's tooltip ends with why its light is on or off. A hazard key (hold, arm, kill) is never taken by a board mode. `SurfaceSim_Test::lightsNobodyHereUsesAreSentDark`.
+ - **0.7: X-Touch SCRUB is lit when the jog does something** (owner, 2026-12-23): the jog has no light, so SCRUB beside it now says whether a turn does something in the board's mode: lit for the Timeline's playhead, Show Tree's cue to cue and an open effect's swap, dark in Cues, on Build's rows, with one cue, or while the Timeline runs in Operate or follows timecode (it was always lit in the Timeline and dark elsewhere). Fine jog still blinks it; pressed while dark it says why. `SurfaceSim_Test::scrubIsLitWhenTheJogDoesSomething`.
+ - **0.7: X-Touch strips of a cue's released layers are lit** (owner, 2026-12-23, Build ▸ 0.0.1 Setup): a layer set to release still plays in its own cue, but its strip went dark (magenta *LetGo* since the strip colours) and read as broken; now it is lit like any layer, shows its level and its fader rides it there. `SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue`.
++- **Dev: the hit and replay tests no longer depend on how fast the machine is** (they failed on GitHub's Mac, 2026-12-24): effects, a hit's shortest time and Replay ran on the real clock while the engine's ticks came late. They now read `ShowClock`, which a test steps by hand with the ticks (`engine/test/common/steppedshow.h`). hitruns takes about 7 s, was over a minute; showplayback about 10 s.
+ - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+ - **Show Tree picks and undo are faster on a long show** (overnight perf checks, CoupDeGras-0.2, 2026-12-18): a pick worked out every look of every earlier cue to hold the stage machinery, and did it twice (the pick, then its preview); it now works out only the machinery's own scenes, once. The cue page, Show Review and the hazard pages ask about the hazards the same way. An undo, redo or any edit rebuilt the tree resolving the whole list again for each cue row's tooltip, opened every row one at a time, and the cue page checked for focus calls by resolving every list of the show: each list is now resolved once per rebuild and page, only rows to be open are opened, and the focus check stops at the first aimed light. On a made-up 200-cue show an undo went from 2.2 s to about 0.15 s. The tree is now patched rather than cleared and filled again: rows that stay keep their place, open state and selection, and only rows on screen that changed are drawn again. `TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue`, `ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce`, `::aRebuildResolvesEachListOnce`, `ShowTreeView_Test::anEditPatchesTheRowsItChanged`, `FocusCalls_Test::callsComeFromTheShowsTargets`, `::withNothingToBuildFromItSaysWhy`.
+ - **0.7: effects cost the engine a third of what they did** (effect engine pass, 2026-12-18): handing a playing effect's values to the DMX engine took 8.4 ms of every 20 ms tick under a burning Fire Spread over 8,436 heads (24,544 channels); it takes 2.7 ms now (no re-sort of writes already in order, a flat table per universe, fade channels with no heap block each, the effect's fader updated in place). The look's base values an effect dims around are kept between ticks while nothing they come from changes (a palette, the scene, its list of looks, a fixture, a group or any edit), and at most half a second; under an Aim or Formation look the aim's own values are worked out each tick and only a change there rebuilds the base. Reading an effect's answers costs a seventh less (key names matched by their letters, not hashed). Fire Spread hands its answers back as one block of numbers, not an object a head, when the host reads them that way (EFFECTSCRIPT_API.md "Answers as numbers"): reading them takes 0.9 ms of the screen thread's tick instead of 2.8 on the stage rig and a burning tick 4.4 ms instead of 6.8, the same DMX. `FireSpreadPerf_Test::theBurningRigReachesTheFadersInTime`, `EffectInstance_Test::baseValuesKeptUntilTheLookChanges`, `EffectInstance_Test::everyAnswerKeyHasItsOwnPlace`, `FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid`.
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+index 898a6c60f..fa49835dd 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -84,6 +84,7 @@ add_library(${module_name} SHARED
+     patchundo.cpp patchundo.h
+     hazardfastpath.h
+     hazardinputtap.cpp hazardinputtap.h
++    showclock.cpp showclock.h
+     inputpatch.cpp inputpatch.h
+     iodeferral.cpp iodeferral.h
+     ioplugincache.cpp ioplugincache.h
+diff --git a/engine/src/effectinstance.h b/engine/src/effectinstance.h
+index 74e017e19..ee0b78423 100644
+--- a/engine/src/effectinstance.h
++++ b/engine/src/effectinstance.h
+@@ -44,6 +44,7 @@
+ #include "scenevalue.h"
+ 
+ #include "followspotframing.h"
++#include "showclock.h"
+ 
+ class Doc;
+ class Scene;
+@@ -591,7 +592,7 @@ private:
+ 
+     EffectScript     m_script;
+     QJSValue         m_state;
+-    QElapsedTimer    m_elapsed;
++    ShowClock        m_elapsed;
+     qint64           m_offStageMs = -1;     //!< setOffStageClock()
+     /** Its time, ms: m_elapsed, or the off-stage clock. */
+     qint64 nowMs() const { return m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed(); }
+@@ -721,7 +722,7 @@ private:
+     uint             m_depthMs = 0;
+     int              m_depthShape = 0;      //!< setDepthShape()
+     qint64           m_waitEndMs = -1;      //!< on m_depthClock: the wait before a run that ends; -1: none
+-    QElapsedTimer    m_depthClock;
++    ShowClock        m_depthClock;
+     qint64           m_depthTestMs = -1;    //!< setDepthClock()
+     /* A release that goes both ways (startFadeOut(down, up, keys)): the
+        channels in m_upKeys go from m_depthFrom to 0 over m_depthUpMs. */
+diff --git a/engine/src/effectscriptrunner.h b/engine/src/effectscriptrunner.h
+index f72798558..75ead6cb5 100644
+--- a/engine/src/effectscriptrunner.h
++++ b/engine/src/effectscriptrunner.h
+@@ -254,6 +254,7 @@ private:
+     /** Drives the ticks by hand (instanceForPalette(), slotTick()); a
+      *  friend, not a test-side `#define private public`. */
+     friend class PixelBoxes_Test;
++    friend class SteppedShow;
+     friend class FireSpreadPerf_Test;
+ 
+     /** Destroy the parked engine for @p paletteId, if any. */
+diff --git a/engine/src/mastertimer.h b/engine/src/mastertimer.h
+index d14ffe829..20a60b6ce 100644
+--- a/engine/src/mastertimer.h
++++ b/engine/src/mastertimer.h
+@@ -195,6 +195,7 @@ private:
+ 
+     /** The tests drive ticks by hand; a friend instead of a test-side
+      *  `#define private public`, which breaks standard headers. */
++    friend class SteppedShow;       // the tests' hand-stepped clock
+     friend class PadRun_Test;
+     friend class SystemTuning_Test;
+     friend class ShowTree_Test;
+diff --git a/engine/src/padrun.h b/engine/src/padrun.h
+index 34e195e85..bc71e0fbb 100644
+--- a/engine/src/padrun.h
++++ b/engine/src/padrun.h
+@@ -186,6 +186,7 @@ class QLC_ENGINE_EXPORT PadRun final : public QObject
+     // The rules' tests clear a notice and read the arm a focus put by.
+     friend class PadRunRules_Test;
+     friend class PadHit_Test;
++    friend class SteppedShow;       // the tests' hand-stepped clock
+ 
+ public:
+     PadRun(Doc *doc, ProgrammerController *pc, QObject *parent = nullptr);
+diff --git a/engine/src/showclock.cpp b/engine/src/showclock.cpp
+new file mode 100644
+index 000000000..f108d780a
+--- /dev/null
++++ b/engine/src/showclock.cpp
+@@ -0,0 +1,42 @@
++/*
++  Q Light Controller Plus
++  showclock.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <atomic>
++#include <chrono>
++
++#include "showclock.h"
++
++namespace
++{
++std::atomic<qint64> s_testMs { -1 };
++}
++
++qint64 ShowClock::nowMs()
++{
++    const qint64 test = s_testMs.load(std::memory_order_relaxed);
++    if (test >= 0)
++        return test;
++    return std::chrono::duration_cast<std::chrono::milliseconds>(
++               std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++void ShowClock::setTestMs(qint64 ms)
++{
++    s_testMs.store(ms, std::memory_order_relaxed);
++}
+diff --git a/engine/src/showclock.h b/engine/src/showclock.h
+new file mode 100644
+index 000000000..1cf7c1e7b
+--- /dev/null
++++ b/engine/src/showclock.h
+@@ -0,0 +1,50 @@
++/*
++  Q Light Controller Plus
++  showclock.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef SHOWCLOCK_H
++#define SHOWCLOCK_H
++
++#include <QtGlobal>
++
++#include "qlcengine_export.h"
++
++/**
++ * QElapsedTimer for what plays on the show's time but not on its tick (an
++ * effect's wave, a tap's shortest time, Replay's stages). A test that steps
++ * the show itself steps this too (setTestMs()), so a slow machine changes
++ * nothing it sees.
++ */
++class QLC_ENGINE_EXPORT ShowClock final
++{
++public:
++    void start() { m_from = nowMs(); }
++    void restart() { start(); }
++    bool isValid() const { return m_from >= 0; }
++    /** ms since start() */
++    qint64 elapsed() const { return nowMs() - m_from; }
++
++    static qint64 nowMs();
++    /** The time everywhere, by hand; less than 0: the real one again. */
++    static void setTestMs(qint64 ms);
++
++private:
++    qint64 m_from = -1;
++};
++
++#endif
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index cf0daf2df..e83c73362 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -23,9 +23,7 @@
+ #include <functional>
+ #include <vector>
+ #include <QStringList>
+-#include <QElapsedTimer>
+ #include <QObject>
+-#include <QElapsedTimer>
+ #include <QHash>
+ #include <QMap>
+ #include <QSet>
+@@ -37,6 +35,7 @@
+ #include "qlcpalette.h"
+ #include "palettefade.h"
+ #include "scenevalue.h"
++#include "showclock.h"
+ 
+ class QXmlStreamReader;
+ class QXmlStreamWriter;
+@@ -2407,6 +2406,7 @@ private slots:
+ 
+ private:
+     friend class TrackBack_Test;
++    friend class SteppedShow;
+     /** Bring what runs in line with the wanted cue (after a bake, a mode
+      *  change, the list starting or stopping). */
+     void syncPreview();
+@@ -2444,7 +2444,7 @@ private:
+     /** When each pressed hit was pressed (ms on m_pressClock), until it is let go of. */
+     QHash<quint32, qint64> m_pressedHits;
+     QSet<quint32> m_releasedHits;       ///< released, on until its effect or kHitTapMs is over
+-    QElapsedTimer m_pressClock;
++    ShowClock m_pressClock;
+     QTimer *m_releaseTimer = nullptr;
+     void releaseStep();
+     void letGoOfHit(quint32 hitId);
+@@ -2499,7 +2499,7 @@ private:
+     QSet<quint32> m_replaySet;          //!< what plays from its start
+     QSet<quint32> m_replaySnapped;      //!< Scene::setSnap() on
+     QSet<quint32> m_replayFaded;        //!< started with the cue's fades
+-    QElapsedTimer m_replayClock;
++    ShowClock m_replayClock;
+     int m_replayForwardMs = 0;
+     bool m_replayOff = false;           //!< what replays was off at the last look
+     QTimer *m_replayTimer = nullptr;
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index d0ff4d5fa..827529073 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -640,6 +640,7 @@ protected:
+     void processFaders();
+     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`
+     friend class PixelBoxes_Test;
++    friend class SteppedShow;         // the tests' hand-stepped clock
+     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
+     friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
+     friend class SurfaceSim_Test;     // a board's layer ride on the output
+diff --git a/engine/test/common/steppedshow.h b/engine/test/common/steppedshow.h
+new file mode 100644
+index 000000000..136f8bac9
+--- /dev/null
++++ b/engine/test/common/steppedshow.h
+@@ -0,0 +1,161 @@
++/*
++  Q Light Controller Plus
++  steppedshow.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef STEPPEDSHOW_H
++#define STEPPEDSHOW_H
++
++#include <QCoreApplication>
++#include <QSemaphore>
++#include <QTimer>
++#include <QtTest>
++#include <atomic>
++#include <chrono>
++#include <functional>
++#include <thread>
++
++#include "doc.h"
++#include "effectscriptrunner.h"
++#include "inputoutputmap.h"
++#include "mastertimer.h"
++#include "padrun.h"
++#include "programmercontroller.h"
++#include "showclock.h"
++#include "showtreecontroller.h"
++#include "universe.h"
++
++/**
++ * The show's time by hand: a step is one tick of the engine, one frame of the
++ * faders, one tick of the effects and one look of the Show Tree's timers, in
++ * that order and ShowClock with them. GitHub's Mac stood still in the middle
++ * of runs timed on the real clock (hitruns, showplayback, 2026-12-24), and
++ * those sat through every second of it.
++ *
++ * The tick runs on a thread of its own, as in the app: on this one, an ending
++ * effect waits for the universes its own tick holds.
++ */
++class SteppedShow final
++{
++public:
++    /** @p frame: with the universes claimed, after each tick's faders. */
++    explicit SteppedShow(Doc *doc, const std::function<void(const QList<Universe *> &)> &frame = {})
++        : m_doc(doc)
++        , m_frame(frame)
++    {
++        ShowClock::setTestMs(m_now);
++        m_thread = std::thread([this]() {
++            for (;;)
++            {
++                m_go.acquire();
++                if (m_stop)
++                    return;
++                m_doc->masterTimer()->timerTick();
++                const QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
++                for (Universe *u : unis)
++                    u->processFaders();
++                if (m_frame)
++                    m_frame(unis);
++                m_doc->inputOutputMap()->releaseUniverses(false);
++                m_done.release();
++            }
++        });
++    }
++
++    ~SteppedShow()
++    {
++        m_stop = true;
++        m_go.release();
++        m_thread.join();
++        ShowClock::setTestMs(-1);
++    }
++
++    qint64 now() const { return m_now; }
++
++    void step(int count = 1)
++    {
++        for (int i = 0; i < count; ++i)
++        {
++            m_now += int(MasterTimer::tick());
++            ShowClock::setTestMs(m_now);
++            frame();
++            QCoreApplication::processEvents();      // what started and stopped
++            if (EffectScriptRunner *runner = m_doc->effectScriptRunner())
++                runner->slotTick();
++            if (ShowTreeController *st = m_doc->showTree())
++            {
++                if (st->m_refireTimer != nullptr && st->m_refireTimer->isActive())
++                    st->refireStep();
++                if (st->m_releaseTimer != nullptr && st->m_releaseTimer->isActive())
++                    st->releaseStep();
++                if (st->m_lifeTimer != nullptr && st->m_lifeTimer->isActive())
++                    st->lifeStep();
++                if (st->m_replayTimer != nullptr && st->m_replayTimer->isActive())
++                    st->slotReplayTick();
++            }
++            if (PadRun *pad = m_doc->programmer()->padRun(); pad != nullptr && m_now % PadRun::blinkMs() < int(MasterTimer::tick()))
++                pad->letGoFinishedOneShots();
++            QCoreApplication::processEvents();
++        }
++    }
++
++    /** One tick and its frame alone, no time passing. */
++    void frame()
++    {
++        m_go.release();
++        m_done.acquire();
++    }
++
++    /** @p ms of show time. */
++    void wait(int ms) { step((ms + int(MasterTimer::tick()) - 1) / int(MasterTimer::tick())); }
++
++    /** Until @p over, at most @p ms of show time. */
++    bool until(const std::function<bool()> &over, int ms)
++    {
++        for (const qint64 end = m_now + ms; !over() && m_now < end;)
++            step();
++        return over();
++    }
++
++    /** Run @p blocking, which waits for the engine's own thread to tick (stop
++     *  all and wait, a mode change): the ticks go on by themselves meanwhile. */
++    void ticking(const std::function<void()> &blocking)
++    {
++        std::atomic<bool> over { false };
++        std::thread pump([this, &over]() {
++            while (!over)
++            {
++                m_go.release();
++                m_done.acquire();
++                std::this_thread::sleep_for(std::chrono::milliseconds(1));
++            }
++        });
++        blocking();
++        over = true;
++        pump.join();
++    }
++
++private:
++    Doc *m_doc;
++    std::function<void(const QList<Universe *> &)> m_frame;
++    std::thread m_thread;
++    QSemaphore m_go, m_done;
++    std::atomic<bool> m_stop { false };
++    qint64 m_now = 1000;
++};
++
++#endif
+diff --git a/engine/test/hitruns/hitruns_test.cpp b/engine/test/hitruns/hitruns_test.cpp
+index 377b72c2e..4180341f3 100644
+--- a/engine/test/hitruns/hitruns_test.cpp
++++ b/engine/test/hitruns/hitruns_test.cpp
+@@ -17,7 +17,6 @@
+ 
+ #include "../common/stdprelude.h"       // every std header, before the define
+ 
+-#include <QElapsedTimer>
+ #include <QtTest>
+ #include <QFile>
+ 
+@@ -122,47 +121,36 @@ void HitRuns_Test::init()
+     m_hit = addHit("Hit", m_red->id(), m_breathe->id());
+ 
+     m_doc->inputOutputMap()->setBlackout(false);
+-    m_stop = false;
+-    // Off the main thread, as in the app: the effect runner deadlocks else.
+-    m_timer = std::make_unique<std::thread>([this]() {
+-        const Fixture *f = m_doc->fixtures().first();
+-        int red = -1, white = -1;
+-        for (quint32 c = 0; c < f->channels(); ++c)
+-        {
+-            const QLCChannel *ch = f->channel(c);
+-            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::Red && red < 0)
+-                red = int(f->address() + c);
+-            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && white < 0)
+-                white = int(f->address() + c);
+-        }
+-        QElapsedTimer clock;
+-        clock.start();
+-        while (!m_stop)
+-        {
+-            m_doc->masterTimer()->timerTick();
+-            const QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
+-            for (Universe *u : unis)
+-                u->processFaders();
+-            const QByteArray out = unis.at(0)->preGMValues();
+-            m_doc->inputOutputMap()->releaseUniverses(false);
+-            {
+-                QMutexLocker locker(&m_framesMutex);
+-                m_frames << Level{ int(uchar(out.at(red))), int(uchar(out.at(white))), clock.elapsed() };
+-            }
+-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+-        }
++    const Fixture *f = m_doc->fixtures().first();
++    int redCh = -1, whiteCh = -1;
++    for (quint32 c = 0; c < f->channels(); ++c)
++    {
++        const QLCChannel *ch = f->channel(c);
++        if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::Red && redCh < 0)
++            redCh = int(f->address() + c);
++        if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && whiteCh < 0)
++            whiteCh = int(f->address() + c);
++    }
++    m_show = std::make_unique<SteppedShow>(m_doc, [this, redCh, whiteCh](const QList<Universe *> &unis) {
++        const QByteArray out = unis.at(0)->preGMValues();
++        QMutexLocker locker(&m_framesMutex);
++        m_frames << Level{ int(uchar(out.at(redCh))), int(uchar(out.at(whiteCh))) };
++    });
++    /* The engine ticks when it likes: here, right between an effect's end and
++       the hit it ends with (connected before the app's own let go). */
++    connect(m_doc->effectScriptRunner(), &EffectScriptRunner::runsEnded, this, [this]() {
++        if (m_show)
++            m_show->frame();
+     });
+ }
+ 
+ void HitRuns_Test::cleanup()
+ {
+-    if (m_timer)
++    if (m_show)
+     {
+-        m_doc->masterTimer()->stopAllFunctions();
+-        QTest::qWait(100);
+-        m_stop = true;
+-        m_timer->join();
+-        m_timer.reset();
++        m_show->ticking([this]() { m_doc->masterTimer()->stopAllFunctions(); });
++        m_show->wait(100);
++        m_show.reset();
+     }
+     m_doc->setMode(Doc::Design);
+     delete m_doc;
+@@ -191,7 +179,7 @@ QList<HitRuns_Test::Level> HitRuns_Test::frames()
+ void HitRuns_Test::redOver(int ms, int *low, int *high)
+ {
+     frames();
+-    QTest::qWait(ms);
++    m_show->wait(ms);
+     *low = 255;
+     *high = 0;
+     const QList<Level> all = frames();
+@@ -215,7 +203,7 @@ void HitRuns_Test::showCue(bool operate)
+         go.command = ShowControl::Go;
+         go.chaser = st->cueList(m_list)->chaser;
+         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
++        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
+     }
+     else
+     {
+@@ -223,10 +211,10 @@ void HitRuns_Test::showCue(bool operate)
+         m_doc->controlMap()->setSelectedTargets({ ControlMap::cue(m_cue) });
+     }
+     // Until the cue's white is on them.
+-    Level now{ -1, -1, 0 };
++    Level now{ -1, -1 };
+     for (int i = 0; i < 50 && now.white != kCueWhite; ++i)
+     {
+-        QTest::qWait(60);
++        m_show->wait(60);
+         const QList<Level> f = frames();
+         if (!f.isEmpty())
+             now = f.last();
+@@ -267,7 +255,6 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
+     const Function *hit = m_doc->function(st->lookFunction(m_hit));
+     QVERIFY(hit != nullptr);
+ 
+-    int stalls = 0;
+     for (int time = 1; time <= 2; ++time)
+     {
+         const QByteArray which = "press " + QByteArray::number(time);
+@@ -275,38 +262,25 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
+         press();
+         if (mode != ControlMap::Momentary)
+             letGo();
+-        QTRY_VERIFY2_WITH_TIMEOUT(hit->isRunning(), which.constData(), 1000);
++        QVERIFY2(m_show->until([&]() { return hit->isRunning(); }, 1000), which.constData());
+         // Its run over, it lets go by itself: the button and the key are free.
+-        QTRY_VERIFY2_WITH_TIMEOUT(!hit->isRunning(), which.constData(), kRunMs * 5);
+-        QTest::qWait(150);
++        QVERIFY2(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 5), which.constData());
++        m_show->wait(150);
+         letGo();
+ 
+         // One pulse: up from the floor to the top and down again, all red...
+         const QList<Level> f = frames();
+-        int first = -1, top = -1, last = -1, seen = 0;
++        int first = -1, top = -1, last = -1;
+         for (int i = 0; i < f.size(); ++i)
+         {
+             if (f.at(i).white >= 60)
+                 continue;                                   // the cue, not the hit
+-            ++seen;
+             if (first < 0)
+                 first = i;
+             if (top < 0 || f.at(i).red > f.at(top).red)
+                 top = i;
+             last = i;
+         }
+-        /* The run is on the wall clock: a machine that stood still in it, or
+-           just before (GitHub's Mac, "from 117 to 254"), did not see where the
+-           pulse began. Press again. */
+-        qint64 gap = 0;
+-        for (int i = qMax(1, first - 1); i <= last && i < f.size(); ++i)
+-            gap = qMax(gap, f.at(i).at - f.at(i - 1).at);
+-        if ((gap > kRunMs / 10 || seen < kRunMs / 20 / 2) && stalls < 8)
+-        {
+-            ++stalls;
+-            --time;
+-            continue;
+-        }
+         QVERIFY2(top >= 0, which.constData());
+         const QByteArray levels = which + ": from " + QByteArray::number(f.at(first).red) + " to "
+                                   + QByteArray::number(f.at(top).red) + ", ends at " + QByteArray::number(f.at(last).red);
+@@ -349,27 +323,27 @@ void HitRuns_Test::aLoopingHitPlaysOneCycle()
+     frames();
+     press();
+     letGo();
+-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 3);
++    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 3));
+     int top = 0;
+     const QList<Level> tapped = frames();
+     for (const Level &l : tapped)
+         top = qMax(top, l.red);
+     QVERIFY2(top > 200, qPrintable(QString::number(top)));
+-    QTest::qWait(200);
++    m_show->wait(200);
+     redOver(200, &low, &high);
+     QCOMPARE(low, kCueWhite);
+     QCOMPARE(high, kCueWhite);
+ 
+     press();
+-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+-    QTest::qWait(kRunMs * 2);
++    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
++    m_show->wait(kRunMs * 2);
+     redOver(kRunMs * 2, &low, &high);
+     QVERIFY(hit->isRunning());
+     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
+     letGo();
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
+-    QTest::qWait(200);
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
++    m_show->wait(200);
+     redOver(200, &low, &high);
+     QCOMPARE(low, kCueWhite);
+     QCOMPARE(high, kCueWhite);
+@@ -416,9 +390,9 @@ void HitRuns_Test::aHitEndsByItself()
+         frames();
+         press();
+         letGo();
+-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), qMax(holdMs, 200) + 500);
+-        QTest::qWait(fadeMs + 200);
++        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
++        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, qMax(holdMs, 200) + 500));
++        m_show->wait(fadeMs + 200);
+         const QList<Level> f = frames();
+         int full = 0, between = 0;
+         for (const Level &l : f)
+@@ -435,13 +409,13 @@ void HitRuns_Test::aHitEndsByItself()
+     }
+ 
+     press();
+-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+-    QTest::qWait(holdMs + 500);
++    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
++    m_show->wait(holdMs + 500);
+     redOver(200, &low, &high);
+     QCOMPARE(low, 255);                 // held: up
+     letGo();
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
+-    QTest::qWait(fadeMs + 200);
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
++    m_show->wait(fadeMs + 200);
+     redOver(100, &low, &high);
+     QCOMPARE(high, kCueWhite);
+ }
+@@ -465,14 +439,14 @@ void HitRuns_Test::subGoAndFlashPlayTheHitOut()
+     for (bool held : { false, true })
+     {
+         QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteControlMap));
+-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+         if (held)
+-            QTest::qWait(900);
++            m_show->wait(900);
+         else
+-            QTest::qWait(200);
++            m_show->wait(200);
+         QVERIFY(hit->isRunning());
+         m_doc->showControl()->subGoRelease(ShowControl::RouteControlMap);
+-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
++        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
+     }
+ 
+     /* A hit's Hold holds back no GO: the cue goes at once, the hit on over
+@@ -482,26 +456,26 @@ void HitRuns_Test::subGoAndFlashPlayTheHitOut()
+     QVERIFY(st->setCue(c));
+     st->holdHit(id, "a key");
+     hit->start(m_doc->masterTimer(), FunctionParent::controlMap());
+-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+     sub.command = ShowControl::Go;
+     QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteKey));
+-    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), next, 500);
++    QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == next; }, 500));
+     QVERIFY(hit->isRunning());
+     st->letHit(id, "a key");
+     hit->stop(FunctionParent::master());
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
+     c.hold = 500;
+     QVERIFY(st->setCue(c));
+ 
+     for (bool held : { false, true })
+     {
+         hit->flash(m_doc->masterTimer(), false, false);
+-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+-        QTest::qWait(held ? 900 : 100);
++        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
++        m_show->wait(held ? 900 : 100);
+         hit->unFlash(m_doc->masterTimer());
+-        QTest::qWait(150);
++        m_show->wait(150);
+         QCOMPARE(hit->isRunning(), !held);      // tapped: its Hold is not over
+-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
++        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
+     }
+ }
+ 
+@@ -522,22 +496,22 @@ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
+     st->holdHit(m_hit, "first");
+     st->holdHit(blue, "second");
+     first->start(m_doc->masterTimer(), FunctionParent::controlMap());
+-    QTest::qWait(300);
+-    redOver(kRunMs * 5, &low, &high);
++    m_show->wait(300);
++    redOver(kRunMs * 2, &low, &high);
+     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
+ 
+     second->start(m_doc->masterTimer(), FunctionParent::controlMap());
+-    QTest::qWait(300);
+-    redOver(kRunMs * 5, &low, &high);
++    m_show->wait(300);
++    redOver(kRunMs * 2, &low, &high);
+     QCOMPARE(high, 0);
+ 
+     second->stop(FunctionParent::controlMap());
+-    QTest::qWait(300);
+-    redOver(kRunMs * 5, &low, &high);
++    m_show->wait(300);
++    redOver(kRunMs * 2, &low, &high);
+     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
+ 
+     first->stop(FunctionParent::controlMap());
+-    QTest::qWait(300);
++    m_show->wait(300);
+     redOver(200, &low, &high);
+     QCOMPARE(low, kCueWhite);
+     QCOMPARE(high, kCueWhite);
+@@ -553,7 +527,7 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
+     m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(id), ControlMap::StartOnly });
+     showCue(false);
+     st->pickCue(id);
+-    QTest::qWait(300);
++    m_show->wait(300);
+     int low = 0, high = 0;
+     redOver(200, &low, &high);
+     QCOMPARE(low, kCueWhite);
+@@ -579,11 +553,11 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
+             QVERIFY(st->replay(id));
+             if (way == 3)               // again while it is on: from its start
+             {
+-                QTest::qWait(100);
++                m_show->wait(100);
+                 QVERIFY(st->replay(id));
+             }
+         }
+-        QTest::qWait(900);
++        m_show->wait(900);
+         const QList<Level> f = frames();
+         high = 0;
+         for (const Level &l : f)
+@@ -595,11 +569,11 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
+     }
+ 
+     st->setPreviewSolo(id, ShowTree::invalidId());
+-    QTest::qWait(300);
++    m_show->wait(300);
+     redOver(300, &low, &high);
+     QCOMPARE(low, 255);
+     st->setPreviewSolo(id, st->cue(id)->layers.first().id);
+-    QTest::qWait(300);
++    m_show->wait(300);
+     redOver(300, &low, &high);
+     QCOMPARE(low, 255);
+ }
+@@ -640,14 +614,14 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
+         go.command = ShowControl::Go;
+         go.chaser = st->cueList(m_list)->chaser;
+         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
++        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
+     }
+     else
+         st->pickCue(m_cue);
+ 
+     int low = 0, high = 0;
+     press();
+-    QTRY_VERIFY(hit->isRunning());
++    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 5000));
+     redOver(300, &low, &high);
+     QCOMPARE(high, 0);
+     // Something lights them while it is held: they take its colour.
+@@ -658,20 +632,20 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
+                 lights->setValue(f->id(), c, 60);
+     m_doc->addFunction(lights);
+     lights->start(m_doc->masterTimer(), FunctionParent::master());
+-    QTest::qWait(150);
++    m_show->wait(150);
+     redOver(100, &low, &high);
+     QCOMPARE(low, 255);
+     lights->stop(FunctionParent::master());
+     letGo();
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
+-    QTest::qWait(150);
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 2000));
++    m_show->wait(150);
+ 
+     // With an intensity: at its level in the first frame it shows in, and gone.
+     if (operate)
+     {
+         // The list from its start again: a GO past its only cue ends it.
+         m_doc->showControl()->allOff(ShowControl::RouteKey);
+-        QTRY_COMPARE(st->runningCue(m_list), ShowTree::invalidId());
++        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == ShowTree::invalidId(); }, 5000));
+         m_doc->setMode(Doc::Design);
+     }
+     QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+@@ -685,21 +659,21 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
+         go.command = ShowControl::Go;
+         go.chaser = st->cueList(m_list)->chaser;
+         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
++        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
+     }
+     else
+     {
+         st->stopPreview();
+         st->pickCue(m_cue);
+     }
+-    QTest::qWait(150);          // well inside the cue's 3 s
++    m_show->wait(150);          // well inside the cue's 3 s
+     frames();
+     QSignalSpy played(hit, &Function::running);     // over in a tick or two
+     press();
+     letGo();
+-    QTRY_COMPARE(played.count(), 1);
+-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
+-    QTest::qWait(150);
++    QVERIFY(m_show->until([&]() { return played.count() == 1; }, 5000));
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 2000));
++    m_show->wait(150);
+     const QList<Level> f = frames();
+     QList<int> lit;
+     for (const Level &l : f)
+@@ -731,25 +705,14 @@ void HitRuns_Test::aHeldHitGoesAtItsRelease()
+     showCue(operate);
+     if (QTest::currentTestFailed())
+         return;
+-    // How long it is still on after the key is up: the best of a few, for a slow machine.
+-    auto after = [&](int heldMs) -> qint64 {
+-        qint64 best = 100000;
+-        for (int i = 0; i < 5; ++i)
+-        {
+-            press();
+-            QTest::qWait(heldMs);
+-            QElapsedTimer up;
+-            up.start();
+-            letGo();
+-            while (hit->isRunning() && up.elapsed() < 3000)
+-                QTest::qWait(2);
+-            best = qMin(best, up.elapsed());
+-            QTest::qWait(60);
+-        }
+-        return best;
+-    };
+-    const qint64 held = after(500);
+-    QVERIFY2(held < 150, qPrintable(QString("on %1 ms after the key was up").arg(held)));
++    press();
++    m_show->wait(500);
++    QVERIFY(hit->isRunning());
++    letGo();
++    const qint64 up = m_show->now();
++    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
++    const qint64 after = m_show->now() - up;
++    QVERIFY2(after < 100, qPrintable(QString("on %1 ms after the key was up").arg(after)));
+ }
+ 
+ /* "wasn't in ST .. was in CU .. it didn't fire" (2026-12-24): a cue clicked in
+@@ -787,15 +750,15 @@ void HitRuns_Test::aCueShownFromAnywhereArmsItsHits()
+         QSignalSpy played(hit, &Function::running);
+         press();
+         letGo();
+-        QTRY_COMPARE(played.count(), 1);
+-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 5);
++        QVERIFY(m_show->until([&]() { return played.count() == 1; }, 5000));
++        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 5));
+     }
+     // Back on the other one: dead again.
+     st->pickCue(other);
+     QVERIFY(!cm->isArmed(ControlMap::hit(shownHit)));
+     press();
+     letGo();
+-    QTest::qWait(100);
++    m_show->wait(100);
+     QVERIFY(!hit->isRunning());
+ }
+ 
+@@ -815,13 +778,13 @@ void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
+     const quint32 layer = st->addLayer(m_cue, t);
+     QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(m_breathe->id())));
+     st->pickCue(m_cue);
+-    QTest::qWait(300);
++    m_show->wait(300);
+ 
+     LayerRides *rides = m_doc->controlMap()->layerRides();
+     const auto over = [&](QSet<int> *stage, QSet<int> *fader) {
+         for (int i = 0; i < 12; ++i)
+         {
+-            QTest::qWait(35);
++            m_show->wait(35);
+             *stage << uchar(m_doc->inputOutputMap()->universe(0)->preGMValues().at(100));
+             *fader << rides->level(layer);
+         }
+@@ -835,7 +798,7 @@ void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
+     half->setValue(121);
+     m_doc->addPalette(half);
+     QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(half->id())));
+-    QTest::qWait(300);
++    m_show->wait(300);
+     fader.clear();
+     over(&stage, &fader);
+     QCOMPARE(fader, QSet<int>{ 121 });
+@@ -856,8 +819,8 @@ void HitRuns_Test::aStartOnlyKeyOnALookPlaysItsRunAgain()
+     {
+         press();
+         letGo();
+-        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 0, 1000);
+-        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 1, kRunMs * 5);
++        QVERIFY(m_show->until([&]() { return m_doc->effectScriptRunner()->oneShotState(look->id()) == 0; }, 1000));
++        QVERIFY(m_show->until([&]() { return m_doc->effectScriptRunner()->oneShotState(look->id()) == 1; }, kRunMs * 5));
+         QVERIFY(look->isRunning());
+     }
+ }
+diff --git a/engine/test/hitruns/hitruns_test.h b/engine/test/hitruns/hitruns_test.h
+index db304d419..28a5573f5 100644
+--- a/engine/test/hitruns/hitruns_test.h
++++ b/engine/test/hitruns/hitruns_test.h
+@@ -19,11 +19,10 @@
+ #define HITRUNS_TEST_H
+ 
+ #include <QObject>
+-#include <QElapsedTimer>
+ #include <QMutex>
+-#include <atomic>
+ #include <memory>
+-#include <thread>
++
++#include "../common/steppedshow.h"
+ 
+ class Doc;
+ class QLCPalette;
+@@ -57,7 +56,7 @@ private slots:
+     void aStartOnlyKeyOnALookPlaysItsRunAgain();
+ 
+ private:
+-    struct Level { int red; int white; qint64 at; };     // at: ms
++    struct Level { int red; int white; };
+     /** Every frame sent since the last call. */
+     QList<Level> frames();
+     /** Red's highest and lowest over @p ms. */
+@@ -71,8 +70,7 @@ private:
+     Doc *m_doc = nullptr;
+     quint32 m_group = 0, m_list = 0, m_cue = 0, m_hit = 0;
+     QLCPalette *m_red = nullptr, *m_blue = nullptr, *m_breathe = nullptr;
+-    std::unique_ptr<std::thread> m_timer;
+-    std::atomic<bool> m_stop{false};
++    std::unique_ptr<SteppedShow> m_show;
+     QMutex m_framesMutex;
+     QList<Level> m_frames;
+ };
+diff --git a/engine/test/showplayback/showplayback_test.cpp b/engine/test/showplayback/showplayback_test.cpp
+index 21dde1e10..5212d067c 100644
+--- a/engine/test/showplayback/showplayback_test.cpp
++++ b/engine/test/showplayback/showplayback_test.cpp
+@@ -64,13 +64,13 @@ void ShowPlayback_Test::init()
+     dir.setFilter(QDir::Files);
+     dir.setNameFilters(QStringList() << QString("*%1").arg(KExtFixture));
+     QVERIFY(m_doc->fixtureDefCache()->loadMap(dir));
+-    m_doc->masterTimer()->start();
++    m_show = std::make_unique<SteppedShow>(m_doc);
+ }
+ 
+ void ShowPlayback_Test::cleanup()
+ {
+     stopAll();
+-    m_doc->masterTimer()->stop();
++    m_show.reset();
+     delete m_doc;
+     m_doc = nullptr;
+ }
+@@ -104,18 +104,7 @@ void ShowPlayback_Test::stopAll()
+ 
+ void ShowPlayback_Test::tick(int n)
+ {
+-    /* The timer runs on its own thread, as in the app (the effect host's
+-       stop slot claims the universes: on this thread, under a tick of our
+-       own, it would wait for itself). Nothing is patched, so no universe
+-       thread runs their faders: here, a frame per tick. */
+-    for (int i = 0; i < n; ++i)
+-    {
+-        QTest::qWait(int(MasterTimer::tick()));
+-        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+-        for (Universe *u : ua)
+-            u->processFaders();
+-        m_doc->inputOutputMap()->releaseUniverses(false);
+-    }
++    m_show->step(n);
+ }
+ 
+ /* Every universe's output, 512 a universe. */
+@@ -722,7 +711,7 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
+             tick(6);
+             LEVELS(255, b, c);
+         }
+-        QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 3000);
++        QVERIFY(m_show->until([&]() { return !st->isHitOn(hit); }, 3000));
+         tick(3);
+         LEVELS(255, 255, 52);
+     }
+@@ -770,7 +759,7 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
+     replayed();
+     if (QTest::currentTestFailed())
+         return;
+-    QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 6000);
++    QVERIFY(m_show->until([&]() { return !st->isHitOn(hit); }, 6000));
+     // Solo: the hit alone; let go, the cue comes back under it.
+     st->setPreviewSolo(hit, layer);
+     tick(10);
+@@ -826,18 +815,18 @@ void ShowPlayback_Test::replayPlaysALooksWaitAndTheCuesCurve()
+     tick(8);
+     LEVELS(255, 255, 52);               // picked: where it ends up, no wait
+     QVERIFY(st->replay(r.c2));
+-    QElapsedTimer since;
++    qint64 since = -1;
+     int waited = 0, half = 0;
+     for (int i = 0; i < 300 && st->isReplaying(); ++i)
+     {
+         tick();
+         const QByteArray f = frame();
+-        if (!since.isValid() && uchar(f.at(0)) > 128)
+-            since.start();
+-        if (half == 0 && since.isValid() && uchar(f.at(0)) >= 192)
+-            half = int(since.elapsed());
+-        if (waited == 0 && since.isValid() && uchar(f.at(1)) > 0)
+-            waited = int(since.elapsed());
++        if (since < 0 && uchar(f.at(0)) > 128)
++            since = m_show->now();
++        if (half == 0 && since >= 0 && uchar(f.at(0)) >= 192)
++            half = int(m_show->now() - since);
++        if (waited == 0 && since >= 0 && uchar(f.at(1)) > 0)
++            waited = int(m_show->now() - since);
+     }
+     QVERIFY(!st->isReplaying());
+     LEVELS(255, 255, 52);
+@@ -892,23 +881,29 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
+         }
+         return true;
+     };
++    // The half second after a change is a timer of the app's: real time.
++    auto settle = []() { QTest::qWait(600); };
+     QSignalSpy replayed(st, &ShowTreeController::replayed);
+     QVERIFY(ShowTreeController::autoReplay());
+     QVERIFY(drag());                                // nothing while it moves
++    settle();
+     QCOMPARE(comesUp(80), 1);                       // once, when it stops
+     QCOMPARE(int(uchar(frame().at(1))), 51);
+ 
+     // Turned off: only the button does.
+     st->setAutoReplay(false);
+     QVERIFY(drag());
++    settle();
+     QCOMPARE(comesUp(50), 0);
+     st->setAutoReplay(true);
+ 
+     // One that loops is never started again.
+     bump->setEffectParamValue(EffectRuns::runsKey(), 0);
+     m_doc->effectScriptRunner()->updateEffectParams(bump->id());
++    settle();
+     comesUp(50);
+     QVERIFY(drag());
++    settle();
+     QCOMPARE(comesUp(50), 0);
+     QCOMPARE(replayed.count(), 0);
+ 
+@@ -921,7 +916,7 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
+         tick(3);
+     }
+     QCOMPARE(replayed.count(), 0);
+-    tick(30);
++    settle();
+     QCOMPARE(replayed.count(), 1);
+     QCOMPARE(replayed.at(0).at(0).toUInt(), r.c2);
+     PLAYED_OUT();
+@@ -931,7 +926,7 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
+     QVERIFY(st->setCue(two));
+     QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.half)));
+     st->previewCue(r.c1);
+-    tick(40);
++    settle();
+     QCOMPARE(replayed.count(), 1);
+     st->stopPreview();
+ }
+diff --git a/engine/test/showplayback/showplayback_test.h b/engine/test/showplayback/showplayback_test.h
+index f458014b2..ba2924d0b 100644
+--- a/engine/test/showplayback/showplayback_test.h
++++ b/engine/test/showplayback/showplayback_test.h
+@@ -22,6 +22,9 @@
+ 
+ #include <QObject>
+ #include <QList>
++#include <memory>
++
++#include "../common/steppedshow.h"
+ 
+ class Chaser;
+ class Doc;
+@@ -72,6 +75,7 @@ private:
+ 
+ private:
+     Doc *m_doc = nullptr;
++    std::unique_ptr<SteppedShow> m_show;
+ };
+ 
+ #endif
+-- 
+2.43.0
+
