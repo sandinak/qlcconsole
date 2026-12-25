@@ -185,13 +185,17 @@ then holds its floor or releases. Looping, the spread stays an offset in
 the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
-A **Toggle** button on a hit that carries a Once or N times effect plays
-it again when you press after it has finished: the hit stays on, and it
-breathes again. A press while it is still playing turns the hit off, as
-for any Toggle. So to turn such a hit off after its breath has ended,
-press once to start the next breath and press again during it (or use a
-Stop all button). **Flash** breathes on every press as before, and a hit
-with no one-shot is on and off as ever.
+**A hit that carries a Once or N times effect lets go by itself** when the
+run is over (all of them, if it has several), in Design and Operate,
+whatever fired it: a console key, a button, the pad. The cue is back, and
+the next press plays the hit again. At the end makes no difference there:
+the effect keeps its last frame until the hit is off. A press on a
+**Toggle** while it is still playing turns the hit off, as for any Toggle.
+A hit whose effect loops ends by itself too, after its
+[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
+until you let go. A button or key
+on a look or a collection that is no hit stays on after the run, and the
+next press plays it again.
 
 Each new start of what carries the effect plays a Once or N times effect
 again from its start. That includes a cue's **GO** (also the next cue
@@ -835,8 +839,16 @@ step, so the chase is not offered for it.
 | **Lights** | All on the same pattern, or each laser a step on from the last |
 
 Only the pattern is set. Turning the laser on, its colour and its size stay
-with the scene's other looks, and a hazardous laser still needs its hold
-before it lights ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+with the scene's other looks.
+
+**It never steps a laser that is a hazard**, armed or not: a hazard takes
+only the levels its cue sets, never an effect's
+([Hazards and arming](fixture-manager.md#hazards-and-arming)). That is a
+laser of class 3R or above, and one whose definition gives no class, as
+none of the bundled ones do. Where the label says class 1 to 2M, set
+**Laser class** on the definition's Hazard tab and the chase runs. For the
+others, set the pattern in each cue; Show Review lists the cues where an
+effect is on a hazard (**FIX-24**).
 
 ## Pixels and grids
 

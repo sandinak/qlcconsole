@@ -159,7 +159,7 @@ void EffectInstance::setStringParamValue(const QString &name, const QString &val
     m_stringParamValues[name] = value;
 }
 
-void EffectInstance::reloadParamsFromPalette()
+void EffectInstance::reloadParamsFromPalette(bool restart)
 {
     // Live param edit (main thread): overlay the palette's current param values
     // onto the running instance WITHOUT resetting m_state, so a param change
@@ -173,7 +173,8 @@ void EffectInstance::reloadParamsFromPalette()
     /* How it runs, before and after: a Runs edit (Loop to Once, Once to
        3 times) plays the run again from its start, and so does a new speed
        for a wave that has finished its cycles -- what the edit does is
-       seen, not a frozen last frame. */
+       seen, not a frozen last frame. Not with @a restart off: whoever edits
+       plays it again when the change stops. */
     const QString cyc = m_script.isOneShot() ? QString() : m_script.cycleParam();
     const double runsWas = m_paramValues.value(EffectRuns::runsKey(), -1.0);
     const double cycleWas = cyc.isEmpty() ? 0.0 : m_paramValues.value(cyc, 0.0);
@@ -189,8 +190,9 @@ void EffectInstance::reloadParamsFromPalette()
     for (auto it = m_overrides.constBegin(); it != m_overrides.constEnd(); ++it)
         if (it.key() != spreadOverrideKey() && it.key() != hueOverrideKey())
             m_paramValues[it.key()] = it.value();
-    if (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
-        || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas))
+    if (restart
+        && (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
+            || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas)))
         restartRun();
     /* An effect idling for input (canIdle()) plays the change now: Floor
        Lights to Off left a follow spot's last frame on the floor until the
@@ -397,6 +399,16 @@ void EffectInstance::sceneStarted()
 bool EffectInstance::endsByRuns() const
 {
     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
+}
+
+int EffectInstance::loopCycleMs() const
+{
+    if (endsByRuns() || m_script.cycleParam().isEmpty())
+        return 0;
+    bool ok = false;
+    const double rate = paramValue(m_script.cycleParam(), &ok);
+    // A minute at most: a wave slowed to nothing must not hold a hit up.
+    return ok && rate > 0.0 ? int(qMin(1000.0 / rate, 60000.0)) : 0;
 }
 
 void EffectInstance::restartRun()
@@ -770,9 +782,10 @@ void EffectInstance::runTick()
             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
         {
             m_oneShotDone = true;
-            if (runs.release)
+            const bool letGo = runs.release && !m_endsItsHit;
+            if (letGo)
                 writes.clear();
-            endDeviceRun(device, runs.release);
+            endDeviceRun(device, letGo);
         }
     }
 
@@ -3776,7 +3789,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 // Base from the scene's Dimmer look; full if the scene sets none.
                 // A scale, not a set: two dimmer effects on it multiply.
-                const uchar base = sceneBaseValue(fid, miCh, 255);
+                const uchar base = sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
@@ -3804,7 +3817,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     if (!isEmitter) continue;
                     // Default to full so a fixture with no Colour look still
                     // flickers (user choice) rather than staying dark.
-                    const uchar base = sceneBaseValue(fid, c, 255);
+                    const uchar base = sceneBaseValue(fid, c, fxi->levelCeiling(c));
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
@@ -3882,7 +3895,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         auto writeEmitter = [&](QLCChannel::PrimaryColour colour, uchar dmxValRaw) -> bool {
             // Scale colour output by the scene's actuation envelope (so the effect
             // ramps in/holds with the scene) and by the look's master Dimmer.
-            uchar dmxVal = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
+            const uchar level = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
             bool matched = false;
             // Only THIS head's channels — so a pixel effect colours one pixel, not
             // the whole (multi-head) fixture.
@@ -3899,6 +3912,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
                                    ch->group() == QLCChannel::Intensity);
                 if (isColourCh)
                 {
+                    // Under its strobe, where the two share the channel.
+                    const uchar dmxVal = fxi->levelToValue(c, level);
                     // Skip zero-value colour writes: they're HTP-merged (replace=false)
                     // so max(base,0) leaves the base untouched — writing them just
                     // churns the fader and, more importantly, keeps an idle frame
@@ -3966,7 +3981,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 uchar amt = (uchar)qBound(0, (int)qRound(av.toInt() * envelope), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
-                               amt, fxid, miCh, /*replace=*/true});
+                               fxi->levelToValue(miCh, amt),
+                               fxid, miCh, /*replace=*/true});
             }
             else
             {

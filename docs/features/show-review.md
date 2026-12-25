@@ -232,10 +232,26 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   as** was set in Fixture Properties to something other than its
   definition and plot symbol suggest — a relay set to Light, a fogger to
   Machinery. Check it is meant, and accept it.
-- **FIX-21** A 3R or stronger laser treated as a light (a warning): a
-  laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
-  previews, edits and Locate can fire it. Accept it with the note naming
-  who approved it.
+- **FIX-21** A hazard set to behave as less (a warning): a fixture its
+  definition makes a hazard, set in Fixture Properties to behave as a
+  **Light** or another kind that is less. It is not followed: the unit
+  stays a hazard. Set **Behaves as** back to **Auto**; if the definition
+  is wrong, edit it, or a copy of it, in the Fixture Editor.
+- **FIX-26** A laser that may still fire while it is held off (a warning):
+  a hazard laser whose definition names no off value at 0 and whose
+  **Hazard** tab nobody has confirmed, so the 0 the app holds it at may not
+  be dark. Look at the real unit with every channel at 0, on its key switch
+  until you have, then mark the tab, or accept it. A class 1 or 2 laser
+  isn't listed.
+- **FIX-27** A hazard whose channels aren't marked (a note, once per
+  definition): nobody has confirmed, on the definition's **Hazard** tab,
+  at which values some or all of its channels can cause output. Those
+  channels stay locked at every value until it is armed or held. A laser
+  whose definition gives no laser class is listed here too.
+- **FIX-28** A hazard with no known off value (a warning, once per
+  definition): its definition says a channel can cause output at every
+  value, or nobody knows whether it is off at 0. A stop sends 0, which
+  may not be dark: use the unit's key switch or emergency stop.
 - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
@@ -250,9 +266,17 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   computer, and a hazard held from a spotter's phone while the show has
   no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
-  with its kind and every switch, guessed or set by hand. Accept each once
-  checked; one whose behaviour changes (a rename can change a guess) is
-  listed again.
+  with its kind and every switch, and where that comes from: its
+  definition, set by hand, an older show's hazard type, or a guess. Accept
+  each once checked; one whose behaviour changes (a rename can change a
+  guess) is listed again. A guess is best settled in the definition: the
+  Fixture Editor's **Hazard** tab.
+- **FIX-29** Hazard types from an older show (a warning per type): the show
+  still has a row from the old **Hazard types** list. It works as it did.
+  **Fix** puts what it says (kind, Burst limit, laser safety officer,
+  clearance, notes) on its fixtures, here and at every venue, and takes the
+  row away; nothing gets less protected
+  ([What a hazard's fixture carries](fixture-manager.md#what-a-hazards-fixture-carries)).
 - **FIX-24** An effect on a hazard (a note per cue): an EFX, an RGB
   matrix, an effect look or a chase inside the cue reaches a hazard. A
   hazard takes only its cue's own level, so the effect never drives it:

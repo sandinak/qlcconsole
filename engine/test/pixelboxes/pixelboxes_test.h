@@ -80,6 +80,8 @@ private slots:
     void aLoopSetToFinishRunsItsLastWaveOut_data();
     void aLoopSetToFinishRunsItsLastWaveOut();
     /** N times: the waves begun finish, the rest are dropped. */
+    void aReplayLeavesNoWaveBehind_data();
+    void aReplayLeavesNoWaveBehind();
     void anEarlyGoDropsTheWavesNotBegun();
     /** On a head with a dimmer, the look's colour stays under a finishing
      *  wave to its end, and nothing lights up again behind it. */

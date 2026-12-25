@@ -131,7 +131,8 @@ private slots:
      *  nothing"): a selected hit plays alone, as a cue does -- an empty
      *  one is a dark rig, also with a list running; Solo on a hit's layer
      *  plays only that layer. */
-    void anEmptyHitShowsNothingAndSoloShowsOnlyIt();
+    void anEmptyHitShowsItsCueAndSoloShowsOnlyIt();
+    void aPickedHitShowsOverItsCue();
     /** A running list that follows on by itself under the preview never
      *  flashes through: every cue of it is held, not only the one playing. */
     void anAutoFollowUnderThePreviewStaysOffStage();
@@ -304,6 +305,10 @@ private slots:
     void recordLitTakesARunningLooksLayers();
     void lookCommands();
     void hitCommandMakesAndPlaysAHit();
+    void aCuesHitsAreNumbered();
+    void deletingAHitRenamesNoOther();
+    void hitNumbersAreSavedAndRead();
+    void hitsByNumberOnTheCommandLine();
     void hitForCueCommand();
     void anOlderLooksSectionKeepsItsName();
     void aFlashButtonPlaysAHitWhileHeld();

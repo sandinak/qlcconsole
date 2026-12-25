@@ -51,6 +51,8 @@
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "showfeatures.h"
+#include "outputrulekeeper.h"
+#include "itemicons.h"
 
 using namespace ShowTree;
 
@@ -75,7 +77,8 @@ public:
         const QStringList warn = index.data(ShowTreeView::WarnPiecesRole).toStringList()
                                  + index.data(ShowTreeView::MeantPiecesRole).toStringList()
                                  + index.data(ShowTreeView::LitPiecesRole).toStringList();
-        if (warn.isEmpty() && index.data(ShowTreeView::NoteMarkRole).toString().isEmpty())
+        const QString hazard = index.data(ShowTreeView::HazardPieceRole).toString();
+        if (warn.isEmpty() && hazard.isEmpty() && index.data(ShowTreeView::NoteMarkRole).toString().isEmpty())
         {
             QStyledItemDelegate::paint(painter, option, index);
             return;
@@ -100,7 +103,17 @@ public:
         const QList<QPair<QString, QColor>> pieces = ShowTreeView::flagPieces(index, fg, opt.palette.color(QPalette::Base));
         for (int i = 0; i < pieces.count(); ++i)
         {
-            const QString piece = pieces.at(i).first + (i + 1 < pieces.count() ? QStringLiteral(", ") : QString());
+            QString piece = pieces.at(i).first + (i + 1 < pieces.count() ? QStringLiteral(", ") : QString());
+            if (!hazard.isEmpty() && pieces.at(i).first == hazard)
+            {
+                // Its "H " as the red mark a hazard's icon wears.
+                const int side = qMin(r.height() - 2, fm.height());
+                if (x + side > r.right())
+                    break;
+                ItemIcons::paintHazardMark(painter, QRectF(x, r.top() + (r.height() - side) / 2.0, side, side));
+                x += side + 4;
+                piece = piece.mid(2);
+            }
             const int w = fm.horizontalAdvance(piece);
             const QString shown = (x + w > r.right()) ? fm.elidedText(piece, Qt::ElideRight, r.right() - x) : piece;
             painter->setPen(pieces.at(i).second);
@@ -320,6 +333,66 @@ void ShowTreeView::backwashLayerMenu(QMenu *menu, quint32 cueId, quint32 layerId
     a->setObjectName(QStringLiteral("stBackwashNotMeant"));
     a->setToolTip(tr("Take back I Meant It for this layer: Show Review warns again where its light "
                      "lands on the cyc"));
+}
+
+QString ShowTreeView::hazardKey() const
+{
+    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    QStringList out;
+    if (k != nullptr)
+        for (quint32 id : k->hazards())
+        {
+            const Fixture *fx = m_doc->fixture(id);
+            out << QStringLiteral("%1|%2|%3|%4").arg(id).arg(int(k->isBurstHazard(id)))
+                       .arg(fx != nullptr ? fx->name() : QString(), k->spotterNames(k->spottersOf(id)));
+        }
+    return out.join(QLatin1Char('\n'));
+}
+
+void ShowTreeView::refreshHazardBadges()
+{
+    // Not while a show loads: Doc::loaded builds the rows once at the end.
+    if (m_doc->loadStatus() == Doc::Loading || hazardKey() == m_hazardKey)
+        return;
+    buildTree();
+    updateInspector();      // Timing ▸ Needs
+}
+
+QString ShowTreeView::hazardBadge(const QList<quint32> &hazards, QString *tip) const
+{
+    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    if (k == nullptr || hazards.isEmpty())
+        return QString();
+    QStringList names, tips;
+    bool nobody = false;
+    for (quint32 id : hazards)
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        const QString hazard = fx != nullptr ? fx->name() : tr("A hazard");
+        const QList<quint32> list = k->spottersOf(id);
+        if (list.isEmpty())
+        {
+            nobody = true;
+            tips << tr("%1 has no spotter, so it never fires. Give it one in File ▸ Show Settings ▸ Hazards.").arg(hazard);
+            continue;
+        }
+        for (quint32 s : list)
+        {
+            const QString n = k->spotterNames({ s });
+            if (!names.contains(n))
+                names << n;
+        }
+        const QString who = k->spotterNames(list);
+        tips << (k->isBurstHazard(id)
+                     ? tr("%1 is a hazard: it fires only while held by %2.").arg(hazard, who)
+                     : tr("%1 is a hazard: it stays off until armed by %2.").arg(hazard, who));
+    }
+    // Never ", " in it: that parts the badges. A spotter's name has no " + ".
+    if (nobody)
+        names.prepend(tr("no spotter"));
+    if (tip != nullptr)
+        *tip = tips.join(QLatin1Char('\n'));
+    return QStringLiteral("H ") + names.join(QStringLiteral(" + ")).replace(QStringLiteral(", "), QStringLiteral(" "));
 }
 
 void ShowTreeView::refreshFollowBadges()

@@ -19,6 +19,7 @@
 #define HIDRESCAN_TEST_H
 
 #include <QObject>
+#include <atomic>
 
 class HIDPlugin;
 class FakeHIDBackend;
@@ -54,9 +55,17 @@ private slots:
      *  devices (sensors on vendor pages with a joystick's usage number,
      *  the keyboard, the trackpad, the headset buttons) never are. */
     void aMacsOwnDevicesAreNotControllers();
+    /** A button read on the pad's own thread is said at once, before the
+     *  main thread hears of it; a stick is not (its rest is still to be
+     *  corrected); nothing once the input is closed. */
+    void aButtonIsSaidAtOnce();
     void oneOpenPerPathHoweverOftenItRescans();
     void oneScanAtATime();
     void thePluginGoesWithAnOpenStuck();
+
+public slots:
+    /** inputReadAtOnce(), on the pad's own thread */
+    void slotReadAtOnce(quint32 line, quint32 channel, uchar value);
 
 private:
     /** Release the fake and wait for every call into it to return. */
@@ -64,6 +73,8 @@ private:
 
     HIDPlugin *m_plugin = nullptr;
     FakeHIDBackend *m_fake = nullptr;
+    std::atomic<int> m_atOnce { 0 };
+    std::atomic<quint32> m_atOnceChannel { 0 };
 };
 
 #endif

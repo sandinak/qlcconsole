@@ -1192,6 +1192,39 @@ void PixelBoxes_Test::aLoopSetToFinishRunsItsLastWaveOut()
     QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 0);
 }
 
+/* Replay takes a cue off to play it from its start (Scene::setSnap()): the
+   wave it was on is cut, not run out over the replay -- nor kept, Persist. */
+void PixelBoxes_Test::aReplayLeavesNoWaveBehind_data()
+{
+    QTest::addColumn<bool>("persist");
+    QTest::newRow("a wave") << false;
+    QTest::newRow("Persist") << true;
+}
+
+void PixelBoxes_Test::aReplayLeavesNoWaveBehind()
+{
+    QFETCH(bool, persist);
+    QVERIFY(centreOutBreathe(1, QLCPalette::EarlyGoAuto));
+    m_doc->palette(palette(QStringLiteral("Breathe")))->setPersistent(persist);
+    QVERIFY(m_doc->showTree()->duplicateCue(m_cue) != 0);
+    go();
+    play(900);
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QCOMPARE(runner->m_instances.size(), 1);
+    QVERIFY(runner->m_instances.first()->hasTail());
+    Scene *scene = qobject_cast<Scene *>(m_doc->function(runner->m_instances.first()->sceneId()));
+    QVERIFY(scene != nullptr);
+    scene->setSnap(true);
+    scene->stop(FunctionParent::master(), true);
+    for (const FunctionParent &p : scene->sources())
+        scene->stop(p);
+    play(40);
+    QVERIFY(!scene->isRunning());
+    QCOMPARE(runner->m_instances.size(), 0);
+    QCOMPARE(runner->m_parked.size(), 0);
+    scene->setSnap(false);
+}
+
 void PixelBoxes_Test::anEarlyGoDropsTheWavesNotBegun()
 {
     QVERIFY(centreOutBreathe(5, QLCPalette::EarlyGoAuto));

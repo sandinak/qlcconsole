@@ -176,6 +176,12 @@ ControlMap::ControlMap(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, &ControlMap::slotFunctionRemoved);
     // Where a key may fire follows the mode and the show's cue lists.
     connect(m_doc, &Doc::modeChanged, this, &ControlMap::armingChanged);
+    // A hit fired in Design, another cue in preview: the hits' keys' lights.
+    if (m_doc->showTree() != nullptr)
+    {
+        connect(m_doc->showTree(), &ShowTreeController::previewChanged, this, &ControlMap::slotLampsMayHaveChanged);
+        connect(m_doc->showTree(), &ShowTreeController::previewChanged, this, &ControlMap::slotPreviewChanged);
+    }
     // A chord key held across Design and Operate: its release may go elsewhere (a page's).
     connect(m_doc, &Doc::modeChanged, this, [this]() { dropChordKeys(UINT_MAX); });
     if (m_doc->showTree() != nullptr)
@@ -189,6 +195,9 @@ ControlMap::ControlMap(Doc *doc)
     if (m_doc->showTree() != nullptr)
     {
         connect(m_doc->showTree(), &ShowTreeController::changed, this,
+                &ControlMap::slotLampsMayHaveChanged);
+        // The Update Cue key is Replay alone: lit while a cue is picked.
+        connect(m_doc->showTree(), &ShowTreeController::editedCueChanged, this,
                 &ControlMap::slotLampsMayHaveChanged);
         // A trigger's place deleted: widened, as a scoped hit is.
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControlMap::slotTreeChanged);
@@ -1227,6 +1236,7 @@ bool ControlMap::targetExists(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return true;
         case SpotterStatusTarget:
             return spotterIndex(target.id) >= 0;
@@ -1275,7 +1285,12 @@ QString ControlMap::targetName(const Target &target) const
             const ShowTree::Cue *c = st->cue(target.id);
             if (c == nullptr)
                 break;
-            return tr("Hit: %1").arg(c->name);
+            // A cue's hit by its number: "Hit: 1.1.2.H1 Ahhh".
+            const QString code = st->hitCode(target.id);
+            // One nobody named, outside a cue: as the tree has it, never a bare "Hit:".
+            if (code.isEmpty() && c->name.trimmed().isEmpty())
+                return tr("%1 (no name)").arg(st->hitName(target.id));
+            return tr("Hit: %1").arg(code.isEmpty() ? c->name : QStringLiteral("%1 %2").arg(code, c->name).trimmed());
         }
         case EmergencyStopTarget:
             return tr("Emergency stop (ALL OFF)");
@@ -1323,6 +1338,8 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Update Cue");
         case DesignOperateTarget:
             return tr("Design / Operate");
+        case FireHitTarget:
+            return tr("Fire Hit");
         case SpotterStatusTarget:
         {
             const int i = spotterIndex(target.id);
@@ -1381,6 +1398,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
         case CycleTimelineTarget:
             return { Toggle };
         case FlashGroupTarget:
+        case FireHitTarget:
             return { Momentary };
         case SubGoTarget:
         case FadeStopTarget:
@@ -1429,6 +1447,7 @@ QString ControlMap::typeToString(TargetType type)
         case RecordCueTarget: return QStringLiteral("RecordCue");
         case UpdateCueTarget: return QStringLiteral("UpdateCue");
         case DesignOperateTarget: return QStringLiteral("DesignOperate");
+        case FireHitTarget: return QStringLiteral("FireHit");
     }
     return QString();
 }
@@ -1442,7 +1461,7 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
                                       GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
                                       CycleTimelineTarget, SpotterStatusTarget, RecordCueTarget,
-                                      UpdateCueTarget, DesignOperateTarget };
+                                      UpdateCueTarget, DesignOperateTarget, FireHitTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -2110,19 +2129,34 @@ bool ControlMap::press(const Binding &b, bool placeLive)
             const quint32 fid = b.target.type == FunctionTarget ? b.target.id : feedbackFunction(b);
             const QString what = targetName(b.target);
             Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
+            const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
             // What is running can always be let go; only a start is held back.
             const bool running = f != nullptr && f->isRunning();
+            /* Held, a hit stays up past its own time, until the release,
+               whatever the control's mode. A Start only press while it is on
+               starts its time again. */
+            if (may && hit != 0xFFFFFFFF && b.mode != StopOnly && m_doc->showTree() != nullptr)
+                m_doc->showTree()->holdHit(hit, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
+            /* On, its effects' runs (Once, N times) over: the press plays them
+               again, as a button's and the pad's do. Start only did nothing. */
+            if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
+                && m_doc->effectScriptRunner()->oneShotState(fid) == 1
+                && m_doc->effectScriptRunner()->restartOneShots(fid))
+            {
+                emit fired(tr("Started %1").arg(what));
+                return may;
+            }
             switch (b.mode)
             {
                 case Toggle:
                     if (may || running)
-                        actOnFunction(fid, -1, what);
+                        actOnFunction(fid, -1, what, hit);
                     else
                         notFired();
                     break;
                 case StartOnly:
                     if (may)
-                        actOnFunction(fid, 1, what);
+                        actOnFunction(fid, 1, what, hit);
                     else
                         notFired();
                     break;
@@ -2135,7 +2169,13 @@ bool ControlMap::press(const Binding &b, bool placeLive)
                     else if (f != nullptr && !f->isRunning())
                     {
                         m_heldStarted.insert(fid);
-                        actOnFunction(fid, 1, what);
+                        actOnFunction(fid, 1, what, hit);
+                    }
+                    else if (hit != 0xFFFFFFFF && m_doc->showTree()->isHitPlayingOut(hit))
+                    {
+                        // Tapped and still playing to its end: held again.
+                        m_heldStarted.insert(fid);
+                        m_doc->showTree()->pressHit(hit);
                     }
                     break;
             }
@@ -2176,6 +2216,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -2185,11 +2226,13 @@ void ControlMap::release(const Binding &b)
 {
     /* A held Blackout key's release lets go of its arming, whatever its mode
        (Q369); a Sub GO's lets go of the Flash hit it fired, whatever its mode. */
-    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget)
+    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget || b.target.type == FireHitTarget)
     {
         releaseJob(b);
         return;
     }
+    if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
+        m_doc->showTree()->letHit(b.target.id, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
     if (b.mode != Momentary)
         return;
     switch (b.target.type)
@@ -2198,7 +2241,25 @@ void ControlMap::release(const Binding &b)
         case HitTarget:
         {
             const quint32 fid = b.target.type == FunctionTarget ? b.target.id : feedbackFunction(b);
-            if (m_heldStarted.remove(fid))
+            if (!m_heldStarted.remove(fid))
+                break;
+            /* A tap whose press and release arrive together: its start still
+               waits for the next tick, so it is not running yet. It is let go
+               of all the same (it stayed on before). */
+            Function *f = m_doc->function(fid);
+            // A hit plays out, however short the press: its fade in, its
+            // Hold, an effect that runs once. Hazards and machinery stop now.
+            if (b.target.type == HitTarget && m_doc->showTree() != nullptr
+                && !m_doc->showTree()->hitStopsAtRelease(b.target.id))
+            {
+                m_doc->showTree()->playOutHit(b.target.id);
+                break;
+            }
+            if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
+                m_doc->showTree()->releaseFiredHit(b.target.id);
+            if (f != nullptr && !f->isRunning())
+                f->stop(FunctionParent::controlMap());
+            else
                 actOnFunction(fid, 0, targetName(b.target));
             break;
         }
@@ -2227,12 +2288,13 @@ void ControlMap::release(const Binding &b)
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             releaseJob(b);
             break;
     }
 }
 
-void ControlMap::actOnFunction(quint32 fid, int how, const QString &what)
+void ControlMap::actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId)
 {
     Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
     if (f == nullptr)
@@ -2240,6 +2302,14 @@ void ControlMap::actOnFunction(quint32 fid, int how, const QString &what)
     const bool start = how < 0 ? !f->isRunning() : how > 0;
     if (start && !f->isRunning())
     {
+        /* A hit fired in Design while a cue is in edit on stage: over that
+           cue, as a preview. For real it would play underneath, unseen. */
+        ShowTreeController *st = m_doc->showTree();
+        if (hitId != 0xFFFFFFFF && st != nullptr && st->fireHitOverPreview(hitId))
+        {
+            emit fired(tr("%1 is on, over the cue in preview").arg(what));
+            return;
+        }
         f->start(m_doc->masterTimer(), FunctionParent::controlMap());
         emit fired(tr("Started %1").arg(what));
     }
@@ -2438,18 +2508,32 @@ bool ControlMap::isPlaceLive(const Place &place) const
     if (m_doc->mode() == Doc::Operate)
         return false;
     // Design: also while it is what you are looking at (CONTROL_SCOPES §6.4).
+    // A hit of it picked is looking at it too: its own key was dark, and fired nothing.
+    for (const Target &t : lookedAt())
+        if (t.type == HitTarget)
+        {
+            quint32 of = 0xFFFFFFFF;
+            QString song;
+            const ShowTree::HitScope hs = st->hitScope(t.id, &of, &song);
+            if (of == 0xFFFFFFFF || of != place.id)
+                continue;
+            if ((place.scope == CuePlace && hs == ShowTree::HitScope::Cue)
+                || (place.scope == ListPlace && hs == ShowTree::HitScope::List)
+                || (place.scope == SectionPlace && hs == ShowTree::HitScope::Section && song == place.song))
+                return true;
+        }
     switch (place.scope)
     {
         case CuePlace:
-            return m_selected.contains(cue(place.id));
+            return isCueSelected(place.id);
         case ListPlace:
-            return place.id == runList() || m_selected.contains(cueList(place.id));
+            return place.id == runList() || lookedAt().contains(cueList(place.id));
         case SectionPlace:
         {
             // Its section row, or a cue of it, selected; or the Run tab's list standing by in it.
             if (m_selectedSongs.contains(place))
                 return true;
-            for (const Target &t : m_selected)
+            for (const Target &t : lookedAt())
                 if (t.type == CueTarget && songOfCue(t.id) == place)
                     return true;
             return runListOnSong(place);
@@ -2457,6 +2541,20 @@ bool ControlMap::isPlaceLive(const Place &place) const
         default:
             break;
     }
+    return false;
+}
+
+bool ControlMap::isCueSelected(quint32 cueId) const
+{
+    if (lookedAt().contains(cue(cueId)))
+        return true;
+    // A sub-cue of it: the cue's hits are on over its sub-cues too, as in a run.
+    const ShowTreeController *st = m_doc->showTree();
+    for (const Target &t : lookedAt())
+        if (t.type == CueTarget && st != nullptr)
+            if (const ShowTree::CueList *l = st->listOfCue(t.id))
+                if (l->isSubCues() && l->subOf == cueId)
+                    return true;
     return false;
 }
 
@@ -3915,7 +4013,7 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
     const quint32 live = st == nullptr || run == 0xFFFFFFFF ? 0xFFFFFFFF : st->runningCue(run);
     if (live != 0xFFFFFFFF)
         now = inCue(live);
-    for (const Target &t : m_selected)
+    for (const Target &t : lookedAt())
     {
         if (now.scope != Everywhere)
             break;
@@ -4077,16 +4175,47 @@ void ControlMap::setSelectedSongs(const QList<Place> &songs)
     emit armingChanged();
 }
 
+QList<ControlMap::Target> ControlMap::lookedAt() const
+{
+    /* A cue clicked in the Run tab, or opened from a board, is on stage as
+       the preview and the Show Tree tab's selection is still another, or
+       none: the hits under what you see are the ones its keys fire. */
+    const ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || !st->isPreviewOnStage())
+        return m_selected;
+    const quint32 id = st->previewedCue();
+    if (st->cue(id) == nullptr)
+        return m_selected;
+    const Target shown = st->isLook(id) ? hit(id) : cue(id);
+    if (m_selected.contains(shown))
+        return m_selected;
+    QList<Target> out;
+    for (const Target &t : m_selected)
+        if (t.type != CueTarget && t.type != HitTarget)
+            out << t;
+    return out << shown;
+}
+
+void ControlMap::slotPreviewChanged()
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 shown = st != nullptr && st->isPreviewOnStage() ? st->previewedCue() : 0xFFFFFFFF;
+    if (shown == m_shownCue)
+        return;
+    m_shownCue = shown;
+    emit armingChanged();
+}
+
 bool ControlMap::isArmed(const Target &target) const
 {
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr || target.type == FunctionTarget || !target.isValid())
         return false;
-    if (m_selected.contains(target))
+    if (lookedAt().contains(target))
         return true;
     const quint32 run = runList();
     auto listArmed = [&](quint32 listId) {
-        return listId != 0xFFFFFFFF && (listId == run || m_selected.contains(cueList(listId)));
+        return listId != 0xFFFFFFFF && (listId == run || lookedAt().contains(cueList(listId)));
     };
     auto listOf = [this](quint32 cueId) { return listOfCueId(cueId); };
     switch (target.type)
@@ -4095,7 +4224,7 @@ bool ControlMap::isArmed(const Target &target) const
             return target.id == run;
         case CueListBackTarget:
             // Armed as the list's GO is: the run list, or the list selected.
-            return target.id == run || m_selected.contains(cueList(target.id));
+            return target.id == run || lookedAt().contains(cueList(target.id));
         case CueTarget:
             return listArmed(listOf(target.id));
         case HitTarget:
@@ -4119,7 +4248,7 @@ bool ControlMap::isArmed(const Target &target) const
                 case ShowTree::HitScope::List:
                     return listArmed(place);
                 case ShowTree::HitScope::Cue:
-                    return m_selected.contains(cue(place)) || listArmed(listOf(place));
+                    return isCueSelected(place) || listArmed(listOf(place));
                 case ShowTree::HitScope::Section:
                 {
                     if (!ShowTree::songPlaces())
@@ -4128,7 +4257,7 @@ bool ControlMap::isArmed(const Target &target) const
                     const Place sp = inSong(place, song);
                     if (m_selectedSongs.contains(sp))
                         return true;
-                    for (const Target &t : m_selected)
+                    for (const Target &t : lookedAt())
                         if (t.type == CueTarget && songOfCue(t.id) == sp)
                             return true;
                     return listArmed(place);
@@ -4157,6 +4286,7 @@ bool ControlMap::isArmed(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -4190,6 +4320,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -4247,6 +4378,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;
