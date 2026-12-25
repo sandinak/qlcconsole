@@ -148,6 +148,8 @@
 #include "monitorproperties.h"
 #include "blockingview.h"
 #include "stagetarget.h"
+#include "targettracksview.h"
+#include "contextmenus.h"
 #include "qlcphysical.h"
 #include "lookeditor.h"
 #include "effectbrowser.h"
@@ -11473,7 +11475,7 @@ void ShowTreeView_Test::moveInBlackPerListAndCueInTheTree()
         bool seen = false, checked = false;
         ModalCloser closer([&](QWidget *w) {
             if (QMenu *m = qobject_cast<QMenu *>(w))
-                for (QAction *act : m->actions())
+                for (QAction *act : m->findChildren<QAction *>())
                     if (act->objectName() == QLatin1String("stCueNoMib"))
                     {
                         seen = true;
@@ -12315,7 +12317,7 @@ void ShowTreeView_Test::aCuesRightClickIsShort()
     const QStringList cue = menuOn(tree->visualItemRect(cueRow(tree, c1)).center());
     QVERIFY2(!cue.isEmpty(), "no menu on a cue");
     QVERIFY2(cue.contains("Duplicate"), qPrintable(cue.join(" | ")));
-    QVERIFY2(cue.contains("Mode"), qPrintable(cue.join(" | ")));
+    QVERIFY2(cue.contains("Skip, Blocking && Mode"), qPrintable(cue.join(" | ")));
     for (const char *gone : { "Duplicate cue", "Make the base cue", "Not the base cue",
                               "Include cue", "Track", "Block", "Cue-only", "+ Production…" })
         QVERIFY2(!cue.contains(QString::fromUtf8(gone)), gone);
@@ -13006,6 +13008,281 @@ void ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu()
     QVERIFY2(more->text().contains("(1)"), qPrintable(more->text()));
     QVERIFY(view.resetCueRow(box));
     QCOMPARE(st->cue(c1)->fadeShape, int(FadeShape::Linear));
+}
+
+/* A cue's target moves in the tree (docs/design/BLOCKING.md, "Moves in a
+   cue"): its own as a row under it, the ones that track in grey with the cue
+   they come from; Send Home, Delete and Move on the Plot from the row. */
+void ShowTreeView_Test::targetMovesAreRowsUnderTheirCues()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *ann = mp->addStageTarget();
+    ann->setName("Announcer");
+    ann->setPosition(QVector3D(2, 3, 0));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    const quint32 c4 = st->addCue(list, 2, "Four");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 700);
+    view.show();
+    QVERIFY(view.findMove(c2, ann->id()) == nullptr);
+
+    StageTarget::Blocked b;
+    b.hasOffset = true;
+    b.offset = QVector3D(3, 0, 0);
+    QVERIFY(st->recordTargetMoves(c2, { { ann->id(), b } }));
+    const quint32 set = st->cueBlocking(c2);
+    auto place = [&]() { return mp->stagePositionText(mp->targetPosition(ann, set)); };
+    QTRY_VERIFY(view.findMove(c2, ann->id()) != nullptr);
+    QVERIFY(view.findMove(c1, ann->id()) == nullptr);
+    QTreeWidgetItem *own = view.findMove(c2, ann->id());
+    QCOMPARE(own->text(ShowTreeView::NameCol), QString("Target Announcer to %1").arg(place()));
+    QCOMPARE(own->text(ShowTreeView::SetsCol), QString::fromUtf8("\u25cf"));
+    QTreeWidgetItem *tracked = view.findMove(c4, ann->id());
+    QVERIFY(tracked != nullptr);
+    QCOMPARE(tracked->text(ShowTreeView::NameCol), QString::fromUtf8("\u2933 Target Announcer at %1").arg(place()));
+    QCOMPARE(tracked->text(ShowTreeView::InfoCol), QString("2"));
+    QCOMPARE(tracked->text(ShowTreeView::TracksCol), QString::fromUtf8("\u2933 2"));
+    QVERIFY(tracked->foreground(ShowTreeView::NameCol) != own->foreground(ShowTreeView::NameCol));
+
+    if (const QString dir = qEnvironmentVariable("QLC_SHOT_DIR"); !dir.isEmpty())
+    {
+        view.m_tree->expandAll();
+        QTest::qWait(100);
+        QVERIFY(view.grab().save(dir + "/moves-tree.png"));
+    }
+
+    // Selected, it is its cue; a tracked one has nothing here to delete.
+    view.m_tree->setCurrentItem(tracked);
+    QCOMPARE(view.currentCueId(), c4);
+    QVERIFY(!view.m_delete->isEnabled());
+
+    // Moved on the plot: the rows follow.
+    b.offset = QVector3D(5, 0, 0);
+    QVERIFY(st->recordTargetMoves(c2, { { ann->id(), b } }));
+    QTRY_VERIFY(view.findMove(c2, ann->id())->text(ShowTreeView::NameCol).endsWith(place()));
+
+    auto run = [&](quint32 cue, const char *name) {
+        QTreeWidgetItem *item = view.findMove(cue, ann->id());
+        view.m_tree->setCurrentItem(item);
+        QMenu menu;
+        view.fillTreeMenu(&menu, item);
+        QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+        QAction *a = menu.findChild<QAction *>(name);
+        QVERIFY2(a != nullptr && a->isEnabled(), name);
+        a->trigger();
+    };
+    // By name: the class isn't exported, and on Windows a pointer to its signal
+    // taken here isn't the library's.
+    QSignalSpy plot(&view, SIGNAL(moveOnPlot(quint32,quint32)));
+    QVERIFY(plot.isValid());
+    run(c3, "stMoveOnPlot");
+    QCOMPARE(plot.count(), 1);
+    QCOMPARE(plot.first().at(0).toUInt(), c3);
+    QCOMPARE(plot.first().at(1).toUInt(), ann->id());
+
+    // Home from cue 3 on: cue 2 keeps it, 4 has nothing to say.
+    run(c3, "stSendHome");
+    QTRY_VERIFY(view.findMove(c3, ann->id()) != nullptr
+                && view.findMove(c3, ann->id())->text(0) == QString("Target Announcer to home"));
+    QVERIFY(view.findMove(c2, ann->id()) != nullptr && view.findMove(c4, ann->id()) == nullptr);
+
+    // Deleted with the button: it tracks again, and the row stays selected.
+    view.m_tree->setCurrentItem(view.findMove(c3, ann->id()));
+    QVERIFY(view.m_delete->isEnabled());
+    view.slotDelete();
+    QTRY_VERIFY(view.findMove(c4, ann->id()) != nullptr);
+    QVERIFY(!view.findMove(c3, ann->id())->data(0, ShowTreeView::OwnMoveRole).toBool());
+    run(c2, "stDeleteMove");
+    QTRY_VERIFY(view.findMove(c2, ann->id()) == nullptr);
+    QVERIFY(view.findMove(c4, ann->id()) == nullptr);
+    QVERIFY(st->undo());
+    QTRY_VERIFY(view.findMove(c2, ann->id()) != nullptr);
+}
+
+/* A move row's page: the stage from above, its track, and the end dragged
+   to change where the target goes. One step a drag; a move that tracks in,
+   and Operate, only show. The same picture on a layer that aims at it. */
+void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridUnits(MonitorProperties::Meters);
+    mp->setGridSize(QVector3D(12, 5, 9));
+    auto target = [mp](const char *name, StageTarget::Kind kind, float x, float y) {
+        StageTarget *t = mp->addStageTarget();
+        t->setName(name);
+        t->setKind(kind);
+        t->setPosition(QVector3D(x, y, 0));
+        return t;
+    };
+    StageTarget *ann = target("Announcer", StageTarget::Kind::Person, 1.5, 7.5);
+    StageTarget *singer = target("Singer", StageTarget::Kind::Person, 11, 1.5);
+    StageTarget *podium = target("Podium", StageTarget::Kind::None, 8, 6);
+    FixtureGroup *towers = group("Towers", 0, 2);
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    aim->setName("At the announcer");
+    aim->setStageTargetId(ann->id());
+    m_doc->addPalette(aim);
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    ShowTree::Target lights;
+    lights.groups << towers->id();
+    const quint32 layer = st->addLayer(c2, lights);
+    QVERIFY(st->setLayerLook(c2, layer, st->lookForPalette(aim->id())));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(st->moveTargetTo(c2, ann->id(), QVector3D(5, 4, 0)));
+    QVERIFY(st->moveTargetTo(c2, singer->id(), QVector3D(9, 3, 0)));
+    QTRY_VERIFY(view.findMove(c2, ann->id()) != nullptr);
+    view.m_tree->expandAll();
+    auto shot = [&](const char *name) {
+        if (const QString dir = qEnvironmentVariable("QLC_SHOT_DIR"); !dir.isEmpty())
+        {
+            QTest::qWait(300);    // the tree follows a little later
+            QVERIFY(view.grab().save(dir + QLatin1Char('/') + QLatin1String(name)));
+        }
+    };
+
+    // The row: its page.
+    view.m_tree->setCurrentItem(view.findMove(c2, ann->id()));
+    TargetTracksView *track = view.findChild<TargetTracksView *>("stMoveTracks");
+    QVERIFY(track != nullptr && track->isVisible() && track->canDrag());
+    QCOMPARE(track->tracks().size(), 2);
+    QLabel *words = view.findChild<QLabel *>("stMoveText");
+    QVERIFY2(words->text().contains("changes 2 cues, 2 to 3"), qPrintable(words->text()));
+    shot("move-page.png");
+
+    // Its end dragged, free: the preview follows, the drop is one step.
+    auto end = [&]() {
+        for (const TargetTracksView::Track &k : track->tracks())
+            if (k.target == ann->id())
+                return k.to;
+        return QPointF();
+    };
+    auto where = [&](quint32 cue) { return mp->targetPosition(ann, st->cueBlocking(cue)); };
+    const int depth = st->undoDepth();
+    auto drag = [&](const QPointF &to, bool drop) {
+        const QPoint a = track->toScreen(end()).toPoint(), z = track->toScreen(to).toPoint();
+        QTest::mousePress(track, Qt::LeftButton, {}, a);
+        QTest::mouseMove(track, (a + z) / 2);
+        QTest::mouseMove(track, z);
+        if (drop)
+            QTest::mouseRelease(track, Qt::LeftButton, {}, z);
+    };
+    drag(QPointF(5, 6), false);
+    QVERIFY(track->isDragging() && ann->isPreviewing());
+    QCOMPARE(st->undoDepth(), depth);
+    QVERIFY(qAbs(where(c2).y() - 6.0f) < 0.1f);
+    QTest::keyClick(track, Qt::Key_Escape);
+    QVERIFY(!track->isDragging() && !ann->isPreviewing());
+    QTest::mouseRelease(track, Qt::LeftButton, {}, track->toScreen(QPointF(5, 6)).toPoint());
+    QCOMPARE(st->undoDepth(), depth);
+    QVERIFY(qAbs(where(c2).y() - 4.0f) < 0.01f);
+    drag(QPointF(5, 6), true);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(qAbs(where(c3).y() - 6.0f) < 0.1f);         // it tracks
+    QCOMPARE(where(c1), ann->position());
+    // Near a mark, it is at the mark, and the row says so.
+    drag(QPointF(7.9, 5.95), false);
+    shot("move-drag.png");
+    QTest::mouseRelease(track, Qt::LeftButton, {}, track->toScreen(QPointF(7.9, 5.95)).toPoint());
+    QCOMPARE(where(c2).x(), podium->x());
+    QTRY_COMPARE(view.findMove(c2, ann->id())->text(0), QString("Target Announcer to Podium"));
+    QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
+    QCOMPARE(view.findMove(c3, ann->id())->text(0), QString::fromUtf8("\u2933 Target Announcer at Podium"));
+    shot("move-podium.png");
+    QVERIFY(st->undo() && st->undo());
+    QVERIFY(qAbs(where(c2).y() - 4.0f) < 0.01f);
+
+    // By name, from the row's menu.
+    {
+        QMenu menu;
+        QTreeWidgetItem *item = view.findMove(c2, ann->id());
+        QVERIFY(item != nullptr);
+        view.m_tree->setCurrentItem(item);
+        view.fillTreeMenu(&menu, item);
+        QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+        QMenu *to = menu.findChild<QMenu *>("stMoveToMenu");
+        QVERIFY(to != nullptr);
+        QCOMPARE(to->title(), QString("Target Announcer To"));
+        QAction *dsc = nullptr;
+        for (QAction *a : to->actions())
+            if (a->data().toString() == "DSC")
+                dsc = a;
+        QVERIFY(dsc != nullptr && !dsc->isChecked());
+        dsc->trigger();
+        QTRY_COMPARE(view.findMove(c2, ann->id())->text(0), QString("Target Announcer to DSC"));
+        QVERIFY(st->undo());
+    }
+
+    // Another track clicked: its row.
+    QTRY_VERIFY(view.findMove(c2, singer->id()) != nullptr);
+    view.m_tree->setCurrentItem(view.findMove(c2, ann->id()));
+    QTest::mouseClick(track, Qt::LeftButton, {}, track->toScreen(QPointF(10, 2.25)).toPoint());
+    QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, singer->id()));
+
+    // Tracked in: it shows, says where to change it, and doesn't move.
+    view.m_tree->setCurrentItem(view.findMove(c3, ann->id()));
+    QVERIFY(!track->canDrag());
+    QVERIFY2(words->text().contains(QString("move:%1:%2").arg(c2).arg(ann->id())), qPrintable(words->text()));
+    const int steps = st->undoDepth();
+    drag(QPointF(3, 3), true);
+    QCOMPARE(st->undoDepth(), steps);
+    shot("move-tracked.png");
+    view.goToMove(QString("move:%1:%2").arg(c2).arg(ann->id()));
+    QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
+    QVERIFY(track->canDrag());
+
+    // The layer lit at it has the picture too, and only that layer's target.
+    QTreeWidgetItem *row = view.findItem(layer, c2);
+    QVERIFY(row != nullptr);
+    view.m_tree->setCurrentItem(row);
+    TargetTracksView *onLayer = view.findChild<TargetTracksView *>("stLayerTracks");
+    QVERIFY(onLayer != nullptr && onLayer->isVisible());
+    QCOMPARE(onLayer->picked(), ann->id());
+    shot("move-layer.png");
+
+    // In the Workbench docked in the tab: the same pages, in its editor.
+    {
+        ProgrammingManager build(nullptr, m_doc);
+        QPointer<ProgrammingManager> guard(&build);
+        view.setWorkbenchLender(
+            [guard]() -> Workbench * { return guard.isNull() ? nullptr : guard->lendWorkbench(); },
+            [guard](Workbench *wb) { if (!guard.isNull()) guard->returnWorkbench(wb); });
+        view.m_tree->setCurrentItem(row);
+        QVERIFY(view.openInWorkbench(c2));
+        view.m_tree->setCurrentItem(view.findMove(c2, ann->id()));
+        QTRY_VERIFY(track->isVisible() && track->canDrag());
+        QVERIFY(view.dockedWorkbench()->isAncestorOf(track));
+        QCOMPARE(track->picked(), ann->id());
+        QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
+        shot("move-workbench.png");
+        const int was = st->undoDepth();
+        drag(QPointF(4, 5), true);
+        QCOMPARE(st->undoDepth(), was + 1);
+        QTRY_VERIFY(!track->isHidden() && track->isVisible() && track->picked() == ann->id());
+        view.m_tree->setCurrentItem(view.findItem(layer, c2));
+        QTRY_VERIFY(onLayer->isVisible());
+        QVERIFY(view.dockedWorkbench()->isAncestorOf(onLayer));
+        shot("move-workbench-layer.png");
+        view.closeWorkbench();
+        view.setWorkbenchLender(nullptr, nullptr);
+    }
+
+    // Operate: nothing to drag.
+    view.m_tree->setCurrentItem(view.findMove(c2, ann->id()));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!track->canDrag());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(track->canDrag());
 }
 
 QTEST_MAIN(ShowTreeView_Test)

@@ -433,6 +433,14 @@ QStringList ArtNetPlugin::outputProblems(quint32 output, quint32 universe) const
     return out;
 }
 
+QLCIOPlugin::TargetAnswer ArtNetPlugin::targetAnswer(quint32 output, quint32 universe, QString *target) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return AnswerUnknown;
+    ArtNetController *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->targetAnswer(universe, target) : AnswerUnknown;
+}
+
 /** Poll every line once, on demand.
  *
  *  ArtPoll normally runs only where an output is open (ArtNetController::

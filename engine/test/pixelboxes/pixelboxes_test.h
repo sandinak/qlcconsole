@@ -89,6 +89,9 @@ private slots:
     /** An effect that points its heads goes with its cue: they move from
      *  where they are to the next cue's position, on its fade. */
     void aMoverNeverFinishesPastItsCue();
+    /** ...and that position's own time, wait and curve are the move's. */
+    void aMoverGoesOnThePositionsOwnTime_data();
+    void aMoverGoesOnThePositionsOwnTime();
     void aOnceBreatheTrackedThroughStaysDone();
     /** His show (2026-12-03), opened and played with no edit first: the
      *  same, though nothing baked since the open (a GO onto each tracking

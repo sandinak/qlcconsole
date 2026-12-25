@@ -20,6 +20,10 @@
 #include <QRegularExpression>
 #include <QNetworkInterface>
 #include <QUdpSocket>
+#include <QElapsedTimer>
+#include <QLoggingCategory>
+#include <atomic>
+#include <thread>
 
 #include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
@@ -525,6 +529,127 @@ void E131_Test::aHeldLineNeverRetriesTheClosingFrame()
     QVERIFY2(rx.waitForReadyRead(200) == false, "a held E1.31 line sent its unsent closing frame");
 }
 
+static quint16 freeUdpPort()
+{
+    QUdpSocket s;
+    s.bind(QHostAddress::LocalHost, 0);
+    return s.localPort();
+}
+
+/* The next (channel, value) list the input gave for one datagram. */
+static QList<QPair<int, int> > channelsOf(const QSignalSpy &spy)
+{
+    QList<QPair<int, int> > out;
+    for (const QList<QVariant> &a : spy)
+        out << qMakePair(a.at(2).toInt(), a.at(3).toInt());
+    return out;
+}
+
+void E131_Test::aUnicastSourceDrivesTheInput()
+{
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, {});
+    ctrl->addUniverse(4, E131Controller::Input);
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(4, port);
+    ctrl->setInputMulticast(4, false);
+    ctrl->setInputUniverse(4, 300);      // over 255: both universe bytes
+    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+
+    E131Packetizer source { QString() };
+    QUdpSocket tx;
+    auto send = [&](int universe, const QByteArray &values) {
+        QByteArray packet;
+        source.setupE131Dmx(packet, universe, 100, values);
+        tx.writeDatagram(packet, QHostAddress::LocalHost, port);
+    };
+    typedef QList<QPair<int, int> > Channels;
+
+    send(300, QByteArray("\x00\xff\x07", 3));
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 3000);
+    QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 255) << qMakePair(2, 7));
+    QCOMPARE(spy.first().at(0).toUInt(), 4u);
+    spy.clear();
+
+    // Another universe's packet first, then only what changed, in a packet
+    // that carries two channels: the third keeps its level.
+    send(301, QByteArray(512, char(99)));
+    send(300, QByteArray("\x00\x80", 2));
+    QTRY_COMPARE_WITH_TIMEOUT(ctrl->getPacketReceivedNumber(), quint64(3), 3000);
+    QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
+}
+
+void E131_Test::anInputFollowsItsMulticastAddress()
+{
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, {});
+    ctrl->addUniverse(0, E131Controller::Input);
+    ctrl->addUniverse(1, E131Controller::Input);
+    ctrl->setInputMulticast(1, true);
+
+    // Universe 1 to universe 2's group: they share its socket from here on.
+    QVERIFY(ctrl->getUniverseInfo(0)->inputSocket != ctrl->getUniverseInfo(1)->inputSocket);
+    ctrl->setInputMCastAddress(0, "239.255.0.2", false);
+    QVERIFY2(ctrl->getUniverseInfo(0)->inputSocket == ctrl->getUniverseInfo(1)->inputSocket,
+             "the input still listens to its old group");
+
+    // On a unicast port, the multicast address (stored with the rest in the
+    // show) leaves the port listening.
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(0, port);
+    ctrl->setInputMulticast(0, false);
+    ctrl->setInputMCastAddress(0, "239.255.0.9", false);
+    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+    QByteArray packet;
+    E131Packetizer(QString()).setupE131Dmx(packet, 1, 100, QByteArray(1, char(50)));
+    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
+    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the unicast port no longer listens", 3000);
+}
+
+/* Universe 21 sends without a pause, as its thread does, while others are
+   patched and unpatched on the same line: the controller's one map of
+   universes was changed under it. */
+void E131_Test::patchingWhileSendingIsSafe()
+{
+    QUdpSocket node;
+    QVERIFY(node.bind(QHostAddress::LocalHost, 0));
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, { 20 });
+    ctrl->setOutputMulticast(20, false);
+    ctrl->setOutputUCastAddress(20, "127.0.0.1");
+    ctrl->setOutputUCastPort(20, node.localPort());
+    // A debug line per universe would slow the patching a hundredfold
+    QLoggingCategory::setFilterRules("default.debug=false");
+    // "universe 20 unknown": the frame went to the default address instead
+    QTest::failOnWarning(QRegularExpression("unknown"));
+    std::atomic<bool> stop { false };
+    std::atomic<int> sent { 0 };
+    std::thread sender([&]() {
+        QByteArray dmx(8, char(0));
+        while (!stop)
+        {
+            dmx[0] = char(dmx.at(0) + 1);
+            ctrl->sendDmx(20, dmx);
+            sent++;
+        }
+    });
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 300)
+    {
+        for (quint32 u = 0; u < 40; u++)
+            ctrl->addUniverse(u, E131Controller::Output);
+        for (quint32 u = 0; u < 40; u++)
+            if (u != 20)
+                ctrl->removeUniverse(u, E131Controller::Output);
+    }
+    stop = true;
+    sender.join();
+    QLoggingCategory::setFilterRules(QString());
+    QVERIFY(sent.load() > 0);
+    QCOMPARE(ctrl->universesList(), QList<quint32>() << 20);
+}
+
 QTEST_MAIN(E131_Test)
 
 void E131_Test::dmxPacketsAreBoundedByTheDatagramAndAUniverse()
@@ -566,4 +691,20 @@ void E131_Test::dmxPacketsAreBoundedByTheDatagramAndAUniverse()
     liar[124] = char(0x01);
     QVERIFY(p.fillDMXdata(liar, dmx, universe));
     QCOMPARE(dmx.size(), 4);
+}
+
+void E131_Test::aNewNetworkLeavesTheLinesInPlace()
+{
+    // Patched on line 1, whose address sorts after any this computer has
+    // (loopback, at least): those are the networks that appear.
+    E131Plugin plugin;
+    E131IO patched;
+    patched.address.setIp(QHostAddress("99.0.0.1"));
+    patched.controller = NULL;
+    plugin.m_IOmapping = QList<E131IO>() << patched;
+    plugin.m_ifaceScan.invalidate();
+
+    const QStringList lines = plugin.outputs();
+    QVERIFY2(lines.count() > 1, "this computer has no IPv4 address at all");
+    QCOMPARE(lines.first(), QString("99.0.0.1"));
 }

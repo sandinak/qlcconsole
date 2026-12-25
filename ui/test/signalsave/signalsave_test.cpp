@@ -256,6 +256,27 @@ void SignalSave_Test::aFailedSaveStaysOpen()
     m_app->hide();
 }
 
+void SignalSave_Test::aShowChangedElsewhereIsNotSavedOver()
+{
+    QVERIFY(changeShow());
+    QFile show(m_show);
+    QVERIFY(show.open(QIODevice::Append));
+    QVERIFY(show.write("<!-- the other computer's -->\n") > 0);
+    show.close();
+    const QByteArray theirs = contents(m_show);
+    m_app->show();
+    send(SIGUSR2);
+    QCOMPARE(m_exits, 0);
+    QVERIFY(m_app->isVisible());
+    QCOMPARE(contents(m_show), theirs);
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
+    QVERIFY2(result().contains("NOT SAVED: " + m_show + " was changed by another computer")
+             && result().contains("RECOVERY COPY SAVED") && !result().contains("could not write"),
+             qPrintable(result()));
+    m_app->hide();
+}
+
 void SignalSave_Test::aShowNeverSavedLeavesARecoveryCopy()
 {
     m_app->setFileName(QString());

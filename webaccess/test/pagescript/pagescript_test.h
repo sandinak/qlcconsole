@@ -49,6 +49,10 @@ private slots:
      *  STANDBY with its words, and its Standing by sends the ack for that
      *  cue; stood by, the button says so; no word for a while is NO LINK. */
     void theCrewPageStandsByForItsCue();
+    /** The ready check: asked, answered for the check it names, never over
+     *  a call or a hold, never while there is no link */
+    void theCrewPageSaysItIsInPlace();
+    void theSpotterPageSaysItIsInPlace();
     /** A move by hand: its Done sends that call, and no link greys it */
     void theCrewPageSaysAMoveIsDone();
 
@@ -63,6 +67,8 @@ private slots:
     void theStopsOwnBumpersDoNotArmThePage();
     void aTriggerInTheChordSpendsItOnThePage();
     void noHitOnTheWayToTheStopOnThePage();
+    /** RT held, A B X Y and the D-pad play the hit whose button they are. */
+    void rtHeldPlaysTheButtonsHitOnThePage();
     /** The hit RT fires next (the state's "hit", the console's words) shows
      *  under ARMED while the page's pad is armed, follows each new state
      *  (each pull, the cue moving on), and is gone disarmed, after the

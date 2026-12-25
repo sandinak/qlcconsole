@@ -61,6 +61,12 @@ private slots:
     /** What the plugin keeps for the show file: only what differs from
      *  the default; its writes and feedback reach the controller */
     void pluginKeepsOnlyWhatDiffersFromTheDefault();
+
+    /** Patching while the other universes send. */
+    void patchingWhileSendingIsSafe();
+
+    /** A network that appears mid-show never renumbers the patched lines. */
+    void aNewNetworkLeavesTheLinesInPlace();
 };
 
 #endif

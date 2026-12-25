@@ -497,9 +497,13 @@ show was opened without it:
   Controller' disconnected — universe 2** in amber (**not connected** when
   the show opened without it), and the readiness footer lists it until it
   is back. Saving keeps the patch exactly as it was.
+  For a DualSense, DualShock 4 or Xbox pad the line has **How to
+  Connect…**, and so does the footer's list (see
+  [Pairing a controller over Bluetooth](#pairing-a-controller-over-bluetooth)).
 - **When it comes back** — on whichever line it now appears — the input is
   patched to it again by itself, within a moment of the computer seeing it,
-  and the notice says **Controller '…' connected — universe 2**, then goes.
+  and the notice says **Controller '…' connected — universe 2. It was gone
+  for 30 s.**, then goes.
   Quick focus, the follow spot and focus calls carry on with it without a
   restart: Quick focus takes it back by itself and says **Controller back**
   (see [Controller or keyboard](lighting-studio.md#controller-or-keyboard)).
@@ -518,7 +522,19 @@ show was opened without it:
   it is this computer's too, and said when it goes, as above (see
   [A board from another desk](control-surfaces.md#unplugged-boards)).
 - **A quick drop is not news.** A pad that drops out and is back within
-  a couple of seconds (Bluetooth waking, reconnecting) is not mentioned.
+  a couple of seconds (Bluetooth waking, reconnecting) is not mentioned,
+  once.
+- **Two drops in ten minutes are.** The line reads **MIDI device 'X-Touch
+  INT' dropped off USB twice in 2 minutes and is back — universe 3. Check
+  its cable and the USB hub it is on.** in amber, even when the device is
+  back. When another device went at the same moment, it names it: the two
+  share a hub, or its cable. After the computer slept nothing is counted;
+  every USB device goes then.
+- **A board that is back but silent** is said ten seconds later: **'X-Touch
+  INT' is back but has sent nothing since. Press a key on it…**, with the
+  jobs it has. The readiness footer lists it until anything arrives from the
+  board. A board nobody has touched says nothing either, so a key press is
+  the test: if the warning stays, switch the board off and on again.
 - **Two of the same pad** are told apart by their serial number, where the
   pad reports one.
 
@@ -526,6 +542,25 @@ The device is found by its name — maker, model and serial, as listed in
 Connections — so another device that turns up on the same line is never
 taken for it without asking. **Unpatch…** (right-click the greyed
 universe) stops waiting for it.
+
+### Pairing a controller over Bluetooth
+
+**How to Connect…**, on the amber line that says a pad is not connected (or
+click the readiness footer and pick the pad's line), opens the steps for that
+pad on this computer. The bar at the top turns green when the pad is here; the
+show carries on meanwhile. A pad **used on this computer before** only needs
+its PS or Xbox button pressed. The first time, or after it was used with
+something else:
+
+| Pad | Get it ready | Then hold, until it flashes |
+|---|---|---|
+| **DualSense** | unplug it; hold **PS** until the white lights go out | **Create**, then **PS** too: the light bar flashes |
+| **DualShock 4** | unplug it; hold **PS** until the light bar goes out | **Share** and **PS** together: the light bar flashes |
+| **Xbox** | press the **Xbox button** to switch it on | the small **Pair button** on its top edge: the Xbox button flashes quickly |
+
+Then **Open Bluetooth Settings** and pick the controller. If it won't pair,
+plug it in with a USB cable that carries data. If a different pad turns up
+than the one the show had, the window says so and offers **Use It**.
 
 ### One input, whichever controller is here
 
@@ -954,10 +989,10 @@ that has the board's input.
   Universe Here (feedback)**, then the universe. Or right-click the universe
   and choose **Send Feedback To…** and the line. **Remove Feedback** takes it
   off again. Each is one step of **Undo Patch Change**.
-- **From Control ▸ Control Surfaces… ▸ Board Options.** **Boards without feedback** lists every patched
-  controller with a profile (FaderPort, APC, PMJ, any surface) that has no
-  feedback line, and **Patch Feedback** pairs each one's own output in one
-  click. A board with no single match opens Connections on its input instead.
+- **From Control ▸ Control Surfaces….** The page of a patched controller with a
+  profile (FaderPort, APC, PMJ, any surface) that has no feedback line says *Its
+  lamps and faders get nothing back from the show*, and **Patch Feedback** pairs
+  its own output in one click. A board with no single match opens Connections on its input instead.
 
 The menu items appear only where they can act: the feedback item on a line
 of a protocol that can send it, and **Send Feedback To…** on a universe that

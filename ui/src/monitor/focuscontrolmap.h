@@ -124,7 +124,7 @@ public:
      *  "62 %", "x +0.31  y -0.80"...). */
     QString stateText(int role) const;
     /** What @p role does now, beside its name with NameLabels (the
-     *  Controller Test): RT's "Hit ▸ Stab" or "the armed hit" (board Q439).
+     *  Controller Test): a hit button's "H1 Stab".
      *  Empty: its name only. */
     void setRoleNote(int role, const QString &note);
     QString roleNote(int role) const { return m_notes.value(role); }

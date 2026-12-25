@@ -22,6 +22,9 @@
 
 #include <QObject>
 #include <QList>
+#include <memory>
+
+#include "../common/steppedshow.h"
 
 class Chaser;
 class Doc;
@@ -80,6 +83,7 @@ private:
 
 private:
     Doc *m_doc = nullptr;
+    std::unique_ptr<SteppedShow> m_show;
 };
 
 #endif

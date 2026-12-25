@@ -55,6 +55,7 @@
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QMetaMethod>
+#include <QSignalSpy>
 #include <QLabel>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -128,7 +129,9 @@
 #include "effectbrowser.h"
 #include "effectdesigner.h"
 #include "workbench.h"
+#include "effectpresetcache.h"
 #include "effectscriptcache.h"
+#include "effectscriptrunner.h"
 #include "speedmasters.h"
 #include "doc.h"
 #include "teachingsettings.h"
@@ -5366,15 +5369,18 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
+    // The new fade time replays the cue by itself once it settles: back to the
+    // Fan, then in again. Read the beams when that is over, not during it.
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
-    settle(400);
-    waitUntil([&]() { return pans() != fanPans; });     // a slow machine is still on its way
+    LESSON_STEP(waitUntil([&replayed, st]() { return !replayed.isEmpty() && !st->isReplaying(); }),
+                "the new fade time didn't replay the cue");
+    LESSON_STEP(waitUntil([&pans, &fanPans]() { return pans() != fanPans; }), "the beams didn't move");
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
         if (fx->name() == QLatin1String("SR Truss Spot 1") || fx->name() == QLatin1String("UST 1"))
             qInfo().noquote() << "[2.5]" << fx->name() << "sends" << sends(doc, fx->name(), int(fx->channels())).toHex(' ');
-    LESSON_STEP(crossPans != fanPans, "the beams didn't move");
     // Red on the spots: their colour wheel and ring each take the slot
     // nearest; the beams mix it.
     LESSON_STEP(waitUntil([doc, ringWhite, wheelWhite]() {
@@ -5872,6 +5878,189 @@ void CourseShow_Test::lessonTwoFourExtension()
     QVERIFY2(rowText(view, key).startsWith(QStringLiteral("Step Sparkle in Amber")), qPrintable(rowText(view, key)));
     QVERIFY(rowMenu(view, key, "Its Own Colour / Dimmer", "None of Its Own"));
     QCOMPARE(rowText(view, key), QStringLiteral("Step Sparkle"));
+    doc->resetModified();
+}
+
+void CourseShow_Test::lessonTwoFourEarlyGo()
+{
+    if (kLevelTwoLessons < 4)
+        QSKIP("not written yet");
+    // Lesson 2.4's extension, "GO comes early": Step Wave (a Breathe, Once,
+    // 6 s, stage left to right) in two cues, the second GO four seconds in. The first
+    // wave runs out while the second starts; on Start over it is cut off.
+    QVERIFY(open(levelTwoFinish(4)));
+    Doc *doc = m_app->doc();
+    // The presets that ship with the app (Breathe is one), as an install has them.
+    doc->effectScriptRunner()->presetCache()->addDirectory(
+        QDir(QString(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("effectpresets")));
+    ShowTreeView *view = showTree();
+    QVERIFY(view->selectNode(cueNumbered(doc, "1.0.6")));
+    settle(50);
+    QLCPalette *wave = newEffectPalette(doc, view, "01-Everybody Scream", "Breathe", "Step Wave",
+                                        QString(), QString(), { "Steps" });
+    QVERIFY2(wave != nullptr, qPrintable(s_effectWhy));
+
+    // The wave's own settings, in the designer: Edit Effect, change, Update.
+    auto shown = [view](const char *name) -> QWidget * {
+        for (QWidget *w : view->findChildren<QWidget *>(QLatin1String(name)))
+            if (w->isVisible())
+                return w;
+        return nullptr;
+    };
+    auto tab = [view](int i) {
+        for (QTabWidget *t : view->findChildren<QTabWidget *>(QStringLiteral("effectTabs")))
+            t->setCurrentIndex(i);
+        settle(100);
+    };
+    auto update = [&shown]() {
+        QPushButton *b = qobject_cast<QPushButton *>(shown("edUpdate"));
+        if (b == nullptr || !b->isEnabled() || !b->text().contains(QStringLiteral("Step Wave")))
+            return false;
+        b->click();
+        settle(200);
+        return true;
+    };
+    auto leave = [view]() {
+        if (Workbench *bench = view->dockedWorkbench())
+        {
+            bench->backOut();
+            settle(100);
+            if (view->isWorkbenchDocked())
+                view->closeWorkbench();
+            settle(100);
+        }
+    };
+    QVERIFY(libraryMenu(view, "Step Wave", { QStringLiteral("Edit Effect") }));
+    settle(200);
+    tab(0);
+    QDoubleSpinBox *amount = qobject_cast<QDoubleSpinBox *>(shown("spreadAmount"));
+    QVERIFY(amount != nullptr);
+    amount->setValue(1.0);
+    settle(200);            // the panel is made again with the spread on
+    QComboBox *axis = qobject_cast<QComboBox *>(shown("spreadAxis"));
+    QVERIFY(axis != nullptr && axis->isEnabled());
+    const int across = axis->findText(QStringLiteral("Stage left to right"));
+    QVERIFY(across >= 0);
+    axis->setCurrentIndex(across);
+    tab(1);
+    QComboBox *runs = qobject_cast<QComboBox *>(shown("effectRuns"));
+    QVERIFY(runs != nullptr);
+    runs->setCurrentIndex(runs->findText(QStringLiteral("Once")));
+    settle(100);
+    QDoubleSpinBox *length = qobject_cast<QDoubleSpinBox *>(shown("effectRunLength"));
+    QVERIFY(length != nullptr);
+    length->setValue(6.0);
+    settle(100);
+    QComboBox *early = qobject_cast<QComboBox *>(shown("effectEarlyGo"));
+    QVERIFY(early != nullptr);
+    QCOMPARE(early->currentText(), QStringLiteral("Finish the wave"));      // as it comes
+    QVERIFY(update());
+    leave();
+
+    // Wave 1 and its copy, Wave 2.
+    QVERIFY(view->selectNode(cueNumbered(doc, "1.0.6")));
+    settle(50);
+    QVERIFY(newCueNamed(view, "Wave 1"));
+    QVERIFY(setCueMode(view, "Block"));
+    const QString one = doc->showTree()->cue(view->currentCueId())->number;
+    dropGroupOnZone(doc, view, "Steps");
+    for (const char *look : { "Blue", "Full", "Step Wave" })
+    {
+        const QString said = dropPaletteOnRow(doc, view, "Steps", QLatin1String(look));
+        QVERIFY2(said.startsWith(QStringLiteral("%1 → layer Steps in %2").arg(QLatin1String(look), one)), qPrintable(said));
+    }
+    const int cues = listNamed(doc, "01-Everybody Scream")->cues.count();
+    // It asks (a tracking list): Duplicate, so the copy starts the wave too.
+    bool asked = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&asked]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box == nullptr || box->objectName() != QLatin1String("stDuplicateAsk"))
+            return;
+        for (QAbstractButton *b : box->buttons())
+            if (b->text() == QLatin1String("Duplicate"))
+            {
+                asked = true;
+                b->click();
+                return;
+            }
+    });
+    answer.start(50);
+    QVERIFY(treeMenu(view, treeCue(view, one), { QStringLiteral("Duplicate") }));
+    settle(200);
+    answer.stop();
+    QVERIFY(asked);
+    QCOMPARE(int(listNamed(doc, "01-Everybody Scream")->cues.count()), cues + 1);
+
+    // Played: the biggest drop of any step's light from one look to the next
+    // after an early GO (a wave that finishes dims little by little, however
+    // slow the machine; one that is cut goes out at once), and whether the
+    // second cue is the one playing.
+    QStringList steps;
+    for (FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == QLatin1String("Steps"))
+            for (const GroupHead &h : g->headList())
+                if (Fixture *fx = doc->fixture(h.fxi))
+                    if (!steps.contains(fx->name()))
+                        steps << fx->name();
+    QVERIFY(steps.count() > 2);
+    auto levels = [doc, &steps]() {
+        QByteArray all;
+        for (const QString &name : steps)
+            all += sends(doc, name, int(48));
+        return all;
+    };
+    auto play = [this, &levels, &one](int *fall) {
+        CueRunner *run = runTab(m_app);
+        QTreeWidgetItem *row = run == nullptr ? nullptr : runRow(run, one);
+        if (row == nullptr)
+            return false;
+        run->cueTree()->scrollToItem(row);
+        QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          run->cueTree()->visualItemRect(row).center());
+        settle(100);
+        press(run, "crGo");
+        QTest::qWait(3000);
+        QByteArray last = levels();
+        int top = 0;
+        for (char level : std::as_const(last))
+            top = qMax(top, int(uchar(level)));
+        press(run, "crGo");
+        *fall = 0;
+        QElapsedTimer since;
+        since.start();
+        for (int looks = 0; looks < 10 || since.elapsed() < 400; ++looks)
+        {
+            QTest::qWait(20);
+            const QByteArray now = levels();
+            for (int i = 0; i < now.size(); ++i)
+                *fall = qMax(*fall, int(uchar(last.at(i))) - int(uchar(now.at(i))));
+            last = now;
+        }
+        qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest drop at once" << *fall
+                          << "| now" << run->nowText();
+        const bool second = run->nowText().contains(QStringLiteral("Wave 1")) && !run->nowText().contains(one);
+        press(run, "crStop");
+        QTest::qWait(500);
+        return top > 150 && second;
+    };
+    int finished = 0, cut = 0;
+    QVERIFY(play(&finished));
+
+    // Start over: the other setting, kept with Update.
+    m_app->m_tab->setCurrentWidget(view);
+    settle(100);
+    QVERIFY(libraryMenu(view, "Step Wave", { QStringLiteral("Edit Effect") }));
+    settle(200);
+    tab(1);
+    early = qobject_cast<QComboBox *>(shown("effectEarlyGo"));
+    QVERIFY(early != nullptr);
+    early->setCurrentIndex(early->findText(QStringLiteral("Start over")));
+    QVERIFY(update());
+    leave();
+    QVERIFY(play(&cut));
+    QVERIFY2(finished < 90, qPrintable(QStringLiteral("the first wave fell by %1").arg(finished)));
+    QVERIFY2(cut > 150, qPrintable(QStringLiteral("Start over only fell by %1").arg(cut)));
     doc->resetModified();
 }
 
@@ -7786,6 +7975,7 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Solo\" block",
         "AT-Spots colour White dimmer Full aim \"Soloist DS\"",
         "TrussC-RGB colour Blue dimmer 25",
+        "target Soloist DS to DSC",
         "hit \"Red Stab\"",
         "Lanterns colour Red dimmer Full",
         "vcpage" } },

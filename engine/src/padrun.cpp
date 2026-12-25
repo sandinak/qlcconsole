@@ -39,6 +39,7 @@
 #include "chaser.h"
 #include "function.h"
 #include "padrun.h"
+#include "hitbuttons.h"
 #include "boardcueedit.h"
 #include "doc.h"
 
@@ -147,13 +148,9 @@ void PadRun::hookShowControl()
            anywhere): in Operate the walk follows the cue that runs. */
         connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::queueFollow);
     }
-    // A hit assigned to RT, moved or taken off (Q439): what RT fires changes.
-    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
-    if (cm != nullptr && !m_controlMapHooked)
-    {
-        m_controlMapHooked = true;
-        connect(cm, &ControlMap::bindingsChanged, this, &PadRun::syncHit);
-    }
+    // A hit button given another job (Show Settings).
+    if (m_doc != nullptr && m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, &PadRun::syncHit, Qt::UniqueConnection);
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
     if (sc == nullptr || m_showControlHooked)
         return;
@@ -231,7 +228,7 @@ QString PadRun::label(Action action)
         case Back:          return tr("Back (armed, {LT} held)");
         case SubGo:         return tr("Sub GO (armed, {LT} held)");
         case SubBack:       return tr("Sub Back (armed, {LT} held)");
-        case FireHit:       return tr("Fire the armed hit (armed)");
+        case FireHit:       return tr("Held (armed): {A}, {B}, {X}, {Y} and the D-pad fire the hits");
         case WhereAmI:      return tr("Say the list and what's next");
         case Walk:          return tr("Walk the show: cues, layers, adjust, tag (not armed); "
                                       "armed, {LT} held: start the venue focus cue");
@@ -259,6 +256,39 @@ QStringList PadRun::mapLines(PadNames::Family family)
                                             PadNames::expand(label(a), family));
     out << PadNames::expand(emergencyStopLabel(), family);
     return out;
+}
+
+QString PadRun::keyTokens(Action action)
+{
+    auto token = [](GamepadRole::Role role) {
+        return QStringLiteral("{%1}").arg(PadNames::name(role, PadNames::Xbox));
+    };
+    const QString plus = QStringLiteral(" + ");
+    if (action == EmergencyStop)
+        return QStringList({ token(GamepadRole::LB), token(GamepadRole::RB), token(GamepadRole::LeftTrigger),
+                             token(GamepadRole::RightTrigger) }).join(plus);
+    if (!needsSafety(action))
+        return QString();
+    return token(safetyRole()) + plus + token(roleFor(action));
+}
+
+QString PadRun::keysNow(Action action) const
+{
+    const QString keys = keyTokens(action);
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (keys.isEmpty() || iom == nullptr || m_pc == nullptr)
+        return QString();
+    const bool stop = action == EmergencyStop;
+    // Stopped is over a walk or a tool too: then the pad is still theirs.
+    if (!stop && (!m_enabled || !padRunSupported() || isFocusing() || isWalking() || !holder().isEmpty()))
+        return QString();
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip != nullptr && ip->isPatched() && (stop || hasJob(u, ControllerJobs::RunCues)) && m_pc->isPadUniverse(u))
+            return PadNames::expand(keys, m_pc->padFamilyOf(m_armed && !stop ? m_armUniverse : u), PadNames::Glyph);
+    }
+    return QString();
 }
 
 ShowControl::Command PadRun::commandFor(Action action)
@@ -332,7 +362,6 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
     const bool down = value > 0;
     const bool chordControl = role == GamepadRole::LB || role == GamepadRole::RB
                               || role == GamepadRole::LeftTrigger || role == GamepadRole::RightTrigger;
-    bool rtPressed = false;
     /* The four were read first, by watchStop() (the stop is checked before
        anything else): this event's reading is taken from there, never made
        twice (a trigger's press is an edge). */
@@ -341,10 +370,8 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
     m_noted.valid = false;
     if (chordControl)
     {
-        if (noted)
-            rtPressed = m_noted.rtPressed;
-        else
-            rtPressed = noteHeld(universe, role, value);
+        if (!noted)
+            noteHeld(universe, role, value);
     }
     else if (role != GamepadRole::None)
     {
@@ -357,6 +384,8 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
             line.buttons.insert(int(role));
         else
             line.buttons.remove(int(role));
+        if (!down && letHitButton(universe, role))
+            return true;
         if (elsewhere)
             return true;
     }
@@ -379,28 +408,41 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
         }
         m_pads[pad].stopFired = false;
         /* No Run cues job (docs/design/CONTROLLER_JOBS.md, 5): the arm
-           chord is never timed and the hit never fires; each fresh try is
+           chord is never timed and no hit fires; each fresh try is
            told why. The stop above is every pad's. */
         if (!hasJob(universe, ControllerJobs::RunCues))
         {
             const bool chordNow = down && (role == GamepadRole::LB || role == GamepadRole::RB)
                                   && h.lb && h.rb && !h.anyTrigger();
-            const bool hitNow = rtPressed && !h.lb && !h.rb && !h.lt.isDown();
-            if (chordNow || hitNow)
-                refuse(chordNow ? Arm : FireHit, noRunCuesText());
+            if (chordNow)
+                refuse(Arm, noRunCuesText());
             return true;
         }
         /* Both bumpers and no trigger, held: the arm changes. Anything
            else of the four ends the timing. */
         armChordUpdate(universe, down && (role == GamepadRole::LB || role == GamepadRole::RB));
-        /* RT's pull on its own is the hit (below) -- not with a bumper or
-           LT down: LT + RT together is the stop in the making, never a
-           hit. The rest of the four is done. */
-        if (!rtPressed || h.lb || h.rb || h.lt.isDown())
-            return true;
+        // RT alone does nothing: it is held for the hit buttons (below).
+        return true;
     }
 
-    const Action action = actionFor(role);
+    /* RT held: the button is a hit's (the show's hit buttons), the same one
+       in the whole show -- never with a bumper down, the stop in the making.
+       LT held too could mean a cue or a hit: neither, and it says so. */
+    const int hitJob = down && h.rt.isDown() && m_doc != nullptr && m_doc->hitButtons() != nullptr
+                           ? m_doc->hitButtons()->padJob(role) : int(HitButtons::Nothing);
+    const bool rtFace = down && h.rt.isDown() && needsSafety(actionFor(role));
+    if ((rtFace || hitJob != HitButtons::Nothing) && (h.lb || h.rb))
+        return true;
+    if ((rtFace || hitJob != HitButtons::Nothing) && h.lt.isDown())
+    {
+        refuse(FireHit, tr("{LT} is for cues and {RT} for hits: let one go."));
+        return true;
+    }
+    // A button set to nothing (Show Settings), RT held: nothing, never a cue's refusal.
+    if (rtFace && hitJob == HitButtons::Nothing)
+        return true;
+
+    const Action action = hitJob != HitButtons::Nothing ? FireHit : actionFor(role);
     // Everything else acts on the press; the rest of the map is swallowed.
     if (!down || action == NoAction)
         return true;
@@ -433,17 +475,10 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
         else if (isBesideFocus(universe))
         {
             /* Another pad's venue focus (board Q250): this pad's arm stays,
-               and nothing new plays from it until the focus ends. A hit it
-               left on is its own to let go: that pull starts nothing. */
-            bool letsGo = false;
-            if (action == FireHit && m_armed && sameController(universe, m_armUniverse)
-                && nextHit(&letsGo) != ShowTree::invalidId() && letsGo)
-                trigger(action);
-            else
-            {
-                m_besideNotice = m_pc != nullptr ? m_pc->padText(focusBesideText()) : focusBesideText();
-                refuse(action, focusBesideText());
-            }
+               and nothing new plays from it until the focus ends (a hit it
+               holds is let go of as its button is). */
+            m_besideNotice = m_pc != nullptr ? m_pc->padText(focusBesideText()) : focusBesideText();
+            refuse(action, focusBesideText());
         }
         else if (m_pc != nullptr)
             showNotice(m_pc->padText(tr("Venue focus: nothing plays from the controller. "
@@ -451,15 +486,10 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
         return true;
     }
     /* Another pad walks beside the runner (Q252): as beside a venue focus,
-       nothing new plays from here until the walk ends; a hit left on is
-       the runner's to let go. */
+       nothing new plays from here until the walk ends. */
     if (isBesideWalk(universe))
     {
-        bool letsGo = false;
         if (action == WhereAmI)
-            trigger(action);
-        else if (action == FireHit && m_armed && sameController(universe, m_armUniverse)
-                 && nextHit(&letsGo) != ShowTree::invalidId() && letsGo)
             trigger(action);
         else
         {
@@ -517,6 +547,11 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
             }
             return true;
         }
+    }
+    if (action == FireHit)
+    {
+        pressHitButton(universe, role);
+        return true;
     }
     /* Menu walks: the walker owns the walk's tool from its start (Q135),
        as beside the runner -- so its sticks are the walk's and another
@@ -995,13 +1030,6 @@ void PadRun::letGoFinishedOneShots()
 void PadRun::syncHit()
 {
     hookShowControl();
-    // A new set of armed hits (a new cue, a list change) starts at 1 of n.
-    const QList<quint32> armedNow = armedHits();
-    if (armedNow != m_armedSet)
-    {
-        m_armedSet = armedNow;
-        m_hitStep = 0;
-    }
     const QString hit = hitText();
     const QString armed = state() == Armed ? hit : QString();
     if (hit == m_shownHit && armed == m_shownArmedHit)
@@ -1103,6 +1131,16 @@ QString PadRun::helpHtml() const
                .arg(tr("Control"), tr("What It Does"));
     for (Action a : actions())
         out += row(PadNames::name(roleFor(a), fam), PadNames::expand(label(a), fam));
+    // The hit buttons as this show has them.
+    if (const HitButtons *hits = m_doc != nullptr ? m_doc->hitButtons() : nullptr)
+        for (const HitButtons::Button &b : HitButtons::buttons())
+            if (b.board == HitButtons::padBoard())
+            {
+                const GamepadRole::Role role = GamepadRole::Role(b.control);
+                if (hits->padJob(role) != HitButtons::Nothing)
+                    out += row(PadNames::name(GamepadRole::RightTrigger, fam) + QStringLiteral(" + ")
+                                   + PadNames::name(role, fam), HitButtons::jobText(hits->padJob(role)));
+            }
     out += QStringLiteral("<tr><td colspan=2><b>%1</b></td></tr>")
                .arg(PadNames::expand(emergencyStopLabel(), fam).toHtmlEscaped());
     out += QStringLiteral("<tr><td colspan=2>%1</td></tr>")
@@ -1154,7 +1192,7 @@ void PadRun::clear(bool four)
     else
     {
         m_held.clear();
-        letHeldHit();
+        letHeldHits();
         for (Pad &p : m_pads)
         {
             p.stopFired = false;
@@ -1182,6 +1220,7 @@ void PadRun::controllerLost()
 
 void PadRun::forgetHeld()
 {
+    letHeldHits();
     /* The other buttons go: their releases went to whatever had the pad
        (a walk, a tool, the test), and one left down would swallow the
        next press of it on the pad's other line. */
@@ -1217,38 +1256,79 @@ QString PadRun::toolOverFocus() const
     return QString();
 }
 
-void PadRun::letHeldHit()
+/* A pad's button, as m_padHits has it. */
+static QString hitButtonKey(const QString &pad, GamepadRole::Role role)
 {
-    if (rtDown() || m_doc == nullptr || m_doc->showTree() == nullptr)
-        return;
-    m_doc->showTree()->letHits(QStringLiteral("pad"));
+    return pad + QLatin1Char('|') + QString::number(int(role));
 }
 
-bool PadRun::rtDown() const
+bool PadRun::letHitButton(quint32 universe, GamepadRole::Role role)
 {
-    for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
-        if (it.value().rt.isDown())
-            return true;
-    return false;
+    const auto it = m_padHits.constFind(hitButtonKey(padId(universe), role));
+    if (it == m_padHits.constEnd())
+        return false;
+    const quint32 hit = it.value();
+    m_padHits.erase(it);
+    // Two buttons with the one hit: the last let go of ends it.
+    if (m_doc->showTree() != nullptr && !m_padHits.values().contains(hit))
+        m_doc->showTree()->releaseHit(hit);
+    emit hitFired(hit, false);
+    return true;
 }
 
-bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
+void PadRun::letHeldHits(const QString &pad)
+{
+    const QHash<QString, quint32> held = m_padHits;
+    QSet<quint32> hits;
+    for (auto it = held.constBegin(); it != held.constEnd(); ++it)
+        if (pad.isEmpty() || it.key().section(QLatin1Char('|'), 0, -2) == pad)
+        {
+            m_padHits.remove(it.key());
+            hits.insert(it.value());
+        }
+    for (quint32 hit : std::as_const(hits))
+    {
+        if (m_doc != nullptr && m_doc->showTree() != nullptr && !m_padHits.values().contains(hit))
+            m_doc->showTree()->releaseHit(hit);
+        emit hitFired(hit, false);
+    }
+}
+
+void PadRun::letGoneHits()
+{
+    const QStringList keys = m_padHits.keys();
+    for (const QString &k : keys)
+    {
+        const QString pad = k.section(QLatin1Char('|'), 0, -2);
+        bool here = false;
+        for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
+            here = here || padId(it.key()) == pad;
+        if (!here)
+            letHeldHits(pad);
+    }
+}
+
+bool PadRun::takesHitButton(quint32 universe, GamepadRole::Role role, uchar value) const
+{
+    if (!m_enabled || m_doc == nullptr || m_doc->hitButtons() == nullptr)
+        return false;
+    // Its release is ours only when its press was.
+    if (value == 0)
+        return m_padHits.contains(hitButtonKey(padId(universe), role));
+    return m_doc->hitButtons()->padJob(role) != HitButtons::Nothing && padHeld(padId(universe)).rt.isDown();
+}
+
+void PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
 {
     /* Each line keeps its own reading (its trigger hysteresis); the pad's
        is the lines OR'd (padHeld()). */
     Line &line = m_held[universe];
-    bool rtPressed = false;
     switch (role)
     {
         case GamepadRole::LB:           line.lb = value > 0; break;
         case GamepadRole::RB:           line.rb = value > 0; break;
         case GamepadRole::LeftTrigger:  line.lt.update(value / 255.0f); break;
-        case GamepadRole::RightTrigger:
-            /* RT's press is the pad's: not when another line of it has RT
-               down already (one pull, one hit). */
-            rtPressed = line.rt.update(value / 255.0f) && !downElsewhere(universe, role);
-            letHeldHit();
-            break;
+        case GamepadRole::RightTrigger: line.rt.update(value / 255.0f); break;
         default:                        break;
     }
     /* A trigger with both bumpers is the stop (or on its way): no arm
@@ -1260,7 +1340,6 @@ bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
         m_pads[pad].spent = true;
     else if (!h.lb && !h.rb)
         m_pads[pad].spent = false;
-    return rtPressed;
 }
 
 bool PadRun::watchStop(quint32 universe, GamepadRole::Role role, uchar value)
@@ -1275,7 +1354,7 @@ bool PadRun::watchStop(quint32 universe, GamepadRole::Role role, uchar value)
     const bool padIdsWere = m_padIdsOn;
     beginPadIds();
     const auto padIds = qScopeGuard([this, padIdsWere]() { endPadIds(padIdsWere); });
-    m_noted.rtPressed = noteHeld(universe, role, value);
+    noteHeld(universe, role, value);
     m_noted.universe = universe;
     m_noted.role = int(role);
     m_noted.value = value;
@@ -1334,7 +1413,8 @@ void PadRun::forgetPad(quint32 universe)
        holds all four of a stop that really fired, so a squeeze completed
        afresh -- on a line that joins mid-squeeze too -- stops. */
     m_held.remove(universe);
-    letHeldHit();
+    // The hits a pad gone was holding end as if let go of (its twin line, still here, holds on).
+    letGoneHits();
     m_walkTriggers.remove(universe);
     // The walk's modifier and level, if it was the walker's pad.
     if (isWalking() && m_pc != nullptr && m_pc->controllerOwner() != UINT_MAX
@@ -2007,15 +2087,13 @@ bool PadRun::trigger(Action action)
             return true;
         case Walk:
             return startWalk();
-        case FireHit:
-            return fireHit();
         case EmergencyStop:
             emergencyStop();
             return true;
         case Go: case Back: case SubGo: case SubBack:
             break;
-        case Arm: case Safety: case NoAction:
-            return false;
+        case Arm: case Safety: case FireHit: case NoAction:
+            return false;       // a hit is a button's: pressHitButton()
     }
 
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
@@ -2063,195 +2141,97 @@ QList<quint32> PadRun::allHits() const
     return st != nullptr ? st->allHits() : QList<quint32>();
 }
 
-QList<quint32> PadRun::armedHits() const
-{
-    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    if (st == nullptr)
-        return QList<quint32>();
-    /* Hits assigned to RT where the show is now (Q439): those, the
-       narrowest place's (ControlMap::padRtHits(), the one source). None
-       here: the armed hit, as always (the default). */
-    if (const ControlMap *cm = m_doc->controlMap())
-    {
-        const QList<quint32> assigned = cm->padRtHits();
-        if (!assigned.isEmpty())
-            return assigned;
-    }
-    return st->armedTier(allHits());
-}
-
-bool PadRun::fireHit()
+bool PadRun::pressHitButton(quint32 universe, GamepadRole::Role role)
 {
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    if (st == nullptr || m_pc == nullptr)
+    if (st == nullptr || m_pc == nullptr || m_doc->hitButtons() == nullptr)
         return false;
-    auto refuse = [this](const QString &why) {
+    const int job = m_doc->hitButtons()->padJob(role);
+    const quint32 hit = st->hitOnButton(job);
+    if (hit == ShowTree::invalidId() || !st->pressHit(hit))
+    {
+        // No hit of that number here: nothing plays, never another hit.
+        QString why = st->noHitOnButtonText(job);
+        if (!why.isEmpty())
+            why = why.at(0).toUpper() + why.mid(1) + QLatin1Char('.');
         m_pc->padRumble(1, ControllerScheme::rumbleLongMs());
         m_pc->tellOperator(why, ControllerScheme::ConfirmPriority);
+        showNotice(why);
         return false;
-    };
-    // Like a VC button: a hit fires in Operate only.
-    if (m_doc->mode() != Doc::Operate)
-        return refuse(tr("Hits fire in Operate."));
-    const QList<quint32> tier = armedHits();
-    if (tier.isEmpty())
-        return refuse(tr("No hit armed."));
-
-    // One running (a toggle on, or a one-shot still going): the press lets it go.
-    for (quint32 h : tier)
-    {
-        Function *f = m_doc->function(st->lookFunction(h));
-        if (f == nullptr || !f->isRunning())
-            continue;
-        EffectScriptRunner *esr = m_doc->effectScriptRunner();
-        const ShowTree::Cue *c = st->cue(h);
-        const QString name = c != nullptr ? c->name : f->name();
-        /* A one-shot that has finished and is still on plays again -- not a
-           hit on RT whose place has ended: that pull only lets it go. */
-        bool letGoOnly = false;
-        if (const ControlMap *cm = m_doc->controlMap())
-            cm->padRtHits(&letGoOnly);
-        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
-        {
-            m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
-            m_pc->tellOperator(tr("%1.").arg(name), ControllerScheme::ConfirmPriority);
-            emit hitFired(h, true);
-            return true;
-        }
-        f->stop(FunctionParent::master());
-        m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
-        m_pc->tellOperator(tr("%1 off.").arg(name), ControllerScheme::ConfirmPriority);
-        emit hitFired(h, false);
-        return true;
     }
-
-    // Several at the narrowest place: each press takes the next.
-    const quint32 pick = hitTurn();
-    Function *f = m_doc->function(st->lookFunction(pick));
-    if (f == nullptr)
-        return refuse(tr("No hit armed."));
-    nextHitTurn();
-    // Kept pulled, the hit stays up past its own time, as from any control.
-    if (rtDown())
-        st->holdHit(pick, QStringLiteral("pad"));
-    f->start(m_doc->masterTimer(), FunctionParent::master());
-    const ShowTree::Cue *c = st->cue(pick);
+    m_padHits.insert(hitButtonKey(padId(universe), role), hit);
     m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
-    m_pc->tellOperator(tr("%1.").arg(c != nullptr ? c->name : f->name()), ControllerScheme::ConfirmPriority);
-    emit hitFired(pick, true);
+    m_pc->tellOperator(tr("%1.").arg(hitLabel(hit)), ControllerScheme::ConfirmPriority);
+    emit hitFired(hit, true);
     return true;
 }
 
-quint32 PadRun::hitTurn() const
+QString PadRun::hitLabel(quint32 hitId) const
 {
-    const QList<quint32> tier = armedHits();
-    return tier.isEmpty() ? ShowTree::invalidId() : tier.at(turnIn(tier) % tier.count());
-}
-
-int PadRun::turnIn(const QList<quint32> &tier) const
-{
-    /* The turn counts in the set syncHit() last saw. A set it has not seen
-       yet is new, so it starts at 1 of n: syncHit() hears of a cue change
-       a moment late (functionStarted() and currentStepChanged() come queued
-       from the MasterTimer's thread), and a pull in that moment -- a busy
-       machine, a quick operator -- took the old set's turn. */
-    if (tier != m_armedSet)
-    {
-        /* Taken now, not left to syncHit(): a set read here and not taken
-           would, if the old set came back before syncHit() ran (Back to the
-           first cue), still carry its old turn. */
-        m_armedSet = tier;
-        m_hitStep = 0;
-    }
-    return m_hitStep;
-}
-
-void PadRun::nextHitTurn()
-{
-    /* No syncHit() here: the hit starting is what changes the words (its
-       functionStarted(), a tick later), and telling the screens now would
-       flash the next one's name for that tick before "… off". The set it
-       counts in is taken now, though: syncHit() finding it later must not
-       start it over and lose this pull's turn. */
-    const QList<quint32> armedNow = armedHits();
-    if (armedNow != m_armedSet)
-    {
-        m_armedSet = armedNow;
-        m_hitStep = 0;
-    }
-    ++m_hitStep;
-}
-
-quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
-{
-    if (letsGo != nullptr)
-        *letsGo = false;
-    if (index != nullptr)
-        *index = 0;
-    if (count != nullptr)
-        *count = 0;
-    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    // As fireHit(): Operate only, the narrowest armed place.
-    if (st == nullptr || m_doc->mode() != Doc::Operate)
-        return ShowTree::invalidId();
-    const QList<quint32> tier = armedHits();
-    if (tier.isEmpty())
-        return ShowTree::invalidId();
-    quint32 pick = ShowTree::invalidId();
-    bool off = false;
-    // RT's hits whose place has ended: the pull only lets them go (as fireHit()).
-    bool letGoOnly = false;
-    if (const ControlMap *cm = m_doc->controlMap())
-        cm->padRtHits(&letGoOnly);
-    // One on: the pull lets it go -- or, a one-shot that has finished, plays it again.
-    for (quint32 h : tier)
-    {
-        const Function *f = m_doc->function(st->lookFunction(h));
-        if (f == nullptr || !f->isRunning())
-            continue;
-        const EffectScriptRunner *esr = m_doc->effectScriptRunner();
-        pick = h;
-        off = letGoOnly || esr == nullptr || esr->oneShotState(f->id()) != 1;
-        break;
-    }
-    if (pick == ShowTree::invalidId())
-    {
-        pick = tier.at(turnIn(tier) % tier.count());
-        if (m_doc->function(st->lookFunction(pick)) == nullptr)
-            return ShowTree::invalidId();     // fireHit(): "No hit armed."
-    }
-    if (letsGo != nullptr)
-        *letsGo = off;
-    if (index != nullptr)
-        *index = int(tier.indexOf(pick)) + 1;
-    if (count != nullptr)
-        *count = int(tier.count());
-    return pick;
-}
-
-QString PadRun::hitText() const
-{
-    bool off = false;
-    int index = 0, count = 0;
-    const quint32 hit = nextHit(&off, &index, &count);
-    if (hit == ShowTree::invalidId())
-        return QString();
     const ShowTreeController *st = m_doc->showTree();
-    const ShowTree::Cue *c = st->cue(hit);
-    // A cue's hit with its number: "Hit ▸ H1 Ahhh".
-    QString name = c == nullptr ? QString() : st->hitNumber(hit).isEmpty() ? c->name : st->hitName(hit);
+    const ShowTree::Cue *c = st->cue(hitId);
+    // A cue's hit with its number: "H1 Ahhh".
+    QString name = c == nullptr ? QString() : st->hitNumber(hitId).isEmpty() ? c->name : st->hitName(hitId);
     if (name.isEmpty())
-        if (const Function *f = m_doc->function(st->lookFunction(hit)))
+        if (const Function *f = m_doc->function(st->lookFunction(hitId)))
             name = f->name();
-    if (count > 1)
-        return off ? tr("Hit \u25b8 %1 off (%2 of %3)").arg(name).arg(index).arg(count)
-                   : tr("Hit \u25b8 %1 (%2 of %3)").arg(name).arg(index).arg(count);
-    return off ? tr("Hit \u25b8 %1 off").arg(name) : tr("Hit \u25b8 %1").arg(name);
+    return name;
 }
 
-QString PadRun::armedHitText() const
+QString PadRun::hitButtonGlyph(GamepadRole::Role role, PadNames::Family family)
 {
-    return state() == Armed ? hitText() : QString();
+    switch (role)
+    {
+        case GamepadRole::DpadUp:    return QStringLiteral("\u25B2");
+        case GamepadRole::DpadRight: return QStringLiteral("\u25B6");
+        case GamepadRole::DpadDown:  return QStringLiteral("\u25BC");
+        case GamepadRole::DpadLeft:  return QStringLiteral("\u25C0");
+        default:                     break;
+    }
+    return PadNames::name(role, family, PadNames::Glyph);
+}
+
+QString PadRun::hitKeysNow(quint32 hitId) const
+{
+    // Where GO's keys are said, RT's are too (keysNow()).
+    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr || m_pc == nullptr || m_doc->hitButtons() == nullptr || keysNow(Go).isEmpty())
+        return QString();
+    const HitButtons::Button *b = m_doc->hitButtons()->buttonFor(HitButtons::padBoard(), st->hitButtonJob(hitId));
+    if (b == nullptr)
+        return QString();
+    const PadNames::Family family = m_armed ? m_pc->padFamilyOf(m_armUniverse) : m_pc->padFamily();
+    return QStringLiteral("%1 + %2").arg(PadNames::name(GamepadRole::RightTrigger, family, PadNames::Glyph),
+                                         hitButtonGlyph(GamepadRole::Role(b->control), family));
+}
+
+QString PadRun::hitText(bool brief) const
+{
+    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr || m_pc == nullptr || m_doc->hitButtons() == nullptr)
+        return QString();
+    const PadNames::Family family = m_armed ? m_pc->padFamilyOf(m_armUniverse) : m_pc->padFamily();
+    QStringList hits;
+    for (const HitButtons::Button &b : HitButtons::buttons())
+    {
+        if (b.board != HitButtons::padBoard())
+            continue;
+        const GamepadRole::Role role = GamepadRole::Role(b.control);
+        const quint32 hit = st->hitOnButton(m_doc->hitButtons()->padJob(role));
+        if (hit != ShowTree::invalidId())
+            hits << (st->isHitOn(hit) ? tr("%1 %2 (on)") : QStringLiteral("%1 %2"))
+                        .arg(hitButtonGlyph(role, family), hitLabel(hit));
+    }
+    if (hits.isEmpty())
+        return QString();
+    return (brief ? tr("%1 \u25b8 %2") : tr("Hits \u25b8 hold %1: %2"))
+               .arg(PadNames::name(GamepadRole::RightTrigger, family, PadNames::Glyph),
+                    hits.join(QStringLiteral(" \u00b7 ")));
+}
+
+QString PadRun::armedHitText(bool brief) const
+{
+    return state() == Armed ? hitText(brief) : QString();
 }
 
 /*****************************************************************************

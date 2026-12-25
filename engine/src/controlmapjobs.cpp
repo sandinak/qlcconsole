@@ -53,6 +53,7 @@
 #include "fadechannel.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "deskrecord.h"
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
@@ -83,10 +84,8 @@ bool ControlMap::blindIsOn() const
 quint32 ControlMap::shiftChannelOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return kNone;
-    return SurfaceLayout::forProfile(ip->profileName()).shiftChannel();
+    const QString profile = iom != nullptr && !isComputerControl(universe) ? iom->boardProfileName(universe) : QString();
+    return profile.isEmpty() ? kNone : SurfaceLayout::forProfile(profile).shiftChannel();
 }
 
 void ControlMap::noteShift(quint32 universe, quint32 channel, uchar value)
@@ -529,6 +528,24 @@ bool ControlMap::pressJob(const Binding &b)
             slotLampsMayHaveChanged();
             return true;        // its release lets go
         }
+        case HitButtonTarget:
+        {
+            ShowTreeController *st = m_doc->showTree();
+            const quint32 hit = st != nullptr ? st->hitOnButton(int(b.target.id)) : kNone;
+            if (hit == kNone || !st->pressHit(hit))
+            {
+                // Nothing there: nothing plays, never another hit.
+                say(k, st != nullptr ? st->noHitOnButtonText(int(b.target.id)) : QString());
+                break;
+            }
+            m_fireHeld.insert(k, hit);
+            const QString hitName = targetName(ControlMap::hit(hit));
+            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
+                           ? tr("%1 is on, over the cue in preview").arg(hitName)
+                           : tr("%1 is on").arg(hitName));
+            slotLampsMayHaveChanged();
+            return true;        // its release lets go
+        }
         case SpotterStatusTarget:
         {
             /* A lamp only (board Q413 A): a press never holds, arms or kills.
@@ -561,7 +578,7 @@ void ControlMap::releaseJob(const Binding &b)
         if (sc != nullptr && sc->subGoRelease(ShowControl::RouteControlMap))
             emit fired(tr("Sub GO: let go"));
     }
-    else if (b.target.type == FireHitTarget)
+    else if (b.target.type == FireHitTarget || b.target.type == HitButtonTarget)
     {
         const auto held = m_fireHeld.constFind(key(b.universe, b.channel));
         if (held == m_fireHeld.constEnd())
@@ -1157,6 +1174,18 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
                     return LampRunning;
             return st->nextHitToFire() != kNone ? LampStandby : LampOff;
         }
+        case HitButtonTarget:
+        {
+            // Lit while the hit it fires is on, ready while there is one, dark with none.
+            const ShowTreeController *st = m_doc->showTree();
+            const quint32 held = m_fireHeld.value(key(b.universe, b.channel), kNone);
+            if (st == nullptr)
+                return LampOff;
+            if (held != kNone && st->isHitOn(held))
+                return LampRunning;
+            const quint32 hit = st->hitOnButton(int(b.target.id));
+            return hit == kNone ? LampOff : st->isHitOn(hit) ? LampRunning : LampStandby;
+        }
         case RecordCueTarget:
         case UpdateCueTarget:
             // Lit while a press would keep something: turns pending, in Design.
@@ -1260,13 +1289,12 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
     if (DeskRecord *desk = m_doc->deskRecord())
     {
         DeskRecord::Role role = DeskRecord::Go;
-        if (desk->isDeskControl(universe, channel, &role) && DeskRecord::isHazardRole(role))
+        if (desk->deskControlOn(universe, channel, &role) && DeskRecord::isHazardRole(role))
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
-    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+    if (iom != nullptr && universe != KeyboardUniverse && P1mScreen::isP1m(iom->boardProfileName(universe)) && P1mScreen::spotterPosition(channel) < 0)
         return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
                   "screen writes their name and state: use Put the Spotters on This Board.");
     if (const Binding *dj = deskJobAt(key(universe, channel)))

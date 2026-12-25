@@ -43,6 +43,7 @@
 #include "genericdmxsource.h"
 #include "stagemachines.h"
 #include "crewcalls.h"
+#include "phonesheet.h"
 #include "qlcfixturedefcache.h"
 #include "showembedding.h"
 #include "showcontrol.h"
@@ -1682,6 +1683,27 @@ void TrackBack_Test::aCurtainPulledByHandIsCalledUntilDone()
     QCOMPARE(crew->callsOf(two).first().standby, QString("MAIN DRAPE CURTAIN, slowly"));
     QVERIFY(st->setCueCall(two, rail, QString(), QString()));
 
+    // On paper: the station's sheet has its pulls, the others' say who moves it, once.
+    const quint32 house = crew->addStation("House");
+    QVERIFY(st->setCueCall(two, house, "Lights out", QString()));
+    const auto onPaper = [&]() {
+        const QList<PhoneSheet> sheets = PhoneSheet::build(m_doc);
+        QStringList said;
+        for (const PhoneSheet &p : sheets)
+            for (const PhoneSheet::Cue &cue : p.cues)
+                said << QString("%1: %2 [%3]").arg(p.name, cue.does.join(", "), cue.also.join(", "));
+        return said;
+    };
+    const QStringList paper({ "Fly rail: Standby: Main drape curtain: pull closed, GO: Main drape curtain: pull closed []",
+                              "Fly rail: Standby: Main drape curtain: pull open, GO: Main drape curtain: pull open "
+                              "[Traveller relay moves, House: Lights out]",
+                              "House: Standby: Lights out [Traveller relay moves, Fly rail: Main drape curtain: pull open]" });
+    QCOMPARE(onPaper(), paper);
+    // A motor's is only said to move.
+    drape->setMovedByPerson(false, 0);
+    QCOMPARE(onPaper(), QStringList{ "House: Standby: Lights out [Main drape curtain moves, Traveller relay moves]" });
+    drape->setMovedByPerson(true, rail);
+
     // GO moves no motor of it, and asks for it.
     QVERIFY(!machines->goMoves(c).contains("drape"));
     QCOMPARE(machines->goCalls(c), QString("Main drape curtain: pull closed (Fly rail)"));
@@ -1719,6 +1741,7 @@ void TrackBack_Test::aCurtainPulledByHandIsCalledUntilDone()
     QCOMPARE(c->currentStepIndex(), 2);
     QCOMPARE(machines->held(drape->id()), called);
     QVERIFY(machines->goCalls(c).isEmpty());
+    QCOMPARE(onPaper(), paper);             // printed now, it is still the whole show
     call = machines->handCalls().first();
     QVERIFY(machines->confirmHandMove(drape->id(), call.serial));
     QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: open, held since %1").arg(c->stepCue(1)));
@@ -2566,7 +2589,7 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     m_doc->setMode(Doc::Operate);
     OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
     QCOMPARE(rules->hazardSkippedText(), QString());
-    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: SAFE"));
     act(c, { Go, 0 });
     settle(5);
     act(c, { Go, 0 });
@@ -2574,7 +2597,7 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     QTRY_COMPARE_WITH_TIMEOUT(rules->hazardSkippedText(), QStringLiteral("CO2 jet skipped — not held"), 2000);
     QCOMPARE(rules->hazardsSkipped(), QList<quint32>() << named("CO2 jet")->id());
     // Cue 3 tracks the jet on: it is called (board Q402 A).
-    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: DISARMED · Call: CO2 jet spotter, standby — press and "
+    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: Call: CO2 jet spotter, standby — press and "
                                                      "hold Hazard hold · CO2 jet skipped — not held"));
     act(c, { Go, 0 });          // cue 3 tracks the jet on: still skipped
     settle(5);

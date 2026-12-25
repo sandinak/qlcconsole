@@ -91,15 +91,24 @@ tablet and setting up users.
 ### Show files
 
 - **.qlcc** is qlcconsole's own format, and what **Save As** starts on.
-- **File ▸ New from Template** starts a new show from a ready-made one
-  instead of an empty one. The first is the **Show-choir stage
-  (classroom)**: the course's teaching stage, with risers, trusses,
-  audience towers, 68 lights, groups, stage targets, colours and levels,
-  and no cues yet. It opens untitled, so **Save** asks for a name and the
-  template stays as it was. It opens at the **Standard** level, so the
-  Workbench and the tabs a pro uses are there (a Teaching show keeps its
-  saved level). Nothing in it is patched to an output, so it
-  sends nothing until you patch it.
+- **File ▸ New from Template** starts a new show from a ready-made stage
+  instead of an empty one: a drawn stage with its lights hung and patched,
+  groups, stage targets, colours and levels, and no cues yet.
+
+  - **Show-choir stage (classroom)**: the course's teaching stage: risers, trusses, audience towers, 68 lights
+  - **Theatre stage**: proscenium, drapes and cyc; front light in six areas, tops, cyc lights, four moving specials: 32 lights
+  - **Rock band stage**: three trusses and a drum riser; washes, spots, beams, blinders, strobes: 43 lights
+  - **DJ stage**: a booth, one truss, two totems; moving spots and washes, pixel bars, strobes: 28 lights
+  - **Dance stage**: cyc and three wings; side light on booms at shin, waist and head, tops, four movers: 49 lights
+  - **Band and choir concert**: choir risers and room for a band; a white wash, colour, two solo spots: 36 lights
+  - **Assembly or talk**: lectern and panel table; 20 lights, none moving
+
+  The lights are common models, there to be swapped for the ones you have:
+  change them on the **Fixtures** tab, move them in the **Lighting Studio**.
+  A template opens untitled, so **Save** asks for a name and the template
+  stays as it was, and at the **Standard** level, so the Workbench and the
+  tabs a pro uses are there (a Teaching show keeps its saved level). Nothing
+  in it is patched to an output, so it sends nothing until you patch it.
 - **.qxw** (stock QLC+) opens fine, and **Save** writes a show back in the
   format it was opened in. **Save As** offers it too (**QLC+ 4
   Workspaces**), and starts on it for a show opened from a .qxw. A .qxw
@@ -184,6 +193,9 @@ pkill -USR2 -x qlcconsole    # save, then quit
   the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
   left alone, and the show runs on.
 - **If a save fails it stays open**, with the changes still in it.
+- **If another computer changed the show** since it was opened here, that
+  version is never written over: the changes go to the recovery copy, the
+  answer says so, and it stays open.
 - A show never saved goes to its recovery copy, offered at the next start;
   so does a show that opened damaged. Then it quits.
 - An open menu or dialog is closed first when quitting, as **Esc** does:
@@ -211,11 +223,13 @@ older version ends on any of these signals without saving.
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on three tabs: **General** (below),
+about its patch or cues, on four tabs: **General** (below),
 **Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)) — and **Crew**, the crew
-stations' phones ([Crew calls](show-control.md#crew-calls)). It's only open
-in Design; running the show, the Hazards and Crew tabs open to read (the
+([Spotters](fixture-manager.md#spotters)) — **Crew**, the crew
+stations' phones ([Crew calls](show-control.md#crew-calls)) — and **Hit
+Buttons**, which button plays which hit ([Hit
+buttons](show-control.md#hit-buttons)). It's only open
+in Design; running the show, the other three tabs open to read (the
 footer's Hazards chip, the Run tab's **Spotters…**).
 
 The File menu is in four groups: opening a show (**New**, **New from

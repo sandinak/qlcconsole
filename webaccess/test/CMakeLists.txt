@@ -34,3 +34,5 @@ target_link_libraries(${module_name} PRIVATE
 
 # The web pages' scripts, run in a QJSEngine (pagescript_test).
 add_subdirectory(pagescript)
+# The Virtual Console and Simple Desk pages (vcpage_test).
+add_subdirectory(vcpage)

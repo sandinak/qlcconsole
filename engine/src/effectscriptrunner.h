@@ -286,6 +286,7 @@ private:
     /** Drives the ticks by hand (instanceForPalette(), slotTick()); a
      *  friend, not a test-side `#define private public`. */
     friend class PixelBoxes_Test;
+    friend class SteppedShow;
     friend class FireSpreadPerf_Test;
 
     /** Destroy the parked engine for @p paletteId, if any. */

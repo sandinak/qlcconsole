@@ -90,6 +90,7 @@
 #include "universe.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
+#include "showtreecontroller.h"
 #include "truss.h"
 #include "followspotmover.h"
 #include "effectscriptrunner.h"
@@ -1596,7 +1597,7 @@ void ProgrammerController::stepCurrentChaser(int direction)
     // whatever intensity was on the stack came out dark (found by the
     // Show only review's test, in Release).
     action.m_stepIndex = 0;
-    action.m_masterIntensity = 1.0;
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     chaser->setAction(action);
@@ -4186,7 +4187,9 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
        D-pad's Up and Down its speed step, Left and Right its beam size
        (before the Run map, which has no use for them and would swallow
        them). */
-    if (!active && !isPan && !isTilt && followSpotTakes(universe, channel, int(role), value))
+    // RT held, armed for the hits: the D-pad is theirs (PadRun::takesHitButton()).
+    if (!active && !isPan && !isTilt && !m_padRun->takesHitButton(universe, role, value)
+        && followSpotTakes(universe, channel, int(role), value))
         return true;
 
     /* Board Q135, two pads: the first to press Start (a tool started on the
@@ -4668,6 +4671,12 @@ void ProgrammerController::boardAimTick(double dt)
 
 void ProgrammerController::applyDesignJoystick()
 {
+    // A stick's move recorded in a cue is one step, once the stick rests.
+    if (m_stickMove.moved
+        && ((m_stickMove.rest.isValid() && m_stickMove.rest.elapsed() >= 400 && !m_followMover->isActive())
+            || m_doc->showTree()->movesCue() != m_stickMove.cue))
+        commitStickMove();
+
     /* Focus mode is the follow spot's stick put to another use: the same
        bound axes, the same profile deadzone and sensitivity, this same tick --
        nudging the current head's calibration instead of moving a target. */
@@ -4875,10 +4884,18 @@ void ProgrammerController::applyDesignJoystick()
                says where it has got to. */
             applyFollowSpotSettings(scene);
             applyFollowSpotSticks();
+            if (!stickMayMove(scene, tgt))
+            {
+                m_followMover->stop();
+                m_followMover->follow(UINT_MAX, UINT_MAX);
+                return;
+            }
             m_followMover->follow(scene->id(), tgt->id());
             m_followMover->mainTick(m_designJoyTimer != nullptr ? m_designJoyTimer->interval() / 1000.0 : 0.02);
             if (m_followMover->takeMoves() == 0)
                 return;     // nothing moved: the heads hold, nothing churns
+            m_stickMove.moved = m_stickMove.cue != Function::invalidId() || m_stickMove.toHome;
+            m_stickMove.rest.restart();
 
             const QVector3D pos = tgt->positionIn(mProps->liveBlocking());
             m_stageAimX = pos.x();
@@ -5879,6 +5896,74 @@ int ProgrammerController::liveCueFadeMs() const
             }
         }
     return qMax(500, ms);
+}
+
+/* The stick on an Aim look in Design asks what a drag on the plot asks
+   (BLOCKING.md, "Moves in a cue"): with Record Moves in Cue on, the move is
+   the cue's; off, it is the target's home -- and a target the cue already
+   moves stays put, with the reason said. In Operate, and for a playing cue's
+   follow spot, the subject is only flown and goes back as ever. */
+bool ProgrammerController::stickMayMove(const Scene *scene, StageTarget *target)
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    ShowTreeController *st = m_doc->showTree();
+    m_followMover->setMovesHome(false);
+    if (m_doc->mode() != Doc::Design || scene->id() == m_liveFollowSceneId || st == nullptr)
+        return true;
+    const quint32 live = mp->liveBlocking();
+    if (m_stickMove.moved && m_stickMove.target != target->id())
+        commitStickMove();
+    const bool record = st->isRecordingMoves() && st->cueBlocking(st->movesCue()) == live;
+    if (record || !target->isMovedIn(live))
+    {
+        if (!m_stickMove.moved)
+        {
+            m_stickMove.cue = record ? st->movesCue() : Function::invalidId();
+            m_stickMove.toHome = !record;
+            m_stickMove.target = target->id();
+            m_stickMove.set = live;
+            m_stickMove.before = target->blocked(live);
+            m_stickMove.home = target->position();
+        }
+        m_followMover->setMovesHome(!record);
+        return true;
+    }
+    if (!m_stickMove.moved)
+        m_stickMove = StickMove();
+    const bool asks = FollowSpotDrive::shape(2.0 * m_panNorm - 1.0, m_followMover->settings().deadzone, 0) != 0.0
+                      || FollowSpotDrive::shape(2.0 * m_tiltNorm - 1.0, m_followMover->settings().deadzone, 0) != 0.0;
+    if (asks && !m_stickRefused)
+        emit operatorAnnounce(tr("%1 is moved in this cue. To move it with the stick, turn on Record Moves in "
+                                 "Cue in the Lighting Studio.").arg(target->name()),
+                              ControllerScheme::ImportantPriority);
+    m_stickRefused = asks;
+    return false;
+}
+
+void ProgrammerController::commitStickMove()
+{
+    const StickMove was = m_stickMove;
+    m_stickMove = StickMove();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *t = mp != nullptr ? mp->stageTarget(was.target) : nullptr;
+    if (!was.moved || t == nullptr || m_doc->showTree() == nullptr)
+        return;
+    if (was.toHome)
+    {
+        t->keepMovesFrom(was.home);
+        mp->notifyStageTargetsChanged();
+        return;
+    }
+    StageTarget::Blocked now = ShowTreeController::targetState(t, was.set);
+    if (was.set == MonitorProperties::defaultBlocking())
+    {
+        now.hasOffset = true;
+        now.offset = t->position() - was.home;
+        t->setPosition(was.home);
+    }
+    else
+        t->setBlocked(was.set, was.before);
+    m_doc->showTree()->recordTargetMoves(was.cue, { { was.target, now } });
 }
 
 void ProgrammerController::startRestoreGlide()

@@ -1396,7 +1396,8 @@ void VCMatrix::slotMatrixControlPushButtonClicked(int controlID)
         if (customControls[i]->m_id == controlID)
         {
             QPushButton *btn = qobject_cast<QPushButton*>(this->getWidget(customControls[i]));
-            btn->click();
+            if (btn != nullptr)     // a knob has nothing to press
+                btn->click();
             break;
         }
     }

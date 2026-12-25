@@ -42,6 +42,7 @@
 #include "controlmap.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
+#include "hitbuttons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "inputpatch.h"
@@ -87,9 +88,6 @@ const QLatin1String kSeededJobs("seededJobs");
    Cue: a board writes into a cue), by identity: a board seeded before them
    gets those two once, and the rest of its keys as the person left them. */
 const QLatin1String kSeededCueJobs("seededCueJobs");
-/* The same for Fire Hit (the X-Touch's DROP, 0.7): a board already set up
-   gets it once, on a key nothing uses. */
-const QLatin1String kSeededHitJobs("seededHitJobs");
 /* Show files this computer does not offer a move for again (Q433 B, Never). */
 const QLatin1String kNeverOffer("neverOfferMove");
 /* The .qlcdesk version this build writes: 2 adds the console jobs. */
@@ -113,6 +111,7 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         m_lastUniverses[r] = kInvalid;
         m_lastState[r] = NotSet;
         m_lastPassthrough[r] = false;
+        m_busking[r] = false;
     }
     m_holdLive = s_holdAtStart;
     m_elapsed.start();
@@ -125,6 +124,9 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
     });
     load();
 
+    // A board set to Busking, or back to Show console.
+    if (m_doc != nullptr && m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, [this]() { portChanged(kInvalid); });
     if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
     {
         /* Where each role is follows the patch and the devices: a repatch
@@ -137,6 +139,13 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         // A board given its profile: its type's default roles (seedDefaults()).
         connect(iom, &InputOutputMap::profileChanged, this, [this](quint32 u) { portChanged(u); });
         connect(iom, &InputOutputMap::offlinePatchesChanged, this, [this]() { portChanged(kInvalid, true); });
+        // The board added by its type is this one: what was set on its drawing is its.
+        connect(iom, &InputOutputMap::keptInputAdopted, this,
+                [this](quint32 universe, const QString &pluginName, const QString &, quint32 line) {
+            QLCIOPlugin *plugin = m_doc->ioPluginCache() != nullptr ? m_doc->ioPluginCache()->plugin(pluginName) : nullptr;
+            if (plugin != nullptr)
+                moveIdentity(boardIdentity(universe), ControllerJobs::deskIdentityOf(plugin, line));
+        });
         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, [this]() { portChanged(kInvalid, true); });
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 universe) {
             /* The spotter's device gone: every hazard safe and disarmed at
@@ -457,7 +466,16 @@ DeskRecord::State DeskRecord::state(Role role) const
         return Off;
     if (m_universes[role] != kInvalid)
         return Live;
+    if (m_busking[role])
+        return Busking;
     return linesOf(b.identity).isEmpty() ? NotConnected : NotPatched;
+}
+
+bool DeskRecord::isBusking(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    const QString profile = iom != nullptr ? iom->boardProfileName(universe) : QString();
+    return !profile.isEmpty() && m_doc->hitButtons() != nullptr && m_doc->hitButtons()->isBusking(profile);
 }
 
 quint32 DeskRecord::universeOf(Role role) const
@@ -511,6 +529,36 @@ bool DeskRecord::isDeskControl(quint32 universe, quint32 channel, Role *role) co
     return false;
 }
 
+bool DeskRecord::deskControlOn(quint32 universe, quint32 channel, Role *role) const
+{
+    if (isDeskControl(universe, channel, role))
+        return true;
+    if (isBoardHere(universe))
+        return false;
+    const QString id = boardIdentity(universe);
+    for (Role r : roles())
+        if (!id.isEmpty() && m_bindings[r].isSet() && m_bindings[r].on && m_bindings[r].identity == id
+            && m_bindings[r].channel == channel)
+        {
+            if (role != nullptr)
+                *role = r;
+            return true;
+        }
+    return false;
+}
+
+bool DeskRecord::deskJobOn(quint32 universe, quint32 channel, QString *job) const
+{
+    if (isDeskJobControl(universe, channel, job))
+        return true;
+    if (isBoardHere(universe))
+        return false;
+    const int i = jobIndex(boardIdentity(universe), channel);
+    if (i >= 0 && job != nullptr)
+        *job = m_jobs.at(i).job;
+    return i >= 0;
+}
+
 QString DeskRecord::stateText(Role role) const
 {
     const Binding &b = m_bindings[role];
@@ -541,6 +589,8 @@ QString DeskRecord::stateText(Role role) const
                 return tr("%1 is not connected (%2)").arg(b.device, why.toLower());
             return tr("%1 is not connected").arg(b.device);
         }
+        case Busking:
+            return tr("%1 is set to Busking in this show").arg(b.device);
     }
     return QString();
 }
@@ -613,20 +663,25 @@ bool DeskRecord::setBinding(Role role, const Binding &binding)
 bool DeskRecord::assignRole(Role role, quint32 universe, quint32 channel, QString *why)
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    const QString id = identityOfUniverse(universe);
+    const QString id = boardIdentity(universe);
     auto refuse = [why](const QString &text) {
         if (why != nullptr)
             *why = text;
         return false;
     };
-    if (ip == nullptr || id.isEmpty())
+    if (iom == nullptr || id.isEmpty())
         return refuse(tr("That board is not patched here."));
     if (isLocked())
     {
         emit refused(lockedText());
         return refuse(lockedText());
     }
+    /* A board that is not plugged in is set up ahead of time. It never takes
+       a role from one that works now: the desk would be left with no GO, or
+       no STOP, until the other board came. */
+    if (!isBoardHere(universe) && isLive(role))
+        return refuse(tr("%1 is on %2, which is plugged in now. Plug this board in to move it here.")
+                          .arg(roleName(role), m_bindings[role].device));
     bool known = false;
     const bool fader = isFaderOnProfile(universe, channel, &known);
     if (known && fader != takesFader(role))
@@ -638,8 +693,7 @@ bool DeskRecord::assignRole(Role role, quint32 universe, quint32 channel, QStrin
         return refuse(tr("That control is the show's emergency stop."));
     Binding b;
     b.identity = id;
-    b.plugin = ip->plugin() != nullptr ? ip->plugin()->name() : QString();
-    b.device = ControllerJobs::midiModelName(ip->inputName());
+    deviceOn(universe, &b.plugin, &b.device);
     b.channel = channel;
     b.control = controlName(universe, channel);
     b.on = true;
@@ -704,6 +758,152 @@ QString DeskRecord::identityOfUniverse(quint32 universe) const
                                            ip->plugin()->inputDeviceLocation(ip->input()));
 }
 
+bool DeskRecord::isBoardHere(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    return iom != nullptr && iom->isInputHere(universe);
+}
+
+QString DeskRecord::boardIdentity(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    Universe::OfflinePatch kept;
+    if (iom == nullptr || !iom->keptInput(universe, &kept))
+        return identityOfUniverse(universe);
+    const QString id = ControllerJobs::deskIdentityFor(kept.plugin, kept.uid, QString());
+    /* Where a port has an address of its own (Linux: "midi:X-Touch@28:0"),
+       the address this computer last knew the board by. */
+    QStringList known;
+    for (Role r : roles())
+        known << m_bindings[r].identity;
+    for (const Job &j : m_jobs)
+        known << j.identity;
+    if (!known.contains(id))
+        for (const QString &k : std::as_const(known))
+            if (k.startsWith(id + QLatin1Char('@')))
+                return k;
+    return id;
+}
+
+void DeskRecord::deviceOn(quint32 universe, QString *plugin, QString *device) const
+{
+    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    const InputPatch *ip = iom != nullptr && iom->isInputHere(universe) ? iom->inputPatch(universe) : nullptr;
+    Universe::OfflinePatch kept;
+    if (ip == nullptr && iom != nullptr)
+        iom->keptInput(universe, &kept);
+    *plugin = ip != nullptr ? ip->plugin()->name() : kept.plugin;
+    *device = ControllerJobs::midiModelName(ip != nullptr ? ip->inputName() : kept.uid);
+}
+
+bool DeskRecord::isFirstTime(quint32 universe) const
+{
+    const QString id = boardIdentity(universe);
+    if (id.isEmpty() || isBoardHere(universe))
+        return false;
+    for (const QString &s : seededDevices())
+        if (s == id || s.startsWith(id + QLatin1Char('@')))
+            return false;
+    return true;
+}
+
+QHash<quint32, QString> DeskRecord::jobsWaiting(quint32 universe) const
+{
+    QHash<quint32, QString> out;
+    if (!isFirstTime(universe) || isBusking(universe))
+        return out;
+    const SurfaceLayout l = layoutOf(universe);
+    if (!l.isValid())
+        return out;
+    for (const SurfaceLayout::Role &lr : l.roles())
+        for (Role r : roles())
+            if (lr.seed && roleKey(r) == lr.role && !m_bindings[r].isSet())
+                out.insert(lr.channel, roleName(r));
+    if (!QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededJobs).toStringList().contains(boardIdentity(universe)))
+        for (const SurfaceLayout::Role &lr : l.consoleRoles())
+        {
+            ControlMap::Target t;
+            if (lr.seed && ControlMap::consoleJobFromRole(lr.role, &t) && !out.contains(lr.channel))
+                out.insert(lr.channel, jobName(ControlMap::consoleJobKey(t)));
+        }
+    return out;
+}
+
+bool DeskRecord::giveDefaultJobs(quint32 universe)
+{
+    if (isBoardHere(universe) || isLocked())
+        return false;
+    const SurfaceLayout l = layoutOf(universe);
+    const QString id = boardIdentity(universe);
+    if (!l.isValid() || id.isEmpty())
+        return false;
+    const QString settingsKey = settingsGroup() + QLatin1Char('/') + kSeededJobs;
+    QStringList seededJobs = QSettings().value(settingsKey).toStringList();
+    const int before = seededJobs.size();
+    const bool any = seedJobsFor(universe, id, l.consoleRoles(), &seededJobs);
+    if (seededJobs.size() != before)
+        QSettings().setValue(settingsKey, seededJobs);
+    if (any)
+    {
+        save();
+        rebind();
+        emit changed();
+    }
+    return any;
+}
+
+void DeskRecord::moveIdentity(const QString &from, const QString &to)
+{
+    if (from.isEmpty() || to.isEmpty() || from == to)
+        return;
+    bool any = false;
+    for (Role r : roles())
+        if (m_bindings[r].isSet() && m_bindings[r].identity == from)
+        {
+            m_bindings[r].identity = to;
+            m_lastUniverses[r] = kInvalid;
+            any = true;
+        }
+    // What was set for it here, ahead of time, over what the other name had on the same key.
+    QList<Job> moved, rest;
+    for (Job j : std::as_const(m_jobs))
+        if (j.identity == from)
+        {
+            j.identity = to;
+            moved << j;
+        }
+        else
+        {
+            rest << j;
+        }
+    if (!moved.isEmpty())
+    {
+        m_jobs.clear();
+        for (const Job &j : std::as_const(rest))
+        {
+            bool over = false;
+            for (const Job &m : std::as_const(moved))
+                over = over || (j.identity == to && (j.channel == m.channel || j.job == m.job));
+            if (!over)
+                m_jobs << j;
+        }
+        m_jobs << moved;
+        any = true;
+    }
+    for (const char *k : { kSeededJobs.latin1(), kSeededCueJobs.latin1() })
+    {
+        const QString key = settingsGroup() + QLatin1Char('/') + QLatin1String(k);
+        QStringList l = QSettings().value(key).toStringList();
+        if (l.removeAll(from) == 0)
+            continue;
+        if (!l.contains(to))
+            l << to;
+        QSettings().setValue(key, l);
+    }
+    if (any)
+        save();
+}
+
 QList<QPair<QLCIOPlugin *, quint32>> DeskRecord::linesOf(const QString &identity) const
 {
     QList<QPair<QLCIOPlugin *, quint32>> out;
@@ -730,6 +930,7 @@ void DeskRecord::rebind()
     {
         was[r] = m_universes[r];
         m_universes[r] = kInvalid;
+        m_busking[r] = false;
     }
     if (iom != nullptr && anySet())
     {
@@ -749,7 +950,10 @@ void DeskRecord::rebind()
             {
                 if (ids.value(u) == b.identity && !iom->getUniversePassthrough(int(u)))
                 {
-                    m_universes[r] = u;
+                    // A board played live has no GO, Back or Grand Master; its STOP and hazard keys stay.
+                    m_busking[r] = r != Stop && !isHazardRole(r) && isBusking(u);
+                    if (!m_busking[r])
+                        m_universes[r] = u;
                     break;
                 }
             }
@@ -784,12 +988,12 @@ void DeskRecord::rebind()
             m_lastUniverses[GrandMaster] = kInvalid;
             save();
             why = tr("Grand Master on %1 dropped: %2. Give it a fader in File \u25b8 Control "
-                     "Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
+                     "Surfaces\u2026 \u25b8 All Surfaces \u25b8 Options.").arg(name, what);
         }
         else
         {
             why = tr("Grand Master on %1 not used: %2. Kept for when its board says otherwise; give it a "
-                     "fader in Control \u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
+                     "fader in Control \u25b8 Control Surfaces\u2026 \u25b8 All Surfaces \u25b8 Options.").arg(name, what);
         }
         const QString noteKey = QStringLiteral("%1|%2|%3").arg(m_bindings[GrandMaster].identity).arg(u).arg(ch);
         if (agreed || noteKey != m_gmRefusedNoted)
@@ -1107,6 +1311,16 @@ void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 cha
 
 void DeskRecord::portChanged(quint32 universe, bool anyComesOnline)
 {
+    /* What was set on a board before this computer ever saw it is kept by its
+       name alone; where a port has an address too (Linux), it follows. */
+    if (const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            const QString id = identityOfUniverse(u);
+            const int at = int(id.lastIndexOf(QLatin1Char('@')));
+            if (at > 0 && (!m_jobs.isEmpty() || anySet()))
+                moveIdentity(id.left(at), id);
+        }
     const QString was = m_gmLiveKey;
     seedFor(universe, anyComesOnline);
     rebind();
@@ -1372,6 +1586,10 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
                would win on it (Q309) and silently block the show's trigger
                (the show's stop included, Q315). The role stays free to learn. */
             ControlMap *cm = m_doc->controlMap();
+            // As is one given a job on the drawing before the board was first plugged in.
+            const HitButtons *hits = m_doc->hitButtons();
+            taken = taken || (!seen && (jobIndex(id, lr.channel) >= 0
+                                        || (hits != nullptr && hits->job(ip->profileName(), lr.channel) != HitButtons::Nothing)));
             if (taken || (cm != nullptr && !cm->bindingsOn(u, lr.channel).isEmpty()))
                 continue;
             Binding b;
@@ -1809,8 +2027,8 @@ void DeskRecord::watchGrandMasterTouch()
 SurfaceLayout DeskRecord::layoutOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    return ip != nullptr ? SurfaceLayout::forProfile(ip->profileName()) : SurfaceLayout();
+    const QString profile = iom != nullptr ? iom->boardProfileName(universe) : QString();
+    return profile.isEmpty() ? SurfaceLayout() : SurfaceLayout::forProfile(profile);
 }
 
 QString DeskRecord::guardedWords(quint32 universe, quint32 channel, const QString &role) const
@@ -1935,7 +2153,7 @@ bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
 QString DeskRecord::stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const
 {
     Q_UNUSED(universe)
-    return tr("%1: %2 is in use -- learn STOP on another key in Control ▸ Control Surfaces… ▸ Desk Roles")
+    return tr("%1: %2 is in use -- learn STOP on another key in Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards")
         .arg(layout.shortName(), controlName(universe, layout.roleChannel(QStringLiteral("stop"))));
 }
 
@@ -1951,7 +2169,7 @@ bool DeskRecord::chordBoardPatched() const
     if (iom == nullptr)
         return false;
     for (quint32 u = 0; u < iom->universesCount(); ++u)
-        if (!layoutOf(u).stopChord().isEmpty())
+        if (isBoardHere(u) && !layoutOf(u).stopChord().isEmpty())
             return true;
     return false;
 }
@@ -2141,6 +2359,21 @@ void DeskRecord::grandMaster(uchar value)
     notifyGrandMasterWaiting();
 }
 
+bool DeskRecord::sayWrongMode(quint32 universe, quint32 channel, const SurfaceLayout &lay)
+{
+    if (!lay.wrongModeChannels().contains(channel) || now() - m_wrongModeSaidAt < kWrongModeAgainMs)
+        return false;
+    // Someone gave that control a job in this mode: their choice.
+    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (cm != nullptr && !cm->bindingsOn(universe, channel).isEmpty())
+        return false;
+    m_wrongModeSaidAt = now();
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(universe, lay.wrongModeWords());
+    emit refused(QStringLiteral("%1: %2").arg(lay.shortName(), lay.wrongModeWords()));
+    return true;
+}
+
 bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k)
 {
     /* The virtual bench (2026-11-27): STOP and the Grand Master learned on
@@ -2158,6 +2391,8 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
         return false;
     const SurfaceLayout lay = layoutOf(universe);
     if (!lay.isValid())
+        return false;
+    if (sayWrongMode(universe, channel, lay))
         return false;
     for (const SurfaceLayout::Role &r : lay.roles())
     {
@@ -2389,7 +2624,7 @@ QStringList DeskRecord::reviewLines() const
         for (quint32 u = 0; u < iom->universesCount(); ++u)
         {
             const SurfaceLayout lay = layoutOf(u);
-            if (!lay.stopChord().isEmpty())
+            if (isBoardHere(u) && !lay.stopChord().isEmpty())
                 out << tr("STOP chord: %1: %2, always on").arg(lay.shortName(), stopWords(u));
         }
     /* The console jobs (Q431), one line per board: "iCON P1-M: 8 console
@@ -2640,10 +2875,8 @@ bool DeskRecord::isFaderOnProfile(quint32 universe, quint32 channel, bool *known
 {
     *known = false;
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
-    if (ip == nullptr || ip->profile() == nullptr)
-        return false;
-    const QLCInputChannel *ich = ip->profile()->channel(channel);
+    const QLCInputProfile *profile = iom == nullptr ? nullptr : iom->boardProfile(universe);
+    const QLCInputChannel *ich = profile != nullptr ? profile->channel(channel) : nullptr;
     if (ich == nullptr)
         return false;
     *known = true;
@@ -2664,11 +2897,7 @@ bool DeskRecord::isKnownButton(quint32 universe, quint32 channel) const
     const bool continuous = isFaderOnProfile(universe, channel, &known);
     if (known)
         return !continuous;
-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return false;
-    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const SurfaceLayout layout = layoutOf(universe);
     const int i = layout.isValid() ? layout.indexOf(channel) : -1;
     if (i < 0)
         return false;
@@ -2679,8 +2908,8 @@ bool DeskRecord::isKnownButton(quint32 universe, quint32 channel) const
 int DeskRecord::profileKind(quint32 universe, quint32 channel) const
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    const QLCInputChannel *ich = ip != nullptr && ip->profile() != nullptr ? ip->profile()->channel(channel) : nullptr;
+    const QLCInputProfile *profile = iom != nullptr ? iom->boardProfile(universe) : nullptr;
+    const QLCInputChannel *ich = profile != nullptr ? profile->channel(channel) : nullptr;
     if (ich == nullptr)
         return -1;
     switch (ich->type())
@@ -2697,11 +2926,7 @@ int DeskRecord::profileKind(quint32 universe, quint32 channel) const
 
 int DeskRecord::layoutKind(quint32 universe, quint32 channel) const
 {
-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return -1;
-    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const SurfaceLayout layout = layoutOf(universe);
     const int i = layout.isValid() ? layout.indexOf(channel) : -1;
     if (i < 0)
         return -1;
@@ -2728,13 +2953,10 @@ bool DeskRecord::kindsAgreeNotForGrandMaster(quint32 universe, quint32 channel) 
 bool DeskRecord::isEndlessEncoder(quint32 universe, quint32 channel) const
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return false;
-    if (ip->profile() != nullptr)
-        if (const QLCInputChannel *ich = ip->profile()->channel(channel))
+    if (const QLCInputProfile *profile = iom != nullptr ? iom->boardProfile(universe) : nullptr)
+        if (const QLCInputChannel *ich = profile->channel(channel))
             return ich->type() == QLCInputChannel::Encoder;
-    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const SurfaceLayout layout = layoutOf(universe);
     const int i = layout.isValid() ? layout.indexOf(channel) : -1;
     return i >= 0 && layout.controls().at(i).kind == SurfaceLayout::Encoder;
 }
@@ -3351,7 +3573,7 @@ QString DeskRecord::jobRefusal(quint32 universe, quint32 channel, const QString 
     if (universe == ControlMap::KeyboardUniverse)
         return tr("A computer key's job stays the show's: give this computer's %1 a key of a board.")
             .arg(jobName(job));
-    const QString id = identityOfUniverse(universe);
+    const QString id = boardIdentity(universe);
     if (id.isEmpty())
         return tr("That board is not patched here.");
     const QString name = controlName(universe, channel);
@@ -3403,12 +3625,10 @@ bool DeskRecord::setJob(quint32 universe, quint32 channel, const QString &job, Q
         return refuse(lockedText());
     }
     m_unlocked = false;
-    const QString id = identityOfUniverse(universe);
-    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    const QString id = boardIdentity(universe);
     Job j;
     j.identity = id;
-    j.plugin = ip != nullptr && ip->plugin() != nullptr ? ip->plugin()->name() : QString();
-    j.device = ip != nullptr ? ControllerJobs::midiModelName(ip->inputName()) : QString();
+    deviceOn(universe, &j.plugin, &j.device);
     j.channel = channel;
     j.control = controlName(universe, channel);
     j.job = job;
@@ -3425,7 +3645,7 @@ bool DeskRecord::setJob(quint32 universe, quint32 channel, const QString &job, Q
 
 bool DeskRecord::clearJob(quint32 universe, quint32 channel)
 {
-    return clearJob(identityOfUniverse(universe), channel);
+    return clearJob(boardIdentity(universe), channel);
 }
 
 bool DeskRecord::clearJob(const QString &identity, quint32 channel)
@@ -3468,12 +3688,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
 {
     const QString cueKey = settingsGroup() + QLatin1Char('/') + kSeededCueJobs;
     QStringList seededCue = QSettings().value(cueKey).toStringList();
-    const QString hitKey = settingsGroup() + QLatin1Char('/') + kSeededHitJobs;
-    QStringList seededHit = QSettings().value(hitKey).toStringList();
     const bool seenBefore = seededJobs->contains(identity);
     const bool cueSeen = seenBefore && seededCue.contains(identity);
-    const bool hitSeen = seenBefore && seededHit.contains(identity);
-    if ((cueSeen && hitSeen) || m_holdJobSeeding)
+    if (cueSeen || m_holdJobSeeding)
+        return false;
+    // Played live in this show: given when it is a Show console again.
+    if (isBusking(universe))
         return false;
     /* A board first plugged in during a show gets its console keys when the
        show is back in Design (a key never takes on a job mid-show). */
@@ -3484,12 +3704,8 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
     if (!seededCue.contains(identity))
         seededCue << identity;
     QSettings().setValue(cueKey, seededCue);
-    if (!seededHit.contains(identity))
-        seededHit << identity;
-    QSettings().setValue(hitKey, seededHit);
     ControlMap *cm = m_doc->controlMap();
     SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
-    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
     bool any = false;
     QStringList given;
     // The show's other listeners on these keys (a VC widget...): the same lookup as Move's.
@@ -3504,7 +3720,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         if (!r.seed || !ControlMap::consoleJobFromRole(r.role, &t))
             continue;
         // Seeded before: only the keys added since (a cleared key stays cleared).
-        if (ControlMap::isHitJob(t.type) ? hitSeen : ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
+        if (ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
             continue;
         if (taken.contains(r.channel))
         {
@@ -3539,8 +3755,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         }
         Job j;
         j.identity = identity;
-        j.plugin = ip != nullptr && ip->plugin() != nullptr ? ip->plugin()->name() : QString();
-        j.device = ip != nullptr ? ControllerJobs::midiModelName(ip->inputName()) : QString();
+        deviceOn(universe, &j.plugin, &j.device);
         j.channel = r.channel;
         j.control = name;
         j.job = key;
@@ -3563,9 +3778,6 @@ void DeskRecord::forgetJobsSeeded(const QString &identity)
     QStringList seededCue = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededCueJobs).toStringList();
     if (seededCue.removeAll(identity) > 0)
         QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededCueJobs, seededCue);
-    QStringList seededHit = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededHitJobs).toStringList();
-    if (seededHit.removeAll(identity) > 0)
-        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededHitJobs, seededHit);
 }
 
 int DeskRecord::moveShowJobs(QString *summary, QStringList *kept, const QHash<quint64, QString> &taken)
@@ -3698,15 +3910,17 @@ void DeskRecord::setNeverOfferFor(const QString &showPath, bool never)
 
 bool DeskRecord::hasJobOn(quint32 universe, quint32 channel) const
 {
-    const QString id = identityOfUniverse(universe);
+    const QString id = boardIdentity(universe);
     return !id.isEmpty() && jobIndex(id, channel) >= 0;
 }
 
 QString DeskRecord::jobProblemHere(quint32 universe, quint32 channel, const ControlMap::Target &job) const
 {
     const QString name = controlName(universe, channel);
+    if (isBusking(universe))
+        return tr("%1: this board is set to Busking in this show, so its keys are free").arg(name);
     Role role = Stop;
-    if (isDeskControl(universe, channel, &role))
+    if (deskControlOn(universe, channel, &role))
         return tr("%1 is this computer's %2").arg(name, roleName(role));
     const SurfaceLayout lay = layoutOf(universe);
     const quint32 shift = lay.isValid() ? lay.shiftChannel() : kInvalid;
@@ -3726,7 +3940,7 @@ QString DeskRecord::jobProblemHere(quint32 universe, quint32 channel, const Cont
         && cm->surfacePages()->isActive(universe) && !cm->surfacePages()->keyJob(universe, channel).isEmpty())
         return tr("%1: this key is a page key now (%2)").arg(name, cm->surfacePages()->keyJob(universe, channel));
     // Seeded before this show was ready, and a listener of this show's has the key: off for this show.
-    const auto taken = m_showTaken.constFind(identityOfUniverse(universe) + QLatin1Char('|') + QString::number(channel));
+    const auto taken = m_showTaken.constFind(boardIdentity(universe) + QLatin1Char('|') + QString::number(channel));
     if (taken != m_showTaken.constEnd())
         return tr("%1: the show's %2 listens to it").arg(name, taken.value());
     // The show's own Grand Master input (the Virtual Console's): it never goes deaf.
@@ -3848,7 +4062,7 @@ QList<DeskRecord::Role> DeskRecord::useTypeRoles(quint32 universe, const QSet<qu
             rearmGrandMaster();
         emit changed();
     }
-    say(tr("STOP: learn it in Desk Roles (this board has no drawing to say how its stop is guarded)."));
+    say(tr("STOP: learn it in All Surfaces ▸ GO, STOP and Hazards (this board has no drawing to say how its stop is guarded)."));
     return out;
 }
 

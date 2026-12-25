@@ -1051,7 +1051,7 @@ void HazardSettingsPage::rebuildList()
     board->setData(Qt::UserRole, OutputRuleKeeper::kBoardOperator);
     board->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     board->setToolTip(tr("Built in: whoever runs this computer. Holds with its Hazard hold key and arms with "
-                         "its Hazard arm key (Control ▸ Control Surfaces… ▸ Hazards). Cannot be renamed or removed."));
+                         "its Hazard arm key (Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards). Cannot be renamed or removed."));
     m_list->addItem(board);
     m_list->setItemWidget(board, spotterRow(OutputRuleKeeper::kBoardOperator));
     for (int i = 0; i < m_plan.people.size(); ++i)

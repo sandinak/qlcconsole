@@ -48,6 +48,7 @@
 #include "showoperate.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "inputpatch.h"
 #include "qlcfile.h"
 #include "programmercontroller.h"
@@ -279,7 +280,7 @@ void DeskJobs_Test::aBoardWithNoDrawingIsOfferedItsRolesNeverSeeded()
     const QString said = notes.join('\n');
     QVERIFY2(said.contains(QStringLiteral("Back not given")) && said.contains(QStringLiteral("Blind")), qPrintable(said));
     QVERIFY2(said.contains(QStringLiteral("Grand Master not given")), qPrintable(said));
-    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(said));
 }
 
 /*****************************************************************************
@@ -366,37 +367,70 @@ void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
     QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
 }
 
-void DeskJobs_Test::anXTouchSeededBeforeGetsFireHitOnce()
+void DeskJobs_Test::theXTouchsHitKeysAreTheShowsNotJobs()
 {
     patchBoards(true);
     D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
     desk->rebind();
     QCoreApplication::processEvents();
-    const quint32 kDrop = 215;
-    QString job;
-    QVERIFY(desk->isDeskJobControl(1, kDrop, &job));
-    QCOMPARE(job, QStringLiteral("fireHit"));
-    auto olderBuild = [&]() {
-        desk->clearJob(1, kDrop);
-        QSettings().remove(D::settingsGroup() + QStringLiteral("/seededHitJobs"));
-    };
-    olderBuild();
-    QVERIFY(desk->clearJob(1, kRecord));
-    desk->seedDefaults();
+    // MARKER, NUDGE, CYCLE and DROP are H1 to H4; this computer gives none of them a job.
+    for (int i = 0; i < 4; ++i)
+    {
+        const quint32 key = quint32(212 + i);
+        QVERIFY(!desk->isDeskJobControl(1, key));
+        QTRY_VERIFY(cm->hitKeyOn(1, key) != nullptr);
+        QCOMPARE(int(cm->hitKeyOn(1, key)->target.id), HitButtons::cueHit(i + 1));
+        QVERIFY(cm->isBound(1, key));
+    }
+    // DROP given Fire Hit by an earlier 0.7 build: it is H4 all the same.
+    QVERIFY(desk->setJob(1, 215, QStringLiteral("fireHit")));
     QCoreApplication::processEvents();
-    QVERIFY2(desk->isDeskJobControl(1, kDrop), "a board seeded before Fire Hit never got it");
-    QVERIFY2(!desk->isDeskJobControl(1, kRecord), "a key cleared by hand came back");
-    // Once: cleared again, it stays cleared.
-    QVERIFY(desk->clearJob(1, kDrop));
-    desk->seedDefaults();
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) != nullptr);
+    // Another job this computer has on one: that job's.
+    QVERIFY(desk->setJob(1, 212, QStringLiteral("blackout")));
     QCoreApplication::processEvents();
-    QVERIFY(!desk->isDeskJobControl(1, kDrop));
-    // The show uses DROP: it is left alone.
-    olderBuild();
-    m_doc->controlMap()->setBinding(CM::Binding(1, kDrop, CM::hit(7), CM::Momentary));
-    desk->seedDefaults();
+    QTRY_VERIFY(cm->hitKeyOn(1, 212) == nullptr);
+    QVERIFY(cm->hitKeyOn(1, 213) != nullptr);
+}
+
+void DeskJobs_Test::aBuskingBoardHasNoConsoleJobsOrHits()
+{
+    patchBoards(true);
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    desk->rebind();
     QCoreApplication::processEvents();
-    QVERIFY(!desk->isDeskJobControl(1, kDrop));
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) != nullptr);
+    QVERIFY(!desk->isBusking(1));
+    const QString board = m_doc->inputOutputMap()->inputPatch(1)->profileName();
+    // This computer's desk on that board: a hazard key, the stop and GO.
+    const quint32 hazardKey = 210;
+    QVERIFY(desk->assignRole(D::HazardKill, 1, hazardKey));
+    QVERIFY(desk->assignRole(D::Go, 1, kGo));
+    QVERIFY(desk->assignRole(D::Stop, 1, kStop));
+    QVERIFY(desk->isLive(D::HazardKill) && desk->isLive(D::Go) && desk->isLive(D::Stop));
+    m_doc->hitButtons()->setBusking(board, true);
+    QCoreApplication::processEvents();
+    QVERIFY(desk->isBusking(1));
+    QVERIFY(!desk->isBusking(0));
+    // The hazard key and the stop never go; GO does.
+    QVERIFY(desk->isLive(D::HazardKill));
+    QVERIFY(desk->isLive(D::Stop));
+    QVERIFY(!desk->isLive(D::Go));
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) == nullptr);
+    QVERIFY(!cm->isBound(1, 215));
+    // The show may use any key there, by hand.
+    cm->setBinding(CM::Binding(1, 215, CM::hit(7), CM::Momentary));
+    QCOMPARE(cm->bindingsOn(1, 215).count(), 1);
+    // A console job is refused there while it is played live.
+    QString why;
+    QVERIFY(!desk->setJob(1, 214, QStringLiteral("blackout"), &why));
+    // A Show console again: its hit keys are back, the hand-made trigger kept.
+    m_doc->hitButtons()->setBusking(board, false);
+    QVERIFY(desk->isLive(D::Go));
+    QTRY_VERIFY(cm->hitKeyOn(1, 214) != nullptr);
+    QCOMPARE(cm->bindingsOn(1, 215).count(), 1);
 }
 
 /* Bench XT25 (0.7): "should there be a board switch for this?" A key may be
@@ -1016,7 +1050,7 @@ void DeskJobs_Test::noConsoleKeyIsLiveUntilTheFirstShowIsReady()
     press(0, kBlackout);
 }
 
-/* Re-review 6: Use Its Desk Roles… says which board a role left. */
+/* Re-review 6: Use Its GO, Back and Grand Master… says which board a role left. */
 void DeskJobs_Test::useTypeRolesNamesTheBoardARoleLeft()
 {
     patchBoards();                      // the P1-M: GO on PLAY, learned

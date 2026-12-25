@@ -58,6 +58,79 @@ HazardViz::HazardViz(Doc *doc, QObject *parent)
         });
 }
 
+QString HazardViz::lookWord(Look look)
+{
+    switch (look)
+    {
+        case LookSafe: return tr("SAFE");
+        case LookNoSpotter: return tr("NO SPOTTER");
+        case LookWaiting: return tr("WAITING");
+        case LookStandby: return tr("STANDBY");
+        case LookArmed: return tr("ARMED");
+        case LookReady: return tr("READY");
+        case LookHoldDown: return tr("HOLD DOWN");
+        case LookActive: return tr("ACTIVE");
+        case LookSkipped: return tr("SKIPPED");
+        case LookRefused: return tr("REFUSED");
+        case LookCut: return tr("CUT");
+        case LookLockedOut: return tr("LOCKED OUT");
+        case LookDryRun: return tr("DRY RUN");
+        case LookFiresForReal: return tr("FIRES FOR REAL");
+        case LookCount: break;
+    }
+    return QString();
+}
+
+QColor HazardViz::lookFill(Look look)
+{
+    switch (look)
+    {
+        case LookSafe:
+        case LookLockedOut: return safeFill();
+        case LookStandby:
+        case LookCut: return StateColours::fill(StateColours::Warn);
+        case LookArmed:
+        case LookReady:
+        case LookHoldDown: return armedFill();
+        case LookActive: return firingFill();
+        case LookRefused:
+        case LookFiresForReal: return StateColours::fill(StateColours::Risk);
+        case LookNoSpotter:
+        case LookWaiting:
+        case LookSkipped:
+        case LookDryRun:
+        case LookCount: break;
+    }
+    return QColor();
+}
+
+QColor HazardViz::lookInk(Look look)
+{
+    switch (look)
+    {
+        case LookStandby:
+        case LookCut: return StateColours::onFill(StateColours::Warn);
+        case LookActive: return onFiring();
+        case LookRefused:
+        case LookFiresForReal: return StateColours::onFill(StateColours::Risk);
+        case LookNoSpotter: return StateColours::text(StateColours::Risk);
+        case LookWaiting:
+        case LookDryRun: return StateColours::text(StateColours::Warn);
+        case LookSkipped: return StateColours::text(StateColours::Muted);
+        default: return onSafeOrArmed();
+    }
+}
+
+QString HazardViz::lookStyle(Look look)
+{
+    const QColor fill = lookFill(look), ink = lookInk(look);
+    // The border is on every one, so a badge keeps its size as it changes.
+    return QStringLiteral("background-color: %1; color: %2; border: 1px solid %3; border-radius: 3px; "
+                          "padding: 1px 6px; font-weight: bold;")
+        .arg(fill.isValid() ? fill.name() : QStringLiteral("transparent"), ink.name(),
+             (fill.isValid() ? fill : ink).name());
+}
+
 QSet<quint32> HazardViz::nextCueHazards(Doc *doc)
 {
     QSet<quint32> out;
