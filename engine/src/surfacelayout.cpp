@@ -513,6 +513,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     }
     else
         l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
+    // units-ok: the file's key for a board's level meters
     l.m_strips.mcuMeters = strips.value(QStringLiteral("meters")).toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
