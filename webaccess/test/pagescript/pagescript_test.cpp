@@ -310,6 +310,8 @@ void PageScript_Test::theCrewPageSaysAMoveIsDone()
     hear(QStringLiteral("CREW|state|") + jsonText(state));
     QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("Main drape: pull open")));
     QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("called in cue 1.0.1")));
+    // Moves waiting for their Done never push Standing by off a small screen.
+    QVERIFY(WebAccessCrew::html().contains(QLatin1String("#ack{position:sticky;bottom:")));
     sent();
     const QString button = QStringLiteral("document.getElementById('moves').querySelectorAll('button')");
     QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
