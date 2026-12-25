@@ -6853,6 +6853,12 @@ void WebAccess_Test::teachingFlagsHoldTheRemotesGoAsTheConsoles()
        console's own, Blind from the remote included, and the page is told
        what and why. */
     Chaser *list = runShow();
+    // Five GOs below, each to a cue of its own: GO on the last one is held.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->productions().first().lists.first().id;
+    st->addCue(listId, 2, QStringLiteral("Bridge"));
+    st->addCue(listId, 3, QStringLiteral("Bows"));
+    QCOMPARE(list->stepsCount(), 5);
     m_doc->operateSettings()->setRemoteGo(true);
     ShowControl *sc = m_doc->showControl();
     QList<ShowControl::OutMessage> out;
