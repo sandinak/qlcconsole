@@ -244,7 +244,7 @@ void BoardTransport::meterSources(quint32 universe)
         for (int s = 0; s < it->sent.size(); ++s)
             if (it->sent.at(s) > 0 || it->levels.value(s) > 0)
                 sendMeter(universe, s, 0);
-        note(universe, tr("Meters off; the longest reading took %1 ms")
+        note(universe, tr("Meters off; the longest reading took %1 ms")   // units-ok: level meters, and milliseconds
                            .arg(double(m_meterTickMaxNs) / 1e6, 0, 'f', 2));
         m_meters.remove(universe);
         emit metersChanged(universe);
@@ -286,6 +286,7 @@ void BoardTransport::meterSources(quint32 universe)
     if (fresh)
     {
         m_meterTickMaxNs = 0;
+        // units-ok: level meters, and milliseconds
         note(universe, tr("Meters on: each strip's output now, read every %1 ms (not logged)").arg(kMeterTickMs));
     }
     updateMeterTimer();

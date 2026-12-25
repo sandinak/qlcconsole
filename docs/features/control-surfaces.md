@@ -1893,7 +1893,7 @@ As with layers these are edits: Design only, and nothing but **ENTER**'s
 store is kept in the show. In Operate and Rehearsal the board says so.
 
 **A cue's target moves (0.7).** After its layers and hits, each target the
-cue moves (a person, a mark: [Moves in a cue](../design/BLOCKING.md#moves-in-a-cue-2026-12-24))
+cue moves (a person, a mark: [Target moves](show-tree.md#target-moves))
 has a strip, cyan, the target's name on top and where it goes below
 (*DSC*, as the Show Tree's row says it). A move tracked in from an earlier
 cue is blue (*T 1.1.2*): it belongs to that cue, so only **REC** works on it.
