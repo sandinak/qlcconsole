@@ -101,6 +101,7 @@
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "padpairinghelp.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
 #include "cuecallsdialog.h"
@@ -521,6 +522,15 @@ QList<Row> windows()
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A game pad not connected: How to Connect… on the amber line (App::showInputDeviceNotice()).
+         << row("PadPairingHelp", QStringLiteral("Connect a DualSense"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("DualSense Wireless Controller"),
+                                     QStringLiteral("dualsense"));
+            })
+         << row("PadPairingHelp", QStringLiteral("Connect an Xbox controller"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("Xbox Wireless Controller"),
+                                     QStringLiteral("xbox"));
             })
          // A board set up whose keys do other jobs than their printed names (the X-Touch's
          // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).

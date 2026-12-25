@@ -21,6 +21,7 @@
 #define CUERUNNER_H
 
 #include <QPointer>
+#include <QAction>
 #include <QFrame>
 #include <QHash>
 #include <QWidget>
@@ -31,6 +32,9 @@
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
+class ReadyCheckPanel;
+class HazardPanel;
+class StateRows;
 class QFont;
 class CueRunnerHandle;
 class CueListFollow;
@@ -39,10 +43,10 @@ class QProgressBar;
 class QTreeWidget;
 class QToolButton;
 class QPushButton;
-class QMenu;
 class QAction;
 class QComboBox;
 class QLabel;
+class QHBoxLayout;
 class QShortcut;
 class QFrame;
 class QLineEdit;
@@ -131,6 +135,11 @@ public:
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
+    /** What the BLIND chip says ("BLIND, GO IS LIVE"); empty while it is off. */
+    QString blindText() const;
+    /** The main window's mode and Blind actions: what a click on the mode
+     *  and BLIND chips triggers. None (a test, no App): plain labels. */
+    static void setShowActions(QAction *mode, QAction *blind);
     QTreeWidget *cueTree() const { return m_tree; }
     /** The Run tab's Load: the cue picked in the list (or the number typed
      *  beside it) onto STANDBY. Null in the VC sizes. */
@@ -145,7 +154,12 @@ public:
     /** The Calls column's words for cue @p cueId (docs/design/CREW_CALLS.md):
      *  its stations; on the NEXT cue (@p isNext) each with "✓" (standing by),
      *  "no ack" or "no phone" */
-    QString callsText(quint32 cueId, bool isNext) const;
+    QString callsText(quint32 cueId, bool isNext, QString *tip = nullptr) const;
+    /** The Calls column: with a crew station, or a hazard to call */
+    bool callsShown() const;
+    QList<quint32> hazardsInCue(quint32 cueId) const;
+    mutable QHash<quint32, QList<quint32>> m_cueHazards;    //!< by cue, for m_cueHazardsOf
+    mutable QList<quint32> m_cueHazardsOf;
     /** The colour a line's text is drawn in now ("now", "next", "subnext",
      *  "upcoming0".. ): the cue's text colour made readable, else the
      *  theme's. For the tests. */
@@ -441,6 +455,17 @@ private:
     QComboBox *m_followBox = nullptr;
     QLabel *m_timecode = nullptr;
     QLabel *m_mode = nullptr;
+    QLabel *m_blind = nullptr;
+    static QPointer<QAction> s_modeAction;
+    static QPointer<QAction> s_blindAction;
+    /** The mode action a click may use now, or null. */
+    QAction *modeAction() const;
+    QAction *blindAction() const;
+    void refreshModeTip(const QString &word, bool live, bool rehearsal);
+    void refreshBlind();
+    void placeBlind();
+    QHBoxLayout *m_head = nullptr;          //!< the Run tab's header; null in the VC sizes
+    QHBoxLayout *m_blindRow = nullptr;      //!< the message row, with room for BLIND
     QTreeWidget *m_tree = nullptr;
     QLineEdit *m_loadCue = nullptr;
     QPushButton *m_loadBtn = nullptr;
@@ -461,40 +486,30 @@ private:
     class QListWidget *m_parked = nullptr;
     QPushButton *m_unpark = nullptr;
     void refreshParked();
-    /** Board Q352/Q353, Full only: each hazard, its kind and whether it is
-     *  armed, held or out now; hidden while the show has none. */
-    QWidget *m_hazardBox = nullptr;
-    QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
-    QLabel *m_hazardList = nullptr;
-    /** Each spotter: SAFE, ARMED..., NO PHONE, or DROPPED once a phone that
-     *  was there has gone (spotterChips()) */
-    QLabel *m_spotterRow = nullptr;
-    QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
-    quint32 m_hazardNextCue = 0xFFFFFFFF;
-    /** Every other remote (RemoteStatus): boards, game controllers, crew
-     *  stations, phone pages; its box hidden until the show has one. */
-    QWidget *m_remoteBox = nullptr;
-    QLabel *m_remoteRow = nullptr;
+    /** Full only: the column under STOP ALL and Blackout -- hazards and
+     *  spotters (HazardPanel), the crew with its ready check, the other
+     *  remotes (RemoteStatus), what is parked. Hidden with nothing to say. */
+    QScrollArea *m_side = nullptr;
+    QWidget *m_safety = nullptr;        //!< STOP ALL and Blackout, the column's width
+    HazardPanel *m_hazards = nullptr;
+    StateRows *m_crewRows = nullptr;
+    StateRows *m_remoteRows = nullptr;
+    ReadyCheckPanel *m_readyCheck = nullptr;
     RemoteStatus m_remotes;
-    void refreshRemotes();
-    /** The spotters' chips, as rich text; empty with no named spotter.
-     *  @p needed: whom the next cue waits for. */
-    QString spotterChips(const QSet<quint32> &needed);
-    QPushButton *m_hazardSetUp = nullptr;
-    /** FIRES FOR REAL / DRY RUN, steady while it lasts (OutputRuleKeeper::firingAlertText()) */
-    QLabel *m_hazardAlert = nullptr;
-    /** Each hazard's Dry or Live, for the moment (setFiringNow()) */
-    QPushButton *m_hazardFiring = nullptr;
-    void fillFiringMenu(QMenu *menu);
-    /** Asked once before a hazard is made Live; made dry at once */
-    void switchFiring(quint32 fixtureId, bool live);
-    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
-    QPushButton *m_hazardSpotters = nullptr;
-    /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
-    QLabel *m_hazardCall = nullptr;
-    /** Board Q402 review: the call's state word on a coloured badge */
-    QLabel *m_hazardBadge = nullptr;
+    /** Every row in view: details go first, then the rows pair up */
+    void fitSide();
     void refreshHazards();
+    void refreshRemotes();
+    /** What the next cue does with the hazards (HazardPanel::next()), in the
+     *  NEXT pane */
+    QLabel *m_nextHazards = nullptr;
+    void refreshNextHazards();
+    void elideNextHazards();
+    /** The Name column keeps room for the names: number, timing and note
+     *  give up their spare width first (Full only) */
+    void fitColumns();
+    bool m_columnsDragged = false;      //!< a hand sized them: left alone
+    quint32 m_hazardNextCue = 0xFFFFFFFF;
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;
     QToolButton *m_subBack = nullptr;
@@ -658,6 +673,8 @@ private:
     QShortcut *m_spaceGo = nullptr;
     void refreshSpaceGo();
     bool m_hasSubCues = false;
+    bool m_listHasSubHits = false;          //!< some cue's hits are on Sub GO, for m_subHitsList
+    quint32 m_subHitsList = 0xFFFFFFFF;
 
     /* R3: the recovery strip. */
     void setRecovery(Recovery kind, const QString &text, const QString &action, const QString &cue);
@@ -673,6 +690,7 @@ private:
     void syncStagePane();
     class QHBoxLayout *m_midRow = nullptr;
     class StagePane *m_stagePane = nullptr;
+    QToolButton *m_stageBtn = nullptr;  //!< on or off, above Student level
     QFrame *m_recoverBar = nullptr;
     QLabel *m_recoverText = nullptr;
     QPushButton *m_recoverAct = nullptr;

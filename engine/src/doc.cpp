@@ -82,6 +82,7 @@
 #include "showoperate.h"
 #include "hitbuttons.h"
 #include "crewcalls.h"
+#include "readycheck.h"
 #include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
@@ -201,6 +202,8 @@ Doc::Doc(QObject* parent, int universes)
     m_goLog->attach();
     // Relays, house and work lights: Blackout / GM exempt, switch, on at open.
     m_outputRuleKeeper = new OutputRuleKeeper(this);
+    // Asks the crew stations and the spotters, both made above.
+    m_readyCheck = new ReadyCheck(this);
     /* The spotter status lamps (hazard workflow H4) follow what the keeper
        publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
     connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
@@ -435,6 +438,8 @@ void Doc::clearContents()
         m_hitButtons->reset();
     if (m_crewCalls != nullptr)
         m_crewCalls->reset();
+    if (m_readyCheck != nullptr)
+        m_readyCheck->stop();
     if (m_teaching != nullptr)
         m_teaching->reset();
     if (m_showReview != nullptr)

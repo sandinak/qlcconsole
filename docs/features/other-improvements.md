@@ -220,6 +220,8 @@ problem can be fixed on the spot. It checks for:
 - **controllers and MIDI devices not connected** — a device a universe's
   input is patched to that is switched off, asleep or unplugged (see
   [Controllers and MIDI devices coming and going](connections.md#controllers-and-midi-devices-coming-and-going));
+- **boards that came back silent** — plugged in again, but nothing has
+  arrived from them since. It goes as soon as anything does;
 - **channels the Simple Desk is holding** — a channel touched on the desk
   overrides every look and scene until released, so a look that "doesn't
   change the fixture" is often this. Listed by universe and channel, with
@@ -254,6 +256,28 @@ lands.
 repair view, which shows where the file breaks and why, offers repairs it
 has already tried, and closes again when you're done. Once it's saved, the
 definition loads without restarting.
+
+### Problems stay until you have seen them
+
+A press that was refused (*X-Touch: Lanterns is not a Show Tree cue's
+layer.*), a hazard's reason to stay dark, a device gone: these stand in
+**amber** in the footer. A message that comes after one is shown beside it,
+never in its place.
+
+- **×** dismisses it. A click on its words opens the list below.
+- Left alone for a minute (20 seconds in Operate, so the footer's chips are
+  back) it folds into a small **⚠ 1** at the right of the footer. That stays
+  until you click it: the number is how many problems you haven't seen.
+- The same problem again is one line with a count. An amber line above the
+  tabs that another line takes the place of is counted the same way.
+
+**Recent messages**, in the window a click on the status chip or on **⚠ 1**
+opens, lists what the footer and the line above the tabs said since the app
+started, with the times, newest first, problems marked. It holds the last
+300 and doesn't hold up the show: GO still works while it is open. They are
+also on disk, a file for each run named *messages-…* in the boards' log
+folder (**Board Log… ▸ Show in Finder** / **Open Folder**), unless **Keep
+board logs on disk** is off.
 
 ## Cloud storage
 

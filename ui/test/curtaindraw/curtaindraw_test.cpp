@@ -71,6 +71,7 @@
 #include "showtreemodel.h"
 #include "showcontrol.h"
 #include "outputrulekeeper.h"
+#include "hazardpanel.h"
 #include <QLabel>
 #include <QMenu>
 #include <QToolButton>
@@ -605,19 +606,19 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     shoot(run, QStringLiteral("behaves-run-parked"), true);
 
     /* Hazard arming (Q352/Q353): the Run tab lists each hazard, its kind
-       and state; the footer's chip says DISARMED / ARMED / HELD and what a
+       and state; the footer's chip says SAFE / ARMED / HOLD DOWN and what a
        cue skipped. */
     {
         QWidget *hbox = run->findChild<QWidget *>(QStringLiteral("crHazardBox"));
-        QLabel *hlist = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+        StateRows *hlist = run->findChild<StateRows *>(QStringLiteral("crHazards"));
         QVERIFY(hbox != nullptr && hlist != nullptr);
         QVERIFY(hbox->isVisible());
         // None of the spotter's buttons is set: the box says where to set them up.
-        QPushButton *hset = hbox->findChild<QPushButton *>(QStringLiteral("crHazardSetUp"));
+        QAction *hset = hbox->findChild<QAction *>(QStringLiteral("crHazardKeys"));
         QVERIFY(hset != nullptr);
         QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
-        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
-        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · SAFE")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · SAFE")), qPrintable(hlist->text()));
         // The box offers where to set the buttons: unset, then with one set.
         shoot(run, QStringLiteral("hazards-run-box-set-up-buttons"), true);
         {
@@ -644,24 +645,24 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         k->armHazards();
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design) · ARMED"));
-        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · SAFE · Nothing fires in Design")));
         k->disarmHazards(QStringLiteral("the test"));
         doc->setRehearsalMode(true);
         settle(50);
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE"));
         k->armHazards();
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED"));
-        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · Running · ARMED")));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · ARMED")));
         k->setHazardHold(true);
         settle(50);
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED · HELD"));
-        QVERIFY(hlist->text().contains(QStringLiteral("CO2 jet · Burst · HELD")));
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED · HOLD DOWN"));
+        QVERIFY(hlist->text().contains(QStringLiteral("CO2 jet · HOLD DOWN")));
         shoot(run, QStringLiteral("hazards-run-armed-held"), true);
         k->disarmHazards(QStringLiteral("the test"));
         k->setHazardHold(false);
         settle(50);
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE"));
         QVERIFY(chip->toolTip().contains(QStringLiteral("Disarmed: the test")));
         doc->setMode(Doc::Design);
         settle(50);

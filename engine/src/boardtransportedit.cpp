@@ -254,7 +254,8 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
     {
         m_refusedAt.insert(universe, now);
         const QString name = mode(universe) == Build ? tr("Build mode") : tr("Show Tree mode");
-        emit said(tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name));
+        const QString text = tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name);
+        refuse(text);
         note(universe, tr("%1 refused: %2 edits in Design only").arg(what, name));
     }
     return true;
@@ -724,7 +725,8 @@ bool BoardTransport::pressBuildKey(quint32 universe, const SurfaceLayout &l, qui
             why = tr("the Workbench isn't open");
         // Said in the Board Log too (bench NX8: SHIFT + F1 left no line).
         note(universe, tr("%1 refused: %2").arg(what, why.isEmpty() ? tr("nothing added") : why));
-        emit said(tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why));
+        const QString text = tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why);
+        refuse(text);
     }
     refresh(universe);
     return true;

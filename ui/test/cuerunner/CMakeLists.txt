@@ -8,6 +8,8 @@ add_executable(${module_name} WIN32 MACOSX_BUNDLE
 
 target_include_directories(${module_name} PRIVATE
     ../../../engine/src
+    ../../../plugins/interfaces
+    ../../../engine/test/iopluginstub
     ../../src
 )
 
@@ -19,5 +21,6 @@ target_link_libraries(${module_name} PRIVATE
     Qt6::Test
     Qt6::Widgets
     qlcplusengine
+    iopluginstub   # its typeinfo, for UBSan vptr on static_cast
     qlcplusui
 )

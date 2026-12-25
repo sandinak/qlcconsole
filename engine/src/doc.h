@@ -258,6 +258,7 @@ private:
     class ShowOperate *m_operate = nullptr;
     class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class ReadyCheck *m_readyCheck = nullptr;
     class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
@@ -1335,6 +1336,9 @@ public:
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** "Are you ready?": every crew station and hazard spotter asked at once
+     *  (live, never saved) */
+    class ReadyCheck *readyCheck() const { return m_readyCheck; }
     /** Where the curtains, lifts and turntables are, and what GO or Back
      *  would move, in words */
     class StageMachines *stageMachines() const { return m_stageMachines; }

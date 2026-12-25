@@ -137,6 +137,10 @@
 #include "timecodesource.h"
 #include "pmjoverlay.h"
 #include "controlmap.h"
+#include "boardtransport.h"
+#include "footerbar.h"
+#include "messagelog.h"
+#include "showstatusdialog.h"
 #include "deskrecord.h"
 #include "qlcinputprofile.h"
 #undef protected
@@ -2627,6 +2631,9 @@ void AppViews_Test::theShowTreeAndRunWearTheirOwnIcons()
 void AppViews_Test::pagesSquashWithTheWindow()
 {
     m_app->setWorkspaceView(App::ConsoleView);
+    // With the ready light at its longest: "No outputs: preview only · n to check".
+    ShowStatus::instance()->setStatus("test.squash", ShowStatus::Warning, "A test problem");
+    auto clear = qScopeGuard([]() { ShowStatus::instance()->clearStatus("test.squash"); });
     for (int i = 0; i < m_app->m_tab->count(); i++)
     {
         const QString tab = m_app->m_tab->tabText(i);
@@ -2635,6 +2642,14 @@ void AppViews_Test::pagesSquashWithTheWindow()
         m_app->m_tab->setCurrentIndex(i);
         QCoreApplication::processEvents();
         const int w = m_app->m_tab->widget(i)->minimumSizeHint().width();
+        if (tab == QLatin1String("Run") && qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            for (int width : { 760, 1024 })
+            {
+                m_app->resize(width, 640);
+                QTest::qWait(100);
+                m_app->m_tab->widget(i)->grab().save(QStringLiteral("%1/run-no-outputs-%2.png")
+                                                         .arg(qEnvironmentVariable("QLC_SHOT_DIR")).arg(width));
+            }
         QVERIFY2(w <= 700, qPrintable(QString("%1 is at least %2 px wide").arg(tab).arg(w)));
     }
 }
@@ -3323,6 +3338,154 @@ void AppViews_Test::pmjGoLampLitWhenReady()
                                            ControlSurface::Role(ControlSurface::RoleType::Page, 2), 127);
     QCOMPARE(lastSent(looks), blink);
     QCOMPARE(lastSent(groups), lit);
+}
+
+void AppViews_Test::aFooterMessageLeavesTheStageChipReadable()
+{
+    const QSize oldSize = m_app->size();
+    Doc *doc = m_app->m_doc;
+    ShowTreeController *st = doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
+    QVERIFY(bar != nullptr);
+    auto tidy = qScopeGuard([&]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        if (prod != ShowTree::invalidId())
+            st->removeProduction(prod);
+        m_app->hideViewNotice();
+        bar->clearMessage();
+        MessageLog::instance()->clear();
+        m_app->resize(oldSize);
+        QCoreApplication::processEvents();
+    });
+    // A show running: the mode, the stage, Next and the masters all want room.
+    prod = st->addProduction("Footer");
+    const quint32 listId = st->addCueList(prod, "Act 1", ShowTree::ListMode::NonTracking);
+    st->addCue(listId, -1, "Verse");
+    st->addCue(listId, -1, "Lanterns come down slowly");
+    st->setCurrentProduction(prod);
+    Chaser *list = qobject_cast<Chaser *>(doc->function(st->cueList(listId)->chaser));
+    QVERIFY(list != nullptr);
+    doc->showControl()->setMainCueList(list->id());
+    m_app->show();
+    doc->setMode(Doc::Operate);
+    m_app->m_cueGoAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_stage == App::Stage::Live, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_statusStandby->isVisibleTo(bar), 5000);
+    m_app->hideViewNotice();
+    bar->clearMessage();
+    MessageLog::instance()->clear();
+    auto settle = []() { for (int i = 0; i < 10; ++i) QCoreApplication::processEvents(); };
+    auto squeezed = [bar]() {
+        QStringList out;
+        for (QWidget *w : bar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            if (w->isVisibleTo(bar) && w->property("statusSqueezed").toBool())
+                out << w->objectName();
+        out.sort();
+        return out.join(QLatin1Char(' '));
+    };
+    const QString words = QStringLiteral("Rehearsal mode: the show runs for real, and editing stays open. "
+                                         "Changes are kept when you go back to Design.");
+    for (int width : { 1024, 1440 })
+    {
+        m_app->resize(width, 700);
+        settle();
+        const QString before = squeezed();
+        QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(before));
+        for (bool problem : { false, true })
+        {
+            if (problem)
+                bar->showProblem(words, 0);
+            else
+                bar->showMessage(words);
+            settle();
+            const QLabel *said = problem ? bar->problemLabel() : bar->messageLabel();
+            const QString at = QStringLiteral("%1 wide, problem %2: words %3 px, squeezed \"%4\", before \"%5\"")
+                                   .arg(width).arg(problem).arg(said->width()).arg(squeezed(), before);
+            qInfo().noquote() << at;
+            QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(at));
+            QVERIFY2(m_app->m_statusStage->width() >= m_app->m_statusStage->sizeHint().width(), qPrintable(at));
+            QVERIFY2(said->isVisibleTo(bar) && said->width() >= 200, qPrintable(at));
+            bar->clearMessage();
+            settle();
+            // The problem stands past its message, over the left-hand chips.
+            QVERIFY2(!m_app->m_statusStage->property("statusSqueezed").toBool(), qPrintable(at));
+            QVERIFY2(!problem || (said->isVisibleTo(bar) && said->width() >= 200), qPrintable(at));
+            MessageLog::instance()->clear();
+            settle();
+            QVERIFY2(squeezed() == before, qPrintable(at + " after: " + squeezed()));
+        }
+    }
+    /* Into Rehearsal: Next is shown again under the mode's message. Both were
+       charged for, and Next came out from under it as a bare icon with 340 px
+       to spare. */
+    m_app->resize(1440, 700);
+    m_app->slotModeRehearsal();
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_statusStandby->isVisibleTo(bar), 5000);
+    settle();
+    QVERIFY(bar->messageLabel()->isVisibleTo(bar));
+    QVERIFY(!m_app->m_statusStandby->property("statusSqueezed").toBool());
+    bar->clearMessage();
+    QVERIFY(!m_app->m_statusStandby->property("statusSqueezed").toBool());
+}
+
+void AppViews_Test::aProblemOutlivesABoardComingBack()
+{
+    MessageLog *log = MessageLog::instance();
+    log->clear();
+    m_app->hideViewNotice();
+    m_app->statusBar()->clearMessage();
+    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
+    QVERIFY(bar != nullptr);
+    const QString refused = QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer.");
+    const QString silent = QStringLiteral("'X-Touch INT' is back but has sent nothing since.");
+    BoardTransport *board = m_app->doc()->controlMap()->transport();
+    emit board->refused(refused);
+    emit board->said(refused);                  // as every refusal: one line, one entry
+    QCOMPARE(log->entries().size(), 1);
+    emit m_app->m_inputNotices->notice(silent, true);
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QVERIFY(!bar->missedChip()->isVisibleTo(bar));      // both are on screen
+
+    // The board is back: routine lines in both places.
+    emit board->said(QStringLiteral("X-Touch: Cues"));
+    m_app->showViewNotice(QStringLiteral("X-Touch ready on universe 3"));
+    QVERIFY(bar->problemLabel()->isVisibleTo(bar));
+    QVERIFY(bar->problemLabel()->toolTip().contains(refused));
+    QVERIFY(bar->missedChip()->isVisibleTo(bar));
+    QVERIFY(bar->missedChip()->text().endsWith(QLatin1Char('1')));
+    // On the bar's own row, clear of the words (once the layout has run).
+    QTRY_VERIFY(bar->missedChip()->geometry().left() > bar->problemLabel()->geometry().right());
+    QVERIFY(bar->rect().contains(bar->missedChip()->geometry()));
+    QVERIFY(bar->missedChip()->width() > 10);
+    QVERIFY(!bar->missedChip()->geometry().intersects(bar->messageLabel()->geometry()));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        m_app->grab().save(QDir(shots).filePath(QStringLiteral("footer-problem.png")));
+
+    // Click: every message with its time; seen, and the window holds nothing up.
+    bar->missedChip()->click();
+    ShowStatusDialog *dlg = m_app->findChild<ShowStatusDialog *>();
+    QVERIFY(dlg != nullptr && dlg->isVisible());
+    QVERIFY(!dlg->isModal());
+    QCOMPARE(dlg->messages()->count(), 4);
+    QVERIFY(dlg->messages()->item(0)->text().contains(QStringLiteral("X-Touch ready on universe 3")));
+    QVERIFY(dlg->messages()->item(3)->text().contains(refused));
+    QVERIFY(!dlg->messages()->item(3)->icon().isNull());
+    QVERIFY(!bar->missedChip()->isVisibleTo(bar));
+    QVERIFY(!bar->problemLabel()->isVisibleTo(bar));
+    if (!shots.isEmpty())
+        dlg->grab().save(QDir(shots).filePath(QStringLiteral("recent-messages.png")));
+    dlg->close();
+
+    // A board that answers takes its own warning away.
+    emit m_app->m_inputNotices->notice(silent, true);
+    emit m_app->m_inputNotices->resolved(silent);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    QCOMPARE(log->unseenProblems(), 0);
+    log->clear();
 }
 
 void AppViews_Test::aPmjFaderOrEncoderInOperateEditsNothing()
@@ -6336,6 +6499,19 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     ReadyLight::instance()->apply({});
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
+    // The Run tab's badge says the same, as calmly: never STAGE AT RISK here.
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QLabel badge;
+    rl->attach(&badge);
+    auto badgeRed = [&badge]() { return badge.styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
+    PreshowCheck::Line noOutput;
+    noOutput.key = QStringLiteral("outputs");
+    noOutput.state = PreshowCheck::NotReady;
+    noOutput.text = QStringLiteral("No universe has an output: nothing reaches the rig.");
+    rl->apply({ noOutput });
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(!badgeRed());
 
     // Universes with fixtures going nowhere: what the chip already says.
     status->setStatus("universes.nooutput", ShowStatus::Warning,
@@ -6348,6 +6524,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     // Something else to look at: counted, still grey.
     status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
     QCOMPARE(chip->text(), QString("No outputs: preview only · 1 to check"));
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("A test problem"));
 
@@ -6365,14 +6542,16 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     /* R2: one ready light. With a rig the chip is Before the House Opens'
        verdict, raised by the footer's entries: a warning is CHECK (amber),
        an error STAGE AT RISK (red). */
-    ReadyLight *rl = ReadyLight::instance();
-    QVERIFY(rl != nullptr);
+    rl->apply({});
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
     QVERIFY(!isRed());
     QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
     status->setStatus("test.error", ShowStatus::Error, "A test error");
     QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(badgeRed());
     status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");

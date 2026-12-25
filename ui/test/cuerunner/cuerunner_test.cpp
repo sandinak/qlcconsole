@@ -50,6 +50,10 @@
 #undef private
 
 #include "showtreecontroller.h"
+#include "ioplugincache.h"
+#include "iopluginstub.h"
+#include "blindstyle.h"
+#include "qlcfile.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
 #include "virtualconsole.h"
@@ -68,6 +72,9 @@
 #include "show.h"
 #include "cuelistfollow.h"
 #include "crewcalls.h"
+#include "readycheck.h"
+#include "readycheckpanel.h"
+#include "hazardpanel.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -483,6 +490,42 @@ void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
     settle();
     QCoreApplication::processEvents();
     QVERIFY(!m_doc->isModified());
+}
+
+/* The walk of 2026-12-24: Sub GO and Sub Back came up with the first cue that
+   had a hit, and GO shrank and moved under the operator's finger. */
+void CueRunner_Test::goStaysPutWhenACueHasAHit()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = ids[6];
+    const quint32 second = st->addCue(list, 0, "Dancers");
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, second, "Crash");
+    st->setHitsOnSubGo({ hit }, true);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.setFollow(list);
+    runner.resize(1440, 760);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.refresh();
+    QCoreApplication::processEvents();
+    QToolButton *subGo = runner.findChild<QToolButton *>("crSubGo");
+    QVERIFY(subGo->isVisible() && !subGo->isEnabled());
+    const QRect before = runner.goButton()->geometry();
+    for (int i = 0; i < 2; ++i)
+    {
+        runner.go();
+        settle();
+        runner.refresh();
+        QCoreApplication::processEvents();
+        QCOMPARE(runner.goButton()->geometry(), before);
+    }
+    QVERIFY(subGo->isEnabled());
+    runner.stop();
+    settle();
+    m_doc->setMode(Doc::Design);
 }
 
 void CueRunner_Test::theHitStripFiresInOperateOnly()
@@ -969,6 +1012,129 @@ void CueRunner_Test::theCallsColumnShots()
             QString("runtab-crewcalls-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
     runner.stop();
+}
+
+void CueRunner_Test::theReadyCheckSaysWhoIsMissing()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    ReadyCheckPanel *panel = runner.findChild<ReadyCheckPanel *>();
+    QVERIFY(panel != nullptr);
+    // Nobody to ask: not there.
+    QVERIFY(panel->isHidden());
+    // Run ticks its own crew and spotter rows; the panel's list, for a layout without them.
+    panel->setListShown(true);
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    const quint32 sl = k->addSpotter("SL laser");
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(!panel->isHidden());
+    QPushButton *ask = panel->findChild<QPushButton *>("readyCheckAsk");
+    QPushButton *end = panel->findChild<QPushButton *>("readyCheckEnd");
+    QLabel *line = panel->findChild<QLabel *>("readyCheckLine");
+    QVERIFY(ask != nullptr && end != nullptr && line != nullptr);
+    QVERIFY(end->isHidden());
+    QCOMPARE(ask->text(), QString("Ready Check"));
+
+    crew->setPhones({ house });
+    k->setSpotterPhones({ sl });
+    ask->click();
+    ReadyCheck *check = m_doc->readyCheck();
+    QVERIFY(check->isOn());
+    auto person = [panel](const char *name) { return panel->findChild<QToolButton *>(name); };
+    const QString houseName = QString("readyCheck_crew_%1").arg(house), flyName = QString("readyCheck_crew_%1").arg(fly);
+    const QString slName = QString("readyCheck_spotter_%1").arg(sl);
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("House: no answer yet"));
+    QCOMPARE(person(qPrintable(flyName))->text(), QString("Fly rail: no phone"));
+    QCOMPARE(person(qPrintable(slName))->text(), QString("SL laser: no answer yet"));
+    QCOMPARE(line->text(), QString("0 of 3 in place. Missing: House, Fly rail, SL laser"));
+
+    QVERIFY(check->answer(ReadyCheck::Crew, house, check->round()));
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("✓ House"));
+    // The colour on the screen is the highlight, not a hazard's or a cue's.
+    QApplication::processEvents();
+    const QImage in = person(qPrintable(houseName))->grab().toImage();
+    QCOMPARE(in.pixelColor(in.width() / 2, 3), ReadyCheckPanel::inPlaceFill(panel->palette()));
+    // The fly rail says it on the radio.
+    person(qPrintable(flyName))->click();
+    QCOMPARE(person(qPrintable(flyName))->text(), QString("✓ Fly rail (by hand)"));
+    QCOMPARE(line->text(), QString("2 of 3 in place. Missing: SL laser"));
+    // The same on Run's own rows, and a click there ticks by hand too.
+    StateRows *crewRows = runner.findChild<StateRows *>("crCrew");
+    StateRows *spotterRows = runner.findChild<StateRows *>("crSpotters");
+    QVERIFY(crewRows != nullptr && spotterRows != nullptr);
+    QCOMPARE(crewRows->rows().size(), 2);
+    QCOMPARE(int(crewRows->rows().at(0).mark), int(StateRows::Row::InPlace));
+    QCOMPARE(int(crewRows->rows().at(1).mark), int(StateRows::Row::InPlace));
+    QCOMPARE(spotterRows->rows().size(), 1);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::NotInPlace));
+    emit spotterRows->markClicked(sl, true);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::InPlace));
+    emit spotterRows->markClicked(sl, false);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::NotInPlace));
+    // House's phone goes.
+    crew->setPhones({});
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("House: phone gone"));
+    // Somebody is missing: GO goes all the same.
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(runner.nowText().contains("One"));
+    QVERIFY(check->isOn());
+    runner.stop();
+    // A layout with rows of its own: the line stays, the list goes.
+    panel->setListShown(false);
+    QVERIFY(person(qPrintable(houseName)) == nullptr);
+    QVERIFY(!line->text().isEmpty());
+    panel->setListShown(true);
+    QVERIFY(person(qPrintable(houseName)) != nullptr);
+    end->click();
+    QVERIFY(!check->isOn());
+    QVERIFY(end->isHidden());
+    QVERIFY(panel->findChild<QWidget *>("readyCheckPeople")->isHidden());
+}
+
+void CueRunner_Test::theReadyCheckShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    show();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 drape = crew->addStation("Main drape");
+    const quint32 spot = crew->addStation("Follow spot");
+    const quint32 sp1 = k->addSpotter("SL-SP1");
+    const quint32 sp2 = k->addSpotter("SL-SP2");
+    CueRunner runner(m_doc, CueRunner::Full);
+    crew->setPhones({ drape });
+    ReadyCheck *check = m_doc->readyCheck();
+    auto shot = [&runner, dir](const QString &name, const QSize &sz) {
+        runner.resize(sz);
+        runner.show();
+        runner.refresh();
+        QApplication::processEvents();
+        return runner.grab().save(QDir(dir).filePath(QString("runtab-ready-%1-%2x%3.png").arg(name).arg(sz.width()).arg(sz.height())));
+    };
+    QVERIFY(shot("off", QSize(1024, 640)));
+    check->start();
+    k->setSpotterPhones({ sp1, sp2 });
+    check->answer(ReadyCheck::Crew, drape, check->round());
+    check->answer(ReadyCheck::Spotter, sp1, check->round());
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        k->setSpotterPhones({ sp1, sp2 });
+        QVERIFY(shot("asking", sz));
+    }
+    check->setByHand(ReadyCheck::Crew, spot, true);
+    k->setSpotterPhones({ sp1, sp2 });
+    check->answer(ReadyCheck::Spotter, sp2, check->round());
+    QVERIFY(shot("everyone", QSize(1024, 640)));
 }
 
 void CueRunner_Test::theRunnerShowsTheListAndItsSubCues()
@@ -1495,6 +1661,90 @@ void CueRunner_Test::aCurtainPulledByHandHasADoneButton()
     QCoreApplication::processEvents();
     QVERIFY(done().isEmpty());
     QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, held since 2"));
+    runner.stop();
+}
+
+void CueRunner_Test::aHandMoveAndAHazardInOneCueAreBothCalled()
+{
+    const QList<quint32> ids = show();
+    const quint32 two = ids[2];
+    // Cue 2 opens a drape somebody pulls, and fires the haze.
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 rail = crew->addStation("Fly rail"), house = crew->addStation("House");
+    Fixture *drape = m_doc->fixture(m_fixtures[1]);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    Fixture *hazer = m_doc->fixture(m_fixtures[2]);
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    FixtureGroup *haze = new FixtureGroup(m_doc);
+    haze->setName("Haze");
+    m_doc->addFixtureGroup(haze);
+    haze->assignFixture(hazer->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTreeController *st = m_doc->showTree();
+    st->setTargetLook(two, groupTarget(haze->id()), st->lookForPalette(full->id()));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter("SL spotter");
+    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+
+    CueRunner runner(m_doc, CueRunner::Full);
+    QTreeWidget *tree = runner.cueTree();
+    auto calls = [&](int row) { return tree->topLevelItem(row)->text(tree->columnCount() - 1); };
+    StateRows *crewRows = runner.findChild<StateRows *>("crCrew");
+    QVERIFY(crewRows != nullptr);
+    auto crewRow = [&](quint32 station) {
+        for (const StateRows::Row &r : crewRows->rows())
+            if (r.id == station)
+                return r;
+        return StateRows::Row();
+    };
+    runner.findChild<QToolButton *>("crGo")->click();
+    settle();
+    runner.refresh();
+    // Cue 2 is next: neither has crowded the other out.
+    QCOMPARE(calls(0), QString());
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail — no phone"));
+    QVERIFY2(runner.nextText().contains("Dim 2: move to: 50% open (Fly rail)"), qPrintable(runner.nextText()));
+    // Crew marks the rail as the cue's, as for a call somebody typed; not House.
+    const StateRows::Row wanted = crewRow(rail), idle = crewRow(house);
+    QCOMPARE(wanted.word, QString("NOT HERE"));
+    QVERIFY(wanted.fill.isValid());
+    QVERIFY(!idle.fill.isValid());
+    // Their phones stand by: the hazard's name stays.
+    crew->setPhones({ rail });
+    runner.refresh();
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail — no ack"));
+    crew->acknowledge(rail, two);
+    QVERIFY(crew->acknowledged(rail, two));
+    runner.refresh();
+    QCOMPARE(calls(1), QString("H SL spotter, Fly rail ✓"));
+    QCOMPARE(crewRow(rail).word, QString("STANDING BY"));
+
+    // Played: Done has its button, and the hazard still has its row.
+    runner.findChild<QToolButton *>("crGo")->click();
+    settle();
+    runner.refresh();
+    QWidget *row = runner.findChild<QWidget *>("crHandDone");
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->findChildren<QToolButton *>().count(), 1);
+    StateRows *hazards = runner.findChild<StateRows *>("crHazards");
+    QVERIFY(hazards != nullptr);
+    QCOMPARE(hazards->rows().size(), 1);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        for (const QSize &size : { QSize(1024, 640), QSize(1440, 860) })
+        {
+            runner.resize(size);
+            runner.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&runner));
+            QVERIFY(runner.grab().save(QDir(dir).filePath(QString("runtab-hand-and-hazard-%1.png").arg(size.width()))));
+        }
+    row->findChildren<QToolButton *>().first()->click();
+    QCoreApplication::processEvents();
+    QVERIFY(row->findChildren<QToolButton *>().isEmpty());
+    QCOMPARE(hazards->rows().size(), 1);
     runner.stop();
 }
 
@@ -2652,6 +2902,150 @@ void CueRunner_Test::theRunTabsListIsThePadsAndIsSaved()
     QCOMPARE(runner.follow(), ids[6]);
     QCOMPARE(follow->currentData().toUInt(), ids[6]);
     QCOMPARE(runner.headerText(), QString("Corporate · Keynote"));
+}
+
+void CueRunner_Test::goInBlindOnTheWire()
+{
+    show();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    m_doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(
+        m_doc->ioPluginCache()->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->setOutputPatch(0, stub->name(), QString(), 0));
+    auto wire = [stub]() { return uchar(stub->m_universe.at(0)); };
+
+    QAction mode(QStringLiteral("Mode"), nullptr);
+    QAction blind(QStringLiteral("Blind"), nullptr);
+    blind.setCheckable(true);
+    CueRunner::setShowActions(&mode, &blind);
+    auto unhook = qScopeGuard([]() { CueRunner::setShowActions(nullptr, nullptr); });
+    CueRunner runner(m_doc, CueRunner::Full);
+
+    // Operate, the Blind view on: GO is live, and the chip says so.
+    m_doc->setMode(Doc::Operate);
+    blind.setChecked(true);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString("BLIND, GO IS LIVE"));
+    runner.go();
+    settle();
+    QCOMPARE(wire(), uchar(127));
+    runner.go();
+    settle();
+    QCOMPARE(wire(), uchar(255));
+    runner.stop();
+    settle(40);
+    blind.setChecked(false);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString());
+
+    // Design, the rig muted: the list moves on, the wire does not. GO after Stop
+    // carries on from the cue it stopped on, the second.
+    m_doc->setMode(Doc::Design);
+    settle(40);
+    const uchar before = wire();
+    QVERIFY(before != uchar(255));
+    io->setOutputInhibited(true);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString("BLIND, RIG MUTED"));
+    runner.go();
+    QCOMPARE(settle()[0], uchar(255));
+    QVERIFY(runner.chaser()->isRunning());
+    QCOMPARE(wire(), before);
+    // Blind off: the lights go to where the list is.
+    io->setOutputInhibited(false);
+    settle();
+    QCOMPARE(wire(), uchar(255));
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString());
+    runner.stop();
+    settle(40);
+}
+
+void CueRunner_Test::theModeAndBlindChipsAreButtons()
+{
+    show();
+    QAction mode(QStringLiteral("Mode"), nullptr);
+    QAction blind(QStringLiteral("Blind"), nullptr);
+    blind.setCheckable(true);
+    connect(&blind, &QAction::triggered, this, [this](bool on) { m_doc->inputOutputMap()->setOutputInhibited(on); });
+    auto unhook = qScopeGuard([]() { CueRunner::setShowActions(nullptr, nullptr); });
+    for (CueRunner::Size size : { CueRunner::Full, CueRunner::List, CueRunner::Compact })
+    {
+        CueRunner::setShowActions(&mode, &blind);
+        CueRunner runner(m_doc, size);
+        runner.resize(900, 600);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        runner.refresh();
+        QLabel *chip = runner.findChild<QLabel *>(QStringLiteral("crMode"));
+        QLabel *b = runner.findChild<QLabel *>(QStringLiteral("crBlind"));
+        QVERIFY(chip != nullptr && b != nullptr);
+        QVERIFY(b->isHidden());
+        // Blue is Blind's: DESIGN takes neither it nor the theme's highlight.
+        QVERIFY2(!chip->styleSheet().contains("highlight") && !chip->styleSheet().contains(BlindStyle::colour()),
+                 qPrintable(chip->styleSheet()));
+        QCOMPARE(chip->cursor().shape(), Qt::PointingHandCursor);
+        QVERIFY2(chip->toolTip().contains("Click to switch to Operate"), qPrintable(chip->toolTip()));
+
+        QSignalSpy asked(&mode, &QAction::triggered);
+        QTest::mouseClick(chip, Qt::LeftButton);
+        QTRY_COMPARE(asked.count(), 1);
+        QTest::mouseClick(chip, Qt::RightButton);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked.count(), 1);
+
+        // BLIND comes up without moving the mode chip or widening the runner.
+        const int right = chip->mapTo(&runner, QPoint(0, 0)).x();
+        blind.trigger();
+        runner.refresh();
+        QCoreApplication::processEvents();
+        QVERIFY(b->isVisible());
+        QVERIFY(b->styleSheet().contains(BlindStyle::colour()));
+        QCOMPARE(chip->mapTo(&runner, QPoint(0, 0)).x(), right);
+        QCOMPARE(runner.width(), 900);
+        QTest::mouseClick(b, Qt::LeftButton);
+        QTRY_VERIFY(!blind.isChecked());
+        QVERIFY(!m_doc->inputOutputMap()->outputInhibited());
+        runner.refresh();
+        QVERIFY(b->isHidden());
+
+        // Being laid out on the Virtual Console: a click there is not the chip's.
+        runner.setControlsInteractive(false);
+        QTest::mouseClick(chip, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked.count(), 1);
+    }
+    // A narrow Run tab keeps its width with BLIND up.
+    CueRunner narrow(m_doc, CueRunner::Full);
+    narrow.show();
+    narrow.resize(700, 700);
+    QCoreApplication::processEvents();
+    blind.trigger();
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    QCOMPARE(narrow.width(), 700);
+    QLabel *b = narrow.findChild<QLabel *>(QStringLiteral("crBlind"));
+    QVERIFY(b->isVisible());
+    QVERIFY(narrow.rect().contains(QRect(b->mapTo(&narrow, QPoint(0, 0)), b->size())));
+    QVERIFY(b->width() >= b->sizeHint().width());
+    // Wide again, back in the header; and narrower again with it up.
+    QLabel *chip = narrow.findChild<QLabel *>(QStringLiteral("crMode"));
+    narrow.resize(1200, 700);
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    QVERIFY(qAbs(b->mapTo(&narrow, b->rect().center()).y() - chip->mapTo(&narrow, chip->rect().center()).y()) <= 2);
+    QVERIFY(b->width() >= b->sizeHint().width());
+    // In one go, as a window snapped to half the screen.
+    narrow.resize(720, 700);
+    QCoreApplication::processEvents();
+    QCOMPARE(narrow.width(), 720);
+    QVERIFY(b->width() >= b->sizeHint().width());
+    QVERIFY(narrow.rect().contains(QRect(b->mapTo(&narrow, QPoint(0, 0)), b->size())));
+    blind.trigger();
 }
 
 void CueRunner_Test::liveDesignAndTimecode()

@@ -422,6 +422,13 @@ private slots:
     void aPmjOverlayHearsOnlyItsOwnBoard();
     void aPmjControlTheDeskHasIsNotAlsoThePmjs();
     void aPmjFaderOrEncoderInOperateEditsNothing();
+    /** 2026-12-23: an error line was lost while the X-Touch came back. The
+     *  key it refused, and the board that came back silent, stay through a
+     *  board's routine lines until seen; Recent messages lists them. */
+    void aProblemOutlivesABoardComingBack();
+    /** Words in the footer never squeeze the "Stage:" chip to its icon, and
+     *  every chip is as it was once they have gone. */
+    void aFooterMessageLeavesTheStageChipReadable();
     void masterMoveKeepsShowLamps();
     /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
      *  the double-GO guard), and leave a key the show learned to the show. */

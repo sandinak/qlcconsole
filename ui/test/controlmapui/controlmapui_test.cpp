@@ -607,7 +607,7 @@ void ControlMapUi_Test::thePanelListsChangesAndRemoves()
 
 void ControlMapUi_Test::theShowControlPageHasTheMap()
 {
-    // The one Control Map editor is Control ▸ Control Surfaces… ▸ Control Map; Connections keeps a pointer.
+    // The one Control Map editor is Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map; Connections keeps a pointer.
     ShowControlSyncPage page(m_doc);
     for (const QStringList &row : page.summary())
         QVERIFY(row.at(0) != QLatin1String("map"));
@@ -2245,7 +2245,7 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
                      ControlMap::function(house->id()), ControlMap::Toggle, ControlMap::inList(list) });
     QVERIFY2(listLine->text().contains("Scene: House"), qPrintable(listLine->text()));
     QVERIFY(listLine->isVisibleTo(&view));
-    // A click opens Control ▸ Control Surfaces… ▸ Control Map at its row.
+    // A click opens Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map at its row.
     emit listLine->linkActivated(QString("%1:%2").arg(int(ControlMap::FunctionTarget)).arg(house->id()));
     QCoreApplication::processEvents();
     ControlSurfacesWindow *w = nullptr;

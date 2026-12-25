@@ -58,6 +58,7 @@ private slots:
     /** Battery, the screen, Wi-Fi and the rest of Settings ▸ Performance */
     void thisComputer();
     /** The footer's other entries: Show Details… opens the readiness dialog */
+    void hazardsReady();
     void readinessFooter();
     /** A clip set to a projector that isn't plugged in */
     void videoScreens();
