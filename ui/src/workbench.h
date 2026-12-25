@@ -542,6 +542,7 @@ private:
     QSharedPointer<Scene> m_editBaseline;
     QStringList m_lastSyncedEffects;
     bool m_refreshQueued = false;
+    class QTimer *m_gestureTimer = nullptr;     //!< a fader at rest: refreshAll()
     class QTimer *m_restartTimer = nullptr;
     int m_restartTries = 0;
     // W3

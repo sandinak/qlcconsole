@@ -351,6 +351,7 @@ private slots:
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
+    void aBoardsFaderMovesTheEffectRowsInPlace();
     /** A board's fader on an effect that ends plays it again once, when the
      *  fader stops. */
     void aBoardsFaderReplaysItsEffectOnceItStops();

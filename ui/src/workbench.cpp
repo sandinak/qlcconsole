@@ -280,11 +280,23 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         connect(m_doc->showTree(), &ShowTreeController::stageTakenForRun, this, &Workbench::holdForRun);
     // Any step on the shared history (here, in the Show Tree): the scene as
     // it now is becomes the baseline, and everything shows as it now is.
+    m_gestureTimer = new QTimer(this);
+    m_gestureTimer->setSingleShot(true);
+    m_gestureTimer->setInterval(250);
+    connect(m_gestureTimer, &QTimer::timeout, this, &Workbench::refreshAll);
     if (PaletteOps *ops = m_doc->paletteOps())
         connect(ops, &PaletteOps::changed, this, [this]() {
             recaptureBaseline();
             if (m_refreshQueued)
                 return;
+            // A fader or an encoder on a look's setting: the stage follows
+            // each move, the rows and the editor's panes once it rests.
+            if (!m_doc->paletteOps()->gestureParams().isEmpty())
+            {
+                refreshPreview();
+                m_gestureTimer->start();
+                return;
+            }
             m_refreshQueued = true;
             QTimer::singleShot(0, this, [this]() {
                 m_refreshQueued = false;
