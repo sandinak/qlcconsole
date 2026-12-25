@@ -43,6 +43,14 @@ The same as Art-Net, unicast, for an sACN network.
 **Coming in 0.7: DDP**, WLED's own pixel protocol: a WLED's LEDs go out
 as one run, with no universes to plan.
 
+## Where to buy
+
+WLED is free software that runs on many makers' controllers. The WLED
+project keeps a [list of controllers](https://kno.wled.ge/basics/compatible-controllers/),
+with the ones sold with WLED already installed first.
+
+Plain links, checked in December 2026. We earn nothing from them.
+
 ## What each connection gives you
 
 | | JSON | Art-Net or sACN |

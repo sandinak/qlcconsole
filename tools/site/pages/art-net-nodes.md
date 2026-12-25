@@ -25,6 +25,19 @@ Any other Art-Net or sACN node should work too. QLC+ 4 drives nodes from
 every maker, and qlcconsole keeps that. The list above is only what
 we've run ourselves.
 
+## Where to buy
+
+- **Pknight CR041R:** [Pknight](https://www.pknightpro.com/products/pknight-cr-series-artnet4-cr041r)
+- **Pknight CR011R:** [Pknight](https://www.pknightpro.com/products/pknight-bi-directional-artnet-controller-cr011r)
+- **Chauvet DJ DMX-AN2:** [Chauvet DJ](https://www.chauvetdj.com/products/dmx-an2/) ·
+  [Full Compass](https://fullcompass.com/prod/563083-chauvet-dj-dmx-an2-2-universe-art-net-to-dmx-node)
+- **V-Show pixel tubes with their controller:** the 1 m, 40-pixel tube is the
+  PL4003, sold by the box of 16 on
+  [V-Show's Made-in-China store](https://vshowlight.en.made-in-china.com/product/ZaXUQYoKHTrv/China-Vshow-Pl4003-16PCS-with-Controller-RGB-3in1-LED-Pixel-Tube-Indoor-Wash-Light-for-Party.html).
+  You send an inquiry and they invoice you.
+
+Plain links, checked in December 2026. We earn nothing from them.
+
 ## A new node, out of the box
 
 Most nodes ship on 2.x.x.x or 10.x.x.x, or give themselves 169.254.x.x

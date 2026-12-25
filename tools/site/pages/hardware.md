@@ -5,7 +5,7 @@ menu_order: 2
 ---
 The gear around the console: what gets the DMX to the lights, and the
 boards and controllers you run the show from. Each has its own page,
-and each lists the hardware we've run ourselves.
+and each lists the hardware we've run ourselves and where to buy it.
 
 ## DMX out
 

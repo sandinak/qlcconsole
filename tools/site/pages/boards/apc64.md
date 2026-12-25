@@ -10,6 +10,7 @@ back: **Record**
 stop: **Shift + Stop All Clips**
 gm: Touch strip 8
 setup: Sets itself up on its **APC64 DAW** port, with **Undo**. Press **SESSION** on the board so its pads follow the app
+buy: [Akai](https://www.akaipro.com/apc64) · [Sweetwater](https://www.sweetwater.com/store/detail/APC64--akai-professional-apc64-pad-performance-controller-for-ableton-live)
 card: Sixty-four pads and a display make it a cue board; touch strips page between colour and movement.
 ---
 Sixty-four pads and a display make it a good cue board. Its faders are
