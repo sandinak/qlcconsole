@@ -278,10 +278,21 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                         "the network.") + QLatin1Char(' ') + it->howTo;
             performanceFix(&l);
         }
+        else if (it->status == SystemTuning::NotAvailable)
+        {
+            // Every output waits for its network: "allowed" isn't known.
+            l.state = Check;
+            l.text = tr("Can't tell yet: no network output is sending. Their networks are not here, "
+                        "or the outputs are held.");
+        }
         else
         {
+            const int notSending = probe.failingOutputs + probe.waitingOutputs;
             l.state = Ready;
-            l.text = tr("Allowed: the network outputs are sending.");
+            l.text = notSending > 0
+                ? tr("Allowed: %1 of %2 network outputs are sending.")
+                      .arg(probe.networkOutputs - notSending).arg(probe.networkOutputs)
+                : tr("Allowed: the network outputs are sending.");
         }
         lines << l;
     }

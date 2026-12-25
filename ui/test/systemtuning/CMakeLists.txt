@@ -1,5 +1,7 @@
 include(../../src/include_ui.cmake)
 
+add_compile_definitions(TEST_STUB_DIR="${CMAKE_BINARY_DIR}/engine/test/iopluginstub")
+
 set(module_name "systemtuning_test")
 
 add_executable(${module_name} WIN32 MACOSX_BUNDLE

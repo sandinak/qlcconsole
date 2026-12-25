@@ -130,7 +130,7 @@ command line) and turn off interrupt coalescing on the DMX network card
 | **Real-time DMX timer** ● | Set by the app: macOS gives it the same time-constraint priority audio apps use. Nothing to do. |
 | **No App Nap during Operate** | Behind other windows, or with the screen asleep, macOS slows an app's timers and its input to save power. **Run at full speed** turns this off during Operate. |
 | **Low Power Mode** ● | Lowers the processor's speed. System Settings ▸ Battery ▸ Low Power Mode: **Never**, or **Only on Battery** and keep the Mac plugged in. |
-| **Local Network permission** ● | Shown when the show has Art-Net or sACN outputs. If every one of them is failing, macOS has most likely refused the app the network: System Settings ▸ Privacy & Security ▸ Local Network, turn on qlcconsole, then quit and open the app again. |
+| **Local Network permission** ● | Shown when the show has Art-Net or sACN outputs. If every one of them is failing, macOS has most likely refused the app the network: System Settings ▸ Privacy & Security ▸ Local Network, turn on qlcconsole, then quit and open the app again. *Not available* while no output is sending (its network isn't here, or it is held): nothing shows yet whether macOS allows it. |
 
 ## Windows
 
