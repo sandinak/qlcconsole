@@ -197,6 +197,7 @@
 #include "qlcfixturedefcache.h"
 #include <QFileInfo>
 #include "../common/dragpos.h"
+#include "../../../engine/test/common/resource_paths.h"
 #include "blockingview.h"
 #include "blocking.h"
 #include "masklenswidget.h"
@@ -15407,6 +15408,77 @@ void Monitor_Test::everyColourModelTheEngineDefinesIsRead()
     QVERIFY2(rwc.red() > rwc.green() + 40,
              qPrintable(QString("half white over full red should still read RED, "
                                 "got %1").arg(rwc.name())));
+
+    delete doc;
+}
+
+void Monitor_Test::aCmyMoverIsDrawnThroughItsWheelInBothViews()
+{
+    /* A real one: the Rivale's wheel is Open (white) at 0, so the plot took
+       the wheel for the colour and drew its cyan white; the rig view read the
+       flags alone, so a red slot there was drawn white. */
+    Doc *doc = new Doc(this);
+    QVERIFY(doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR)));
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef("Ayrton", "Rivale Profile");
+    QVERIFY(def != nullptr);
+    QLCFixtureMode *mode = def->mode("Standard");
+    QVERIFY(mode != nullptr);
+    Fixture *fx = new Fixture(doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc->addFixture(fx));
+
+    auto channelOf = [&](const char *name) {
+        for (quint32 c = 0; c < fx->channels(); ++c)
+            if (mode->channel(c)->name() == QLatin1String(name))
+                return c;
+        return QLCChannel::invalid();
+    };
+    const quint32 cyan = channelOf("Cyan");
+    const quint32 dimmer = channelOf("Dimmer");
+    const quint32 wheel = channelOf("Color Wheel");
+    QVERIFY(cyan != QLCChannel::invalid());
+    QVERIFY(dimmer != QLCChannel::invalid());
+    QVERIFY(wheel != QLCChannel::invalid());
+    int red = -1;
+    for (int v = 0; v < 256 && red < 0; ++v)
+    {
+        const QLCCapability *cap = mode->channel(wheel)->searchCapability(uchar(v));
+        const QColor c = QLCPalette::capabilityColour(cap);
+        if (c.isValid() && c.red() > 200 && c.green() < 60 && c.blue() < 60)
+            red = v;
+    }
+    QVERIFY(red > 0);
+
+    MonitorFixtureItem item(doc, fx->id());
+    auto both = [&](int cyanValue, int wheelValue, QColor *plot, QColor *rig) {
+        QByteArray v(int(fx->channels()), 0);
+        v[int(dimmer)] = char(255);
+        v[int(cyan)] = char(cyanValue);
+        v[int(wheel)] = char(wheelValue);
+        fx->setChannelValues(v);
+        item.slotUpdateValues();
+        *plot = item.m_heads.first()->m_color;
+        uchar dim = 0;
+        return fixtureLiveState(fx, v, *rig, dim);
+    };
+    QColor plot, rig;
+
+    // Cyan flag in, wheel open: cyan.
+    QVERIFY(both(255, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() < 20 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, wheel open: white.
+    QVERIFY(both(0, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 235 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, the red slot: red.
+    QVERIFY(both(0, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 200 && c.green() < 60 && c.blue() < 60, qPrintable(c.name()));
+    // Cyan behind red: next to nothing gets through.
+    QVERIFY(both(255, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.value() < 60, qPrintable(c.name()));
 
     delete doc;
 }
