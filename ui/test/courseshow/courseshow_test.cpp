@@ -5368,6 +5368,8 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     }
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
     settle(400);
+    // On a busy machine the preview may not have got to the new cue by now.
+    waitUntil([&pans, &fanPans]() { return pans() != fanPans; });
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
