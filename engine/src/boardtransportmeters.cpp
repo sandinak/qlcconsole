@@ -314,7 +314,7 @@ void BoardTransport::meterPatchChanged()
 
 void BoardTransport::updateMeterTimer()
 {
-    const bool want = !m_meters.isEmpty();
+    const bool want = !m_meters.isEmpty() && !m_meterTimerHeld;
     if (want && m_meterTimer == nullptr)
     {
         m_meterTimer = new QTimer(this);

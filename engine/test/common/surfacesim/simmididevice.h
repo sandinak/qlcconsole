@@ -61,6 +61,8 @@ class SimMidiDevice final : public SimSurface
 {
 public:
     static constexpr uchar kOmni = MAX_MIDI_CHANNELS;
+    /** Channel pressure in the MIDI plugin's channel numbering (a Mackie level meter). */
+    static constexpr quint32 kMeterChannel = 512;
 
     /** One MIDI message the app sent the board. */
     struct Out
@@ -321,12 +323,28 @@ public:
                     o.midi.append(char(d2));
             }
             boardReceives(o.midi);
+            /* A level meter (channel pressure: BoardTransport's meters, sent
+               on their own timer while a strip is lit) is kept apart, so a
+               test of lamps never sees one: takeMeters(). */
+            if (o.channel == kMeterChannel)
+            {
+                m_meterOut << o;
+                continue;
+            }
             out << o;
             m_lamps.insert(o.channel, o.midi.size() > 2 ? int(uchar(o.midi.at(2))) : -1);
             m_lastMidi.insert(o.channel, o.midi);
             m_lampCount[o.channel]++;
         }
         m_seen = n;
+        return out;
+    }
+    /** The level meters' messages since the last take, in order. */
+    QList<Out> takeMeters()
+    {
+        takeOutput();
+        QList<Out> out;
+        out.swap(m_meterOut);
         return out;
     }
     /** @p control's lamp as the board shows it: the velocity last sent
@@ -521,6 +539,7 @@ private:
     QString m_profileName;
     int m_nth = 0;
     int m_seen = 0;
+    QList<Out> m_meterOut;      ///< takeMeters()
     QList<QPair<quint32, uchar>> m_sent;
     QMap<quint32, int> m_lamps;
     QMap<quint32, int> m_lampCount;

@@ -331,6 +331,9 @@ public:
     bool jogActs(quint32 universe) const;
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
+    /** Tests: the meters read only when meterTick() is called, never on
+     *  their own timer (which a busy machine fires during a test's wait). */
+    void holdMeterTimer(bool held) { m_meterTimerHeld = held; updateMeterTimer(); }
     /** Speed mode's Listen (REC on the main clock's strip): tests stand in
      *  for the audio input (@p isOn, @p set); empty: the real beat
      *  generator (InputOutputMap::Audio). */
@@ -870,6 +873,7 @@ private:
     /** The patch changed (Doc::fixtureChanged...): m_meterKeys and each board's strips again at refresh(). */
     void meterPatchChanged();
     bool m_meterRefreshQueued = false;
+    bool m_meterTimerHeld = false;  ///< holdMeterTimer()
     void updateMeterTimer();
     bool sendMeter(quint32 universe, int strip, uchar value);
     bool m_refreshQueued = false;

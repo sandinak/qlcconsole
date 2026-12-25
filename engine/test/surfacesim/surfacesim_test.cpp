@@ -11778,6 +11778,9 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     qint64 now = 100000;
     bt->setClock([&now]() { return now; });
     const auto realClock = qScopeGuard([bt]() { bt->setClock(nullptr); });
+    // The meters read here only when the test says (a busy machine fires their timer in a wait).
+    bt->holdMeterTimer(true);
+    const auto meterTimer = qScopeGuard([bt]() { bt->holdMeterTimer(false); });
 
     // A wash (dimmer, red, green, blue) in red, and a hazer: each its own layer of cue 1, after runList()'s Dim.
     QLCFixtureDef *def = new QLCFixtureDef();
@@ -11827,6 +11830,8 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     QVERIFY(list != nullptr && !list->cues.isEmpty());
     const quint32 c1 = list->cues.at(0).id;
     const quint32 dimLayer = list->cues.at(0).layers.first().id;
+    // Copied now: adding the hit below adds a list, which can move the one this points into.
+    const ShowTree::Target dimTarget = list->cues.at(0).layers.first().target;
     quint32 layerOf[2] = { ShowTree::invalidId(), ShowTree::invalidId() };
     int k = 0;
     for (Fixture *f : { wash, haze })
@@ -11846,7 +11851,7 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     // A hit of cue 1 on what its first layer lights (Dim): its strip after the layers.
     const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
     QVERIFY(hit != ShowTree::invalidId());
-    st->setLayerLook(hit, st->addLayer(hit, list->cues.at(0).layers.first().target), st->lookForPalette(full->id()));
+    st->setLayerLook(hit, st->addLayer(hit, dimTarget), st->lookForPalette(full->id()));
     Function *hitFn = m_doc->function(st->lookFunction(hit));
     QVERIFY(hitFn != nullptr);
     BoardTransport::EditHandler h;
@@ -11858,9 +11863,9 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
        bytes on the wire (D0 on MIDI channel 1, strip << 4 | value). */
     auto meters = [&xt]() {
         QList<QPair<int, int>> out;
-        for (const SimMidiDevice::Out &o : xt.takeOutput())
+        for (const SimMidiDevice::Out &o : xt.takeMeters())
         {
-            if (o.channel != 512)
+            if (o.channel != SimMidiDevice::kMeterChannel)
                 continue;
             if (o.midi.size() != 2 || uchar(o.midi.at(0)) != 0xD0)
                 return QList<QPair<int, int>>() << qMakePair(-1, int(o.midi.size()));
