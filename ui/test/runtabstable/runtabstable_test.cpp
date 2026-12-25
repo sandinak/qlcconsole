@@ -44,8 +44,11 @@
 #define protected public
 #include "app.h"
 #include "cuerunner.h"
+#include "inputdevicenotices.h"
+#include "messagelog.h"
 #undef protected
 #undef private
+#include "padpairinghelp.h"
 #include "showtreecontroller.h"
 #include "outputrulekeeper.h"
 #include "groupmasterstrip.h"
@@ -833,6 +836,58 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
     }
     doc->masterTimer()->stopAllFunctions();
     settle(m_app, 50);
+}
+
+void RunTabStable_Test::aLostPadsLineHasHowToConnect()
+{
+    m_app->hideViewNotice();
+    const QString text = QStringLiteral("Controller 'DualSense Wireless Controller' disconnected — universe 2. "
+                                        "Not working until it is back: GO of Main.");
+    m_app->m_inputNotices->m_noticePad = InputDeviceNotices::Device();
+    m_app->showInputDeviceNotice(text, true);
+    settle(m_app, 50);
+    QVERIFY(m_app->m_viewNoticeButton->isHidden());
+
+    InputDeviceNotices::Device pad;
+    pad.universe = 1;
+    pad.name = QStringLiteral("DualSense Wireless Controller");
+    pad.padKind = QStringLiteral("dualsense");
+    m_app->m_inputNotices->m_noticePad = pad;
+    m_app->showInputDeviceNotice(text, true);
+    settle(m_app, 50);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900) })
+    {
+        m_app->resize(size);
+        settle(m_app, 100);
+        QVERIFY(!m_app->m_viewNoticeButton->isHidden());
+        QCOMPARE(m_app->m_viewNoticeButton->text(), InputDeviceNotices::howToLabel());
+        if (!dir.isEmpty())
+        {
+            QDir().mkpath(dir);
+            QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("lost-dualsense-%1.png").arg(size.width()))));
+        }
+    }
+    QVERIFY(m_app->m_viewNoticeButton->isVisible());
+
+    const int problems = MessageLog::instance()->unseenProblems();
+    const int said = MessageLog::instance()->entries().last().count;
+    QTest::mouseClick(m_app->m_viewNoticeButton, Qt::LeftButton);
+    settle(m_app, 50);
+    // The button says nothing new and hides nothing.
+    QCOMPARE(MessageLog::instance()->unseenProblems(), problems);
+    QCOMPARE(MessageLog::instance()->entries().last().count, said);
+    PadPairingHelp *help = m_app->findChild<PadPairingHelp *>(QStringLiteral("padPairingHelp"));
+    QVERIFY(help != nullptr && help->isVisible());
+    QVERIFY(!help->isModal());
+    QCOMPARE(help->universe(), quint32(1));
+    // What stopped working is still said, in amber.
+    QVERIFY(m_app->m_viewNotice->property("wanted").toBool());
+    QCOMPARE(m_app->m_viewNoticeText->text(), text);
+    QVERIFY(m_app->m_viewNotice->styleSheet().contains(QStringLiteral("#f5a623")));
+    delete help;
+    m_app->m_inputNotices->m_noticePad = InputDeviceNotices::Device();
+    m_app->hideViewNotice();
 }
 
 int main(int argc, char **argv)

@@ -105,6 +105,7 @@ add_library(${module_name}
     eosimportwizard.cpp eosimportwizard.h
     inputchanneleditor.cpp inputchanneleditor.h inputchanneleditor.ui
     inputdevicenotices.cpp inputdevicenotices.h
+    padpairinghelp.cpp padpairinghelp.h
     inputoutputmanager.cpp inputoutputmanager.h
     connectionstree.cpp connectionstree.h
     connectioneditor.cpp connectioneditor.h

@@ -102,6 +102,7 @@
 #include "systemtuning.h"
 #include "ioplugincache.h"
 #include "patchundo.h"
+#include "padpairinghelp.h"
 #include "inputpatch.h"
 #include "virtualconsole.h"
 #include "fixturemanager.h"
@@ -778,7 +779,8 @@ void App::init()
         row->addWidget(close);
         connect(m_viewNoticeButton, &QPushButton::clicked, this, [this]() {
             std::function<void()> act = m_viewNoticeAction;
-            hideViewNotice();
+            if (!m_viewNotice->property("staysOnClick").toBool())
+                hideViewNotice();
             if (act)
                 act();
         });
@@ -8462,6 +8464,7 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    m_viewNotice->setProperty("staysOnClick", false);
     MessageLog::instance()->add(text, false);
     setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
@@ -8541,7 +8544,20 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
     if (m_viewNotice == nullptr)
         return;
     const qint64 problem = warning ? MessageLog::instance()->add(text, true) : 0;
-    showViewNotice(text);
+    /* A pad we know how to pair: How to Connect… beside it. The line stays
+       (what stopped working is still true) until the pad is back: said once,
+       it is not another in Recent messages. */
+    const InputDeviceNotices::Device pad = warning && m_inputNotices != nullptr
+                                           ? m_inputNotices->noticePad() : InputDeviceNotices::Device();
+    if (!pad.padKind.isEmpty())
+    {
+        showViewNotice(text, InputDeviceNotices::howToLabel(), [this, pad]() {
+            PadPairingHelp::open(m_doc, this, pad.universe, pad.name, pad.padKind);
+        });
+        m_viewNotice->setProperty("staysOnClick", true);
+    }
+    else
+        showViewNotice(text);
     if (warning)
     {
         setNoticeProblem(problem);

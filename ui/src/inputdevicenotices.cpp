@@ -31,6 +31,7 @@
 #include "universe.h"
 #include "controlmap.h"
 #include "controlsurfaceswindow.h"
+#include "padpairinghelp.h"
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
 #include "surfacesetup.h"
@@ -246,6 +247,12 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
                 d.spareHere = advised.contains(key) == false;
                 advised.insert(key);
             }
+            /* Which pad to say how to connect: this one, or the first of its
+               slot's list we know. */
+            d.padKind = PadPairingHelp::kindOf(rec.uid, rec.profile);
+            foreach (const Universe::InputSlotDevice &sd, uni->inputSlot())
+                if (d.padKind.isEmpty())
+                    d.padKind = PadPairingHelp::kindOf(sd.uid, sd.profile);
             list << d;
         }
     }
@@ -563,6 +570,7 @@ void InputDeviceNotices::settleNow()
     QStringList said;
     bool warning = false;
     QMap<quint32, Device> next;
+    m_noticePad = Device();
 
     foreach (const Device &d, now)
     {
@@ -594,8 +602,11 @@ void InputDeviceNotices::settleNow()
                                  : withJobs(tr("%1 — universe %2").arg(what).arg(d.universe + 1), d.universe)
                                        + QLatin1Char(' ') + advice);
             warning = true;
+            if (d.connected == false && m_noticePad.padKind.isEmpty())
+                m_noticePad = d;
             continue;
         }
+        const int before = said.count();
         if (d.connected == false && d.slotCount > 1)
         {
             // A controller slot with none of its devices here.
@@ -648,6 +659,8 @@ void InputDeviceNotices::settleNow()
                     said.last() += tr(". It was gone for %1.").arg(s < 120 ? tr("%1 s").arg(s) : tr("%1 min").arg((s + 30) / 60));
             }
         }
+        if (d.connected == false && said.count() > before && m_noticePad.padKind.isEmpty())
+            m_noticePad = d;
     }
     m_said = next;
     m_resayMissing = false;
@@ -671,6 +684,8 @@ void InputDeviceNotices::settleNow()
         }
         emit notice(text, warning);
     }
+    // This notice's only: the next amber line may be about something else.
+    m_noticePad = Device();
 
     /* A pad here that nothing has, while a universe waits for one that is
        not: offer it (one click, and remembered with the show). */
@@ -710,16 +725,44 @@ bool InputDeviceNotices::adopt(quint32 universe, const QString &plugin, const QS
     return true;
 }
 
+QString InputDeviceNotices::howToLabel()
+{
+    return tr("How to Connect…");
+}
+
+void InputDeviceNotices::setFooterActions(bool pad) const
+{
+    ShowStatus::instance()->removeAction(STATUS_KEY, howToLabel());
+    if (!pad)
+        return;
+    QPointer<Doc> show(m_doc);
+    // How that pad is woken or paired; a board's line picked: plug it in.
+    ShowStatus::instance()->addAction(STATUS_KEY, howToLabel(), [show](QWidget *parent, const QVariantList &items) {
+        if (show.isNull() || items.isEmpty())
+            return;
+        const QList<Device> away = devicesOf(show.data());
+        const Device *pick = nullptr;
+        for (const Device &d : away)
+            if (!d.connected && items.contains(QVariant(d.universe)) && (pick == nullptr || (pick->padKind.isEmpty() && !d.padKind.isEmpty())))
+                pick = &d;
+        if (pick != nullptr)
+            PadPairingHelp::open(show.data(), parent, pick->universe, pick->name, pick->padKind);
+    });
+    ShowStatus::instance()->setActionAnyLevel(STATUS_KEY, howToLabel());
+}
+
 void InputDeviceNotices::updateStatus(const QList<Device> &now) const
 {
     QStringList items;
     QVariantList universes;     // each line's board, for the action (its row in Control Surfaces)
     QString first;
+    bool pad = false;
     foreach (const Device &d, now)
     {
         if (d.connected || d.otherDesk)
             continue;
         universes << d.universe;
+        pad = pad || !d.padKind.isEmpty();
         // The footer's plain line: waiting for its own device, when one of that name is here.
         const QString line = d.sameNameHere
             ? tr("%1 '%2' not connected — universe %3 waits for its own device")
@@ -730,6 +773,7 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
         items << withJobs(line, d.universe);
     }
 
+    setFooterActions(pad);
     if (items.isEmpty())
     {
         ShowStatus::instance()->clearStatus(STATUS_KEY);

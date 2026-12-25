@@ -20,6 +20,8 @@
 #include <QScopeGuard>
 
 #include <QApplication>
+#include <QDir>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
@@ -38,6 +40,7 @@
 #include "deskrecord.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
+#include "padpairinghelp.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
 #include "showstatus.h"
@@ -804,6 +807,8 @@ void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
     notices.setClock([&clock]() { return clock; });
     notices.settleNow();
     QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    InputDeviceNotices::Device pad;
+    connect(&notices, &InputDeviceNotices::notice, this, [&](const QString &, bool) { pad = notices.noticePad(); });
     QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
 
     rescanned(m_stub, QStringList() << "Keyboard");
@@ -825,6 +830,7 @@ void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
     QCOMPARE(said.at(2).at(0).toString(),
              QString("Input device '%1' dropped off USB twice in 2 minutes and is back — universe 2. "
                      "Check its cable and the USB hub it is on.").arg(kPad));
+    QVERIFY(pad.padKind.isEmpty());             // back: nothing to pair
     QCOMPARE(said.at(2).at(1).toBool(), true);
 
     // A third, and gone: the footer's count and what is missing.
@@ -835,6 +841,7 @@ void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
                  QString("Input device '%1' dropped off USB 3 times in 3 minutes — universe 2").arg(kPad)),
              qPrintable(said.last().at(0).toString()));
     QVERIFY(!footerEntry().key.isEmpty());
+    QCOMPARE(pad.name, kPad);                   // its line has How to Connect… too
 
     // Long after, one drop is one drop.
     rescanned(m_stub, QStringList() << "Keyboard" << kPad);
@@ -928,6 +935,143 @@ void InputDeviceNotices_Test::aLateDeviceResolvesItsWarning()
     notices.settleNow();
     QCOMPARE(resolved.count(), 1);
     QCOMPARE(resolved.at(0).at(0), said.at(0).at(0));
+}
+
+void InputDeviceNotices_Test::aMissingPadOffersHowToConnect()
+{
+    ShowStatus *ss = ShowStatus::instance();
+    const QString key = QStringLiteral("input.devices");
+    const QString howTo = InputDeviceNotices::howToLabel();
+    InputDeviceNotices notices(m_doc);
+    // As the app reads it: while the notice is said.
+    InputDeviceNotices::Device pad;
+    connect(&notices, &InputDeviceNotices::notice, this, [&](const QString &, bool) { pad = notices.noticePad(); });
+    notices.settleNow();
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(pad.padKind, QString("dualsense"));
+    QVERIFY(notices.noticePad().padKind.isEmpty());     // not left for another line
+    QCOMPARE(pad.name, kPad);
+    QCOMPARE(pad.universe, quint32(1));
+    QCOMPARE(ss->actionLabels(key).last(), howTo);
+
+    // The student with the dead pad gets it too: it opens no hidden place.
+    ss->setActionLevel(key, QStringLiteral("surfaces.setup"));
+    int offered = 0;
+    ShowStatus::setLevelGate([](const QString &) { return false; }, [&offered](const QString &) { ++offered; });
+    auto restore = qScopeGuard([&]() {
+        ShowStatus::setLevelGate(ShowStatus::LevelShown(), ShowStatus::LevelOffer());
+        ss->setActionLevel(key, QString());
+    });
+    QVERIFY(ss->runAction(key, nullptr, footerEntry().itemData, 0));
+    QCOMPARE(offered, 1);               // Control Surfaces is still the level's
+    QVERIFY(ss->runAction(key, nullptr, footerEntry().itemData, int(ss->actionLabels(key).indexOf(howTo))));
+    QCOMPARE(offered, 1);
+    QPointer<PadPairingHelp> help;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (PadPairingHelp *p = qobject_cast<PadPairingHelp *>(w))
+            help = p;
+    QVERIFY(!help.isNull());
+    QVERIFY(help->isVisible());
+    QVERIFY(!help->isModal());          // the show runs on
+    QCOMPARE(help->universe(), quint32(1));
+    QCOMPARE(help->windowTitle(), QString("Connect a DualSense"));
+    delete help.data();
+
+    // Back: no button left behind.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QVERIFY(pad.padKind.isEmpty());
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+
+    // A board is no pad: no pairing offered.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    rescanned(m_stub, QStringList() << "nanoKONTROL2");
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 0));
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+    QVERIFY(pad.padKind.isEmpty());
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+}
+
+void InputDeviceNotices_Test::pairingStepsNameThePadsButtons()
+{
+    QCOMPARE(PadPairingHelp::kindOf("DualSense Edge Wireless Controller", QString()), QString("dualsense"));
+    QCOMPARE(PadPairingHelp::kindOf("Wireless Controller", "Sony DualSense"), QString("dualsense"));
+    QCOMPARE(PadPairingHelp::kindOf("DUALSHOCK 4 Wireless Controller", QString()), QString("dualshock4"));
+    QCOMPARE(PadPairingHelp::kindOf("Xbox Wireless Controller (0b13)", QString()), QString("xbox"));
+    QVERIFY(PadPairingHelp::kindOf("nanoKONTROL2", QString()).isEmpty());
+
+    const PadPairingHelp::Platform all[] = { PadPairingHelp::Mac, PadPairingHelp::Windows, PadPairingHelp::Linux };
+    for (PadPairingHelp::Platform p : all)
+    {
+        QCOMPARE(PadPairingHelp::steps("dualsense", p).count(), 3);
+        QVERIFY(PadPairingHelp::steps("dualsense", p).at(1).contains("Create"));
+        QVERIFY(PadPairingHelp::steps("dualshock4", p).at(1).contains("Share"));
+        QVERIFY(PadPairingHelp::steps("xbox", p).at(1).contains("Pair button"));
+        QVERIFY(PadPairingHelp::steps(QString(), p).isEmpty());
+        // A step that points at the button only where there is one.
+        QCOMPARE(PadPairingHelp::steps("dualsense", p).last().contains("the button below"),
+                 !PadPairingHelp::settingsUrl(p).isEmpty());
+    }
+}
+
+void InputDeviceNotices_Test::thePairingWindowFollowsThePad()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&dir](QWidget *w, const QString &name) {
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(QDir(dir).filePath(name + QStringLiteral(".png"))));
+    };
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    PadPairingHelp help(m_doc, 1, kPad, QStringLiteral("dualsense"), PadPairingHelp::Mac);
+    help.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&help));
+    QLabel *status = help.findChild<QLabel *>(QStringLiteral("padPairingStatus"));
+    QPushButton *use = help.findChild<QPushButton *>(QStringLiteral("padPairingUse"));
+    QVERIFY(status != nullptr && use != nullptr);
+    QVERIFY(help.findChild<QWidget *>(QStringLiteral("padPairingPicture")) != nullptr);
+    QVERIFY(help.findChild<QPushButton *>(QStringLiteral("padPairingSettings")) != nullptr);
+    QVERIFY2(status->text().contains("not connected"), qPrintable(status->text()));
+    QVERIFY(use->isHidden());
+    shot(&help, QStringLiteral("dualsense-mac"));
+    // Space here is never a surprise: it is on Close.
+    QPushButton *focus = qobject_cast<QPushButton *>(help.focusWidget());
+    QVERIFY(focus != nullptr && focus->text().contains("Close"));
+
+    // Another pad paired than the show's: said, and one click takes it.
+    const QString other = QStringLiteral("DualSense Wireless Controller (cc-dd)");
+    m_stub->m_lineDeviceKind = { { 1, QStringLiteral("dualsense") } };
+    rescanned(m_stub, QStringList() << "Keyboard" << other);
+    QVERIFY(!iom->inputSlotOffers().isEmpty());
+    QTRY_VERIFY(!use->isHidden());
+    QVERIFY2(status->text().contains(other), qPrintable(status->text()));
+    shot(&help, QStringLiteral("dualsense-another-pad"));
+    use->click();
+    QVERIFY(iom->inputPatch(1) != nullptr);
+    QVERIFY2(status->text().contains("is connected"), qPrintable(status->text()));
+    QVERIFY(use->isHidden());
+
+    // Gone, and the show's own pad back: followed both ways.
+    rescanned(m_stub, QStringList() << "Keyboard");
+    QTRY_VERIFY(status->text().contains("not connected"));
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(status->text().contains("is connected"));
+    shot(&help, QStringLiteral("dualsense-connected"));
+
+    PadPairingHelp xbox(m_doc, 1, QStringLiteral("Xbox Wireless Controller"), QStringLiteral("xbox"),
+                        PadPairingHelp::Windows);
+    xbox.show();
+    shot(&xbox, QStringLiteral("xbox-windows"));
 }
 
 QTEST_MAIN(InputDeviceNotices_Test)
