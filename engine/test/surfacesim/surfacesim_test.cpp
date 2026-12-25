@@ -11963,8 +11963,17 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     });
     frame->start();
     // No event loop while the frame is held (QTRY_VERIFY runs one): a refresh waiting in it reads this frame, for good.
-    while (!held)
+    QElapsedTimer waited;
+    waited.start();
+    while (!held && waited.elapsed() < 5000)
         QThread::msleep(1);
+    if (!held)
+    {
+        release = true;
+        frame->wait();
+        delete frame;
+        QFAIL("the frame thread never took the frame in 5 s");
+    }
     QElapsedTimer took;
     took.start();
     bt->meterTick();
