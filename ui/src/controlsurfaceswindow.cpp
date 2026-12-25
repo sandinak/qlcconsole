@@ -236,6 +236,7 @@ void ControlSurfacesWindow::showEvent(QShowEvent *event)
         m_panel->attach();
         m_panel->refresh();
     }
+    noDefaultButton();
     QDialog::showEvent(event);
 }
 
@@ -283,6 +284,15 @@ void ControlSurfacesWindow::showPicked(quint32 universe, bool plugged)
     m_keyList->setBoard(universe, drawn ? maps->view(universe) : nullptr);
     m_keyLine->setBoard(universe);
     m_keyLine->setVisible(drawn && m_boardTabs->currentIndex() != m_boardTabs->count() - 1);
+    noDefaultButton();
+}
+
+void ControlSurfacesWindow::noDefaultButton()
+{
+    // Not a dialog opened from here: its own buttons are its own.
+    for (QPushButton *b : findChildren<QPushButton *>())
+        if (b->window() == this)
+            b->setAutoDefault(false);
 }
 
 void ControlSurfacesWindow::showTab(Tab tab)

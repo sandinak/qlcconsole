@@ -101,16 +101,16 @@ public:
     /** Open on the Control Map tab with the part @p key ("map": the table,
      *  "estop": Emergency Stop…, "encoder": the encoder bank) in view. */
     static ControlSurfacesWindow *openControlMap(Doc *doc, QWidget *parent, const QString &key);
-    /** As open(), with the board of @p universe picked on the Boards tab. */
+    /** As open(), with the board of @p universe picked. */
     static ControlSurfacesWindow *openBoard(Doc *doc, QWidget *parent, quint32 universe);
     /** As open(), with the game controller @p device of @p plugin (the
-     *  first connected when empty) picked on the Boards tab and its test
+     *  first connected when empty) picked and its test
      *  started. The window either way; its test is controllerTest(), null
      *  when no such controller is connected. */
     static ControlSurfacesWindow *openController(Doc *doc, QWidget *parent,
                                                  const QString &plugin = QString(),
                                                  const QString &device = QString());
-    /** The game controller test on the Boards tab, or null. */
+    /** The game controller test that is on, or null. */
     ControllerTestPanel *controllerTest() const;
 
 protected:
@@ -124,6 +124,8 @@ protected:
 private:
     /** The board picked: its drawing, its list, its key line. */
     void showPicked(quint32 universe, bool plugged);
+    /** No button is drawn as the one Return presses: it presses none here. */
+    void noDefaultButton();
 
     Doc *m_doc;
     QTabWidget *m_tabs;

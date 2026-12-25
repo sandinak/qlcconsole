@@ -2085,9 +2085,9 @@ Art-Net 0:0:0.
    `hazard-arming.qlcc`, press **Open**. In **Connections ▸ Inputs/Outputs**
    patch the board to a universe's input with its profile, if it is not.
 2. Choose **Control ▸ Control Surfaces…**. Expected: a window titled
-   **Control Surfaces** with the tabs **Boards**, **Control Map**, **Triggers and Jobs**,
-   **Board Options**, **Desk Roles** and **Hazards**.
-3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,
+   **Control Surfaces** with **All Surfaces** first in the list on the left.
+3. Click **All Surfaces**, then the **GO, STOP and Hazards** tab, and scroll
+   to the hazards. Expected: three rows, **Hazard hold**,
    **Hazard arm**, **Hazard kill**, each *not set*, each with **Learn…**.
    There is no *This show has no hazard fixtures yet* line, because the
    show has two.
@@ -2100,7 +2100,7 @@ Art-Net 0:0:0.
    row names its board and button.
 6. Click **Learn…** beside **Hazard kill** again and press button 1.
    Expected: refused, naming the Hazard hold. Click **Cancel**.
-7. Click the **Desk Roles** tab, **Learn…** beside **GO**, press button 1.
+7. Scroll up on the same page, **Learn…** beside **GO**, press button 1.
    Expected: refused (it is the Hazard hold's).
 8. Switch to Operate. On the Run tab, select **Main**. Expected: the
    **Hazards** box lists *CO2 jet · Burst · DISARMED — fires only while
@@ -2123,9 +2123,8 @@ Art-Net 0:0:0.
     Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
 15. Open **Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces**
     and click **Control Surfaces…** beside its first line. Expected: a
-    window titled **Control Surfaces** with the tabs **Boards**, **Triggers
-    and Jobs**, **Board Options**, **Desk Roles** and **Hazards**; click
-    **Hazards**: the same three rows and their buttons. Click **Close**.
+    window titled **Control Surfaces**; click **All Surfaces**, then **GO,
+    STOP and Hazards**: the same three rows and their buttons. Click **Close**.
 
 ## Context menu
 

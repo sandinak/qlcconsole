@@ -374,7 +374,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                         b.layouts << pn;
             b.defaultLayout = d.maybe;
         }
-        b.status = (b.declined || d.network) ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
+        b.status = (b.declined || d.network) ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Configured");
         b.state = (b.declined || d.network) ? tr("Not set up (by hand only)") : tr("Not set up");
         out << b;
     }
@@ -573,6 +573,43 @@ QString ControlSurfaceBoards::computerJobsOf(Doc *doc, quint32 universe)
     return out.join(QStringLiteral(", "));
 }
 
+QString ControlSurfaceBoards::showJobsText(const Board &b) const
+{
+    QStringList out;
+    const QString jobs = showJobsOf(m_doc, b.universe, b.current);
+    if (!jobs.isEmpty())
+        out << jobs;
+    int hits = 0;
+    if (const HitButtons *hb = m_doc->hitButtons(); hb != nullptr && !hb->isBusking(b.current))
+        for (quint32 control : hb->controls(b.current))
+            hits += hb->job(b.current, control) != HitButtons::Nothing ? 1 : 0;
+    if (hits > 0)
+        out << (hits == 1 ? tr("1 hit button") : tr("%1 hit buttons").arg(hits));
+    return out.join(QStringLiteral(", "));
+}
+
+QString ControlSurfaceBoards::computerJobsText(const Board &b) const
+{
+    QStringList out;
+    const QString roles = computerJobsOf(m_doc, b.universe);
+    if (!roles.isEmpty())
+        out << roles;
+    const DeskRecord *desk = m_doc->deskRecord();
+    const QLCInputProfile *profile = m_doc->inputOutputMap()->boardProfile(b.universe);
+    if (desk == nullptr || profile == nullptr)
+        return out.join(QStringLiteral(", "));
+    int keys = 0;
+    for (quint32 channel : profile->channels().keys())
+        keys += desk->deskJobOn(b.universe, channel) ? 1 : 0;
+    if (keys > 0)
+        out << (keys == 1 ? tr("1 console key") : tr("%1 console keys").arg(keys));
+    const int waiting = int(desk->jobsWaiting(b.universe).size());
+    if (waiting > 0)
+        out << (waiting == 1 ? tr("1 it gets by itself when it is first plugged in")
+                             : tr("%1 it gets by itself when it is first plugged in").arg(waiting));
+    return out.join(QStringLiteral(", "));
+}
+
 QStringList ControlSurfaceBoards::mappedOf(Doc *doc, quint32 universe)
 {
     QStringList out;
@@ -741,6 +778,12 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
         connect(m_doc->ioPluginCache(), &IOPluginCache::pluginConfigurationChanged, this, queue);
     if (ControllerJobs *jobs = jobsOf(m_doc))
         connect(jobs, &ControllerJobs::jobsChanged, this, &ControlSurfaceBoards::refreshJobs);
+    // A key given a job on its drawing: the Options tab counts it at once.
+    connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, &ControlSurfaceBoards::refreshJobs);
+    if (m_doc->deskRecord() != nullptr)
+        connect(m_doc->deskRecord(), &DeskRecord::changed, this, &ControlSurfaceBoards::refreshJobs);
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, &ControlSurfaceBoards::refreshJobs);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
     {
         connect(ss, &SurfaceSetup::dawWarningChanged, this, queue);
@@ -1152,6 +1195,14 @@ void ControlSurfaceBoards::refreshJobs()
     ControllerJobs *store = jobsOf(m_doc);
     for (Row &r : m_rows)
     {
+        if (r.jobsLine != nullptr)
+        {
+            const QString show = showJobsText(r.board);
+            const QString computer = computerJobsText(r.board);
+            r.jobsLine->setText(tr("<b>The show's jobs on it:</b> %1").arg(show.isEmpty() ? tr("none") : show.toHtmlEscaped()));
+            r.computerJobsLine->setText(tr("<b>This computer's jobs on it:</b> %1")
+                                            .arg(computer.isEmpty() ? tr("none") : computer.toHtmlEscaped()));
+        }
         if (!r.board.pad)
             continue;
         const ControllerJobs::Jobs jobs = store != nullptr ? store->jobsOf(r.board.identity)
@@ -1385,15 +1436,19 @@ void ControlSurfaceBoards::refresh()
             if (r.patch != nullptr && !b.profileMissing)
                 patchRow->addWidget(r.patch);
             showLay->addLayout(patchRow);
-            r.jobsLine = new QLabel(tr("<b>The show's jobs on it:</b> %1<br><b>This computer's jobs on it:</b> %2")
-                                        .arg(b.showJobs.isEmpty() ? tr("none") : b.showJobs.toHtmlEscaped(),
-                                             b.computerJobs.isEmpty() ? tr("none") : b.computerJobs.toHtmlEscaped()),
-                                    r.page);
+            // Each owner's jobs beside the settings that owner keeps; the words are refreshJobs()'s.
+            r.jobsLine = new QLabel(r.page);
             r.jobsLine->setObjectName(QStringLiteral("controlSurfaceBoardJobs"));
-            r.jobsLine->setTextFormat(Qt::RichText);
-            r.jobsLine->setWordWrap(true);
-            r.jobsLine->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            r.computerJobsLine = new QLabel(r.page);
+            r.computerJobsLine->setObjectName(QStringLiteral("controlSurfaceBoardComputerJobs"));
+            for (QLabel *line : { r.jobsLine, r.computerJobsLine })
+            {
+                line->setTextFormat(Qt::RichText);
+                line->setWordWrap(true);
+                line->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            }
             showLay->addWidget(r.jobsLine);
+            computerLay->insertWidget(0, r.computerJobsLine);
         }
         // Its lamps and motor faders stay dark until its output is patched back to it.
         if (b.plugged && lacksFeedback(m_doc->inputOutputMap(), b.universe))
@@ -1599,7 +1654,7 @@ void ControlSurfaceBoards::fitDirection()
                          + m_tree->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
         const int em = fontMetrics().averageCharWidth();
         // Never narrower than Add…, Remove and Rescan side by side.
-        const int buttons = m_add->sizeHint().width() + m_remove->sizeHint().width() + m_rescan->sizeHint().width() + 2 * 6;
+        const int buttons = m_add->sizeHint().width() + m_remove->sizeHint().width() + m_rescan->sizeHint().width() + 4 * 6;
         m_left->setFixedWidth(qMax(buttons, qBound(em * 30, want, em * 44)));
         m_tree->setMinimumHeight(fontMetrics().height() * 10);
         m_tree->setMaximumHeight(QWIDGETSIZE_MAX);

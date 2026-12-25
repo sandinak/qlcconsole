@@ -566,6 +566,9 @@ void SurfaceMapView::refresh()
                                  .toHtmlEscaped();
             if (m_stripBoard && show.first()->kind == ControlOwners::Trigger)
                 cell.brief = briefJob(m_doc, show.first()->target);
+            // What it fired was deleted: a sign to click, not half of "(gone)".
+            if (show.first()->kind == ControlOwners::Trigger && cm != nullptr && !cm->targetExists(show.first()->target))
+                cell.brief = QStringLiteral("⚠");
             // A job that takes two controls says so on the control (Q355).
             if (show.first()->kind == ControlOwners::Trigger && ControlMap::isGuardedJob(show.first()->target.type))
             {
@@ -656,6 +659,24 @@ QList<SurfaceMapView::Row> SurfaceMapView::rows() const
         out << r;
     }
     return out;
+}
+
+QString SurfaceMapView::keyName(quint32 channel) const
+{
+    const int at = m_layout.indexOf(channel);
+    if (at < 0)
+        return QString();
+    const QList<SurfaceLayout::Control> controls = m_layout.controls();
+    const QString face = controls.at(at).face;
+    int same = 0, number = 0;
+    for (int i = 0; i < controls.size(); ++i)
+        // A channel row's eight, never the transport's REC with them.
+        if (controls.at(i).face == face && qFuzzyCompare(controls.at(i).rect.y() + 1, controls.at(at).rect.y() + 1))
+        {
+            ++same;
+            number += i <= at ? 1 : 0;
+        }
+    return same > 1 ? tr("%1 %2").arg(face).arg(number) : face;
 }
 
 PageSet SurfaceMapView::pageSet() const

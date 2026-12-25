@@ -238,7 +238,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         return w;
     };
     // Map: each patched board drawn (Q311; surfacemap.h), and the press-any line.
-    // Window hands it to its Boards tab; Pointer has no map.
+    // Window hands it to a board's Keys tab; Pointer has no map.
     if (m_layout != Pointer)
     {
         QWidget *mapPage = m_layout == Window ? new QWidget(this) : page(QStringLiteral("surfacesMapPage"), tr("Map"));
@@ -417,7 +417,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
     if (m_layout == Full)
     {
-        // By the page's name, not its place: the Desk Roles and Hazards tabs moved to Control ▸ Control Surfaces….
+        // By the page's name, not its place: the desk's and the hazards' tabs moved to Control ▸ Control Surfaces….
         showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
         connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
             QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());

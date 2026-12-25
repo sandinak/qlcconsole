@@ -263,6 +263,10 @@ private slots:
     void theKeyListIsOneBoardsAndFlagsWhatWasDeleted();
     /** Computer Keyboard: only its keys. */
     void theComputerKeyboardHasItsOwnPage();
+    /** Options counts the jobs the drawing shows; keys that print the same are numbered. */
+    void theOptionsCountTheJobsOnTheDrawing();
+    /** Every page of the window, for review (QLC_SHOT_DIR). */
+    void theWindowShots();
     void theNewBoardWindowHasThreeAnswers();
     void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before

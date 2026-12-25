@@ -132,7 +132,7 @@ void SurfaceKeyLine::refresh()
         return;
     }
     const SurfaceLayout::Control c = m_view->layout().controls().at(i);
-    m_key->setText(c.face);
+    m_key->setText(m_view->keyName(c.channel));
     const QString job = m_view->jobText(c.channel);
     QString said = job.isEmpty() ? tr("Free: it does nothing yet.") : job;
     // A trigger left when its cue, hit or scene was deleted: said here, and Clear takes it off.

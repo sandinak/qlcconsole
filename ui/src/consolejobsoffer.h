@@ -44,7 +44,7 @@ class Doc;
  *  - Move: the show's PIN where the desk is locked (Q436), then
  *    DeskRecord::moveShowJobs(): this computer's copy first, the show's taken
  *    off, the show marked modified (the file changes only when it is saved).
- *    One undo step: the next window's Undo, or Desk Roles ▸ Undo the Move.
+ *    One undo step: the next window's Undo, or All Surfaces ▸ Undo the Move.
  *  - Not Now: nothing changes; the show's copies keep the old rule (the same
  *    job on the same control acts once, a clash is blocked and listed, Q309).
  *  - Never for This Show: as Not Now, and this computer does not ask again

@@ -382,7 +382,7 @@ public:
      *  drawing: the APC mini mk1, a fader box), for its Set Up to offer. They
      *  are never learned by themselves on a connect: nothing says how such a
      *  board guards its stop, and its keys may be a show's. STOP is never
-     *  among them (learn it in Desk Roles). Empty: none, or the board has a
+     *  among them (learn it in All Surfaces). Empty: none, or the board has a
      *  drawing (its roles come with its set-up). */
     QList<SurfaceLayout::Role> offeredTypeRoles(quint32 universe) const;
     /** Learn offeredTypeRoles() for this computer, asked by a person (the

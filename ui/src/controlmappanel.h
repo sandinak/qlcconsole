@@ -123,6 +123,8 @@ private:
     QString controlText(const ControlMap::Binding &b) const;
     /** The other keys of the board's drawing, after the triggers. */
     void addBoardRows();
+    /** Selects @p channel's row in a board's list, when it is shown. */
+    void pickKey(qint64 channel);
     /** Hides the rows of other boards and those the search box leaves out. */
     void applyFilter();
     /** The triggers whose cue, hit or scene was deleted. */
@@ -156,6 +158,7 @@ private:
     QPushButton *m_removeDeleted = nullptr;
     /** The board listed alone, while m_oneBoard; else the whole table. */
     quint32 m_board = 0xFFFFFFFF;
+    bool m_fitQueued = false;
     bool m_oneBoard = false;
     QPointer<SurfaceMapView> m_view;
     QLabel *m_last;

@@ -45,9 +45,9 @@ class Doc;
  *
  * Where it is shown (board Q417, refined by the user 2026-12-04: what a
  * board does is set up in Control ▸ Control Surfaces…, not in Connections):
- * Window is Control ▸ Control Surfaces…'s own copy, which puts its Board Options
- * and Triggers and Jobs pages into that window's tabs and hands its map page
- * to the Boards tab; Pointer is what Connections ▸ Devices ▸ Show control &
+ * Window is Control ▸ Control Surfaces…'s own copy, whose rows are on
+ * All Surfaces ▸ Options there (those a board's own page has are taken out,
+ * hideRow()) and whose map page is a board's Keys tab; Pointer is what Connections ▸ Devices ▸ Show control &
  * sync ▸ Control surfaces shows, a line and a button to the window, and the
  * two device rows (Game pads, Other connected devices); Full is every part
  * in one widget (the tabs Map, Board Options, Triggers and Jobs).
@@ -66,7 +66,7 @@ public:
 
     Layout layout() const { return m_layout; }
     /** The Map page's content (the boards' maps and the press-any line):
-     *  Window gives it to the Boards tab; null in Pointer. */
+     *  Window gives it to a board's Keys tab; null in Pointer. */
     QWidget *mapPage() const { return m_mapPage; }
     /** Stop reading the show: the window that owns this panel was closed and
      *  waits to be deleted (the show may be gone before it is). */
@@ -176,7 +176,7 @@ public:
     };
     /** Every such device (not another port of a known board, nor one said
      *  not to be a control surface). @p withNetwork also lists a network
-     *  MIDI session (the Boards tab does: it can be set up by hand). */
+     *  MIDI session (Control Surfaces lists it: it can be set up by hand). */
     static QList<FreeDevice> freeDevices(Doc *doc, bool withNetwork = false);
 private:
     QString webText() const;

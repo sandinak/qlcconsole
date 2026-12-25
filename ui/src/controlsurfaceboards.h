@@ -171,6 +171,7 @@ public:
     QLabel *patchLabel(int row) const { return m_rows.at(row).patchLine; }
     /** The show's and this computer's jobs on @p row's page. */
     QLabel *jobsLabel(int row) const { return m_rows.at(row).jobsLine; }
+    QLabel *computerJobsLabel(int row) const { return m_rows.at(row).computerJobsLine; }
     /** "Universe 2 and universe 79 both listen to …" on @p row's page; null
      *  when one universe has its port. */
     QLabel *sharedLabel(int row) const { return m_rows.at(row).shared; }
@@ -288,6 +289,7 @@ private:
         QWidget *computerOptions = nullptr;
         QLabel *patchLine = nullptr;
         QLabel *jobsLine = nullptr;
+        QLabel *computerJobsLine = nullptr;
         QLabel *shared = nullptr;
         QList<QPushButton *> unpatch;
         QPushButton *undoUnpatch = nullptr;
@@ -316,6 +318,10 @@ private:
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
     void refreshJobs();
+    /** The Options tab's words: showJobsOf() and its hit buttons. */
+    QString showJobsText(const Board &b) const;
+    /** computerJobsOf(), its console keys and what it gets when first plugged in. */
+    QString computerJobsText(const Board &b) const;
     void setUpRow(int row);
     void removeRow(int row);
     void neverRow(int row);

@@ -71,7 +71,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     setObjectName(QStringLiteral("deskSetupPanel"));
     setProperty("helpTopic", QStringLiteral("control-surfaces.md#this-computers-desk"));
 
-    /* Two pages, Desk Roles and Hazards, in one tab widget. In the Desk
+    /* Two pages, the roles (GO, STOP...) and the hazards, in one tab widget. In the Desk
        Set-Up window both tabs show; on Connections ▸ Control surfaces each
        page is its own tab of that page, so the tab bar here is hidden. */
     QVBoxLayout *outer = new QVBoxLayout(this);
@@ -91,7 +91,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     hazardGrid->setColumnStretch(1, 1);
     m_tabs->addTab(rolesPage, tr("Desk Roles"));
     /* The Hazards page scrolls (board Q403 A: the spotter list grows with
-       the show), so the window keeps the Desk Roles tab's size and fits a
+       the show), so the window keeps the roles page's size and fits a
        1024x640 screen. */
     if (part == HazardsOnly)
     {
@@ -462,8 +462,8 @@ void DeskSetupPanel::refreshJobs()
     QLabel *head = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                   .arg(tr("Console keys").toHtmlEscaped(),
                                        tr("Blackout, Blind, Sub GO and the like on a board: this computer's, in "
-                                          "every show. Give a key its job on the board's map "
-                                          "(Control ▸ Control Surfaces… ▸ Boards).").toHtmlEscaped()),
+                                          "every show. To give a key its job, pick the board on the "
+                                          "left and click the key.").toHtmlEscaped()),
                               m_jobsBox);
     head->setObjectName(QStringLiteral("deskConsoleJobsHead"));
     head->setWordWrap(true);

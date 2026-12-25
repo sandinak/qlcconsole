@@ -158,6 +158,9 @@ public:
         Group group = Free;
     };
     QList<Row> rows() const;
+    /** What a person calls @p channel's key: what the board prints on it,
+     *  numbered when several in its row print the same ("SEL 3"). */
+    QString keyName(quint32 channel) const;
 
     /** The board's page set now (invalid: none): the key label sheets go page by page. */
     PageSet pageSet() const;

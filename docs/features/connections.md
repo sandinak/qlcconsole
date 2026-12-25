@@ -954,10 +954,10 @@ that has the board's input.
   Universe Here (feedback)**, then the universe. Or right-click the universe
   and choose **Send Feedback To…** and the line. **Remove Feedback** takes it
   off again. Each is one step of **Undo Patch Change**.
-- **From Control ▸ Control Surfaces… ▸ Board Options.** **Boards without feedback** lists every patched
-  controller with a profile (FaderPort, APC, PMJ, any surface) that has no
-  feedback line, and **Patch Feedback** pairs each one's own output in one
-  click. A board with no single match opens Connections on its input instead.
+- **From Control ▸ Control Surfaces….** The page of a patched controller with a
+  profile (FaderPort, APC, PMJ, any surface) that has no feedback line says *Its
+  lamps and faders get nothing back from the show*, and **Patch Feedback** pairs
+  its own output in one click. A board with no single match opens Connections on its input instead.
 
 The menu items appear only where they can act: the feedback item on a line
 of a protocol that can send it, and **Send Feedback To…** on a universe that

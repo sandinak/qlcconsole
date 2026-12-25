@@ -134,6 +134,7 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &ControlMapPanel::applyFilter);
     lay->addWidget(m_search);
+    setTabOrder(m_search, m_removeDeleted);     // the search has the focus first, never a Remove
 
     m_table = new QTableWidget(0, 5, this);
     m_table->setObjectName(QStringLiteral("controlMapTable"));
@@ -154,8 +155,18 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_table->setWordWrap(true);
     m_table->setTextElideMode(Qt::ElideNone);
     connect(m_table->horizontalHeader(), &QHeaderView::sectionResized, this, [this](int section) {
-        if (section == TargetCol)
-            fitRowHeights();
+        if (section != TargetCol)
+            return;
+        fitRowHeights();
+        // Once more when every column has its width: a row measured half-way stayed far too tall.
+        if (!m_fitQueued)
+        {
+            m_fitQueued = true;
+            QTimer::singleShot(0, this, [this]() {
+                m_fitQueued = false;
+                fitRowHeights();
+            });
+        }
     });
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -238,10 +249,19 @@ void ControlMapPanel::setBoard(quint32 universe, SurfaceMapView *view)
     {
         m_view = view;
         if (m_view != nullptr)
+        {
             connect(m_view, &SurfaceMapView::refreshed, this, [this]() {
                 if (isVisible())
                     refresh();
             });
+            // A key pressed on the board, or clicked on its drawing: its row here too.
+            connect(m_view, &SurfaceMapView::selectionChanged, this, [this]() {
+                for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
+                    if (i.data(ChannelRole).toLongLong() == m_view->selected())
+                        return;
+                pickKey(m_view->selected());
+            });
+        }
     }
     if (other)
         m_search->clear();
@@ -251,6 +271,9 @@ void ControlMapPanel::setBoard(quint32 universe, SurfaceMapView *view)
     m_removeAll->hide();
     m_dim->hide();
     m_encoderBox->hide();
+    // The list on the left has its own Remove, for the board: this one says what a key's Clear does.
+    m_remove->setText(tr("Clear Selected"));
+    m_remove->setToolTip(tr("Take the show's triggers off the selected keys."));
     refresh();
 }
 
@@ -287,6 +310,16 @@ void ControlMapPanel::applyFilter()
     }
 }
 
+void ControlMapPanel::pickKey(qint64 channel)
+{
+    for (int r = 0; channel >= 0 && r < m_table->rowCount(); ++r)
+        if (!m_table->isRowHidden(r) && m_table->item(r, ControlCol)->data(ChannelRole).toLongLong() == channel)
+        {
+            m_table->selectRow(r);
+            return;
+        }
+}
+
 void ControlMapPanel::addBoardRows()
 {
     if (!m_oneBoard || m_view == nullptr)
@@ -312,9 +345,9 @@ void ControlMapPanel::addBoardRows()
         const int at = m_table->rowCount();
         m_table->insertRow(at);
         const bool isFree = r.job.isEmpty();
-        const QStringList cells = { r.control, isFree ? tr("Free") : r.job,
-                                    isFree ? QString() : r.kept == SurfaceMapView::tr("this show") ? tr("In this show")
-                                                       : r.kept.isEmpty() ? tr("On this board") : tr("Every show, on this computer"),
+        const QStringList cells = { m_view->keyName(r.channel), isFree ? tr("Free") : r.job,
+                                    isFree ? QString() : r.kept == SurfaceMapView::tr("this show") ? tr("This show")
+                                                       : r.kept.isEmpty() ? tr("This board") : tr("Every show"),
                                     QString(), r.lamp };
         for (int col = 0; col < cells.size(); ++col)
         {
@@ -354,9 +387,11 @@ void ControlMapPanel::refresh()
     const QList<ControlMap::Binding> bindings = cm->bindings();
     const QList<ControlMap::KeptTrigger> kept = cm->keptTriggers();
     const bool padDefault = showsPadDefault();
-    // A key picked in a board's list stays picked while the list is read again.
+    // The key picked stays picked while a board's list is read again: the drawing's, where there is one.
     const QModelIndexList was = m_table->selectionModel()->selectedRows();
-    const QVariant keepKey = m_oneBoard && was.size() == 1 ? was.first().data(ChannelRole) : QVariant();
+    const qint64 keepKey = !m_oneBoard ? -1
+                           : m_view != nullptr ? m_view->selected()
+                           : was.size() == 1 ? was.first().data(ChannelRole).toLongLong() : -1;
     const QSignalBlocker quiet(m_oneBoard ? m_table : nullptr);
     m_table->setRowCount(0);
     m_table->setRowCount(int(bindings.count() + kept.count()) + (padDefault ? 1 : 0));
@@ -510,15 +545,21 @@ void ControlMapPanel::refresh()
             m_table->setItem(r, cols.at(i), x);
         }
     }
+    /* The rows' menus come after the table in the Tab order, not last in the
+       window: opened from another tab, the focus goes to the first in line, and
+       a menu that gets it picks its row (and so its key). */
+    QWidget *after = m_table;
+    for (int r = 0; r < bindings.count(); ++r)
+        for (int col : { int(PlaceCol), int(ModeCol) })
+            if (QWidget *menu = m_table->cellWidget(r, col))
+            {
+                QWidget::setTabOrder(after, menu);
+                after = menu;
+            }
     addBoardRows();
     applyFilter();
-    if (keepKey.isValid())
-        for (int r = 0; r < m_table->rowCount(); ++r)
-            if (!m_table->isRowHidden(r) && m_table->item(r, ControlCol)->data(ChannelRole) == keepKey)
-            {
-                m_table->selectRow(r);
-                break;
-            }
+    if (keepKey >= 0)
+        pickKey(keepKey);
     refreshStop();
     refreshLamps();
     const int gone = int(deletedTargets().size());
@@ -656,7 +697,9 @@ void ControlMapPanel::fitRowHeights()
 QString ControlMapPanel::controlText(const ControlMap::Binding &b) const
 {
     ControlMap *cm = m_doc->controlMap();
-    const QString name = cm->controlName(b.universe, b.channel);
+    // In a board's own list a key has the name its drawing has, and no universe.
+    const int drawn = m_oneBoard && m_view != nullptr && b.universe == m_board ? m_view->layout().indexOf(b.channel) : -1;
+    const QString name = drawn >= 0 ? m_view->keyName(b.channel) : cm->controlName(b.universe, b.channel);
     if (ControlMap::isKey(b) && m_doc->mode() == Doc::Design && cm->isArmed(b.target))
         return tr("%1 · Armed").arg(name);
     return name;

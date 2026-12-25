@@ -12157,7 +12157,7 @@ void App::initStatusBar()
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
        nothing is learned. A click opens Control ▸ Control Surfaces… on the tab
-       of the role it names (Desk Roles or Hazards). */
+       of the role it names (GO, STOP or a hazard key). */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);

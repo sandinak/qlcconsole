@@ -155,7 +155,7 @@ ControllerTestPanel::ControllerTestPanel(Doc *doc, QWidget *parent)
     });
 
     /* Which controller the picture shows, and Check Mapping walks: the
-       Boards tab's row picks it (showController()), so never shown. */
+       list of Control Surfaces picks it (showController()), so never shown. */
     m_device = new QComboBox(this);
     m_device->setObjectName(QStringLiteral("controllerTestDevice"));
     m_device->hide();
