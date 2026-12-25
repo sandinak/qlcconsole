@@ -78,7 +78,8 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     outer->setContentsMargins(0, 0, 0, 0);
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("deskSetupTabs"));
-    m_tabs->setDocumentMode(true);
+    /* No document mode: that strip is as wide as the window with its tabs
+       at the left, and macOS draws it in its own colours. */
     QWidget *rolesPage = new QWidget(m_tabs);
     rolesPage->setObjectName(QStringLiteral("deskRolesPage"));
     QWidget *hazardsPage = new QWidget(m_tabs);

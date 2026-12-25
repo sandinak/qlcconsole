@@ -29,6 +29,7 @@
 #include <QtMath>
 #include <cmath>
 
+#include "apputil.h"
 #include "naturalcompare.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
@@ -508,6 +509,7 @@ EffectBrowser::EffectBrowser(Doc *doc, QComboBox *source, QWidget *parent)
     // Close-set tabs (UX-36): more of them fit a narrow column before it scrolls.
     m_tabs->setStyleSheet(QStringLiteral("QTabBar::tab { padding: 4px 6px; }"));
     v->addWidget(m_tabs);
+    AppUtil::centreTabStrip(v, m_tabs);
 
     m_list = new QListWidget(this);
     m_list->setItemDelegate(new EffectRowDelegate(this));

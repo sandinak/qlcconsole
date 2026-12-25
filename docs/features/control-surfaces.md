@@ -429,7 +429,7 @@ Boards are added and removed in Design, not in Operate.
   **Undo** brings it back. **Use as** is **Show console** (its usual keys) or
   **Busking** (every key is yours). **Lamp Test…** and **Print Key Labels…**
   are beside it.
-- **Key List**: the same keys as a list you can search by key or by job, with
+- **Key List**: the same keys as a list you can filter by key or by job, with
   the ones that do something first. A trigger has its **Works** place and its
   **When pressed** here. A key whose cue, hit or scene was deleted says *⚠
   Nothing: it fired a hit you deleted*, and **Remove It** at the top takes
@@ -502,6 +502,28 @@ on a board's universe. The **Control surfaces** page there is one line and
 one button, *Set up what this board does in Control ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
 Connections ▸ Devices has no Control Map row.
+
+### Finding a job on a board
+
+**Search the boards' jobs…** at the top of the window (⌘F) finds the control
+that does a job: type *Blind*, *Hazard hold* or a cue's name. Each match is
+the control, its job, the board, and what the job takes besides the key:
+*hold SHIFT*, or *Show Tree mode: press AUDIO TRACK first* when it is a job
+of another of the board's modes. A board that isn't plugged in is searched
+too, and its matches say so. A show's trigger on a key this computer has
+a job of its own for says so (*not on this computer: the key is Sub GO here*).
+A fixture's name (`curtain`) or a DMX
+address (`3.45`: universe 3, channel 45) finds the controls that move it.
+
+**Return** or a click shows it: the board is picked in the list, its **Keys**
+tab opens with the control picked on the drawing, and the line beside the
+search keeps saying what it needs. A computer key is picked in the **Computer
+Keyboard**'s list, and a trigger on a board with no drawing in that board's
+**Key List**. The search only looks; no job is done and nothing is sent to
+the board's motors or lights.
+
+The box over a **Key List** or the **Control Map** is another thing: it
+filters that one list.
 
 ### Game controllers
 

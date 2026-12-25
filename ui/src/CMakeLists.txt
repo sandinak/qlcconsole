@@ -269,6 +269,8 @@ add_library(${module_name}
     boardlogdialog.cpp boardlogdialog.h
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h
+    controlsearch.cpp controlsearch.h
+    jumpsearch.cpp jumpsearch.h
     surfacekeylabels.cpp surfacekeylabels.h
     qrencoder.cpp qrencoder.h
     controlcollisionbox.cpp controlcollisionbox.h

@@ -135,8 +135,8 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     });
     m_search = new QLineEdit(this);
     m_search->setObjectName(QStringLiteral("controlMapSearch"));
-    m_search->setPlaceholderText(tr("Search (a key, or what it does)"));
-    m_search->setAccessibleName(tr("Search the keys"));
+    m_search->setPlaceholderText(tr("Filter this list (a key, or what it does)"));
+    m_search->setAccessibleName(tr("Filter this list"));
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &ControlMapPanel::applyFilter);
     lay->addWidget(m_search);
@@ -762,6 +762,23 @@ bool ControlMapPanel::selectTarget(const ControlMap::Target &target)
         if (it == nullptr || it->data(TypeRole).toInt() < 0
             || ControlMap::TargetType(it->data(TypeRole).toInt()) != target.type
             || it->data(TargetRole).toUInt() != target.id)
+            continue;
+        m_table->clearSelection();
+        m_table->selectRow(r);
+        m_table->scrollToItem(it);
+        return true;
+    }
+    return false;
+}
+
+bool ControlMapPanel::showKey(quint32 universe, quint32 channel)
+{
+    m_search->clear();
+    for (int r = 0; r < m_table->rowCount(); ++r)
+    {
+        QTableWidgetItem *it = m_table->item(r, ControlCol);
+        if (it == nullptr || m_table->isRowHidden(r) || !it->data(ChannelRole).isValid()
+            || it->data(UniverseRole).toUInt() != universe || it->data(ChannelRole).toUInt() != channel)
             continue;
         m_table->clearSelection();
         m_table->selectRow(r);

@@ -67,7 +67,7 @@ private slots:
      *  buttons fold into », not the hint (it says where a drag will go) */
     void theShowTreesHintIsNeverFolded();
     /** Operate hides the Virtual Console's tools, in the top bar as at home */
-    void operateModeStillHidesTheConsolesTools();
+    void operateModeLeavesTheConsolesSearch();
     /** Blind never survives into a show: Operate turns it off and greys it;
      *  Design gives the button back. */
     void operateClearsBlindAndMakesItAView();

@@ -33,6 +33,9 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QKeyEvent>
+#include <QShortcut>
+#include <QPainter>
+#include <QTimer>
 #include <QMenuBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -73,6 +76,8 @@
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "showlevel.h"
+#include "controlsearch.h"
+#include "jumpsearch.h"
 
 #define SETTINGS_VC_SIZE "virtualconsole/size"
 
@@ -780,6 +785,9 @@ void VirtualConsole::initMenuBar()
     m_toolbar->addSeparator();
     m_toolbar->addAction(m_functionWizardAction);
     m_toolbar->addAction(m_toolsSettingsAction);
+
+    m_designTools = m_toolbar->actions();
+    initSearch();
 
     // Match the main window's icon/text display preference.
     applyToolbarLabelMode();
@@ -1941,6 +1949,141 @@ void VirtualConsole::initContents()
 }
 
 /*****************************************************************************
+ * Search
+ *****************************************************************************/
+
+namespace
+{
+/** A ring round what the search found, over everything and in nobody's way. */
+class FoundRing final : public QWidget
+{
+public:
+    explicit FoundRing(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("vcFoundRing"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_DeleteOnClose);
+        setFocusPolicy(Qt::NoFocus);
+        QTimer::singleShot(kShownMs, this, &QWidget::close);
+    }
+
+    static constexpr int kShownMs = 4000;
+    static constexpr int kWidth = 5;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        // Dark under yellow: seen on a pale widget and on a dark one.
+        const QRectF r = QRectF(rect()).adjusted(kWidth / 2.0, kWidth / 2.0, -kWidth / 2.0, -kWidth / 2.0);
+        p.setPen(QPen(QColor(0x20, 0x20, 0x20), kWidth));
+        p.drawRoundedRect(r, 6, 6);
+        p.setPen(QPen(QColor(0xff, 0xd3, 0x4d), kWidth - 2));
+        p.drawRoundedRect(r, 6, 6);
+    }
+};
+}
+
+void VirtualConsole::initSearch()
+{
+    m_search = new JumpSearch(m_toolbar);
+    m_search->setObjectName(QStringLiteral("vcSearch"));
+    m_search->setPlaceholderText(tr("Search this console…"));
+    m_search->setAccessibleName(tr("Search the Virtual Console"));
+    m_search->setToolTip(tr("Find a control by its name, what it plays, its key or board control, or the fixture or "
+                            "DMX address it moves (3.45). ↑ ↓ move through the matches, Return goes to one, Esc "
+                            "clears it. It only looks: nothing is pressed or played."));
+    m_search->setMinimumWidth(140);
+    m_search->setMaximumWidth(260);
+    m_searchAction = m_toolbar->addWidget(m_search);
+
+    m_search->setFinder([this](const QString &text) {
+        QList<JumpSearch::Row> rows;
+        QList<QPair<quint32, int> > ids;
+        ControlSearch search(m_doc, text);
+        for (const ControlSearch::WidgetMatch &m : search.widgets(this))
+        {
+            rows << JumpSearch::Row{ m.name, m.what, m.where };
+            ids << qMakePair(m.widget, m.page);
+        }
+        m_found = ids;
+        return rows;
+    });
+    connect(m_search, &JumpSearch::picked, this, [this](int row) {
+        if (row >= 0 && row < m_found.size())
+            goToWidget(m_found.at(row).first, m_found.at(row).second);
+    });
+    // The console's keys work again at once.
+    connect(m_search, &JumpSearch::finished, this, [this]() { m_contents->setFocus(Qt::OtherFocusReason); });
+    connect(m_search, &JumpSearch::strayRelease, this, [this](QKeyEvent *event) { keyReleaseEvent(event); });
+
+    // ⌘F: to the search, as in the other tabs.
+    QShortcut *find = new QShortcut(QKeySequence::Find, this);
+    find->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(find, &QShortcut::activated, this, [this]() {
+        if (m_search->isVisible() == false)     // full screen with no bar, folded into »
+            return;
+        m_search->setFocus(Qt::ShortcutFocusReason);
+        m_search->selectAll();
+    });
+}
+
+bool VirtualConsole::goToWidget(quint32 id, int page)
+{
+    VCWidget *widget = this->widget(id);
+    if (widget == NULL || m_contents->isAncestorOf(widget) == false)
+        return false;
+
+    const bool wasModified = m_doc->isModified();
+    // The frames round it, outermost first: each one's page has to be on show for the next.
+    QList<QPair<VCFrame *, int> > frames;
+    VCWidget *inside = widget;
+    for (QWidget *w = widget->parentWidget(); w != NULL && w != m_scrollArea; w = w->parentWidget())
+        if (VCFrame *frame = qobject_cast<VCFrame *>(w))
+        {
+            frames.prepend(qMakePair(frame, inside->page()));
+            inside = frame;
+        }
+    for (const QPair<VCFrame *, int> &f : std::as_const(frames))
+        f.first->revealPage(f.second);
+    if (page >= 0)
+        if (VCFrame *frame = qobject_cast<VCFrame *>(widget))
+            frame->revealPage(page);
+    // Turning a page marks the show changed; looking for something doesn't.
+    if (wasModified == false && m_doc->isModified())
+        m_doc->resetModified();
+
+    // All of it in view where it fits, else its top left corner.
+    const QRect at(widget->mapTo(m_contents, QPoint(0, 0)), widget->size());
+    const QSize view = m_scrollArea->viewport()->size();
+    const QSize part = at.size().boundedTo(view - QSize(40, 40)).expandedTo(QSize(1, 1));
+    const QPoint middle = at.topLeft() + QPoint(part.width() / 2, part.height() / 2);
+    m_scrollArea->ensureVisible(middle.x(), middle.y(), part.width() / 2 + 20, part.height() / 2 + 20);
+
+    if (m_doc->mode() == Doc::Design)
+    {
+        clearWidgetSelection();
+        setWidgetSelected(widget, true);
+    }
+    markFound(widget);
+    return true;
+}
+
+void VirtualConsole::markFound(QWidget *widget)
+{
+    delete m_foundRing;
+    // On the console, not on the widget: a frame's page or a small button clips nothing off it.
+    m_foundRing = new FoundRing(m_contents);
+    const int out = FoundRing::kWidth + 1;
+    m_foundRing->setGeometry(QRect(widget->mapTo(m_contents, QPoint(0, 0)), widget->size())
+                                 .adjusted(-out, -out, out, out));
+    m_foundRing->show();
+    m_foundRing->raise();
+}
+
+/*****************************************************************************
  * Key press handler
  *****************************************************************************/
 
@@ -2061,8 +2204,10 @@ void VirtualConsole::enableEdit()
     m_stackingRaiseAction->setShortcut(QKeySequence("SHIFT+UP"));
     m_stackingLowerAction->setShortcut(QKeySequence("SHIFT+DOWN"));
 
-    // Show toolbar
-    m_toolbar->show();
+    // The Design tools, before the search
+    for (QAction *tool : std::as_const(m_designTools))
+        if (!m_toolbar->actions().contains(tool))
+            m_toolbar->insertAction(m_searchAction, tool);
 }
 
 void VirtualConsole::disableEdit()
@@ -2114,8 +2259,9 @@ void VirtualConsole::disableEdit()
     m_stackingRaiseAction->setShortcut(QKeySequence());
     m_stackingLowerAction->setShortcut(QKeySequence());
 
-    // Hide toolbar; there's nothing usable there in operate mode
-    m_toolbar->hide();
+    // Only the search is of use in operate mode
+    for (QAction *tool : std::as_const(m_designTools))
+        m_toolbar->removeAction(tool);
 
     // Make sure the virtual console contents has the focus.
     // Without this, key combinations don't work unless

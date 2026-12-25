@@ -9,6 +9,7 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <QApplication>
 #include <QAbstractItemModel>
 #include <QDialogButtonBox>
 #include <QInputDialog>
@@ -30,6 +31,7 @@
 #include <QIcon>
 #include <algorithm>
 
+#include "apputil.h"
 #include "effectdesigner.h"
 #include "workbench.h"
 #include "showtreeview.h"
@@ -192,7 +194,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
 
     m_onRig = new QLabel(this);
     m_onRig->setObjectName(QStringLiteral("edOnRig"));
-    m_onRig->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(m_onRig);
     v->addWidget(m_onRig);
 
     // The browser on the left, the settings on the right: at full height.
@@ -346,7 +348,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     m_hint = new QLabel(this);
     m_hint->setObjectName(QStringLiteral("edHint"));
     m_hint->setWordWrap(true);
-    m_hint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(m_hint);
     // Two lines at the designer's narrowest: the window's minimum counts one
     // (a wrapped label's minimum is its widest), and the second came out of
     // the browser's list.
@@ -1638,9 +1640,18 @@ void EffectDesigner::updateHeader()
     QString what = tr("New effect");
     if (o != nullptr)
         what = m_doc->showTree()->isInlinePalette(o->id()) ? tr("This layer's effect") : o->name();
-    m_title->setText(tr("<b>Effect designer</b> &nbsp;%1 <span style=\"color:gray\">on %2</span>")
-                     .arg(what.toHtmlEscaped(), on.toHtmlEscaped()));
+    m_title->setText(tr("<b>Effect designer</b> &nbsp;%1 <span style=\"color:%3\">on %2</span>")
+                     .arg(what.toHtmlEscaped(), on.toHtmlEscaped(),
+                          AppUtil::quietTextColor(QApplication::palette()).name()));
     m_onRig->setText(previewText());
+}
+
+void EffectDesigner::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    // The title's quiet words carry their colour in the text.
+    if (event->type() == QEvent::PaletteChange && m_title != nullptr && m_onRig != nullptr)
+        updateHeader();
 }
 
 void EffectDesigner::updateButtons()
