@@ -273,12 +273,12 @@ void KeyLabels_Test::theLabelTypeFollowsTheSurface()
         QCOMPARE(int(ofSize(keyCuts(plan), 30, 30).size()), 8);
     }
 
-    // The PMJ: its 14 mm window as clear ink (the default), the same on top, the whole 18.5 mm cap as a cover.
+    // The PMJ: its 14 mm window as clear ink (the default), the same on top, the whole 18.5 mm cap as a cover: 54 keys, all one size.
     const QList<KL::Page> pmj = pagesOfBoard(QStringLiteral("PMJ Black 1"));
-    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4))), 14, 14).size()), 52);
-    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4, KL::OnTop))), 14, 14).size()), 52);
+    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4))), 14, 14).size()), 54);
+    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4, KL::OnTop))), 14, 14).size()), 54);
     const QList<KL::OutPage> covers = KL::plan(pmj, optionsFor(KL::A4, KL::FullCover));
-    QCOMPARE(int(ofSize(keyCuts(covers), 18.5, 18.5).size()), 52);
+    QCOMPARE(int(ofSize(keyCuts(covers), 18.5, 18.5).size()), 54);
     // A cover is cut round the cap's centre: the light's, as the window's.
     const QList<KL::Cut> windows = ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4, KL::OnTop))), 14, 14);
     QVERIFY(!windows.isEmpty());

@@ -1466,8 +1466,16 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         const bool vertical = c.kind == SurfaceLayout::Fader;
         // Under a true-to-scale fader: clear of its cap at the bottom.
         const double capMm = m_layout.unitMm() > 0 ? m_layout.faderCapMm().height() : 0;
-        const QRectF at = vertical && capMm > 0 ? QRectF(r.center().x() - s * 0.6, r.bottom() + capMm / 2 * s / m_layout.unitMm() + 2,
-                                                         s * 1.2, s * 0.45)
+        const double under = r.bottom() + (capMm > 0 ? capMm / 2 * s / m_layout.unitMm() : 0) + 2;
+        // Never on the keys under it (the PMJ leaves 5 mm there).
+        double room = s * 0.45;
+        for (const SurfaceLayout::Control &o : m_layout.controls())
+        {
+            const QRectF orr = toWidget(o.rect);
+            if (orr.top() >= under && orr.left() < r.right() && orr.right() > r.left())
+                room = qMin(room, orr.top() - under);
+        }
+        const QRectF at = vertical && capMm > 0 ? QRectF(r.center().x() - s * 0.6, under, s * 1.2, room)
                         : vertical ? QRectF(r.left(), r.bottom() - s * 0.55, r.width(), s * 0.5)
                                    : QRectF(r.left() + 2, r.bottom() - s * 0.4, r.width() - 4, s * 0.38);
         p.drawText(at, Qt::AlignCenter, valueWords);
@@ -1716,7 +1724,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     if (roleLook)
     {
         f.setBold(true);
-        f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
+        // A fader's name band is one line high, a key's face has room round its word.
+        const double fill = c.isFader() && !c.band.isNull() ? 0.75 : 0.5;
+        f.setPixelSize(qMax(11, int(qMin(textRect.height() * fill, s * 0.34))));
         f = fitted(f, words, textRect.width());
         // A tiny key ("Shift+STOP" on the APC mini's 7 mm Scene 8): the words whole, beside it.
         if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width() && drawBeside(words, true))
@@ -2726,7 +2736,7 @@ bool SurfaceMaps::importPageSet(quint32 universe, const QString &path, QString *
     if (here.isValid() && incoming.profileName() != here.profileName())
     {
         if (error != nullptr)
-            *error = tr("It is made for the %1, not this board.").arg(incoming.profileName());
+            *error = tr("It is made for the %1, not this board.").arg(SurfaceLayout::boardName(incoming.profileName()));
         return false;
     }
     PageSet added;

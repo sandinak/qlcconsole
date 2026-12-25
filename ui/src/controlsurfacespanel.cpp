@@ -131,7 +131,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
             tr("Open the Virtual Console's Settings on the Grand Master page: press Choose or "
                "Auto Detect, then move the fader.") } },
         { QStringLiteral("pmj"),
-          { tr("PMJ Black 1"),
+          { tr("PMJ Blackout X1"),
             tr("Its faders, encoders and buttons work by themselves once it is patched with the PMJ Black 1 "
                "profile. Go and Back are the Run tab's GO and Back."),
             tr("Set Up…"),
@@ -146,7 +146,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
                "opens Connections on that board's input to pick one.") } },
         { QStringLiteral("setup"),
           { tr("Controller setup"),
-            tr("What a controller needs set on the device itself: the PMJ Black 1's lamps under "
+            tr("What a controller needs set on the device itself: the PMJ Blackout X1's lamps under "
                "their buttons, the APC40 mkII's Ableton mode. Rescan looks for a controller just "
                "plugged in or switched on."),
             tr("Set Up…"),

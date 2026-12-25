@@ -150,13 +150,19 @@ public:
      *  {"source": "...", "widthMm": 405, "heightMm": 204, "counts":
      *  {"fader": 8, ...}}). selfTest() holds the drawing to it: each count
      *  of the drawing equals the maker's, the drawing's shape is the
-     *  board's within 2%. */
+     *  board's within 2%. "drawnMm": [263, 251] when the drawing is only a
+     *  part of that size (the PMJ's control plate, without its sloped
+     *  front): the shape is then held to it. */
     struct Published
     {
         QString source;
         double widthMm = 0;
         double heightMm = 0;
+        /** What the drawing covers; empty: the whole board. */
+        QSizeF drawnMm;
         QHash<QString, int> counts;
+        /** The size the drawing stands for, in mm. */
+        QSizeF sizeMm() const { return drawnMm.isEmpty() ? QSizeF(widthMm, heightMm) : drawnMm; }
         /** The maker's size is known (a board with no published size is
          *  held to its counts only). */
         bool isValid() const { return widthMm > 0 && heightMm > 0; }
@@ -454,6 +460,11 @@ public:
     /** The built-in layout of input profile @p profileName; invalid when
      *  the type has none (the map falls back to the list rows). */
     static SurfaceLayout forProfile(const QString &profileName);
+    /** What the board of input profile @p profileName is called on screen:
+     *  the profile's name, or its drawing's where the maker calls it something
+     *  else (the profile "PMJ Black 1" is the PMJ Blackout X1).  Shows and
+     *  settings keep the profile's name; never compare this one. */
+    static QString boardName(const QString &profileName);
     /** Every built-in layout file (resource paths). */
     static QStringList builtInFiles();
     /** The shipped surface type profile @p fileName ("PMJ-Black-1.qxi"),

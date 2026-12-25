@@ -2036,7 +2036,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     again: after about four seconds the footer says *No show network…*
     once more.
 
-**Set it up on a real board** (a FaderPort 2, a PMJ Black 1, an APC40 or
+**Set it up on a real board** (a FaderPort 2, a PMJ Blackout X1, an APC40 or
 APC64 — any MIDI button box):
 
 1. Plug the spotter's board in and patch it to a universe's input

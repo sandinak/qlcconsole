@@ -1355,7 +1355,7 @@ void App::init()
         SurfaceAutoPatch *ap = ss->autoPatch();
         connect(ap, &SurfaceAutoPatch::autoPatched, this,
                 [this, ap](quint32 universe, const QString &profile, const QString &) {
-            showViewNotice(tr("%1 ready on universe %2").arg(profile).arg(universe + 1), tr("Undo"),
+            showViewNotice(tr("%1 ready on universe %2").arg(SurfaceLayout::boardName(profile)).arg(universe + 1), tr("Undo"),
                            [this, ap, universe]() {
                 hideViewNotice();
                 ap->undo(universe);
@@ -1400,11 +1400,11 @@ void App::init()
         connect(ap, &SurfaceAutoPatch::otherPortMoved, this, [this](const QString &what) {
             QTimer::singleShot(0, this, [this, what]() { statusBar()->showMessage(what, 20000); });
         });
-        // A board back with a wrong patch, put right: "PMJ Black 1: feedback
+        // A board back with a wrong patch, put right: "PMJ Blackout X1: feedback
         // repaired to its own port", with Undo (it is then left as it is).
         connect(ap, &SurfaceAutoPatch::repaired, this,
                 [this, ap](quint32 universe, const QString &profile, const QString &what) {
-            showViewNotice(tr("%1: %2").arg(profile, what), tr("Undo"), [this, ap, universe]() {
+            showViewNotice(tr("%1: %2").arg(SurfaceLayout::boardName(profile), what), tr("Undo"), [this, ap, universe]() {
                 hideViewNotice();
                 ap->undoRepair(universe);
             });
@@ -1419,7 +1419,7 @@ void App::init()
         });
         connect(ap, &SurfaceAutoPatch::askToUse, this,
                 [this, ap](const QString &plugin, const QString &device, const QString &profile) {
-            showViewNotice(tr("%1: is this a %2?").arg(device, profile), tr("Use It"),
+            showViewNotice(tr("%1: is this a %2?").arg(device, SurfaceLayout::boardName(profile)), tr("Use It"),
                            [this, ap, plugin, device, profile]() {
                 hideViewNotice();
                 ap->useAs(m_doc->ioPluginCache()->plugin(plugin), device, profile);

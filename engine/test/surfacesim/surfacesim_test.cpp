@@ -875,7 +875,7 @@ QJsonObject layoutJson(const QString &file)
 QRectF mmOf(const SurfaceLayout &l, quint32 ch)
 {
     const SurfaceLayout::Control &c = l.controls().at(l.indexOf(ch));
-    const double k = l.published().widthMm / l.size().width();
+    const double k = l.published().sizeMm().width() / l.size().width();
     return QRectF(c.rect.x() * k, c.rect.y() * k, c.rect.width() * k, c.rect.height() * k);
 }
 }
@@ -891,6 +891,7 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         const char *file;
         double wMm, hMm;
         QHash<QString, int> counts;
+        QSizeF drawn = QSizeF();    // the part of it that is drawn; none: all of it
     };
     const QList<Board> boards = {
         { "Akai-APC40-mkII.layout.json", 424, 254, { { "fader", 10 }, { "encoder", 18 }, { "key", 119 } } },
@@ -898,7 +899,8 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         { "Akai-APCMini-mk2.layout.json", 240, 210, { { "fader", 9 }, { "key", 81 } } },
         { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
         { "MaizeDMX-Playback-Controller.layout.json", 170, 160, { { "fader", 11 }, { "key", 45 } } },
-        { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
+        // The maker's size is the case with its sloped front; the drawing is its control plate.
+        { "PMJ-Black-1.layout.json", 279, 302, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } }, QSizeF(262.8, 250.8) },
         { "PreSonus-FaderPort-2.layout.json", 141, 204, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
     };
     QHash<QString, QString> byName;
@@ -920,6 +922,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(!pub.source.isEmpty(), qPrintable(file + ": no source"));
         QCOMPARE(pub.widthMm, b.wMm);
         QCOMPARE(pub.heightMm, b.hMm);
+        QCOMPARE(pub.drawnMm.isEmpty(), b.drawn.isEmpty());
+        const QSizeF mm = b.drawn.isEmpty() ? QSizeF(b.wMm, b.hMm) : b.drawn;
+        QCOMPARE(pub.sizeMm(), mm);
         for (auto it = b.counts.begin(); it != b.counts.end(); ++it)
         {
             QCOMPARE(pub.counts.value(it.key(), -1), it.value());
@@ -931,9 +936,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         if (pub.isValid())
         {
             const double drawn = l.size().width() / l.size().height();
-            QVERIFY2(qAbs(drawn / (b.wMm / b.hMm) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
+            QVERIFY2(qAbs(drawn / (mm.width() / mm.height()) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
             // The sticker sheet cuts to the real size: one grid unit is the board's width over the drawing's.
-            QVERIFY2(qAbs(l.unitMm() - b.wMm / l.size().width()) < 0.1,
+            QVERIFY2(qAbs(l.unitMm() - mm.width() / l.size().width()) < 0.1,
                      qPrintable(QStringLiteral("%1: unitMm %2").arg(file).arg(l.unitMm())));
         }
         QLCInputProfile *p = QLCInputProfile::loader(byName.value(l.profileName()));
@@ -977,6 +982,22 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
     const SurfaceLayout pmj = SurfaceLayout::forProfile(QStringLiteral("PMJ Black 1"));
     sizeIs(pmj, 32934, 18.5, 18.5, 0.15);
     pitchIs(pmj, 32934, 32935, 19.05, 0);
+    // Every key is one key wide; the two rows over the faders and the two under them; 60 mm faders (2026-12-25).
+    for (const SurfaceLayout::Control &c : pmj.controls())
+        if (c.kind == SurfaceLayout::Button)
+            sizeIs(pmj, c.channel, 18.5, 18.5, 0.15);
+    pitchIs(pmj, 32934, 32921, 0, 19.0);                 // 1 to Load
+    pitchIs(pmj, 32921, 32908, 0, 110.0);                // Load to Up, the faders between
+    pitchIs(pmj, 32908, 32897, 0, 19.0);                 // Up to Down
+    pitchIs(pmj, 32907, 32908, 42.6, 0);                 // Back to Up
+    for (quint32 ch = 32768; ch <= 32778; ++ch)
+    {
+        sizeIs(pmj, ch, 11, 60);
+        // The cap at either end stays clear of the keys over and under it.
+        const double half = pmj.faderCapMm().height() / 2;
+        QVERIFY(mmOf(pmj, ch).top() - half > mmOf(pmj, 32921).bottom());
+        QVERIFY(mmOf(pmj, ch).bottom() + half < mmOf(pmj, 32908).top());
+    }
     // The FaderPort 2: one fader, its travel 100 mm.
     const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
     const double travel = mmOf(fp, 513).height();
@@ -1010,6 +1031,33 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(found >= 0, qPrintable(face));
         QCOMPARE(mini.keySizes().at(found).mm, QSizeF(7, 7));      // the label is cut at 7 x 7 mm
     }
+}
+
+/* The board PMJ sells as the Blackout X1 (2026-12-25): that is its name on
+   screen; the profile, which shows are saved with, is still "PMJ Black 1". */
+void SurfaceSim_Test::thePmjIsShownByItsMakersNameAndKeepsItsProfile()
+{
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("PMJ Black 1")), QStringLiteral("PMJ Blackout X1"));
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("Someone's own profile")), QStringLiteral("Someone's own profile"));
+    for (const QString &file : SurfaceLayout::builtInFiles())
+    {
+        const SurfaceLayout l = SurfaceLayout::fromFile(file);
+        if (l.isValid() && l.profileName() != QLatin1String("PMJ Black 1"))
+            QCOMPARE(SurfaceLayout::boardName(l.profileName()), l.profileName());
+    }
+
+    // A show saved with the board: its patch names the profile, and finds its drawing by it.
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 0, QStringLiteral("PMJ Black 1"), pmjFile());
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    QCOMPARE(m_doc->surfaceSetup()->title(0), QStringLiteral("PMJ Blackout X1 (universe 1)"));
+    QByteArray xml;
+    QXmlStreamWriter out(&xml);
+    QVERIFY(m_doc->inputOutputMap()->saveXML(&out));
+    QVERIFY2(xml.contains("PMJ Black 1"), xml.constData());
+    QVERIFY(!xml.contains("Blackout X1"));
+    const SurfaceLayout l = SurfaceLayout::forProfile(m_doc->inputOutputMap()->inputPatch(0)->profileName());
+    QVERIFY(l.isValid());
+    QCOMPARE(l.name(), QStringLiteral("PMJ Blackout X1"));
 }
 
 /* Bench, build 5368: "go and back are swapped .. go is bottom left". GO is

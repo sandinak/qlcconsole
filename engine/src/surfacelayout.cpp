@@ -426,6 +426,9 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_published.source = pub.value(QStringLiteral("source")).toString();
     l.m_published.widthMm = pub.value(QStringLiteral("widthMm")).toDouble();
     l.m_published.heightMm = pub.value(QStringLiteral("heightMm")).toDouble();
+    const QJsonArray drawnMm = pub.value(QStringLiteral("drawnMm")).toArray();
+    if (drawnMm.size() == 2)
+        l.m_published.drawnMm = QSizeF(drawnMm.at(0).toDouble(), drawnMm.at(1).toDouble());
     const QJsonObject pubCounts = pub.value(QStringLiteral("counts")).toObject();
     for (auto it = pubCounts.begin(); it != pubCounts.end(); ++it)
         l.m_published.counts.insert(it.key(), it.value().toInt());
@@ -585,6 +588,13 @@ QString SurfaceLayout::builtInTypePath(const QString &fileName)
     return QStringLiteral(":/surfacetypes/") + fileName;
 }
 
+QString SurfaceLayout::boardName(const QString &profileName)
+{
+    const SurfaceLayout l = forProfile(profileName);
+    // "APC40 mkII" is the Akai APC40 mkII: the profile's fuller name.
+    return l.isValid() && !profileName.contains(l.name(), Qt::CaseInsensitive) ? l.name() : profileName;
+}
+
 SurfaceLayout SurfaceLayout::forProfile(const QString &profileName)
 {
     if (profileName.isEmpty())
@@ -688,9 +698,10 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     if (m_published.isValid())
     {
         const double drawn = m_size.width() / m_size.height();
-        const double real = m_published.widthMm / m_published.heightMm;
+        const QSizeF mm = m_published.sizeMm();
+        const double real = mm.width() / mm.height();
         if (qAbs(drawn / real - 1.0) > 0.02)
-            out << QStringLiteral("drawn %1 : 1, the maker publishes %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
+            out << QStringLiteral("drawn %1 : 1, the board is %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
     }
     if (m_shift != 0xFFFFFFFF && indexOf(m_shift) < 0)
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);

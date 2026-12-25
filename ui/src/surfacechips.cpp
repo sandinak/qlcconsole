@@ -529,7 +529,7 @@ void SurfaceChips::rebuild()
                 b.name = layout.shortName();
                 b.layoutName = layout.name();
                 b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
-                                  .arg(u + 1).arg(op.profile);
+                                  .arg(u + 1).arg(SurfaceLayout::boardName(op.profile));
                 m_boards << b;
                 break;
             }

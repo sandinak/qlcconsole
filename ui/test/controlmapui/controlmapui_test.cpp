@@ -980,7 +980,7 @@ void ControlMapUi_Test::aPmjControlIsRefusedWithNoMoveItHere()
     d.show();
     cm->handleInput(0, ch3, 127);
     ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
-    QVERIFY2(box->isRefusing() && box->text().contains("the PMJ Black 1's Ch 3 (PMJ overlay)"),
+    QVERIFY2(box->isRefusing() && box->text().contains("the PMJ Blackout X1's Ch 3 (PMJ overlay)"),
              qPrintable(box->text()));
     QVERIFY2(box->text().contains("can't be moved"), qPrintable(box->text()));
     QVERIFY(!box->moveButton()->isVisibleTo(&d));
