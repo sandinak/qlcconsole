@@ -1731,7 +1731,7 @@ private:
     bool     m_degraded = false;     ///< in a light run: frames are drawn without supersampling
     bool     m_hoverTickPending = false;  ///< Operate: a pointer frame waiting its turn
     QElapsedTimer m_lastFrameAt;     ///< when the last frame started
-    QElapsedTimer m_lastValueAt;     ///< when the last value-driven frame started
+    QElapsedTimer m_lastValueAt;     ///< when the last value-driven frame ended
     class QTimer *m_degradeSettle = nullptr;  ///< the full-quality frame after values stop
     static qint64 processCpuNs();
     /** Every view there is, for anyLiveOnScreen() (UI thread) */

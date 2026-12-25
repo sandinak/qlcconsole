@@ -24,6 +24,7 @@
 #include <QDataStream>
 #include <QSet>
 #include <QtMath>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QDateTime>
 #include <QWindow>
@@ -11575,22 +11576,26 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     m_degraded = fast;
     m_qualityFrame = false;
     m_lastFrameAt.start();
-    if (valueFrame)
-        m_lastValueAt.start();
-    if (fast && valueFrame)
+    if (fast && valueFrame && m_degradeSettle == nullptr)
     {
-        if (m_degradeSettle == nullptr)
-        {
-            m_degradeSettle = new QTimer(this);
-            m_degradeSettle->setSingleShot(true);
-            connect(m_degradeSettle, &QTimer::timeout, this, [this]() {
-                m_qualityFrame = true;
-                if (!m_liveValues)
-                    update();           // no live tick to ask for it
-            });
-        }
-        m_degradeSettle->start(kLightHoldMs);     // restarts while values keep moving
+        m_degradeSettle = new QTimer(this);
+        m_degradeSettle->setSingleShot(true);
+        connect(m_degradeSettle, &QTimer::timeout, this, [this]() {
+            m_qualityFrame = true;
+            if (!m_liveValues)
+                update();           // no live tick to ask for it
+        });
     }
+    /* Both counted from the END of the frame: from its start, a computer
+       that takes longer than kValuesFastMs over a frame never began a light
+       run, and one slower still went back to full between every two. */
+    const auto countFromTheEnd = qScopeGuard([this, valueFrame, fast]() {
+        if (!valueFrame)
+            return;
+        m_lastValueAt.start();
+        if (fast)
+            m_degradeSettle->start(kLightHoldMs);   // restarts while values keep moving
+    });
     const qint64 cpuFrom = processCpuNs();
     m_liveDirty = false;                 // this frame shows the rig as it is now
     m_followersMoving = false;           // stepping sets it again for a head still travelling
