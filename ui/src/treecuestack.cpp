@@ -32,6 +32,8 @@
 #include "contextmenus.h"
 #include "showtreecontroller.h"
 #include "functionparent.h"
+#include <QTimer>
+
 #include "showtreeview.h"
 #include "fixturegroup.h"
 #include "rgbmatrix.h"
@@ -246,6 +248,8 @@ QStringList TreeCueStack::infoLines() const
     if (!l->looks)
         head << (c->hold == Function::infiniteSpeed() ? tr("hold ∞ (waits for GO)")
                                                       : tr("hold %1").arg(seconds(c->hold)));
+    else
+        head.insert(head.size() - 1, tr("hold %1").arg(seconds(ShowTreeController::hitHoldMs(*c))));
     lines << head.join(QStringLiteral(" · "));
 
     int own = 0, carried = 0;
@@ -1030,6 +1034,67 @@ void TreeCueStack::startOwnPreview()
     stopSolo();
 }
 
+bool TreeCueStack::replayOwnPreview(bool layerOnly, QString *why)
+{
+    if (st() == nullptr)
+        return false;
+    m_playing = true;
+    if (m_solo)
+        return replaySolo(why);
+    quint32 layerId = ShowTree::invalidId();
+    if (layerOnly && focusIndex() >= 0)
+    {
+        layerId = layerIdAt(focusIndex());
+        ResolvedCue rc;
+        // One carried in: by the layer it comes from.
+        if (layerId == ShowTree::invalidId() && st()->resolvedCue(m_cue, &rc))
+            if (const ResolvedLayer *rl = rc.layer(targetAt(focusIndex())))
+                layerId = rl->layerId;
+    }
+    return st()->replay(m_cue, layerId, why);
+}
+
+/* Solo plays its layer's scene itself (soloParent()): off at once, then in
+   again over the cue's fade. */
+bool TreeCueStack::replaySolo(QString *why)
+{
+    playSolo();
+    const quint32 sid = m_soloScene;
+    Function *f = m_doc->function(sid);
+    if (f == nullptr || !m_soloStage)
+    {
+        if (why != nullptr)
+            *why = tr("Pick a layer to replay it");
+        return false;
+    }
+    Scene *s = qobject_cast<Scene *>(f);
+    if (s != nullptr)
+        s->setSnap(true);
+    f->setOverrideFadeOutSpeed(0);
+    f->stop(soloParent());
+    const int turn = ++m_soloReplay;
+    auto stillOn = [this, sid, turn]() {
+        return turn == m_soloReplay && m_solo && m_playing && m_soloScene == sid;
+    };
+    QTimer::singleShot(ShowTreeController::kReplayBackMs, this, [this, sid, stillOn]() {
+        Function *f = m_doc->function(sid);
+        if (Scene *s = qobject_cast<Scene *>(f))
+            s->setSnap(false);
+        if (f == nullptr || !stillOn())
+            return;
+        const Cue *c = st() != nullptr ? st()->cue(m_cue) : nullptr;
+        const uint in = c != nullptr && c->fadeIn < 600000 ? c->fadeIn : 0;
+        f->start(m_doc->masterTimer(), soloParent(), 0, in);
+        // In: an edit shows at once again.
+        QTimer::singleShot(int(in) + 200, this, [this, sid, stillOn]() {
+            Function *f = m_doc->function(sid);
+            if (f != nullptr && stillOn() && f->startedOnlyByPreview())
+                f->setOverrideFadeInSpeed(Function::defaultSpeed());
+        });
+    });
+    return true;
+}
+
 void TreeCueStack::stopOwnPreview()
 {
     m_playing = false;
@@ -1072,6 +1137,8 @@ QString TreeCueStack::ownPreviewText() const
         const QString text = m_view->previewText();
         if (!text.isEmpty() && ownPreviewHeld())
             return text;
+        if (!text.isEmpty() && st() != nullptr && st()->previewsUnfiredHit())
+            return text;            // a hit, over its cue: said already
         if (!text.isEmpty())
             return text + tr(" — in context");
     }
@@ -1130,7 +1197,7 @@ void TreeCueStack::playSolo()
     // and with no layer (an empty hit, nothing picked yet), nothing does.
     if (st() != nullptr)
     {
-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId());
+        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue);
         m_soloStage = true;
     }
     if (f != nullptr && sid == m_soloScene && f->isRunning())

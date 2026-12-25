@@ -66,18 +66,25 @@ void SceneryItem::placeLabel()
                                        : b.bottom() + 2.0);
 }
 
-void SceneryItem::setHeldMark(bool held)
+void SceneryItem::setHeldMark(bool held, bool byDesk)
 {
     if (!held && m_heldMark == nullptr)
         return;
     if (m_heldMark == nullptr)
     {
-        m_heldMark = new QGraphicsTextItem(tr("held while editing"), this);
+        m_heldMark = new QGraphicsTextItem(this);
         m_heldMark->setDefaultTextColor(QColor(255, 196, 80));
         m_heldMark->setFont(QFont("Arial", 7));
         m_heldMark->setZValue(0.2);
-        m_heldMark->setToolTip(tr("The curtain stays where it is on stage while you pick cues "
-                                  "in Design; drawn where this cue puts it. A GO moves it."));
+    }
+    const QString mark = byDesk ? tr("set on Simple Desk") : tr("held while editing");
+    if (m_heldMark->toPlainText() != mark)
+    {
+        m_heldMark->setPlainText(mark);
+        m_heldMark->setToolTip(byDesk ? tr("The Simple Desk moves this curtain by hand: it wins over every cue "
+                                           "until you let go of it. Then it stays where it is.")
+                                      : tr("The curtain stays where it is on stage while you pick cues "
+                                           "in Design; drawn where this cue puts it. A GO moves it."));
     }
     m_heldMark->setVisible(held);
     placeLabel();

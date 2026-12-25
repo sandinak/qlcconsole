@@ -92,6 +92,8 @@ QLCFixtureDef& QLCFixtureDef::operator=(const QLCFixtureDef& fixture)
             m_modes.append(new QLCFixtureMode(this, modeit.next()));
 
         m_physical = fixture.physical();
+        m_hazard = fixture.m_hazard;
+        m_otherHazard = fixture.m_otherHazard;
     }
 
     return *this;
@@ -398,6 +400,26 @@ QLCPhysical QLCFixtureDef::physical() const
 }
 
 /****************************************************************************
+ * Hazard
+ ****************************************************************************/
+
+void QLCFixtureDef::setHazardMarks(const HazardMarks &marks)
+{
+    if (m_hazard == marks)
+        return;
+    m_hazard = marks;
+    Fixture::invalidateGuesses();       // Behaves as reads it
+}
+
+void QLCFixtureDef::setOtherCopyHazard(const HazardMarks &marks)
+{
+    if (m_otherHazard == marks)
+        return;
+    m_otherHazard = marks;
+    Fixture::invalidateGuesses();
+}
+
+/****************************************************************************
  * XML operations
  ****************************************************************************/
 
@@ -413,6 +435,7 @@ void QLCFixtureDef::clear()
     m_author.clear();
     m_type = Dimmer;
     m_physical = QLCPhysical();
+    m_hazard = HazardMarks();
 }
 
 QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
@@ -448,6 +471,9 @@ QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
         modeit.next()->saveXML(&doc);
 
     m_physical.saveXML(&doc);
+
+    /* What is dangerous about it (an older build skips the tag) */
+    m_hazard.saveXML(&doc);
 
     /* End the document and close all the open elements */
     error = QFile::NoError;
@@ -605,6 +631,12 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
                 QLCPhysical physical;
                 physical.loadXML(doc);
                 setPhysical(physical);
+            }
+            else if (doc.name() == KXMLQLCHazard)
+            {
+                HazardMarks marks;
+                marks.loadXML(doc);
+                setHazardMarks(marks);
             }
             else
             {

@@ -382,7 +382,7 @@ void CueRunner_Test::theRunTabShowsHitsThatOverride()
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[1]);
     QVERIFY(hits->isVisibleTo(&runner));
-    QCOMPARE(hits->text(), QString("HIT 1: Strobe \u21b3 overrides Blackout"));
+    QCOMPARE(hits->text(), QString("HIT 1: H1 Strobe \u21b3 overrides Blackout"));
     runner.go();
     settle();
     QCoreApplication::processEvents();
@@ -442,12 +442,12 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
     settle();
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[2]);
-    QCOMPARE(hitNames(runner), QStringList({ "Strobe", "Red", "Wash", "House Full" }));
+    QCOMPARE(hitNames(runner), QStringList({ "H1 Strobe", "Red", "Wash", "House Full" }));
     runner.stop();
     settle();
     QCoreApplication::processEvents();
     // Nothing running: no list's, no cue's.
-    QVERIFY(!hitNames(runner).contains("Strobe"));
+    QVERIFY(!hitNames(runner).contains("H1 Strobe"));
     QCOMPARE(hitNames(runner).last(), QString("House Full"));
 }
 
@@ -478,7 +478,7 @@ void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
     settle();
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[2]);
-    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
+    QVERIFY(hitNames(runner).contains("H1 Strobe"));     // its proxy was made
     QCOMPARE(marked, 0);
     QVERIFY(!m_doc->isModified());
     runner.stop();
@@ -538,6 +538,58 @@ void CueRunner_Test::theHitStripFiresInOperateOnly()
     QCoreApplication::processEvents();
     QVERIFY(!f->isRunning());
     QCOMPARE(bs.first()->property("hitOn").toBool(), false);
+}
+
+/* A hit whose effect runs Once, from its Run tab button: it goes out by
+   itself when its run is over, and the next click plays it again. */
+void CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Global, prod, "Breath");
+    const quint32 layer = st->addLayer(hit, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
+    QLCPalette *breathe = new QLCPalette(QLCPalette::Effect, m_doc);
+    breathe->setName("Breathe");
+    breathe->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "effectscripts/dimmer-phaser.js");
+    m_doc->addPalette(breathe);
+    breathe->setEffectParamValue("waveform", 0);
+    breathe->setEffectParamValue("rate", 2.0);              // a 0.5 s breath
+    breathe->setEffectParamValue("minDim", 0.05);
+    breathe->setEffectParamValue("maxDim", 1.0);
+    breathe->setEffectParamValue("spread", 0);
+    breathe->setEffectParamValue("__runs", 1);              // Once
+    breathe->setEffectParamValue("__atEnd", 1);             // Release
+    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(breathe->id())));
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    const QList<QToolButton *> bs = hitButtons(runner);
+    QCOMPARE(bs.count(), 1);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    // The timer on its own thread, as in the app: an effect ends on it.
+    m_doc->inputOutputMap()->startUniverses();
+    m_doc->masterTimer()->start();
+    const auto stopTimer = qScopeGuard([this]() {
+        m_doc->masterTimer()->stopAllFunctions();
+        QTest::qWait(100);
+        m_doc->masterTimer()->stop();
+        m_doc->setMode(Doc::Design);
+    });
+    for (int time = 1; time <= 2; ++time)
+    {
+        QTest::mouseClick(bs.first(), Qt::LeftButton);
+        QTRY_VERIFY_WITH_TIMEOUT(f->isRunning(), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(bs.first()->property("hitOn").toBool(), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!bs.first()->property("hitOn").toBool(), 1000);
+    }
 }
 
 void CueRunner_Test::theHitStripStaysNarrowAndOffTheKeyboard()
@@ -618,8 +670,7 @@ void CueRunner_Test::aFlashHitPlaysWhilePressedAndLetsGo()
     QVERIFY(f->isRunning());
     QCOMPARE(settle()[0], uchar(255));
     QTest::mouseRelease(b, Qt::LeftButton);
-    settle(40);
-    QVERIFY(!f->isRunning());
+    QTRY_VERIFY((settle(1), !f->isRunning()));     // its time played out
     // The mode is read at the press: the VC button turned to Toggle since.
     vcb->setAction(VCButton::Toggle);
     b = theHitButton(runner, "Stab");
@@ -660,16 +711,14 @@ void CueRunner_Test::aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes()
     }
     QCoreApplication::processEvents();
     QVERIFY(theHitButton(runner, "Stab Two") != nullptr);
-    settle(40);
-    QVERIFY2(!f->isRunning(), "a held Flash outlived its button");
+    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived its button");
     // Held, then Design comes.
     pressDown(theHitButton(runner, "Stab Two"));
     settle();
     QVERIFY(f->isRunning());
     m_doc->setMode(Doc::Design);
     QCoreApplication::processEvents();
-    settle(40);
-    QVERIFY2(!f->isRunning(), "a held Flash outlived Operate");
+    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived Operate");
     delete vcb;
 }
 
@@ -725,7 +774,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
     runner.go();
     settle();
     QCoreApplication::processEvents();
-    QToolButton *b = theHitButton(runner, "Cue Stab");
+    QToolButton *b = theHitButton(runner, "H1 Cue Stab");
     QVERIFY(b != nullptr);
     const Function *f = m_doc->function(st->lookFunction(onCue));
     QTest::mouseClick(b, Qt::LeftButton);
@@ -737,7 +786,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
     QCoreApplication::processEvents();
     settle(60);
     QVERIFY2(!f->isRunning(), "an on hit must let go when its place ends");
-    QVERIFY(theHitButton(runner, "Cue Stab") == nullptr);
+    QVERIFY(theHitButton(runner, "H1 Cue Stab") == nullptr);
     // A hit deleted while on: it is let go, and nothing is left running.
     QTest::mouseClick(theHitButton(runner, "Wash"), Qt::LeftButton);
     settle();
@@ -1463,6 +1512,43 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
     QVERIFY2(runner.nowText().startsWith(QString("▶")) && runner.nowText().contains(QString("Two")),
              qPrintable(runner.nowText()));
     QCOMPARE(int(v[0]), 255);
+}
+
+void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+{
+    // B is a traveller: cue 2 opens it half way (a GO plays the cue's own
+    // look, not its first sub-cue), and cue 3 tracks it there.
+    m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    CueRunner panel(m_doc, CueRunner::Compact);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    QToolButton *back = runner.findChild<QToolButton *>("crBack");
+    const QString plainTip = back->toolTip();
+
+    go->click();
+    settle();
+    runner.refresh();
+    panel.refresh();
+    QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
+    const QString warned = "NEXT 2 Two — moves Dim 2: closed to 50% open · A → Full; B in → Half";
+    QCOMPARE(runner.nextText(), warned);
+    QCOMPARE(panel.nextText(), warned);
+    QCOMPARE(back->toolTip(), plainTip);
+
+    go->click();
+    settle();
+    runner.refresh();
+    const QString shuts = "Back moves Dim 2: 50% open to closed";
+    QCOMPARE(runner.machinesText(), "Dim 2: 50% open, set in this cue · " + shuts);
+    QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
+    QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
+             qPrintable(runner.nextText()));
+
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
 }
 
 void CueRunner_Test::goSubGoBackAndWhatChanges()

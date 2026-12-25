@@ -59,6 +59,11 @@
 #define protected public
 #include "app.h"
 #include "showlevel.h"
+#include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
+#include "showwebaccess.h"
+#include "showoperate.h"
+#include "outputrulekeeper.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
 #include "venuecorrections.h"
@@ -301,6 +306,30 @@ QWidget *heldPlot(App *)
 quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
+/** Show Settings ▸ Hazards (modal, as in Design), then @p button there, with
+ *  a spotter whose phone can pair: phones on, a PIN, an address. */
+void openFromHazards(App *a, const char *button)
+{
+    Doc *doc = a->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    if (!doc->operateSettings()->hasPin())
+        doc->operateSettings()->setPin(QStringLiteral("4321"));
+    if (k->spotterPlan().people.size() < 2)
+        k->addSpotter(QStringLiteral("SL pyro"));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    k->setSpotterPlan(plan);
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, QStringList());
+    ShowSettingsDialog *d = new ShowSettingsDialog(doc, a, ShowSettingsDialog::Hazards);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->setModal(true);
+    d->show();
+    QPushButton *b = d->findChild<QPushButton *>(QLatin1String(button));
+    if (b != nullptr)
+        b->click();
+    ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+}
+
 /* One row per window. A new dialog: one row here, opened the way the app
    opens it (its slot, its menu item, its static open()), key = its class
    (or "<file>#<what>" for one built in place). */
@@ -313,6 +342,24 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->slotAppSettings(); })
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
+         // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
+         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"),
+                [](App *a) { openFromHazards(a, "hazardSpotterQr"); })
+         // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
+         << row("HazardLimitsDialog", QStringLiteral("Hazard limits"), [](App *a) {
+                const QList<quint32> one = someFixtures(a->doc(), 1);
+                Fixture *fx = one.isEmpty() ? nullptr : a->doc()->fixture(one.first());
+                if (fx == nullptr)
+                    return;
+                const int was = fx->behaviourSetting();
+                fx->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+                HazardLimitsDialog d(a->doc(), one, a);
+                d.exec();
+                fx->setBehaviourSetting(was);
+            })
+         // Show Settings ▸ Hazards ▸ Print Sheets…: over Show Settings too.
+         << row("PhoneSheetDialog", QStringLiteral("Print Sheets"),
+                [](App *a) { openFromHazards(a, "hazardPrintQr"); })
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
@@ -897,6 +944,11 @@ QStringList runRow(App *app, const Row &r, QString *what = nullptr)
         if (QWidget *m = QApplication::activeModalWidget())
             if (fresh.contains(m))
                 w = m;
+        // One opened over another new one (a QR over Show Settings): that one.
+        for (QWidget *f : fresh)
+            for (QWidget *p = f->parentWidget(); p != nullptr; p = p->parentWidget())
+                if (p == w)
+                    w = f;
         found = true;
         done = true;              // before anything that spins the event loop
         if (what != nullptr)

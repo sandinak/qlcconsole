@@ -37,8 +37,8 @@ newest release's **Assets**, pick your computer's file.
 
 Each release has a `SHA256SUMS` file to check a download against. The Mac
 is the main platform, the one shows are run on; the Windows and Linux
-builds are made on every release and tested less. A Raspberry Pi 5 runs it
-too, from a package built on the Pi. A Chromebook runs the Linux build only
+builds are made on every release and tested less. There is no
+Raspberry Pi download; on a Pi 5 you can build it from source. A Chromebook runs the Linux build only
 with its Linux environment turned on and an Intel or AMD chip.
 
 Once installed, the app checks for new versions itself and installs them
@@ -314,7 +314,7 @@ Operate**, or **-p**).
 | The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
 | The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
-| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
+| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
 | A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
 | Going back to the other mode | — | Asks for the show's PIN when one is set |

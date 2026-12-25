@@ -37,6 +37,7 @@ add_library(${module_name}
     groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
+    sortmemory.cpp sortmemory.h
     layoutdiagnostics.cpp layoutdiagnostics.h
     blockingwindowbanner.cpp blockingwindowbanner.h
     windowplacement.cpp windowplacement.h
@@ -251,6 +252,7 @@ add_library(${module_name}
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
+    remotestatus.cpp remotestatus.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
@@ -349,10 +351,12 @@ add_library(${module_name}
     showdifferencesdialog.cpp showdifferencesdialog.h
     unsavedchangesdialog.cpp unsavedchangesdialog.h
     showsettingsdialog.cpp showsettingsdialog.h
+    hazardlimitsdialog.cpp hazardlimitsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
     readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
+    phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h

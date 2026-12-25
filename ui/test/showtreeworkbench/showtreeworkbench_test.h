@@ -66,6 +66,8 @@ private slots:
     void waysIn();
     /** Solo: only the selected layer plays; off, the cue in context. */
     void solo();
+    // Solo isolates lights: a curtain the cue has open stays open.
+    void soloLeavesTheCurtainAlone();
     /** REGRESSION GUARD (2026-11-01, "what happened to our solo and play
      *  buttons"): Play and Solo are there, enabled, and change the output
      *  on every step a user takes -- a cue, a layer, another layer,
@@ -73,6 +75,10 @@ private slots:
      *  The pages never had them (only the docked Workbench did, since
      *  4984db0be), so a cue opened the usual way had none. Don't delete. */
     void soloAndPlayStayAvailable();
+    /** Replay on the cue's and the layer's page, in the right-click menus
+     *  and in the docked Workbench (Solo too): the end of the cue before,
+     *  then what is picked. Greyed in Operate. */
+    void replayIsOnThePagesTheMenusAndTheWorkbench();
     /** Operate: only the run is live -- Play and Solo stay in view, greyed,
      *  saying why (the docked Workbench hid Play), on the pages and docked. */
     void soloAndPlayGreyInOperate();
