@@ -30,6 +30,8 @@ class DeskSetupPanel;
 class QHideEvent;
 class QShowEvent;
 class QTabWidget;
+class QLabel;
+class SurfaceKeyLine;
 class Doc;
 
 /** @addtogroup ui_io
@@ -37,23 +39,24 @@ class Doc;
  */
 
 /**
- * Control ▸ Control Surfaces… (board Q417 A, refined 2026-12-04: the one home of
- * everything a board does), like Logic Pro's Control Surfaces ▸ Setup. Five
- * tabs: Boards (pick a board on the left, as the footer's Surfaces chip
- * shows it on the right: its layout, Set Up, Remove, Never for This Board,
- * then its map with the jobs, Lamp Test, Board Log and pages; boards found,
- * connected or not), Control Map (the one table of what each control fires,
- * with Emergency Stop… and the encoder bank: it moved here from Connections
- * 2026-12-04), Triggers and Jobs (the status of the Control Map, emergency stop,
- * encoder bank, Virtual Console inputs, speed masters, Grand Master, who has
- * each control), Board Options (the PMJ, boards without feedback, controller
- * setup, the devices waiting for a set-up), Desk Roles (GO, Back, STOP,
- * Grand Master) and Hazards (this computer's Hazard hold, arm and kill
- * keys). The Boards tab lists the game controllers too, after the boards:
- * each one's jobs and its test (it replaces the Controller Test window, from
- * Settings ▸ Advanced and Connections). It replaces Desk Set-Up.
- * Connections ▸ Devices keeps the devices:
- * HID and MIDI info and the universe or port a board is patched to. Not
+ * Control ▸ Control Surfaces… (board Q417 A; the owner 2026-12-24: "the idea
+ * of the surfaces on the left and then when selected options on the right ..
+ * if we need tabs per board they can be under there"): the one home of
+ * everything a board does.
+ *
+ * On the left, every surface (ControlSurfaceBoards): All Surfaces, the boards
+ * plugged in and not configured, the show's boards plugged in or not, the
+ * game controllers, the computer keyboard; Add…, Remove and Rescan under it.
+ * On the right, the one picked:
+ *  - a board: Keys (its drawing, here or not: SurfaceMaps), Key List (what
+ *    each key does, searchable: ControlMapPanel of that board) and Options
+ *    (saved with this show / only on this computer), with the key picked and
+ *    its job in one line under them (SurfaceKeyLine);
+ *  - All Surfaces: GO, STOP and Hazards (this computer's keys for them),
+ *    Control Map (every trigger, the emergency stop, the encoder bank) and
+ *    Options (what else a control can drive, Companion, board logs);
+ *  - a game controller: its jobs and test; the keyboard: its keys.
+ * Connections keeps the devices and the universe each is patched to. Not
  * modal: the Run tab stays usable. One per window. The spotters are the
  * show's, in File ▸ Show Settings ▸ Hazards.
  */
@@ -62,20 +65,33 @@ class QLC_UI_EXPORT ControlSurfacesWindow final : public QDialog
     Q_OBJECT
 
 public:
+    /** Where to open it: a board, or a tab of All Surfaces (HazardsTab: the
+     *  hazard keys of GO, STOP and Hazards; JobsTab and OptionsTab: Options). */
     enum Tab { BoardsTab, ControlMapTab, JobsTab, OptionsTab, DeskRolesTab, HazardsTab };
 
     explicit ControlSurfacesWindow(Doc *doc, QWidget *parent = nullptr);
 
     ControlSurfaceBoards *boards() const { return m_boards; }
-    /** The panel that owns the Triggers and Jobs and Board Options pages. */
+    /** The panel that owns All Surfaces ▸ Options and the drawings. */
     ControlSurfacesPanel *panel() const { return m_panel; }
     /** The Control Map: the one table of what each control fires, with the
      *  emergency stop and the encoder bank (it is not in Connections). */
     ControlMapPanel *controlMap() const { return m_map; }
     DeskSetupPanel *rolesPanel() const { return m_roles; }
     DeskSetupPanel *hazardsPanel() const { return m_hazards; }
+    /** All Surfaces' tabs. */
     QTabWidget *tabs() const { return m_tabs; }
+    /** A board's tabs: Keys, Key List, Options. */
+    QTabWidget *boardTabs() const { return m_boardTabs; }
+    /** The Key List tab's list, of the board picked. */
+    ControlMapPanel *keyList() const { return m_keyList; }
+    /** The Computer Keyboard's list. */
+    ControlMapPanel *keyboardList() const { return m_keyboard; }
+    /** The key picked and its job, under a board's tabs. */
+    SurfaceKeyLine *keyLine() const { return m_keyLine; }
     void showTab(Tab tab);
+    /** What is shown: BoardsTab, ControlMapTab, OptionsTab or DeskRolesTab. */
+    Tab currentTab() const;
     /** Bring the Control Map tab forward with the part @p key in view (see openControlMap()). */
     void showControlMap(const QString &key);
 
@@ -104,7 +120,17 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    /** The board picked: its drawing, its list, its key line. */
+    void showPicked(quint32 universe, bool plugged);
+
+    Doc *m_doc;
     QTabWidget *m_tabs;
+    QTabWidget *m_boardTabs;
+    ControlMapPanel *m_keyList;
+    ControlMapPanel *m_keyboard;
+    SurfaceKeyLine *m_keyLine;
+    QLabel *m_unmapped;
+    quint32 m_universe = 0xFFFFFFFF;
     ControlSurfaceBoards *m_boards;
     ControlSurfacesPanel *m_panel;
     ControlMapPanel *m_map;

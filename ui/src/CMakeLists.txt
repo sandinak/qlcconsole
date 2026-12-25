@@ -250,6 +250,8 @@ add_library(${module_name}
     consolejobsoffer.cpp consolejobsoffer.h
     controlsurfaceswindow.cpp controlsurfaceswindow.h
     controlsurfaceboards.cpp controlsurfaceboards.h
+    surfacekeyline.cpp surfacekeyline.h
+    addboarddialog.cpp addboarddialog.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
     remotestatus.cpp remotestatus.h

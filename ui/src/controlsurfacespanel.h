@@ -123,6 +123,16 @@ public slots:
     /** Look for controllers now; what came of it is said on the setup row. */
     void rescan();
 
+public:
+    /** Pair each board's lamps with its own output; with no single match,
+     *  patchFeedbackRequested(). */
+    void patchFeedbackFor(const QList<quint32> &universes);
+    /** Take @p key's row out of the page: the window has it elsewhere (a
+     *  board's own page, or the list). Its status is still read. */
+    void hideRow(const QString &key);
+    /** The "Press or move any control" line itself. */
+    QLabel *pressAnyLabel() const { return m_pressAny; }
+
 signals:
     /** A Set up… was pressed. */
     void setUpRequested(const QString &key);
@@ -143,8 +153,6 @@ private:
     void patchPmjFeedback();
     /** Universes with a profiled hardware board and no feedback line. */
     QList<quint32> noFeedbackUniverses() const;
-    /** Pair each one's own output; the first with no single match is asked for in Connections. */
-    void patchFeedbackFor(const QList<quint32> &universes);
     QString setupText() const;
     /** What the PMJ's lit lamps mean (the help's "What the lamps mean"). */
     static QString pmjLampsText();
@@ -199,6 +207,8 @@ private:
     QMap<QString, QLabel *> m_status;
     QMap<QString, QLabel *> m_what;
     QMap<QString, QPushButton *> m_buttons;
+    QMap<QString, QWidget *> m_beside;      ///< what holds the row's button, when more than the button
+    QStringList m_hiddenRows;
     QPushButton *m_pmjLampLog = nullptr;
     QPushButton *m_pmjFeedback = nullptr;
     QString m_lastSummary;

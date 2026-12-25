@@ -1070,9 +1070,141 @@ bool SurfaceAutoPatch::undoRemove(quint32 universe)
     if (!r.deskId.isEmpty())
         m_deskId.insert(universe, r.deskId);
     m_doc->setModified();
+    if (r.live)
+    {
+        // It is plugged in: opened again at once, not left waiting.
+        setDeclined(r.device, r.declined);
+        iom->retryOfflinePatches();
+    }
     emit iom->offlinePatchesChanged();
     emit devicesChanged();
     return true;
+}
+
+bool SurfaceAutoPatch::takeOut(quint32 universe)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (uni == nullptr || m_doc->mode() == Doc::Operate)
+        return false;
+    InputPatch *ip = iom->inputPatch(universe);
+    if (ip == nullptr || ip->plugin() == nullptr)
+        return removeFromShow(universe);
+    /* Plugged in: its patch is kept first as it would be if the board were
+       pulled out, then taken out as an unplugged board's is. */
+    Universe::OfflinePatch in;
+    in.tag = Universe::InputPatchTag;
+    in.plugin = ip->pluginName();
+    in.uid = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
+    in.line = ip->input();
+    in.profile = ip->profileName();
+    in.usbId = ip->plugin()->inputUsbId(ip->input());
+    in.params = ip->getPluginParameters();
+    const QString device = ip->inputName();
+    QList<Universe::OfflinePatch> keep;
+    keep << in;
+    OutputPatch *fb = iom->feedbackPatch(universe);
+    if (fb != nullptr && fb->isPatched())
+    {
+        Universe::OfflinePatch out;
+        out.tag = Universe::FeedbackPatchTag;
+        out.plugin = fb->pluginName();
+        out.uid = fb->outputName();
+        out.line = fb->output();
+        out.params = fb->getPluginParameters();
+        keep << out;
+    }
+    const bool declined = isDeclined(device);
+    if (fb != nullptr && fb->isPatched())
+        iom->setOutputPatch(universe, KOutputNone, QString(), 0, true);
+    iom->setInputPatch(universe, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    setDeclined(device, true);
+    for (const Universe::OfflinePatch &op : std::as_const(keep))
+        uni->addOfflinePatch(op);
+    if (!removeFromShow(universe))
+        return false;
+    Removed &r = m_removed[universe];
+    r.live = true;
+    r.device = device;
+    r.declined = declined;
+    return true;
+}
+
+QStringList SurfaceAutoPatch::boardTypes() const
+{
+    QStringList out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (const QString &name : iom->profileNames())
+        if (const QLCInputProfile *p = iom->profile(name))
+            if (p->type() == QLCInputProfile::MIDI && SurfaceLayout::forProfile(name).isValid())
+                out << name;
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+quint32 SurfaceAutoPatch::addBoard(const QString &profileName, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return UINT_MAX;
+    };
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (m_doc->mode() == Doc::Operate)
+        return refuse(tr("A board is added in Design."));
+    const QLCInputProfile *profile = iom->profile(profileName);
+    if (profile == nullptr || !SurfaceLayout::forProfile(profileName).isValid())
+        return refuse(tr("This computer has no drawing of %1.").arg(profileName));
+    /* The name it is kept under: as this computer has known a board of the
+       type, else the one its profile expects, else the type's own. A board
+       plugged in under another name is still this one, by its type. */
+    QString uid;
+    if (const DeskRecord *desk = m_doc->deskRecord())
+        for (const QString &id : desk->seededDevices())
+        {
+            const QString device = id.section(QLatin1Char(':'), 1).section(QLatin1Char('@'), 0, 0);
+            if (id.startsWith(QLatin1String("midi:"), Qt::CaseInsensitive) && iom->profileForDevice(device) == profileName)
+                uid = device;
+        }
+    if (uid.isEmpty())
+        for (const QString &match : profile->deviceMatches())
+            if (!match.contains(QRegularExpression(QStringLiteral("[*?\\[]"))))
+            {
+                uid = match;
+                break;
+            }
+    if (uid.isEmpty())
+        uid = SurfaceLayout::forProfile(profileName).name();
+    // A second board of the type: its own name, so the two are told apart.
+    auto taken = [iom](const QString &name) {
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            Universe::OfflinePatch kept;
+            const InputPatch *ip = iom->inputPatch(u);
+            if ((ip != nullptr && ip->plugin() != nullptr && (ip->inputName() == name || ip->inputUID() == name))
+                || (iom->keptInput(u, &kept) && kept.uid == name))
+                return true;
+        }
+        return false;
+    };
+    const QString first = uid;
+    for (int n = 2; taken(uid); ++n)
+        uid = QStringLiteral("%1 (%2)").arg(first).arg(n);
+    const quint32 u = freeUniverse(uid);
+    if (u == UINT_MAX)
+        return refuse(tr("There is no free universe for it."));
+    Universe::OfflinePatch op;
+    op.tag = Universe::InputPatchTag;
+    op.plugin = QStringLiteral("MIDI");
+    op.uid = uid;
+    op.line = QLCIOPlugin::invalidLine();
+    op.profile = profileName;
+    m_removed.remove(u);
+    iom->universe(u)->addOfflinePatch(op);
+    m_doc->setModified();
+    emit iom->offlinePatchesChanged();
+    emit devicesChanged();
+    return u;
 }
 
 quint32 SurfaceAutoPatch::useAs(QLCIOPlugin *plugin, const QString &device, const QString &profile)

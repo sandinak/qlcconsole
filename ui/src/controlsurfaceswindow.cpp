@@ -24,6 +24,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QTabBar>
 #include <QTableWidget>
@@ -37,6 +38,9 @@
 #include "controlmappanel.h"
 #include "inputoutputmanager.h"
 #include "surfacemap.h"
+#include "surfacekeyline.h"
+#include "inputoutputmap.h"
+#include "controlmap.h"
 #include <QLabel>
 #include <climits>
 #include "desksetuppanel.h"
@@ -60,75 +64,128 @@ QScrollArea *scrolled(QWidget *page, const QString &name, QWidget *parent)
 
 ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     : QDialog(parent)
+    , m_doc(doc)
 {
     setObjectName(QStringLiteral("controlSurfacesWindow"));
     setWindowTitle(tr("Control Surfaces"));
     setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-control-surfaces-window"));
     setModal(false);
     QVBoxLayout *lay = new QVBoxLayout(this);
+
+    /* All Surfaces: what is not one board's. The panel puts its two pages into
+       these tabs; they are one page here (Options), with only the rows a
+       board's own page or the list does not have. */
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("controlSurfacesTabs"));
     m_tabs->setDocumentMode(true);
-    /* The panel is this window's own copy of the rows that read the show
-       (Triggers and Jobs, Board Options): it puts its two pages into these
-       tabs and hands its map page to the Boards tab. */
     m_panel = new ControlSurfacesPanel(doc, nullptr, ControlSurfacesPanel::Window, m_tabs);
-    m_boards = new ControlSurfaceBoards(doc);
+    for (const char *key : { "map", "estop", "encoder", "pmj", "feedback", "setup", "pads", "devices" })
+        m_panel->hideRow(QString::fromLatin1(key));
+    QWidget *allOptions = new QWidget;
+    allOptions->setObjectName(QStringLiteral("controlSurfacesAllOptions"));
+    QVBoxLayout *allLay = new QVBoxLayout(allOptions);
+    allLay->setContentsMargins(0, 6, 0, 0);
+    if (QLabel *press = m_panel->pressAnyLabel())
+        allLay->addWidget(press);
+    QWidget *optionsPage = m_tabs->widget(0);
+    QWidget *jobsPage = m_tabs->widget(1);
+    m_tabs->clear();
+    for (QWidget *page : { jobsPage, optionsPage })
+    {
+        allLay->addWidget(page);
+        page->show();
+    }
+    allLay->addStretch(1);
     m_roles = new DeskSetupPanel(doc, nullptr, DeskSetupPanel::RolesOnly);
     m_hazards = new DeskSetupPanel(doc, nullptr, DeskSetupPanel::HazardsOnly);
-    // The panel's pages are on the tabs: scroll each, and name the tabs in this window's order.
-    for (int i = m_tabs->count() - 1; i >= 0; --i)
-    {
-        QWidget *page = m_tabs->widget(i);
-        const QString text = m_tabs->tabText(i);
-        m_tabs->removeTab(i);
-        m_tabs->insertTab(i, scrolled(page, page->objectName() + QStringLiteral("Scroll"), m_tabs), text);
-    }
-    m_tabs->insertTab(0, scrolled(m_boards, QStringLiteral("controlSurfacesBoardsScroll"), m_tabs), tr("Boards"));
-    m_tabs->tabBar()->moveTab(2, 1);      // Triggers and Jobs before Board Options: what does what first
+    QWidget *desk = new QWidget;
+    desk->setObjectName(QStringLiteral("controlSurfacesDeskPage"));
+    QVBoxLayout *deskLay = new QVBoxLayout(desk);
+    deskLay->setContentsMargins(0, 0, 0, 0);
+    deskLay->addWidget(m_roles);
+    deskLay->addWidget(m_hazards);
+    deskLay->addStretch(1);
     m_map = new ControlMapPanel(doc);
-    m_tabs->insertTab(1, scrolled(m_map, QStringLiteral("controlSurfacesMapScroll"), m_tabs), tr("Control Map"));
-    m_tabs->addTab(scrolled(m_roles, QStringLiteral("controlSurfacesRolesScroll"), m_tabs), tr("Desk Roles"));
-    m_tabs->addTab(scrolled(m_hazards, QStringLiteral("controlSurfacesHazardsScroll"), m_tabs), tr("Hazards"));
-    // The board picked is shown the way the footer's chip shows it: its map, jobs and options.
+    m_tabs->addTab(scrolled(desk, QStringLiteral("controlSurfacesRolesScroll"), m_tabs), tr("GO, STOP and Hazards"));
+    m_tabs->addTab(scrolled(m_map, QStringLiteral("controlSurfacesMapScroll"), m_tabs), tr("Control Map"));
+    m_tabs->addTab(scrolled(allOptions, QStringLiteral("controlSurfacesOptionsScroll"), m_tabs), tr("Options"));
+
+    // The surfaces, and the one picked.
+    m_boards = new ControlSurfaceBoards(doc);
     SurfaceMaps *maps = m_panel->surfaceMaps();
+    maps->setOptionHosts(m_boards->showOptions(), m_boards->computerOptions());
     maps->setBoardPicker(true);
     QWidget *detail = new QWidget(m_boards);
     detail->setObjectName(QStringLiteral("controlSurfaceBoardsDetail"));
     QVBoxLayout *detailLay = new QVBoxLayout(detail);
     detailLay->setContentsMargins(0, 0, 0, 0);
-    detailLay->addWidget(m_panel->mapPage());
-    QLabel *unmapped = new QLabel(detail);
-    unmapped->setObjectName(QStringLiteral("controlSurfaceBoardsUnmapped"));
-    unmapped->setWordWrap(true);
-    unmapped->setStyleSheet(QStringLiteral("color: gray;"));
-    detailLay->addWidget(unmapped);
-    detailLay->addStretch(1);
-    unmapped->hide();
+    m_boardTabs = new QTabWidget(detail);
+    m_boardTabs->setObjectName(QStringLiteral("controlSurfaceBoardTabs"));
+    m_boardTabs->setDocumentMode(true);
+    QWidget *keys = new QWidget;
+    keys->setObjectName(QStringLiteral("controlSurfaceKeysPage"));
+    QVBoxLayout *keysLay = new QVBoxLayout(keys);
+    keysLay->setContentsMargins(0, 0, 0, 0);
+    keysLay->addWidget(m_panel->mapPage());
+    m_unmapped = new QLabel(tr("There is no drawing of this board yet. What its keys do is in Key List."), keys);
+    m_unmapped->setObjectName(QStringLiteral("controlSurfaceBoardsUnmapped"));
+    m_unmapped->setWordWrap(true);
+    m_unmapped->setStyleSheet(QStringLiteral("color: gray;"));
+    keysLay->addWidget(m_unmapped);
+    keysLay->addStretch(1);
+    m_unmapped->hide();
+    m_keyList = new ControlMapPanel(doc);
+    m_keyList->setBoard(0xFFFFFFFF);
+    m_boardTabs->addTab(scrolled(keys, QStringLiteral("controlSurfacesBoardsScroll"), m_boardTabs), tr("Keys"));
+    m_boardTabs->addTab(m_keyList, tr("Key List"));
+    m_boardTabs->addTab(scrolled(m_boards->optionsPage(), QStringLiteral("controlSurfacesBoardOptionsScroll"), m_boardTabs),
+                        tr("Options"));
+    m_boards->optionsPage()->show();
+    detailLay->addWidget(m_boardTabs, 1);
+    m_keyLine = new SurfaceKeyLine(maps, detail);
+    detailLay->addWidget(m_keyLine);
+
+    QWidget *keyboard = new QWidget(m_boards);
+    keyboard->setObjectName(QStringLiteral("controlSurfacesKeyboardPage"));
+    QVBoxLayout *keyboardLay = new QVBoxLayout(keyboard);
+    keyboardLay->setContentsMargins(0, 0, 0, 0);
+    QLabel *keyboardHead = new QLabel(QStringLiteral("<b>%1</b><br>%2").arg(tr("Computer Keyboard").toHtmlEscaped(),
+        tr("The keys of this computer that fire something in the show. To add one, right-click a cue list, cue or "
+           "hit in the Show Tree, choose Assign to Control…, and press the key.").toHtmlEscaped()), keyboard);
+    keyboardHead->setWordWrap(true);
+    keyboardLay->addWidget(keyboardHead);
+    m_keyboard = new ControlMapPanel(doc);
+    m_keyboard->setBoard(ControlMap::KeyboardUniverse);
+    keyboardLay->addWidget(m_keyboard, 1);
     m_boards->setDetail(detail);
-    auto onPick = [this, maps, unmapped](quint32 universe, bool plugged) {
-        unmapped->hide();
-        const bool drawn = universe != UINT_MAX && maps->showBoard(universe);
-        m_panel->mapPage()->setVisible(drawn);
-        if (!drawn)
-        {
-            unmapped->setText(universe == UINT_MAX
-                ? tr("Not set up yet. Set Up gives this board the layout picked: its map, jobs and "
-                     "options show here.")
-                : plugged ? tr("There is no drawing of this board yet. What its controls do is in Triggers and Jobs.")
-                          : tr("Not plugged in here. Plug it in to see its map; Remove takes it out of this show."));
-            unmapped->show();
-        }
-    };
-    connect(m_boards, &ControlSurfaceBoards::boardSelected, this, onPick);
-    connect(m_boards, &ControlSurfaceBoards::noBoard, this, [this, unmapped]() { unmapped->hide(); m_panel->mapPage()->hide(); });
-    // A game controller: its own page (jobs, test); no board map under it.
-    connect(m_boards, &ControlSurfaceBoards::controllerSelected, this, [this, unmapped]() {
-        unmapped->hide();
-        m_panel->mapPage()->hide();
+    m_boards->setAllDetail(m_tabs, keyboard);
+
+    connect(m_boards, &ControlSurfaceBoards::boardSelected, this, &ControlSurfacesWindow::showPicked);
+    // The drawings were made again: the list reads the new one.
+    connect(maps, &SurfaceMaps::rebuilt, this, [this, maps]() {
+        if (m_universe != UINT_MAX)
+            m_keyList->setBoard(m_universe, maps->view(m_universe));
     });
-    m_boards->refresh();      // the board already picked says so to the map now that it is listening
-    // The Control Map is this window's own tab; the web page and the patch are in Connections.
+    // A key picked in the list is the drawing's, and the line's under both.
+    connect(m_keyList, &ControlMapPanel::keyPicked, this, [this, maps](quint32 channel) {
+        if (SurfaceMapView *view = maps->view(m_universe))
+            view->setSelected(channel);
+    });
+    // One pressed or moved on the board itself: picked, so its job is read by pressing it.
+    connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
+            [this, maps](quint32 universe, quint32 channel, uchar value) {
+        if (!isVisible() || value == 0 || universe != m_universe || currentTab() != BoardsTab)
+            return;
+        SurfaceMapView *view = maps->view(universe);
+        const int i = view != nullptr ? view->layout().indexOf(channel & 0xFFFF) : -1;
+        if (i >= 0 && view->selected() != view->layout().controls().at(i).channel)
+            view->setSelected(view->layout().controls().at(i).channel);
+    });
+    connect(m_boardTabs, &QTabWidget::currentChanged, this, [this](int index) {
+        m_keyLine->setVisible(index != m_boardTabs->count() - 1 && !m_unmapped->isVisibleTo(m_unmapped->parentWidget()));
+    });
+    m_boards->refresh();      // the board already picked says so now that this is listening
+    // The Control Map is on All Surfaces; the web page and the patch are in Connections.
     connect(m_panel, &ControlSurfacesPanel::setUpRequested, this, [this](const QString &key) {
         if (key == QLatin1String("map") || key == QLatin1String("estop") || key == QLatin1String("encoder"))
         {
@@ -143,34 +200,36 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
         if (InputOutputManager *io = InputOutputManager::instance())
             io->patchInput(universe);
     });
+    connect(m_boards, &ControlSurfaceBoards::feedbackRequested, this, [this](quint32 universe) {
+        m_panel->patchFeedbackFor(QList<quint32>() << universe);
+        m_boards->refresh();
+    });
     connect(m_panel, &ControlSurfacesPanel::patchFeedbackRequested, this, [](quint32 universe) {
         if (InputOutputManager *io = InputOutputManager::instance())
             io->patchFeedback(universe);
     });
-    m_tabs->setCurrentIndex(qBound(0, QSettings().value(QStringLiteral("controlSurfacesWindow/tab3"), 0).toInt(), int(HazardsTab)));
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        QSettings().setValue(QStringLiteral("controlSurfacesWindow/tab3"), index);
-        // A controller's test takes the pad: it ends when its page is out of sight.
-        if (index != int(BoardsTab))
-            m_boards->stopTest();
+    // A new key: the old window's tabs were others.
+    m_tabs->setCurrentIndex(qBound(0, QSettings().value(QStringLiteral("controlSurfacesWindow/allTab"), 0).toInt(), 2));
+    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
+        QSettings().setValue(QStringLiteral("controlSurfacesWindow/allTab"), index);
     });
     lay->addWidget(m_panel);
-    lay->addWidget(m_tabs, 1);
+    lay->addWidget(m_boards, 1);
     QDialogButtonBox *close = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(close, &QDialogButtonBox::rejected, this, &QDialog::close);
     lay->addWidget(close);
     // As large as the screen allows (a 1024x640 screen less a title bar and a dock), up to a roomy window.
     const QRect avail = QGuiApplication::primaryScreen() != nullptr ? QGuiApplication::primaryScreen()->availableGeometry()
                                                                     : QRect(0, 0, 1024, 640);
-    resize(sizeHint().expandedTo(QSize(760, 460)).boundedTo(QSize(qMin(980, avail.width() - 40),
-                                                                    qMin(700, avail.height() - 110))));
+    resize(sizeHint().expandedTo(QSize(1100, 760)).boundedTo(QSize(qMin(1100, avail.width() - 40),
+                                                                    qMin(760, avail.height() - 110))));
 }
 
 void ControlSurfacesWindow::showEvent(QShowEvent *event)
 {
     /* Its pages were shown before this window hears it, while the panel
        still stopped reading: attach, then read every row now, so no
-       Triggers and Jobs or Board Options line is left from before. */
+       Options line is left from before. */
     if (m_panel->isDetached())
     {
         m_panel->attach();
@@ -202,9 +261,42 @@ void ControlSurfacesWindow::showControlMap(const QString &key)
         m_map->stopButton()->setFocus();
 }
 
+void ControlSurfacesWindow::showPicked(quint32 universe, bool plugged)
+{
+    Q_UNUSED(plugged)
+    m_universe = universe;
+    SurfaceMaps *maps = m_panel->surfaceMaps();
+    const bool drawn = universe != UINT_MAX && maps->showBoard(universe);
+    m_panel->mapPage()->setVisible(drawn);
+    m_unmapped->setVisible(!drawn);
+    m_keyList->setBoard(universe, drawn ? maps->view(universe) : nullptr);
+    m_keyLine->setBoard(universe);
+    m_keyLine->setVisible(drawn && m_boardTabs->currentIndex() != m_boardTabs->count() - 1);
+}
+
 void ControlSurfacesWindow::showTab(Tab tab)
 {
-    m_tabs->setCurrentIndex(int(tab));
+    if (tab == BoardsTab)
+    {
+        m_boards->pickPlace(ControlSurfaceBoards::OneSurface);
+        return;
+    }
+    m_boards->pickPlace(ControlSurfaceBoards::AllSurfaces);
+    m_tabs->setCurrentIndex(tab == ControlMapTab ? 1 : tab == JobsTab || tab == OptionsTab ? 2 : 0);
+    // The hazard keys are under GO, Back, STOP and the Grand Master.
+    if (tab == HazardsTab || tab == DeskRolesTab)
+        if (QScrollArea *scroll = findChild<QScrollArea *>(QStringLiteral("controlSurfacesRolesScroll")))
+        {
+            scroll->widget()->layout()->activate();
+            scroll->verticalScrollBar()->setValue(tab == HazardsTab ? m_hazards->y() : 0);
+        }
+}
+
+ControlSurfacesWindow::Tab ControlSurfacesWindow::currentTab() const
+{
+    if (m_boards->place() != ControlSurfaceBoards::AllSurfaces)
+        return BoardsTab;
+    return m_tabs->currentIndex() == 1 ? ControlMapTab : m_tabs->currentIndex() == 2 ? OptionsTab : DeskRolesTab;
 }
 
 ControlSurfacesWindow *ControlSurfacesWindow::open(Doc *doc, QWidget *parent, int tab)
