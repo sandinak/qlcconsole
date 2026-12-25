@@ -60,6 +60,19 @@ OS based on Debian 13. There is no ready-made download yet, so someone has to
 We've only run the console on a Pi 5. An older Pi 3 makes a good
 [OLA bridge](/features/ola/) to the lights.
 
+## Phones and tablets
+
+A phone or tablet doesn't run the console, but it works beside it over Wi-Fi,
+in its web browser with no app to install:
+
+- **Spotters** hold flame, CO₂ and other hazards from their own phones. If a
+  phone drops off the Wi-Fi, the hazard cuts within about a second.
+- **Crew** such as the house curtain and fly rail get their standby and GO calls.
+- **The operator** can call GO from a phone or tablet.
+
+[Spotters and hazards](/features/spotters-and-hazards/) covers the phones and
+[setting up their Wi-Fi](/features/spotters-and-hazards/#setting-up-the-wi-fi).
+
 ## Chromebooks
 
 The app doesn't run on a Chromebook. The [web editor](/edit/) opens a show

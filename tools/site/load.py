@@ -57,6 +57,7 @@ NAV = [
             ("Windows", "/hardware/computers/#windows"),
             ("Linux", "/hardware/computers/#linux"),
             ("Raspberry Pi", "/hardware/computers/#raspberry-pi"),
+            ("Phones and tablets", "/hardware/computers/#phones-and-tablets"),
             ("Performance", "/features/performance/")]),
         ("DMX out", "/hardware/#dmx-out", [
             ("Art-Net and sACN nodes", "/features/art-net-nodes/"),

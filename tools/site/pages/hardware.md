@@ -10,7 +10,8 @@ we've run ourselves.
 ## Computers
 
 A Mac, a Windows PC, a Linux PC or a Raspberry Pi 5. A Mac is the best
-tested, and any of them has the power for a school show.
+tested, and any of them has the power for a school show. Spotters and crew
+join in from their phones over Wi-Fi.
 
 [Computers and operating systems](/hardware/computers/) ·
 [Performance](/features/performance/)
