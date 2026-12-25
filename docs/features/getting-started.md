@@ -184,6 +184,9 @@ pkill -USR2 -x qlcconsole    # save, then quit
   the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
   left alone, and the show runs on.
 - **If a save fails it stays open**, with the changes still in it.
+- **If another computer changed the show** since it was opened here, that
+  version is never written over: the changes go to the recovery copy, the
+  answer says so, and it stays open.
 - A show never saved goes to its recovery copy, offered at the next start;
   so does a show that opened damaged. Then it quits.
 - An open menu or dialog is closed first when quitting, as **Esc** does:
