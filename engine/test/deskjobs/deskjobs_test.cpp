@@ -498,11 +498,37 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     e->setOpenLayer(cue, t);
     QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
     QCOMPARE(cm->lamp(*cm->deskJobOn(0, kLoopKey)), CM::LampStandby);     // lit: a press would keep
-    // FF alone: two controls, nothing kept.
+    e->drop();
+    // Update's key alone is Replay: lit for a cue in edit that changes
+    // something, by the cue being picked and nothing else.
+    auto updateLamp = [&]() { return cm->lamp(*cm->deskJobOn(0, kFastForward)); };
+    st->markEdited(ShowTree::invalidId());
+    QCOMPARE(updateLamp(), CM::LampOff);
+    QTest::qWait(20);
+    QSignalSpy lamps(cm, &ControlMap::lampsChanged);
+    st->markEdited(cue);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    QTRY_VERIFY(!lamps.isEmpty());
+    st->markEdited(st->addCue(list, 0, QStringLiteral("All carried in")));
+    QCOMPARE(updateLamp(), CM::LampOff);
+    st->markEdited(cue);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(updateLamp(), CM::LampOff);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    send(0, kLatch, 127);       // Shift down: Update, with nothing to keep
+    QCOMPARE(updateLamp(), CM::LampOff);
+    send(0, kLatch, 0);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    e->setOpenLayer(cue, t);
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    // FF alone keeps nothing. It is Replay: the cue in edit plays again.
+    QVERIFY(!st->isReplaying());
     press(0, kFastForward);
-    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
-             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(st->isReplaying());
+    QVERIFY(e->hasPending());
     QCOMPARE(level(), 128);
+    st->stopPreview();
     // LOOP: recorded into the cue, its own.
     press(0, kLoopKey);
     QCOMPARE(level(), 128 + 2 * qRound(BoardCueEdit::levelStep(false)));
@@ -525,6 +551,11 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("off in Operate")),
              qPrintable(blocked.last().at(0).toString()));
     QCOMPARE(level(), 128 + 3 * qRound(BoardCueEdit::levelStep(false)));
+    // Update's key alone is no Replay there.
+    press(0, kFastForward);
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
+             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(!st->isReplaying());
     m_doc->setMode(Doc::Design);
 }
 
