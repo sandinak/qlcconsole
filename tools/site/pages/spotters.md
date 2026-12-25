@@ -41,7 +41,7 @@ button already paired to them. One sheet prints every code.
 
 Each phone shows its spotter's own call, a big **HOLD** button and a
 **KILL** button that turns every hazard off. Haze and lasers get an **ARM**
-button too. A lost card gets a **New QR**, and the old one stops working.
+button too. A lost QR card gets a **New QR**, and the old one stops working.
 
 ## If the Wi-Fi drops
 
@@ -61,8 +61,8 @@ the effect's own safety switch and a trained operator as well.
 
 ## Setting up the Wi-Fi
 
-The phones can use the show network, but a **crew network** of their own is
-better, and the audience should never be on it:
+The phones can join the network the console already uses, but a **crew
+network** of their own is better, and the audience should never be on it:
 
 - Give the phones their own Wi-Fi name, kept apart from the house Wi-Fi and
   from the network that carries DMX.
@@ -70,7 +70,7 @@ better, and the audience should never be on it:
   hold that address.
 - Let the access point hand out the phones' addresses, with no internet. If
   a phone asks to switch networks, tell it to stay.
-- Pick it in **Show Settings ▸ Crew ▸ Phones' network**. Phones on it get the
+- Pick it in **File ▸ Show Settings ▸ Crew ▸ Phones' network**. Phones on it get the
   spotter and crew pages only, never the console's own.
 - Before the audience comes in, walk each phone to where its spotter stands
   and try a hold there.

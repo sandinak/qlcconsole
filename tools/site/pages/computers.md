@@ -12,8 +12,8 @@ on, so that is what we'd pick. Any of them has the power for a school show.
 | System | What you need | Download | How well tested |
 |---|---|---|---|
 | **Mac** | macOS 12 or later, Apple silicon or Intel | One app for both, signed and checked by Apple | Best: our shows run on it |
-| **Windows** | 64-bit Windows 10 or 11 | An installer, no administrator needed | Good, but not yet used on a show of ours |
-| **Linux** | A 64-bit Intel or AMD PC, Ubuntu 22.04 or newer | One AppImage file | Good: hours of a real show, no installer |
+| **Windows** | 64-bit Windows 10 or 11 | An installer, no administrator needed | Good, measured less: not yet used on a show of ours |
+| **Linux** | A 64-bit Intel or AMD PC, Ubuntu 22.04 or newer | One AppImage file | Very good: hours of a real show |
 | **Raspberry Pi** | A Pi 5 with 64-bit Debian 13 | None yet: you build it | Good for a small fixed rig |
 
 [Download qlcconsole](/download/)
@@ -38,7 +38,7 @@ every update to the main code. We haven't run it on a Windows 11 computer of our
 measured its DMX timing on a show computer.
 
 **Not on Windows yet:** Pad Run, the game controller's focus, walk and follow
-spot, MSC in and MIDI timecode in. The emergency stop works on every pad.
+spot, MSC in and MIDI timecode in. The game controller's emergency stop works on Windows too.
 
 Setting up a room of PCs? See [Running qlcconsole in a Windows lab](../../../docs/features/windows-lab.md).
 
@@ -91,9 +91,10 @@ a Pi 5. These are the limits, on a test load much heavier than a real show:
 | Raspberry Pi 5 | about 100, or about 130 with real-time priority |
 | Windows PC | Not measured yet |
 
-That is the engine working out the frames. Sending them is a separate limit:
-with every channel changing, a Pi 5 sent 32 universes of Art-Net at the full
-50 frames a second, and the i7 sent 64.
+That is the engine working out the frames. On a small computer, sending can
+run out first when every channel changes every frame: a Pi 5 sent 32
+universes of Art-Net at the full 50 frames a second that way, and the i7 64.
+A universe that isn't changing costs almost nothing to send.
 
 **Memory:** a real show used 100 to 200 MB in runs of 4 to 12 hours. For a
 Mac we'd buy 16 GB, because the rest of the computer needs room too.
