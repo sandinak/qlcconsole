@@ -3161,8 +3161,7 @@ void CueRunner::refreshPadHit()
     m_padHit->setStyleSheet(QStringLiteral("QLabel { color: %1; background: %2; padding: 2px 8px; border-radius: 4px; }")
                                 .arg(run->stateInk().name(), PadRun::armedColour().name()));
     m_padHit->setToolTip(m_doc->programmer()->padText(
-        tr("Hold {RT}, then press the button: each one always plays the same hit of the cue (File \u25b8 Show "
-           "Settings \u25b8 Hit Buttons). {RT} alone does nothing. A cue's hits past H4 are on a board or the "
+        tr("Hold {RT}, then press the button: each one always plays the same hit of the cue. {RT} alone does nothing. A cue's hits past H4 are on a board or the "
            "hit strip here.")));
     setMessageShown(m_padHit, !text.isEmpty());
 }

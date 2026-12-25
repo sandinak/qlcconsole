@@ -423,8 +423,8 @@ QList<ControlOwners::Owner> ControlOwners::ownersFrom(Doc *doc, quint32 universe
             o.movable = false;
             o.fixedWhy = PadNames::expand(
                 tr("A game pad's buttons are its Run map: a show trigger there would fire on one press, "
-                   "without the arm and the safety. Hits have their own buttons there (File \u25b8 Show Settings "
-                   "\u25b8 Hit Buttons); use a MIDI or OSC control or a computer key for this."),
+                   "without the arm and the safety. Hits have their own buttons there, with {RT} held; "
+                   "use a MIDI or OSC control or a computer key for this."),
                 PadNames::Family(family));
             o.fix = tr("use another controller's control");
             out << o;

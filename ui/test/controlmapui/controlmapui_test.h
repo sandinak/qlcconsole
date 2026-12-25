@@ -125,8 +125,6 @@ private slots:
      *  picture and the hit's page say what the hit buttons do, unarmed. */
     void padButtonsTakeNoTriggerNotEvenAHit();
     void theHitButtonsAreShownWithoutArming();
-    void showSettingsHasTheHitButtons();
-    void hitButtonShots();
     void noPmjRowWithoutAPmj();
     void keyboardOwnerNamesTheShortcut();
     void phaseFShots();

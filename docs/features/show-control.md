@@ -359,13 +359,19 @@ it never moves when you add or delete another hit, and it never takes turns.
   tab's own hit buttons say which key plays each. The voice says a hit's name
   as it starts.
 - **On the X-Touch's Timeline mode** those four keys keep their Timeline jobs.
-- **Its printed labels** say **H1** to **H4** and **Show 1**, from this same list
+- **Its printed labels** say **H1** to **H4** and **Show 1**, as the drawing does
   ([Labels](control-surfaces.md#key-labels)).
 
-**Change them** in **File ▸ Show Settings… ▸ Hit Buttons**. The list has the
-game controller and each of these boards your show uses. Pick what a button
-plays, or **Nothing**. **Back to Defaults** puts them all back. It is saved
-with the show, so the buttons are the same on every computer.
+**They are part of each board's default layout**, beside its GO, Back and
+STOP. See them on the board's drawing in **Control ▸ Control Surfaces… ▸
+Boards**: the hit keys read **H1**, **H2**, **Show 1** and so on.
+
+**Change one** by clicking its key on that drawing: **Fire Hit** lists the hits,
+and any other job, or **No job**, frees the key. A hit is on one key of a board
+at a time, so the key that had it is free. **All Hit Keys Back to Default**, at
+the end of the same menu, puts them all back. Changes are saved with the show,
+so the keys are the same on every computer. The game controller's buttons are
+the same in every show.
 
 **One more button for a hit:** right-click the hit ▸ **Assign to Control…**
 and press a key on a board or the keyboard, or put it on a Virtual Console

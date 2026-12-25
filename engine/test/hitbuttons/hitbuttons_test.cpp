@@ -139,6 +139,26 @@ void HitButtons_Test::theShowSavesWhatItChanged()
     QVERIFY(saved(other.hitButtons()).isEmpty());
 }
 
+void HitButtons_Test::aHitMovesToAnotherKey()
+{
+    HB *hits = m_doc->hitButtons();
+    QCOMPARE(hits->controls(kXTouch), QList<quint32>({ 212, 213, 214, 215 }));
+    hits->setJob(kXTouch, 189, HB::cueHit(1));
+    QCOMPARE(hits->job(kXTouch, 189), HB::cueHit(1));
+    QCOMPARE(hits->job(kXTouch, 212), int(HB::Nothing));
+    QCOMPARE(hits->controls(kXTouch), QList<quint32>({ 213, 214, 215, 189 }));
+    hits->setJob(kMaize, 128, HB::Nothing);
+    QVERIFY(!hits->isDefault(kXTouch));
+    QVERIFY(!hits->isDefault(kMaize));
+    // Back by hand is no change kept, nor is no hit on a key that never had one.
+    hits->setJob(kXTouch, 212, HB::cueHit(1));
+    QVERIFY(hits->isDefault(kXTouch));
+    hits->setJob(kXTouch, 189, HB::showHit(1));
+    hits->backToDefault(kXTouch);
+    QVERIFY(hits->isDefault(kXTouch));
+    QVERIFY(!hits->isDefault(kMaize));                    // the other board is left alone
+}
+
 void HitButtons_Test::aDamagedEntryIsSkipped()
 {
     HB *hits = m_doc->hitButtons();

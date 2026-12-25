@@ -321,12 +321,11 @@ void ControlMapPanel::refresh()
         c->setData(TypeRole, PadDefaultType);
         c->setFlags(Qt::ItemIsEnabled);
         m_table->setItem(r, ControlCol, c);
-        QTableWidgetItem *t = new QTableWidgetItem(tr("the hit buttons (Show Settings \u25b8 Hit Buttons)"));
+        QTableWidgetItem *t = new QTableWidgetItem(tr("the hit buttons"));
         t->setFlags(Qt::ItemIsEnabled);
         t->setToolTip(m_doc->programmer()->padText(
             tr("With the pad armed, {RT} held: {A}, {B}, {X} and {Y} fire the cue's hits H1 to H4, and the D-pad "
-               "the show's other hits. {RT} alone does nothing. Change them in File \u25b8 Show Settings \u25b8 "
-               "Hit Buttons.")));
+               "the show's other hits. {RT} alone does nothing. They are the same in every show.")));
         m_table->setItem(r, TargetCol, t);
         const QStringList cells = { tr("Everywhere"), tr("Armed, held with a button"),
                                     tr("No light") };

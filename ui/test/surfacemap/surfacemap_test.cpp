@@ -6218,6 +6218,104 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
     QCOMPARE(outAt(m_doc, 0), 255);
 }
 
+void SurfaceMap_Test::aHitKeyIsChangedOnTheDrawing()
+{
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    HitButtons *hits = m_doc->hitButtons();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 marker = 212, drop = 215, f8 = 189;
+    const QString board = QStringLiteral("Behringer X-Touch");
+    auto ticked = [&maps](quint32 ch) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.checked)
+                return j.key;
+        return QString();
+    };
+    auto offered = [&maps](quint32 ch, const char *key) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.key == QLatin1String(key))
+                return j.enabled;
+        return false;
+    };
+    // Out of the box: on the drawing with GO and STOP, and nothing to put back.
+    QCOMPARE(maps.view(0)->jobText(marker), HitButtons::jobText(HitButtons::cueHit(1)));
+    QCOMPARE(maps.view(0)->briefTextNoPage(drop), QStringLiteral("H4"));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+    QVERIFY(offered(marker, "none"));
+    QVERIFY(!offered(marker, "hits-default"));
+
+    // H1 on F8: MARKER lets go of it, and the press is H1's.
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hit:1")));
+    QCOMPARE(hits->job(board, f8), HitButtons::cueHit(1));
+    QCOMPARE(hits->job(board, marker), int(HitButtons::Nothing));
+    QVERIFY(cm->hitKeyOn(0, f8) != nullptr);
+    QVERIFY(cm->hitKeyOn(0, marker) == nullptr);
+    QCOMPARE(maps.view(0)->briefTextNoPage(f8), QStringLiteral("H1"));
+    QCOMPARE(ticked(f8), QStringLiteral("hit:1"));
+    QVERIFY(ticked(marker).isEmpty());
+    QVERIFY(offered(marker, "hits-default"));
+    QVERIFY(maps.undoLast());
+    QVERIFY(hits->isDefault(board));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+
+    // No job on a hit key: no hit there, and all of them back at once.
+    QVERIFY(maps.applyJob(0, drop, QStringLiteral("none")));
+    QVERIFY(cm->hitKeyOn(0, drop) == nullptr);
+    QVERIFY(maps.applyJob(0, marker, QStringLiteral("hit:102")));       // Show hit 2
+    QCOMPARE(maps.view(0)->briefTextNoPage(marker), QStringLiteral("Show 2"));
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hits-default")));
+    QVERIFY(hits->isDefault(board));
+    QVERIFY(cm->hitKeyOn(0, drop) != nullptr);
+
+    // Never on a fader, the Shift or STOP's key, nor on a board that is played live.
+    QString why;
+    QVERIFY(!maps.applyJob(0, 198, QStringLiteral("hit:1"), &why));
+    QVERIFY2(!why.isEmpty(), "no reason given");
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("stop"), &why) || !why.isEmpty());
+    const DeskRecord::Binding stop = desk->binding(DeskRecord::Stop);
+    QVERIFY(stop.isSet());
+    QVERIFY(!maps.applyJob(0, stop.channel, QStringLiteral("hit:1"), &why));
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, stop.channel);
+    QVERIFY(hits->isDefault(board));
+    hits->setBusking(board, true);
+    QVERIFY(!maps.applyJob(0, marker, QStringLiteral("hit:3"), &why));
+    QVERIFY2(why.contains(QStringLiteral("Busking")), qPrintable(why));
+    hits->reset();
+}
+
+void SurfaceMap_Test::defaultLayoutShots_data()
+{
+    // One at a time: a second board leaves GO, STOP and the Grand Master to the first.
+    QTest::addColumn<QString>("port");
+    QTest::addColumn<QString>("type");
+    QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch");
+    QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI") << QStringLiteral("MaizeDMX Playback Controller");
+}
+
+void SurfaceMap_Test::defaultLayoutShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QFETCH(QString, port);
+    QFETCH(QString, type);
+    QDir().mkpath(shots);
+    SimMidiDevice board(m_doc, m_stub, port, 0, type,
+                        profile(qPrintable(QString(type).replace(QLatin1Char(' '), QLatin1Char('-')) + QStringLiteral(".qxi"))));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    mv->resize(1200, mv->heightForWidth(1200));
+    QVERIFY(mv->grab().save(QStringLiteral("%1/default-%2.png").arg(shots, QLatin1String(QTest::currentDataTag()))));
+}
+
 void SurfaceMap_Test::theXTouchsHitKeysFireTheCuesHitsByNumber()
 {
     m_stub->m_hasFeedback = true;

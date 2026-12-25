@@ -220,8 +220,8 @@ private slots:
     void rtHeldFiresTheCuesHitsByNumber();
     /** Not armed, RT only brushed or with a bumper down: nothing starts. */
     void noHitWithoutTheArm();
-    /** Show Settings ▸ Hit Buttons changes a button, for the pad too. */
-    void aHitButtonDoesWhatShowSettingsSays();
+    /** A button the show has changed (HitButtons) does that on the pad too. */
+    void aHitButtonTheShowChangedDoesThat();
     /** hitText() names each button's hit before it is pressed; armedHitText()
      *  only while armed; hitChanged() goes with each change. */
     void theHitButtonsAreNamedBeforeTheyFire();

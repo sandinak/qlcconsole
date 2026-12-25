@@ -22,7 +22,7 @@
 
 #include <QObject>
 
-/** The show's hit buttons (File ▸ Show Settings ▸ Hit Buttons): the
+/** The show's hit buttons: the
  *  defaults, what a show saves of them, and the button each hit keeps. */
 class HitButtons_Test final : public QObject
 {
@@ -37,6 +37,8 @@ private slots:
     void theDefaults();
     /** Only what differs is saved; an unknown board's stays; Busking too. */
     void theShowSavesWhatItChanged();
+    /** Any key can take a hit: the one that had it lets go; a board goes back to its default alone. */
+    void aHitMovesToAnotherKey();
     /** A show with a wrong or newer entry loads the rest. */
     void aDamagedEntryIsSkipped();
     /** A show's hit keeps its button when another is added, deleted, moved
