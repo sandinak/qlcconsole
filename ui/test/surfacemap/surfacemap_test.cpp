@@ -5234,10 +5234,10 @@ void SurfaceMap_Test::theKeyListIsOneBoardsAndFlagsWhatWasDeleted()
     ControlMap *cm = m_doc->controlMap();
     cm->setBinding(ControlMap::Binding(0, kClip11, ControlMap::function(warm->id()), ControlMap::Toggle));
     cm->setBinding(ControlMap::Binding(0, kClip12, ControlMap::function(gone->id()), ControlMap::Toggle));
-    Scene *far = new Scene(m_doc);
-    far->setName(QStringLiteral("Warm wash, far"));
-    QVERIFY(m_doc->addFunction(far));
-    cm->setBinding(ControlMap::Binding(3, 7, ControlMap::function(far->id()), ControlMap::Toggle));       // another board's
+    Scene *other = new Scene(m_doc);
+    other->setName(QStringLiteral("Warm wash, far"));
+    QVERIFY(m_doc->addFunction(other));
+    cm->setBinding(ControlMap::Binding(3, 7, ControlMap::function(other->id()), ControlMap::Toggle));       // another board's
     ControlSurfacesWindow *w = ControlSurfacesWindow::openBoard(m_doc, nullptr, 0);
     auto closeIt = qScopeGuard([w, this]() {
         w->close();
