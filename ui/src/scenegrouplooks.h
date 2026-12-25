@@ -27,6 +27,7 @@ class QListWidget;
 class QListWidgetItem;
 class QTreeWidget;
 class QTreeWidgetItem;
+class QMenu;
 class QPushButton;
 class QComboBox;
 class QLabel;
@@ -129,6 +130,14 @@ protected:
      *  not rowsMoved, so we can't rely on a model signal for this. */
     bool eventFilter(QObject *watched, QEvent *event) override;
 
+private:
+    /** The right-click menus: this scene's own on top, then the light's,
+     *  group's or palette's own, as everywhere (ContextMenus). */
+    void fillTargetMenu(QMenu *out);
+    void fillLookMenu(QMenu *out, QTreeWidgetItem *clicked);
+    /** Palettes @p pids go back to the step's fade in, out or both. */
+    void resetLookFades(const QList<quint32> &pids, bool in, bool out);
+
 private slots:
     /** Re-check what the Aim looks can reach after the rig or a target moved;
      *  coalesced, and rebuilds only if the answer changed. */
@@ -143,7 +152,7 @@ private slots:
     void slotLookDoubleClicked(QTreeWidgetItem *item, int column);
     /** A look's In/Out fade cell was edited: push it to the scene. */
     void slotLookFadeEdited(QTreeWidgetItem *item, int column);
-    /** Right-click a look: reset its fade In/Out to "step" (inherit). */
+    /** Right-click a look (fillLookMenu()). */
     void slotLookContextMenu(const QPoint &pos);
     void slotTargetSelectionChanged();
     void slotTargetContextMenu(const QPoint &pos);

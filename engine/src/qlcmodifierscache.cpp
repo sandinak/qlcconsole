@@ -30,7 +30,10 @@ QLCModifiersCache::QLCModifiersCache()
 
 QLCModifiersCache::~QLCModifiersCache()
 {
+    for (auto it = m_displaced.constBegin(); it != m_displaced.constEnd(); ++it)
+        delete it.value();
     qDeleteAll(m_modifiers);
+    qDeleteAll(m_retired);
 }
 
 bool QLCModifiersCache::addModifier(ChannelModifier *modifier)
@@ -51,6 +54,80 @@ QList<QString> QLCModifiersCache::templateNames() const
 ChannelModifier *QLCModifiersCache::modifier(QString name) const
 {
     return m_modifiers.value(name, NULL);
+}
+
+ChannelModifier *QLCModifiersCache::modifierOrMissing(const QString &name)
+{
+    ChannelModifier *mod = modifier(name);
+    if (mod != NULL)
+        return mod;
+
+    mod = new ChannelModifier();
+    mod->setName(name);
+    mod->setModifierMap({ { uchar(0), uchar(0) }, { uchar(255), uchar(255) } });
+    mod->setMissing(true);
+    m_modifiers.insert(name, mod);
+    return mod;
+}
+
+ChannelModifier *QLCModifiersCache::setShowModifier(ChannelModifier *modifier)
+{
+    const QString name = modifier->name();
+    ChannelModifier *current = m_modifiers.value(name, NULL);
+    m_retired.removeAll(modifier);
+    m_modifiers.insert(name, modifier);
+    if (current == modifier)
+        return m_displaced.value(name, NULL);
+    if (m_displaced.contains(name) || (current != NULL && current->isMissing()))
+    {
+        // not this computer's: another copy of the show's, or a stand-in
+        m_retired << current;
+        if (!m_displaced.contains(name))
+            m_displaced.insert(name, NULL);
+    }
+    else
+        m_displaced.insert(name, current);
+    return m_displaced.value(name);
+}
+
+ChannelModifier *QLCModifiersCache::useComputerModifier(const QString &name)
+{
+    ChannelModifier *mine = m_displaced.value(name, NULL);
+    if (mine == NULL)
+        return NULL;
+    m_displaced.remove(name);
+    m_retired << m_modifiers.value(name);
+    m_modifiers.insert(name, mine);
+    return mine;
+}
+
+void QLCModifiersCache::keepShowModifier(const QString &name)
+{
+    ChannelModifier *mine = m_displaced.take(name);
+    if (mine != NULL)
+        m_retired << mine;
+}
+
+void QLCModifiersCache::restoreComputer()
+{
+    const QHash<QString, ChannelModifier *> displaced = m_displaced;
+    m_displaced.clear();
+    for (auto it = displaced.constBegin(); it != displaced.constEnd(); ++it)
+    {
+        m_retired << m_modifiers.take(it.key());
+        if (it.value() != NULL)
+            m_modifiers.insert(it.key(), it.value());
+    }
+    for (auto it = m_modifiers.begin(); it != m_modifiers.end(); )
+    {
+        if (!it.value()->isMissing())
+        {
+            ++it;
+            continue;
+        }
+        m_retired << it.value();
+        it = m_modifiers.erase(it);
+    }
 }
 
 QDir QLCModifiersCache::systemTemplateDirectory()

@@ -1057,7 +1057,7 @@ void ShowTreeController::refireStep()
     }
     m_refireTimer->stop();
     m_refireHit = invalidId();
-    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+    const bool own = !m_doc->isLocked() && !m_previewHeld && !m_stopHeld && m_previewCue == hit;
     if (own && m_refireHeld)
         startFiredHit(hit);             // on while the key is held: its lamp, its row
     syncPreview();                      // and the preview's own hold on it, back
@@ -1556,11 +1556,11 @@ bool ShowTreeController::replayHit(quint32 hitId)
     if (f == nullptr || m_doc->masterTimer() == nullptr)
         return false;
     endReplay();
-    m_previewHeld = false;          // the latest action wins, as Play
     if (m_previewCue != hitId)
         previewCue(hitId);
-    else
-        syncPreview();
+    m_previewHeld = false;          // the latest action wins, as Play
+    releaseStopHold();
+    syncPreview();
     if (!isPreviewOnStage())
         return false;
     if (f->isRunning())

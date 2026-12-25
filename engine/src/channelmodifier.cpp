@@ -18,7 +18,10 @@
 */
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QBuffer>
 #include <QDebug>
+
+#include <algorithm>
 
 #include "channelmodifier.h"
 #include "qlcfile.h"
@@ -53,12 +56,14 @@ ChannelModifier::Type ChannelModifier::type() const
 void ChannelModifier::setModifierMap(QList<QPair<uchar, uchar> > map)
 {
     m_map = map;
-    m_values.fill(0, 256);
+    /* Worked out aside and copied in: a curve edited while its channels are
+       live never passes through all zeros on the way. */
+    QByteArray values(256, char(0));
     QPair<uchar, uchar> lastDMXPair;
     for (int i = 0; i < m_map.count(); i++)
     {
         QPair<uchar, uchar> dmxPair = m_map.at(i);
-        m_values[dmxPair.first] = dmxPair.second;
+        values[dmxPair.first] = dmxPair.second;
         if (i != 0)
         {
             // calculate the increment to go from one pair to another
@@ -75,12 +80,13 @@ void ChannelModifier::setModifierMap(QList<QPair<uchar, uchar> > map)
                 // is what we wanted. Through int and uchar: a float
                 // above 127 converted straight to char is undefined
                 // behaviour (UBSan, matrix 2).
-                m_values[p] = char(uchar(qBound(0, int(floatVal), 255)));
+                values[p] = char(uchar(qBound(0, int(floatVal), 255)));
                 floatVal += dmxInc;
             }
         }
         lastDMXPair = dmxPair;
     }
+    std::copy(values.constBegin(), values.constEnd(), m_values.begin());
 // Enable the following to display the template full range of value
 /*
     qDebug() << "Template:" << m_name;
@@ -101,8 +107,6 @@ uchar ChannelModifier::getValue(uchar dmxValue) const
 
 QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
 {
-    QFile::FileError error;
-
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
@@ -110,7 +114,15 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
     if (file.open(QIODevice::WriteOnly) == false)
         return file.error();
 
-    QXmlStreamWriter doc(&file);
+    write(&file);
+    file.close();
+
+    return QFile::NoError;
+}
+
+void ChannelModifier::write(QIODevice *device) const
+{
+    QXmlStreamWriter doc(device);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCChannelModifierDocument);
@@ -128,17 +140,31 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
     }
 
     /* End the document and close all the open elements */
-    error = QFile::NoError;
     doc.writeEndDocument();
-    file.close();
+}
 
-    return error;
+QByteArray ChannelModifier::toXML() const
+{
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    write(&buffer);
+    return buffer.data();
+}
+
+bool ChannelModifier::fromXML(const QByteArray &bytes, Type type)
+{
+    QXmlStreamReader doc(bytes);
+    while (!doc.atEnd())
+    {
+        if (doc.readNext() == QXmlStreamReader::DTD)
+            break;
+    }
+    return !doc.hasError() && read(&doc, type) == QFile::NoError && !doc.hasError()
+           && !m_map.isEmpty();
 }
 
 QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
 {
-    QFile::FileError error = QFile::NoError;
-
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
@@ -154,12 +180,15 @@ QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
         if (doc->readNext() == QXmlStreamReader::DTD)
             break;
     }
-    if (doc->hasError())
-    {
-        QLCFile::releaseXMLReader(doc);
-        return QFile::ResourceError;
-    }
+    const QFile::FileError error = doc->hasError() ? QFile::ResourceError : read(doc, type);
+    QLCFile::releaseXMLReader(doc);
+    if (error == QFile::NoError)
+        setSourceFile(fileName);
+    return error;
+}
 
+QFile::FileError ChannelModifier::read(QXmlStreamReader *doc, Type type)
+{
     QList< QPair<uchar, uchar> > modMap;
 
     if (doc->dtdName() == KXMLQLCChannelModifierDocument)
@@ -205,7 +234,5 @@ QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
         setModifierMap(modMap);
     }
 
-    QLCFile::releaseXMLReader(doc);
-
-    return error;
+    return QFile::NoError;
 }

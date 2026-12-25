@@ -216,6 +216,7 @@ bool ShowTreeController::replay(quint32 cueId, quint32 layerId, QString *why)
             base << fid;
     setEditedCue(cueId);
     m_previewHeld = false;      // the latest action wins, as Play
+    releaseStopHold();
     m_replayCue = cueId;
     m_replayBase = base;
     m_replaySet = set;
@@ -572,6 +573,10 @@ void ShowTreeController::slotSettled()
     m_settleEffects.clear();
     m_settleCue = false;
     if (m_doc->isLocked())
+        return;
+    // STOP ALL, or the show has the stage in Rehearsal: an edit alone brings
+    // nothing back, only a pick, Play or Replay.
+    if (m_stopHeld || (m_previewHeld && picksStayOffStage()))
         return;
     if (times && (m_previewState == PreviewState::Playing || previewsUnfiredHit()) && replay(m_previewCue))
         return;                 // its effects play from their start too

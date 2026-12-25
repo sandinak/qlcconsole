@@ -1827,6 +1827,42 @@ void InputOutputMap_Test::claimReleaseDumpReset()
     }
 }
 
+void InputOutputMap_Test::blackoutHoldsForANewOutput()
+{
+    InputOutputMap iom(m_doc, 2);
+    IOPluginStub* stub = static_cast<IOPluginStub*>
+                                (m_doc->ioPluginCache()->plugins().at(0));
+    QVERIFY(stub != NULL);
+    iom.setOutputPatch(0, stub->name(), stub->outputs().at(0), 0);
+    iom.setBlackout(true);
+    QVERIFY(iom.outputPatch(0)->blackout());
+
+    // A first output, another leg, and a universe that was not there.
+    iom.setOutputPatch(1, stub->name(), stub->outputs().at(1), 1);
+    QVERIFY2(iom.outputPatch(1)->blackout(), "an output patched under Blackout was live");
+    iom.setOutputPatch(0, stub->name(), stub->outputs().at(2), 2, false, 1);
+    QVERIFY(iom.outputPatch(0, 1) != NULL);
+    QVERIFY(iom.outputPatch(0, 1)->blackout());
+    QVERIFY(iom.addUniverse());
+    iom.setOutputPatch(2, stub->name(), stub->outputs().at(3), 3);
+    QVERIFY2(iom.outputPatch(2)->blackout(), "a universe added under Blackout was live");
+
+    // What goes out is dark, and one press brings it back.
+    QList<Universe*> unis = iom.claimUniverses();
+    unis[2]->setChannelCapability(42, QLCChannel::Intensity);
+    unis[2]->write(42, 200);
+    iom.releaseUniverses();
+    unis[2]->dumpOutput(unis[2]->postGMValues()->mid(0, unis[2]->usedChannels()), true);
+    QCOMPARE(int(uchar(stub->m_universe.at(3 * 512 + 42))), 0);
+    iom.setBlackout(false);
+    QVERIFY(!iom.outputPatch(2)->blackout());
+    QCOMPARE(int(uchar(stub->m_universe.at(3 * 512 + 42))), 200);
+    // Made with Blackout off: live, as ever.
+    QVERIFY(iom.addUniverse());
+    iom.setOutputPatch(3, stub->name(), stub->outputs().at(1), 1);
+    QVERIFY(!iom.outputPatch(3)->blackout());
+}
+
 void InputOutputMap_Test::blackout()
 {
     InputOutputMap iom(m_doc, 4);
