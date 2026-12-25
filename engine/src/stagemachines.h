@@ -114,6 +114,8 @@ public:
     QList<HandCall> handCalls() const;
     /** Whether the show has machinery a person moves */
     bool hasHandMoved() const;
+    /** Whether @a fixture is machinery a person moves */
+    static bool isHandMoved(const Fixture *fixture);
     /** Somebody says call @a serial of @a fixture is done. False when it is
      *  not the last call, or was done already. */
     bool confirmHandMove(quint32 fixture, quint32 serial);
@@ -152,7 +154,6 @@ private:
     /** The step Back on @a list goes to; -1: none */
     static int backStep(const Chaser *list);
 
-    static bool isHandMoved(const Fixture *fixture);
     /** Put on @a poses what @a set sets on the machinery people move;
      *  what that asks them for goes to @a moves. */
     void take(const Levels &set, const QString &at, Levels *poses, HandMoves *moves) const;

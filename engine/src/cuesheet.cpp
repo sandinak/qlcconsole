@@ -216,7 +216,7 @@ CueSheet CueSheet::build(Doc *doc, quint32 productionId)
             r.needsWork = cue.needsWork;
             // Crew calls: on the row, and gathered per station for the paper.
             if (const CrewCalls *crew = doc->crewCalls())
-                for (const ShowTree::CrewCall &c : crew->callsOf(cue.id))
+                for (const ShowTree::CrewCall &c : crew->callsOnPaper(cue.id))
                 {
                     const QString station = crew->stationName(c.station);
                     if (station.isEmpty())
