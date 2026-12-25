@@ -2162,6 +2162,71 @@ void TrackBack_Test::pickingACueWorksEachCueOutOnceForTheHeldMachinery()
                             .arg(worked).arg(cues.size())));
 }
 
+/* His bug, 2026-12-23: "the curtain closed when I selected the hit .. cause
+   it was tracked". A hit looked back through the hits before it for the
+   curtain, never through its cue's list; a sub-cue only through the
+   sub-cues before it. */
+void TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt()
+{
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setName("Main drape 2");
+    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+    curtain->setAddress(0);
+    QVERIFY(m_doc->addFixture(curtain));
+    const quint32 id = curtain->id();
+    auto sceneAt = [&](const QString &name, uchar value) {
+        Scene *s = new Scene(m_doc);
+        s->setName(name);
+        s->setValue(id, 0, value);
+        m_doc->addFunction(s);
+        Target t;
+        t.function = s->id();
+        return t;
+    };
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    m_list = st->addCueList(prod, "Show list");
+    const quint32 opens = st->addCue(m_list, -1, "Opens");
+    QVERIFY(st->addLayer(opens, sceneAt("Open", 200)) != ShowTree::invalidId());
+    const quint32 later = st->addCue(m_list, 0, "Later");       // says nothing of it
+    const quint32 sub = st->addSubCue(later, "Sub");
+    // A hit before it that closes the curtain: nothing to do with the next.
+    const quint32 closes = st->addHit(ShowTree::HitScope::Production, prod, "Closes");
+    QVERIFY(st->addLayer(closes, sceneAt("Closed", 10)) != ShowTree::invalidId());
+    const quint32 stab = st->addHit(ShowTree::HitScope::Cue, later, "Stab");
+    const quint32 anywhere = st->addHit(ShowTree::HitScope::Production, prod, "Anywhere");
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    rules->rebuild();
+
+    auto drawn = [&]() {
+        settle(5);
+        QByteArray v;
+        return rules->heldForEdit(id, &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
+    };
+    auto rig = [&]() {
+        return int(uchar(m_doc->inputOutputMap()->universes().at(0)->preGMValues().at(0)));
+    };
+    st->pickCue(later);
+    QCOMPARE(drawn(), 200);
+    const int stood = rig();
+    for (quint32 pick : { stab, anywhere, sub })
+    {
+        st->pickCue(pick);
+        QCOMPARE(drawn(), 200);
+        QCOMPARE(rig(), stood);             // the real one never moves for a pick
+    }
+    // The hit that sets the curtain: picked, it waits to be fired; its Solo
+    // shows it.
+    st->pickCue(closes);
+    QCOMPARE(drawn(), 200);
+    QCOMPARE(rig(), stood);
+    st->setPreviewSolo(closes, st->cue(closes)->layers.first().id);
+    QCOMPARE(drawn(), 10);
+    QCOMPARE(rig(), stood);
+}
+
 /* The pick asks about the curtains, the cue page and the review about the
    hazards: a few fixtures of the cue. Their bytes are what the whole cue's
    levels give them, from only the scenes that set them -- a pick on

@@ -616,8 +616,8 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QPushButton *hset = hbox->findChild<QPushButton *>(QStringLiteral("crHazardSetUp"));
         QVERIFY(hset != nullptr);
         QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
-        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · DISARMED")), qPrintable(hlist->text()));
-        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · DISARMED")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
         // The box offers where to set the buttons: unset, then with one set.
         shoot(run, QStringLiteral("hazards-run-box-set-up-buttons"), true);
         {
@@ -638,8 +638,17 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
         QVERIFY(chip != nullptr);
         QVERIFY(chip->isVisibleTo(m_app));
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         OutputRuleKeeper *k = doc->outputRuleKeeper();
+        // Design: nothing fires, armed or not, and both say so.
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design)"));
+        k->armHazards();
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design) · ARMED"));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")));
+        k->disarmHazards(QStringLiteral("the test"));
+        doc->setRehearsalMode(true);
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         k->armHazards();
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED"));
@@ -654,6 +663,8 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         QVERIFY(chip->toolTip().contains(QStringLiteral("Disarmed: the test")));
+        doc->setMode(Doc::Design);
+        settle(50);
     }
     unpark->click();
     settle(100);

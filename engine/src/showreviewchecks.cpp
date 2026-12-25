@@ -1083,14 +1083,14 @@ static void fix20(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (fx == nullptr || !fx->behaviourOverridden() || FixtureRest::behaviourRefused(fx))
             continue;
         const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
-        // H3: what it would be without the unit's word -- its type's row, else the guess.
+        // What it would be without the unit's word: an old show's type row, else the definition or the guess.
         const Fixture::Behaviour guess = FixtureRest::defaultBehaviour(fx);
         if (set == guess)
             continue;
         const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
         const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx);
         out << ReviewContext::make(QStringLiteral("FIX-20"), ReviewFinding::Note,
-            (typed ? tr("%1 behaves as %2 (its type's row in Show Settings ▸ Hazards says %3).")
+            (typed ? tr("%1 behaves as %2 (its old hazard type says %3).")
                    : tr("%1 behaves as %2 (its definition suggests %3)."))
                 .arg(fx->name(), Fixture::behaviourName(set), Fixture::behaviourName(guess)),
             fixtureKeys({ fx->id() }), QByteArray::number(int(set)) + '/' + QByteArray::number(int(guess)),
@@ -1270,7 +1270,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
-    QStringList burst, running, phoned, unheld, alone, lso;
+    QStringList burst, running, phoned, unheld, alone, lso, keep;
+    QList<quint32> keepIds;
     // Its key is set on this computer, but nobody can press it now (its device away, not patched, turned off).
     QStringList burstDead, runningDead;
     QList<quint32> burstDeadIds, runningDeadIds;
@@ -1287,11 +1288,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                                                       : QList<quint32>({ OutputRuleKeeper::kBoardOperator });
         // The show is incomplete: nobody, or somebody with no hold -- never fires.
         if (list.isEmpty())
-        {
-            alone << fx->name();
-            aloneIds << id;
-            continue;
-        }
+            continue;               // said below, for every hazard
         QStringList lost;
         for (quint32 s : list)
             if (keeper != nullptr && !keeper->spotterHasHoldId(s))
@@ -1322,6 +1319,22 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         // This computer cannot hold (arm) for the Board operator.
         if (!list.contains(OutputRuleKeeper::kBoardOperator))
             continue;
+        /* One its spotters must hold needs this computer's Hazard hold as
+           well as its Hazard arm. */
+        if (!isBurst && keeper != nullptr && keeper->mustHold(id)
+            && (desk == nullptr || !desk->isLive(DeskRecord::HazardHold)))
+        {
+            if (desk != nullptr && desk->isSet(DeskRecord::HazardHold))
+            {
+                burstDead << fx->name();
+                burstDeadIds << id;
+            }
+            else
+            {
+                keep << fx->name();
+                keepIds << id;
+            }
+        }
         const DeskRecord::Role needs = isBurst ? DeskRecord::HazardHold : DeskRecord::HazardArm;
         if (desk != nullptr && desk->isLive(needs))
             continue;
@@ -1334,17 +1347,101 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         (isBurst ? burst : running) << fx->name();
         (isBurst ? burstIds : runningIds) << id;
     }
+    /* Nobody on its list: whether or not a cue uses it yet (the owner,
+       2026-12-23: "a hazard with no spotters is never allowed to fire and
+       should indicate that and throw a review error"). */
+    if (keeper != nullptr)
+        for (quint32 id : keeper->hazards())
+            if (const Fixture *fx = ctx.doc()->fixture(id); fx != nullptr && keeper->spottersOf(id).isEmpty())
+            {
+                alone << fx->name();
+                aloneIds << id;
+            }
     if (!alone.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("Cues fire %1, but it has no spotter: it never fires. Give it its spotters in "
+            tr("NO SPOTTER on %1: it never fires, in any mode. Tick who must clear it in "
                "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
             fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
+    /* Per mode (the owner, 2026-12-23: dry or live "per modes ... and have
+       alerts as needed"): the show's own settings, whatever mode it is in. */
+    if (keeper != nullptr)
+    {
+        using Mode = OutputRuleKeeper::ShowMode;
+        using Firing = OutputRuleKeeper::Firing;
+        const OutputRuleKeeper::SpotterPlan plan = keeper->spotterPlan();
+        QStringList dry, noRehearsal, lsoRehearsal, fewer, real;
+        QList<quint32> dryIds, noRehearsalIds, lsoRehearsalIds, fewerIds, realIds;
+        for (quint32 id : keeper->hazards())
+        {
+            const Fixture *fx = ctx.doc()->fixture(id);
+            if (fx == nullptr)
+                continue;
+            if (keeper->startsAs(id, Mode::Operate) == Firing::Dry)
+            {
+                dry << fx->name();
+                dryIds << id;
+            }
+            const QList<quint32> inShow = plan.listOf(id), rehearsal = plan.listIn(id, Mode::Rehearsal);
+            if (rehearsal.isEmpty() && !inShow.isEmpty())
+            {
+                noRehearsal << fx->name();
+                noRehearsalIds << id;
+            }
+            else if (!rehearsal.isEmpty() && keeper->lacksLso(fx, Mode::Rehearsal) && !keeper->lacksLso(fx))
+            {
+                lsoRehearsal << fx->name();
+                lsoRehearsalIds << id;
+            }
+            else if (std::any_of(inShow.cbegin(), inShow.cend(),
+                                 [&rehearsal](quint32 s) { return !rehearsal.contains(s); }))
+            {
+                fewer << QStringLiteral("%1 (%2)").arg(fx->name(), keeper->spotterNames(rehearsal));
+                fewerIds << id;
+            }
+            if (keeper->isBurstHazard(id) && keeper->startsAs(id, Mode::Rehearsal) == Firing::Live)
+            {
+                real << fx->name();
+                realIds << id;
+            }
+        }
+        auto say = [&out](ReviewFinding::Severity severity, const QString &text, const QList<quint32> &ids,
+                          const QByteArray &key) {
+            if (!ids.isEmpty())
+                out << ReviewContext::make(QStringLiteral("FIX-22"), severity, text, fixtureKeys(ids), key,
+                                           QStringLiteral("hazards"), variantIds(ids));
+        };
+        say(ReviewFinding::Blocker,
+            tr("DRY RUN in Operate on %1: its cues go and the audience never sees it. Set it to Live in "
+               "Show Settings ▸ Hazards.").arg(dry.join(QStringLiteral(", "))), dryIds, QByteArray("drylive"));
+        say(ReviewFinding::Blocker,
+            tr("NO SPOTTER in Rehearsal on %1: it never fires there. Tick who clears it, or use the same list as "
+               "Operate, in Show Settings ▸ Hazards.").arg(noRehearsal.join(QStringLiteral(", "))),
+            noRehearsalIds, QByteArray("nospotterrehearsal"));
+        say(ReviewFinding::Blocker,
+            tr("%1 needs a laser safety officer, and in Rehearsal only the Board operator is on its list: it never "
+               "fires there. Add the LSO in Show Settings ▸ Hazards.").arg(lsoRehearsal.join(QStringLiteral(", "))),
+            lsoRehearsalIds, QByteArray("nolsorehearsal"));
+        say(ReviewFinding::Warning,
+            tr("Fewer people clear these in Rehearsal than in Operate: %1. Check that is what you want in "
+               "Show Settings ▸ Hazards.").arg(fewer.join(QStringLiteral(", "))), fewerIds, QByteArray("fewer"));
+        say(ReviewFinding::Warning,
+            tr("FIRES FOR REAL in Rehearsal: %1. Each run of its cue uses some up. Set it to Dry for Rehearsal in "
+               "Show Settings ▸ Hazards, or accept this.").arg(real.join(QStringLiteral(", "))), realIds,
+            QByteArray("realrehearsal"));
+    }
     if (!lso.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1, whose type needs a laser safety officer, but only the Board operator is on its "
                "list: it never fires. Add the LSO to its spotters in Show Settings ▸ Hazards.")
                 .arg(lso.join(QStringLiteral(", "))),
             fixtureKeys(lsoIds), QByteArray("nolso"), QStringLiteral("hazards"), variantIds(lsoIds));
+    if (!keep.isEmpty())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("Cues fire %1, set to Must Hold with the Board operator among its spotters, but no Hazard hold is "
+               "set on this computer: they never fire. Set Hazard hold in Control ▸ Control Surfaces… ▸ Hazards, "
+               "or make it Arm Once in Show Settings ▸ Hazards.")
+                .arg(keep.join(QStringLiteral(", "))),
+            fixtureKeys(keepIds), QByteArray("keephold"), QStringLiteral("hazardkeys"), variantIds(keepIds));
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "
@@ -1660,23 +1757,18 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
         const Fixture::Behaviour b = FixtureRest::behaviour(fx);
         if (!Fixture::isHazardBehaviour(int(b)) && b != Fixture::SwitchBehaviour)
             continue;
-        /* Hazard workflow H3 (board Q407 C): where its kind comes from -- the
-           unit set by hand, its type's row in the show, or a guess. A
-           guessed hazard whose type can have a row is offered Confirm (a
-           one-click fix that makes the row from what it is now). */
-        OutputRuleKeeper::HazardType type;
-        const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx, &type);
+        /* Where its kind comes from: its definition, the unit set by hand, an
+           old show's type row (FIX-29), or a guess. */
         const bool hazard = Fixture::isHazardBehaviour(int(b));
-        const bool guessed = hazard && !fx->behaviourOverridden() && !typed
-                             && !OutputRuleKeeper::typeKeyOf(fx).isEmpty();
-        // Offered only when every unit of the type is guessed the same kind.
-        const QString refused = guessed && keeper != nullptr ? keeper->confirmProblem(fx) : QString();
-        const bool confirmable = guessed && keeper != nullptr && refused.isEmpty();
-        QString source = fx->behaviourOverridden() ? tr("set by hand")
-                                                   : typed && hazard ? tr("its type, Show Settings ▸ Hazards")
-                                                                     : tr("guessed");
-        if (typed && hazard && type.clearanceMm > 0.0)
-            source += tr("; keep clear %1").arg(MeasurementUnits::formatLength(type.clearanceMm));
+        const bool typed = hazard && keeper != nullptr && keeper->hazardTypeOf(fx);
+        const bool declared = hazard && FixtureRest::declaredBehaviour(fx) == b;
+        QString source = declared ? tr("its definition")
+                                  : fx->behaviourOverridden() ? tr("set by hand")
+                                                              : typed ? tr("its old hazard type") : tr("guessed");
+        if (hazard && fx->hazardClearanceMm() > 0.0)
+            source += tr("; keep clear %1").arg(MeasurementUnits::formatLength(fx->hazardClearanceMm()));
+        if (hazard && !fx->hazardNotes().isEmpty())
+            source += QStringLiteral("; ") + fx->hazardNotes();
         QString what;
         switch (b)
         {
@@ -1691,17 +1783,53 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
                 break;
         }
         QString message = tr("%1 behaves as %2 (%3): it %4.").arg(fx->name(), Fixture::behaviourName(b), source, what);
-        if (confirmable)
-            message += QLatin1Char(' ') + tr("Confirm makes its type's row, so every unit of the type is a %1.")
-                                              .arg(Fixture::behaviourName(b));
-        else if (guessed && !refused.isEmpty())
-            message += QLatin1Char(' ') + refused;
-        /* A confirmable one is Fix'd here (its jump says so); the
-           fingerprint is the kind alone, as before H3, so an acceptance
-           made then still stands. */
+        // The fingerprint is the kind alone, so an acceptance made before still stands.
         out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Note, message,
             fixtureKeys({ fx->id() }), QByteArray::number(int(b)),
-            confirmable ? QStringLiteral("hazardtype") : QStringLiteral("fixtures"), variantIds({ fx->id() }));
+            QStringLiteral("fixtures"), variantIds({ fx->id() }));
+    }
+}
+
+/* A hazard type's row in a show saved before the definition decided (owner,
+   2026-12-23): it still protects as it did; Fix puts it on its fixtures.
+   Its limit, clearance and notes are said here: nothing on screen else does. */
+static void fix29(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
+    if (keeper == nullptr)
+        return;
+    for (const OutputRuleKeeper::HazardType &t : keeper->hazardTypes())
+    {
+        QList<quint32> units;
+        bool looser = false;
+        for (const Fixture *fx : ctx.doc()->fixtures())
+            if (fx != nullptr && OutputRuleKeeper::typeKeyOf(fx) == t.key())
+            {
+                units << fx->id();
+                looser = looser || (t.kind == int(Fixture::HazardRunningBehaviour) && !fx->behaviourOverridden()
+                                    && FixtureRest::guessBehaviour(fx) == Fixture::HazardBurstBehaviour);
+            }
+        QStringList says { Fixture::behaviourName(Fixture::Behaviour(t.kind)) };
+        if (t.limitMs > 0)
+            says << tr("a %1 Burst limit").arg(OutputRuleKeeper::limitText(t.limitMs));
+        if (t.needsLso)
+            says << tr("an LSO");
+        if (t.clearanceMm > 0.0)
+            says << tr("keep clear %1").arg(MeasurementUnits::formatLength(t.clearanceMm));
+        if (!t.notes.isEmpty())
+            says << t.notes;
+        QString message = units.isEmpty()
+            ? tr("An old hazard type is still in the show: %1 (%2). None of it is in the rig here.")
+                  .arg(OutputRuleKeeper::typeName(t), says.join(QStringLiteral(", ")))
+            : trn("%1 still has a hazard type from an older show (%2), for %n fixture(s).", int(units.size()))
+                  .arg(OutputRuleKeeper::typeName(t), says.join(QStringLiteral(", ")));
+        message += QLatin1Char(' ') + tr("Hazards come from the definition now: Fix puts this on its fixtures.");
+        if (looser)
+            message += QLatin1Char(' ') + tr("Some of them then need a hold to fire: they are Bursts by their "
+                                             "definition or name.");
+        out << ReviewContext::make(QStringLiteral("FIX-29"), ReviewFinding::Warning, message,
+            units.isEmpty() ? QStringList { QStringLiteral("hazardtype:%1").arg(t.key()) } : fixtureKeys(units),
+            t.key().toUtf8(), QStringLiteral("hazards"), QVariantList { t.key() });
     }
 }
 
@@ -2366,12 +2494,15 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "
              "armed it. With neither set on this computer, every cue that sets one skips it. Set them in "
              "Control ▸ Control Surfaces… ▸ Hazards."), fix22 },
+        { QStringLiteral("FIX-29"), tr("Hazard types from an older show"), S::Fixtures,
+          tr("Show Settings had a list of hazard types; a fixture's definition says it now. A show saved with "
+             "that list keeps every protection it gave. Fix moves one type's row onto its fixtures: its kind, "
+             "Burst limit, laser safety officer, clearance and notes. Nothing gets less protected."), fix29 },
         { QStringLiteral("FIX-23"), tr("Hazards and switches"), S::Fixtures,
-          tr("Every hazard (Burst or Running) and every switch, guessed from its definition and name, "
-             "given by its type's row (Show Settings ▸ Hazards) or set by hand: a stop and a run treat them "
-             "differently from a light. Check each is what it is, then accept it; one that changes (a rename "
-             "can) is listed again. A guessed hazard offers Confirm: it makes its type's row, so every unit "
-             "of the type is that kind of hazard whatever its name."),
+          tr("Every hazard (Burst or Running) and every switch, said by its definition, set by hand, or guessed "
+             "from its type and name: a stop and a run treat them differently from a light. Check each is what "
+             "it is, then accept it; one that changes (a rename can) is listed again. A guess is best said in "
+             "the definition: the Fixture Editor's Hazard tab."),
           [](ReviewContext &ctx, QList<ReviewFinding> &out) { fix23(ctx, out); fix23RunsBursts(ctx, out); } },
         { QStringLiteral("FIX-24"), tr("An effect on a hazard"), S::Fixtures,
           tr("A hazard takes only its cue's own level: an EFX, an RGB matrix, an effect look or a chase "

@@ -150,10 +150,29 @@ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('crewpin',p);send(
 function beat(){send('QLC+CREW|beat')}
 /* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
 beatTimer=setInterval(beat,250);
+/* Too many tries, by anyone: the PIN kept here may well be right, so it is
+   kept and tried again; only a wrong one is forgotten. */
+var since=0,pinRetry=null;
+function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong crew PIN.';
+ clearTimeout(pinRetry);
+ if(w==='locked')pinRetry=setTimeout(function(){var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)},30000);
+ else if(w!=='ok')save('crewpin',null)}
+/* The Wi-Fi went without closing the socket: the browser may keep it for
+   minutes, saying nothing. After three quiet seconds it is given up and a
+   new one tried, with the page's own card and PIN. */
+var GONE=3000;
+function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
+ if(ws.readyState===1?t<GONE:t<2*GONE)return;
+ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
+ if(gone)gone()}
+setInterval(dropDead,500);
 function connect(){
+ since=performance.now();
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p);
-  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr)};
+ ws.onopen=function(){retry=500;send('QLC+CREW|hello');
+  // Who this is first, then its PIN: a phone the console knows is not one more stranger guessing.
+  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr);
+  var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)};
  ws.onclose=function(){ws=null;heard=-1;label();
   $('hint').textContent='Lost the console. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
  ws.onerror=function(){try{ws.close()}catch(e){}};
@@ -161,7 +180,7 @@ function connect(){
   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    $('hint').textContent='';
    draw()}
-  else if(p[0]==='CREW'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong crew PIN.';if(p[2]!=='ok')save('crewpin',null)}
+  else if(p[0]==='CREW'&&p[1]==='pin')pinSaid(p[2]);
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
   else if(p[0]==='CREW'&&p[1]==='doneack'&&p[2]!=='ok'){$('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That move was called again: look at it once more.'}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){

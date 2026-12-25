@@ -110,25 +110,29 @@ private slots:
      *  one: the stations, spotters, tokens, PINs and web access as they
      *  were, and a phone paired meanwhile let go; ids are never reused */
     void cancelTakesBackWhatWorkedAtOnce();
-    /** Print QR Codes… (both tabs): one sheet with every crew station and
+    /** Print Sheets… ▸ QR Codes Only… (both tabs): one sheet with every crew station and
      *  spotter, labelled with role and name, the address in words, never
      *  a token; no reachable address says so and prints nothing */
     void onePrintedSheetHoldsEveryPhone();
+    /** Print Sheets…: a page for each phone user with their QR, the crew
+     *  PIN (never the show's), their job (kept with the show, one step) and
+     *  their cues, on as many pages as they need; no secret in words */
+    void eachPhoneUserGetsASheet();
     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
      *  just added, at 1024x640, 1280x800 and 1470x956 */
     void phoneTabsShots();
-    /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
-     *  types -- a row per fixture type (added from the rig's types), its
-     *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
-     *  mm, shown in millimetres after a switch), an LSO only for Running,
-     *  the hazard's row saying it never fires without one; applied on OK
-     *  only; read-only in Operate; a row taken away says its units stay
-     *  hazards. Shots at three sizes. */
-    void theHazardTypesAreRowsOfTheShow();
+    /** Show Settings ▸ Hazards has no list of hazard types (the definition
+     *  says it). An older show's row still counts and is said on its
+     *  hazard's row, its distance in Settings ▸ Units; the page's OK leaves
+     *  it, and moved onto its fixture the row says the same. */
+    void theHazardsPageHasNoTypesButSaysAnOldOne();
     /** H3, the one pin: a unit's kept protections said on its hazard row
      *  with Clear Kept Protections… (and a link to it): Design only, the
      *  show's PIN asked, clears and is one undo step. */
     void keptProtectionsCanBeClearedFromTheHazardRow();
+    /** Fixture Properties ▸ Edit Limits…: a Burst limit, an LSO, a clearance
+     *  and notes; several at once, "mixed" left alone; looser asks the PIN. */
+    void aHazardsLimitsAreEditedInFixtureProperties();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

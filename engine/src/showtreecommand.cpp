@@ -3786,8 +3786,12 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 cue.hold = hold;
                 m_st->setCue(cue);
             }
-            res.message = go ? tr("%1: waits for GO.").arg(cuesText(cues))
-                             : tr("%1: the next cue follows by itself after %2 s.").arg(cuesText(cues)).arg(secs);
+            if (list->looks)
+                res.message = tr("%1 holds %2 s, then fades out.").arg(cuesText(cues))
+                                  .arg(ShowTreeController::hitHoldMs(*m_st->cue(cues.first())) / 1000.0);
+            else
+                res.message = go ? tr("%1: waits for GO.").arg(cuesText(cues))
+                                 : tr("%1: the next cue follows by itself after %2 s.").arg(cuesText(cues)).arg(secs);
             res.keepSelection = named;
         }
     }

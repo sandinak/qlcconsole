@@ -1941,6 +1941,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setMovedByPerson(fixture->isMovedByPerson(), fixture->movedByStation());
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
+        newFixture->setHazardWords(fixture->hazardClearanceMm(), fixture->hazardNotes());
         newFixture->setOwner(fixture->owner());
         newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());

@@ -924,6 +924,9 @@ public:
     /** What is selected in the Show Tree (cue lists, cues, hits). */
     void setSelectedTargets(const QList<Target> &targets);
     QList<Target> selectedTargets() const { return m_selected; }
+    /** What Design arms the keys of: the selection, or the cue on stage as
+     *  the preview when that is another one (picked in the Run tab). */
+    QList<Target> lookedAt() const;
     /** The songs whose section rows are selected in the Show Tree: in
      *  Design they arm their song's triggers (Q422) as a selected cue does. */
     void setSelectedSongs(const QList<Place> &songs);
@@ -978,7 +981,7 @@ public:
     QList<quint32> freeStatusPads(quint32 universe) const;
     /** Why a Spotter status job cannot go on @a universe's @a channel (empty:
      *  it can): not a colour pad with a known dialect (a single-colour lamp
-     *  could not tell FIRING from READY), or the board's Shift key. */
+     *  could not tell ACTIVE from READY), or the board's Shift key. */
     QString statusJobRefusal(quint32 universe, quint32 channel) const;
     /** How @a universe's @a channel takes a status lamp. */
     SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;
@@ -1497,6 +1500,8 @@ private:
     int m_keyBindings = 0;
     quint32 m_runTabList = 0xFFFFFFFF;
     QList<Target> m_selected;
+    void slotPreviewChanged();
+    quint32 m_shownCue = 0xFFFFFFFF;    ///< slotPreviewChanged(): the last one said
     QList<Place> m_selectedSongs;
     /** Triggers a newer build wrote, kept as they came (keptTriggers()). */
     QList<KeptTrigger> m_kept;
