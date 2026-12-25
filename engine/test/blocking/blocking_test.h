@@ -46,6 +46,7 @@ private slots:
     void theStickInDesignMovesTheHomeUnlessRecording();
     /** A board's fader on a move: tried part way, never in the show. */
     void aMoveIsTriedPartWayInThePreviewOnly();
+    void aHitOverACueKeepsItsRecordedMoves();
     void theLayersAimedAtATarget();
     /** The stage areas and the show's marks: a move goes to one by name. */
     void aMoveGoesToAPointByName();
