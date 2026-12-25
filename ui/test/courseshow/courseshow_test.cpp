@@ -5367,15 +5367,15 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
+    // A fade time typed replays the cue: back to the Fan for a moment, then
+    // the fade. A slow machine read the beams in that moment (coverage run).
     settle(400);
-    // On a busy machine the preview may not have got to the new cue by now.
-    waitUntil([&pans, &fanPans]() { return pans() != fanPans; });
+    LESSON_STEP(waitUntil([&pans, &fanPans]() { return pans() != fanPans; }), "the beams didn't move");
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
         if (fx->name() == QLatin1String("SR Truss Spot 1") || fx->name() == QLatin1String("UST 1"))
             qInfo().noquote() << "[2.5]" << fx->name() << "sends" << sends(doc, fx->name(), int(fx->channels())).toHex(' ');
-    LESSON_STEP(crossPans != fanPans, "the beams didn't move");
     // Red on the spots: their colour wheel and ring each take the slot
     // nearest; the beams mix it.
     LESSON_STEP(waitUntil([doc, ringWhite, wheelWhite]() {
