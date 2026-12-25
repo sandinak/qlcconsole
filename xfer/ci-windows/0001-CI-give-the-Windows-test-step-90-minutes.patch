@@ -1,0 +1,38 @@
+From e58f3ef4265de0e7a8058a42b8fb4ead57626af2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 02:35:25 +0000
+Subject: [PATCH] CI: give the Windows test step 90 minutes
+
+next's Windows Test step took 54:50 and 54:35 on its last two green
+runs, and a branch carrying the hits train hit the 60-minute limit
+with every finished program passing. Raise the step's limit to 90.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hzmmGQ3jtjtu9XmKqy
+---
+ .github/workflows/build.yml | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 9d3a1fe213..b337d241cd 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -603,10 +603,13 @@ jobs:
+       # runner goes in SKIP below, with its reason, never silently.
+       # (unittest.sh itself also works under MSYS2: ./unittest.sh ui build.)
+       - name: Test
+-        # Not a hang: the 335 test programs take 37-41 minutes here (the
++        # Not a hang: the 335 test programs took 37-41 minutes here (the
+         # per-program seconds are printed), runner speed varies by a third,
+         # and 45 left no margin once the train added tests (2026-12-07).
+-        timeout-minutes: 60
++        # 60 ran out on 2026-12-24: next's last green runs took 54:50 and
++        # 54:35, and a branch with the hits train (363+ programs) was cut
++        # off at 60:00 with every finished program passing.
++        timeout-minutes: 90
+         env:
+           # The wall-clock asserts relax here as on the coverage leg: four
+           # shared vCPUs whose speed swings ~2x within a day (showscale_test
+-- 
+2.43.0
+
