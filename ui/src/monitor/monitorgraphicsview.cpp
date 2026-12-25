@@ -211,6 +211,14 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
             for (auto it = m_fixtures.begin(); it != m_fixtures.end(); ++it)
                 it.value()->setHeldForEdit(k->heldForEdit(it.key()));
         });
+    // A hazard in Design is drawn as its cue sets it: a pick redraws it.
+    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardPictureChanged, this, [this]() {
+            for (quint32 fid : m_doc->outputRuleKeeper()->hazards())
+                if (MonitorFixtureItem *item = m_fixtures.value(fid, nullptr))
+                    item->slotUpdateValues();
+            rebuildEmissionOverlay();
+        });
     // Parked: the P beside it (board Q351).
     if (m_doc != nullptr && m_doc->programmer() != nullptr)
         connect(m_doc->programmer(), &ProgrammerController::parkChanged, this, [this]() {
@@ -1053,15 +1061,25 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
     for (quint32 fid : hazards)
     {
         MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
-        if (item == nullptr || !item->isVisible())
+        /* Behind its structure's count, or with the rig's fixtures not shown,
+           a hazard is still marked: only its layer's eye hides it. */
+        if (item == nullptr || (!item->isVisible() && !hazardMarkedWhileHidden(fid)))
             continue;
         const QRectF box = item->sceneBoundingRect();
         const QPointF c = box.center();
         const qreal r = qMax<qreal>(10.0, qMax(box.width(), box.height()) * 0.65);
         const HazardViz::State s = m_hazardViz->state(fid);
-        if (s == HazardViz::Firing)
-            HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid), m_hazardViz->age(fid), r / 13.0);
+        // A laser's own light is drawn (its beams): no haze round it.
+        if (m_hazardViz->isBurst(fid) || !m_hazardViz->isLaser(fid))
+        {
+            if (s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry)
+                HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid),
+                                    s == HazardViz::Preview ? HazardViz::kStillAge : m_hazardViz->age(fid), r / 13.0);
+            else if (s == HazardViz::Skipped)
+                HazardViz::drawSkippedOutline(*painter, c, QPointF(), r * 1.8);
+        }
         HazardViz::drawState(*painter, c, s, r);
+        HazardViz::drawTag(*painter, c, s, r, m_hazardViz->hasNoSpotter(fid));
     }
 }
 
@@ -4396,6 +4414,13 @@ void MonitorGraphicsView::refreshBeneath()
         }
         mfi->setBeneath(beneath);
     }
+}
+
+bool MonitorGraphicsView::hazardMarkedWhileHidden(quint32 fid) const
+{
+    MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    return props != nullptr && !m_stageOnly && props->layer(props->fixtureLayer(fid)).visible
+           && (m_hazardViz->state(fid) != HazardViz::Idle || m_hazardViz->hasNoSpotter(fid));
 }
 
 bool MonitorGraphicsView::fixtureItemShouldBeVisible(quint32 fid) const
@@ -12936,7 +12961,8 @@ QPolygonF MonitorGraphicsView::fixtureProjection(quint32 fid) const
     if (dir.z() > -0.02f)
         return out;                       // level or upward: nothing lands
 
-    double deg = fixtureBeamAngle(fx, fx->channelValues(), traits);
+    double deg = fixtureBeamAngle(fx, m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->drawnValues(fx)
+                                                                     : fx->channelValues(), traits);
     if (deg <= 0.0 || deg >= 180.0)
         deg = 14.0;                       // undeclared: an ordinary spot
     const double half = qDegreesToRadians(deg / 2.0);
@@ -13030,7 +13056,9 @@ void MonitorGraphicsView::rebuildEmissionOverlay()
             if (fx == nullptr || !fixtureItemShouldBeVisible(fid))
                 continue;
             const FixtureVisualTraits traits = classifyFixture(fx);
-            const QByteArray vals = fx->channelValues();
+            // In Design a held laser as its cue sets it (tagged SAFE).
+            const QByteArray vals = m_doc->outputRuleKeeper() != nullptr
+                                        ? m_doc->outputRuleKeeper()->drawnValues(fx) : fx->channelValues();
             QColor live(Qt::white);
             uchar dim = 0;
             QVector3D dir;

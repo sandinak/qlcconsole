@@ -343,6 +343,10 @@ public:
      *  latest action wins, so a hold by a run lets go and it plays, in
      *  Design (docs/design/LIVE_BLIND.md). */
     void playPicked();
+    /** Replay: a Show Tree cue (@a layerOnly: the layer selected) from the
+     *  end of the cue before, with its fades and effects; anything else
+     *  loaded, from its start. Design only. */
+    void replayPicked(bool layerOnly = false);
     /** Operate: what is loaded (a scene, collection or chaser) is Blind --
      *  nothing of it reaches the stage -- until Play Live. True while it
      *  plays live. Leaving the Workbench or Design lets go (Blind again). */
@@ -550,6 +554,7 @@ private:
     void syncStackPreview();
     QPointer<QWidget> m_lentPane;
     QToolButton *m_soloBtn = nullptr;
+    QToolButton *m_replayBtn = nullptr;
     bool m_ownPreview = false;          //!< the back end plays it (playsItself())
     static EffectPaneFactory s_effectPane;
 

@@ -1006,8 +1006,13 @@ QList<DeskRecord::Role> DeskRecord::deadHazardRoles() const
     const QList<quint32> hazards = k->hazards();
     bool burst = false, running = false;
     for (quint32 id : hazards)
-        if (k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
+        if (k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator)
+            || k->spotterPlan().listIn(id, OutputRuleKeeper::ShowMode::Rehearsal).contains(OutputRuleKeeper::kBoardOperator))
+        {
             (k->isBurstHazard(id) ? burst : running) = true;
+            // One its spotters must hold needs the desk's hold as well.
+            burst = burst || k->mustHold(id);
+        }
     if (burst && dead(HazardHold))
         out << HazardHold;
     if (running && dead(HazardArm))

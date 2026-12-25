@@ -739,6 +739,12 @@ How it keeps the show safe:
   other GO takes (the console's keys, the Run tab, the pad, OSC), so cues
   hold the Design previews and play exactly as from the console.
 
+- **A late GO is not played.** A GO that a stalled Wi-Fi delivers more than
+  two seconds after the tap is refused, and the page says *Too late*. When
+  the console doesn't answer for two seconds, the page says **NO LINK** and
+  its GO is off until it is back; it reconnects by itself. STOP is always
+  tried.
+
 The page drives the cue list the console's Run tab plays (the one picked
 there, else the show's main list), the same list as the console's game
 controller, and shows that list's cues. A Companion button or an OSC

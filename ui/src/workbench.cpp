@@ -31,6 +31,8 @@
 #include <QLabel>
 #include <functional>
 #include <QTimer>
+#include <QToolTip>
+#include <QCursor>
 #include <QMenu>
 #include <QMessageBox>
 #include <QDebug>
@@ -558,6 +560,13 @@ void Workbench::buildHeader(QWidget *column)
         updateOnRig();
     });
     rigRow->addWidget(m_playBtn);
+    m_replayBtn = new QToolButton(head);
+    m_replayBtn->setObjectName(QStringLiteral("workbenchReplay"));
+    m_replayBtn->setText(tr("Replay"));
+    m_replayBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_replayBtn, &QToolButton::clicked, this, [this]() { replayPicked(); });
+    ShowTreeView::addReplayMenu(m_replayBtn, m_doc);
+    rigRow->addWidget(m_replayBtn);
     // W3: a cue plays in context (what tracks in too) or Solo.
     m_soloBtn = new QToolButton(head);
     m_soloBtn->setObjectName(QStringLiteral("workbenchSolo"));
@@ -1299,6 +1308,11 @@ void Workbench::updateOnRig()
     const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
                                 "stage on GO. Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
+    m_replayBtn->setVisible(canPlay);
+    m_replayBtn->setEnabled(design);
+    m_replayBtn->setToolTip(!design || (m_stack != nullptr && m_stack->playsItself())
+                                ? ShowTreeView::replayTip(design, m_stack != nullptr && m_stack->solo())
+                                : tr("Play what is loaded again from its start"));
     if (m_soloBtn != nullptr)
     {
         m_soloBtn->setVisible(m_stack != nullptr && m_stack->canSolo());
@@ -2984,6 +2998,35 @@ void Workbench::playPicked()
     if (m_stack != nullptr)
         m_stack->releaseRunHold();
     startPreview();
+    updateOnRig();
+}
+
+void Workbench::replayPicked(bool layerOnly)
+{
+    if (m_doc->isLocked() || m_stack == nullptr)
+        return;
+    // As Play: it is asking for the stage.
+    m_previewHeld = false;
+    if (m_heldByRun || (m_ownPreview && m_stack->ownPreviewHeld()))
+        m_stack->releaseRunHold();
+    m_heldByRun = false;
+    const bool playing = m_previewFunction != Function::invalidId() || m_ownPreview;
+    if (!playing)
+        startPreview();
+    if (m_ownPreview)
+    {
+        QString why;
+        if (!m_stack->replayOwnPreview(layerOnly, &why))
+        {
+            m_stack->startOwnPreview();
+            if (!why.isEmpty())
+                QToolTip::showText(QCursor::pos(), why, this);
+        }
+    }
+    else if (playing)
+    {
+        restartPreview();
+    }
     updateOnRig();
 }
 

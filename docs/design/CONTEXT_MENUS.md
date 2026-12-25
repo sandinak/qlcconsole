@@ -299,7 +299,7 @@ and the Workbench's (docked) layer row.
   Workbench
 - Place (Q222, the layer's own place in this cue): Release After This
   Cue; on a carried-in row also Untrack From This Cue and Go to <cue>
-- Kind: Capture into Palettes…, Why is this
+- Kind: Capture into Palettes…, Replay This Layer, Why is this
   on?, Design Effect…, Focus This Cue…, Split Layer (One per Group), Add
   Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene, Light on the
   Cyc: Not Meant
@@ -318,7 +318,7 @@ and the Workbench's (docked) layer row.
 
 **Cue / sub-cue / hit** — the tree's cue rows.
 - Open: Open in Workbench
-- Kind: Learn Trigger…, Skip Cue, Don't Move in Black into This Cue, Mode
+- Kind: Replay, Learn Trigger…, Skip Cue, Don't Move in Black into This Cue, Mode
   ▸, Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…,
   Ripple Timecode…; every cue of one song selected: Renumber Song… (in
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
@@ -515,7 +515,7 @@ offscreen; the others were counted from the source (`exec(` sites in
 | Function (Scenes, Effects, Library, Workbench) | `function()` | 8–10 | kind block | none |
 | Build ▸ Scenes folder / empty | `programmingoutline.cpp` | 10 / 6 | | none |
 | Functions tab | `functionmanager.cpp` | 17 → 7 | Kind, Selection, Organise, View, Edit, Delete last | the twelve creators are **New ▸** |
-| Show Tree layer (tree, Workbench) | `showtreeview.cpp` `fillLayerMenu` | 20 / 18 → 12 / 13 | place, open, kind, Edit, Delete | **New ▸** (the four + items on a cue or layer), **Layer Tools ▸** (Split Layer, Add Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene), **Clipboard ▸** (Cut, Copy; Paste and Duplicate stay top-level); the course helper `treeMenu` finds an item inside an area submenu by its own text |
+| Show Tree layer (tree, Workbench) | `showtreeview.cpp` `fillLayerMenu` | 20 / 18 → 12 / 13 | place, open, kind, Edit, Delete | **New ▸** (the four + items on a cue or layer), **Layer Tools ▸** (Why is this on?, Split Layer, Add Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene), **Clipboard ▸** (Cut, Copy; Paste and Duplicate stay top-level); the course helper `treeMenu` finds an item inside an area submenu by its own text |
 | Show Tree layer carried in | same | 10–11 | place, open | none |
 | Show Tree cue, list, production, hit | `showtreeview.cpp`, `treecuestack.cpp` | 2–14 | creation first, Delete last | counted from source only |
 | Connections rows (14 menus) | `connectionstree.cpp` | 5–15 → 4–14 | list view and Add Universe on top, the row's items, Delete last | Collapse/Expand are **View ▸**; not built by the test (needs a live patch), counted from source |
