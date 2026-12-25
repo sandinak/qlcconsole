@@ -109,6 +109,17 @@ void MessageLog::markSeen(qint64 id)
         }
 }
 
+void MessageLog::markAnswered(const QString &text)
+{
+    // One entry at most: the same words again are counted on it (add()).
+    for (const Entry &e : std::as_const(m_entries))
+        if (e.problem && !e.seen && e.text == text)
+        {
+            markSeen(e.id);
+            return;
+        }
+}
+
 void MessageLog::markAllSeen()
 {
     bool any = false;

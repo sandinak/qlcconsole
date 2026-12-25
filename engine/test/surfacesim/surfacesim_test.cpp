@@ -10814,9 +10814,13 @@ void SurfaceSim_Test::theApc40StopNeedsShift()
     QVERIFY2(!rules->emergencyStopped(), "the APC40's STOP ALL CLIPS stopped on one press");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: Shift + Stop All Clips stops."));
+    // Done as the words said, they are answered: the footer lets go of them.
+    QSignalSpy answered(desk, &DeskRecord::answered);
     QVERIFY(apc.chord({ shift, stop }));
     settle();
     QVERIFY2(rules->emergencyStopped(), "Shift + STOP ALL CLIPS did not stop");
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first(), refused.first().first());
 
     // The release is guarded the same way: a bare PLAY keeps the stop, Shift + PLAY lets it go.
     refused.clear();
@@ -10825,9 +10829,12 @@ void SurfaceSim_Test::theApc40StopNeedsShift()
     QVERIFY2(rules->emergencyStopped(), "a bare PLAY released the stop");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: stopped. Shift + Play releases the stop."));
+    answered.clear();
     QVERIFY(apc.chord({ shift, play }));
     settle();
     QVERIFY2(!rules->emergencyStopped(), "Shift + PLAY did not release the stop");
+    QTRY_COMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first(), refused.first().first());
 
     // Shift is never the STOP; a STOP learned on a clip pad needs Shift too.
     QVERIFY2(!desk->learnRefusal(DeskRecord::Stop, 0, 226).isEmpty(), "Shift was accepted as the STOP");

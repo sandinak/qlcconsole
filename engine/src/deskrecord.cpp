@@ -127,6 +127,12 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
     // A board set to Busking, or back to Show console.
     if (m_doc != nullptr && m_doc->hitButtons() != nullptr)
         connect(m_doc->hitButtons(), &HitButtons::changed, this, [this]() { portChanged(kInvalid); });
+    // "STOP held. Press it again.", and the stop was made: no longer so.
+    if (OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr)
+    {
+        connect(k, &OutputRuleKeeper::emergencyStopStruck, this, [this]() { answerAll(m_stopSaid); });
+        connect(k, &OutputRuleKeeper::emergencyStopEnded, this, [this]() { answerAll(m_releaseSaid); });
+    }
     if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
     {
         /* Where each role is follows the patch and the devices: a repatch
@@ -2081,7 +2087,7 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
             ss->boardLog()->note(universe, tr("STOP refused: the chord's other key went down over %1 s ago")
                                                .arg(kChordHoldMs / 1000));
-        emit refused(say);
+        refusedOverStop(say);
         return false;
     }
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -2548,7 +2554,7 @@ bool DeskRecord::bareStop(quint32 universe, quint32 channel, bool chord, bool el
            ago): never "nothing running" (review S3). */
         if (ss != nullptr)
             ss->boardLog()->note(universe, tr("STOP alone: held by the double-GO guard"));
-        emit refused(tr("%1: STOP held by the double-GO guard. Press it again.").arg(lay.shortName()));
+        refusedOverStop(tr("%1: STOP held by the double-GO guard. Press it again.").arg(lay.shortName()));
         return true;
     }
     if (released > 0)
@@ -2556,8 +2562,9 @@ bool DeskRecord::bareStop(quint32 universe, quint32 channel, bool chord, bool el
         if (ss != nullptr)
             ss->boardLog()->note(universe, tr("STOP alone: %n cue list(s) released (not the emergency stop)", "",
                                               released));
-        emit refused(tr("%1: cue list released. %2 stops everything.")
-                         .arg(lay.shortName(), words.isEmpty() ? tr("Shift + STOP") : words));
+        answerAll(m_stopSaid);          // pressed again, as the last one asked
+        refusedOverStop(tr("%1: cue list released. %2 stops everything.")
+                            .arg(lay.shortName(), words.isEmpty() ? tr("Shift + STOP") : words));
         return true;
     }
     if (ss != nullptr)
@@ -2566,9 +2573,25 @@ bool DeskRecord::bareStop(quint32 universe, quint32 channel, bool chord, bool el
     // Nothing running: in Design it says nothing; elsewhere, where STOP is is said by the caller.
     if (elsewhere || m_doc->mode() != Doc::Operate)
         return false;
-    emit refused(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())
-                                 : tr("%1: %2 stops.").arg(lay.shortName(), words));
+    refusedOverStop(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())
+                                    : tr("%1: %2 stops.").arg(lay.shortName(), words));
     return true;
+}
+
+void DeskRecord::refusedOverStop(const QString &why, bool release)
+{
+    QStringList &said = release ? m_releaseSaid : m_stopSaid;
+    if (!said.contains(why))
+        said << why;
+    emit refused(why);
+}
+
+void DeskRecord::answerAll(QStringList &said)
+{
+    const QStringList done = said;
+    said.clear();
+    for (const QString &why : done)
+        emit answered(why);
 }
 
 void DeskRecord::stopPressed(quint64 k, uchar value)
@@ -3435,9 +3458,10 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             {
                 m_down.insert(k);
                 const QList<quint32> chord = layoutOf(universe).stopChord();
-                emit refused(tr("Let go of %1, then press %2.")
-                                 .arg(guardedWords(universe, chord.first(), QStringLiteral("stop")),
-                                      controlName(universe, channel).toUpper()));
+                refusedOverStop(tr("Let go of %1, then press %2.")
+                                    .arg(guardedWords(universe, chord.first(), QStringLiteral("stop")),
+                                         controlName(universe, channel).toUpper()),
+                                true);
                 break;
             }
             /* After an emergency stop, the GO that would release it needs
@@ -3449,8 +3473,9 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 m_down.insert(k);
                 const SurfaceLayout lay = layoutOf(universe);
                 const QString words = guardedWords(universe, channel, QStringLiteral("go"));
-                emit refused(words.isEmpty() ? tr("%1: stopped. Shift+Play releases the stop.").arg(lay.shortName())
-                                             : tr("%1: stopped. %2 releases the stop.").arg(lay.shortName(), words));
+                refusedOverStop(words.isEmpty() ? tr("%1: stopped. Shift+Play releases the stop.").arg(lay.shortName())
+                                                : tr("%1: stopped. %2 releases the stop.").arg(lay.shortName(), words),
+                                true);
                 break;
             }
             m_down.insert(k);

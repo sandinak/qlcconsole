@@ -48,6 +48,9 @@ private slots:
     /** It folds into "⚠ 1" when its time is up, which stays until it is
      *  seen; × is seeing it. */
     void aProblemFoldsAndIsCountedUntilSeen();
+    /** What it asked for is done ("STOP held. Press it again.", and the stop
+     *  made): it goes, unread, and is not counted; the others stay. */
+    void aProblemAnsweredGoesByItself();
     /** The same problem again is one, counted; a newer one takes its place
      *  and the first is still counted. */
     void repeatsAreCountedAndANewerProblemKeepsTheFirst();
