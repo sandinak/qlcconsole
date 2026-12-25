@@ -266,6 +266,9 @@ void XTouchOne_Test::theDrawingHoldsToTheBoard()
     QVERIFY(p->isSurfaceType());
     QVERIFY2(p->roleProblems().isEmpty(), qPrintable(p->roleProblems().join('\n')));
     QVERIFY2(l.selfTest(p.data()).isEmpty(), qPrintable(l.selfTest(p.data()).join('\n')));
+    // STOP is two keys that are not PLAY.
+    QCOMPARE(l.stopChord().size(), 2);
+    QVERIFY(l.stopChord().contains(kStop) && l.stopChord().contains(kFastForward));
     QCOMPARE(l.countOf(QStringLiteral("key")), 34);
     QCOMPARE(l.countOf(QStringLiteral("fader")), 1);
     QVERIFY(qAbs(l.size().width() * l.unitMm() - 196) < 0.5);
