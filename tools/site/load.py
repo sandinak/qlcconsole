@@ -310,7 +310,7 @@ try:
     print("mu-plugins:", ", ".join(ours) or "none")
 
     wp("option", "update", "timezone_string", "America/New_York")
-    wp("option", "update", "blogdescription", "A free lighting console that takes any show from an empty room to GO")
+    wp("option", "update", "blogdescription", "Free DMX lighting software for theatre and schools")
     wp("rewrite", "structure", "/%postname%/", "--hard")
 
     for name, ptype in (("hello-world", "post"), ("sample-page", "page")):
@@ -428,15 +428,41 @@ try:
                                parent if p.get("match_parent") else None)
         print("page", key)
 
-    cats = {}
+    cats, post_ids = {}, {}
     for p in site["posts"]:
         c = p["category"]
         if c not in cats:
             found = wp("term", "list", "category", f"--name={c}", "--field=term_id").split()
             cats[c] = found[0] if found else wp("term", "create", "category", c, "--porcelain")
-        upsert("post", p["slug"], p["title"], fill(p["content"]),
+        post_ids[p["slug"]] = upsert("post", p["slug"], p["title"], fill(p["content"]),
                [f"--post_date_gmt={p['date_gmt']}", f"--post_category={cats[c]}"])
         print("post", p["slug"])
+
+    # --- search titles, descriptions and link previews (search.txt), for
+    # mu-plugins/qlcconsole-search.php, by page ID.
+    search = {}
+    for p, i in ([(p, page_ids[p.get("key", p["slug"])]) for p in site["pages"]]
+                 + [(p, post_ids[p["slug"]]) for p in site["posts"]]):
+        search[i] = {**p["search"], "image": att[p["search"]["image"]]["large"]}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(search, f)
+    os.chmod(f.name, 0o644)
+    wp("eval", f"update_option('qlcconsole_search', json_decode(file_get_contents('{f.name}'), true));")
+    os.remove(f.name)
+    print("search", len(search), "pages and posts")
+
+    # --- old copies of the guide's Getting started (getting-started-2 and
+    # up, one per publish before 2026-12-20) and their pages: to the trash,
+    # not deleted. qlcconsole-search.php redirects their addresses.
+    every = json.loads(wp("post", "list", "--post_type=page", "--post_status=publish",
+                          "--fields=ID,post_name,post_parent", "--format=json"))
+    copies = {p["ID"] for p in every if not int(p["post_parent"]) and re.fullmatch(r"getting-started-\d+", p["post_name"])}
+    ours_now = {int(i) for i in page_ids.values()}
+    old = ([p["ID"] for p in every if int(p["post_parent"]) in copies] + sorted(copies))
+    old = [i for i in old if int(i) not in ours_now]
+    if old:
+        wp("post", "delete", *map(str, old))
+        print("old copies of Getting started to the trash:", len(old))
 
     # --- the site title: lower-case, as the product writes its name.
     wp("option", "update", "blogname", "qlcconsole")
