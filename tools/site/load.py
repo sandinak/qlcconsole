@@ -196,6 +196,9 @@ body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f
 .qc-feedback textarea{width:100%}
 /* a guide's small headings read as headings */
 .wp-block-post-content h3{font-weight:700}
+.qc-guide h3{font-size:1.3em}
+/* a table wider than a phone says so (the script marks it) */
+.qc-tscroll.more::before,.qc-roles-wrap.more::before{content:"Swipe sideways for more \2192";position:sticky;left:0;display:block;font-size:13px;font-weight:600;color:#a35a00;padding:.2em 0 .4em}
 .qc-guide h4,.wp-block-post-content h4{font-size:1.12em;font-weight:700;margin:1.5em 0 .4em}
 .qc-guide h5,.qc-guide h6{font-size:1em;font-weight:700;margin:1.3em 0 .3em}
 /* gallery captions under their picture, not over it (on a phone they covered it) */
@@ -231,6 +234,9 @@ f.querySelector(".qh-more").addEventListener("click",function(e){
 if(e.detail&&e.pointerType==="mouse"&&wide.matches)return;
 if(f.classList.contains("on"))set(f,false);else only(f);});
 f.addEventListener("keydown",function(e){if(e.key==="Escape"&&f.classList.contains("on")){set(f,false);f.querySelector(".qh-more").focus();}});});
+/* Tables wider than the screen get a "swipe" line. */
+function wide2(){[].forEach.call(document.querySelectorAll(".qc-tscroll,.qc-roles-wrap"),function(w){w.classList.toggle("more",w.scrollWidth>w.clientWidth+2);});}
+addEventListener("load",wide2);addEventListener("resize",wide2);
 /* A top menu stays open while focus is in it (keyboard): resting on another
    one moves focus off the first, so two never show at once. */
 [].forEach.call(h.querySelectorAll(".qh-sub"),function(t){t.addEventListener("pointerenter",function(e){
