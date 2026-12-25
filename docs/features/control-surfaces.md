@@ -206,6 +206,7 @@ line.
 | **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 + X9 together; GO releases it | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
 | **PMJ Black 1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
+| **Behringer X-Touch One** | **5**: big lit Play/Rew, the next cue on its screen | **4**: Stop + ▶▶ | **5**: 100 mm motor fader, touch | **0**: one fader, the Grand Master's | **4**: the next cue's number and name, F-keys for songs and the sub-cue GO | **0**: none | **0**: none: a run desk |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
 <!-- ratings:end -->
 
@@ -214,7 +215,9 @@ What to pick, in one line each:
 - **Running a show:** a pad for GO plus a fader box (MaizeDMX, PMJ, P1-M or X-Touch).
 - **Running a Timeline show:** the P1-M or the X-Touch.
 - **Building looks:** the APC40 mkII.
-- **The smallest kit:** the FaderPort 2, for the Grand Master, GO and stop.
+- **The smallest kit:** the FaderPort 2, for the Grand Master, GO and stop; or the
+  X-Touch One, which adds hit keys and shows the next cue on its screen (not
+  tried on a real one yet).
 
 ## Surface types
 
@@ -236,6 +239,7 @@ These come as surface types:
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
 | **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their mute (black; again: back), SOLO their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
+| **Behringer X-Touch One** | Its fader = Grand Master, whichever channel the board is on; **Play** = GO, **Rewind** = Back, **STOP + ▶▶** held together = stop (Play releases it); **Marker**, **Nudge**, **Cycle**, **Drop** = the cue's hits H1 to H4; **F1** Sub GO, **F2** / **F3** Previous / Next Song, **F4** Blind, **F6** Blackout; its screen shows the next cue | motor |
 | **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
 | **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
@@ -243,8 +247,8 @@ These come as surface types:
 | **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its GO, Back and Grand Master…** gives these three and the STOP is learned in All Surfaces ▸ GO, STOP and Hazards (its Stop key sits next to Play) | plain |
 | **PMJ 9 Faders**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
-The X-Touch, the MaizeDMX and the nanoKONTROL2 also have the show's [hit
-buttons](show-control.md#hit-buttons).
+The X-Touch, the X-Touch One, the MaizeDMX and the nanoKONTROL2 also have the
+show's [hit buttons](show-control.md#hit-buttons).
 
 **The profile is the one place a type says what its fixed controls are**
 (board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
@@ -2128,6 +2132,100 @@ keep the jobs they had.
   is for busking: a timed show follows its Timeline, and a tap is still the
   quickest fix.
 
+
+## The Behringer X-Touch One
+
+The X-Touch One is a small desk for one hand: one touch-sensitive
+3.9 in (100 mm) motor fader, 34 lit keys, a push knob with a light ring, a jog
+wheel, a small colour screen (two lines of seven characters) and an amber
+number display. It is 7.7 × 9.2 in (196 × 233 mm) and 2.6 in (65 mm) high.
+qlcconsole sets it up as **the board that runs the show**: nothing on it, out
+of the box, changes the show file.
+
+> **Not tried on a real board yet.** What is here comes from Behringer's quick
+> start guide and MIDI table, and from tests on a simulated board. [What only a
+> real one can say](#what-only-a-real-x-touch-one-can-say) lists the rest.
+
+![The X-Touch One as the app draws it: PLAY as GO, ◀◀ as Back, STOP with ▶▶ as the stop, the fader as the Grand Master, MARKER to DROP as the cue's hits](../images/board-x-touch-one.png)
+
+Plug it in over USB in its **MC Std** mode, which is how it leaves the factory.
+It sets itself up (*Behringer X-Touch One ready on universe 5*, with **Undo**).
+
+| On the board | What it does |
+|---|---|
+| **PLAY** | GO |
+| **◀◀** | Back |
+| **STOP** alone | releases the running cue lists |
+| **STOP** and **▶▶** held together | the emergency stop: everything |
+| The fader | the Grand Master, with its motor and touch sensor |
+| **MARKER**, **NUDGE**, **CYCLE**, **DROP** | the cue's hits **H1** to **H4** ([Hit buttons](show-control.md#hit-buttons)) |
+| **F1** | Sub GO |
+| **F2**, **F3** | Previous Song, Next Song |
+| **F4** | Blind |
+| **F6** | Blackout (held for 1 s in Operate: [A Blackout key](#a-blackout-key)) |
+| Everything else | nothing |
+
+- **The little screen says the next cue**: its number over the first seven
+  letters of its name, so you can read what PLAY will do before you press it.
+  The amber display says the number of the cue that is on. At the end of the
+  list the screen says *END of list*; with no cue list in the Run tab, *NO CUE
+  LIST*. While an emergency stop holds, it turns red and says *STOPPED* over
+  the number of the cue the next PLAY plays. In [Busking](#show-console-or-busking)
+  both are blank.
+- **STOP is two keys.** PLAY and STOP are side by side, so STOP alone never stops
+  everything: it releases the cue lists, and the footer says *X-Touch One: cue
+  list released. STOP + ▶▶ stops everything.* **PLAY** then lets go of an
+  emergency stop and plays the cue on the screen, once your hand is off both
+  keys and half a second has passed: a PLAY caught by the hand that pressed the
+  stop does nothing.
+- **A key held down is one press.** A book on PLAY is one GO, and STOP still
+  works under it.
+- **The keys left with no job are left so on purpose.** **F5** is a gap beside
+  Blackout. **RECORD** and **REPLACE** store and edit the show on the full-size
+  X-Touch, so here they do nothing; nor do the wheel, the knob, the arrows,
+  **BPM/TIME**, **CLICK** and both **SOLO** keys. Give any of them a job by
+  clicking it on the drawing in **Control ▸ Control Surfaces…**.
+- **It has one fader whatever channel it is on.** Inside, the board plays one
+  strip of an eight-strip desk and its master, and **BANK**, **CHANNEL**,
+  **MASTER** and **SELECT** pick which. qlcconsole hears all nine as the one
+  fader and the one set of keys, and sends the motor, the lights and the screen
+  to all nine, so pressing one of those by accident changes nothing. The screen
+  is sent again after them.
+- **The motor never fights your hand.** While you touch the fader nothing is
+  sent to it, and when you let go it stays where you left it.
+- **The board drops out mid-show:** the look stays and the Grand Master stays
+  where it is. The footer says the board is disconnected, and keeps an amber
+  *Desk: 4 keys on X-TOUCH ONE not connected* until it is back. Run on from the keyboard:
+  **Space** is GO, and the emergency stop is **⌘⇧Esc** on a Mac,
+  **Ctrl+Shift+Backspace** on Windows and Linux. Plug it back in and it takes
+  its place by itself: it plays nothing, the fader goes to the Grand Master, and
+  the screen and lights come back. A key that was down when it came back does
+  nothing until you let go of it.
+- **In the wrong mode it says so.** If the board is in its *MIDI* mode, the
+  footer and its Board Log say *It is in its MIDI mode, not MC Std* and how to
+  change it: hold **STOP** and press the knob, turn the knob to **MC Std**, and
+  press the knob until the screen is back.
+- **The foot switch socket** has no job until someone has tried one: what the
+  board sends for it in MC Std is not in Behringer's table. If the pedal shows in the
+  Board Log, it can be learned as GO like any key.
+
+**Hazard keys on the X-Touch One.** The board sets none by itself. The arrows
+right of the transport are the place for them, away from GO and STOP: **Hazard
+arm** on ▲, **Hazard kill** on **ZOOM** in the middle and **Hazard hold** on ▼.
+Learn each in **All Surfaces ▸ GO, STOP and Hazards**. A spotter who is not the
+operator is safer with a small board of their own.
+
+### What only a real X-Touch One can say
+
+- The name of its USB port (**X-TOUCH ONE** is expected; a board that is not
+  recognised is under **Connected, Not Configured** in **Control ▸ Control
+  Surfaces…**).
+- That the screen takes the text and the colour, and the amber display the
+  numbers, as the full-size X-Touch's do.
+- Which channel it starts on, and what **BANK**, **CHANNEL** and **MASTER** send.
+- What the foot switch sends.
+- Whether it needs its power cycled after its cable was pulled.
+- Its measurements: the drawing is placed from Behringer's product picture.
 
 ## The Akai APC40 mkII
 
@@ -4119,6 +4217,39 @@ Unplug the board first if it is plugged in.
 31. Open a Show Tree cue in the Workbench (the tree's **Open in
     Workbench**), press **AUDIO INST**. *Expect:* the strips are the cue's own
     layers; fader 1 rides the first, as in Show Tree mode.
+
+### Behringer X-Touch One
+
+**Start:** the X-Touch One in **MC Std** mode, unplugged; a show with a cue list
+of at least four cues open in the **Run** tab; **Design**.
+
+1. Plug it in over USB. *Expect:* *Behringer X-Touch One ready on universe N*;
+   its drawing in **Control ▸ Control Surfaces…**; PLAY lit; its screen shows the
+   number and name of the first cue.
+2. Press **PLAY**, then **PLAY** again, then **◀◀**. *Expect:* the first cue, the
+   second cue, the first cue again. Each time the screen shows the cue after it and
+   the amber display the cue that is on.
+3. Move the Grand Master on screen to 50 %. *Expect:* the fader goes to the middle
+   by itself. Move the fader by hand to about 30 % and let go. *Expect:* the Grand
+   Master follows, and the fader stays there.
+4. Press **BANK ▶**, **CHANNEL ▶** and **MASTER**, and do step 3 again after each.
+   *Expect:* the same, and the screen still shows the next cue.
+5. Switch to **Operate**. Press **PLAY**, then **STOP** alone. *Expect:* the cue list
+   is released; the footer says *X-Touch One: cue list released. STOP + ▶▶ stops
+   everything.*
+6. Press **PLAY**, then hold **STOP** and press **▶▶**. *Expect:* ALL OFF, the screen
+   red with *STOPPED*. Let go, wait a second and press **PLAY**. *Expect:* the stop
+   lets go and the cue on the screen plays.
+7. Put a finger on **PLAY** and keep it down for ten seconds. *Expect:* one GO.
+8. Press every key with no job on the drawing, and turn the wheel and the knob.
+   *Expect:* nothing changes on the stage or in the footer.
+9. With a cue on, pull its cable. *Expect:* the stage does not change; the footer
+   says *Desk: 4 keys on X-TOUCH ONE not connected*. Press **Space** in the Run tab. *Expect:* GO.
+10. Plug it back in. *Expect:* nothing plays; within about two seconds the fader goes
+    to the Grand Master and the screen shows the next cue. If it stays dead, unplug
+    its power too, and say so: the full-size X-Touch can need that.
+11. Open its Board Log (**Control ▸ Control Surfaces…**), press the foot switch if
+    you have one, and copy the log.
 
 ### PMJ Black 1
 

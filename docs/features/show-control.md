@@ -333,7 +333,7 @@ Every hit in the Show Tree already has a button on the game controller and on
 the boards below. A button always plays the same hit of the cue you are in:
 it never moves when you add or delete another hit, and it never takes turns.
 
-| Hit | Game controller, armed, RT held | X-Touch | MaizeDMX | nanoKONTROL2 |
+| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | nanoKONTROL2 |
 |---|---|---|---|---|
 | The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | S 1 to 4 |
 | The cue's **H5** and up | none | none | keys 5 to 10 | S 5 to 8 |

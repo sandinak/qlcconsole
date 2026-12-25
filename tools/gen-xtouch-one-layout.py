@@ -104,12 +104,12 @@ d = dict(
     short="X-Touch One",
     ratings=dict(order=10, cells={
         "go": [5, "big lit Play/Rew, the next cue on its screen"],
-        "stop": [4, "Stop + \u25b6\u25b6"],
+        "stop": [4, "STOP + \u25b6\u25b6 together; STOP alone only releases the cue lists"],
         "gm": [5, "100 mm motor fader, touch"],
         "groups": [0, "one fader, the Grand Master's"],
         "cues": [4, "the next cue's number and name, F-keys for songs and the sub-cue GO"],
         "timeline": [0, "none"],
-        "build": [0, "none: a run desk"]}),
+        "build": [0, "it stores nothing: a run desk"]}),
     setupNote="The X-Touch One must be in its MC Std mode, which is how it leaves the factory. If its keys do "
               "nothing here, hold its STOP key and press the knob, turn the knob to MC Std, and press the knob until "
               "the screen is back. Its fader is the Grand Master with its motor and touch sensor, whichever "
