@@ -212,6 +212,7 @@ protected:
     QAction* m_addClockAction;
     QAction* m_addShowControlAction;
     QAction* m_addCueRunnerAction = nullptr;
+    QAction* m_addHazardsAction = nullptr;
     QAction* m_editSwapAction = nullptr;
     QAction* m_addAnimationAction;
 
@@ -294,6 +295,7 @@ public slots:
     void slotAddClock();
     void slotAddShowControl();
     void slotAddCueRunner();
+    void slotAddHazards();
     void slotAddAnimation();
 
     /*********************************************************************

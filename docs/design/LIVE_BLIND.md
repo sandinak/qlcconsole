@@ -133,8 +133,19 @@ saying what is actually being visualized".
   as before (a busking aid). Only the Show Tree's cues are blind. If "only
   the run is live" should cover Build too, that is one line in
   `Workbench::startOperate()`.
-- **The Run tab's mode chip**: DESIGN in the theme's highlight (it was
-  blue); LIVE stays red, the on-air tally.
+- **The Run tab's mode chip is a button** (2026-12-23): a click does what
+  the top bar's mode button does, with the same questions. DESIGN is
+  outlined, as that button is: it was in the theme's highlight, which is
+  blue on many themes and read as Blind. LIVE stays red, the on-air tally.
+- **The Run tab says BLIND** (2026-12-23), in a blue chip while it is on,
+  because Run in a window of its own shows neither the top bar nor the
+  footer. *RIG MUTED* in Design, *GO IS LIVE* in Operate; a click turns
+  Blind off.
+- **GO stays live in Operate's Blind view** (his pick, 2026-12-23): a GO
+  that does nothing in a show is worse than one that works while the
+  screens show something else. In Design's mute GO moves the list on and
+  the wire holds, except fixtures that ignore Blackout and a cue's OSC and
+  MIDI messages.
 
 ## History ("where did it go")
 

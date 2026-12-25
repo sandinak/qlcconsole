@@ -108,9 +108,9 @@ to fix it; the Devices line adds *1 control with two jobs*.
 
 | What | Where you set it (or **Set Up…** in Control ▸ Control Surfaces… ▸ All Surfaces ▸ Options) | What it does |
 |---|---|---|
-| **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **Control ▸ Control Surfaces… ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
+| **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
 | **This computer's desk** | **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
-| **Emergency stop** | The **Emergency Stop…** button on **Control ▸ Control Surfaces… ▸ Control Map** | One button is ALL OFF (below). |
+| **Emergency stop** | The **Emergency Stop…** button on **Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map** | One button is ALL OFF (below). |
 | **Encoder bank** | The section on the **Control Map** tab | Endless encoders turn the Workbench selection in Design. See [Build](build.md#encoder-banks-a-midi-controller-turns-the-selection). |
 | **Virtual Console input** | A widget's **External Input** | A button, a slider (the one to use for a fader that sets a level) or a cue list, as in QLC+. |
 | **Speed master inputs** | The master's **Inputs…** | A fader or button for a speed master. |
@@ -565,8 +565,8 @@ show.** Learn them once and they work in every show you open here: a lab
 computer, the show-day laptop and the bench Mac each keep their own. They
 live in **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and
 Hazards** (see [the window](#the-control-surfaces-window)), with the hazard
-keys under them (also **Set Up Hazard Buttons…** in the Run tab's Hazards
-box). One row
+keys under them (also **Set Up ▸ Set Up Hazard Buttons…** in the Run tab's
+hazards column). One row
 each: what the role is on now (*APC MINI · Note 82 · on Universe 1*), an
 **On** tick, **Learn…** and **Clear**. **Clear** forgets the control, its
 device plugged in or not, and reads **Undo** until you leave the page;
@@ -2672,7 +2672,7 @@ has a **Controls here** line: each control that works there (*Key · F5 ·
 Scene: Stab*), one at a place around it said so (*Pad 5 · Flash Truss
 (song)*), and a control's everywhere trigger that a narrower one takes
 over here (*Key · F6 · Scene: Warm (everywhere, except here)*). Click one
-to open it in **Control ▸ Control Surfaces… ▸ Control Map**. Nothing is
+to open it in **Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map**. Nothing is
 edited there; **Assign to Control…** stays on the right-click.
 
 **Lights and the hub follow what is armed now.** A control's light is the
@@ -3456,7 +3456,7 @@ the APC40 mkII plugged in.
 3. **Controls here.** Switch to Design, select the header row **2**.
    *Expect:* its page has a **Controls here** line naming the pad (**Clip
    1-1**) and *Hit: Stab*. Select cue **1.0.1**: *Expect:* no such line.
-   Click it. *Expect:* **Control ▸ Control Surfaces… ▸ Control Map** opens with
+   Click it. *Expect:* **Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map** opens with
    that row selected.
 4. **A GO is never shadowed.** In the Show Tree right-click the cue list
    ▸ **Assign to Control…** and press **Clip 2-1**; leave **Works** at
@@ -3512,7 +3512,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
    (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3553,7 +3553,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
    (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3602,7 +3602,7 @@ their QRs.
    *Expect:* within two seconds **SL pyro**'s panel says **SAFE** and stays
    dark.
 5. Press **SL pyro**'s panel on the screen. *Expect:* the footer says *SL
-   pyro: SAFE*; the hazard chip in the footer still says DISARMED and the
+   pyro: SAFE*; the hazard chip in the footer says SAFE and the
    phone's HOLD button is unchanged.
 6. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).

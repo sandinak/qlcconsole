@@ -1260,7 +1260,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
         QString why;
         if (!setMode(universe, want, &why))
-            emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+            refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
         else
             emit said(chipText(universe));
         return;
@@ -1345,7 +1345,7 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
     QString why;
     if (!setMode(universe, want, &why))
     {
-        emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+        refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
         refresh(universe);      // the lit key stays the mode's
         return false;
     }
@@ -1500,7 +1500,7 @@ bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, 
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (m_doc->mode() != Doc::Operate || !playing || m_shift.contains(universe))
         return false;
-    emit said(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
+    refuse(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
     note(universe, tr("%1 refused: the Timeline runs in Operate and %2 is not held").arg(what, shiftFace(l)));
     return true;
 }
@@ -1532,8 +1532,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         {
             // Slaved to live timecode: the code is the transport, nothing pauses it here.
             note(universe, tr("STOP refused: the Timeline follows timecode"));
-            emit said(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
-                          .arg(l.shortName(), stopWords));
+            refuse(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
+                      .arg(l.shortName(), stopWords));
         }
         else if (playing)
         {
@@ -1549,8 +1549,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
             else
             {
                 note(universe, tr("STOP: the Timeline did not pause"));
-                emit said(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
-                              .arg(l.shortName(), stopWords));
+                refuse(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
+                          .arg(l.shortName(), stopWords));
             }
         }
         else
@@ -1561,7 +1561,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     }
     if (is("play") && operate && !playing && !paused && !m_shift.contains(universe))
     {
-        emit said(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
+        refuse(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
         note(universe, tr("PLAY refused: the Timeline is stopped in Operate and %1 is not held").arg(shiftFace(l)));
         return false;
     }
@@ -1575,7 +1575,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     // A show slaved to timecode is never moved from a board.
     if ((is("rewind") || is("ff")) && m_timeline.followsTimecode && m_timeline.followsTimecode())
     {
-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
         return false;
     }
     if (is("play") && m_timeline.playPause)
@@ -1800,7 +1800,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
     // A show slaved to timecode is never moved from a board.
     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
     {
-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
         return;
     }
     /* Running in Operate: the playhead is not moved under the show by a

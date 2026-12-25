@@ -494,6 +494,13 @@ signals:
     void chipChanged(quint32 universe);
     /** A press that did nothing or something worth saying, in words (the footer). */
     void said(const QString &text);
+    /** The said() that follows is a refusal: the press did nothing. The app
+     *  keeps it on screen until it is seen (FooterBar::showProblem()). */
+    void refused(const QString &text);
+
+private:
+    /** Say @p text as a refusal: refused(), then said(). */
+    void refuse(const QString &text) { emit refused(text); emit said(text); }
 
 private:
     /** A fixture group deleted: the strips that were its master and flash

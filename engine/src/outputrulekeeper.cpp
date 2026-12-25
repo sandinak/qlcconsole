@@ -2683,6 +2683,15 @@ bool OutputRuleKeeper::hazardLive(quint32 fixtureId) const
     return !hazardOutput(fixtureId).isEmpty();
 }
 
+QList<quint32> OutputRuleKeeper::hazardsLive() const
+{
+    QList<quint32> out;
+    for (quint32 id : hazards())
+        if (hazardLive(id))
+            out << id;
+    return out;
+}
+
 bool OutputRuleKeeper::cueSetsHazard(quint32 chaserId, int step, quint32 fixtureId) const
 {
     const QByteArray v = hazardStepLevels(chaserId, step).value(fixtureId);
@@ -6257,8 +6266,8 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
     const bool isOut = !hazardsOutNow().isEmpty();
-    if (!isOut && hazardHeld() && anyHazardArmed() && !m_design.load(std::memory_order_acquire))
-        state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
+    if (!isOut && hazardHeld() && anyHazardArmed() && !killPending() && !hazardsLockedOut() && !m_design.load(std::memory_order_acquire))
+        state = tr("Hazards: %1").arg(tr("ARMED · HOLD DOWN"));
     QString noSkips = state;
     for (const QString &p : { firingAlertText(), hazardCallText(true), hazardCutText(true) })
         if (!p.isEmpty())
@@ -7181,7 +7190,7 @@ QString OutputRuleKeeper::hazardSkippedText() const
     }
     QStringList parts;
     if (!notRun.isEmpty())
-        parts << tr("%1 held — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
+        parts << tr("%1 skipped — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
     if (!notHeld.isEmpty())
         parts << tr("%1 skipped — not held").arg(notHeld.join(QStringLiteral(", ")));
     for (auto it = notCalled.constBegin(); it != notCalled.constEnd(); ++it)
@@ -7236,13 +7245,13 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
         case NoHazards:
             return QString();
         case HazardsHeld:
-            state = anyHazardArmed() ? tr("ARMED · HELD") : tr("HELD");
+            state = anyHazardArmed() ? tr("ARMED · HOLD DOWN") : tr("HOLD DOWN");
             break;
         case HazardsArmed:
             state = tr("ARMED");
             break;
         case HazardsDisarmed:
-            state = tr("DISARMED");
+            state = tr("SAFE");
             break;
     }
     // Coming out now: said before anything else, and by name.
@@ -7255,14 +7264,15 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
     if (hazardsLockedOut())
         return tr("Hazards: %1").arg(tr("LOCKED OUT"));
     // Design: nothing fires, whatever is armed or held for the run to come.
-    if (m_design.load(std::memory_order_acquire) && !killPending())
+    if (m_design.load(std::memory_order_acquire) && !killPending() && hazardsLive().isEmpty())
         return tr("Hazards: %1").arg(hazardState() == HazardsDisarmed ? tr("SAFE (Design)")
                                                                       : tr("SAFE (Design) · %1").arg(state));
-    QString text = tr("Hazards: %1").arg(state);
-    // Some have armed, not everyone: whom it waits for.
-    if (hazardsArmed() && !anyHazardArmed() && !killPending())
-    {
-        QList<quint32> waiting;
+    const QString call = hazardCallText(compact);
+    QStringList parts;
+    /* SAFE only while nothing is armed, held or called: with one of two
+       armed it is whom it waits for, with a call the call. */
+    QList<quint32> waiting;
+    if (state == tr("SAFE") && hazardsArmed())
         for (quint32 id : hazards())
         {
             if (isBurstHazard(id) || isParkedHazard(id))
@@ -7273,23 +7283,15 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
                     if (!isSpotterArmed(s) && !waiting.contains(s))
                         waiting << s;
         }
-        if (!waiting.isEmpty())
-            text += QStringLiteral(" · ") + tr("waiting for %1").arg(spotterNames(waiting));
-    }
-    // Before anything that follows a cue: it says what a GO will really do.
-    const QString alert = killPending() ? QString() : firingAlertText();
-    if (!alert.isEmpty())
-        text += QStringLiteral(" · ") + alert;
-    const QString call = hazardCallText(compact);
-    if (!call.isEmpty())
-        text += QStringLiteral(" · ") + call;
-    const QString cut = hazardCutText(compact);
-    if (!cut.isEmpty())
-        text += QStringLiteral(" · ") + cut;
-    const QString skipped = hazardSkippedText();
-    if (!skipped.isEmpty())
-        text += QStringLiteral(" · ") + skipped;
-    return text;
+    if (!waiting.isEmpty())
+        parts << tr("waiting for %1").arg(spotterNames(waiting));
+    else if (state != tr("SAFE") || call.isEmpty())
+        parts << state;
+    // What a GO will really do, before anything that follows a cue.
+    for (const QString &t : { killPending() ? QString() : firingAlertText(), call, hazardCutText(compact), hazardSkippedText() })
+        if (!t.isEmpty())
+            parts << t;
+    return tr("Hazards: %1").arg(parts.join(QStringLiteral(" · ")));
 }
 
 void OutputRuleKeeper::noteHandOnHazard(quint32 fixtureId)

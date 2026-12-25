@@ -47,6 +47,7 @@
 
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
+#include "messagelog.h"
 #include "footerbar.h"
 #include "tipchip.h"
 #include "conversiontour.h"
@@ -101,6 +102,7 @@
 #include "systemtuning.h"
 #include "ioplugincache.h"
 #include "patchundo.h"
+#include "padpairinghelp.h"
 #include "inputpatch.h"
 #include "virtualconsole.h"
 #include "fixturemanager.h"
@@ -135,6 +137,7 @@
 #include "app.h"
 #include "effectrowsboard.h"
 #include "statecolours.h"
+#include "hazardviz.h"
 #include "readylight.h"
 #include "patchlock.h"
 #include "previewkeep.h"
@@ -150,6 +153,7 @@
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
 #include <QPointer>
+#include <QStatusTipEvent>
 #include <thread>
 #include <QRegularExpression>
 #include <memory>
@@ -497,6 +501,7 @@ void App::installSettingsTitle()
 App::~App()
 {
     QSettings settings;
+    disconnect(MessageLog::instance(), nullptr, this, nullptr);
 
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
@@ -774,7 +779,8 @@ void App::init()
         row->addWidget(close);
         connect(m_viewNoticeButton, &QPushButton::clicked, this, [this]() {
             std::function<void()> act = m_viewNoticeAction;
-            hideViewNotice();
+            if (!m_viewNotice->property("staysOnClick").toBool())
+                hideViewNotice();
             if (act)
                 act();
         });
@@ -784,7 +790,10 @@ void App::init()
             if (act)
                 act();
         });
-        connect(close, &QToolButton::clicked, this, &App::hideViewNotice);
+        connect(close, &QToolButton::clicked, this, [this]() {
+            MessageLog::instance()->markSeen(m_noticeProblem);
+            hideViewNotice();
+        });
         notice->hide();
         m_viewNotice = notice;
         centralLayout->addWidget(notice);
@@ -1189,7 +1198,7 @@ void App::init()
     w = new VirtualConsole(m_tab, m_doc);
     // A show's Grand Master on a button is dropped as it loads (Q368): said in the footer.
     connect(static_cast<VirtualConsole *>(w), &VirtualConsole::grandMasterDropped, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 12000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 12000); });
     addTab(w, QIcon(":/virtualconsole.png"), tr("Virtual Console"));
     w = new SimpleDesk(m_tab, m_doc);
     addTab(w, QIcon(":/slidermatrix.png"), tr("Simple Desk"));
@@ -1302,6 +1311,18 @@ void App::init()
         });
     connect(m_inputNotices, &InputDeviceNotices::notice,
             this, &App::showInputDeviceNotice);
+    // It is all right again before anyone saw it: nothing left to see.
+    connect(m_inputNotices, &InputDeviceNotices::resolved, this, [this](const QString &text) {
+        const QList<MessageLog::Entry> said = MessageLog::instance()->entries();
+        for (const MessageLog::Entry &e : said)
+            if (e.problem && !e.seen && e.text == text)
+            {
+                const bool standing = e.id == m_noticeProblem;
+                MessageLog::instance()->markSeen(e.id);
+                if (standing)
+                    hideViewNotice();
+            }
+    });
     // Lights added to a fixture group cues use: said, with Undo.
     GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
         if (!app.isNull())
@@ -1698,6 +1719,18 @@ void App::disableTimerResolutionThrottling()
 }
 #endif
 
+bool App::event(QEvent *event)
+{
+    // A menu item's hint: the footer's, and no message (FooterBar::showTip()).
+    if (event->type() == QEvent::StatusTip)
+        if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        {
+            bar->showTip(static_cast<QStatusTipEvent *>(event)->tip());
+            return true;
+        }
+    return QMainWindow::event(event);
+}
+
 void App::closeEvent(QCloseEvent* e)
 {
     // Saved already, and nobody there to answer (App::finishSignal()).
@@ -1769,10 +1802,10 @@ bool App::noteStuckControllersAtQuit()
     qWarning() << Q_FUNC_INFO << stuck << "game controller(s) still stuck being opened:"
                << "the app may not finish quitting until the computer restarts";
 #if defined(Q_OS_MACOS)
-    statusBar()->showMessage(tr("A game controller is still stuck in macOS: qlcconsole may not "
+    FooterBar::problem(this, tr("A game controller is still stuck in macOS: qlcconsole may not "
                                 "finish quitting until you restart this Mac."));
 #else
-    statusBar()->showMessage(tr("A game controller is still stuck in the system: qlcconsole may "
+    FooterBar::problem(this, tr("A game controller is still stuck in the system: qlcconsole may "
                                 "not finish quitting until you restart this computer."));
 #endif
     return true;
@@ -2602,16 +2635,19 @@ void App::initDoc()
     m_pmjOverlay = new PMJOverlay(m_doc, m_controlSurfaceEngine, this, this);
     // A MIDI/OSC press that was held back (CS1) says so on screen.
     connect(m_doc->controlMap(), &ControlMap::blocked, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 4000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     // A page set refused in Operate (a page key would take a console key mid-show).
     connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
+    // A press on it that did nothing: kept until it is seen (its said() follows).
+    connect(m_doc->controlMap()->transport(), &BoardTransport::refused, this,
+            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
@@ -3482,6 +3518,9 @@ void App::slotModeToggle()
 
 void App::slotModeChanged(Doc::Mode mode)
 {
+    // In a show the footer's chips are the show's: a problem folds sooner.
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        bar->setProblemTime(mode == Doc::Operate ? FooterBar::kOperateMs : FooterBar::kDesignMs);
     // Re-check on every mode change: going to Operate is exactly when "can this
     // rig actually output?" matters, and it's the last moment before someone
     // starts running cues.
@@ -3519,7 +3558,7 @@ void App::slotModeChanged(Doc::Mode mode)
     {
         const QStringList open = m_doc->deskRecord()->unguardedStops();
         if (!open.isEmpty())
-            statusBar()->showMessage(open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
+            FooterBar::problem(this, open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
     }
 
     if (mode == Doc::Operate)
@@ -4046,6 +4085,8 @@ void App::initToolBar()
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
     m_showControls->setModeMenu(m_modeMenu);
+    // The Run tab's mode and BLIND chips click as these do, in its own window too.
+    CueRunner::setShowActions(m_modeToggleAction, m_controlBlindAction);
 }
 
 QString App::showControlsPlacementKey()
@@ -6876,6 +6917,8 @@ void App::fitStatusBar()
        nothing was squeezed -- the footer stuck at 1073 px in a 900 px
        window (viewlayout, CI 2026-11-27). */
     int room = qMin(sb->width(), width()) - 2 * gap;
+    const FooterBar *bar = qobject_cast<const FooterBar *>(sb);
+    const QList<QWidget *> permanent = bar != nullptr ? bar->permanentChips() : QList<QWidget *>();
     // What is not on the list (the Run controls, the spacers, the size grip)
     // keeps its place.
     for (QWidget *w : sb->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
@@ -6884,6 +6927,8 @@ void App::fitStatusBar()
         const FooterBadge *own = qobject_cast<FooterBadge *>(w);
         if (own != nullptr && chips.contains(own->chip()))
             continue;
+        if (bar != nullptr && bar->isWords(w))
+            continue;                   // below: it lies over the bar
         if (!chips.contains(w) && w->isVisibleTo(sb))
             room -= qMax(w->sizeHint().width(), w->minimumWidth()) + gap;
     }
@@ -6926,6 +6971,13 @@ void App::fitStatusBar()
             if (m_footerBadgeOf.contains(w) && !m_footerHidden.contains(w->property("footerId").toString()))
                 room -= gap;
         }
+    /* What the footer says gets its words, up to two fifths of the bar, once
+       the first chip has its own: what lights the stage is read at any time
+       (at 1024 px a long message left the "Stage:" chip its icon alone, for
+       as long as it stood). It lies over the left-hand chips, so their room
+       is the message's too. */
+    int words = bar != nullptr ? qMin(bar->wordsWidth(), qMin(sb->width(), width()) * 2 / 5) : 0;
+    int underWords = 0;                 // taken out of room, still free for a left-hand chip
     // A size hint does not move with the maximum width, so a squeezed chip
     // is measured as it would be drawn: this is the same answer every time
     // the sizes have not changed, and then nothing is touched.
@@ -6933,6 +6985,18 @@ void App::fitStatusBar()
     {
         if (!w->isVisibleTo(sb))
             continue;
+        if (w != chips.first() && words > 0)
+        {
+            underWords = qBound(0, room, words);
+            room -= underWords;
+            words = 0;
+        }
+        const int under = permanent.contains(w) ? 0 : underWords;
+        auto take = [&](int px) {
+            const int shared = qMin(px, under);
+            underWords -= shared;
+            room -= px - shared;
+        };
         // The minimum width too, and a squeezed chip's own (kept aside while
         // it is 0): measured at 0, a chip of a fixed or reserved width came
         // back, did not fit at its real width, was squeezed again -- and the
@@ -6943,7 +7007,7 @@ void App::fitStatusBar()
         FooterBadge *badge = m_footerBadgeOf.value(w, nullptr);
         const bool userHidden = m_footerHidden.contains(w->property("footerId").toString());
         const int iconW = badge != nullptr && !userHidden ? badge->iconWidth() : 0;
-        const int roomForText = room - iconW;
+        const int roomForText = room + under - iconW;
         if (w == m_statusFollowLabel && !m_followChipVariants.isEmpty())
         {
             /* The follow chip shortens before it goes: the longest of its
@@ -6994,12 +7058,12 @@ void App::fitStatusBar()
         }
         const bool fits = !userHidden && want <= roomForText;
         if (fits)
-            room -= want + iconW;
+            take(want + iconW);
         /* Squeezed for room, the chip shrinks to its icon before it goes:
            the icon names what it was, the full line is in the tooltip. */
-        const bool iconOnly = !fits && !userHidden && badge != nullptr && iconW <= room;
+        const bool iconOnly = !fits && !userHidden && badge != nullptr && iconW <= room + under;
         if (iconOnly)
-            room -= iconW;
+            take(iconW);
         if (badge != nullptr)
         {
             const bool dropped = !fits && !iconOnly;
@@ -8401,6 +8465,9 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    m_viewNotice->setProperty("staysOnClick", false);
+    MessageLog::instance()->add(text, false);
+    setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
     m_viewNoticeAction = action;
     m_viewNoticeButton->setText(buttonText);
@@ -8461,6 +8528,7 @@ void App::hideViewNotice()
     m_viewNotice->setProperty("wanted", false);
     m_viewNotice->setProperty("folded", false);
     m_viewNotice->hide();
+    setNoticeProblem(0);
     m_viewNoticeAction = nullptr;
     m_viewNoticeAction2 = nullptr;
     // A notice that waited for this one (noticeWebEditsRebuilt()).
@@ -8476,9 +8544,24 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
 {
     if (m_viewNotice == nullptr)
         return;
-    showViewNotice(text);
+    const qint64 problem = warning ? MessageLog::instance()->add(text, true) : 0;
+    /* A pad we know how to pair: How to Connect… beside it. The line stays
+       (what stopped working is still true) until the pad is back: said once,
+       it is not another in Recent messages. */
+    const InputDeviceNotices::Device pad = warning && m_inputNotices != nullptr
+                                           ? m_inputNotices->noticePad() : InputDeviceNotices::Device();
+    if (!pad.padKind.isEmpty())
+    {
+        showViewNotice(text, InputDeviceNotices::howToLabel(), [this, pad]() {
+            PadPairingHelp::open(m_doc, this, pad.universe, pad.name, pad.padKind);
+        });
+        m_viewNotice->setProperty("staysOnClick", true);
+    }
+    else
+        showViewNotice(text);
     if (warning)
     {
+        setNoticeProblem(problem);
         m_viewNotice->setStyleSheet(QStringLiteral(
             "QFrame#viewNotice { background:#f5a623; }"
             " QFrame#viewNotice QLabel, QFrame#viewNotice QToolButton { color:#000000; }"));
@@ -8490,6 +8573,13 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
                 && m_viewNoticeText->text() == text)
             hideViewNotice();
     });
+}
+
+void App::setNoticeProblem(qint64 id)
+{
+    m_noticeProblem = id;
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        bar->setShownElsewhere(id);
 }
 
 bool App::offerOperateAfterGo(bool held)
@@ -11806,12 +11896,25 @@ void App::initStatusBar()
            old bar first and saw the central area stop short of nothing (a
            false "stuck mid-drag" self-heal at start-up, viewlayout). */
         delete old;
+        /* Every message is kept with its time (Show readiness ▸ Recent
+           messages), and on disk beside the boards' logs: a problem too
+           quick to read could not be found afterwards (2026-12-23). */
+        connect(MessageLog::instance(), &MessageLog::added, this, [this](const QString &text, bool problem) {
+            if (problem)
+                qWarning().noquote() << "[Message]" << text;
+            SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
+            if (ss != nullptr)
+                ss->boardLog()->logMessage(text, problem);
+        });
+        connect(static_cast<FooterBar *>(statusBar()), &FooterBar::recentRequested, this, &App::showStatusDetails);
     }
     QStatusBar* sb = statusBar();
     m_statusFitTimer = new QTimer(this);
     m_statusFitTimer->setSingleShot(true);
     m_statusFitTimer->setInterval(0);
     connect(m_statusFitTimer, &QTimer::timeout, this, &App::fitStatusBar);
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        connect(bar, &FooterBar::wordsChanged, m_statusFitTimer, qOverload<>(&QTimer::start));
     sb->installEventFilter(this);       // a chip's size changed: fit again
 
     // Create mode label (far left). No stretch: a dedicated spacer centres the
@@ -11974,7 +12077,7 @@ void App::initStatusBar()
         updateShowOnlyFooter();
     }
 
-    /* Hazards (Q352/Q353): DISARMED, ARMED or HELD whenever the show has
+    /* Hazards (Q352/Q353): SAFE, ARMED, HOLD DOWN or ACTIVE whenever the show has
        one, and a cue that skipped one says so ("CO2 jet skipped — not
        held"). A click opens the spotter's controls. */
     m_statusHazardLabel = new QLabel(this);
@@ -11990,7 +12093,7 @@ void App::initStatusBar()
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardLogged, this, &App::updateHazardFooter);
         // A slider or the Simple Desk on a hazard: why it stays dark.
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
-            statusBar()->showMessage(why, 8000);
+            FooterBar::problem(this, why, 8000);
         });
         if (SimpleDesk *desk = SimpleDesk::instance())
             connect(desk, &SimpleDesk::said, this, [this](const QString &line) {
@@ -12007,6 +12110,16 @@ void App::initStatusBar()
                     statusBar()->showMessage(notice, 15000);
             });
         });
+        /* What comes out follows its cue's fade, which signals nothing: the
+           chip says ACTIVE for as long as it does. */
+        QTimer *live = new QTimer(this);
+        live->setInterval(250);
+        connect(live, &QTimer::timeout, this, [this]() {
+            const OutputRuleKeeper *k = m_doc != NULL ? m_doc->outputRuleKeeper() : nullptr;
+            if (k != nullptr && k->hazardsLive() != m_hazardsLiveSaid)
+                updateHazardFooter();
+        });
+        live->start();
         updateHazardFooter();
     }
 
@@ -12298,6 +12411,8 @@ void App::initStatusBar()
         connect(ShowManager::instance(), SIGNAL(followTimecodeChanged(bool)),
                 this, SLOT(slotFollowTimecodeChanged(bool)));
         // A transport press the timeline refused (following MTC): why, here.
+        connect(ShowManager::instance(), &ShowManager::refused, this,
+                [this](const QString &why) { FooterBar::problem(this, why, 6000); });
         connect(ShowManager::instance(), &ShowManager::said, this,
                 [this](const QString &why) { statusBar()->showMessage(why, 6000); });
         slotFollowTimecodeChanged(ShowManager::instance()->followTimecode());
@@ -14181,22 +14296,20 @@ void App::updateStatusBar()
            a laptop session is told to ignore teaches people to ignore red.
            Universes "with no output" are what this chip already says. */
         const bool previewOnly = rigHasOutputs() == false;
+        ReadyLight *rl = ReadyLight::instance();
+        if (rl != nullptr)
+            rl->setNoOutputs(previewOnly);      // the Run tab's badge says the same
         if (previewOnly)
         {
-            QList<ShowStatus::Entry> toCheck;
-            foreach (const ShowStatus::Entry &e, entries)
-                if (e.key != QLatin1String("universes.nooutput"))
-                    toCheck << e;
-            if (toCheck.isEmpty() && m_statusMessage.isEmpty() == false)
+            const int toCheck = ReadyLight::toCheckCount(true);
+            if (toCheck == 0 && m_statusMessage.isEmpty() == false)
             {
                 setChipText(m_statusModeLabel, m_statusMessage);
                 FooterChips::setStyle(m_statusModeLabel, QString());
             }
             else
             {
-                setChipText(m_statusModeLabel, toCheck.isEmpty()
-                    ? tr("No outputs: preview only")
-                    : tr("No outputs: preview only · %n to check", "", toCheck.count()));
+                setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(ReadyLight::PreviewOnly, toCheck));
                 FooterChips::setStyle(m_statusModeLabel, "QLabel { color: #909090; }");
             }
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
@@ -14207,7 +14320,7 @@ void App::updateStatusBar()
             foreach (const ShowStatus::Entry &e, all)
                 if (e.key != QLatin1String("universes.nooutput"))
                     lines << (e.summary.isEmpty() ? e.key : e.summary);
-            lines << QString() << (toCheck.isEmpty() && notes.isEmpty()
+            lines << QString() << (toCheck == 0 && notes.isEmpty()
                                    ? tr("Click to open Connections") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setProperty("previewOnly", true);
@@ -14218,18 +14331,8 @@ void App::updateStatusBar()
            symbol -- READY, CHECK n, STAGE AT RISK -- in the footer too. Its
            verdict is Before the House Opens' (ReadyLight); a footer entry it
            has not looked at yet counts at once. */
-        ReadyLight *rl = ReadyLight::instance();
-        ReadyLight::Verdict verdict = rl != nullptr ? rl->verdict() : ReadyLight::Ready;
-        int checks = rl != nullptr ? rl->checkCount() : 0;
-        foreach (const ShowStatus::Entry &e, entries)
-        {
-            if (e.severity == ShowStatus::Error)
-                verdict = ReadyLight::AtRisk;
-            else if (verdict == ReadyLight::Ready)
-                verdict = ReadyLight::Check;
-        }
-        if (verdict == ReadyLight::Check)
-            checks = qMax(checks, int(entries.count()));
+        int checks = 0;
+        const ReadyLight::Verdict verdict = rl != nullptr ? rl->shownVerdict(&checks) : ReadyLight::Ready;
         const QString style = QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; }")
             .arg(StateColours::chipStyle(verdict == ReadyLight::AtRisk ? StateColours::Risk
                                          : verdict == ReadyLight::Check ? StateColours::Warn
@@ -14266,8 +14369,12 @@ void App::updateStatusBar()
         }
         else
         {
-            m_statusModeLabel->setToolTip(rl != nullptr ? rl->line() : QString());
-            m_statusModeLabel->setCursor(Qt::ArrowCursor);
+            QStringList lines;
+            if (rl != nullptr && !rl->line().isEmpty())
+                lines << rl->line();
+            lines << tr("Click for the recent messages");
+            m_statusModeLabel->setToolTip(lines.join("\n"));
+            m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             if (m_statusMessage.isEmpty())
             {
                 setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
@@ -14419,52 +14526,53 @@ void App::updateHazardFooter()
         }
         return;
     }
+    m_hazardsLiveSaid = k->hazardsLive();
     const bool variantsChanged = variants != m_hazardChipVariants;
     m_hazardChipVariants = variants;
     if (variantsChanged)
         setChipText(m_statusHazardLabel, text);
-    /* A standby call has its own look, and its word (never colour alone):
-       STANDBY and READY yellow, REFUSED red, CUT grey italic. Coming out
-       now is the only red band; armed is yellow, it has not fired yet;
-       grey at rest. */
+    /* Its badge is the word's own (HazardViz's table, the Run tab's too):
+       locked out over everything, then what is coming out, then a standby
+       call, then what is armed or held. A cue that skipped one is an
+       outline, and safe is only green text, quiet at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
-    const bool active = !k->hazardsOutNow().isEmpty();
-    QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
-                         ? QStringLiteral("#909090")
-                         : StateColours::text(StateColours::Warn).name();
-    if (k->hazardsLockedOut() || m_doc->mode() == Doc::Design)
-        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
-    QString extra;
+    HazardViz::Look badge = HazardViz::LookSafe;
+    if (k->hazardsLockedOut())
+        badge = HazardViz::LookLockedOut;
+    else if (!k->hazardsLive().isEmpty())
+        badge = HazardViz::LookActive;
+    else if (m_doc->mode() == Doc::Design)
+        badge = HazardViz::LookSafe;    // whatever is armed or held
+    else if (look == OutputRuleKeeper::LookStandby)
+        badge = HazardViz::LookStandby;
+    else if (look == OutputRuleKeeper::LookReady)
+        badge = HazardViz::LookReady;
+    else if (look == OutputRuleKeeper::LookRefused)
+        badge = HazardViz::LookRefused;
+    else if (look == OutputRuleKeeper::LookCut)
+        badge = HazardViz::LookCut;
+    else if (st == OutputRuleKeeper::HazardsHeld)
+        badge = HazardViz::LookHoldDown;
+    else if (st == OutputRuleKeeper::HazardsArmed)
+        badge = HazardViz::LookArmed;
+    else if (!k->hazardsSkipped().isEmpty())
+        badge = HazardViz::LookSkipped;
+    // One of two armed: not safe, not armed; the text says whom it waits for.
+    const StateColours::Role quiet = k->hazardsArmed() && m_doc->mode() != Doc::Design ? StateColours::Warn : StateColours::Safe;
     /* Fires for real in Rehearsal: solid red, over whatever a call is at.
        Dry in the show: outlined, the audience would not see it. */
     const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
     const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
-    switch (look)
-    {
-        case OutputRuleKeeper::LookStandby:
-        case OutputRuleKeeper::LookReady: colour = StateColours::text(StateColours::Warn).name(); break;
-        case OutputRuleKeeper::LookRefused: colour = StateColours::text(StateColours::Risk).name(); break;
-        case OutputRuleKeeper::LookCut:
-            colour = QStringLiteral("#8a8a8a");
-            extra = QStringLiteral(" font-style: italic;");
-            break;
-        case OutputRuleKeeper::LookNone: break;
-    }
-    if (real || active)
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; font-weight: bold; }")
-                                  .arg(StateColours::chipStyle(StateColours::Risk)));
-    else if (dryShow)
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { color: %1; border: 1px solid %1; border-radius: 3px; "
-                                             "padding: 0px 5px; font-weight: bold; }")
-                                  .arg(StateColours::text(StateColours::Warn).name()));
-    else
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    if (real)
+        badge = HazardViz::LookFiresForReal;
+    else if (dryShow && badge == HazardViz::LookSafe)
+        badge = HazardViz::LookDryRun;
     m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
-    m_statusHazardLabel->setProperty("hazardActive", active);
+    FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
+        ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
+        : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
+    m_statusHazardLabel->setProperty("hazardActive", !k->hazardsOutNow().isEmpty());
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
@@ -14942,10 +15050,20 @@ void App::showRigNetworkSettings()
 
 void App::showStatusDetails()
 {
-    if (ShowStatus::instance()->allEntries().isEmpty())
+    if (ShowStatus::instance()->allEntries().isEmpty() && MessageLog::instance()->entries().isEmpty())
         return;
-    ShowStatusDialog dlg(this);
-    dlg.exec();
+    /* Not modal: opened to read what was said in the middle of a show, it
+       must not hold up GO. */
+    if (m_statusDetails == nullptr)
+    {
+        m_statusDetails = new ShowStatusDialog(this);
+        m_statusDetails->setAttribute(Qt::WA_DeleteOnClose);
+        connect(m_statusDetails, &QObject::destroyed, this, [this]() { m_statusDetails = nullptr; });
+    }
+    m_statusDetails->show();
+    m_statusDetails->raise();
+    m_statusDetails->activateWindow();
+    MessageLog::instance()->markAllSeen();
 }
 
 bool App::rigHasOutputs() const
