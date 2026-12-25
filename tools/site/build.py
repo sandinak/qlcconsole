@@ -1518,7 +1518,10 @@ def _menu_problems():
             page = href.split("#")[0]
             if top:
                 seen.setdefault(href, where)
-            elif href in seen and not (len(trail) == 1 and seen[href] == trail[0]):
+            # One page under two top menus is fine (Performance under Features
+            # and Hardware, owner 12-25); twice in one top menu is the fault.
+            elif (href in seen and seen[href].split(" ▸ ")[0] == trail[0]
+                  and not (len(trail) == 1 and seen[href] == trail[0])):
                 out.append(f"{where} and {seen[href]} both go to {href}")
             else:
                 seen.setdefault(href, where)
