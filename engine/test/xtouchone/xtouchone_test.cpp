@@ -662,7 +662,6 @@ void XTouchOne_Test::unpluggedInTheMiddleOfTheShow()
                                     QStringLiteral("Four") });
     InputOutputMap *iom = m_doc->inputOutputMap();
     ShowControl *sc = m_doc->showControl();
-    CueScreen *cs = m_doc->controlMap()->cueScreen();
     D *desk = m_doc->deskRecord();
     m_doc->controlMap()->setDumpWindowMs(500);
     m_doc->setMode(Doc::Operate);
@@ -706,9 +705,9 @@ void XTouchOne_Test::unpluggedInTheMiddleOfTheShow()
     QVERIFY(iom->isFeedbackHeld(u));
     QTRY_COMPARE_WITH_TIMEOUT(screen(1), QStringLiteral("Three"), 6000);
     QTRY_VERIFY_WITH_TIMEOUT(m_board->lamp(kFader) == 75, 6000);
-    cs->refresh();
-    QCOMPARE(digits(), list->stepCue(1));
-    QVERIFY(m_board->lamp(kGo) > 0);
+    // What was held for it goes out a few messages at a time (kReplugPerTick): each is waited for.
+    QTRY_COMPARE_WITH_TIMEOUT(digits(), list->stepCue(1), 6000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_board->lamp(kGo) > 0, 6000);
     // PLAY let go and pressed: a GO again.
     QVERIFY(desk->isLive(D::Go));
     QVERIFY(m_board->release(QStringLiteral("Play")));
