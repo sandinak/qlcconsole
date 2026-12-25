@@ -5205,15 +5205,13 @@ void StructureStudioView::applyDrivenDrapes(const QVector3D &apex, const QVector
     {
         if (!box.driven || !rayMayMeet(box, apex, dir, t.fullHit ? t.fullRun : MAX_THROW))
             continue;
-        Scenery *sc = box.sc;
         double d = 0.0;
         QVector3D n;
-        const Scenery::Pose pose = drapePose(sc);
-        if (sc->rayHit(apex, dir, d, t.fullHit ? t.fullRun : MAX_THROW, 16, &n, &pose) && d > MIN_THROW)
+        if (box.target.hit(apex, dir, d, t.fullHit ? t.fullRun : MAX_THROW, &n) && d > MIN_THROW)
         {
             t.fullRun = d;
             t.fullNormal = n;
-            t.fullSurface = -1 - int(sc->id());
+            t.fullSurface = -1 - int(box.sc->id());
             t.fullHit = true;
         }
     }
@@ -5234,9 +5232,10 @@ void StructureStudioView::buildSceneryBoxes() const
            the line) and a centimetre. */
         const double half = double(sc->thickness()) / 2.0;
         const int full = (sc->segments() == 1) ? 1 : qMax(16, sc->segments());
+        const Scenery::Pose pose = drapePose(sc);
         SceneryBox box{ sc, QVector3D(1e9f, 1e9f, 1e9f), QVector3D(-1e9f, -1e9f, -1e9f),
-                        sc->isDriven(), true };
-        for (const Scenery::Piece &pc : sc->pieces(drapePose(sc)))
+                        sc->isDriven(), true, Scenery::RayTarget(*sc, 16, &pose) };
+        for (const Scenery::Piece &pc : sc->pieces(pose))
         {
             const int n = qMax(1, int(qCeil(full * (pc.u1 - pc.u0) / 2.0)));
             for (int i = 0; i <= n; ++i)
@@ -5326,8 +5325,10 @@ static double rayIntoBlock(const QPointF &o, const QPointF &e, double oz, double
             in = f;
         }
         tOut = qMin(tOut, t1);
+        if (tOut < tIn)
+            return -1.0;                    // past it already
     }
-    if (in < 0 || tOut < tIn || tIn <= 0.0)
+    if (in < 0 || tIn <= 0.0)
         return -1.0;
     if (face != nullptr)
         *face = in;
@@ -5383,9 +5384,61 @@ static QVector3D blockFaceNormal(const StagePlatform *pl, int face)
     return QVector3D(float(w.x()), float(w.y()), 0.0f).normalized();
 }
 
+StructureStudioView::BeamField StructureStudioView::beamField(const QVector3D &apex, const QVector3D &d,
+                                                              double halfAngle) const
+{
+    static const double MAX_THROW = 24.0;   // beamThrowUncached()'s
+    BeamField out;
+    const float cosWide = float(qCos(halfAngle + 1e-3)), sinWide = float(qSin(halfAngle + 1e-3));
+    /* A box, by its middle and its three half edges: all of it past the plane
+       that touches the cone on the box's side, or past where light goes? */
+    auto inReach = [&](const QVector3D &centre, const QVector3D &hx, const QVector3D &hy, const QVector3D &hz) {
+        const QVector3D to = centre - apex;
+        const float depth = QVector3D::dotProduct(to, d);
+        const float round = qAbs(QVector3D::dotProduct(hx, d)) + qAbs(QVector3D::dotProduct(hy, d))
+                            + qAbs(QVector3D::dotProduct(hz, d)) + 0.02f;
+        if (depth - round > float(MAX_THROW))
+            return false;
+        const QVector3D side = to - d * depth;
+        if (side.lengthSquared() < 1e-6f)
+            return true;                    // straight ahead
+        const QVector3D n = side.normalized() * cosWide - d * sinWide;
+        return QVector3D::dotProduct(to, n)
+               <= qAbs(QVector3D::dotProduct(hx, n)) + qAbs(QVector3D::dotProduct(hy, n))
+                  + qAbs(QVector3D::dotProduct(hz, n)) + 0.02f;
+    };
+    out.decks = decks();
+    for (const Deck &deck : std::as_const(out.decks))
+    {
+        const StagePlatform *pl = deck.platform;
+        const QPointF from = pl->toLocal(QPointF(double(apex.x()), double(apex.y())));
+        const QPointF zero = pl->toWorld(QPointF(0, 0));
+        const QVector3D ux(pl->toWorld(QPointF(1, 0)) - zero), uy(pl->toWorld(QPointF(0, 1)) - zero);
+        int blockNo = 0;
+        for (const StagePlatform::Block &bk : deck.blocks)
+        {
+            ++blockNo;
+            const QPointF mid = pl->toWorld(QPointF((double(bk.x0) + double(bk.x1)) / 2.0,
+                                                    (double(bk.y0) + double(bk.y1)) / 2.0));
+            const QVector3D centre(float(mid.x()), float(mid.y()), float(deck.baseZ) + bk.height / 2.0f);
+            if (inReach(centre, ux * ((bk.x1 - bk.x0) / 2.0f), uy * ((bk.y1 - bk.y0) / 2.0f),
+                        QVector3D(0, 0, bk.height / 2.0f)))
+                out.blocks.append(BeamField::Block{ &deck, &bk, blockNo, from });
+        }
+    }
+    for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
+    {
+        const QVector3D half = (box.hi - box.lo) / 2.0f;
+        if (!box.empty && inReach((box.lo + box.hi) / 2.0f, QVector3D(half.x(), 0, 0),
+                                  QVector3D(0, half.y(), 0), QVector3D(0, 0, half.z())))
+            out.scenery.append(&box);
+    }
+    return out;
+}
+
 double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVector3D &dir,
                                              bool *hit, QVector3D *landNormal, int *surface,
-                                             bool skipDriven) const
+                                             bool skipDriven, const BeamField *field) const
 {
     static const double NO_HIT = 8.0;      // metres, for a beam fired into the air
     static const double MAX_THROW = 24.0;
@@ -5424,36 +5477,58 @@ double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVect
         if (best > 0.0)
             normal = ng;
     }
-    const QVector<Deck> shown = decks();   // const: shares, never copies
-    for (const Deck &deck : shown)
-    {
-        StagePlatform *pl = deck.platform;
-        // The ray in the platform's own plan frame: it may be turned.
-        const QPointF o = pl->toLocal(QPointF(double(apex.x()), double(apex.y())));
-        const QPointF e = pl->toLocal(QPointF(double(apex.x() + dir.x()),
-                                              double(apex.y() + dir.y()))) - o;
-        // Each tread of a flight of steps is a block of its own height.
-        int blockNo = 0;
-        for (const StagePlatform::Block &bk : deck.blocks)
+    const StagePlatform *landedOn = nullptr;
+    int landedFace = 0;
+    // One block, the ray from @p o along @p e in its platform's own plan frame.
+    auto meetBlock = [&](const Deck &deck, const StagePlatform::Block &bk, int blockNo,
+                         const QPointF &o, const QPointF &e) {
+        int face = -1;
+        const double t = rayIntoBlock(o, e, double(apex.z()), double(dir.z()), bk, deck.baseZ, &face);
+        if (t <= MIN_THROW || t > MAX_THROW || (best > 0.0 && t >= best))
+            return;
+        // Off a rounded front's cut corners: asked just inside the face.
+        if (deck.platform->hasRoundedFront())
         {
-            ++blockNo;
-            int face = -1;
-            const double t = rayIntoBlock(o, e, double(apex.z()), double(dir.z()),
-                                          bk, deck.baseZ, &face);
-            if (t <= MIN_THROW || t > MAX_THROW || (best > 0.0 && t >= best))
-                continue;
-            // Off a rounded front's cut corners: asked just inside the face.
-            if (pl->hasRoundedFront())
-            {
-                const QVector3D in = apex + dir * float(t + 2e-3);
-                if (!pl->containsPoint(in.x(), in.y()))
-                    continue;
-            }
-            best = t;
-            what = deckSurface(pl->id(), blockNo, face);
-            normal = blockFaceNormal(pl, face);
+            const QVector3D in = apex + dir * float(t + 2e-3);
+            if (!deck.platform->containsPoint(in.x(), in.y()))
+                return;
+        }
+        best = t;
+        what = deckSurface(deck.platform->id(), blockNo, face);
+        landedOn = deck.platform;
+        landedFace = face;
+    };
+    // The ray in a platform's own plan frame: it may be turned.
+    auto along = [&](const Deck &deck, const QPointF &o) {
+        return deck.platform->toLocal(QPointF(double(apex.x() + dir.x()), double(apex.y() + dir.y()))) - o;
+    };
+    if (field != nullptr)
+    {
+        const Deck *of = nullptr;
+        QPointF e;
+        for (const BeamField::Block &b : field->blocks)
+        {
+            if (b.deck != of)
+                e = along(*b.deck, b.from);
+            of = b.deck;
+            meetBlock(*b.deck, *b.block, b.blockNo, b.from, e);
         }
     }
+    else
+    {
+        const QVector<Deck> shown = decks();   // const: shares, never copies
+        for (const Deck &deck : shown)
+        {
+            const QPointF o = deck.platform->toLocal(QPointF(double(apex.x()), double(apex.y())));
+            const QPointF e = along(deck, o);
+            // Each tread of a flight of steps is a block of its own height.
+            int blockNo = 0;
+            for (const StagePlatform::Block &bk : deck.blocks)
+                meetBlock(deck, bk, ++blockNo, o, e);
+        }
+    }
+    if (landedOn != nullptr)
+        normal = blockFaceNormal(landedOn, landedFace);
 
     /* Scenery: a cyc or a drape stands in the way of a beam going level or
        even upward, which is exactly how a cyc is lit. */
@@ -5471,10 +5546,28 @@ double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVect
     if (m_decksValid && !s_referenceThrows)
     {
         // While painting: only what the ray can reach (buildSceneryBoxes()).
-        for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
-            if (!(skipDriven && box.driven)
-                && rayMayMeet(box, apex, dir, best > 0.0 ? best : MAX_THROW))
-                meet(box.sc);
+        auto meetBox = [&](const SceneryBox &box) {
+            double t = 0.0;
+            QVector3D n;
+            if ((skipDriven && box.driven) || !rayMayMeet(box, apex, dir, best > 0.0 ? best : MAX_THROW))
+                return;
+            if (box.target.hit(apex, dir, t, best > 0.0 ? best : MAX_THROW, &n) && t > MIN_THROW)
+            {
+                best = t;
+                normal = n;
+                what = -1 - int(box.sc->id());
+            }
+        };
+        if (field != nullptr)
+        {
+            for (const SceneryBox *box : field->scenery)
+                meetBox(*box);
+        }
+        else
+        {
+            for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
+                meetBox(box);
+        }
     }
     else
     {
@@ -6485,12 +6578,18 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         /* Where the mesh lands is kept from frame to frame, like each ray
            (m_throws): a beam that hasn't moved lands where it did, and only
            its projection to the screen is asked again. A gobo's mask can
-           turn, so a gobo's mesh is worked out every frame. */
+           turn: how much light each point gets is asked every frame. */
+        auto fadeAt = [&](double r, double a) {
+            const double rs = qMin(r, 0.985);
+            return gobo ? BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a))
+                        : poolFade(r);
+        };
+        const bool keep = m_decksValid && !s_referenceThrows;
         const BeamMesh *kept = nullptr;
         QVector<QVector3D> meshQ;           // where each ray landed, in the world
         QVector<PoolPoint> edge;            // the cells cut along an edge
         BeamMeshKey key;
-        if (!gobo && m_decksValid)
+        if (keep)
         {
             key = BeamMeshKey{ { apex.x(), apex.y(), apex.z(), d.x(), d.y(), d.z(),
                                  float(halfA), float(coreR) }, RINGS, SECTORS };
@@ -6512,18 +6611,19 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             }
             surf = kept->surf;
             landed = kept->landed;
-            pt = kept->fade;
+            for (int k = 0; k < N; ++k)
+                pt[k] = fadeAt(double(k / SECTORS) / RINGS, 2.0 * M_PI * (k % SECTORS) / SECTORS);
             meshQ = kept->q;
             edge = kept->edge;
         }
         else
         {
-            /* Each ray is kept only where it is asked for again: by a mesh
-               that isn't kept, or when a curtain moves and the rays are asked
-               about that curtain alone (applyDrivenDrapes()). Otherwise the
-               kept mesh is enough, and a moving beam's rays, never thrown
-               twice, are not worth storing. */
-            const bool keepRays = gobo || !m_drapePoses.isEmpty();
+            /* Its rays only meet what stands in the beam, and it is the mesh
+               that is kept: a moving beam's rays are never thrown twice. */
+            BeamField field;
+            if (keep)
+                field = beamField(apex, d, halfA);
+            const BeamField *within = keep ? &field : nullptr;
             BeamMesh fresh;
             fresh.q.resize(N);
             fresh.normal.resize(N);
@@ -6536,8 +6636,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     bool h = false;
                     int sf = 0;
                     QVector3D nrm(0, 0, 1);
-                    const double run = keepRays ? beamThrow(apex, ray, &h, &nrm, &sf)
-                                                : beamThrowUncached(apex, ray, &h, &nrm, &sf);
+                    const double run = beamThrowUncached(apex, ray, &h, &nrm, &sf, false, within);
                     const QVector3D q = apex + ray * float(run);
                     const int k = ri * SECTORS + si;
                     fresh.q[k] = q;
@@ -6546,16 +6645,13 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     pz[k] = viewDepth(q) + poolLift(sf, nrm);
                     surf[k] = sf;
                     landed[k] = h;
-                    const double rs = qMin(r, 0.985);
-                    pt[k] = gobo ? BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a))
-                                 : poolFade(r);
+                    pt[k] = fadeAt(r, a);
                 }
             fresh.surf = surf;
             fresh.landed = landed;
-            fresh.fade = pt;
-            layPoolEdges(apex, RINGS, SECTORS, keepRays, fresh);
+            layPoolEdges(apex, RINGS, SECTORS, within, fresh);
             edge = fresh.edge;
-            if (!gobo && m_decksValid)
+            if (keep)
             {
                 fresh.frame = m_throwFrame;
                 if (s_emit != nullptr)
@@ -6600,16 +6696,21 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     tri(i00, i10, i01);
                 tri(i01, i10, i11);
             }
+        auto fadeOf = [&](const PoolPoint &at) {
+            return pt.at(at.of[0]) * double(at.part[0]) + pt.at(at.of[1]) * double(at.part[1])
+                   + pt.at(at.of[2]) * double(at.part[2]);
+        };
         for (int i = 0; i + 2 < edge.size(); i += 3)
         {
             const PoolPoint &a = edge.at(i), &b = edge.at(i + 1), &c = edge.at(i + 2);
-            if (a.fade < 0.04 && b.fade < 0.04 && c.fade < 0.04)
+            const double fa = fadeOf(a), fb = fadeOf(b), fc = fadeOf(c);
+            if (fa < 0.04 && fb < 0.04 && fc < 0.04)
                 continue;
             emitLightTri(w2s(a.q), w2s(b.q), w2s(c.q),
                          viewDepth(a.q) + poolLift(a.surf, a.normal),
                          viewDepth(b.q) + poolLift(b.surf, b.normal),
                          viewDepth(c.q) + poolLift(c.surf, c.normal),
-                         a.fade, b.fade, c.fade, cellColFor(a.surf), p);
+                         fa, fb, fc, cellColFor(a.surf), p);
         }
     }
     else if (lands && gobo)
@@ -6738,7 +6839,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
 }
 
 void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sectors,
-                                       bool keepRays, BeamMesh &mesh) const
+                                       const BeamField *field, BeamMesh &mesh) const
 {
     static const int NOWHERE = std::numeric_limits<int>::min();
     static const int HALVINGS = 7;      // an edge found to 1/128 of a cell
@@ -6757,25 +6858,39 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
     for (int k = 0; k < count; ++k)
     {
         nodes[k].ray = (mesh.q.at(k) - apex).normalized();
-        nodes[k].at = PoolPoint{ mesh.q.at(k), mesh.normal.at(k),
-                                 mesh.landed.at(k) ? mesh.surf.at(k) : NOWHERE, mesh.fade.at(k) };
+        nodes[k].at.q = mesh.q.at(k);
+        nodes[k].at.normal = mesh.normal.at(k);
+        nodes[k].at.surf = mesh.landed.at(k) ? mesh.surf.at(k) : NOWHERE;
+        nodes[k].at.of[0] = k;
+        nodes[k].at.part[0] = 1.0f;
     }
 
-    auto land = [&](const QVector3D &ray, double fade) {
-        const QVector3D dir = ray.normalized();
+    auto between = [&](int i, int j, double t) {
+        const PoolPoint &one = nodes.at(i).at, &other = nodes.at(j).at;
+        const QVector3D dir = (nodes.at(i).ray * float(1.0 - t) + nodes.at(j).ray * float(t)).normalized();
         bool h = false;
         PoolPoint at;
-        const double run = keepRays ? beamThrow(apex, dir, &h, &at.normal, &at.surf)
-                                    : beamThrowUncached(apex, dir, &h, &at.normal, &at.surf);
+        const double run = beamThrowUncached(apex, dir, &h, &at.normal, &at.surf, false, field);
         at.q = apex + dir * float(run);
-        at.fade = fade;
         if (!h)
             at.surf = NOWHERE;
+        // Its share of the cell's corners: a side's ends have three at most.
+        for (int k = 0; k < 3; ++k)
+        {
+            at.of[k] = one.of[k];
+            at.part[k] = one.part[k] * float(1.0 - t);
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            if (other.part[k] == 0.0f)
+                continue;
+            int to = 0;
+            while (to < 2 && at.part[to] != 0.0f && at.of[to] != other.of[k])
+                ++to;
+            at.of[to] = other.of[k];
+            at.part[to] += other.part[k] * float(t);
+        }
         return at;
-    };
-    auto between = [&](int i, int j, double t) {
-        return land(nodes.at(i).ray * float(1.0 - t) + nodes.at(j).ray * float(t),
-                    nodes.at(i).at.fade * (1.0 - t) + nodes.at(j).at.fade * t);
     };
     // Two cells share a side, and quartered ones its middle: found once.
     QHash<quint64, Side> sides;

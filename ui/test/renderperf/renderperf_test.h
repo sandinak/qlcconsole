@@ -64,6 +64,7 @@ private slots:
 
     void studioFeatureFrames();
     void anIdleRigWithFrostAndNoStrobeDrawsNothing();
+    void keptGoboPoolsDrawTheSamePicture();
     void cpuPerFrame();
 
 private:

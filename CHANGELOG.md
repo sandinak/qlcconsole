@@ -190,7 +190,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
-- **Light on risers no longer shimmers in the Rig Overview** (his report 2026-12-24: "some almost heat interference on the risers when the lights all light it together"): a pool of light that crossed the edge of a riser, a deck or a cyc stopped short of it in saw teeth, and the teeth crawled as the light moved. It now runs right up to the edge, on each surface it reaches. `Monitor_Test::aPoolRunsRightUpToARisersEdges`.
+- **Light on risers no longer shimmers in the Rig Overview** (his report 2026-12-24: "some almost heat interference on the risers when the lights all light it together"): a pool of light that crossed the edge of a riser, a deck or a cyc stopped short of it in saw teeth, and the teeth crawled as the light moved. It now runs right up to the edge, on each surface it reaches. To pay for it, a beam's light is only checked against what stands in its way, and where a gobo lands is kept while the beam stays put. `Monitor_Test::aPoolRunsRightUpToARisersEdges`, `RenderPerf_Test::keptGoboPoolsDrawTheSamePicture`.
 - **A hit no longer waits for the Rig Overview** ("definitely seeing a delay on
   the hit", 2026-12-24): each time bars facing scenery came on, the app stopped
   for about a second to work out where their light falls on it, and the next key

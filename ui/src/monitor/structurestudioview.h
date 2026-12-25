@@ -1061,10 +1061,31 @@ private:
         double baseZ = 0.0;
         QList<StagePlatform::Block> blocks;
     };
+    struct SceneryBox;
+    /** The part of the set one beam can meet: a mesh of rays is hundreds,
+     *  and most of a stage is nowhere near them. Good for the frame it was
+     *  made in, for rays within the cone it was made for. */
+    struct BeamField
+    {
+        struct Block
+        {
+            const Deck *deck;
+            const StagePlatform::Block *block;
+            int blockNo;
+            QPointF from;               ///< the lamp, in the platform's plan frame
+        };
+        QVector<Deck> decks;            ///< keeps what the blocks point at
+        QVarLengthArray<Block, 16> blocks;
+        QVarLengthArray<const SceneryBox *, 8> scenery;
+    };
     /** beamThrow() without the kept landings. @a skipDriven: not the
-     *  curtains a fixture opens and flies (applyDrivenDrapes() adds them). */
+     *  curtains a fixture opens and flies (applyDrivenDrapes() adds them).
+     *  @a field: the ray lies in that beam's cone, and meets nothing else. */
     double beamThrowUncached(const QVector3D &apex, const QVector3D &dir, bool *hit,
-                             QVector3D *landNormal, int *surface, bool skipDriven = false) const;
+                             QVector3D *landNormal, int *surface, bool skipDriven = false,
+                             const BeamField *field = nullptr) const;
+    /** What stands in the cone of @p halfAngle round @p d, while painting. */
+    BeamField beamField(const QVector3D &apex, const QVector3D &d, double halfAngle) const;
     QVector<Deck> decks() const;
     mutable QVector<Deck> m_decks;      ///< this frame's, while painting
     /** Something a light's haze can be hidden behind (opaqueTowardTheEye()):
@@ -1165,7 +1186,14 @@ private:
      *  most rays pass most scenery by, and Scenery::rayHit() is a walk of
      *  its panels (beamThrowUncached(), applyDrivenDrapes()). In the order
      *  the show lists them, as they were asked before. */
-    struct SceneryBox { Scenery *sc; QVector3D lo, hi; bool driven; bool empty; };
+    struct SceneryBox
+    {
+        Scenery *sc;
+        QVector3D lo, hi;
+        bool driven;
+        bool empty;
+        Scenery::RayTarget target;      ///< its panels, as posed this frame
+    };
     mutable QVector<SceneryBox> m_sceneryBoxes;
     void buildSceneryBoxes() const;
     static bool rayMayMeet(const SceneryBox &box, const QVector3D &apex, const QVector3D &dir,
@@ -1192,12 +1220,14 @@ private:
     };
     friend size_t qHash(const BeamMeshKey &k, size_t seed = 0)
     { return keysHash(k.v, seed) ^ size_t(k.rings * 131 + k.sectors); }
-    /** A point of light on a surface: where, the face, which, how bright. */
+    /** A point of light on a surface: where, the face, which, and the points
+     *  of the mesh it lies between, its brightness made of theirs. */
     struct PoolPoint
     {
         QVector3D q, normal;
         int surf = 0;
-        double fade = 0.0;
+        int of[3] = { 0, 0, 0 };
+        float part[3] = { 0.0f, 0.0f, 0.0f };
     };
     struct BeamMesh
     {
@@ -1205,7 +1235,6 @@ private:
         QVector<QVector3D> normal;  ///< the face it landed on, facing the ray
         QVector<int> surf;
         QVector<bool> landed;
-        QVector<double> fade;
         QVector<PoolPoint> edge;    ///< layPoolEdges(): three to a triangle
         quint32 frame = 0;
     };
@@ -1213,10 +1242,8 @@ private:
     /** The cells of a split pool that straddle an edge -- a riser's front, a
      *  deck's end, a cyc's -- cut along that edge, each part on the surface
      *  it lies on, into @p mesh .edge. Left out whole, they gave a pool a
-     *  saw-toothed rim that crawled along the edge as the beam moved.
-     *  @p keepRays: keep each ray thrown (m_throws), for a mesh that is not
-     *  itself kept. */
-    void layPoolEdges(const QVector3D &apex, int rings, int sectors, bool keepRays,
+     *  saw-toothed rim that crawled along the edge as the beam moved. */
+    void layPoolEdges(const QVector3D &apex, int rings, int sectors, const BeamField *field,
                       BeamMesh &mesh) const;
     /** Where the light out of a box's top lands on the scenery
      *  (washOnScenery()), kept while the bar, the box and the scene stay
