@@ -21127,6 +21127,114 @@ void Monitor_Test::aBeamPastTheEndOfTheCycStillWashesIt()
     delete doc;
 }
 
+/* "There's some almost heat interference on the risers when the lights all
+   light it together": the cells of a pool that straddled an edge were left out
+   whole, so a pool ended in saw teeth short of the edge, and the teeth crawled
+   as the beam moved. Every point the light reaches is lit, up to the edges and
+   round the shade one riser throws on the next, as the beam swings across. */
+void Monitor_Test::aPoolRunsRightUpToARisersEdges()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(10.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    // Three risers side by side, the middle one taller, as a band's are.
+    struct { float x, w, h; } risers[] = { { 1.0f, 2.6f, 0.4f }, { 3.6f, 2.8f, 0.8f }, { 6.4f, 2.6f, 0.4f } };
+    const float foot = 0.5f;
+    QVector<float> tops;
+    for (const auto &r : risers)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(r.x); p->setOriginY(1.0f);
+        p->setWidth(r.w); p->setDepth(2.0f); p->setHeight(r.h);
+        tops << props->platformBaseZ(p->id()) + p->height();
+        QVERIFY(tops.last() > foot + 0.3f);
+    }
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1000, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(0.0, 45.0);
+    v.reload();
+
+    // Every 4 cm of what faces the eye: the tops, the faces under them, the deck.
+    QVector<QVector3D> spots;
+    for (int i = 0; i < 3; ++i)
+        for (float x = risers[i].x + 0.02f; x < risers[i].x + risers[i].w; x += 0.04f)
+        {
+            for (float y = 1.02f; y < 3.0f; y += 0.04f)
+                spots << QVector3D(x, y, tops[i]);
+            for (float z = foot + 0.02f; z < tops[i]; z += 0.04f)
+                spots << QVector3D(x, 3.0f, z);
+        }
+    for (float x = 0.02f; x < 10.0f; x += 0.04f)
+        for (float y = 3.02f; y < 8.0f; y += 0.04f)
+            spots << QVector3D(x, y, foot);
+
+    /* Swung across from straight ahead and from either end, where the tall
+       riser shades the low ones; and from almost over the faces, which such a
+       beam only grazes. */
+    const double half = qDegreesToRadians(14.0);
+    int asked = 0, dark = 0, atEdge = 0;
+    QString where;
+    struct { float x, y; } lamps[] = { { 0.5f, 6.0f }, { 5.0f, 6.0f }, { 9.5f, 6.0f },
+                                      { 0.5f, 3.2f }, { 5.0f, 3.2f }, { 9.5f, 3.2f } };
+    for (const auto &lamp : lamps)
+        for (int step = 0; step < 6; ++step)
+        {
+            const QVector3D apex(lamp.x, lamp.y, 5.0f);
+            const QVector3D aim(2.6f + 0.93f * step, 2.9f + 0.05f * step, 1.1f);
+            const QVector3D dir = (aim - apex).normalized();
+            QImage img(v.size(), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::black);
+            {
+                QPainter p(&img);
+                v.drawBeamCone(p, apex, dir, half, QColor(0, 255, 0), 1.0, 0.0, nullptr);
+            }
+            for (const QVector3D &q : std::as_const(spots))
+            {
+                const QVector3D ray = (q - apex).normalized();
+                if (QVector3D::dotProduct(ray, dir) < qCos(half * 0.8))
+                    continue;                               // near the rim or outside
+                if (qAbs(v.beamThrow(apex, ray) - double((q - apex).length())) > 1e-3)
+                    continue;                               // in another riser's shade
+                ++asked;
+                if (qGreen(img.pixel(v.w2s(q).toPoint())) >= 60)
+                    continue;
+                // A shadow's own edge may fall within the pixel.
+                bool edge = false;
+                for (const QVector3D &o : { QVector3D(0.012f, 0, 0), QVector3D(-0.012f, 0, 0),
+                                            QVector3D(0, 0.012f, 0), QVector3D(0, -0.012f, 0),
+                                            QVector3D(0, 0, 0.012f), QVector3D(0, 0, -0.012f) })
+                {
+                    const bool face = q.y() == 3.0f;        // along the surface only
+                    if (face ? o.y() != 0.0f : o.z() != 0.0f)
+                        continue;
+                    const QVector3D beside = q + o;
+                    const double run = v.beamThrow(apex, (beside - apex).normalized());
+                    edge = edge || qAbs(run - double((beside - apex).length())) > 0.05;
+                }
+                if (edge)
+                {
+                    ++atEdge;
+                    continue;
+                }
+                ++dark;
+                if (where.size() < 200)
+                    where += QString(" (%1 %2 %3 from %4/%5)").arg(q.x()).arg(q.y()).arg(q.z())
+                                .arg(lamp.x).arg(step);
+            }
+        }
+    QVERIFY(asked > 10000);
+    /* A third of them were dark. What is left is a pixel at a riser's foot,
+       or a riser's corner that pokes into one cell and none of its corners. */
+    QVERIFY2(dark < asked / 150 && atEdge < asked / 500,
+             qPrintable(QString("%1 of %2 lit points are dark, %3 more on a shadow's edge:%4")
+                        .arg(dark).arg(asked).arg(atEdge).arg(where)));
+}
+
 void Monitor_Test::rotatingASelectionTurnsItAboutItsMiddle()
 {
     /* "can we fix to rotate a group": everything selected turns about the
