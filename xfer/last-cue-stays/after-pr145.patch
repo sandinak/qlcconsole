@@ -1,0 +1,90 @@
+From c179b2ed706cf9f7e4bb424583577179cb0a662b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:55:50 +0000
+Subject: [PATCH] Double-GO guard tests: a GO on its own keeps the last cue up
+
+With PR 145 and the last-cue change both in, no GO ends a list; Stop does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ engine/src/showcontrol.h             |  2 +-
+ engine/test/goguard/goguard_test.cpp | 24 +++++++++---------------
+ engine/test/goguard/goguard_test.h   |  2 +-
+ 3 files changed, 11 insertions(+), 17 deletions(-)
+
+diff --git a/engine/src/showcontrol.h b/engine/src/showcontrol.h
+index d736e82d4..ec1227e70 100644
+--- a/engine/src/showcontrol.h
++++ b/engine/src/showcontrol.h
+@@ -227,7 +227,7 @@ public:
+      *      begun is still waited for. Pressing on stops at the last cue:
+      *      a GO there within catchUpGapMs() of the press before is held,
+      *      whatever the window, so it neither ends the list nor, ended,
+-     *      starts it again. A GO on its own there still ends the list.
++     *      starts it again. Nor does a GO on its own there (below).
+      *
+      *  The last cue stays up (the owner's pick, 2026-12-24): a GO with no
+      *  cue to go to, on a list that is playing, is held from every source,
+diff --git a/engine/test/goguard/goguard_test.cpp b/engine/test/goguard/goguard_test.cpp
+index 3e0a7b71b..091164b76 100644
+--- a/engine/test/goguard/goguard_test.cpp
++++ b/engine/test/goguard/goguard_test.cpp
+@@ -1099,32 +1099,26 @@ void GoGuard_Test::pressingOnStopsAtTheLastCue()
+             QCOMPARE(list->currentStepIndex(), 2);
+             QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: this is the last cue"));
+ 
+-            // The pressing stopped: a GO on its own ends the list ...
+-            m_now += ShowControl::catchUpGapMs();
+-            QVERIFY2(send(ShowControl::Go, source, list), who);
++            // The pressing stopped: a GO on its own keeps it up too; Stop ends it.
++            m_now += 5000;
++            QVERIFY2(!send(ShowControl::Go, source, list), who);
++            QVERIFY2(list->isRunning(), who + ": a GO on its own ended the list");
++            QVERIFY2(send(ShowControl::Stop, source, list), who);
+             QVERIFY2(!list->isRunning(), who + ": the list did not end");
+-            // ... and pressing on after it does not start it again.
+-            for (int i = 0; i < 5; ++i)
+-            {
+-                m_now += gap;
+-                QVERIFY2(!send(ShowControl::Go, source, list), who + ": started again");
+-                QVERIFY(!list->isRunning());
+-            }
+-            QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: the list has ended"));
+             m_now += 1000;
+             QVERIFY2(send(ShowControl::Go, source, list), who);
+-            QCOMPARE(list->currentStepIndex(), 0);
++            QCOMPARE(list->currentStepIndex(), 2);     // the cue it stopped on
+         }
+ 
+-    // A Fast last cue: the one GO after it goes, as Fast says.
++    // A Fast last cue stays up as any other.
+     markFast(list, 2);
+     stopAll();
+     m_now += 10000;
+     QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list, "3"));
+     QCOMPARE(list->currentStepIndex(), 2);
+     m_now += 100;
+-    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list));
+-    QVERIFY(!list->isRunning());
++    QVERIFY(!send(ShowControl::Go, ShowControl::RouteKey, list));
++    QVERIFY(list->isRunning());
+ }
+ 
+ void GoGuard_Test::fastIsSavedAndLoaded()
+diff --git a/engine/test/goguard/goguard_test.h b/engine/test/goguard/goguard_test.h
+index 8c7027fb4..30e2c5c91 100644
+--- a/engine/test/goguard/goguard_test.h
++++ b/engine/test/goguard/goguard_test.h
+@@ -110,7 +110,7 @@ private slots:
+      *  or a Stop, a cue the runner has not begun. */
+     void onlyPressingOnCatchesUp();
+     /** Rule 7: pressing on stops at the last cue: it never ends the list,
+-     *  nor starts it again; a GO on its own there still ends it. */
++     *  nor starts it again; nor does a GO on its own; Stop does. */
+     void pressingOnStopsAtTheLastCue();
+ 
+ private:
+-- 
+2.43.0
+
