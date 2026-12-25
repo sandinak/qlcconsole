@@ -8691,10 +8691,14 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
     st->stopPreview();
     QVERIFY(m_app->m_stage == App::Stage::NoList);
 
-    // Rehearsal previews a cue as Design does, so the chip says so there too
-    // (it said nothing played, with the cue lighting the rig).
+    // Rehearsal: a cue picked stays off the stage, so nothing is on. Put on
+    // stage by hand it plays, and the chip names it as in Design (it said
+    // nothing played, with the cue lighting the rig).
     doc->setRehearsalMode(true);
     st->pickCue(c1);
+    st->holdPicksOffStage(c1);
+    QCOMPARE(chip->text(), QStringLiteral("Stage: nothing on"));
+    st->resumePreview();
     QVERIFY(st->previewState() == ShowTreeController::PreviewState::Playing);
     QVERIFY(m_app->m_stage == App::Stage::BuildLook);
     QVERIFY2(chip->text().startsWith(QStringLiteral("Stage: 1 Verse")), qPrintable(chip->text()));
