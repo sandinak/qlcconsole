@@ -245,12 +245,15 @@ private:
         qint64 movedAt = -1;
     };
     int cellIndex(quint32 channel) const { return m_layout.indexOf(channel); }
+    /** Control @p i painted again, with what a fader draws past its travel. */
+    void updateControl(int i);
     /** Whether cell @p i is a key held down now (its last value not 0). */
     bool isHeld(int i) const;
     QRectF toWidget(const QRectF &grid) const;
     QPointF origin() const;
     void paintCell(QPainter &p, int i);
     void paintPrinted(QPainter &p);
+    void paintKeyName(QPainter &p, const SurfaceLayout::Control &c, const QString &words, bool hasJob);
     void paintSub(QPainter &p, const SurfaceLayout::Control &c, const QRectF &r);
     /** Free board beside a key (right of it, else under it) that holds \a need, clear of every other control. */
     QRectF freeBeside(const SurfaceLayout::Control &c, const QRectF &r, const QSizeF &need) const;

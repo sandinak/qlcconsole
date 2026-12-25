@@ -25,7 +25,7 @@ once. A controller that is plugged in but on no universe's input is named:
 a pad on the **Game pads** line (*DualSense: connected, not set up*), any
 other MIDI or USB device on **Other connected devices** (*USB MIDI Device:
 not set up*); **Set Up…** there goes to the patch in Connections (Connections ▸ Devices lists the devices
-in its tree). The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Black 1** line
+in its tree). The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Blackout X1** line
 counts only an input with exactly that profile, and says whether its
 feedback line is patched (without it the board's lamps stay dark). The
 **Grand Master** line's **Set Up…** opens the Virtual Console's Settings on
@@ -58,7 +58,7 @@ that window leaves it with its old owner. In a speed master's Inputs… its
 Tap, Rate and Pause are asked of each other as they stand in the window,
 so two of them never end up on one control. Move It Here is not on Undo:
 to put a control back, learn it there again. Three exceptions, with no
-Move It Here: the PMJ Black 1's controls that do something come with its
+Move It Here: the PMJ Blackout X1's controls that do something come with its
 profile; the encoder bank's encoders, pushes and bank buttons are set up
 as runs (one taken would take the rest of its run with it: change the
 bank's controls first -- its Next and Previous buttons can be moved); and
@@ -115,7 +115,7 @@ to fix it; the Devices line adds *1 control with two jobs*.
 | **Virtual Console input** | A widget's **External Input** | A button, a slider (the one to use for a fader that sets a level) or a cue list, as in QLC+. |
 | **Speed master inputs** | The master's **Inputs…** | A fader or button for a speed master. |
 | **Grand Master input** | Virtual Console ▸ Settings ▸ **Grand Master** (the Grand Master line's **Set Up…**) | One fader for the whole show's level. |
-| **PMJ overlay** | Automatic, for the PMJ Black 1 only | The PMJ's faders, encoders and buttons (below). |
+| **PMJ overlay** | Automatic, for the PMJ Blackout X1 only | The PMJ's faders, encoders and buttons (below). |
 | **Companion** | The qlcconsole module in Bitfocus Companion | A Stream Deck over the web access socket. See [Stream Deck](show-control.md#stream-deck-companion). |
 | **Game pads** | **Control ▸ Control Surfaces…**, under **Game Controllers** | Pad Run and the focus tools. See [Show control](show-control.md#go-from-the-game-controller-pad-run). |
 
@@ -204,7 +204,7 @@ line.
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
 | **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: the knob does not reach full travel | **2**: knobs, no fader | **2**: 8 pads | **0**: no transport | **2**: 8 knobs, no ring lights |
 | **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 + X9 together; GO releases it | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
-| **PMJ Black 1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
+| **PMJ Blackout X1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
 | **Behringer X-Touch One** | **5**: big lit Play/Rew, the next cue on its screen | **4**: STOP + ▶▶ together; STOP alone only releases the cue lists | **5**: 3.9 in (100 mm) motor fader, touch | **0**: one fader, the Grand Master's | **4**: the next cue's number and name, F-keys for songs and the sub-cue GO | **0**: none | **0**: it stores nothing: a run desk |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
@@ -233,7 +233,7 @@ These come as surface types:
 
 | Profile | Roles | Faders |
 |---|---|---|
-| **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
+| **PMJ Blackout X1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
@@ -790,7 +790,7 @@ only in Design, never while a show runs in Operate.
 **Each board you patch is drawn as it is, every control where it sits,
 with what it does now.** It is the board's **Keys** tab in
 **Control ▸ Control Surfaces…**, one map per board (pick it in the list), for the **Akai
-APC40 mk2**, the **Akai APC64**, the **PMJ Black 1**, the
+APC40 mk2**, the **Akai APC64**, the **PMJ Blackout X1**, the
 **MaizeDMX Playback Controller** and the **PreSonus FaderPort 2**. The footer has a chip per drawn board
 (**APC40**, **APC64**, **PMJ**, **MaizeDMX**):
 a click opens its map.
@@ -835,7 +835,7 @@ a click opens its map.
   A role you have learned already (on any board)
   is never changed, a control the open show already uses keeps its job
   (that role is left for you to learn), and a board is set up once: a role
-  you clear stays cleared. The PMJ Black 1's **Go**, **Back** and **Master** are its own
+  you clear stays cleared. The PMJ Blackout X1's **Go**, **Back** and **Master** are its own
   (the board's overlay does them) and are drawn as GO, Back and GM.
 - **The profile comes with the device.** A board patched with no profile
   gets the one made for it, by the name the system gives its port: **APC40**,
@@ -875,9 +875,8 @@ a click opens its map.
   its parts: round knobs and encoders, wide clip pads, square pads, long
   fader slots, round transport keys, and the groups the panel prints
   (**DEVICE CONTROL**, **SCENE LAUNCH**, **BANK SELECT**) outlined with their
-  names. The **PMJ Black 1** has its Master fader and its two wide keys on
-  the left under the 3 x 4 grid of keys -- **Go** the bottom one, **Back**
-  the one over it -- four
+  names. The **PMJ Blackout X1** has its Master fader on the left under the
+  3 x 4 grid of keys, with **Back** and **Go** under it, and four
   big encoders over ten strips (a row of keys, the Load keys, the faders, and
   two rows of keys under them). The map is drawn by the app, not copied from
   a photo. Each drawing is held to the maker's published size and control
@@ -1161,7 +1160,7 @@ held it is the emergency stop wherever the STOP role is.
 | **FaderPort 2** | **Shift + Stop** | *FaderPort: Shift+Stop stops.* |
 | **APC mini mk2** | **Shift + Scene 8** (printed *Stop All Clips*). **Shift** is a Shift. After a stop **Shift + Scene 1** releases it | *APC mini: Shift + Scene 8 stops.* |
 | **iCON P1-M** | **STOP + RECORD** pressed together, in either order, on every touchscreen layer | *P1-M: STOP + RECORD stops.* |
-| **PMJ Black 1** | **Seq + O**, in either order. Seq alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
+| **PMJ Blackout X1** | **Seq + O**, in either order. Seq alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
 | **APC64** | **Shift + Stop All Clips** (Launch 8). After a stop **Shift + Play** releases it | *APC64: Shift + Stop All Clips stops.* |
 | **LPD8 / LPD8 mk2** | **Pad 1 + Pad 8** | *LPD8 mk2: Pad 1 + Pad 8 stops.* |
 
@@ -1492,6 +1491,10 @@ Control surfaces** as part of it, never as boards of their own.
 
 ![The iCON P1-M as the app draws it: eight motor faders named for their groups, the touchscreen keys and the transport](../images/board-icon-p1-m.png)
 
+The drawing is to scale: each key, knob and fader is where it is on the board.
+The job of a strip's **REC**, **S**, **M** and **Sel** is written under the key;
+click the key or its name to give it a job.
+
 **Put it in a DAW layer first.** The P1-M picks its DAW with the **DAW
 select** keys **1** to **3** on its top panel; iCON's **iMap** app says which
 DAW each key is. iMap has no preset called *Mackie Control*: in iMap, give
@@ -1768,6 +1771,11 @@ ask to connect (or about 1.5 s if it does not) before it sends its lights,
 motors and scribble strips, and sends them a few at a time.
 
 ![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
+
+The drawing is to scale: each key, knob and fader is where it is on the board.
+A key's job is written under it, where the board prints the key's name, and a
+key with no job shows the printed name there. Click the key or its name to give
+it a job.
 
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
@@ -2473,7 +2481,7 @@ names the page: **APC40 · Move**.
 |---|---|---|
 | **APC40 mk2** (*Build*) | **Move**: device knobs 1, 2 pan and pan fine; 3, 4 focus and zoom; 5, 6 tilt and tilt fine; 7, 8 gobo and gobo rotation. **Beam**: zoom, focus, iris, frost, strobe, shutter, prism, prism rotation. On every page: faders 1-6 red, green, blue, white, amber, UV, fader 8 intensity; track knobs 1, 2 hue and saturation. | **Pan** (Move) and **Sends** (Beam), lit when on; **Device ◀ ▶** step |
 | **APC64** (*Build*) | **Colour**: touch strips 1-7 red, green, blue, white, amber, UV, intensity. **Move**: pan, tilt, zoom, focus, iris, gobo, intensity. The pads stay free; strip 8 is the GM. | Turn the **encoder** |
-| **PMJ Black 1** (*Pages*) | **Looks** (on at start): the faders edit the open look (a colour look: 1-6 R G B W A UV; a dimmer look: 1), else the intensity of selected fixture N; encoders pan, tilt, hue, saturation. **Fix Cont**: faders 1-6 colour, 10 intensity, encoders pan, tilt, zoom, focus; press it again for gobo, gobo rotation, prism, iris. **Groups**: fader N is the level of the open scene's group N. **Effects** and **Macros**: nothing yet (their keys dim; the map and the Workbench say *Effects: coming*). Every fader picks up first; **1-Up…10-Up** zero the open look's channel on any page. | The mode keys, the lit one is the page |
+| **PMJ Blackout X1** (*Pages*) | **Looks** (on at start): the faders edit the open look (a colour look: 1-6 R G B W A UV; a dimmer look: 1), else the intensity of selected fixture N; encoders pan, tilt, hue, saturation. **Fix Cont**: faders 1-6 colour, 10 intensity, encoders pan, tilt, zoom, focus; press it again for gobo, gobo rotation, prism, iris. **Groups**: fader N is the level of the open scene's group N. **Effects** and **Macros**: nothing yet (their keys dim; the map and the Workbench say *Effects: coming*). Every fader picks up first; **1-Up…10-Up** zero the open look's channel on any page. | The mode keys, the lit one is the page |
 | **MaizeDMX** (*Colour*) | **Colour**: faders 1-6 red, green, blue, white, amber, UV; 7, 8 hue and saturation; 10 intensity. **Move**: faders 1-8 pan, tilt, zoom, focus, iris, gobo, gobo rotation, frost; 10 intensity. | **X7** (Colour) and **X9** (Move), lit when on |
 
 **Which set, and sharing one.** The **Pages** row over each map picks the
@@ -2869,7 +2877,7 @@ a dark stage, even where Shift is needed with it.
 | **LPD8 mk2** | the job's colour, dim | the colour, bright | yes |
 | **LPD8** | on | on | no: on / off, no blink |
 | **MaizeDMX** | dim | bright | as the board shows its levels |
-| **PMJ Black 1** | lit | blinking | idles dim by itself (below) |
+| **PMJ Blackout X1** | lit | blinking | idles dim by itself (below) |
 
 The colours on a colour pad are the LPD8 mk2's: **GO green**, **Back
 amber**, **STOP red**, **Shift white**, any other job **blue**.
@@ -2897,7 +2905,7 @@ GO and Back the light of the show's GO and Back of the Run tab's list
 (they are always armed, in Design and Operate). A board's own overlay (the
 PMJ's) leaves those buttons to them.
 
-**A desk that glows dim by itself: the PMJ Black 1.** The PMJ lights every
+**A desk that glows dim by itself: the PMJ Blackout X1.** The PMJ lights every
 button at a low level (15) when it is idle. There a dim light could not be
 told from a button that does nothing, so on the PMJ the show uses its
 profile's two levels instead: **lit** (127) when a press would fire it now
@@ -2918,7 +2926,10 @@ stopped are unchanged. The setting is saved with the show.
 A computer key has no light, and nor has a control on a universe with no
 feedback line: the table says so on that row.
 
-## The PMJ Black 1
+## The PMJ Blackout X1
+
+The app's input profile for this board is named **PMJ Black 1**, and so is the
+board in shows saved with it: pick that name in the patch.
 
 The PMJ's faders, encoders and buttons work only on an input patched with
 the **PMJ Black 1** input profile, and only there. Patch it as an input on
@@ -2929,7 +2940,11 @@ Any other controller that happens to send the same MIDI channel 9 notes or
 CCs does nothing to it, and the PMJ's lights are sent only to the universe
 the profile is patched on.
 
-![The PMJ Black 1 as the app draws it: its faders, encoders and mode keys, Go and Back](../images/board-pmj-black-1.png)
+![The PMJ Blackout X1 as the app draws it: its faders, encoders and mode keys, Go and Back](../images/board-pmj-black-1.png)
+
+The drawing is to scale: each key, knob and fader is where it is on the board's
+control plate, read off PMJ's own picture of it. The case around the plate and
+its sloped front are not drawn.
 
 - **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop):
   one press in Design, held for 1 s in Operate, as the **Blackout key guard**
@@ -2948,7 +2963,7 @@ the profile is patched on.
   mode.
 - **Two boards.** Only the first universe patched with the PMJ Black 1
   profile is heard. If a second is patched, the footer says *A second PMJ
-  Black 1 is patched on universe N: only universe M is heard. Unpatch one.*
+  Blackout X1 is patched on universe N: only universe M is heard. Unpatch one.*
 - **One lamp writer.** A free button you learn for the show (**Go**,
   **Favorites**, a Down button: a GO, a hit, the stop) is lit by the Control
   Map only. Moving the Master or any other change on the board never sends
@@ -2984,7 +2999,7 @@ One rule for the whole board:
 | **The emergency stop's key** | At every moment: it always works. | Lit and dim in turn: the show is stopped (ALL OFF) until the next GO. | |
 
 The app sends each lamp on its button's own note and MIDI channel (the PMJ
-Black 1's buttons are all MIDI channel 9), whatever channel the MIDI
+Blackout X1's buttons are all MIDI channel 9), whatever channel the MIDI
 plugin's feedback line is set to.
 
 #### A lamp lights under the wrong button, or not at all
@@ -3002,7 +3017,7 @@ here; the board's setup can. With **qlcplus-midi-profiler**:
    then `qlc-midi opendeck align` (it backs the board up first) so every
    LED answers its own button's note on channel 9.
 
-**Lamp Log…** on the PMJ Black 1 row shows the last lamps the app sent,
+**Lamp Log…** on the PMJ Blackout X1 row shows the last lamps the app sent,
 each with its note, MIDI channel, velocity and bytes, so you can tell a
 lamp that was never sent from one the board did not light. Its **Lamp
 Test** lights one button's lamp at every level and blink the board has,
@@ -3014,7 +3029,7 @@ Its page in **Control ▸ Control Surfaces…** says the same.
 ## A board is set up when you plug it in
 
 Plug in a board the app knows (APC40 mkII, APC64, APC mini mk2, FaderPort
-2, iCON P1-M, LPD8 mk2, PMJ Black 1, and any other with a built-in profile) and it is set up by
+2, iCON P1-M, LPD8 mk2, PMJ Blackout X1, and any other with a built-in profile) and it is set up by
 itself: its input is patched with its profile, its feedback goes to the same
 device's output, and its init goes out (the APC40 mkII's Ableton mode, the
 APC64's display). It goes on the universe it had on this computer last time
@@ -3036,7 +3051,7 @@ is checked: a feedback that is none, points at another board, at a network
 session (*Network RTP Session 1*) or at a port that is gone moves to the
 board's own port; a profile that is none, not installed or another board's
 becomes its own; then its init goes out. A notice says what was done,
-*PMJ Black 1: feedback repaired to its own port*, with **Undo**, and the
+*PMJ Blackout X1: feedback repaired to its own port*, with **Undo**, and the
 Board Log has a *Repaired* line. Undo puts the patch back as it was and
 leaves it alone on this computer from then on. A feedback you set on
 purpose to another port that is here and is not a board is never touched.
@@ -3271,7 +3286,7 @@ known for each controller patched with a profile the app knows (with none,
 *All patched controllers are set up*); **Set Up…**
 checks the device (a read only) and offers the fix.
 
-- **PMJ Black 1.** As it leaves the factory its lamps are in index order
+- **PMJ Blackout X1.** As it leaves the factory its lamps are in index order
   (lamp 1 on note 1, MIDI channel 1), not under their buttons, so every lamp
   the app lights is on another key. The check reads the board's lamp table
   and says so plainly: *54 of 54 lamps aren't under their buttons*.
@@ -4355,7 +4370,7 @@ held…*, *BACK held…*).
 11. Open its Board Log (**Control ▸ Control Surfaces…**), press the foot switch if
     you have one, and copy the log.
 
-### PMJ Black 1
+### PMJ Blackout X1
 
 1. Patch the PMJ as an input on any MIDI channel with the feedback line and
    the profile PMJ Black 1 (no restart). Patching a board as a universe's
@@ -4395,7 +4410,7 @@ held…*, *BACK held…*).
 8. Learn **Emergency Stop…** on a PMJ button: press, release, press. *Expect:*
    the dialog asks you to press it again, then shows the control. (A PMJ
    button that does something itself, such as **O** or a Select button, is
-   refused: *already does the PMJ Black 1's O (PMJ overlay)*. Use **Go**,
+   refused: *already does the PMJ Blackout X1's O (PMJ overlay)*. Use **Go**,
    **Favorites** or a Down button.) Start the
    list and a scene, press the button in Design and then in Operate.
    *Expect:* everything stops each time, with *ALL OFF* in the Control
@@ -4428,7 +4443,7 @@ held…*, *BACK held…*).
     while the hit plays), dim again after the list moves past it -- without
     touching anything.
 14. **One job per control.** Assign to Control… on a hit and press **O**.
-    *Expect:* refused, *… already does the PMJ Black 1's O (PMJ overlay).
+    *Expect:* refused, *… already does the PMJ Blackout X1's O (PMJ overlay).
     One job per control.*, the reason it can't be moved, and no **Move It
     Here**. Then give a Virtual Console button's External Input the
     **1-Down** button, and Assign to Control… on a hit with the same button.
@@ -4441,13 +4456,12 @@ held…*, *BACK held…*).
     fires the scene; GO to cue 2 -- it fires the hit; GO past it -- the
     scene again. The light follows each GO without a press.
 16. **Go is the bottom key.** Open the PMJ's map (its footer chip). *Expect:*
-    **GO** is drawn on the bottom-left wide key and **Back** on the wide key
-    over it. Press the bottom-left key. *Expect:* the Run tab's list GOes
+    **GO** is drawn on the bottom-left key and **Back** on the key over it. Press the bottom-left key. *Expect:* the Run tab's list GOes
     and the map lights GO; the key over it steps back. Neither of them alone
     stops anything: the stop is **Seq + O** together.
 17. **A stale feedback.** In Connections set the PMJ's universe's
    **Feedback** to *Network RTP Session 1* (or any other board), then unplug
-   the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to
+   the PMJ and plug it back. *Expect:* *PMJ Blackout X1: feedback repaired to
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says
    *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
    with the same stale patch: *Expect:* the same notice.

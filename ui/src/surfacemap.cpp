@@ -221,6 +221,45 @@ QFont fitted(QFont f, const QString &text, double width)
     return f;
 }
 
+/** True if @p words can be read whole on a key at 8 px or more: a role's words
+ *  (bold, two lines at a "+") in @p inner, another job's on one line in @p key. */
+bool fitsOnKey(QFont f, const QString &words, const QRectF &inner, const QRectF &key, bool role)
+{
+    f.setPixelSize(8);
+    f.setBold(role);
+    const QFontMetricsF fm(f);
+    if (!role)
+        return fm.horizontalAdvance(words) <= key.width() - 2;
+    if (fm.horizontalAdvance(words) <= inner.width())
+        return true;
+    const QStringList lines = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ ")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &l : lines)
+        if (fm.horizontalAdvance(l) > inner.width())
+            return false;
+    return lines.size() * fm.height() <= inner.height() + 0.5;
+}
+
+/** A key with one side cut round (the X-Touch's bank and arrow keys): @p side
+ *  "left", "right", "up" or "down"; the other corners as any key's. */
+QPainterPath capPath(const QRectF &r, const QString &side, double rad)
+{
+    const bool across = side == QLatin1String("left") || side == QLatin1String("right");
+    const double big = qMin(across ? r.width() : r.height(), (across ? r.height() : r.width()) / 2.0);
+    QRectF square = r;
+    if (side == QLatin1String("left"))
+        square.setLeft(r.left() + big);
+    else if (side == QLatin1String("right"))
+        square.setRight(r.right() - big);
+    else if (side == QLatin1String("up"))
+        square.setTop(r.top() + big);
+    else
+        square.setBottom(r.bottom() - big);
+    QPainterPath round, rest;
+    round.addRoundedRect(r, big, big);
+    rest.addRoundedRect(square, rad, rad);
+    return round.united(rest).simplified();
+}
+
 bool isShowKind(ControlOwners::Kind k)
 {
     return k != ControlOwners::Desk && k != ControlOwners::Pmj && k != ControlOwners::Pad
@@ -754,6 +793,10 @@ qint64 SurfaceMapView::controlAt(const QPoint &pos) const
     for (int i = 0; i < controls.size(); ++i)
         if (toWidget(controls.at(i).rect).contains(pos))
             return controls.at(i).channel;
+    // The name printed under a small key picks the key too.
+    for (int i = 0; i < controls.size(); ++i)
+        if (!controls.at(i).band.isNull() && toWidget(controls.at(i).band).contains(pos))
+            return controls.at(i).channel;
     return -1;
 }
 
@@ -979,7 +1022,15 @@ void SurfaceMapView::noteInput(quint32 universe, quint32 channel, uchar value)
     m_cells[i].movedAt = m_clock.elapsed();
     if (!m_fade->isActive())
         m_fade->start();
-    update(toWidget(m_layout.controls().at(i).rect).toAlignedRect().adjusted(-4, -4, 4, 4));
+    updateControl(i);
+}
+
+void SurfaceMapView::updateControl(int i)
+{
+    // A true-to-scale fader's cap and value stand past its travel, half a cap and a line.
+    const SurfaceLayout::Control &c = m_layout.controls().at(i);
+    const int past = c.isFader() && !m_layout.faderCapMm().isEmpty() ? int(scale() * 1.3) : 4;
+    update(toWidget(c.rect).toAlignedRect().adjusted(-past, -past, past, past));
 }
 
 void SurfaceMapView::noteLamp(quint32 universe, quint32 channel, uchar value)
@@ -1007,7 +1058,7 @@ void SurfaceMapView::noteMotor(quint32 universe, quint32 channel, uchar value)
     if (!c.isFader() || c.touch == 0xFFFFFFFF || channel != c.channel || m_cells.at(i).value == value)
         return;
     m_cells[i].value = value;
-    update(toWidget(c.rect).toAlignedRect().adjusted(-4, -4, 4, 4));
+    updateControl(i);
 }
 
 bool SurfaceMapView::event(QEvent *event)
@@ -1016,9 +1067,10 @@ bool SurfaceMapView::event(QEvent *event)
     {
         QHelpEvent *he = static_cast<QHelpEvent *>(event);
         const QList<SurfaceLayout::Control> controls = m_layout.controls();
+        const qint64 under = controlAt(he->pos());
         for (int i = 0; i < controls.size(); ++i)
         {
-            if (toWidget(controls.at(i).rect).contains(he->pos()))
+            if (under >= 0 && controls.at(i).channel == quint32(under))
             {
                 QString tip = m_cells.at(i).tip;
                 if (m_cells.at(i).value >= 0 && (controls.at(i).isFader() || controls.at(i).turns()))
@@ -1204,34 +1256,36 @@ void SurfaceMapView::paintPrinted(QPainter &p)
         if (pr.local)
             pen.setStyle(Qt::DashLine);
         p.setPen(pen);
-        p.drawRoundedRect(r, 4, 4);
+        if (pr.round)
+            p.drawEllipse(r);
+        else
+            p.drawRoundedRect(r, 4, 4);
         p.setPen(text);
-        if (!m_stripBoard)
+        /* One line, as large as the key's size gives, down to 8 px; then the short word;
+           never wrapped through a word or cut with a stop. A key with a name band has it there. */
+        const QRectF at = pr.band.isNull() ? r : toWidget(pr.band);
+        if (!pr.band.isNull())
+            p.setPen(QColor(0xb8, 0xbc, 0xc2));
+        const double w = at.width() - (!pr.band.isNull() ? 0 : m_stripBoard ? 2 : 6);
+        bool done = false;
+        for (const QString &cand : { pr.face, shortFace(pr.face), dropNumber(shortFace(pr.face)) })
         {
-            /* One line, as large as the key's size gives, down to 8 px; then the short word;
-               never wrapped through a word or cut with a stop. */
-            const double w = r.width() - 6;
-            bool done = false;
-            for (const QString &cand : { pr.face, shortFace(pr.face), dropNumber(shortFace(pr.face)) })
+            QFont pf = f;
+            for (int size = f.pixelSize(); size >= 8 && !done && !cand.isEmpty(); --size)
             {
-                QFont pf = f;
-                for (int size = f.pixelSize(); size >= 8 && !done && !cand.isEmpty(); --size)
-                {
-                    pf.setPixelSize(size);
-                    if (QFontMetricsF(pf).horizontalAdvance(cand) <= w)
-                    {
-                        p.setFont(pf);
-                        p.drawText(r, Qt::AlignCenter, cand);
-                        p.setFont(f);
-                        done = true;
-                    }
-                }
-                if (done)
-                    break;
+                pf.setPixelSize(size);
+                const QFontMetricsF fm(pf);
+                if (fm.horizontalAdvance(cand) > w || (!pr.band.isNull() && size > 8 && fm.ascent() > at.height()))
+                    continue;
+                p.setFont(pf);
+                p.drawText(pr.band.isNull() ? r : at.adjusted(-2, -1, 2, 4),
+                           pr.band.isNull() ? int(Qt::AlignCenter) : int(Qt::AlignHCenter | Qt::AlignTop), cand);
+                p.setFont(f);
+                done = true;
             }
-            continue;
+            if (done)
+                break;
         }
-        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, pr.face);
     }
 }
 
@@ -1302,6 +1356,67 @@ QRectF SurfaceMapView::freeBeside(const SurfaceLayout::Control &c, const QRectF 
     return QRectF();
 }
 
+/* A key drawn at its real size, its name where the board prints it, under the
+   key: the job's words there, as a tape strip over the name would have them,
+   else the printed name, dimmer. One line, else two at a space or after a "+",
+   from the map's key size down to 8 px; then a shorter form, whole. Nothing
+   when none fits: the tooltip and the table have it. */
+void SurfaceMapView::paintKeyName(QPainter &p, const SurfaceLayout::Control &c, const QString &words, bool hasJob)
+{
+    const QRectF band = toWidget(c.band);
+    const QString whole = words.isEmpty() ? c.face : words;
+    QStringList tries;
+    tries << whole;
+    if (words.isEmpty())
+        tries << shortFace(whole) << dropNumber(whole) << abbreviate(shortFace(whole));
+    else
+    {
+        // "Scene: Stab" keeps its name, never its kind.
+        const QString name = words.contains(QStringLiteral(": ")) ? words.section(QStringLiteral(": "), 1) : words;
+        tries << name << shortWord(words) << shortWord(name) << words.section(QLatin1Char('+'), -1)
+              << name.section(QLatin1Char(' '), 0, 0) << abbreviate(name);
+    }
+    tries.removeAll(QString());
+    tries.removeDuplicates();
+    QFont f = font();
+    f.setBold(hasJob);
+    const int startPx = qBound(8, int(scale() * 0.17), 13);
+    for (const QString &cand : std::as_const(tries))
+    {
+        QString two = cand;
+        const int plus = int(two.indexOf(QLatin1Char('+')));
+        const int space = int(two.indexOf(QLatin1Char(' ')));
+        if (plus > 0 && plus < two.size() - 1)
+            two.insert(plus + 1, QLatin1Char('\n'));
+        else if (space > 0)
+            two[space] = QLatin1Char('\n');
+        for (int px = startPx; px >= 8; --px)
+        {
+            f.setPixelSize(px);
+            const QFontMetricsF fm(f);
+            for (const QString &text : { cand, two })
+            {
+                const QStringList lines = text.split(QLatin1Char('\n'));
+                qreal wide = 0;
+                for (const QString &l : lines)
+                    wide = qMax(wide, fm.horizontalAdvance(l));
+                // The letters fit the gap; the font's own leading may stand over it.
+                const qreal high = fm.ascent() + (lines.size() - 1) * fm.height();
+                if (wide > band.width() || high > band.height() + 1.5)
+                    continue;
+                p.setFont(f);
+                p.setPen(hasJob ? QColor(Qt::white) : QColor(0xb8, 0xbc, 0xc2));
+                p.drawText(QRectF(band.left(), band.top() - 1, band.width(), qMax(band.height(), high + fm.descent() + 2)),
+                           Qt::AlignHCenter | Qt::AlignTop, text);
+                const QString shown = lines.join(QLatin1Char(' '));
+                markCut(c.channel, shown, shown, f, band.width());
+                return;
+            }
+        }
+    }
+    m_painted.insert(c.channel, QString());
+}
+
 void SurfaceMapView::paintCell(QPainter &p, int i)
 {
     const SurfaceLayout::Control &c = m_layout.controls().at(i);
@@ -1365,6 +1480,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         border = QPen(fill.lighter(150), 2);
     else if (cell.group == Board)
         border = QPen(QColor(0x9a, 0xa3, 0xb0), 1, Qt::DashLine);    // the board's own: locked
+    else if (!c.band.isNull() && !c.isFader() && cell.group == Free)
+        border = QPen(QColor(0x74, 0x79, 0x80), 1);                  // a small key at its real size: its edge seen
     p.setPen(border);
     p.setBrush(fill);
 
@@ -1397,11 +1514,28 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         const double v = cell.value >= 0 ? cell.value / 255.0 : 0.0;
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 110));
-        QRectF slot = vertical ? QRectF(r.center().x() - 3, r.top() + s * 0.9, 6, r.height() - s * 1.5)
+        // True to scale: the fader's place is its cap's travel, so at either end half the cap stands past it.
+        const QSizeF cap = vertical && m_layout.unitMm() > 0 ? m_layout.faderCapMm() * (s / m_layout.unitMm()) : QSizeF();
+        QRectF slot = !cap.isEmpty() ? QRectF(r.center().x() - 2, r.top(), 4, r.height())
+                    : vertical ? QRectF(r.center().x() - 3, r.top() + s * 0.9, 6, r.height() - s * 1.5)
                                : QRectF(r.left() + 8, r.center().y() + 4, r.width() - 16, 5);
         p.drawRoundedRect(slot, 3, 3);
         p.setBrush(lit ? kHighlight : QColor(0xe0, 0xe0, 0xe0));
-        if (vertical)
+        if (!cap.isEmpty())
+        {
+            const QRectF at(r.center().x() - cap.width() / 2, slot.bottom() - v * slot.height() - cap.height() / 2,
+                            cap.width(), cap.height());
+            QLinearGradient metal(at.topLeft(), at.bottomLeft());
+            metal.setColorAt(0, QColor(0xf0, 0xf0, 0xf0));
+            metal.setColorAt(0.5, QColor(0x9a, 0x9d, 0xa2));
+            metal.setColorAt(1, QColor(0xe2, 0xe2, 0xe2));
+            p.setBrush(lit ? QBrush(kHighlight) : QBrush(metal));
+            p.drawRoundedRect(at, 3, 3);
+            p.setPen(QPen(QColor(0x20, 0x20, 0x20), 1));
+            p.drawLine(QPointF(at.left() + 1, at.center().y()), QPointF(at.right() - 1, at.center().y()));
+            p.setPen(Qt::NoPen);
+        }
+        else if (vertical)
             p.drawRect(QRectF(r.left() + r.width() * 0.2, slot.bottom() - v * slot.height() - 4, r.width() * 0.6, 8));
         else
             p.drawRect(QRectF(slot.left() + v * slot.width() - 4, slot.top() - 6, 8, 17));
@@ -1421,7 +1555,10 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     else
     {
         const double rad = qMin(4.0, qMin(r.width(), r.height()) / 3);
-        p.drawRoundedRect(r, rad, rad);
+        if (c.cap.isEmpty())
+            p.drawRoundedRect(r, rad, rad);
+        else
+            p.drawPath(capPath(r, c.cap, rad));
     }
 
     /* A mixer board's strip key keeps its words clear of its light (UX-34):
@@ -1440,7 +1577,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         else
             led = cell.lamp > 0 ? QColor::fromHsv(45, 200, qBound(90, 90 + cell.lamp * 165 / 255, 255))
                                 : QColor(0x20, 0x20, 0x20);
-        if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel))
+        // Drawn to scale, a key under 20 mm wide is as small (the P1-M's transport row).
+        const bool small = m_layout.unitMm() > 0 && !c.isFader() && c.rect.width() * m_layout.unitMm() < 20;
+        if (m_stripBoard && (stripKey || small || c.shape == SurfaceLayout::Panel || (!c.band.isNull() && !c.isFader())))
         {
             /* A strip key is too small for a dot beside its word: it is lit as a ring round the key
                (nothing when dark), so the word has the whole key. */
@@ -1448,7 +1587,10 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             {
                 p.setPen(QPen(led, 2));
                 p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
+                if (c.shape == SurfaceLayout::Round)
+                    p.drawEllipse(r.adjusted(1, 1, -1, -1));
+                else
+                    p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
             }
         }
         else
@@ -1460,6 +1602,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         }
     }
 
+    // A name band over the key is spare room: used only when the words don't fit on the key.
+    const bool bandAbove = !c.band.isNull() && c.band.bottom() <= c.rect.top() + 1e-6;
     // The words: the role's in the role's look; else the job, the face small.
     p.setPen(text);
     QFont f = font();
@@ -1476,10 +1620,27 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         vf.setPixelSize(qMax(9, int(s * 0.2)));
         p.setFont(vf);
         const bool vertical = c.kind == SurfaceLayout::Fader;
-        const QRectF at = vertical ? QRectF(r.left(), r.bottom() - s * 0.55, r.width(), s * 0.5)
+        // Under a true-to-scale fader: clear of its cap at the bottom.
+        const double capMm = m_layout.unitMm() > 0 ? m_layout.faderCapMm().height() : 0;
+        const double under = r.bottom() + (capMm > 0 ? capMm / 2 * s / m_layout.unitMm() : 0) + 2;
+        // Never on the keys under it (the PMJ leaves 5 mm there).
+        double room = s * 0.45;
+        for (const SurfaceLayout::Control &o : m_layout.controls())
+        {
+            const QRectF orr = toWidget(o.rect);
+            if (orr.top() >= under && orr.left() < r.right() && orr.right() > r.left())
+                room = qMin(room, orr.top() - under);
+        }
+        const QRectF at = vertical && capMm > 0 ? QRectF(r.center().x() - s * 0.6, under, s * 1.2, room)
+                        : vertical ? QRectF(r.left(), r.bottom() - s * 0.55, r.width(), s * 0.5)
                                    : QRectF(r.left() + 2, r.bottom() - s * 0.4, r.width() - 4, s * 0.38);
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
+    }
+    if (!c.band.isNull() && !c.isFader() && !(bandAbove && fitsOnKey(font(), words.isEmpty() ? c.face : words, textRect, r, roleLook)))
+    {
+        paintKeyName(p, c, words, roleLook || !words.isEmpty());
+        return;
     }
     /* A key smaller than half a grid unit each way (a 7 mm key) cannot hold a word at
        the map's key size: words that do not fit on it go beside it (freeBeside()), on one
@@ -1719,7 +1880,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     if (roleLook)
     {
         f.setBold(true);
-        f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
+        // A fader's name band is one line high, a key's face has room round its word.
+        const double fill = c.isFader() && !c.band.isNull() ? 0.75 : 0.5;
+        f.setPixelSize(qMax(11, int(qMin(textRect.height() * fill, s * 0.34))));
         f = fitted(f, words, textRect.width());
         // A tiny key ("Shift+STOP" on the APC mini's 7 mm Scene 8): the words whole, beside it.
         if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width() && drawBeside(words, true))
@@ -2912,10 +3075,7 @@ bool SurfaceMaps::importPageSet(quint32 universe, const QString &path, QString *
     if (here.isValid() && incoming.profileName() != here.profileName())
     {
         if (error != nullptr)
-        {
-            const QString made = SurfaceLayout::forProfile(incoming.profileName()).name();
-            *error = tr("It is made for the %1, not this board.").arg(made.isEmpty() ? incoming.profileName() : made);
-        }
+            *error = tr("It is made for the %1, not this board.").arg(SurfaceLayout::boardName(incoming.profileName()));
         return false;
     }
     PageSet added;

@@ -137,7 +137,7 @@ void SurfaceSetupUi_Test::theDialogChecksAlignsAndUndoes()
     // Opening checks (a read): factory order, no lamp under its key.
     QVERIFY2(d.statusText().startsWith("54 of 54 lamps aren't under their buttons"), qPrintable(d.statusText()));
     QCOMPARE(deck.writes(), 0);
-    QCOMPARE(label(&d, "surfaceSetupDeviceName"), QString("PMJ Black 1 (universe 1)"));
+    QCOMPARE(label(&d, "surfaceSetupDeviceName"), QString("PMJ Blackout X1 (universe 1)"));
     QPushButton *align = button(&d, "surfaceSetupAlign");
     QPushButton *undo = button(&d, "surfaceSetupUndo");
     QVERIFY(align->isVisible() && align->isEnabled());
@@ -262,7 +262,7 @@ void SurfaceSetupUi_Test::theHubRowAndRescan()
     QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
     SimOpenDeck deck(m_stub, &pmj);
     settle();
-    QVERIFY2(hub.status("setup").contains("PMJ Black 1 (universe 1): Not checked yet."), qPrintable(hub.status("setup")));
+    QVERIFY2(hub.status("setup").contains("PMJ Blackout X1 (universe 1): Not checked yet."), qPrintable(hub.status("setup")));
     m_doc->surfaceSetup()->check(0);
     QVERIFY2(hub.status("setup").contains("54 of 54 lamps aren't under their buttons"), qPrintable(hub.status("setup")));
 }

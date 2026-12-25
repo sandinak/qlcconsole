@@ -33,6 +33,7 @@
 #include <QCheckBox>
 #include <QToolTip>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QRadioButton>
 #include <QPointer>
 #include <QtTest>
@@ -349,6 +350,93 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
              qPrintable(QString::number(mv->minimumSizeHint().width())));
 }
 
+/* The X-Touch true to scale (0.7, his ask 2026-12-23: "more realistic layouts
+   in the boards page"): the distances he measured on the board hold on the
+   drawing, its rows are the board's, and a small key's name is under it, in
+   the gap the board prints it in, never cut, and picks its key. */
+void SurfaceMap_Test::theXTouchIsDrawnToScale()
+{
+    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, QStringLiteral("Behringer X-Touch"),
+                     profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const SurfaceLayout &lay = mv->layout();
+    auto mm = [&lay](quint32 ch) {
+        const QPointF c = lay.controls().at(lay.indexOf(ch)).rect.center();
+        return QPointF(c.x() * lay.unitMm(), c.y() * lay.unitMm());
+    };
+    auto across = [&mm](quint32 a, quint32 b) { return mm(b).x() - mm(a).x(); };
+    // Its level meters: eight, of 8 LEDs each.
+    int meters = 0;
+    for (const SurfaceLayout::Printed &p : lay.printed())
+        if (p.kind == QLatin1String("meter"))
+        {
+            ++meters;
+            QCOMPARE(p.segments, 8);
+        }
+    QCOMPARE(meters, 8);
+    auto near1 = [](double a, double b) { return qAbs(a - b) < 0.5; };
+    // Measured on the board, centre to centre.
+    QVERIFY(near1(across(182, 189), 110));      // F1 to F8
+    QVERIFY(near1(across(190, 197), 110));      // MIDI to USER
+    QVERIFY(near1(across(198, 209), 110));      // SHIFT to UNDO
+    QVERIFY(near1(across(212, 218), 110));      // MARKER to SOLO
+    QVERIFY(near1(across(168, 173), 80));       // TRACK to INST
+    QVERIFY(near1(across(152, 158), 183));      // SELECT 1 to SELECT 7
+    QVERIFY(near1(lay.controls().at(lay.indexOf(198)).rect.width() * lay.unitMm(), 9));
+    // The gaps between rows, key edge to key edge: about 5, 15 and 10 mm.
+    auto gap = [&lay](quint32 upper, quint32 lower) {
+        return (lay.controls().at(lay.indexOf(lower)).rect.top()
+                - lay.controls().at(lay.indexOf(upper)).rect.bottom()) * lay.unitMm();
+    };
+    QVERIFY2(qAbs(gap(198, 200) - 5) < 1.5, qPrintable(QString::number(gap(198, 200))));
+    QVERIFY2(qAbs(gap(200, 212) - 15) < 1.5, qPrintable(QString::number(gap(200, 212))));
+    QVERIFY2(qAbs(gap(212, 219) - 10) < 1.5, qPrintable(QString::number(gap(212, 219))));
+    // The rows as the board has them, left to right.
+    const QList<QList<quint32>> rows = {
+        { 168, 170, 172, 169, 171, 173 },               // TRACK PAN EQ SEND PLUG-IN INST
+        { 179, 190, 191, 192, 193, 194, 195, 196, 197 },// GLOBAL VIEW, MIDI to USER
+        { 182, 183, 184, 185, 186, 187, 188, 189 },
+        { 198, 199, 202, 203, 204, 208, 209 },          // SHIFT OPTION READ WRITE TRIM SAVE UNDO
+        { 200, 201, 205, 206, 207, 210, 211 },          // CONTROL ALT TOUCH LATCH GROUP CANCEL ENTER
+        { 212, 213, 214, 215, 216, 217, 218 },
+        { 219, 220, 221, 222, 223 },
+        { 174, 175 },
+        { 176, 177 } };
+    double above = 0;
+    for (const QList<quint32> &row : rows)
+    {
+        for (int i = 1; i < row.size(); ++i)
+        {
+            QVERIFY(near1(mm(row.at(i)).y(), mm(row.first()).y()));
+            QVERIFY(across(row.at(i - 1), row.at(i)) > 0);
+        }
+        QVERIFY(mm(row.first()).y() > above);
+        above = mm(row.first()).y();
+    }
+
+    for (const int width : { 744, 860, 1000, 1200, 1500 })
+    {
+        mv->resize(width, mv->heightForWidth(width));
+        mv->grab();
+        for (const SurfaceLayout::Control &c : lay.controls())
+        {
+            if (c.band.isNull())
+                continue;
+            const QString where = QStringLiteral("%1 at %2 px").arg(c.face).arg(width);
+            QVERIFY2(!mv->paintedLabel(c.channel).isEmpty(), qPrintable(where));
+            QVERIFY2(!mv->elidedLabels().contains(c.channel), qPrintable(where));
+        }
+        // A click on the name under a key picks that key.
+        const QRect key = mv->cellRect(215);
+        QTest::mouseClick(mv, Qt::LeftButton, Qt::NoModifier, QPoint(key.center().x(), key.bottom() + key.height() / 3));
+        QCOMPARE(mv->selected(), qint64(215));
+    }
+}
+
 /* The P1-M's map as pixels (SURFACE_DEFAULTS.md section 2.1, F1): eight
    faders and no ninth; a meter above each strip's keys; the 4 x 4 screen's
    sixteen panels, the five layer keys, the automation row and the one row of
@@ -438,6 +526,13 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
             panels += panelChannels.contains(int(c.channel));
         }
         QCOMPARE(panels + seen.value("panel"), 16);
+        // The strip keys are 10 mm: their names are under them, whole.
+        for (quint32 ch = 128; ch < 160; ++ch)
+        {
+            const QString where = QStringLiteral("%1 at %2 px").arg(ch).arg(width);
+            QVERIFY2(!lay.controls().at(lay.indexOf(ch)).band.isNull(), qPrintable(where));
+            QVERIFY2(!mv->paintedLabel(ch).isEmpty() && !mv->elidedLabels().contains(ch), qPrintable(where));
+        }
         // The strip keys: REC above SOLO above MUTE above SEL, right of their fader.
         for (int i = 0; i < 8; ++i)
         {
@@ -2367,6 +2462,33 @@ void SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut()
     bt->refreshAll();
     settle();
     QCOMPARE(mv->valueText(513), QStringLiteral("50 %"));
+
+    /* Drawn to scale, a cap at the end of its travel stands half its length past the fader's place:
+       all of it is painted again when the motor moves, or a slice of the old cap stays. */
+    struct Painted : public QObject
+    {
+        QRegion region;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            if (e->type() == QEvent::Paint)
+                region += static_cast<QPaintEvent *>(e)->region();
+            return false;
+        }
+    } painted;
+    maps.resize(1200, 1000);
+    maps.show();
+    settle();
+    QVERIFY(mv->isVisible());
+    mv->installEventFilter(&painted);
+    mv->noteMotor(0, 513, 0);
+    settle();
+    mv->removeEventFilter(&painted);
+    const QRect travel = mv->cellRect(513);
+    const double pxPerMm = double(travel.height()) / (lay.controls().at(lay.indexOf(513)).rect.height() * lay.unitMm());
+    const int halfCap = int(lay.faderCapMm().height() / 2 * pxPerMm);
+    QVERIFY(halfCap > 8);
+    QVERIFY(painted.region.contains(QPoint(travel.center().x(), travel.bottom() + halfCap)));
+    QVERIFY(painted.region.contains(QPoint(travel.center().x(), travel.top() - halfCap)));
 
     // Back to Cues: every meter dark.
     QVERIFY(bt->setMode(0, BoardTransport::Cues));

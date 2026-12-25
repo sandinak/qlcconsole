@@ -109,8 +109,14 @@ public:
         QString sub;
         /** "band": [x, y, w, h] in grid units: where a mixer board's fader
          *  has its name written (the strip's job), clear of the slot; empty
-         *  (a null rect): the top of the fader itself. */
+         *  (a null rect): the top of the fader itself. On a key: where the
+         *  board prints its name, under it (the X-Touch's): its job is
+         *  written there, as a tape strip over the name would, and the key
+         *  is its real size. */
         QRectF band;
+        /** "cap": the one side of the key that is cut round ("left", "right",
+         *  "up", "down": the X-Touch's bank and arrow keys); empty: none. */
+        QString cap;
         /** "sensor": a touch sensor, not a key (a fader's own, no cap of
          *  its own to press): not counted among the keys. */
         bool sensor = false;
@@ -135,6 +141,10 @@ public:
         QString face;
         QRectF rect;
         QColor colour;
+        /** "shape": "round": a round key. */
+        bool round = false;
+        /** "band": where its name is written, as a control's; none: on it. */
+        QRectF band;
         bool local = false;
         int segments = 12;
     };
@@ -143,13 +153,19 @@ public:
      *  {"source": "...", "widthMm": 405, "heightMm": 204, "counts":
      *  {"fader": 8, ...}}). selfTest() holds the drawing to it: each count
      *  of the drawing equals the maker's, the drawing's shape is the
-     *  board's within 2%. */
+     *  board's within 2%. "drawnMm": [263, 251] when the drawing is only a
+     *  part of that size (the PMJ's control plate, without its sloped
+     *  front): the shape is then held to it. */
     struct Published
     {
         QString source;
         double widthMm = 0;
         double heightMm = 0;
+        /** What the drawing covers; empty: the whole board. */
+        QSizeF drawnMm;
         QHash<QString, int> counts;
+        /** The size the drawing stands for, in mm. */
+        QSizeF sizeMm() const { return drawnMm.isEmpty() ? QSizeF(widthMm, heightMm) : drawnMm; }
         /** The maker's size is known (a board with no published size is
          *  held to its counts only). */
         bool isValid() const { return widthMm > 0 && heightMm > 0; }
@@ -248,6 +264,10 @@ public:
      *  the key label sheets); 0: not known. Measured off the board's
      *  published size, to be checked with a rule. */
     double unitMm() const { return m_unitMm; }
+    /** A fader cap's real size, across and along the slot ("faderCapMm":
+     *  [14, 24]), on a board drawn true to scale: the fader is drawn as its
+     *  slot with that cap. Empty: not given, the plain marker. */
+    QSizeF faderCapMm() const { return m_faderCapMm; }
 
     /** What a printed key label is stuck on ("keys": {"surface": ...}):
      *  Frosted: a backlit pad under a frosted cover (the APC pads), so a
@@ -477,6 +497,11 @@ public:
     /** The built-in layout of input profile @p profileName; invalid when
      *  the type has none (the map falls back to the list rows). */
     static SurfaceLayout forProfile(const QString &profileName);
+    /** What the board of input profile @p profileName is called on screen:
+     *  the profile's name, or its drawing's where the maker calls it something
+     *  else (the profile "PMJ Black 1" is the PMJ Blackout X1).  Shows and
+     *  settings keep the profile's name; never compare this one. */
+    static QString boardName(const QString &profileName);
     /** Every built-in layout file (resource paths). */
     static QStringList builtInFiles();
     /** The shipped surface type profile @p fileName ("PMJ-Black-1.qxi"),
@@ -515,6 +540,7 @@ private:
     QString m_guardedRelease;
     QSizeF m_size;
     double m_unitMm = 0;
+    QSizeF m_faderCapMm;
     KeySurface m_keySurface = SurfaceUnknown;
     QList<KeySize> m_keySizes;
     QList<LabelStrip> m_labelStrips;

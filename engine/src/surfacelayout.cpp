@@ -335,6 +335,9 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     for (const QJsonValue &v : display.value(QStringLiteral("shows")).toArray())
         l.m_displayShows << v.toString();
     l.m_unitMm = root.value(QStringLiteral("unitMm")).toDouble();
+    const QJsonArray faderCap = root.value(QStringLiteral("faderCapMm")).toArray();
+    if (faderCap.size() == 2)
+        l.m_faderCapMm = QSizeF(faderCap.at(0).toDouble(), faderCap.at(1).toDouble());
     // "keys": what the labels are stuck on, and the real size of each kind of key.
     {
         auto surfaceOf = [](const QString &s) {
@@ -412,6 +415,10 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         pr.face = o.value(QStringLiteral("face")).toString();
         pr.rect = rectOf(o);
         pr.colour = QColor(o.value(QStringLiteral("colour")).toString());
+        pr.round = o.value(QStringLiteral("shape")).toString() == QLatin1String("round");
+        const QJsonArray band = o.value(QStringLiteral("band")).toArray();
+        if (band.size() == 4)
+            pr.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         pr.local = o.value(QStringLiteral("local")).toBool();
         pr.segments = qBound(2, o.value(QStringLiteral("segments")).toInt(12), 24);
         l.m_printed << pr;
@@ -420,6 +427,9 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_published.source = pub.value(QStringLiteral("source")).toString();
     l.m_published.widthMm = pub.value(QStringLiteral("widthMm")).toDouble();
     l.m_published.heightMm = pub.value(QStringLiteral("heightMm")).toDouble();
+    const QJsonArray drawnMm = pub.value(QStringLiteral("drawnMm")).toArray();
+    if (drawnMm.size() == 2)
+        l.m_published.drawnMm = QSizeF(drawnMm.at(0).toDouble(), drawnMm.at(1).toDouble());
     const QJsonObject pubCounts = pub.value(QStringLiteral("counts")).toObject();
     for (auto it = pubCounts.begin(); it != pubCounts.end(); ++it)
         l.m_published.counts.insert(it.key(), it.value().toInt());
@@ -453,6 +463,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QJsonArray band = o.value(QStringLiteral("band")).toArray();
         if (band.size() == 4)
             c.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
+        c.cap = o.value(QStringLiteral("cap")).toString();
         c.legend = o.value(QStringLiteral("legend")).toString();
         c.sub = o.value(QStringLiteral("sub")).toString();
         c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
@@ -612,6 +623,13 @@ QStringList SurfaceLayout::builtInTypes()
     return out;
 }
 
+QString SurfaceLayout::boardName(const QString &profileName)
+{
+    const SurfaceLayout l = forProfile(profileName);
+    // "APC40 mkII" is the Akai APC40 mkII: the profile's fuller name.
+    return l.isValid() && !profileName.contains(l.name(), Qt::CaseInsensitive) ? l.name() : profileName;
+}
+
 SurfaceLayout SurfaceLayout::forProfile(const QString &profileName)
 {
     if (profileName.isEmpty())
@@ -675,6 +693,12 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
             for (const Control &o : m_controls)
                 if (&o != &a && a.band.intersected(o.rect).width() > 1e-6 && a.band.intersected(o.rect).height() > 1e-6)
                     out << QStringLiteral("channel %1's name band overlaps channel %2").arg(a.channel).arg(o.channel);
+            for (int j = i + 1; j < m_controls.size(); ++j)
+            {
+                const QRectF both = a.band.intersected(m_controls.at(j).band);
+                if (both.width() > 1e-6 && both.height() > 1e-6)
+                    out << QStringLiteral("the name bands of channels %1 and %2 overlap").arg(a.channel).arg(m_controls.at(j).channel);
+            }
             for (const Printed &pr : m_printed)
                 if (a.band.intersected(pr.rect).width() > 1e-6 && a.band.intersected(pr.rect).height() > 1e-6)
                     out << QStringLiteral("channel %1's name band overlaps '%2'").arg(a.channel).arg(pr.face);
@@ -709,9 +733,10 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     if (m_published.isValid())
     {
         const double drawn = m_size.width() / m_size.height();
-        const double real = m_published.widthMm / m_published.heightMm;
+        const QSizeF mm = m_published.sizeMm();
+        const double real = mm.width() / mm.height();
         if (qAbs(drawn / real - 1.0) > 0.02)
-            out << QStringLiteral("drawn %1 : 1, the maker publishes %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
+            out << QStringLiteral("drawn %1 : 1, the board is %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
     }
     if (m_shift != 0xFFFFFFFF && indexOf(m_shift) < 0)
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
