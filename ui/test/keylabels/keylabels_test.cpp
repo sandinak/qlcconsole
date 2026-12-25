@@ -408,7 +408,7 @@ void KeyLabels_Test::noLegendIsEverElided()
                                  QStringLiteral("Akai APC40 mkII"), QStringLiteral("Akai LPD8 mk2"),
                                  QStringLiteral("PMJ Black 1"), QStringLiteral("PreSonus FaderPort 2"),
                                  QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("iCON P1-M"),
-                                 QStringLiteral("Behringer X-Touch") };
+                                 QStringLiteral("Behringer X-Touch"), QStringLiteral("Behringer X-Touch One") };
     for (const QString &profile : boards)
         for (const QString &job : { QString(), QStringLiteral("Fade and stop (10 s)") })
         {

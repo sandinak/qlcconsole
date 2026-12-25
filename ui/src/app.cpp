@@ -13111,24 +13111,10 @@ QString App::standbyNextText(const ShowControl *sc, const Chaser *list)
         return tr("Next: (end of %1)").arg(list->name());
 
     const int sub = sc->standbySubCue(list);
-    const int index = sub < 0 ? next : sub;
-    const QString cue = ShowControl::cueName(list, next, sub);
-    QString text = tr("Next: %1").arg(cue);
-    const QList<ChaserStep> steps = sub < 0 ? list->steps() : list->subCueSteps(next);
-    const Doc *doc = list->doc();
-    if (doc != NULL && index < steps.count())
-    {
-        if (const Function *f = doc->function(steps.at(index).fid))
-        {
-            // A Show Tree cue's function is named "1.0.2-Chorus": the number
-            // is said already, so just "Chorus".
-            QString name = f->name();
-            if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
-                    && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
-                name = name.mid(cue.length() + 1).trimmed();
-            text += QStringLiteral(" \u2014 ") + name;
-        }
-    }
+    QString text = tr("Next: %1").arg(ShowControl::cueName(list, next, sub));
+    const QString name = ShowControl::cueTitle(list, next, sub);
+    if (!name.isEmpty())
+        text += QStringLiteral(" \u2014 ") + name;
     return text;
 }
 

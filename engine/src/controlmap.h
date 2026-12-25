@@ -41,6 +41,7 @@ class QXmlStreamWriter;
 class EncoderBank;
 class BoardTransport;
 class P1mScreen;
+class CueScreen;
 class SurfacePages;
 class EditLive;
 class LayerRides;
@@ -511,6 +512,9 @@ public:
      *  Spotters page written over its Port 4 while a Spotter status job is
      *  on the board. */
     P1mScreen *p1mScreen() const { return m_p1mScreen; }
+    /** The next cue on the screen of a board that runs the show (the
+     *  Behringer X-Touch One). */
+    CueScreen *cueScreen() const { return m_cueScreen; }
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
@@ -1341,6 +1345,7 @@ private:
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
     P1mScreen *m_p1mScreen = nullptr;
+    CueScreen *m_cueScreen = nullptr;
     EditLive *m_editLive = nullptr;
     LayerRides *m_layerRides = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;

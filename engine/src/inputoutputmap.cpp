@@ -2539,6 +2539,10 @@ bool InputOutputMap::sendFeedBackNow(quint32 universe, quint32 channel, uchar va
     if (patch != NULL && patch->isPatched())
     {
         patch->plugin()->sendFeedBack(universe, patch->output(), channel, value, params);
+        // One control the board sends as several (the X-Touch One's fader): right on each.
+        if (const InputPatch *in = m_universeArray.at(universe)->inputPatch())
+            for (quint32 twin : in->feedbackTwins(channel))
+                patch->plugin()->sendFeedBack(universe, patch->output(), twin, value, params);
         {
             QMutexLocker locker(&m_feedbackMutex);
             m_lastFeedback.insert((quint64(universe) << 32) | channel, value);

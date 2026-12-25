@@ -436,20 +436,25 @@ void SurfaceSim_Test::everyProfileControlReachesTheApp()
                         problems << what + QStringLiteral(": its lamp has no feedback line");
                         break;
                     }
+                    // One message; on a board that folds a Mackie desk's strips into one, one a strip.
+                    const QList<quint32> places = QList<quint32>() << ch << iom->inputPatch(0)->feedbackTwins(ch);
                     const QList<SimMidiDevice::Out> out = dev.takeOutput();
-                    if (out.size() != 1 || out.first().midi.size() < 2)
+                    if (out.size() != places.size() || out.first().midi.size() < 2)
                     {
                         problems << what + QStringLiteral(": its lamp got %1 MIDI messages").arg(out.size());
                         break;
                     }
                     // The MIDI it gets addresses the control that has the lamp.
-                    const QByteArray m = out.first().midi;
-                    quint32 back = 0;
-                    uchar v = 0;
-                    if (!QLCMIDIProtocol::midiToInput(uchar(m.at(0)), uchar(m.at(1)), m.size() > 2 ? uchar(m.at(2)) : 0,
-                                                      SimMidiDevice::kOmni, &back, &v)
-                        || (back & 0x0FFF) != (ch & 0x0FFF))
-                        problems << what + QStringLiteral(": its lamp (%1) lights channel %2").arg(hex(m)).arg(back);
+                    for (int i = 0; i < out.size(); ++i)
+                    {
+                        const QByteArray m = out.at(i).midi;
+                        quint32 back = 0;
+                        uchar v = 0;
+                        if (!QLCMIDIProtocol::midiToInput(uchar(m.at(0)), uchar(m.at(1)), m.size() > 2 ? uchar(m.at(2)) : 0,
+                                                          SimMidiDevice::kOmni, &back, &v)
+                            || (back & 0x0FFF) != (places.at(i) & 0x0FFF))
+                            problems << what + QStringLiteral(": its lamp (%1) lights channel %2").arg(hex(m)).arg(back);
+                    }
                 }
             }
         }
@@ -897,6 +902,7 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         { "Akai-APC64.layout.json", 371, 272, { { "fader", 8 }, { "encoder", 1 }, { "key", 118 }, { "strip", 8 } } },
         { "Akai-APCMini-mk2.layout.json", 240, 210, { { "fader", 9 }, { "key", 81 } } },
         { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
+        { "Behringer-X-Touch-One.layout.json", 196, 233, { { "fader", 1 }, { "encoder", 2 }, { "key", 34 }, { "meter", 1 }, { "panel", 3 } } },
         { "MaizeDMX-Playback-Controller.layout.json", 170, 160, { { "fader", 11 }, { "key", 45 } } },
         { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
         { "PreSonus-FaderPort-2.layout.json", 141, 204, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
@@ -1349,7 +1355,8 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
 {
     for (const char *f : { "Akai-APC40-mkII.qxi", "Akai-APC40.qxi", "Akai-APC64.qxi", "Akai-APCMini-mk2.qxi",
                            "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi",
-                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi" })
+                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi",
+                           "Behringer-X-Touch.qxi", "Behringer-X-Touch-One.qxi" })
         QVERIFY(mapProfile(m_doc, profileDir() + QLatin1String(f)) != nullptr);
     struct Row { const char *device; const char *profile; };
     const Row rows[] = {
@@ -1362,6 +1369,8 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
         { "LPD8", "Akai LPD8" },
         { "LPD8 mk2", "Akai LPD8 mk2" },                   // not the original's
         { "LPD8 MIDI 1", "Akai LPD8" },                     // Linux's port name
+        { "X-TOUCH ONE", "Behringer X-Touch One" },         // not the big one's
+        { "X-Touch INT", "Behringer X-Touch" },             // not the One's
         { "nanoKONTROL2 SLIDER/KNOB", "KORG nanoKONTROL2" }, // macOS's port name
         { "nanoKONTROL2 MIDI 1", "KORG nanoKONTROL2" },      // Linux's (older kernels)
         { "nanoKONTROL2 nanoKONTROL2 _ CTRL", "KORG nanoKONTROL2" }, // Linux's (newer kernels)
