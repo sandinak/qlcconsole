@@ -198,7 +198,7 @@ body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f
 .wp-block-post-content h3{font-weight:700}
 .qc-guide h3{font-size:1.3em}
 /* a table wider than a phone says so (the script marks it) */
-.qc-tscroll.more::before,.qc-roles-wrap.more::before{content:"Swipe sideways for more \2192";position:sticky;left:0;display:block;font-size:13px;font-weight:600;color:#a35a00;padding:.2em 0 .4em}
+.qc-tscroll.more::before,.qc-roles-wrap.more::before{content:"Swipe sideways for more →";position:sticky;left:0;display:block;font-size:13px;font-weight:600;color:#a35a00;padding:.2em 0 .4em}
 .qc-guide h4,.wp-block-post-content h4{font-size:1.12em;font-weight:700;margin:1.5em 0 .4em}
 .qc-guide h5,.qc-guide h6{font-size:1em;font-weight:700;margin:1.3em 0 .3em}
 /* gallery captions under their picture, not over it (on a phone they covered it) */
