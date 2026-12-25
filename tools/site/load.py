@@ -192,8 +192,13 @@ body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f
  radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.32),transparent) left/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.32),transparent) right/16px 100% no-repeat scroll}
 .wp-block-post-content .qc-tscroll>table{margin:0!important;max-width:none!important;display:table;overflow:visible}
 @media(max-width:700px){.qc-tscroll th,.qc-tscroll td{min-width:7.5em}.qc-tscroll td:first-child,.qc-tscroll th:first-child{min-width:6em}}
-.qc-feedback input,.qc-feedback textarea,.qc-feedback select{max-width:100%;box-sizing:border-box;font:inherit}
-.qc-feedback textarea{width:100%}
+.qlc-fb input,.qlc-fb textarea,.qlc-fb select{max-width:100%;box-sizing:border-box;font:inherit;padding:.45em .6em;border:1px solid #c9ccd1;border-radius:8px}
+.qlc-fb textarea{width:100%}
+.qlc-fb fieldset{border:1px solid #e3e5e8;border-radius:10px;padding:.6em 1em}
+.qlc-fb input[type=radio]{padding:0;accent-color:#ff9f2e}
+.qlc-fb button,.qlc-fb input[type=submit]{background:#ff9f2e;color:#1b1206;border:0;border-radius:999px;padding:.6em 1.4em;font-weight:700;cursor:pointer}
+/* the help's tables: room between columns and a line between rows */
+.qc-guide td,.qc-guide th{padding:.45em .75em;border-bottom:1px solid #e3e5e8;vertical-align:top}
 /* a guide's small headings read as headings */
 .wp-block-post-content h3{font-weight:700}
 .qc-guide h3{font-size:1.3em}
