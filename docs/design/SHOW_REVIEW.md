@@ -797,7 +797,7 @@ Error as W, Warning as N — and a definition that loads but loses parts of
 itself (`ParseProblem::loads`). Says: *"'Branson LED SPOT' mode 'Basic'
 names a channel that doesn't exist."* [Fixture editor]
 
-**FIX-03 Older definition than the library's.** · N · cheap
+**FIX-03 Older definition than the library's.** · W · cheap ✓
 Detects: what Definition Updates lists (`FixtureDefUpdates`) for the show:
 the show's or user folder's copy is older than the bundled or newer one.
 Says: *"3 fixtures use an older 'ColorSource Spot jr' definition."*
@@ -1664,7 +1664,7 @@ star projectors).
 **v2 — geometry and the rest of the cheap ones (≈ 4–5 sessions).**
 MOV-03/04/05/06/09/10/11, the house zone (derived, then drawable);
 VEN-03/04/06/07/08/12/13; PAL-04/06/08/09/10; CUE-09/10/14/15/16;
-VC-02/07/09; PAT-07/08/09/10; FIX-03/04/06/07/09/10/11/12; PWR-04/07;
+VC-02/07/09; PAT-07/08/09/10; FIX-04/06/07/09/10/11/12; PWR-04/07;
 FILE-04; SC-01/02/03; live review; Hand In for the course; course lesson
 text and a lesson exercise ("review your show and hand in with no open
 warnings").

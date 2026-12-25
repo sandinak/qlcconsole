@@ -212,12 +212,6 @@ a depth line before it is built.
    is never drawn as a strobe, and a channel modifier that already does the
    limiting is not limited a second time. The Strobe effect that uses each
    light's own strobe is 0.7's. Left:
-   - **An out-of-date definition in the show.** A show keeps its own copy of
-     each definition, so a fix in the library never reaches it: his LM70s
-     are a plain 0-255 dimmer in the show, while Betopper's manual has them
-     strobing from 135. Notice when the library's definition says something
-     different about a channel in use, show what differs and what it would
-     change on stage, and offer it. Never change the show without a yes.
    - **The two parts shown apart.** Wherever a level is set (faders, the
      channel console, the Look Editor, Test), a channel with both reads as
      Intensity 0-100% plus Strobe, off unless asked for, so nobody has to

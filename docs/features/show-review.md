@@ -233,6 +233,11 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-03** An older definition: which fixtures use one, what updating it
+  changes, and a channel modifier that isn't needed afterwards (one that only
+  kept the light out of a strobe range the new definition knows). **Review…**
+  opens [Definition Updates](definition-updates.md) or the show's
+  differences, which name the cues before anything changes.
 - **FIX-30** Missing channel modifier: neither this computer nor the show has
   it, so the channel's values go out unchanged, with no curve and no limit
   (blocker). See [Channel modifiers and other computers](fixture-manager.md#channel-modifiers-and-other-computers).

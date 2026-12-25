@@ -27,6 +27,7 @@
 #include "qlcengine_export.h"
 
 class QLCFixtureDef;
+class QLCChannel;
 class Fixture;
 class Doc;
 
@@ -146,6 +147,13 @@ namespace FixtureDefUpdates
     {
         QStringList refused;    ///< cannot be done without re-patching
         QStringList confirm;    ///< can, but a channel would do something else
+        /** The same channels, but one's direction or ranges are not what they
+         *  were: "Speed: now slow to fast, was fast to slow" (each in
+         *  confirm too, with who uses it). */
+        QStringList channels;
+        /** Modifiers that only kept a light out of a strobe range the new
+         *  definition knows about: "LED-No Strobe on Spot 1". */
+        QStringList modifiers;
         QList<Fixture *> fixtures;  ///< every fixture that would switch
         /** Nothing in the way, nothing to confirm. */
         bool clean() const { return refused.isEmpty() && confirm.isEmpty(); }
@@ -154,6 +162,13 @@ namespace FixtureDefUpdates
      *  "this computer's copy" for a show's). */
     QLC_ENGINE_EXPORT Impact impact(Doc *doc, const QLCFixtureDef *from, const QLCFixtureDef *to,
                                     const QString &toName = QString());
+    /** What channel @p to does with a value that @p from does not, in plain
+     *  words; empty when a value means the same on both. Names alone are not
+     *  a change, a direction turned round is. */
+    QLC_ENGINE_EXPORT QString channelChange(const QLCChannel *from, const QLCChannel *to);
+    /** The cues (else the functions) that set channel @p channel of any of
+     *  @p fixtures, by value, look, movement or effect. */
+    QLC_ENGINE_EXPORT QStringList cuesUsing(Doc *doc, const QList<Fixture *> &fixtures, quint32 channel);
     /** The functions that set values on, or move, @p fixtures (names). */
     QLC_ENGINE_EXPORT QStringList functionsUsing(Doc *doc, const QList<Fixture *> &fixtures);
     /** Switch @p doc's fixtures from @p from to @p to, each to its mode of the
@@ -183,6 +198,20 @@ namespace FixtureDefUpdates
      *  customised ones when @p withCustomised; never one dismissed with
      *  keepMine() or ignoreVersion(). */
     QLC_ENGINE_EXPORT Scan scan(Doc *doc, bool withCustomised = false);
+
+    /** An older definition the open show's fixtures use, wherever the newer
+     *  one is: the user folder's file behind the current one, or the show's
+     *  own copy behind this computer's. */
+    struct QLC_ENGINE_EXPORT OlderInUse
+    {
+        QString name;               ///< "Betopper LM70"
+        QList<Fixture *> fixtures;
+        Impact impact;
+        QByteArray fingerprint;     ///< the two versions
+        QString path;               ///< the user folder's file, or
+        QString embeddedKey;        ///< the show's copy (ShowEmbedding::Item::key())
+    };
+    QLC_ENGINE_EXPORT QList<OlderInUse> olderInUse(Doc *doc);
 
     /** What updating @p c would do to the open show's fixtures (nothing,
      *  when the show does not use that file). */

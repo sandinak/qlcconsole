@@ -290,7 +290,7 @@ void ShowDifferencesDialog::useComputers()
         const ShowEmbedding::Compatibility c = e->compatibility(key);
         if (!c.compatible
             && !ask(tr("Use This Computer's"),
-                    tr("This computer's copy of %1 is not compatible with how the show uses it:\n\n%2"
+                    tr("This computer's copy of %1 would change what the show does:\n\n%2"
                        "\n\nSwitch anyway? (Undo switches back.)").arg(it.displayName(), c.problems.join(QLatin1Char('\n')))))
             continue;
         QString error;
