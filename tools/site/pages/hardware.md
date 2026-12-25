@@ -3,9 +3,24 @@ slug: hardware
 title: Hardware
 menu_order: 2
 ---
-The gear around the console: what gets the DMX to the lights, and the
-boards and controllers you run the show from. Each has its own page,
-and each lists the hardware we've run ourselves and where to buy it.
+What the console runs on, the lights it knows, what gets the DMX to them,
+and the boards and controllers you run the show from. Each has its own page.
+
+## Computers
+
+A Mac, a Windows PC, a Linux PC or a Raspberry Pi 5. A Mac is the best
+tested, and any of them has the power for a school show. Spotters and crew
+join in from their phones over Wi-Fi.
+
+[Computers and operating systems](/hardware/computers/) ·
+[Performance](/features/performance/)
+
+## Fixtures
+
+Almost 1,800 lights are ready to pick, and you can add or make a definition
+for any other. Keep an inventory, labels and a patch list of what you have.
+
+[Fixtures and their definitions](/hardware/fixture-definitions/)
 
 ## DMX out
 

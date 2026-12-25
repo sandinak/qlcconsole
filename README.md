@@ -336,8 +336,8 @@ release's **Assets**:
 **Platform status.** macOS is the primary platform and the one the show
 is run on. The Windows installer and the Linux AppImage are built by CI
 on every release, and are tested less: Windows is checked on a Windows 10
-machine only. A Raspberry Pi 5 (64-bit Debian) runs it from the `.deb`
-attached to most releases; see [RASPI.md](docs/dev/RASPI.md).
+machine only. A Raspberry Pi 5 (64-bit Debian 13) runs it too, but no
+release has a download for it yet: see [RASPI.md](docs/dev/RASPI.md) to build it.
 
 Each release has a `SHA256SUMS` file to check the download against. The
 app checks GitHub for updates and installs them at quit, never during a
@@ -347,7 +347,7 @@ course's [install page](docs/course/install.md), which says which release
 the lessons use.
 
 How big a show a computer can run (about 100 universes on a Raspberry Pi 5,
-256 on a Linux i7, 768 on an Apple M4, computed by the engine at a test load
+256 on a Linux i7, 900 on an Apple M4 Max, computed by the engine at a test load
 heavier than a real show, before output)
 is measured on the [Performance](docs/performance.md) page.
 

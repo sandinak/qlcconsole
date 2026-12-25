@@ -52,6 +52,18 @@ NAV = [
             ("Made for your kind of show", "/features/made-for/")]),
         ("Every feature", "/features/every-feature/")]),
     ("Hardware", "/hardware/", [
+        ("Computers", "/hardware/computers/", [
+            ("Mac", "/hardware/computers/#mac"),
+            ("Windows", "/hardware/computers/#windows"),
+            ("Linux", "/hardware/computers/#linux"),
+            ("Raspberry Pi", "/hardware/computers/#raspberry-pi"),
+            ("Phones and tablets", "/hardware/computers/#phones-and-tablets"),
+            ("Performance", "/features/performance/")]),
+        ("Fixtures", "/hardware/fixture-definitions/", [
+            ("Where definitions come from", "/hardware/fixture-definitions/#where-definitions-come-from"),
+            ("Make or fix a definition", "/hardware/fixture-definitions/#make-or-fix-a-definition"),
+            ("Keep them up to date", "/hardware/fixture-definitions/#keep-them-up-to-date"),
+            ("Your inventory", "/hardware/fixture-definitions/#your-inventory")]),
         ("DMX out", "/hardware/#dmx-out", [
             ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
             ("USB DMX interfaces", "/features/usb-dmx/"),

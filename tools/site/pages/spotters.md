@@ -32,15 +32,51 @@ disarms them all.
 
 ## Spotters on their phones
 
-Tick **Spotters use their phones** in **File ▸ Show Settings ▸ Hazards**,
+Any phone with a camera and a web browser will do, over Wi-Fi, with no app
+to install. Tick **Spotters use their phones** in **File ▸ Show Settings ▸ Hazards**,
 set a PIN, and each spotter gets a QR code. Their phone opens a hold
 button already paired to them. One sheet prints every code.
 
 ![Show Settings, Hazards: Spotters use their phones is ticked, each spotter has a QR code and the PIN is set](../news/images/v0.6.0-spotters-phones.png)
 
-The phones answer on the show network, or on a **crew network** of their
-own, set in **Show Settings ▸ Crew**. A lost card gets a **New QR**, and
-the old one stops working.
+Each phone shows its spotter's own call, a big **HOLD** button and a
+**KILL** button that turns every hazard off. Haze and lasers get an **ARM**
+button too. A lost QR card gets a **New QR**, and the old one stops working.
+
+## If the Wi-Fi drops
+
+A phone only ever gives permission, and losing the phone takes it away:
+
+- **The spotter lifts their finger**, locks the phone or switches to another
+  app: the hazard cuts at once.
+- **The phone drops off the Wi-Fi** or its battery dies: the hazard cuts
+  within about a second, an armed one (haze, lasers) too. The phone tells the console it is still there four
+  times a second.
+- **The phone comes back:** nothing fires by itself. The spotter lifts and
+  presses again, or arms again.
+
+The phone says **NO LINK — NOT HOLDING** and the console says whose phone was
+lost. So a bad signal can cost you the effect, but it can't hold one on. Keep
+the effect's own safety switch and a trained operator as well.
+
+## Setting up the Wi-Fi
+
+The phones can join the network the console already uses, but a **crew
+network** of their own is better, and the audience should never be on it:
+
+- Give the phones their own Wi-Fi name, kept apart from the house Wi-Fi and
+  from the network that carries DMX.
+- Give the show computer a fixed address on it, because the printed QR codes
+  hold that address.
+- Let the access point hand out the phones' addresses, with no internet. If
+  a phone asks to switch networks, tell it to stay.
+- Pick it in **File ▸ Show Settings ▸ Crew ▸ Phones' network**. Phones on it get the
+  spotter and crew pages only, never the console's own.
+- Before the audience comes in, walk each phone to where its spotter stands
+  and try a hold there.
+
+For whoever runs the network:
+[Setting up a crew network](../../../docs/features/show-control.md#setting-up-a-crew-network).
 
 ## Crew calls on the same phones
 
