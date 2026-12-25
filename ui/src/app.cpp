@@ -205,6 +205,8 @@
 #include "chaserstep.h"
 #include "showcontrol.h"
 #include "cueresume.h"
+#include "hazardrecord.h"
+#include "hazardsenttoday.h"
 #include "fixturegroup.h"
 #include "stagemachines.h"
 #include "stagetarget.h"
@@ -537,6 +539,10 @@ App::~App()
     // A clean close: no cue to resume next time.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
+
+    // The hazards' last lines go to disk while the show is still whole.
+    delete m_hazardRecord;
+    m_hazardRecord = nullptr;
 
     // Don't save kiosk-mode window geometry because that will screw things up
     if (m_doc->isKiosk() == false && QLCFile::hasWindowManager())
@@ -1917,6 +1923,10 @@ void App::initDoc()
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
     m_cueResume = new CueResume(m_doc, QString(), m_doc);
+    /* What every hazard did, kept after the app closes (not in the tests'
+       offscreen runs, which would fill the real folder). */
+    if (QGuiApplication::platformName() != QLatin1String("offscreen") || qEnvironmentVariableIsSet("QLC_HAZARDLOG_DIR"))
+        m_hazardRecord = new HazardRecord(m_doc, QString(), this);
     // Loaded, dismissed, or a GO took it away: its notice goes with it.
     connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
     connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
@@ -6342,7 +6352,18 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         && (tree->previewState() == ShowTreeController::PreviewState::Playing
             || tree->previewState() == ShowTreeController::PreviewState::Dark))
         if (const ShowTree::CueList *pl = tree->listOfCue(tree->previewedCue()))
+        {
             onRigCue = tree->cueLabel(*pl, pl->indexOf(tree->previewedCue()));
+            // A hit is shown over the cue that is up under it.
+            const quint32 under = tree->previewUnderCue();
+            if (const ShowTree::CueList *ul = tree->listOfCue(under))
+            {
+                // Not fired, the cue is all that is on.
+                const QString underCue = tree->cueLabel(*ul, ul->indexOf(under));
+                onRigCue = tree->firedHits().contains(tree->previewedCue())
+                               ? tr("%1 over %2").arg(onRigCue.value(), underCue) : underCue;
+            }
+        }
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
                            && m_doc->teachingSettings()->holdsOutput();
@@ -9053,6 +9074,9 @@ void App::setFileName(const QString& fileName)
     m_fileName = fileName;
     if (m_cueResume != nullptr)
         m_cueResume->setShowFile(fileName);
+    if (m_hazardRecord != nullptr)
+        m_hazardRecord->setShowFile(fileName);
+    m_doc->outputRuleKeeper()->sentToday()->setShowFile(fileName);
 }
 
 QString App::fileName() const
@@ -14094,28 +14118,47 @@ void App::updateHazardFooter()
     if (variantsChanged)
         setChipText(m_statusHazardLabel, text);
     /* A standby call has its own look, and its word (never colour alone):
-       STANDBY amber, READY green, REFUSED red, CUT grey italic. Else red
-       while anything may fire, amber while one was skipped, grey at rest. */
+       STANDBY and READY yellow, REFUSED red, CUT grey italic. Coming out
+       now is the only red band; armed is yellow, it has not fired yet;
+       grey at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
-    QString colour = st == OutputRuleKeeper::HazardsDisarmed
-                         ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
-                         : QStringLiteral("#d32f2f");
-    if (k->hazardsLockedOut())
+    const bool active = !k->hazardsOutNow().isEmpty();
+    QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
+                         ? QStringLiteral("#909090")
+                         : StateColours::text(StateColours::Warn).name();
+    if (k->hazardsLockedOut() || m_doc->mode() == Doc::Design)
         colour = StateColours::text(StateColours::Safe).name();     // whatever is held
     QString extra;
+    /* Fires for real in Rehearsal: solid red, over whatever a call is at.
+       Dry in the show: outlined, the audience would not see it. */
+    const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
     switch (look)
     {
-        case OutputRuleKeeper::LookStandby: colour = QStringLiteral("#d08000"); break;
-        case OutputRuleKeeper::LookReady: colour = QStringLiteral("#43a047"); break;
-        case OutputRuleKeeper::LookRefused: colour = QStringLiteral("#e53935"); break;
+        case OutputRuleKeeper::LookStandby:
+        case OutputRuleKeeper::LookReady: colour = StateColours::text(StateColours::Warn).name(); break;
+        case OutputRuleKeeper::LookRefused: colour = StateColours::text(StateColours::Risk).name(); break;
         case OutputRuleKeeper::LookCut:
             colour = QStringLiteral("#8a8a8a");
             extra = QStringLiteral(" font-style: italic;");
             break;
         case OutputRuleKeeper::LookNone: break;
     }
-    FooterChips::setStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    if (real || active)
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; font-weight: bold; }")
+                                  .arg(StateColours::chipStyle(StateColours::Risk)));
+    else if (dryShow)
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { color: %1; border: 1px solid %1; border-radius: 3px; "
+                                             "padding: 0px 5px; font-weight: bold; }")
+                                  .arg(StateColours::text(StateColours::Warn).name()));
+    else
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
+    m_statusHazardLabel->setProperty("hazardActive", active);
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
@@ -14125,6 +14168,15 @@ void App::updateHazardFooter()
     if (k->hazardsLockedOut())
         tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
                   "on the Run tab.") << QString();
+    if (real)
+        tip << tr("Fires for real: in this rehearsal the hazards named go off once their spotters clear them. Make "
+                  "them a dry run with Dry or Live on the Run tab.") << QString();
+    if (dryShow)
+        tip << tr("Dry run: the cues of the hazards named play, and nothing comes out. Switch them with Dry or Live "
+                  "on the Run tab.") << QString();
+    if (m_doc->mode() == Doc::Design)
+        tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
+                  "the cue sets, marked SAFE.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
@@ -14135,7 +14187,9 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": ACTIVE") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE")
+                                          : m_doc->mode() != Doc::Design && k->hazardDryNow(id) ? tr(": dry run")
+                                                                                                : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())

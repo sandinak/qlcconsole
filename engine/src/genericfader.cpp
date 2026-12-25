@@ -274,6 +274,13 @@ bool GenericFader::currentValue(quint32 fixtureID, quint32 channel, quint32 *out
     return true;
 }
 
+int GenericFader::targetOf(quint32 fixtureID, quint32 channel) const
+{
+    std::lock_guard<ChannelsLock> l(m_channelsLock);
+    const auto it = m_channels.constFind(channelHash(fixtureID, channel));
+    return it == m_channels.constEnd() ? -1 : int(it.value().target());
+}
+
 bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const
 {
     const quint32 hash = channelHash(fixtureID, channel);

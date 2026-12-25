@@ -56,6 +56,8 @@ static int startedFade(const Function *sc, bool in, const Doc *doc)
 
 static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *doc)
 {
+    if (sc->snap())
+        return 0;
     const int set = in ? sc->paletteFadeIn(paletteId) : sc->paletteFadeOut(paletteId);
     if (set != Scene::FadeFollow)
         return set;
@@ -70,7 +72,7 @@ static bool effectFadeIn(EffectInstance *inst, const Scene *sc, quint32 paletteI
     const Scene::PaletteFade set = sc->paletteFade(paletteId);
     const int in = effectFade(sc, paletteId, true, doc);
     // Design's preview shows it at once (as Scene::processValue()).
-    uint wait = sc->editOverride() ? 0 : set.delayMs;
+    uint wait = sc->editOverride() && !sc->playWaits() ? 0 : set.delayMs;
     if (wait > 0 && sc->overrideTempoType() == Function::Beats)
     {
         MasterTimer *timer = doc->masterTimer();
@@ -271,6 +273,19 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
             }
     }
     return state;
+}
+
+int EffectScriptRunner::cycleMs(quint32 fid) const
+{
+    QList<quint32> scenes;
+    sceneIdsOf(m_doc, fid, &scenes);
+    int longest = 0;
+    for (const EffectInstance *inst : m_instances)
+        if (!inst->isFadingOut())
+            for (quint32 s : scenes)
+                if (inst->sceneIds().contains(s))
+                    longest = qMax(longest, inst->loopCycleMs());
+    return longest;
 }
 
 bool EffectScriptRunner::hasOneShot(quint32 fid) const
@@ -524,6 +539,12 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
     // MasterTimer or universes.
     bool shouldUnregister = false;
     QList<quint32> stopped, overridesGone;
+    // Replay takes the scene off to play it from its start: nothing of its
+    // effects fades on, and none is kept to carry on from (Scene::setSnap()).
+    const Scene *snapped = qobject_cast<const Scene *>(m_doc->function(sceneId));
+    const bool snap = snapped != nullptr && snapped->snap();
+    if (snap)
+        release = false;
 
     {
         QMutexLocker locker(&m_instanceMutex);
@@ -555,7 +576,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
                 if (sc->transitionOut().isActive() && sc->tempoType() != Function::Beats)
                     fadeOutMs = qMax(fadeOutMs, int(sc->transitionOut().time));
             }
-            const bool persistent = (pal != nullptr && pal->persistent());
+            const bool persistent = (pal != nullptr && pal->persistent() && !snap);
             /* Following the cue's fades and a later cue taking over (it
                removed or replaced the effect): each channel goes like any
                level change, from where it is, on that cue's time -- its
@@ -987,10 +1008,42 @@ void EffectScriptRunner::updateEffectParams(quint32 paletteId)
     // instance recreation, so the effect keeps its JS state.
     if (EffectInstance *inst = instanceForPalette(paletteId))
     {
-        inst->reloadParamsFromPalette();
+        /* One that ends, playing only for an editor's preview, plays again
+           once the change stops: until then no step of a drag restarts it. */
+        const bool refires = m_doc->showTree() != nullptr && m_doc->showTree()->refiresEdits()
+                             && onlyPreviewed(inst);
+        inst->reloadParamsFromPalette(!refires);
         // An override held over a changed look: what it plays now.
         syncFollowSizesLive(inst);
+        if (refires && inst->endsByRuns())
+            m_doc->showTree()->effectEdited(paletteId);
     }
+}
+
+bool EffectScriptRunner::onlyPreviewed(const EffectInstance *inst) const
+{
+    bool previewed = false;
+    for (quint32 sid : inst->sceneIds())
+    {
+        const Function *f = m_doc->function(sid);
+        if (f != nullptr && f->startedOnlyByPreview())
+            previewed = true;
+        else if (f != nullptr && f->isRunning())
+            return false;
+    }
+    return previewed;
+}
+
+bool EffectScriptRunner::refireForEdit(quint32 paletteId)
+{
+    EffectInstance *inst = instanceForPalette(paletteId);
+    if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
+        return false;
+    // Only what an editor plays: a run's own effect is not touched.
+    if (!onlyPreviewed(inst))
+        return false;
+    inst->sceneStarted();
+    return true;
 }
 
 bool EffectScriptRunner::isPlaying(quint32 paletteId) const

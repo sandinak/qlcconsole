@@ -225,6 +225,9 @@ public:
         int shape = 0;          //!< its curve (FadeShape::Shape)
     };
     bool runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const;
+    /** Where channel @p channel of @p fixtureID is going, -1 when this fader
+     *  has no such channel. */
+    int targetOf(quint32 fixtureID, quint32 channel) const;
 
     /** The doc its channels' fixtures are in -- for an UNPATCHED fixture's
      *  channels, whose values go to the fixture for display (no address).

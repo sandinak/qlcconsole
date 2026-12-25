@@ -772,6 +772,14 @@ public:
     /** Set it (0 / false: none); emits changed() when it differs */
     void setHazardKeep(uint limitMs, bool lso);
 
+    /** How far everyone keeps clear of this hazard, millimetres (shown
+     *  through MeasurementUnits; 0: not said), and words for the crew
+     *  (permit, PPE, fuel). Words only: they gate nothing. Saved with
+     *  <HazardKeep>. Main thread. */
+    double hazardClearanceMm() const { return m_hazardClearanceMm; }
+    QString hazardNotes() const { return m_hazardNotes; }
+    void setHazardWords(double clearanceMm, const QString &notes);
+
     /** Every behaviour, in the order a picker lists them */
     static QList<Behaviour> behaviours();
     /** The XML key ("Light", "Machinery", "OneShot", "Switch",
@@ -818,6 +826,8 @@ protected:
     std::atomic<int> m_behaviour { -1 };
     uint m_keepLimitMs = 0;
     bool m_keepLso = false;
+    double m_hazardClearanceMm = 0.0;
+    QString m_hazardNotes;
     mutable std::atomic<int> m_guess { -1 };
     mutable std::atomic<quint32> m_guessEpoch { 0 };
     static std::atomic<quint32> s_guessEpoch;
