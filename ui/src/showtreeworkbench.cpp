@@ -39,6 +39,7 @@
 #include <QLabel>
 #include <QTimer>
 
+#include "selectionmenu.h"
 #include "showtreeview.h"
 #include "showtreecontroller.h"
 #include "monitor/monitor.h"
@@ -262,6 +263,7 @@ bool ShowTreeView::openInWorkbench(quint32 cueId, quint32 layerId, const QString
         return false;
     if (!dockWorkbench())
         return false;
+    SelectionMenu::noteCue(m_doc, cueId);
 
     Workbench *bench = m_wb->bench;
     m_wb->syncing = true;
@@ -572,6 +574,22 @@ void ShowTreeView::workbenchFollowTree()
         openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
     else if (kind == TrackedLayerNode)
         openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
+    else if (kind == MoveNode)
+    {
+        /* Its page is the tree's own, shown in the Workbench's editor pane
+           with no row picked there. The move stays selected in the tree. */
+        QTreeWidgetItem *move = m_tree->currentItem();
+        if (cueId != m_wb->cue)
+            openInWorkbench(cueId);
+        m_wb->syncing = true;
+        m_wb->bench->rows()->setCurrentItem(nullptr);
+        m_wb->bench->rows()->clearSelection();
+        m_wb->bench->refreshEditor();
+        if (m_tree->currentItem() != move)
+            m_tree->setCurrentItem(move);
+        m_wb->syncing = false;
+        updateInspector();
+    }
     else if (cueId != m_wb->cue)
         openInWorkbench(cueId);
 }

@@ -72,6 +72,15 @@ namespace QLCMIDIProtocol
                         uchar* data2);
 
     /**
+     * How many bytes the channel message with status @a cmd has: 2 for a
+     * program change and channel pressure (one data byte), 3 for the rest.
+     * Written as three, the extra 0 is read as running status: "D0 35 00"
+     * is channel pressure 35 and then 00 -- a Mackie Control meter set and
+     * strip 1's cleared in one go (the X-Touch's level meters).
+     */
+    int channelMessageLength(uchar cmd);
+
+    /**
      * The MIDI channel feedback for QLC+ channel @a channel goes out on,
      * for feedbackToMidi()'s midiChannel.
      *

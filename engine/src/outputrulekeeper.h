@@ -42,6 +42,7 @@
 #include "genericfader.h"
 #include "qlcengine_export.h"
 
+class HazardSentToday;
 class QXmlStreamReader;
 class QXmlStreamWriter;
 
@@ -281,6 +282,15 @@ public:
      *  GO after it (noteGo()), a switch of mode or another show. It holds
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
+
+    /** Everything is being stopped (the emergency stop, FixtureRest::
+     *  stopAll()): a timeline this ends takes no look to hold. Counted, so
+     *  a run tells a stop during it from one before. Any thread. */
+    void noteStopAll();
+    quint32 stopAllCount() const;
+    /** The fixtures a stop holds where they are (holdStageMachinery()).
+     *  Any thread. */
+    QSet<quint32> stageMachineryHeldIds() const;
     /** A GO was carried out (ShowControl, a VC cue list, the Show tab).
      *  The first one after a stop lets the stage machinery it held go
      *  (holdStageMachinery()); an automatic GO (a StampScope) does not. */
@@ -327,13 +337,66 @@ public:
     /** The preview let go of the stage (a GO took it, Operate, the preview
      *  stopped): each curtain travels from where it was held to what plays
      *  under it over @p glideMs (the cue's fade: a motor is never told to
-     *  jump), else keeps the value it has (LTP). Main thread. */
-    void releaseMachineryForEdit(uint glideMs = 0);
+     *  jump), else keeps the value it has (LTP). @p keepDrawn: nothing plays
+     *  for real, so the plot goes on drawing each where the cue in edit had
+     *  it, until it moves for real. Main thread. */
+    void releaseMachineryForEdit(uint glideMs = 0, bool keepDrawn = false);
     bool machineryHeldForEdit() const;
     /** True while fixture @p fixtureId is held for editing; @p drawn (when
      *  given) where the cue in edit puts it -- empty when that cue (and the
-     *  ones before it) never drives it: drawn where it is. Any thread. */
+     *  ones before it) never drives it: drawn where it is. So is one a
+     *  preview or an editor would have moved (Universe::previewedValue()),
+     *  and one releaseMachineryForEdit() keeps drawn. Main thread. */
     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
+
+    /****************************************************************
+     * The Simple Desk: over everything but safety (Universe::Desk)
+     ****************************************************************/
+    /** What the Simple Desk holds now: absolute address -> value. Said by
+     *  the desk at every change, whole. It is laid on the output by the
+     *  desk's own fader; here it is for
+     *  - a curtain (any machinery): where a stop, an edit pick or a Back
+     *    holds it follows the hand, so letting go of the desk leaves it
+     *    there; while editing it is drawn where the hand has it, not where
+     *    the cue in edit would put it (heldForEdit());
+     *  - a hazard: a channel of it held (only ever at 0: hazardAt()) turns
+     *    the whole unit off, and it stays off, once let go too, until the
+     *    next GO that fires it.
+     *  @p repatched: the fixtures changed under it. Main thread. */
+    void setDeskLevels(const QMap<uint, uchar> &levels, bool repatched = false);
+    QMap<uint, uchar> deskLevels() const { return m_deskLevels; }
+    /** True while the desk holds a channel of curtain (machine) @p fixtureId */
+    bool deskMovesMachine(quint32 fixtureId) const;
+    /** What the desk holds of curtain (machine) @p fixtureId: channel ->
+     *  value. Any thread. */
+    QMap<quint32, uchar> deskMachineLevels(quint32 fixtureId) const;
+    /** The hazard absolute address @p abs belongs to, else
+     *  Fixture::invalidId(): the desk never takes it above 0, armed or
+     *  not. Any thread. */
+    quint32 hazardAt(quint32 abs) const;
+    /** Why the desk doesn't raise hazard @p fixtureId, and what does fire it */
+    QString hazardDeskReason(quint32 fixtureId) const;
+
+    /* A hazard worked by hand, on the Simple Desk's own faders (owner,
+     * 2026-12-23: to test its DMX). Only in Rehearsal, only while every
+     * spotter on its list has armed it (Running) or holds it (Burst), never
+     * parked, in Blind, in a Rehearse run or locked out. Its fire layer is
+     * its own, each gate read on the output's thread: a disarm, a Kill, a
+     * hold let go of, a Burst's limit and the lockout close it at once.
+     * What closed it takes the levels away for good: arming or holding
+     * again finds nothing to let out. While the hand has it, its cue does
+     * not; let go of, it stays off until a later GO fires it. */
+    /** Whether the hand may raise hazard @p fixtureId now; @p why: what
+     *  stops it, when not. Main thread. */
+    bool handMayRaise(quint32 fixtureId, QString *why = nullptr) const;
+    /** One channel of a hazard set by hand (absolute address); the unit's
+     *  others stay as they went out. False, nothing changed, when it may
+     *  not. Main thread. */
+    bool setHandLevel(quint32 abs, uchar value, QString *why = nullptr);
+    /** The hand lets go of hazard @p fixtureId (all of it): off */
+    void releaseHand(quint32 fixtureId);
+    /** What the hand holds on hazards: absolute address -> value. Any thread. */
+    QMap<uint, uchar> handLevels() const;
 
     /** Q350 (Fixture::OneShotBehaviour): a Back from a run. Each one-shot
      *  (a kabuki, a dropping scrim) is held where it is -- dropped stays
@@ -415,11 +478,120 @@ public:
     QList<quint32> hazards() const;
     /** Whether @p fixtureId is a hazard of the Burst kind (main thread) */
     bool isBurstHazard(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId, not a Burst, needs its spotters to hold
+     *  as well as arm (SpotterPlan::mustHold; false for a Burst) */
+    bool mustHold(quint32 fixtureId) const;
+    /** Whether a hold counts for hazard @p fixtureId at all: a Burst, or one
+     *  its spotters must hold */
+    bool needsHold(quint32 fixtureId) const { return isBurstHazard(fixtureId) || mustHold(fixtureId); }
+    /** Set it (as setSpottersOf(): saved with the show, everything let go) */
+    bool setMustHold(quint32 fixtureId, bool on);
+    /** Whether every spotter on hazard @p fixtureId's list holds now */
+    bool heldFor(quint32 fixtureId) const;
+    /** Whether spotter @p id's hold is down now */
+    bool isSpotterHolding(quint32 id) const;
     /** Whether hazard @p fixtureId is parked (held at off) */
     bool isParkedHazard(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId has nobody on its spotter list (or only
+     *  ones since removed): it never fires, in any mode. The Board operator
+     *  counts as one, and a hazard with no list of its own is theirs. */
+    bool hasNoSpotter(quint32 fixtureId) const;
     /** Whether hazard @p fixtureId may be out now: what a run reached it
      *  with is let through (the hold is not on it). Any thread. */
     bool hazardLive(quint32 fixtureId) const;
+    /** Every hazard coming out now, in the show's order. Main thread. */
+    QList<quint32> hazardsLive() const;
+
+    /* Dry or Live (docs/design/HAZARD_WORKFLOW.md, "Dry run"): whether a
+     * hazard its spotters have cleared really comes out. Dry, its cue, its
+     * standby call and its spotters all work as they do Live, and the real
+     * unit stays at off: a rehearsal of the workflow that spends no
+     * confetti. Each hazard starts Dry or Live per mode (saved in the
+     * show), and may be switched for the moment. Neither ever clears a
+     * hazard: Live still fires only what every spotter has cleared. */
+    enum class ShowMode { Design = 0, Rehearsal, Operate };
+    enum class Firing { Dry = 0, Live };
+    /** The mode the app is in, as a hazard's Dry or Live goes by. Any thread. */
+    ShowMode showMode() const { return ShowMode(m_showMode.load(std::memory_order_acquire)); }
+    /** What hazard @p fixtureId starts as in @p mode: the show's setting, or
+     *  defaultStartsAs(). Design is always Dry. Any thread. */
+    Firing startsAs(quint32 fixtureId, ShowMode mode) const;
+    /** Without a setting: Dry in Design; in Rehearsal Dry for a Burst
+     *  (confetti, CO2, flame, sparks), Live for a Running one (a laser,
+     *  haze); Live in Operate. Any thread. */
+    Firing defaultStartsAs(quint32 fixtureId, ShowMode mode) const;
+    /** Set what hazard @p fixtureId starts as in @p mode, kept in the show.
+     *  Design cannot be set. Made Live now, it stays off until a cue
+     *  reached later fires it. Main thread. */
+    void setStartsAs(quint32 fixtureId, ShowMode mode, Firing firing);
+    /** Whether hazard @p fixtureId is dry now: nothing lets it out. Always
+     *  in Design. Any thread. */
+    bool hazardDryNow(quint32 fixtureId) const;
+    /** Switch hazard @p fixtureId for the moment, over what it starts as: in
+     *  Rehearsal or Operate only, until the mode changes or another show is
+     *  opened; never saved. Dry takes it off at once. Live never fires the
+     *  cue that is up: only one reached after it, cleared by its spotters
+     *  as ever, a Burst by a press made after the switch. False when
+     *  refused (Design, or no hazard). Main thread. */
+    bool setFiringNow(quint32 fixtureId, Firing firing);
+    /** Back to what it starts as (setFiringNow() undone) */
+    void clearFiringNow(quint32 fixtureId);
+    /** Whether hazard @p fixtureId was switched for the moment */
+    bool firingChangedNow(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId went from dry to Live in this mode, back
+     *  to what it starts as or not: an arm made for the dry run still
+     *  counts, so whoever made it has to be told. Any thread. */
+    bool madeLiveNow(quint32 fixtureId) const;
+    /** What a dry hazard would send now -- cleared, and its cue up -- while
+     *  the real one stays at off. Empty when it would send nothing, or is
+     *  not dry. Any thread. */
+    QByteArray hazardDryOutput(quint32 fixtureId) const;
+    bool hazardDryRunning(quint32 fixtureId) const { return !hazardDryOutput(fixtureId).isEmpty(); }
+    /** What has to be said, loudly, while it lasts */
+    enum class FiringAlert
+    {
+        None = 0,
+        /** Rehearsal: it is Live, and one of its kind or this one starts Dry */
+        FiresForReal,
+        /** Operate: it is Dry, so the audience never sees it */
+        DryInShow
+    };
+    FiringAlert firingAlert(quint32 fixtureId) const;
+    /** The hazards with @p alert, in the show's order. Main thread. */
+    QList<quint32> hazardsWithAlert(FiringAlert alert) const;
+    /** "FIRES FOR REAL: CO2 jet", "DRY RUN: Confetti" -- what the alerts
+     *  come to now; empty with none. Main thread. */
+    QString firingAlertText() const;
+
+    /** What a rig view draws for a hazard (the plot, the Rig Overview). It
+     *  only ever changes a picture: nothing here writes an output. */
+    enum HazardPicture
+    {
+        /** What really goes out (dark while it is held safe) */
+        PictureOutput = 0,
+        /** Design: what the cue picked, the cue a GO played, or the look
+         *  playing sets it to. The real unit is held safe: no run fires a
+         *  hazard in Design (owner, 2026-12-24), armed or not. */
+        PicturePreview,
+        /** Rehearsal: the cue playing sets it above off, but it was not
+         *  cleared, or is locked out, so nothing comes out. */
+        PictureSkipped,
+        /** Rehearsal or Operate: cleared, and its cue is up, but it is dry
+         *  (hazardDryNow()), so nothing comes out. */
+        PictureDry
+    };
+    /** How hazard @p fixtureId is drawn now; @p levels (when given): the
+     *  levels the cue sets, for the others but PictureOutput. Main
+     *  thread. */
+    HazardPicture hazardPicture(quint32 fixtureId, QByteArray *levels = nullptr) const;
+    /** @p fx's channel values as a rig view draws them: its output, or in
+     *  Design, or dry, what a hazard would do (PicturePreview, PictureDry).
+     *  Main thread. */
+    QByteArray drawnValues(Fixture *fx) const;
+    /** Work the hazards' pictures out again now (a view does, a few times a
+     *  second while it is shown: a palette edited says nothing by itself).
+     *  hazardPictureChanged() when one changed. Main thread. */
+    void updateHazardPicture();
 
     /** The spotter's Hold control down (true) or let go of (false). Let
      *  go: every Burst back to safe at once (from the next frame). After a
@@ -471,6 +643,19 @@ public:
         /** Hazard fixture -> its spotters' ids (kBoardOperator included);
          *  a hazard with no entry is the Board operator's alone */
         QHash<quint32, QList<quint32> > lists;
+        /** Hazard fixture -> its spotters in Rehearsal, where they are not
+         *  @a lists' (the owner, 2026-12-23: "for rehearsal ... just board or
+         *  board and spotter"). None: the same as in Operate. An empty one
+         *  never fires in Rehearsal. */
+        QHash<quint32, QList<quint32> > rehearsalLists;
+        /** Hazards that are not a Burst whose spotters must hold as well as
+         *  arm (the owner, 2026-12-24: "an option to require"): it comes on
+         *  only when every spotter on its list is armed and holding as its
+         *  GO goes, a let-go turns it off at once, and it stays off until
+         *  the next GO that sets it. Off for every hazard to start with
+         *  (arm once). A Burst always needs the hold, listed here or not.
+         *  Kept by fixture, whatever kind of thing it is. */
+        QSet<quint32> mustHold;
         /** The id the next new spotter gets (ids are never reused) */
         quint32 nextId = 1;
         /** Hazard workflow H2 (board Q410): the show's spotters hold from
@@ -495,12 +680,20 @@ public:
         /** A new token for spotter @p id (a lost card): the old QR stops
          *  working. False for an id that is not a named spotter. */
         bool reissueToken(quint32 id);
-        /** Hazard @p fixtureId's list (the Board operator's when it has none) */
+        /** Hazard @p fixtureId's list in @p mode (Design: Operate's; nothing
+         *  fires there whoever clears it) */
+        QList<quint32> listIn(quint32 fixtureId, ShowMode mode) const;
+        /** Hazard @p fixtureId's list in Operate (the Board operator's when it has none) */
         QList<quint32> listOf(quint32 fixtureId) const;
     };
     SpotterPlan spotterPlan() const { return m_plan; }
 
-    /* Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
+    /* OLD SHOWS ONLY (owner, 2026-12-23: a fixture's definition says it is a
+     * hazard, in all cases). Nothing in the app makes a row any more; a show
+     * saved with some keeps every protection they gave, as below, until
+     * moveTypeToFixtures() puts them on its fixtures (Show Review FIX-29).
+     *
+     * Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
      * a hazard TYPE's risk profile, one row per fixture type in this show
      * (keyed by maker + model + mode), saved with the show. What a unit
      * behaves as resolves in one order (FixtureRest::behaviour()): the
@@ -574,13 +767,14 @@ public:
     /** Why setHazardTypes() would refuse @p types, the copy's age aside
      *  (empty: it would not) */
     static QString hazardTypesProblem(const QList<HazardType> &types);
-    /** Show Review's FIX-23 Confirm: a row for @p fx's type made from what
-     *  it is now (newTypeFor()). False when it has one, or no type. */
-    bool confirmHazardType(const Fixture *fx, QString *said = nullptr);
-    /** Why Confirm is refused for @p fx (empty: it is not): no type, a row
-     *  already, or units of the type guessed as different kinds (the row
-     *  would change how some of them fire) */
-    QString confirmProblem(const Fixture *fx) const;
+    /** Show Review's FIX-29 Fix: row @p key moved onto its fixtures and
+     *  gone -- its kind, Burst limit and LSO as removing it keeps them
+     *  (keepRowProtections(): never looser), its clearance and notes as
+     *  each fixture's own words (Fixture::setHazardWords()), in the show
+     *  and in every venue's stored copy. Disarms. False, with @p why: in
+     *  Operate, no such row, or a venues file that can't be written
+     *  (nothing changed then). Main thread. */
+    bool moveTypeToFixtures(const QString &key, QString *why = nullptr);
     /** A venue's house fixture switched away (@p xml, its id put in @p id)
      *  whose type row makes this build stricter with it than an older one:
      *  older builds are kept out */
@@ -611,6 +805,42 @@ public:
     std::shared_ptr<UnitKeep> clearUnitKeepTracked(quint32 fixtureId);
     /** clearUnitKeep()'s undo: @p keep put back (only ever tighter). Main thread. */
     bool restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep);
+    /** What a hazard carries of its own, set by hand (Fixture Properties ▸
+     *  Edit Limits…): a Burst limit (ms, 0: the cue's alone), the need for
+     *  an LSO, how far to keep clear (mm, 0: not said) and notes. */
+    struct UnitLimits
+    {
+        uint limitMs = 0;
+        bool lso = false;
+        double clearanceMm = 0.0;
+        QString notes;
+
+        bool operator==(const UnitLimits &o) const
+        {
+            return limitMs == o.limitMs && lso == o.lso && notes == o.notes
+                   && qAbs(clearanceMm - o.clearanceMm) < 0.05;
+        }
+        /** Less protected than @p o: a longer or no limit, or no LSO */
+        bool looserThan(const UnitLimits &o) const
+        {
+            return (o.limitMs > 0 && (limitMs == 0 || limitMs > o.limitMs)) || (o.lso && !lso);
+        }
+        /** These, with the shorter limit of the two and an LSO either needs */
+        UnitLimits tightestWith(const UnitLimits &o) const
+        {
+            UnitLimits t = *this;
+            t.limitMs = limitMs == 0 ? o.limitMs : o.limitMs == 0 ? limitMs : qMin(limitMs, o.limitMs);
+            t.lso = lso || o.lso;
+            return t;
+        }
+    };
+    UnitLimits unitLimits(quint32 fixtureId) const;
+    /** Set unit @p fixtureId's limits, in the show and its venue copies (a
+     *  copy's stricter limit or LSO is let go only with @p loosenCopies). A
+     *  changed limit or LSO disarms every hazard; the change is logged.
+     *  Refused (false, @p why) in Operate and for a value out of range.
+     *  Asking the PIN for a looser one is the caller's. Main thread. */
+    bool setUnitLimits(quint32 fixtureId, const UnitLimits &limits, bool loosenCopies, QString *why = nullptr);
     /** @p fx's Burst limit beyond its cue's: its row's and its own kept
      *  one, the shorter (0: none). Main thread (its row: any). */
     uint effectiveLimitMs(const Fixture *fx) const;
@@ -618,15 +848,6 @@ public:
     bool needsLsoFor(const Fixture *fx) const;
     /** A line for the hazard log from outside the keeper (the app's close) */
     void noteHazard(const QString &line) { logHazard(line); }
-    /** Why the last Confirm undo was refused (cleared by reading it) */
-    QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
-    /** Which edit of the rows last changed row @p key (0: none) */
-    quint64 hazardTypeRowGeneration(const QString &key) const;
-    /** Confirm's undo: only row @p key taken back, pinning nothing (its
-     *  units are what they were before), and only while it is as Confirm
-     *  made it (@p rowGeneration); refused, said and logged, when it was
-     *  edited or removed since. Disarms. */
-    bool undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why = nullptr);
     /** A venue's house fixtures switched away, as read. Main thread only;
      *  the pointers are valid until the next keeper operation. */
     QList<const Fixture *> awayFixtures() const;
@@ -634,7 +855,7 @@ public:
     bool hazardTypeOf(const Fixture *fx, HazardType *out = nullptr) const;
     /** @p fx is a Running hazard whose type needs an LSO and whose list
      *  names no spotter besides the Board operator: it never fires */
-    bool lacksLso(const Fixture *fx) const;
+    bool lacksLso(const Fixture *fx, ShowMode mode = ShowMode::Operate) const;
     /** @p fx's type row makes this build stricter with it than a build
      *  before H3 would be (one that reads no rows): the row makes it a
      *  hazard, makes a Running guess a Burst, needs an LSO, or limits a
@@ -745,6 +966,12 @@ public:
     /** Hazard @p fixtureId's spotters, in the order given */
     QList<quint32> spottersOf(quint32 fixtureId) const { return m_plan.listOf(fixtureId); }
     bool setSpottersOf(quint32 fixtureId, const QList<quint32> &ids);
+    /** Who must clear hazard @p fixtureId in the mode the app is in
+     *  (spottersOf() is Operate's list). Main thread. */
+    QList<quint32> spottersNow(quint32 fixtureId) const { return m_plan.listIn(fixtureId, showMode()); }
+    /** Its own list for Rehearsal, or back to Operate's; as setSpottersOf(). */
+    bool setRehearsalSpottersOf(quint32 fixtureId, const QList<quint32> &ids);
+    bool clearRehearsalSpottersOf(quint32 fixtureId);
     /** The hazards spotter @p id is on the list of (Burst and Running),
      *  in the show's order */
     QList<quint32> hazardsOf(quint32 id) const;
@@ -876,6 +1103,16 @@ public:
     /** Whether every spotter on Running hazard @p fixtureId's list has
      *  armed it now (the Board operator with Hazard arm) */
     bool armedFor(quint32 fixtureId) const;
+    /** Who has armed Running hazard @p fixtureId and who has yet to:
+     *  "Spotter 1 armed, waiting for Spotter 2"; "waiting for Spotter 1
+     *  and Spotter 2" when nobody has; "no spotter, so it never fires"
+     *  when its list is empty. Empty once everyone has, and for a Burst.
+     *  Main thread. */
+    QString armingText(quint32 fixtureId) const;
+    /** Whether some Running hazard may fire: every spotter on its list has
+     *  armed it (armedFor()) and it isn't parked. One arm of two is not
+     *  armed. Main thread. */
+    bool anyHazardArmed() const;
     /** What holds hazard @p fixtureId, in words: "Hazard hold", "the SL
      *  pyro phone", "Hazard hold and the SL pyro phone" */
     QString holdNameFor(quint32 fixtureId) const;
@@ -899,8 +1136,18 @@ public:
      *  and takes back every grant, as a Kill would; turning it off leaves
      *  them disarmed (armed again only on purpose). Any thread. */
     void setRehearsing(bool on);
+    /** The master lockout: while on, nothing arms, holds or fires a hazard
+     *  -- no cue, phone, board or hand on the Simple Desk -- until it is
+     *  turned off at the desk. Turned on, it is a Kill first; turned off,
+     *  every hazard is left disarmed and a hold still down must be let go
+     *  of and pressed again. Kept on this computer, not in the show: still
+     *  on when the app is opened again. hazardsChanged() says it. Main
+     *  thread. */
+    void setHazardLockout(bool on);
+    bool hazardsLockedOut() const { return m_lockedOut.load(std::memory_order_acquire); }
     bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
-    /** Any arm on: the Board operator's or a spotter's phone's */
+    /** Any arm on: the Board operator's or a spotter's phone's. Not
+     *  "something may fire": that is anyHazardArmed() */
     bool hazardsArmed() const;
     /** The spotter's Kill control: every hazard off at once and disarmed.
      *  @p from: who pressed it, for the log ("the SL pyro phone"). */
@@ -914,6 +1161,12 @@ public:
      *  input thread's own path (HazardFastPath); invalid universe: none. */
     void setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                            quint32 killUniverse, quint32 killChannel);
+    /** Why the Board operator's hazards may not be armed now, whatever arms
+     *  them (the desk's Arm, a phone of theirs): this computer's Hazard kill
+     *  is set but nobody can press it (DeskRecord). Empty: they may. Arming
+     *  with no way to kill at once is never offered. Any thread. */
+    void setArmRefusal(const QString &why);
+    QString armRefusal() const;
     /** Quiescence before the keeper goes (second review N4): the input
      *  threads' path detached (a feed in flight waited for), every list's
      *  signals let go, and the fire layers closed and cleared. Called by
@@ -948,16 +1201,28 @@ public:
     QString hazardSkippedText() const;
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
-    /** What the footer chip says: none in the show, DISARMED, ARMED (the
-     *  Running ones), HELD (the Hold is down; HELD wins over ARMED). */
+    /** What the footer chip says: none in the show, SAFE, ARMED (some
+     *  Running one has every arm it needs: anyHazardArmed()), HELD (the
+     *  Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
-    /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
+    /** "Hazards: SAFE" / "ARMED" / "HOLD DOWN" / "ACTIVE" (coming out
+     *  now), "Hazards: ARMED · HOLD DOWN",
+     *  "Hazards: waiting for Spotter 2" once one of two has armed (never
+     *  SAFE then, nor with a standby call up),
      *  then " · " and hazardCallText(), hazardCutText() and
      *  hazardSkippedText(), each when there is one; empty with no hazard.
      *  @p compact: the call and the cut in a few words, for the footer
      *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
      *  press again", "CO2 jet CUT"); the full words are its tooltip. */
     QString hazardChipText(bool compact = false) const;
+    /** The names of the hazards coming out now (hazardLive()), in the rig's
+     *  order: what "ACTIVE" says. Main thread. */
+    QStringList hazardsOutNow() const;
+    /** When each hazard was last sent today, by whom it was cleared, and why a
+     *  later cue left it out. Main thread. */
+    HazardSentToday *sentToday() const { return m_sentToday; }
+    /** Step @p step of @p chaserId lays @p fixtureId on (tracked in or its own). */
+    bool cueSetsHazard(quint32 chaserId, int step, quint32 fixtureId) const;
     /** The footer chip's lines, longest first, each shorter than the one
      *  before; the last is never more than "Hazards: CO2 jet REFUSED"
      *  (the state word always kept), so the chip shortens before the
@@ -1020,6 +1285,13 @@ public:
     /** The safe values of one universe's Show-only channels (UNIVERSE_SIZE
      *  bytes, 0 elsewhere) -- what rebuild() hands it */
     QByteArray safeValuesFor(quint32 universe) const;
+    /** What Blackout cut may come back: a GO, or a cue picked in Design.
+     *  Nothing while Blackout is on. */
+    void endBlackoutCut();
+    /** One universe's Universe::BlackoutRule per channel: lasers and
+     *  hazards off (@p safe: at what value), machinery left alone, and the
+     *  fixture each belongs to (@p units) */
+    QByteArray blackoutRulesFor(quint32 universe, QByteArray *safe, QVector<quint32> *units) const;
     /** Q326: one universe's Show-only pan and tilt channels
      *  (FixtureRest::holdsPosition(); one byte each, 1 where it is) --
      *  what the emergency stop holds where they are */
@@ -1053,8 +1325,12 @@ signals:
     /** holdStageMachinery() held, or let go of, the machinery. On the main
      *  thread. */
     void stageMachineryChanged();
+    /** setDeskLevels() changed something. Main thread. */
+    void deskLevelsChanged();
     /** A hazard's arming, hold, list or skips changed. Main thread. */
     void hazardsChanged();
+    /** hazardPicture() changed for a hazard. Main thread. */
+    void hazardPictureChanged();
     /** A line was added to hazardLog() (with its time). Main thread. */
     void hazardLogged(const QString &line);
     /** noteHandOnHazard(): why it stays dark. Main thread. */
@@ -1124,7 +1400,7 @@ private:
      *  they are at this moment. Also a list stopped (@p step -1). */
     void hazardStepReached(class Chaser *chaser, int step);
     /** A step no GO brought (not run-stamped) that sets a hazard: said on
-     *  the footer, "held — fire it from Run"; nothing is granted or closed
+     *  the footer, "skipped — fire it from Run"; nothing is granted or closed
      *  (main thread, once per list however fast it steps). */
     void noteUnrunStep(quint32 chaserId);
     /** The grants worked out again from every running list's step and what
@@ -1138,7 +1414,8 @@ private:
     /** Every grant taken back now (an edit pick, Design, a Kill, a stop). */
     void revokeHazards();
     /** Each hazard's output now, compared with the last: every change logged */
-    void logHazardOutputs(const QString &why);
+    /** @p reached: a cue was, so what stays on is on in that one too */
+    void logHazardOutputs(const QString &why, bool reached = false);
     /** One line in the hazard log (queued to the main thread) */
     void logHazard(const QString &line);
     void emitHazardsChanged();
@@ -1146,6 +1423,7 @@ private:
     void guessesChanged();
     void watchChaser(class Chaser *chaser);
     void emitMachineryChanged();
+    std::atomic<quint32> m_stopAllCount { 0 };
     mutable QMutex m_machineMutex;
     QVector<Machine> m_machines;
     /** What is held now: fixture -> its channels' values (guarded) */
@@ -1161,7 +1439,24 @@ private:
      *  the values held on the output, and where the cue in edit puts it */
     QHash<quint32, QByteArray> m_editHeld;
     QHash<quint32, QByteArray> m_editDrawn;
+    /** releaseMachineryForEdit(keepDrawn): fixture -> where it is drawn,
+     *  and where it was; over once it is anywhere else (main thread) */
+    QHash<quint32, QPair<QByteArray, QByteArray> > m_restDrawn;
+    /** Every patched machine (rebuild()), and the wait for a preview to put
+     *  one somewhere else on the plot (main thread) */
+    QSet<quint32> m_machineIds;
+    QTimer *m_previewedTimer = nullptr;
+    size_t m_previewedSeen = 0;
+    /** What the universes hold on @p fixture's channels now */
+    QByteArray machineLevels(const Fixture *fixture) const;
+    void forgetDrawnMachinery();
+    void checkPreviewedMachinery();
     std::unique_ptr<OutputLayer> m_editLayer;
+    /** What the Simple Desk holds (main thread) */
+    QMap<uint, uchar> m_deskLevels;
+    /** The machinery among it (guarded by m_machineMutex): fixture ->
+     *  channel -> value */
+    QHash<quint32, QMap<quint32, uchar>> m_deskMachines;
     /** One-shots held by a Back until the next GO (guarded) */
     QHash<quint32, QByteArray> m_backHeld;
     quint32 m_backGen = 0;
@@ -1173,6 +1468,8 @@ private:
         quint32 base = 0;       //!< absolute address (universe << 9 | address)
         quint32 channels = 0;
         bool burst = true;
+        /** Not a Burst, and its spotters must hold too (SpotterPlan::mustHold) */
+        bool mustHold = false;
         /** Parked: held at off, never let fire (Park wins, at off) */
         bool parked = false;
         /** The holds it answers to, one bit each (1 << hold): a Burst's
@@ -1182,6 +1479,8 @@ private:
         quint32 holds = 1;
         /** Its type row's Burst limit, ms (H3; 0: none, the cue's alone) */
         uint typeLimitMs = 0;
+        /** What turns each channel off: 0, or its definition's off value */
+        QByteArray off;
         QString name;
     };
     Hazard hazardOf(const Fixture *fx) const;
@@ -1255,6 +1554,7 @@ private:
     QHash<quint32, uint> m_runningFadeMs;
     /** What each layer last laid (apply mutex): unchanged, untouched (N8) */
     QList<OutputLayer::Level> m_lastSafe;
+    HazardSentToday *m_sentToday = nullptr;
     /** What went out last, for the log (main thread) */
     QHash<quint32, QByteArray> m_lastOut;
     mutable QMutex m_hazardMutex;
@@ -1282,6 +1582,13 @@ private:
         bool down = false;
         /** The hold's gate (its Burst hazards) */
         FaderGate gate;
+        /** The same with no Burst limit's deadline: a hazard its spotters
+         *  must hold is out as long as they do, whatever limit a Burst
+         *  beside it has */
+        FaderGate keepGate;
+        /** The let-go count as the main thread last saw it: one more is a
+         *  let-go only the input thread saw (applyHazardHold()) */
+        quint32 letGoSeen = 0;
         /** H1: a spotter's phone arming their Running hazards, with a
          *  lease of its own (hold 0's arm is m_hazardArmed, the desk's) */
         std::atomic<bool> armed { false };
@@ -1297,6 +1604,11 @@ private:
          *  the main thread (finishPhoneWork()) */
         std::atomic<bool> phoneLetGo { false };
         std::atomic<bool> phoneDisarmed { false };
+        /** The hand's own gates (setHandLevel()): this hold down under the
+         *  very let-go count the hand raised it at, this arm on */
+        std::atomic<quint32> handGen { 0 };
+        FaderGate handGate;
+        FaderGate handArmGate;
     };
     HoldLine m_holds[kHolds];
     /** H1: one fire layer per kind and set of holds, its gate open only
@@ -1304,23 +1616,85 @@ private:
      *  first needed and kept until shutdown -- a fader may still read its
      *  gate -- so there are only as many as the show's distinct lists.
      *  Guarded by m_hazardApplyMutex. */
+    /** What opens a hazard: every hold (Burst), every arm (Running), or
+     *  every arm and every hold (ArmAndHold: SpotterPlan::mustHold) */
+    enum GateKind { BurstGates, RunningGates, ArmAndHoldGates };
+    static GateKind gateKind(const Hazard &h)
+    {
+        return h.burst ? BurstGates : h.mustHold ? ArmAndHoldGates : RunningGates;
+    }
     struct GateSet
     {
-        bool burst = true;
+        GateKind kind = BurstGates;
+        /** The hand's (setHandLevel()), not a cue's */
+        bool hand = false;
         quint32 mask = 0;
         FaderGate gate;
-        const FaderGate *others[kHolds] = {};
+        const FaderGate *others[2 * kHolds] = {};
         /** Declared after the gate: gone before it */
         std::unique_ptr<OutputLayer> layer;
         QList<OutputLayer::Level> last;
     };
     std::vector<std::unique_ptr<GateSet> > m_gateSets;
-    /** The set for @p burst and @p mask, made now if new (apply mutex) */
-    GateSet *gateSet(bool burst, quint32 mask);
+    /** The set for @p kind and @p mask, made now if new (apply mutex) */
+    GateSet *gateSet(GateKind kind, quint32 mask, bool hand = false);
     /** Whether every gate of @p mask is open now (any thread) */
-    bool gatesOpen(bool burst, quint32 mask) const;
+    bool gatesOpen(GateKind kind, quint32 mask) const;
+    /** A hold let go: what its spotter must hold (mustHold) goes, and stays
+     *  off until the next step that sets it (main thread) */
+    void takeBackHold(int hold);
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
+    std::atomic<bool> m_lockedOut { false };       ///< setHazardLockout()
+    QString m_armRefusal;                          ///< setArmRefusal(), under m_armRefusalMutex
+    mutable QMutex m_armRefusalMutex;
+    /** No run fires, arms or calls anything now */
+    bool nothingFires() const
+    {
+        return m_rehearsing.load(std::memory_order_acquire) || m_lockedOut.load(std::memory_order_acquire);
+    }
+    /** Design: a run's step reaches no hazard and calls no spotter, armed
+     *  or not (arming stays allowed: it is theirs, for the run to come) */
+    std::atomic<bool> m_design { true };
+    bool noRunFires() const { return m_design.load(std::memory_order_acquire) || nothingFires(); }
+    /** ShowMode, moved on in changeFiring() with what follows from it */
+    std::atomic<int> m_showMode { int(ShowMode::Design) };
+    /** What each hazard starts as, where the show says so (m_hazardMutex) */
+    struct StartsAs
+    {
+        bool rehearsalSet = false, operateSet = false;
+        Firing rehearsal = Firing::Dry, operate = Firing::Dry;
+    };
+    QHash<quint32, StartsAs> m_startsAs;
+    /** Switched for the moment (m_hazardMutex) */
+    QHash<quint32, Firing> m_firingNow;
+    /** Those switched from dry to Live since the mode began */
+    QSet<quint32> m_madeLive;
+    /** What every dry hazard would send, as last said (main thread) */
+    QHash<quint32, QByteArray> m_dryOut;
+    Firing defaultStartsAsLocked(quint32 fixtureId, ShowMode mode) const;
+    Firing startsAsLocked(quint32 fixtureId, ShowMode mode) const;
+    bool dryLocked(quint32 fixtureId) const;
+    /** The hazards dry now */
+    QSet<quint32> dryOnesLocked() const;
+    /** After a change of anything dryLocked() goes by: each of @p wasDry that
+     *  is Live now has no grant, no reach and no press left from before, and
+     *  a hand on one now dry goes. */
+    void settleFiringLocked(const QSet<quint32> &wasDry);
+    /** Make @p change to what dryLocked() goes by, and lay what follows
+     *  before anything else can fire (main thread) */
+    void changeFiring(const std::function<void()> &change, const QString &why);
+    /** The mode as the Doc has it now: what was switched for the moment goes */
+    void followShowMode();
+    /** What hazard @p fixtureId is granted and let send, dry or not */
+    QByteArray grantedOutputLocked(quint32 fixtureId) const;
+    /** hazardPicture()'s levels, by hazard; main thread */
+    QHash<quint32, QByteArray> m_picture;
+    std::atomic<bool> m_picturePending { false };
+    /** Into Operate, from Design or from Rehearsal: everything disarmed */
+    void disarmForShow();
+    /** updateHazardPicture() soon, once for a burst of changes. Any thread. */
+    void scheduleHazardPicture();
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };
@@ -1405,11 +1779,11 @@ private:
     mutable QMutex m_typeMutex;
     quint64 m_typesGen = 1;
     /** The rows set, every hazard laid again (main thread). @p pin: every
-     *  unit that would lose a protection keeps it (keepRowProtections()),
-     *  but a unit of row @p exempt (Confirm's undo); false while loading.
+     *  unit that would lose a protection keeps it (keepRowProtections());
+     *  false while loading.
      *  False, the rows as they were, with @p why: a venues file that could
      *  not be written. */
-    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt, QString *why);
+    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, QString *why);
     /** The one pin: @p fx no longer has @p row as it did (removed, loosened,
      *  its definition or mode changed, its venue switched); it keeps the
      *  row's kind (Behaves as, in the show (@p inShow) and every venue's
@@ -1439,9 +1813,6 @@ private:
     mutable QSet<QByteArray> m_awayStale;
     mutable QList<std::shared_ptr<Fixture> > m_awayGrave;
     void flushAwayCache() const;
-    /** Row Confirm made, its units exempt while its undo lays the rig */
-    QString m_exemptKey;
-    QString m_undoRefusal;
     /** Clears still to be undone (their records follow venue renames) */
     QList<std::weak_ptr<UnitKeep> > m_clearRecords;
     struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
@@ -1451,8 +1822,6 @@ private:
     const Fixture *awayFixture(const QByteArray &xml) const;
     /** Every venue's stored copy of each house fixture away (several per id) */
     QList<const Fixture *> awayFixtureCopies() const;
-    /** Each row's last edit (m_typesGen then), for Confirm's undo */
-    QHash<QString, quint64> m_typeRowGen;
     /** Units with a row (in the show and away): the row and their kind, so
      *  one that leaves it keeps its protections (pinTypeLeavers()) */
     struct Typed { HazardType row; int kind = 0; };
@@ -1518,6 +1887,46 @@ private:
     static constexpr qint64 kBurstDeadlineGraceMs = 250;
     /** Each Reach's own number (safety re-review S-b) */
     quint32 m_reachSerial = 0;
+    /** The hazards the Simple Desk holds off (m_hazardMutex), and the last
+     *  step reached when it took or let go of each: only a later one fires
+     *  it again */
+    QSet<quint32> m_deskOff;
+    QHash<quint32, quint32> m_deskOffSerial;
+    /** Those of m_deskOff the desk holds at 0; the rest the hand has */
+    QSet<quint32> m_deskZero;
+    /** m_deskOff worked out again (m_hazardMutex held); true: it changed */
+    bool retakeDeskLocked();
+    /** What the hand has up (m_hazardMutex): hazard -> its every channel */
+    QHash<quint32, QByteArray> m_hand;
+    /** How long each Burst has been up by hand under this press of its
+     *  holds: it is cut at its limit, and pumping the fader buys no more */
+    struct HandBurst
+    {
+        qint64 usedMs = 0;
+        qint64 upSince = -1;
+        quint64 press = 0;      //!< its holds' let-go counts, summed
+    };
+    QHash<quint32, HandBurst> m_handBursts;     // main thread
+    /** The hand's gate over all its holds: Rehearsal on, and the step the
+     *  levels were laid at still the current one */
+    std::atomic<bool> m_handOpen { false };
+    std::atomic<quint32> m_handStep { 1 };
+    std::atomic<quint32> m_handGrant { 0 };
+    std::atomic<qint64> m_handDeadline { -1 };
+    /** [0] Running, [1] Burst (with the limit) */
+    FaderGate m_handCommon[2];
+    QTimer *m_handTimer = nullptr;
+    /** Whether the output lets the hand's levels for such a hazard out */
+    bool handGatesOpen(GateKind kind, quint32 mask) const;
+    /** Whether every hold (arm) of @p mask is on now, granted or not */
+    bool holdsOn(GateKind kind, quint32 mask) const;
+    quint64 pressCount(quint32 mask) const;
+    uint handLimitMs(quint32 fixtureId) const;
+    /** Every hand level whose gate has closed goes. Main thread. */
+    void checkHands();
+    void dropHands(const QSet<quint32> &ids, const QString &why);
+    void updateHandClock();
+    void updateHandOpen();
     /** Tests only: run between the two reads of a step's Hold state, and
      *  in a grant between its working out and its write-back */
     static std::function<void()> s_testBetweenHoldReads;

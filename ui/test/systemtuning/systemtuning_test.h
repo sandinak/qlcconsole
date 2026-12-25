@@ -71,6 +71,7 @@ private slots:
     void batteryAndHeatAndThePi();
     void wifiMattersMostWhenItCarriesDmx();
     void localNetworkOnlyWhenEveryOutputFails();
+    void anOutputWaitingForItsNetworkIsNotSending();
     void screenLockFollowsKeepDisplayAwake();
     void theKeepAwakeBoxUpdatesTheList();
     void backupsRunningIdleAndBuiltIn();

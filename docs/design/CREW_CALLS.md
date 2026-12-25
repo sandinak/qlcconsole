@@ -91,7 +91,7 @@ on the Crew tab (**Set Crew PIN…**, the General tab's pattern), saved hashed
 as `PinHash=` on `CrewStations`. `QLC+CREW|pin|…` (answered
 `CREW|pin|ok|bad|locked`; 5 wrong in a row, none taken for 30 s) unlocks
 that crew page alone: never `m_runUnlocked` (GO, stop, grand master,
-masters) or a spotter's page, and the show's PIN (`QLC+RUN|pin`) never
+masters); the show's PIN (`QLC+RUN|pin`) never
 unlocks a crew page. No crew PIN set: every crew page stays locked and the
 tab says *Set a crew PIN so phones can join*. A change locks every crew page
 again.
@@ -103,6 +103,24 @@ Messages: `QLC+CREW|hello`, `pair|…`, `beat` (every 250 ms, answered
 `CREW|pairack|ok|bad`, `CREW|ackack|ok|needpin|nocall`, and `QLC+CREW|pin|…`
 for the crew PIN (below). An ack names the cue it stood by for, so an ack sent just as
 the standby moved never lands on the next cue.
+
+*Since 2026-12-24 (0.7)* it also lets a spotter's phone in: only one paired
+by that spotter's QR, with *Spotters use their phones* on, and that page
+alone (`WebAccessSpotter::crewPinOpens()`). A printed sheet carries it, and
+the show's PIN on a sheet would hand every student GO and Design.
+
+### Calls a hand-moved machine makes
+
+Machinery set to **Moved by: a person** (`Fixture::isMovedByPerson()`,
+`<MovedBy Station="1">Person</MovedBy>` in its `<Fixture>`) makes its own
+calls: `StageMachines::handMoves()` finds the cues that move it, and
+`CrewCalls::callsOf()` / `upcoming()` / `onNow()` add them to the typed ones.
+Nothing is written on the cue. A move called at its GO stays on the station's
+phone (`moves` in the state, each with its fixture and a serial) until
+`QLC+CREW|done|<fixture>|<serial>`, answered `CREW|doneack|ok|needpin|nocall`;
+the Run tab has the same Done. The serial is the call's own, so a late Done
+never lands on a newer call. Until then the curtain is "called open", never
+"open"; GO does not wait. Live only, like the acks.
 
 ## 4. The console
 
@@ -134,9 +152,40 @@ the standby moved never lands on the next cue.
 
 Not reused: the hold, the lease, ARM and KILL. A call fires nothing.
 
-## 6. Left for later
+## 6. Ready check (0.7)
 
-- Print a sheet of the stations' QR cards (the spotters' Print All).
+The owner, 2026-12-23: *"we might want a ping 'are you ready' button or
+something as people get into position"*. One press on Run asks every crew
+station and every named hazard spotter; competitions give about five
+minutes to test the whole show, so nobody is asked one at a time.
+
+- `ReadyCheck` (engine/src/readycheck.{h,cpp}, `Doc::readyCheck()`): on or
+  off, a round number, and an answer per person. People are read from
+  `CrewCalls` and `OutputRuleKeeper` each time, never copied. Presence is
+  theirs too. Live only, never saved.
+- An answer names its round, so a tap for the last check never answers this
+  one. It needs the PIN, as *Standing by* and a hold do.
+- An answer lasts while the phone is there (`Left` at once when it goes,
+  kept over a `kBlinkMs` blink). A tick by hand lasts until it is taken back.
+- Messages: `QLC+CREW|place|<round>` answered `CREW|placeack|ok|needpin|over`,
+  `QLC+SPOT|place|<round>` answered `SPOT|placeack|ok|needpin|over|nospotter`;
+  the pages' state has `check {round, in}` while one is on.
+- The phones' question is laid over the header and the empty call box:
+  nothing under it moves, so a finger on its way to ARM or KILL lands there.
+  On a spotter's page that is while it reads nothing or SAFE; under ARMED,
+  WAITING, LOCKED OUT, FIRES FOR REAL or DRY RUN it lies over the list of
+  hazards instead, so those words stay in view. Hidden during any other call
+  and during a hold.
+- Words and colour: **in place**, a tick on the theme's highlight (blue).
+  READY, ARMED, STANDBY and SAFE are hazards' and cues' words, green, amber,
+  yellow and red theirs. *Phone gone* alone is amber, as a dropped phone is.
+- `ReadyCheckPanel` (ui/src/readycheckpanel.*) is self-contained;
+  `setListShown(false)` keeps the button and the line for a layout with rows
+  of its own.
+- It never holds GO, and it arms nothing.
+
+## 7. Left for later
+
 - A station hearing a call from a cue list other than the one GO plays.
 - Renewing the stations' tokens on Save As (a crew card of a copy shows the
   copy's calls; it can fire nothing).

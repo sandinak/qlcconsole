@@ -445,6 +445,7 @@ void Audio::preRun(MasterTimer* timer)
         // (postRun()): nothing else lets it go.
         dropRenderer(m_audio_out);
         m_audio_out = NULL;
+        m_endFading = false;
 
         // Primed where it starts (a count-in): that output, already open and
         // read ahead; primed elsewhere: let it go and open one here.
@@ -515,10 +516,16 @@ void Audio::write(MasterTimer* timer, QList<Universe *> universes)
 
         if (fadeout)
         {
-            if (m_audio_out != NULL && totalDuration() - elapsed() <= fadeOutSpeed())
+            // Once: asked again each tick it started over at full each time,
+            // and the song was cut at its end instead of faded.
+            if (!m_endFading && totalDuration() - elapsed() <= fadeOutSpeed())
+            {
+                m_endFading = true;
                 m_audio_out->setFadeOut(fadeOutSpeed());
+            }
         }
-        if (m_audio_out->isEos())
+        // Or faded to nothing just short of the end: the output has stopped.
+        if (m_audio_out->isEos() || (m_endFading && !m_audio_out->isRunning()))
             slotEndOfStream();
     }
 }

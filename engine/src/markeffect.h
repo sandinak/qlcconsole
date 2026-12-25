@@ -19,10 +19,11 @@
   sight). No intensity channel is held -- the fixture stays dark. The
   DMXSource only watches for the hand-off; it writes nothing.
 
-  The hand-off: a fixture is revealed when it is lit -- its master dimmer
-  above HANDOFF_INTENSITY (when it has one) AND its shutter not closed (when
+  The hand-off: a fixture is revealed when it is lit -- a dimmer of it, the
+  master or with none one in a head, above CueOutput::DARK_LEVEL (when it has
+  one; CueOutput::lightChannels()) AND its shutter not closed (when
   it has one that can close: ShutterAutoOpen::closingShutters(), every one
-  of them closed is closed). A fixture with neither is never handed off.
+  of them closed is closed) -- or its colour ring on. A fixture with neither is never handed off.
 
   Licensed under the Apache License, Version 2.0 (the "License");
 */
@@ -40,6 +41,7 @@
 
 #include "dmxsource.h"
 #include "outputlayer.h"
+#include "cueoutput.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -92,10 +94,6 @@ private slots:
     void slotFixtureRevealed(quint32 fixtureId);
 
 private:
-    /** Master-intensity DMX value above which a fixture counts as "lit" by a real
-     *  cue → its mark hands off. Small, to ignore idle/no-drive (0). */
-    static const int HANDOFF_INTENSITY = 8;
-
     /** A shutter that can close, as the DMX thread reads it. */
     struct ShutterGate {
         int addr;                                  // universe-local address
@@ -106,7 +104,9 @@ private:
     struct FixEntry {
         quint32 fixtureId;
         int universeId;
-        int intensityAddr;               // absolute addr of master intensity, or -1
+        /** What says it gives light, each at a universe-local address
+         *  (none: only its shutters say) */
+        QVector<CueOutput::LightChannel> light;
         QVector<ShutterGate> shutters;   // shutters that can close (none: no gate)
         QList<QPair<int, uchar>> writes; // (universe-local address, value)
     };

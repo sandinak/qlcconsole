@@ -49,7 +49,9 @@ namespace
      those marks fails here.
    - CUE-08 (note) from 2.1, CUE-15 (note) from 2.7, TEACH-01 (note) 3.6's start.
    - CUE-01, CUE-02, VC-03: 3.9's start is broken on purpose (3.9 mends them).
-   - FIX-07 (note): the sample's generic dimmers give no power figure. */
+   - FIX-07 (note): the sample's generic dimmers give no power figure.
+   - FIX-03 (warning): stage-show carries the Betopper LM70 from before its
+     strobe range was corrected. Only the repo's definitions count here. */
 
 /** One show: its path and the name of its expected file. */
 struct ShowFile

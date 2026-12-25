@@ -28,6 +28,7 @@
 #include <QString>
 #include <QList>
 #include <QFile>
+#include <QDateTime>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QIcon>
@@ -45,7 +46,7 @@
 #include "qlcui_export.h"
 
 class QProgressDialog;
-class QDateTime;
+class SignalWatcher;
 class QSettings;
 class QXmlStreamWriter;
 class VideoProvider;
@@ -123,6 +124,7 @@ public:
 
 private:
     void init();
+    bool event(QEvent *event) override;
     void closeEvent(QCloseEvent*) override;
     void setActiveWindow(const QString& name);
     /** Open the assisted timecode-offset calibration dialog for the current show. */
@@ -288,6 +290,9 @@ public:
     /** A device input came or went (InputDeviceNotices): the notice line,
      *  amber while @p warning; a plain one puts itself away after a while. */
     void showInputDeviceNotice(const QString &text, bool warning);
+    /** Problem @p id (MessageLog) is the one on the line above the tabs
+     *  now; 0: none is. */
+    void setNoticeProblem(qint64 id);
     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
      *  offer (once per show) the qlcconsole view. True: offered. */
     bool offerConsoleViewAfterUpgrade();
@@ -457,6 +462,8 @@ private:
     bool m_classicAllowed = false;             ///< Back to Classic QLC+ chosen at Student, this show
     int m_levelSaveOverride = -1;              ///< Make Student Handout's level, while it writes
     QWidget *m_viewNotice = nullptr;
+    qint64 m_noticeProblem = 0;             //!< setNoticeProblem()
+    class QWidget *m_statusDetails = nullptr;   //!< showStatusDetails()'s window
     /** Board Q419 C: the show was read, or last saved, with the newer root
      *  (older builds refuse it); the first save that moves it there says so */
     bool m_showRootNew = false;
@@ -469,6 +476,9 @@ private:
      *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
      *  names any (true), else "Workspace" */
     bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** The root's other attributes: the window and view it is shown in, its
+     *  tabs, the features turned off, its level */
+    void writeShowAttributes(class QXmlStreamWriter &doc) const;
     /** Why a show is on the newer root, in a few words */
     QString newRootReason() const;
     /** A show for a newer release (QLCFile::showLoadRefusal()): said and
@@ -899,6 +909,7 @@ public:
     /** The footer chip "Testing channels: N held" (Connections' Test mode);
      *  hidden while Test is off. */
     QToolButton *testChannelsChip() const { return m_statusTestChip; }
+    QToolButton *simpleDeskChip() const { return m_statusSimpleDeskChip; }
     /** The footer's chip for this computer's desk (DeskChip). */
     class DeskChip *deskChip() const { return m_statusDeskChip; }
     class SurfaceChips *surfaceChips() const { return m_statusSurfaceChips; }
@@ -917,7 +928,28 @@ private:
     /** The Teaching chip's menu */
     void showTeachingMenu();
 
+public:
+    /** What ⌘N makes in a place, and the doing of it. */
+    struct NewThing
+    {
+        QString label;                  ///< "New Cue After 0.0.3" (empty: nothing now)
+        std::function<void()> make;
+        QString whyNot;                 ///< Said in the status bar when there is nothing
+    };
+    /** ⌘N where you are: the tab (or its own window) with the focus, else
+     *  the tab in front. Each tab's main New: a universe, a fixture, a cue,
+     *  a track... Never a new show: that is ⇧⌘N everywhere. */
+    NewThing newThing() const;
+    /** ⌘N / Ctrl+N and ⇧⌘N / Ctrl+Shift+N. */
+    static QKeySequence newThingShortcut();
+    static QKeySequence newShowShortcut();
+
 public slots:
+    /** ⌘N: make newThing(), or say why there is nothing to make. */
+    void slotNewThing();
+    /** File ▸ New (⇧⌘N): slotFileNew(), but a show that is open is never
+     *  closed without asking, saved or not. */
+    void slotFileNewAsking();
     bool slotFileNew();
     QFile::FileError slotFileOpen();
     /** File ▸ Import ▸ Any Supported File…: one dialog for every source,
@@ -990,10 +1022,17 @@ private:
     /** Which cue each list was on, for the Run tab's offer after a crash
      *  (engine/src/cueresume.h); the Doc's, made with it. */
     class CueResume *m_cueResume = nullptr;
+    /** The hazards' record on disk (none in the tests' offscreen runs) */
+    class HazardRecord *m_hazardRecord = nullptr;
     QTimer *m_blindMotionTimer = nullptr;
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
     QHash<quint32, QByteArray> m_blindLevels;
+    /** ShowTreeController::machineryLevels() of the cue Blind shows, until
+     *  the next edit */
+    QHash<quint32, QByteArray> m_blindMachines;
+    quint32 m_blindMachinesCue = 0xFFFFFFFF;
+    bool m_blindMachinesOld = true;
     /** The footer's "what lights the stage" chip (docs/features/show-tree.md, Stage chip). */
     QToolButton *m_statusStage = nullptr;
     QString m_stageStyle;
@@ -1365,6 +1404,42 @@ private:
     QString m_damagedFile;
 
     /*********************************************************************
+     * The show changed on disk by another computer
+     *********************************************************************/
+public:
+    /** The open show's file holds something else than this window read from
+     *  it or saved to it (another computer, through a synced folder). Save
+     *  asks then; saveXML() writes nothing and fails. A file that is gone is
+     *  not changed: a save puts it back. */
+    bool showChangedOnDisk() const;
+
+private slots:
+    /** Say once, in Design, that the show changed on disk while it is open */
+    void slotLookForOtherChanges();
+
+private:
+    enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
+    ChangedChoice askAboutChangedShow();
+    /** What @a path held when last read or written here */
+    void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
+    /** The show an autosave was made from, as it was then: empty in one
+     *  from an older build (writeShowAttributes() doesn't write it) */
+    static QByteArray autosaveBase(const QString &autosave);
+
+    QString m_diskShow;
+    QByteArray m_diskFingerprint;
+    /** The other computer's version already said (slotLookForOtherChanges()) */
+    QByteArray m_diskSaid;
+    /** Its date and size when last looked at, so it is read only when they change */
+    QDateTime m_diskSeenWhen;
+    qint64 m_diskSeenSize = -1;
+    /** The person said Replace: saveXML() keeps the other version aside */
+    bool m_replaceChanged = false;
+    QTimer *m_diskTimer = nullptr;
+
+private:
+
+    /*********************************************************************
      * Autosave
      *********************************************************************/
 public:
@@ -1386,6 +1461,9 @@ public:
 private slots:
     /** Slot called by autosave timer to perform autosave */
     void slotAutosave();
+    /** Write the show's recovery copy to @a autosavePath, as it is now;
+     *  false when it could not (m_autosaveFailure says why) */
+    bool writeAutosave(const QString &autosavePath);
     /** The status chip says the last autosave failed, and @a why on hover */
     void autosaveFailed(const QString &why);
 
@@ -1398,6 +1476,45 @@ private:
 
     /** Remove autosave file for current document */
     void removeAutosaveFile();
+
+    /** The user's qlcconsole folder (an unnamed show's autosave is there) */
+    static QString userDataFolder();
+
+    /*********************************************************************
+     * Saved, and quit, from outside (appsignals.cpp)
+     *********************************************************************/
+public:
+    /** From now on a Unix signal is answered (main() calls it once the show
+     *  is open): SIGUSR1 saves; SIGUSR2, SIGTERM, SIGHUP and SIGINT save and
+     *  quit. In Operate and Rehearsal each writes a recovery copy and the
+     *  show runs on. Work that could not be saved keeps the app open. */
+    void listenForSignals();
+
+    /** Where the answer to the last signal is written, one line */
+    static QString signalResultFile();
+
+private slots:
+    void slotSignalCaught(int signo);
+    /** Save and quit as asked, or look again in a moment */
+    void answerSignal();
+
+private:
+    /** Save without asking anything; true when closing now loses nothing */
+    bool saveForSignal(bool live, QString *said);
+    void finishSignal(const QString &said, bool quit);
+
+    SignalWatcher *m_signalWatcher = nullptr;
+    bool m_signalPending = false;
+    bool m_signalQuit = false;
+    QString m_signalName;
+    int m_signalCloses = 0;
+    QElapsedTimer m_signalClock;
+    /** How long a show being opened is waited for */
+    int m_signalPatienceMs = 60000;
+    /** closeEvent() asks nothing: the show was saved for a signal */
+    bool m_quitBySignal = false;
+    /** Ends the event loop; a test puts its own here */
+    std::function<void()> m_signalExit = []() { QCoreApplication::exit(0); };
 
 public:
     /** What to do with a saved show's autosave when the show is opened */
@@ -1557,6 +1674,8 @@ private:
     /** The hazards chip's lines, longest first (OutputRuleKeeper::
      *  hazardChipVariants()): the footer shows the longest that fits. */
     QStringList m_hazardChipVariants;
+    /** The hazards the chip last said were coming out */
+    QList<quint32> m_hazardsLiveSaid;
     QLabel *m_hazardChipMeasure = nullptr;      ///< measures a line, never shown
     int hazardChipWidth(const QString &text);
     /** Rig network transmit gate: red while network output is held because
@@ -1569,7 +1688,7 @@ private:
      *  in Operate or with none. A click opens their Output Rules. */
     QLabel *m_statusShowOnlyLabel = nullptr;
     void updateShowOnlyFooter();
-    /** Hazards (Q352/Q353): DISARMED / ARMED / HELD, and what a cue skipped */
+    /** Hazards (Q352/Q353): SAFE / ARMED / HOLD DOWN / ACTIVE, and what a cue skipped */
     QLabel *m_statusHazardLabel = nullptr;
     void updateHazardFooter();
     /** The venue chip (board Q150): "Venue: Lincoln HS" or "Set Venue…",
@@ -1620,6 +1739,10 @@ private:
     /** "Testing channels: N held": Test mode on Connections' DMX map is on
      *  (hidden otherwise); a click turns it off. */
     class QToolButton* m_statusTestChip = nullptr;
+    /** "Simple Desk Holds 3": shown while it holds any channel. Its menu
+     *  lists each one and lets go of it, or of all. */
+    class QToolButton* m_statusSimpleDeskChip = nullptr;
+    void updateSimpleDeskChip();
     /** Add @p chip to the footer with its icon (FooterBadge) before it. */
     void addFooterChip(class QStatusBar *sb, QWidget *chip, const QString &id, bool permanent = false,
                        bool withBadge = true);
@@ -1662,9 +1785,11 @@ private:
      *  a live state is never hidden (Q293). */
     QLabel* m_statusMastersHeldLabel = nullptr;
     void updateMastersHeldChip();
-    /** The Pad chip leaves out what RT fires (the Run tab still says it):
+    /** The Pad chip leaves out the hit buttons (the Run tab still says it):
      *  with it, a narrow footer squeezed the Grand Master out. */
     bool m_padChipShort = false;
+    /** How long the hit line was that had no room. */
+    qsizetype m_padChipTooLong = 0;
     /** The Pad chip names a game controller connected but not patched:
      *  a click patches it (build 4910: a DualShock 4 showed no chip). */
     bool m_padChipUnpatched = false;

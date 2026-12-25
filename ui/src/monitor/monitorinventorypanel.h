@@ -83,11 +83,16 @@ signals:
     void waitingChanged(int waiting);
 
 private:
+    /** reload() at the next idle moment, once for however many asked: filling
+     *  the plot says so for each fixture. */
+    void queueReload();
+
     Doc *m_doc;
     MonitorGraphicsView *m_view;
     InventoryTree *m_tree;
     QLineEdit *m_filter;
     QLabel *m_count;
+    bool m_reloadQueued = false;
 };
 
 /** @} */

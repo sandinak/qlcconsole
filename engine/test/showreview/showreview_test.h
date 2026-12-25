@@ -48,6 +48,8 @@ private slots:
     void pat04();
     void pat06();
     void fix01();
+    void fix03();
+    void fix30();
     void fix05();
     void fix07();
     void fix17();
@@ -71,6 +73,9 @@ private slots:
     /** Board Q351: Behaves as set by hand (FIX-20) and a 3R+ laser as a
      *  Light (FIX-21) */
     void fix20fix21();
+    /** A laser with no class, or with no off value at 0 (FIX-26) */
+    void aLaserThatMayNotBeHeldOff();
+    void fix31();
     /** Board Q352/Q353: hazard cues with no spotter's control (FIX-22, an
      *  error); every hazard and switch with its kind (FIX-23, notes) */
     void fix22fix23();
@@ -136,6 +141,8 @@ private slots:
     void mov08();
     void mov13();
     void mov14();
+    void mov15();
+    void mov15Held();
     /** The VcIndex reads the Virtual Console without it */
     void vcIndexReads();
     void vc03();

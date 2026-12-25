@@ -600,6 +600,23 @@ public:
     bool persistent() const { return m_persistent; }
     void setPersistent(bool p) { m_persistent = p; }
 
+    /**
+     * What a wave (a Breathe, a pulse: its script names a cycleParam) does
+     * when a GO comes before its last head is done. Finish: the waves
+     * already on their way run out to the last head while the new cue plays;
+     * no new one starts. Start over: a run of Once or N times starts again
+     * with the next cue's, and a loop stops with its cue. Auto, a new
+     * effect: a run that ends finishes, a loop stops with its cue. One saved
+     * before there was a choice starts over, as it always did
+     * (EffectScriptRunner).
+     */
+    enum EarlyGo { EarlyGoStartOver = 0, EarlyGoAuto, EarlyGoFinish };
+    EarlyGo earlyGo() const { return m_earlyGo; }
+    void setEarlyGo(EarlyGo what) { m_earlyGo = what; }
+    /** Whether it finishes, for an effect that loops (@p loops) or ends. */
+    bool finishesEarlyGo(bool loops) const
+        { return m_earlyGo == EarlyGoFinish || (m_earlyGo == EarlyGoAuto && !loops); }
+
     /** Name of the effect PRESET this palette was stamped from (empty if the
      *  user picked a raw engine script). Purely identity/display — the script
      *  and param values above are authoritative, so the look loads fine even
@@ -692,6 +709,7 @@ public:
 private:
     QString m_scriptPath;
     bool m_persistent = false;
+    EarlyGo m_earlyGo = EarlyGoAuto;
     QString m_effectPreset;
     QString m_wledEffect;
     quint32 m_effectForkOf = 0xFFFFFFFF;

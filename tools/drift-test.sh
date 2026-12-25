@@ -109,7 +109,8 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     grep -q "Function postRun.*drift-chaser" "$LOG" 2>/dev/null && break
     sleep 2
 done
-kill -TERM "$APP" 2>/dev/null; wait "$APP" 2>/dev/null
+# KILL: in Operate a TERM only writes a recovery copy, and the app runs on.
+kill -KILL "$APP" 2>/dev/null; wait "$APP" 2>/dev/null
 
 python3 - "$LOG" "$PROGRAMMED_MS" <<'PY'
 import re, sys

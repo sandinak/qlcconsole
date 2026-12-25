@@ -526,6 +526,8 @@ void QLCInputProfile_Test::shippedSurfaceTypesHoldTheirRules()
         { "iCON-P1-M.qxi", (8 << 12) | 513, FaderFact::Motorised, 128 + 94, 128 + 91, 128 + 93 },
         // The Behringer X-Touch (MC mode): the same Mackie numbers.
         { "Behringer-X-Touch.qxi", (8 << 12) | 513, FaderFact::Motorised, 128 + 94, 128 + 91, 128 + 93 },
+        // The X-Touch One (MC mode): one fader, heard as strip 1's; the same transport.
+        { "Behringer-X-Touch-One.qxi", 513, FaderFact::Motorised, 128 + 94, 128 + 91, 128 + 93 },
         { "PMJ-9-Faders-Controller.qxi", 5, FaderFact::Absolute, none, none, none },
         // The nanoKONTROL2: Slider 8; Play GO, Rewind Back; no stop (no drawing guards one).
         { "KORG-nanoKONTROL2.qxi", 7, FaderFact::Absolute, 41, 43, none },

@@ -430,12 +430,14 @@ if ! LOCK_OUT=$("$REPO/platforms/macos/gate-lock.sh" --self-test 2>&1); then
 fi
 
 # The process tools of 2026-11-13 (docs/dev/RELEASE.md, "Process"): the
-# pool's run script and shot fetch-back, notarization's polling, the test
-# install, the guarded push, the merge check and the TEST_MAP ids -- their
-# self-tests, on fakes and scratch repos, a few seconds; then TEST_MAP has no
-# id used twice.
+# pool's run script and shot fetch-back, its AWS start and stop (gate-ec2.sh,
+# a stub aws), the pool watchdog (poolwatch.py, made-up hosts and files),
+# notarization's polling, the test install, the guarded push, the merge check
+# and the TEST_MAP ids -- their self-tests, on fakes and scratch repos, a few
+# seconds; then TEST_MAP has no id used twice.
 PROC_OUT=""
-for t in "platforms/macos/gate-pool.sh --self-test" "platforms/macos/notarize-lib.sh --self-test" \
+for t in "platforms/macos/gate-pool.sh --self-test" "platforms/macos/gate-ec2.sh --self-test" \
+         "python3 -I tools/poolwatch/poolwatch.py --self-test" "platforms/macos/notarize-lib.sh --self-test" \
          "tools/gitsync.sh --self-test" "tools/release-line.sh --self-test" "python3 -I tools/merge-check.py --self-test" \
          "python3 -I tools/test-map-ids.py --self-test" "python3 -I tools/test-map-ids.py check"; do
     if ! o=$(cd "$REPO" && $t 2>&1); then PROC_OUT="$PROC_OUT

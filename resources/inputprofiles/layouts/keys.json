@@ -1,5 +1,5 @@
 {
-  "_note": "What a printed key label is stuck on and the size of each kind of key, by profile name (SurfaceLayout::keySurface(), keySizes(), labelStrips(); Print Key Labels). \"strips\": rows of keys whose names are printed beside them, for a tape strip over the names where the jobs differ (pitchMm: one key's centre to the next, bandMm: the printed names' height; 0: not measured, the drawing's spacing is used). X-Touch measured 2026-12-19: F1 to F8 centres 110 mm (110 / 7 = 15.71), names about 5 mm high. Millimetres, measured on the boards 2026-11-29 and 2026-11-30. A layout file with its own \"keys\" block wins.",
+  "_note": "What a printed key label is stuck on and the size of each kind of key, by profile name (SurfaceLayout::keySurface(), keySizes(), labelStrips(); Print Key Labels). \"strips\": rows of keys whose names are printed beside them, for a tape strip over the names where the jobs differ (pitchMm: one key's centre to the next, bandMm: the printed names' height; 0: not measured, the drawing's spacing is used; tapeMm: the tape the row takes, 9 for a narrow gap, else the one chosen). X-Touch 2026-12-23 (owner's photo and rule): the block right of the faders is three rows of seven, SHIFT OPTION READ WRITE TRIM SAVE UNDO, CONTROL ALT TOUCH LATCH GROUP CANCEL ENTER, MARKER NUDGE CYCLE DROP REPLACE CLICK SOLO, names under the keys; Measured by the owner 2026-12-23, centre to centre: SHIFT to UNDO 110 mm and MARKER to SOLO 110 mm (7 keys, 18.33 apart); MIDI to USER 110 mm (8 keys, 15.71, as F1 to F8); TRACK to INST 80 mm (6 keys, 16); SELECT strip 1 to strip 7 183 mm (30.5 apart); a small key 9 mm wide. Gaps under the names: SHIFT row about 5 mm (no tape fits: its names ride as the upper line of the CONTROL row's two-line strip, \"upper\", on 9 mm), CONTROL row to MARKER row 15 mm, MARKER row to the transport keys 10 mm (9 mm tape). X-Touch measured 2026-12-19: F1 to F8 centres 110 mm (110 / 7 = 15.71), names about 5 mm high. Millimetres, measured on the boards 2026-11-29 and 2026-11-30. A layout file with its own \"keys\" block wins.",
   "Akai APC Mini mk2": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [21, 10], "pitchMm": [24, 15]}, {"kind": "button", "face": "Scene", "mm": [7, 7]}, {"kind": "button", "face": "Track", "mm": [7, 7]}]},
   "Akai APC64": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [20, 20], "pitchMm": [23, 23]}]},
   "Akai APC40 mkII": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [27, 10], "pitchMm": [31, 14]}, {"kind": "button", "face": "Clip stop", "mm": [16.5, 10], "pitchMm": [31, 14]}]},
@@ -12,5 +12,10 @@
   "Behringer X-Touch": {"surface": "prelabelled", "strips": [
     {"name": "F1 to F8", "keys": [182, 183, 184, 185, 186, 187, 188, 189], "pitchMm": 15.71, "bandMm": 5},
     {"name": "MIDI to USER", "keys": [190, 191, 192, 193, 194, 195, 196, 197], "pitchMm": 15.71, "bandMm": 5},
-    {"name": "READ to GROUP", "keys": [202, 203, 204, 205, 206, 207], "pitchMm": 15.71, "bandMm": 5}]}
+    {"name": "CONTROL to ENTER", "keys": [200, 201, 205, 206, 207, 210, 211], "upper": [198, 199, 202, 203, 204, 208, 209], "pitchMm": 18.33, "tapeMm": 9},
+    {"name": "MARKER to SOLO", "keys": [212, 213, 214, 215, 216, 217, 218], "pitchMm": 18.33, "tapeMm": 9}]},
+  "Behringer X-Touch One": {"surface": "prelabelled", "strips": [
+    {"name": "F1 to F6", "keys": [182, 183, 184, 185, 186, 187]},
+    {"name": "MARKER to SOLO", "keys": [212, 213, 214, 215, 216, 217, 218]},
+    {"name": "Transport keys", "keys": [219, 220, 221, 222, 223]}]}
 }

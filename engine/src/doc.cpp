@@ -80,7 +80,10 @@
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "showoperate.h"
+#include "hitbuttons.h"
 #include "crewcalls.h"
+#include "readycheck.h"
+#include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -185,17 +188,22 @@ Doc::Doc(QObject* parent, int universes)
     m_shutterAutoOpen = new ShutterAutoOpen(this);
     // Web access started with the show (off unless the show says so).
     m_webAccess = new ShowWebAccess(this);
+    // The buttons that fire the Show Tree's hits (the Control Map hears the boards').
+    m_hitButtons = new HitButtons(this);
     // MIDI / OSC controls bound straight to what they fire (no VC widget).
     m_controlMap = new ControlMap(this);
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);
     m_goLog->attach();
     // Relays, house and work lights: Blackout / GM exempt, switch, on at open.
     m_outputRuleKeeper = new OutputRuleKeeper(this);
+    // Asks the crew stations and the spotters, both made above.
+    m_readyCheck = new ReadyCheck(this);
     /* The spotter status lamps (hazard workflow H4) follow what the keeper
        publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
     connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
@@ -426,8 +434,12 @@ void Doc::clearContents()
         m_controlMap->reset();
     if (m_operate != nullptr)
         m_operate->reset();
+    if (m_hitButtons != nullptr)
+        m_hitButtons->reset();
     if (m_crewCalls != nullptr)
         m_crewCalls->reset();
+    if (m_readyCheck != nullptr)
+        m_readyCheck->stop();
     if (m_teaching != nullptr)
         m_teaching->reset();
     if (m_showReview != nullptr)
@@ -1319,7 +1331,7 @@ QList<quint32> Doc::functionFunctions(quint32 fid) const
 }
 
 void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                          bool append) const
+                          bool append, const QSet<quint32> *only) const
 {
     if (m_lastLook == NULL)
         return;
@@ -1327,6 +1339,8 @@ void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
     QList<LastLookEffect::ChannelHold> holds;
     foreach (quint32 fxiId, functionFixtures(fid))
     {
+        if (only != NULL && !only->contains(fxiId))
+            continue;
         Fixture *fxi = fixture(fxiId);
         if (fxi == NULL)
             continue;
@@ -1936,8 +1950,10 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setTransport(fixture->transport());
         newFixture->setStageLook(fixture->stageLook());
         newFixture->setBehaviourSetting(fixture->behaviourSetting());
+        newFixture->setMovedByPerson(fixture->isMovedByPerson(), fixture->movedByStation());
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
+        newFixture->setHazardWords(fixture->hazardClearanceMm(), fixture->hazardNotes());
         newFixture->setOwner(fixture->owner());
         newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());
@@ -2272,6 +2288,15 @@ FixtureGroup* Doc::fixtureGroup(quint32 id) const
 QList <FixtureGroup*> Doc::fixtureGroups() const
 {
     return m_fixtureGroups.values();
+}
+
+QList <FixtureGroup*> Doc::fixtureGroupsByName() const
+{
+    QList <FixtureGroup*> groups = m_fixtureGroups.values();
+    std::stable_sort(groups.begin(), groups.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
+        return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+    });
+    return groups;
 }
 
 bool Doc::isFixtureGroupIdFree(quint32 id) const
@@ -2992,6 +3017,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         {
             m_operate->loadXML(doc);
         }
+        else if (doc.name() == KXMLQLCHitButtons)
+        {
+            m_hitButtons->loadXML(doc);
+        }
         else if (doc.name() == KXMLQLCCrewStations)
         {
             m_crewCalls->loadXML(doc);
@@ -3046,6 +3075,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
+    m_showTree->linkPlainEffectBases();
 
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer
@@ -3192,6 +3222,7 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     m_shutterAutoOpen->saveXML(doc);
     m_webAccess->saveXML(doc);
     m_operate->saveXML(doc);
+    m_hitButtons->saveXML(doc);
     m_crewCalls->saveXML(doc);
     m_outputRuleKeeper->saveXML(doc);
     m_showReview->saveXML(doc);
