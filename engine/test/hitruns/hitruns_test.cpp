@@ -588,7 +588,7 @@ void HitRuns_Test::stopAllHoldsReplayAndHitsBack()
     showCue(false);
     const auto brightest = [this](int ms) {
         frames();
-        QTest::qWait(ms);
+        m_show->wait(ms);
         int most = 0;
         const QList<Level> all = frames();
         for (const Level &l : all)
@@ -597,11 +597,11 @@ void HitRuns_Test::stopAllHoldsReplayAndHitsBack()
     };
 
     QVERIFY(st->replay(id));
-    QTest::qWait(100);
+    m_show->wait(100);
     QVERIFY(st->replay(id));                // out, then in again...
     QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));   // ...but for this
     QVERIFY(st->stopHeld());
-    QTest::qWait(150);
+    m_show->wait(150);
     QCOMPARE(brightest(600), 0);
 
     QVERIFY(ShowTreeController::autoReplay());
@@ -618,13 +618,13 @@ void HitRuns_Test::stopAllHoldsReplayAndHitsBack()
     QCOMPARE(brightest(900), 255);
 
     QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
-    QTest::qWait(150);
+    m_show->wait(150);
     QCOMPARE(brightest(200), 0);
     QVERIFY(st->replay(m_cue));
     QCOMPARE(brightest(1200), kCueWhite);
 
     QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
-    QTest::qWait(150);
+    m_show->wait(150);
     QCOMPARE(brightest(200), 0);
     st->pickCue(m_cue);
     QCOMPARE(brightest(400), kCueWhite);
