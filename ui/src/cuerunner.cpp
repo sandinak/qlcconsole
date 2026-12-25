@@ -1750,7 +1750,8 @@ void CueRunner::buildFullLayout()
     m_goHeld->setProperty("helpTopic", QStringLiteral("show-control.md#two-gos-at-once"));
     m_goHeld->setStyleSheet(QStringLiteral("QLabel#crGoHeld { color: #d08a1c; border: 2px solid #d08a1c; "
                                            "border-radius: 6px; padding: 4px 10px; }"));
-    m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held "
+    m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held. "
+                            "Behind? Keep pressing GO: the third press and each one after it go through "
                             "(Settings ▸ General ▸ Show Controls, Double-GO guard)."));
     m_goHeld->hide();
     msg->addWidget(m_goHeld, 1);

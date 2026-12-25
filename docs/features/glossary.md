@@ -131,7 +131,7 @@ app's.
 | **Group master** | A Grand Master for one group; it and the GM multiply. [Group masters](show-tree.md#group-masters) |
 | **Blackout** | Every light to zero at once, whatever runs; again to bring them back. |
 | **Emergency stop (ALL OFF)** | Stops everything, from any route: the screen, a board, the pad, the phone. [The emergency stop](control-surfaces.md#the-emergency-stop) |
-| **Double-GO guard** | A second GO is held until the cue the first started has begun. [Two GOs at once](show-control.md#two-gos-at-once) |
+| **Double-GO guard** | A second GO is held until the cue the first started has begun; keep pressing and GO goes through. [Two GOs at once](show-control.md#two-gos-at-once) |
 | **Venue** | One room the show plays in; its house rig, patch and corrections are kept beside the show. [House rig and tour package](venues.md) |
 | **House rig / tour package / owner** | The lights a room has / the lights that travel with the show / whose a light is (Tour, House, Rental). |
 | **Edit Live** | A board's page trimming the running cue in Operate. [Edit Live](edit-live.md) |
