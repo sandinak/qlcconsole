@@ -1557,11 +1557,22 @@ void FocusMode_Test::controllerTestPictureShowsWhatIsPressed()
     QVERIFY(!m_doc->programmer()->padRun()->isTesting());
 }
 
+/* @p shape, @p by larger all round (smaller when negative): room to spare. */
+static QPainterPath grown(const QPainterPath &shape, qreal by)
+{
+    const QRectF b = shape.boundingRect();
+    QTransform t;
+    t.translate(b.center().x(), b.center().y());
+    t.scale((b.width() + 2 * by) / b.width(), (b.height() + 2 * by) / b.height());
+    t.translate(-b.center().x(), -b.center().y());
+    return t.map(shape);
+}
+
 /* Every part of the pad picture sits inside its outline, with room to spare
    (a D-pad arm and the stick wells crossed it, 0.5.3 bench); the triggers
    and bumpers sit above it, clear of it; no two parts overlap. For each
    layout, with and without the back paddles, at sizes from the smallest
-   the Controller Test allows to a large window, in both label styles. */
+   the Controller Test allows to a large window, in every label style. */
 void FocusMode_Test::controllerPictureKeepsEveryPartInsideTheBody()
 {
     using F = FocusControlMap;
@@ -1572,7 +1583,7 @@ void FocusMode_Test::controllerPictureKeepsEveryPartInsideTheBody()
     {
         for (bool paddles : { false, true })
         {
-            for (F::Labels labels : { F::NameLabels, F::ActionLabels })
+            for (F::Labels labels : { F::NameLabels, F::ActionLabels, F::JobLabels })
             {
                 F sizer;
                 sizer.setLabels(labels);
@@ -1590,17 +1601,17 @@ void FocusMode_Test::controllerPictureKeepsEveryPartInsideTheBody()
                         .arg(PadNames::kindKey(family)).arg(paddles).arg(int(labels))
                         .arg(size.width()).arg(size.height());
                     const QPainterPath body = map.bodyOutline();
-                    const QMap<int, QRectF> parts = map.partRects();
+                    const QMap<int, QPainterPath> parts = map.partShapes();
                     QVERIFY2(!body.isEmpty() && !parts.isEmpty(), qPrintable(where));
-                    // The drawing's scale, from a face button (26 pad units across).
-                    const qreal s = parts.value(R::A).width() / 26.0;
+                    // The drawing's scale, from a stick's well (56 pad units across).
+                    const qreal s = parts.value(R::LeftX).boundingRect().width() / 56.0;
                     const qreal margin = 4.0 * s;
                     QCOMPARE(parts.contains(R::TouchClick), PadNames::isPlayStation(family));
                     QCOMPARE(parts.contains(F::LeftPaddle) && parts.contains(F::RightPaddle), paddles);
                     for (auto it = parts.constBegin(); it != parts.constEnd(); ++it)
                     {
                         const int id = it.key();
-                        const QRectF r = it.value();
+                        const QRectF r = it.value().boundingRect();
                         const QString part = QStringLiteral("%1: part %2 at %3,%4 %5x%6").arg(where).arg(id)
                             .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
                         // The Controller Test's short labels leave the pad its room.
@@ -1612,11 +1623,11 @@ void FocusMode_Test::controllerPictureKeepsEveryPartInsideTheBody()
                             QVERIFY2(!body.intersects(r.adjusted(-1, -1, 1, 1)),
                                      qPrintable(part + " touches the outline"));
                         else
-                            QVERIFY2(body.contains(r.adjusted(-margin, -margin, margin, margin)),
+                            QVERIFY2(body.contains(grown(it.value(), margin)),
                                      qPrintable(part + " crosses the outline"));
                         for (auto other = std::next(it); other != parts.constEnd(); ++other)
                             // Sharing an edge (the D-pad's arms and hub) is not an overlap.
-                            QVERIFY2(!r.adjusted(0.01, 0.01, -0.01, -0.01).intersects(other.value()),
+                            QVERIFY2(!grown(it.value(), -0.01).intersects(other.value()),
                                      qPrintable(part + QStringLiteral(" overlaps part %1").arg(other.key())));
                     }
                 }
@@ -1663,8 +1674,169 @@ void FocusMode_Test::controllerPictureHasAPlayStationLayout()
     xbox.grab();
     const QMap<int, QRectF> p = xbox.partRects();
     QVERIFY(centre(p, R::LeftX).y() < centre(p, F::DpadHub).y());
-    QVERIFY(qAbs(centre(p, F::DpadHub).y() - centre(p, R::RightX).y()) < 0.5);
+    QVERIFY(qAbs(centre(p, F::DpadHub).y() - centre(p, R::RightX).y())
+            < p.value(R::RightX).height() / 8);
     QVERIFY(!p.contains(R::TouchClick));
+}
+
+/* An Xbox pad, a DualShock 4 and a DualSense are three different pads, and
+   each is drawn in its own shape (owner, 2026-12-25: "the xbox and ps4
+   controllers have different layouts"): the width against the height, and
+   the places that tell them apart, measured on photographs of the real
+   ones (as parts of the pad's width, from its middle and its top). */
+void FocusMode_Test::controllerPictureIsTheShapeOfTheRealPad()
+{
+    using F = FocusControlMap;
+    struct Real
+    {
+        PadNames::Family family;
+        qreal aspect;               // width / height, without the shoulder buttons
+        QPointF ls, rs, dpad, face, menu;
+        qreal between;              // the bottom edge between the grips
+    };
+    const QList<Real> real = {
+        { PadNames::Xbox, 1.56, { -0.258, 0.171 }, { 0.129, 0.327 }, { -0.128, 0.336 },
+          { 0.256, 0.174 }, { 0.076, 0.174 }, 0.467 },
+        { PadNames::DualShock4, 1.63, { -0.160, 0.301 }, { 0.164, 0.301 }, { -0.312, 0.153 },
+          { 0.312, 0.153 }, { 0.205, 0.060 }, 0.376 },
+        { PadNames::DualSense, 1.43, { -0.160, 0.260 }, { 0.160, 0.260 }, { -0.308, 0.148 },
+          { 0.308, 0.148 }, { 0.236, 0.050 }, 0.421 } };
+    QList<QPainterPath> outlines;
+    for (const Real &pad : real)
+    {
+        F map;
+        map.setLabels(F::NameLabels);
+        map.setFamily(pad.family);
+        map.resize(900, 480);
+        map.grab();
+        const QString kind = PadNames::kindKey(pad.family);
+        const QPainterPath body = map.bodyOutline();
+        const QRectF b = body.boundingRect();
+        const QMap<int, QRectF> p = map.partRects();
+        const qreal w = b.width();
+        QVERIFY2(qAbs(w / b.height() - pad.aspect) < 0.04,
+                 qPrintable(QStringLiteral("%1 is %2 wide for its height").arg(kind).arg(w / b.height())));
+        auto placed = [&](int part, const QPointF &want) {
+            const QPointF at((p.value(part).center().x() - b.center().x()) / w,
+                             (p.value(part).center().y() - b.top()) / w);
+            const QPointF d = at - want;
+            if (qSqrt(d.x() * d.x() + d.y() * d.y()) < 0.03)
+                return true;
+            qWarning() << kind << "part" << part << "at" << at << "on the real one" << want;
+            return false;
+        };
+        QVERIFY(placed(R::LeftX, pad.ls));
+        QVERIFY(placed(R::RightX, pad.rs));
+        QVERIFY(placed(F::DpadHub, pad.dpad));
+        QVERIFY(placed(R::Start, pad.menu));
+        const QPointF face = (p.value(R::A).center() + p.value(R::Y).center()) / 2;
+        QVERIFY(qAbs((face.x() - b.center().x()) / w - pad.face.x()) < 0.03);
+        QVERIFY(qAbs((face.y() - b.top()) / w - pad.face.y()) < 0.03);
+        // Down the middle to the body's lower edge, between the grips.
+        qreal y = b.top() + 0.1 * w;
+        while (y < b.bottom() && body.contains(QPointF(b.center().x(), y)))
+            y += 0.5;
+        QVERIFY2(qAbs((y - b.top()) / w - pad.between) < 0.03,
+                 qPrintable(QStringLiteral("%1 between the grips: %2").arg(kind).arg((y - b.top()) / w)));
+        // Both halves alike.
+        QTransform flip;
+        flip.translate(2 * b.center().x(), 0);
+        flip.scale(-1, 1);
+        QVERIFY((body.subtracted(flip.map(body))).boundingRect().width() < 1.5);
+        for (const QPainterPath &other : outlines)
+        {
+            const QRectF o = other.boundingRect();
+            QTransform onto;
+            onto.translate(b.left(), b.top());
+            onto.scale(b.width() / o.width(), b.height() / o.height());
+            onto.translate(-o.left(), -o.top());
+            const QRectF rest = body.subtracted(onto.map(other)).boundingRect();
+            QVERIFY2(rest.width() > 0.05 * w, qPrintable(kind + " is drawn in another pad's shape"));
+        }
+        outlines << body;
+        // The light: over a DualShock 4's touchpad, down a DualSense's sides.
+        if (pad.family == PadNames::DualShock4)
+            QVERIFY(p.value(F::LightBar).bottom() < p.value(R::TouchClick).top());
+        if (pad.family == PadNames::DualSense)
+        {
+            QVERIFY(p.value(F::LightBar).left() < p.value(R::TouchClick).left());
+            QVERIFY(p.value(F::LightBar).right() > p.value(R::TouchClick).right());
+        }
+    }
+}
+
+/* Every label's line starts on the control it names and crosses no other
+   control, and no other line, on its way out: with the pads in different
+   layouts, a line laid out for one must not run over (or end on) something
+   else on another. In a narrow panel too (Quick focus's, whose long labels
+   leave the pad small), where labels move apart to stay readable. */
+void FocusMode_Test::controllerPictureLinesReachTheirOwnControl()
+{
+    using F = FocusControlMap;
+    QMap<int, QString> controls;
+    for (int r = R::A; r <= R::TouchClick; ++r)
+        controls.insert(r, QString());
+    for (PadNames::Family family : { PadNames::Xbox, PadNames::DualShock4, PadNames::DualSense })
+    {
+        for (bool paddles : { false, true })
+        {
+            for (int at = 0; at < 10; ++at)
+            {
+                const F::Labels labels = at < 5 ? F::NameLabels : F::ActionLabels;
+                F map;
+                map.setLabels(labels);
+                const QSize size = QList<QSize>{ map.minimumSizeHint(), QSize(640, 340), QSize(684, 280),
+                                                 QSize(900, 480), QSize(1400, 800) }.at(at % 5);
+                map.setControls(controls);
+                map.setFamily(family);
+                map.setPaddles(paddles);
+                map.resize(size);
+                map.grab();
+                const QMap<int, QPainterPath> parts = map.partShapes();
+                const QMap<int, QPolygonF> lines = map.calloutLines();
+                const QString where = QStringLiteral("%1 paddles=%2 labels=%3 %4x%5")
+                    .arg(PadNames::kindKey(family)).arg(paddles).arg(int(labels))
+                    .arg(size.width()).arg(size.height());
+                if (labels == F::NameLabels)         // every control labelled
+                    QCOMPARE(lines.size(), 15 + (PadNames::isPlayStation(family) ? 1 : 0) + (paddles ? 2 : 0));
+                else
+                    QVERIFY2(lines.size() >= 10, qPrintable(where));
+                const qreal s = parts.value(R::LeftX).boundingRect().width() / 56.0;
+                for (auto line = lines.constBegin(); line != lines.constEnd(); ++line)
+                {
+                    // What it names: a click is on its stick, the D-pad any arm.
+                    int own = line.key();
+                    if (own == R::LS || own == R::RS)
+                        own = own == R::LS ? int(R::LeftX) : int(R::RightX);
+                    const QPainterPath mine = own == R::DpadUp ? parts.value(R::DpadLeft) : parts.value(own);
+                    QVERIFY2(grown(mine, 1.5 * s).contains(line.value().first()),
+                             qPrintable(QStringLiteral("%1: the line for %2 starts off it").arg(where).arg(own)));
+                    QPainterPath route(line.value().first());
+                    for (int i = 1; i < line.value().size(); ++i)
+                        route.lineTo(line.value().at(i));
+                    QPainterPathStroker pen;
+                    pen.setWidth(1.5 * s);
+                    const QPainterPath drawn = pen.createStroke(route);
+                    for (auto part = parts.constBegin(); part != parts.constEnd(); ++part)
+                    {
+                        if (part.key() == own || (own == R::DpadUp && part.key() == R::DpadLeft))
+                            continue;
+                        QVERIFY2(!drawn.intersects(part.value()),
+                                 qPrintable(QStringLiteral("%1: the line for %2 crosses part %3")
+                                                .arg(where).arg(line.key()).arg(part.key())));
+                    }
+                    for (auto other = std::next(line); other != lines.constEnd(); ++other)
+                        for (int i = 1; i < line.value().size(); ++i)
+                            for (int k = 1; k < other.value().size(); ++k)
+                                QVERIFY2(QLineF(line.value().at(i - 1), line.value().at(i))
+                                             .intersects(QLineF(other.value().at(k - 1), other.value().at(k)))
+                                             != QLineF::BoundedIntersection,
+                                         qPrintable(QStringLiteral("%1: the lines for %2 and %3 cross")
+                                                        .arg(where).arg(line.key()).arg(other.key())));
+                }
+            }
+        }
+    }
 }
 
 /* The panel picks the layout by what the pad is: Sony's IDs (the plugin's
@@ -1692,6 +1864,8 @@ void FocusMode_Test::controllerTestPicksTheLayoutAndListsExtraButtons()
     FocusControlMap *pic = dlg->findChild<FocusControlMap *>("controllerTestPicture");
     QVERIFY(pic != nullptr);
     QCOMPARE(pic->family(), PadNames::Xbox);
+    // What a button does with the trigger held, by the pad's own name for it.
+    QVERIFY2(pic->roleNote(R::A).startsWith("RT held: "), qPrintable(pic->roleNote(R::A)));
 
     // Read through the framework, a pad whose IDs say nothing: its category.
     m_stub->m_connectionInfo.insert(1, "Bluetooth \302\267 GameController framework "
@@ -1699,6 +1873,7 @@ void FocusMode_Test::controllerTestPicksTheLayoutAndListsExtraButtons()
     m_stub->configure();
     QVERIFY(dlg->showController(m_stub->name(), "2: Stub 2"));
     QCOMPARE(pic->family(), PadNames::DualSense);
+    QVERIFY2(pic->roleNote(R::A).startsWith("R2 held: "), qPrintable(pic->roleNote(R::A)));
     // Sony's IDs.
     m_stub->m_lineDeviceKind.insert(1, "dualshock4");
     QVERIFY(dlg->showController(m_stub->name(), "1: Stub 1"));
@@ -1741,8 +1916,8 @@ void FocusMode_Test::controllerTestPicksTheLayoutAndListsExtraButtons()
 void FocusMode_Test::controllerTestShots()
 {
     /* With QLC_SHOT_DIR (the gate's --shots): the Controller Test at three
-       sizes, light and dark, with an Xbox pad and a DualSense, some
-       controls held and some pressed before. QLC_SHOT_STATE names them
+       sizes, light and dark, with an Xbox pad, a DualShock 4 and a
+       DualSense, some controls held and some pressed before. QLC_SHOT_STATE names them
        ("after", or "before" on the base). */
     const QString out = qEnvironmentVariable("QLC_SHOT_DIR");
     if (out.isEmpty())
@@ -1752,18 +1927,20 @@ void FocusMode_Test::controllerTestShots()
     const QPalette native = qApp->palette();
     const QString conn = QStringLiteral("USB");
 
-    for (const char *pad : { "xbox", "dualsense" })
+    for (const char *pad : { "xbox", "dualshock4", "dualsense" })
     {
-        const bool ps = QLatin1String(pad) == QLatin1String("dualsense");
+        const bool ps = QLatin1String(pad) != QLatin1String("xbox");
+        const bool ds5 = QLatin1String(pad) == QLatin1String("dualsense");
         if (ps)
-            plugInPlayStationPad(QStringLiteral("dualsense"));
+            plugInPlayStationPad(QLatin1String(pad));
         else
             plugInPad();
         m_stub->m_channelRoles.insert(LT, "lt");
         m_stub->m_channelRoles.insert(RT, "rt");
         m_stub->m_channelRoles.insert(BtnLS, "ls");
         m_stub->m_channelRoles.insert(BtnRS, "rs");
-        m_stub->m_connectionInfo = { { 0, ps ? "USB \302\267 DualSense Wireless Controller (054C:0CE6)"
+        m_stub->m_connectionInfo = { { 0, ds5 ? "USB \302\267 DualSense Wireless Controller (054C:0CE6)"
+                                             : ps ? "USB \302\267 Wireless Controller (054C:09CC)"
                                              : "USB \302\267 Xbox Series X|S Controller (045E:0B12)" } };
         if (QPointer<ControllerTestPanel> before = ControllerTestPanel::instance())
         {
@@ -1773,7 +1950,8 @@ void FocusMode_Test::controllerTestShots()
         ControllerTestPanel *dlg = ControlSurfacesWindow::openController(m_doc, nullptr)->controllerTest();
         QWidget *win = dlg != nullptr ? dlg->window() : nullptr;
         QVERIFY(dlg != nullptr);
-        const QString dev = ps ? QStringLiteral("DualSense Wireless Controller")
+        const QString dev = ds5 ? QStringLiteral("DualSense Wireless Controller")
+                               : ps ? QStringLiteral("Wireless Controller")
                                : QStringLiteral("Xbox Wireless Controller");
         auto send = [&](const char *element, quint32 ch, int value) {
             m_stub->emitDiagnostic(0, dev, conn, QString::fromLatin1(element), value, int(ch), value);
@@ -1793,8 +1971,9 @@ void FocusMode_Test::controllerTestShots()
         send("Y", LY, 50);
         send("Button 10", BtnRS, 255);
         if (ps)
-        {
             send("Button 14", TouchClick, 255);
+        if (ds5)
+        {
             // A DualSense Edge's back paddle: M1 held, so both are drawn.
             m_stub->emitDiagnostic(0, dev, conn, QStringLiteral("GameController M1 (left paddle)"),
                                    1000, -1, -1);

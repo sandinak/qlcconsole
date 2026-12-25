@@ -21,6 +21,7 @@
 #define FOCUSCONTROLMAP_H
 
 #include <QPainterPath>
+#include <QPolygonF>
 #include <QWidget>
 #include <QHash>
 #include <QMap>
@@ -91,7 +92,8 @@ public:
     void setControls(const QMap<int, QString> &controls);
     /** Which pad it is (board Q170): a PlayStation pad's controls are
      *  called by their own names (Cross, L1, Share, Options), drawn with
-     *  their symbols and colours, with its touchpad and light bar. */
+     *  their symbols and colours, with its touchpad and light bar. Each
+     *  family is drawn in its own shape, traced from the real pad. */
     PadNames::Family family() const { return m_family; }
     void setFamily(PadNames::Family family);
     /** Draw the back paddles, M1 and M2, as chips on the grips: only for a
@@ -155,13 +157,17 @@ public:
     bool isKeyLit(int key) const;
     /** The controls or keys the last paint drew to be clicked. */
     QList<int> clickable() const;
-    /** The controller's outline as the last paint drew it, and the box of
-     *  every part drawn on or above it (a role, or a Part; a stick is its
-     *  well, under LeftX / RightX), in widget coordinates. Each layout
-     *  puts every part on the face inside the outline, and the triggers
-     *  and bumpers above it, clear of it. */
+    /** The controller's outline as the last paint drew it, and the shape
+     *  (and its box) of every part drawn on or above it (a role, or a
+     *  Part; a stick is its well, under LeftX / RightX), in widget
+     *  coordinates. Each layout puts every part on the face inside the
+     *  outline, and the triggers and bumpers above it, clear of it. */
     QPainterPath bodyOutline() const { return m_bodyOutline; }
-    QMap<int, QRectF> partRects() const { return m_partRects; }
+    QMap<int, QPainterPath> partShapes() const { return m_partShapes; }
+    QMap<int, QRectF> partRects() const;
+    /** The line from each labelled control to its label, by the (first)
+     *  role it names, as the last paint drew them. */
+    QMap<int, QPolygonF> calloutLines() const { return m_calloutLines; }
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -215,7 +221,8 @@ private:
     int m_hover = -1;
     bool m_paddles = false;
     QPainterPath m_bodyOutline;   ///< the last paint's, in widget coordinates
-    QMap<int, QRectF> m_partRects;
+    QMap<int, QPainterPath> m_partShapes;
+    QMap<int, QPolygonF> m_calloutLines;
 };
 
 /** @} */

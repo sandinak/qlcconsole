@@ -543,9 +543,10 @@ pair it over Bluetooth. When you connect one, it takes that line's place.
 
 A controller's page holds:
 
-- **The picture**: the pad drawn, with what each of its controls does (*GO or
-  hit H1* on A or ✕) over the control's own name. A control with no job has no
-  label. It follows the **Jobs** ticked: untick **Run cues** and GO, Back and
+- **The picture**: the pad drawn as the real one (Xbox, DualShock 4 and
+  DualSense each have their own shape and layout; any other make is drawn as
+  an Xbox pad), with what each of its controls does (*GO or hit H1* on A or
+  ✕) over the control's own name. A control with no job has no label. It follows the **Jobs** ticked: untick **Run cues** and GO, Back and
   the hits go from it.
 - **Jobs**: **Run cues**, **Follow spot** and **Focus**, ticked for what
   this controller is for on this computer (saved with the computer, not the
