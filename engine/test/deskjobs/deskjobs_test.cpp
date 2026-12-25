@@ -280,7 +280,7 @@ void DeskJobs_Test::aBoardWithNoDrawingIsOfferedItsRolesNeverSeeded()
     const QString said = notes.join('\n');
     QVERIFY2(said.contains(QStringLiteral("Back not given")) && said.contains(QStringLiteral("Blind")), qPrintable(said));
     QVERIFY2(said.contains(QStringLiteral("Grand Master not given")), qPrintable(said));
-    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(said));
 }
 
 /*****************************************************************************
@@ -1050,7 +1050,7 @@ void DeskJobs_Test::noConsoleKeyIsLiveUntilTheFirstShowIsReady()
     press(0, kBlackout);
 }
 
-/* Re-review 6: Use Its Desk Roles… says which board a role left. */
+/* Re-review 6: Use Its GO, Back and Grand Master… says which board a role left. */
 void DeskJobs_Test::useTypeRolesNamesTheBoardARoleLeft()
 {
     patchBoards();                      // the P1-M: GO on PLAY, learned

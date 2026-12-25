@@ -215,8 +215,7 @@ void DeskChip::refresh()
     {
         if (!away.isEmpty())
             tip << tr("Plug it in, or Clear the key to stop looking for it.");
-        tip << (m_hazards ? tr("Click to open Control ▸ Control Surfaces… ▸ Hazards.")
-                          : tr("Click to open Control ▸ Control Surfaces… ▸ Desk Roles."));
+        tip << tr("Click to open Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards.");
     }
     setToolTip(tip.join(QStringLiteral("\n")));
     setAccessibleName(text);

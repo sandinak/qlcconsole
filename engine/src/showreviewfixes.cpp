@@ -126,7 +126,7 @@ const QHash<QString, Row> &rows()
     { "VC-07", { F::GoThere, tr("Patch an input for that universe in Connections ▸ Devices, or re-learn the control on an input that exists.") } },
     { "VC-08", { F::GoThere, tr("Point the Cue Runner at a cue list in the board map, or delete it.") } },
     { "VC-09", { F::GoThere, tr("Check the Cue List on the upgraded chaser still plays the steps you expect, in the board map.") } },
-    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in Control ▸ Control Surfaces… ▸ Desk Roles. Safety: never changed for you."), kSafety } },
+    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards. Safety: never changed for you."), kSafety } },
     { "MOV-01", { F::GoThere, tr("Move the head in the dark (a blackout step first), or fade it; a head moving in light shows on the audience.") } },
     { "MOV-02", { F::GoThere, tr("Give the head time in black before the move: lengthen the dark step, or move after the light fades.") } },
     { "MOV-08", { F::GoThere, tr("Mark the head's position before the first cue (a pre-cue in black) so it doesn't swing in at GO.") } },

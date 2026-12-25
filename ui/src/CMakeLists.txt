@@ -259,6 +259,8 @@ add_library(${module_name}
     consolejobsoffer.cpp consolejobsoffer.h
     controlsurfaceswindow.cpp controlsurfaceswindow.h
     controlsurfaceboards.cpp controlsurfaceboards.h
+    surfacekeyline.cpp surfacekeyline.h
+    addboarddialog.cpp addboarddialog.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
     remotestatus.cpp remotestatus.h
@@ -269,6 +271,8 @@ add_library(${module_name}
     boardlogdialog.cpp boardlogdialog.h
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h
+    controlsearch.cpp controlsearch.h
+    jumpsearch.cpp jumpsearch.h
     surfacekeylabels.cpp surfacekeylabels.h
     qrencoder.cpp qrencoder.h
     controlcollisionbox.cpp controlcollisionbox.h

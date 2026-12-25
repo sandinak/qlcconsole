@@ -713,12 +713,12 @@ bool ControlMap::isButtonControl(quint32 universe, quint32 channel) const
     if (universe == PadUniverse)
         return true;
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
-    if (ip == nullptr)
+    // Its board may be unplugged: its profile says what the control is all the same.
+    if (iom == nullptr)
         return true;
-    if (ip->profile() != nullptr)
+    if (const QLCInputProfile *profile = iom->boardProfile(universe))
     {
-        const QLCInputChannel *ich = ip->profile()->channel(channel);
+        const QLCInputChannel *ich = profile->channel(channel);
         if (ich != nullptr)
         {
             switch (ich->type())
@@ -732,7 +732,11 @@ bool ControlMap::isButtonControl(quint32 universe, quint32 channel) const
             }
         }
     }
-    if (ip->pluginName() == QLatin1String("MIDI"))
+    const InputPatch *ip = iom->inputPatch(universe);
+    Universe::OfflinePatch kept;
+    const QString pluginName = ip != nullptr ? ip->pluginName()
+                                             : iom->keptInput(universe, &kept) ? kept.plugin : QString();
+    if (pluginName == QLatin1String("MIDI"))
     {
         // CCs and notes; a program change. Not aftertouch or pitch bend.
         const quint32 c = channel % kMidiChannelSpan;
@@ -855,14 +859,13 @@ void ControlMap::observeLearn(quint64 k, uchar value)
 bool ControlMap::isKnownContinuous(quint32 universe, quint32 channel) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr && !isComputerControl(universe) ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
+    if (iom == nullptr || isComputerControl(universe))
         return false;
-    if (ip->profile() != nullptr)
-        if (const QLCInputChannel *ich = ip->profile()->channel(channel))
+    if (const QLCInputProfile *profile = iom->boardProfile(universe))
+        if (const QLCInputChannel *ich = profile->channel(channel))
             return ich->type() == QLCInputChannel::Slider || ich->type() == QLCInputChannel::Knob
                    || ich->type() == QLCInputChannel::Encoder;
-    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const SurfaceLayout layout = SurfaceLayout::forProfile(iom->boardProfileName(universe));
     const int i = layout.isValid() ? layout.indexOf(channel) : -1;
     return i >= 0 && (layout.controls().at(i).isFader() || layout.controls().at(i).turns());
 }
@@ -985,18 +988,23 @@ QString ControlMap::controlName(quint32 universe, quint32 channel) const
     if (uni.isEmpty())
         uni = tr("Universe %1").arg(universe + 1);
 
+    // As its board prints it, plugged in or not.
     InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
     QString what;
-    if (ip != nullptr && ip->profile() != nullptr)
+    if (const QLCInputProfile *profile = iom != nullptr ? iom->boardProfile(universe) : nullptr)
     {
-        QLCInputChannel *ich = ip->profile()->channel(channel);
+        const QLCInputChannel *ich = profile->channel(channel);
         if (ich != nullptr && !ich->name().isEmpty())
             what = ich->name();
     }
-    if (what.isEmpty() && ip != nullptr && ip->plugin() != nullptr)
+    Universe::OfflinePatch kept;
+    const bool here = ip != nullptr && ip->plugin() != nullptr;
+    if (what.isEmpty() && (here || (iom != nullptr && iom->keptInput(universe, &kept))))
     {
-        what = ip->plugin()->inputChannelName(ip->input(), channel);
-        if (what.isEmpty() && ip->pluginName() == QLatin1String("MIDI"))
+        const QString pluginName = here ? ip->pluginName() : kept.plugin;
+        if (here)
+            what = ip->plugin()->inputChannelName(ip->input(), channel);
+        if (what.isEmpty() && pluginName == QLatin1String("MIDI"))
         {
             const quint32 midiCh = channel / kMidiChannelSpan + 1;
             const quint32 c = channel % kMidiChannelSpan;
@@ -1007,7 +1015,7 @@ QString ControlMap::controlName(quint32 universe, quint32 channel) const
             else if (c >= kProgramChange && c < kProgramChange + 128)
                 what = tr("Program %1, MIDI ch %2").arg(c - kProgramChange).arg(midiCh);
         }
-        else if (what.isEmpty() && ip->pluginName() == QLatin1String("OSC"))
+        else if (what.isEmpty() && pluginName == QLatin1String("OSC"))
         {
             what = tr("OSC message %1").arg(channel + 1);
         }
@@ -1365,7 +1373,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
         && !(value == 0 && heldHere(k)))
     {
         if (m_listening && value > 0)
-            emit refused(tr("%1 is this computer's %2 (Control ▸ Control Surfaces… ▸ Desk Roles). Choose another control.")
+            emit refused(tr("%1 is this computer's %2 (Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards). Choose another control.")
                              .arg(controlName(universe, channel), DeskRecord::roleName(role)));
         return;
     }
@@ -2618,8 +2626,8 @@ ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, Q
     if (isComputerControl(universe))
         return NoBoardKey;
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr || ip->profileName().isEmpty())
+    const QString profile = iom != nullptr ? iom->boardProfileName(universe) : QString();
+    if (profile.isEmpty())
         return NoBoardKey;
     // What each profile's layout says, read once (a map draws a whole board at a time).
     struct Keys
@@ -2630,10 +2638,10 @@ ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, Q
         QString words;
     };
     static QHash<QString, Keys> cache;
-    auto it = cache.constFind(ip->profileName());
+    auto it = cache.constFind(profile);
     if (it == cache.constEnd())
     {
-        const SurfaceLayout l = SurfaceLayout::forProfile(ip->profileName());
+        const SurfaceLayout l = SurfaceLayout::forProfile(profile);
         Keys k;
         if (l.isValid())
         {
@@ -2643,7 +2651,7 @@ ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, Q
             k.name = l.name();
             k.words = l.guardedStopWords();
         }
-        it = cache.insert(ip->profileName(), k);
+        it = cache.insert(profile, k);
     }
     if (board != nullptr)
         *board = it->name;
@@ -4599,6 +4607,29 @@ const ControlMap::Binding *ControlMap::hitKeyAt(quint64 k) const
         if (key(b.universe, b.channel) == k)
             return &b;
     return nullptr;
+}
+
+int ControlMap::hitJobShown(quint32 universe, quint32 channel) const
+{
+    if (const Binding *hk = hitKeyShown(universe, channel))
+        return int(hk->target.id);
+    /* Its board is not here, so nothing is armed: what the key does once it
+       is plugged in, by the same rules (makeHitKeys(), hitKeyShown()). */
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    const HitButtons *hits = m_doc->hitButtons();
+    if (iom == nullptr || hits == nullptr || isComputerControl(universe) || !iom->keptInput(universe))
+        return HitButtons::Nothing;
+    const int job = hits->liveJob(iom->boardProfileName(universe), channel);
+    if (job == HitButtons::Nothing)
+        return HitButtons::Nothing;
+    const DeskRecord *desk = m_doc->deskRecord();
+    if (desk != nullptr && (desk->deskControlOn(universe, channel) || desk->deskJobOn(universe, channel)
+                            || !desk->takenOn(universe, QList<quint32>() << channel).isEmpty()))
+        return HitButtons::Nothing;
+    for (const Binding &b : bindingsOn(universe, channel))
+        if (b.place.scope == Everywhere && targetExists(b.target))
+            return HitButtons::Nothing;
+    return job;
 }
 
 const ControlMap::Binding *ControlMap::hitKeyShown(quint32 universe, quint32 channel) const

@@ -144,7 +144,7 @@ void InputDeviceNotices::notUsedHere(QWidget *parent, const QVariantList &univer
     while (main != nullptr && main->parentWidget() != nullptr)
         main = main->parentWidget();
     QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton, main);
-    box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ Hazards. "
+    box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ All Surfaces. "
                               "Until then hazards on the Board operator's list can't be armed from this computer."));
     QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
     box.addButton(tr("Later"), QMessageBox::RejectRole);

@@ -521,7 +521,7 @@ for and note each result.
    how far it is pulled, and the stick bars follow the sticks. Take a
    screenshot. Menu closes the test. To check the pad's mapping on the
    console as well, press **Check Mapping** in its test (Control ▸ Control
-   Surfaces… ▸ Boards, its row, **Test This Controller**)
+   Surfaces…, its page, **Test This Controller**)
    (see [Controller test](lighting-studio.md#controller-test)) and follow
    the prompts: *Expected:* every control ticks ✓ and the summary says
    "20 of 20 match"; copy the log if one reads wrong.

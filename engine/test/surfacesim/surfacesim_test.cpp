@@ -1559,7 +1559,7 @@ void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
     QVERIFY(!desk->isSet(DeskRecord::Stop));
-    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(notes.join('\n')));
+    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(notes.join('\n')));
 
     runList(m_doc);
     QList<int> commands;

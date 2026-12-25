@@ -95,6 +95,7 @@
 #include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
 #include "showmanager/rehearsebar.h"
@@ -510,6 +511,12 @@ QList<Row> windows()
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::HazardsTab); })
          << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces, Boards"),
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab); })
+         // Control ▸ Control Surfaces… ▸ Add…, under the list: over that window.
+         << row("AddBoardDialog", QStringLiteral("Add a board"), [](App *a) {
+                ControlSurfacesWindow *w = ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab);
+                if (w != nullptr)
+                    w->boards()->addButton()->click();
+            })
          // A board this computer has not seen is plugged in: "Set up APC40 on this computer?" (board Q398 A).
          << row("NewBoardDialog", QStringLiteral("New board"), [](App *a) {
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),

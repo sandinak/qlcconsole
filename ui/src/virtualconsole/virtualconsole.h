@@ -40,6 +40,7 @@ class VCDockArea;
 class QKeyEvent;
 class QToolBar;
 class QToolButton;
+class JumpSearch;
 class VCWidget;
 class VCFrame;
 class QAction;
@@ -415,6 +416,33 @@ protected:
     QScrollArea* m_scrollArea;
     VCFrame* m_contents;
     QHash <quint32, VCWidget *> m_widgetsMap;
+
+    /*********************************************************************
+     * Search
+     *********************************************************************/
+public:
+    /** The search box in this tab's tools, there in Operate too: a widget
+     *  by its name, what it runs, its key or board control, or what it
+     *  moves ("curtain", "3.45"). ⌘F. It only looks (JumpSearch). */
+    JumpSearch *searchBox() const { return m_search; }
+    /** Show widget @p id, a frame's page @p page (-1: the widget itself):
+     *  each frame round it is unfolded and turned to its page, as by hand,
+     *  the console scrolls to it and a ring marks it for a moment. In
+     *  Design it is selected too. It never presses or moves it, and a
+     *  saved show stays saved. False: it is gone. */
+    bool goToWidget(quint32 id, int page = -1);
+
+private:
+    void initSearch();
+    void markFound(QWidget *widget);
+
+    JumpSearch* m_search = nullptr;
+    QAction* m_searchAction = nullptr;
+    /** The toolbar's Design tools, off it in Operate (the search stays). */
+    QList<QAction*> m_designTools;
+    QPointer<QWidget> m_foundRing;
+    /** The search's matches: a widget, and a page of it or -1. */
+    QList<QPair<quint32, int> > m_found;
 
     /*********************************************************************
      * Key press handler

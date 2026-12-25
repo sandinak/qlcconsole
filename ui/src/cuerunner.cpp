@@ -58,6 +58,7 @@
 #include <functional>
 #include <algorithm>
 
+#include "apputil.h"
 #include "showfeatures.h"
 #include "app.h"
 #include "stagemachines.h"
@@ -2973,12 +2974,12 @@ void CueRunner::refreshEditLive()
     const bool levelOk = ShowLevel::shown(key);
     m_editLiveBtn->setEnabled(true);
     if (on)
-        m_editLiveBtn->setStyleSheet(QStringLiteral("QToolButton { color: #ffffff; background: #c62828; "
-                                                    "font-weight: bold; }"));
+        AppUtil::setThemedSheet(m_editLiveBtn, QStringLiteral("QToolButton { color: #ffffff; background: #c62828; "
+                                                              "font-weight: bold; }"));
     else if (!levelOk)
-        m_editLiveBtn->setStyleSheet(QStringLiteral("QToolButton { color: palette(mid); }"));
+        AppUtil::setThemedText(m_editLiveBtn);
     else
-        m_editLiveBtn->setStyleSheet(QString());
+        AppUtil::setThemedSheet(m_editLiveBtn, QString());
     // Below its level: greyed, the face and the tooltip naming the level.
     if (!on && !levelOk)
     {

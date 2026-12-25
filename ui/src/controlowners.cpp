@@ -1227,9 +1227,8 @@ bool ControlOwners::boardKeyOwner(Doc *doc, quint32 universe, quint32 channel, O
     if (kind == ControlMap::NoBoardKey)
         return false;
     // The PMJ's Seq and O are its overlay's (Blind, Blackout): owned there already.
-    InputPatch *ip = doc->inputOutputMap() != nullptr ? doc->inputOutputMap()->inputPatch(universe) : nullptr;
-    if (kind == ControlMap::ChordKey && ip != nullptr
-        && ip->profileName().compare(PMJOverlay::deviceId, Qt::CaseInsensitive) == 0)
+    if (kind == ControlMap::ChordKey && doc->inputOutputMap() != nullptr
+        && doc->inputOutputMap()->boardProfileName(universe).compare(PMJOverlay::deviceId, Qt::CaseInsensitive) == 0)
         return false;
     Owner o;
     o.movable = false;
@@ -1263,7 +1262,7 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
     // This computer's console job (Q431): its own, in every show; never the show's to take.
     QString jobKey;
     ControlMap::Target job;
-    if (!desk->isDeskControl(universe, channel, &role) && desk->isDeskJobControl(universe, channel, &jobKey)
+    if (!desk->deskControlOn(universe, channel, &role) && desk->deskJobOn(universe, channel, &jobKey)
         && ControlMap::consoleJobFromKey(jobKey, &job) && doc->controlMap() != nullptr)
     {
         const QString name = doc->controlMap()->targetName(job);
@@ -1280,7 +1279,7 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
         *out = o;
         return true;
     }
-    if (!desk->isDeskControl(universe, channel, &role))
+    if (!desk->deskControlOn(universe, channel, &role))
         return false;
     Owner o;
     o.kind = Desk;
@@ -1289,7 +1288,7 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
     o.where = tr("Control ▸ Control Surfaces…");
     o.movable = false;
     o.fixedWhy = tr("That is this computer's %1: a show can't take it. Pick a free control, or change "
-                    "this computer's desk in Control ▸ Control Surfaces… ▸ Desk Roles.").arg(DeskRecord::roleName(role));
+                    "this computer's desk in Control ▸ Control Surfaces….").arg(DeskRecord::roleName(role));
     o.fix = tr("learn the show's trigger on another control");
     *out = o;
     return true;

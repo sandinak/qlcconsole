@@ -344,7 +344,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
         m_firing->setMenu(firing);
         top->addWidget(m_firing);
         /* Who spots what is the show's (Show Settings ▸ Hazards); the keys
-           are this computer's (Control Surfaces ▸ Hazards). */
+           are this computer's (Control Surfaces ▸ All Surfaces). */
         m_setUp = new QToolButton(this);
         m_setUp->setObjectName(QStringLiteral("crHazardSetUp"));
         m_setUp->setText(tr("Set Up"));
@@ -361,7 +361,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
         });
         m_keys->setObjectName(QStringLiteral("crHazardKeys"));
         m_keys->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in "
-                              "Control ▸ Control Surfaces… ▸ Hazards."));
+                              "Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards."));
         menu->setToolTipsVisible(true);
         m_setUp->setMenu(menu);
         top->addWidget(m_setUp);

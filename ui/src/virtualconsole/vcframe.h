@@ -168,6 +168,10 @@ public:
 
     virtual int currentPage() const;
 
+    /** Show page @p page (-1: as it is) as a person paging to it does, the
+     *  frame unfolded first: the Virtual Console's search goes there. */
+    void revealPage(int page);
+
     void setPagesLoop(bool pagesLoop);
     bool pagesLoop() const;
 

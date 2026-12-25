@@ -397,6 +397,9 @@ public:
     /** hitKeyOn(), null where a trigger armed everywhere always has the key:
      *  what the board's map and its printed labels say. */
     const Binding *hitKeyShown(quint32 universe, quint32 channel) const;
+    /** The hit job (HitButtons) hitKeyShown() has there, or that the key has
+     *  once its board is plugged in; HitButtons::Nothing: none. */
+    int hitJobShown(quint32 universe, quint32 channel) const;
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }

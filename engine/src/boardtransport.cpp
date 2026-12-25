@@ -261,7 +261,7 @@ void BoardTransport::buskingChanged()
         return;
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
-        const bool busking = desk->isBusking(u);
+        const bool busking = iom->isInputHere(u) && desk->isBusking(u);
         if (busking == m_busking.contains(u))
             continue;
         if (busking)
@@ -400,11 +400,16 @@ void BoardTransport::watchTracks()
 SurfaceLayout BoardTransport::layoutOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    return SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    return SurfaceLayout::forProfile(iom != nullptr ? iom->boardProfileName(universe) : QString());
 }
 
 bool BoardTransport::isBoard(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    return iom != nullptr && iom->inputPatch(universe) != nullptr && isDrawnBoard(universe);
+}
+
+bool BoardTransport::isDrawnBoard(quint32 universe) const
 {
     // A board the show has set to Busking is the Virtual Console's and the map's, all of it.
     if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isBusking(universe))
@@ -657,7 +662,7 @@ int BoardTransport::assigningStrip(quint32 universe) const
 
 QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, bool brief) const
 {
-    if (!isBoard(universe))
+    if (!isDrawnBoard(universe))
         return QString();
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
@@ -793,7 +798,7 @@ QString BoardTransport::otherModesText(quint32 universe, quint32 channel) const
 
 bool BoardTransport::owns(quint32 universe, quint32 channel) const
 {
-    if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
+    if (universe == ControlMap::KeyboardUniverse || !isDrawnBoard(universe))
         return false;
     /* A hazard's key on this computer (Hazard hold, arm, kill) is never the
        board's, in any mode: a board default added later (a layout's new
@@ -802,7 +807,7 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     if (const DeskRecord *desk = m_doc->deskRecord())
     {
         DeskRecord::Role r;
-        if (desk->isDeskControl(universe, channel, &r)
+        if (desk->deskControlOn(universe, channel, &r)
             && (r == DeskRecord::HazardHold || r == DeskRecord::HazardArm || r == DeskRecord::HazardKill))
             return false;
     }
