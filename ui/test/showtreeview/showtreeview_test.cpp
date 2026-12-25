@@ -98,6 +98,7 @@
 #include <QBuffer>
 #include <QStackedWidget>
 #include <QRegularExpression>
+#include <QStyleOptionToolButton>
 
 #include <QTemporaryDir>
 #include <memory>
@@ -106,6 +107,7 @@
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "blindstyle.h"
+#include "onview.h"
 #include "timecodesource.h"
 #include "paletteops.h"
 #include "virtualconsole.h"
@@ -1988,7 +1990,7 @@ void ShowTreeView_Test::selectingACuePreviewsItOnTheRig()
     QVERIFY(st->previewFunctions().isEmpty());
     QVERIFY(view.selectNode(c2));
     QVERIFY(st->previewFunctions().isEmpty());
-    QVERIFY(view.previewText().startsWith("Live: editing is blind"));
+    QVERIFY(view.previewText().startsWith("Operate: changes to this cue"));
     m_doc->setMode(Doc::Design);
     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
     view.hide();
@@ -2118,7 +2120,7 @@ void ShowTreeView_Test::inDesignTheEditShowsOverItsRunningList()
     QVERIFY(st->previewFunctions().isEmpty());
     QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(d100)));
     QCOMPARE(int(settleDmx(m_doc)[0]), 127);     // blind until GO
-    QVERIFY(view.previewText().startsWith("Live: editing is blind"));
+    QVERIFY(view.previewText().startsWith("Operate: changes to this cue"));
     m_doc->setMode(Doc::Design);
     view.hide();
 }
@@ -2239,7 +2241,7 @@ void ShowTreeView_Test::theLatestActionWinsAndOperateIsBlind()
     QVERIFY(st->setLayerLook(c3, layers.at(2), st->lookForPalette(d50)));
     clickCue(c3);
     QCOMPARE(lit(), (QList<int>{ 0, 255, 0 }));
-    QVERIFY(view.previewText().startsWith("Live: editing is blind"));
+    QVERIFY(view.previewText().startsWith("Operate: changes to this cue"));
     QCOMPARE(st->editedCue(), c3);
     // ...until GO plays it, as edited.
     goCue(2);
@@ -2762,7 +2764,7 @@ void ShowTreeView_Test::aDimmedColourOnPixelBarsReachesTheUniverse()
 
     // Operate: blind. The header says so, and nothing new reaches the stage.
     m_doc->setMode(Doc::Operate);
-    QVERIFY(view.previewText().startsWith("Live: editing is blind"));
+    QVERIFY(view.previewText().startsWith("Operate: changes to this cue"));
     QVERIFY(!view.previewText().contains("On the rig"));
     QCOMPARE(rgb(bars[0], 0), QColor(0, 0, 0));
     m_doc->setMode(Doc::Design);
@@ -13715,7 +13717,7 @@ void ShowTreeView_Test::theValuePopoverChangesASharedPaletteEverywhere()
 }
 
 /* C: one context bar at the top of the cue page -- EDITING (green: on
-   stage; blue: blind; amber: held by a GO), the cue whole, what it is, ⓘ,
+   stage; grey: not; amber: held by a GO; blue: only while Blind is on), the cue whole, what it is, ⓘ,
    PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
    the stage shows something else. */
 void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
@@ -13772,14 +13774,192 @@ void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
     stage->click();
     QCOMPARE(view.currentCueId(), c1);
 
-    // Operate: blind, blue, said in words.
+    // Operate: not on stage, said in words. Not Blind: that is a button.
     m_doc->setMode(Doc::Operate);
     QVERIFY(view.selectNode(c2));
     QCoreApplication::processEvents();
-    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Blind));
-    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · BLIND"));
+    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Muted));
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · NOT ON STAGE"));
     QVERIFY(!bar->findChild<QToolButton *>("stCueScreensOnly")->isEnabled());
     m_doc->setMode(Doc::Design);
+}
+
+/* "says editing in blind .. but not in blind mode?" (2026-12-25): BLIND, and
+   its blue, only while Blind is on -- in Operate, in Design, on the badge,
+   the header's line and the docked Workbench. */
+void ShowTreeView_Test::blindIsSaidOnlyWhileBlindIsOn()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Ballad");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLabel *editing = view.contextBar("stCue")->findChild<QLabel *>("stCueEditing");
+    QVERIFY(editing != nullptr);
+    const QString blue = StateColours::fill(StateColours::Blind).name();
+    auto saysBlind = [&]() {
+        return editing->text().contains("BLIND") || editing->styleSheet().contains(blue)
+               || view.previewText().contains("blind", Qt::CaseInsensitive);
+    };
+
+    // Design: previewing, stopped, and with Blind on (the rig is muted).
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QVERIFY2(!saysBlind(), qPrintable(editing->text()));
+    view.contextBar("stCue")->findChild<QToolButton *>("stCuePlay")->click();
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · NOT ON STAGE"));
+    QVERIFY(!saysBlind());
+    m_doc->inputOutputMap()->setOutputInhibited(true);
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · BLIND"));
+    QVERIFY(editing->styleSheet().contains(blue));
+    m_doc->inputOutputMap()->setOutputInhibited(false);
+    QVERIFY(!saysBlind());
+
+    // Operate, another cue live: his picture.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, st->cueNumber(*st->cueList(list), 0), QString() }));
+    settleDmx(m_doc);
+    QVERIFY(view.selectNode(c2));
+    view.refreshLiveCues();
+    QTRY_COMPARE(st->runningCue(list), c1);
+    view.blindChanged();
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · NOT ON STAGE"));
+    QVERIFY2(!saysBlind(), qPrintable(view.previewText()));
+    // The live cue itself in edit.
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · SHOWS ON NEXT GO"));
+    // The Blind view on: now it says so; off: not any more.
+    OnView::setBlindView(true);
+    view.blindChanged();
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · BLIND"));
+    QVERIFY(view.previewText().startsWith("Blind"));
+    OnView::setBlindView(false);
+    view.blindChanged();
+    QVERIFY(!saysBlind());
+
+    // The docked Workbench, the same.
+    QVERIFY(view.openInWorkbench(c2, invalidId()));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    QLabel *band = bench->findChild<QLabel *>("workbenchDockBand");
+    QVERIFY(band != nullptr);
+    QLabel *line = bench->m_onRig;
+    auto benchSaysBlind = [&]() {
+        return line->text().contains("blind", Qt::CaseInsensitive)
+               || line->styleSheet().contains(BlindStyle::colour()) || band->styleSheet().contains(blue);
+    };
+    QVERIFY2(line->text().startsWith("Not on stage"), qPrintable(line->text()));
+    QVERIFY(!benchSaysBlind());
+    OnView::setBlindView(true);
+    bench->blindChanged();
+    QVERIFY(band->styleSheet().contains(blue));
+    QVERIFY(benchSaysBlind());
+    OnView::setBlindView(false);
+    bench->blindChanged();
+    QVERIFY(!benchSaysBlind());
+    m_doc->setMode(Doc::Design);
+}
+
+/* What an edit in Operate does to the stage, by what is edited. */
+void ShowTreeView_Test::whatAnEditInOperateReaches()
+{
+    FixtureGroup *towers = group("Towers", 0, 1);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "Setup");
+    const quint32 c2 = st->addCue(list, 0, "Verse 2");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 shared = dimmer(200, "Shared");
+    const quint32 other = dimmer(90, "Other");
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(shared)));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(shared)));
+    const quint32 l1 = st->cue(c1)->layers.first().id, l2 = st->cue(c2)->layers.first().id;
+    ShowTreeView view(nullptr, m_doc);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, st->cueNumber(*st->cueList(list), 0), QString() }));
+    QCOMPARE(int(settleDmx(m_doc)[0]), 200);
+
+    // Another cue's layer, and the live cue's own: both wait for a GO.
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(other)));
+    QCOMPARE(int(settleDmx(m_doc)[0]), 200);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(other)));
+    QCOMPARE(int(settleDmx(m_doc)[0]), 200);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(shared)));
+    // Changing it everywhere is offered with its price said on the choice.
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(shared)));
+    QVERIFY(view.selectNode(c2));
+    QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l2, c2), KeyDimmer));
+    QVERIFY2(view.popoverScopeText(ShowTreeView::ScopeEverywhere).endsWith("changes the stage now"),
+             qPrintable(view.popoverScopeText(ShowTreeView::ScopeEverywhere)));
+    view.closeDockedPicker();
+    // The palette itself, which the live cue plays: at once. The help and the
+    // tooltips say so; change them with this.
+    m_doc->palette(shared)->setValue(120);
+    view.paletteEdited(shared, true);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 120);
+    m_doc->setMode(Doc::Design);
+}
+
+/* "CUE · List default · ↑2s ↓0s · hold GO" cut off top and bottom beside a
+   cue's name (his Mac, 2026-12-25): every line of both shows, at any width. */
+void ShowTreeView_Test::theContextBarNeverCutsItsText()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Verse 2");
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c2));
+    QWidget *bar = view.contextBar("stCue");
+    QLabel *name = bar->findChild<QLabel *>("stCueEditName");
+    QLabel *kind = bar->findChild<QLabel *>("stCueEditKind");
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        m_doc->setMode(mode == 0 ? Doc::Design : Doc::Operate);
+        for (int width : { 900, 1100, 1250, 1400, 1600, 1900 })
+        {
+            view.resize(width, 800);
+            QTest::qWait(30);
+            for (QLabel *l : { name, kind })
+                QTRY_VERIFY2(l->height() >= l->heightForWidth(l->width())
+                                 && l->visibleRegion().boundingRect().height() >= l->heightForWidth(l->width()),
+                             qPrintable(QString("%1 at %2: %3 x %4, wants %5").arg(l->text()).arg(width)
+                                            .arg(l->width()).arg(l->height()).arg(l->heightForWidth(l->width()))));
+            QVERIFY2(kind->height() <= 3 * kind->fontMetrics().lineSpacing() + 4,
+                     qPrintable(QString("%1: %2 px tall").arg(width).arg(kind->height())));
+            if (!shots.isEmpty())
+                view.grab().save(QString("%1/context-%2-%3.png").arg(shots, mode == 0 ? "design" : "operate").arg(width));
+        }
+    }
+    m_doc->setMode(Doc::Design);
+
+    // The MIB button: the arrow never sits on its letters, lit or not.
+    MoveInBlackButton *mib = view.moveInBlackButton();
+    for (bool on : { false, true })
+    {
+        mib->setChecked(on);
+        QStyleOptionToolButton opt;
+        opt.initFrom(mib);
+        opt.subControls = QStyle::SC_ToolButton | QStyle::SC_ToolButtonMenu;
+        opt.features = QStyleOptionToolButton::MenuButtonPopup;
+        const int arrow = mib->style()->subControlRect(QStyle::CC_ToolButton, &opt, QStyle::SC_ToolButtonMenu, mib).width();
+        QVERIFY2(mib->width() >= mib->fontMetrics().horizontalAdvance(mib->text()) + 2 * arrow,
+                 qPrintable(QString("%1 px, arrow %2").arg(mib->width()).arg(arrow)));
+    }
 }
 
 void ShowTreeView_Test::screensOnlyKeepsTheStage()
@@ -13806,7 +13986,8 @@ void ShowTreeView_Test::screensOnlyKeepsTheStage()
     screens->click();
     QVERIFY(view.previewScreensOnly());
     QCOMPARE(int(settleDmx(m_doc)[0]), 0);
-    QCOMPARE(view.contextEditingRole(), int(StateColours::Blind));
+    QCOMPARE(view.contextEditingRole(), int(StateColours::Muted));
+    QCOMPARE(view.contextEditingBadge(), QString::fromUtf8("EDITING · SCREENS ONLY"));
     // A pick now goes to the rig views (Blind) only.
     QVERIFY(view.selectNode(c2));
     QCoreApplication::processEvents();

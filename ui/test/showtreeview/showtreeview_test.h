@@ -276,6 +276,9 @@ private slots:
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
+    void blindIsSaidOnlyWhileBlindIsOn();
+    void whatAnEditInOperateReaches();
+    void theContextBarNeverCutsItsText();
     void screensOnlyKeepsTheStage();
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();

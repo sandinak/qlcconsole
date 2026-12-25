@@ -172,6 +172,14 @@ void OnView::setBlindView(bool on)
     s_blindView = on;
 }
 
+bool OnView::blindOn(const Doc *doc)
+{
+    if (doc == nullptr)
+        return false;
+    return (s_blindView && doc->isLocked())
+           || (doc->inputOutputMap() != nullptr && doc->inputOutputMap()->outputInhibited());
+}
+
 OnView::State OnView::now(const Doc *doc)
 {
     State s;

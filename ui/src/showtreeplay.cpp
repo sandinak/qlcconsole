@@ -34,16 +34,16 @@
  *    as the pad walk's Solo does (ShowTreeController::setPreviewSolo).
  *    Moving to another layer of the cue solos that one; leaving the cue
  *    turns Solo off.
- *  - Operate: only the run is live, the tree is blind -- both greyed, saying
- *    why.
+ *  - Operate: only the run is live, what is edited here waits for its GO --
+ *    both greyed, saying why.
  *
  * Docked, the pages are lent to the Workbench, which has its own pair: the
  * pages' are hidden there.
  *
  * C (0.7, docs/design/CUE_AT_A_GLANCE.md): the pair sits in one context bar
  * at the top of each page -- EDITING and what is in edit (green: the stage
- * shows it; blue: it doesn't -- Operate, Screens only, stopped; amber: a GO
- * holds the stage), what kind of thing it is, ⓘ for the rest, PREVIEW On
+ * shows it; grey: it doesn't, and the badge says why; amber: a GO holds the
+ * stage; blue, BLIND: only while Blind is on), what kind of thing it is, ⓘ for the rest, PREVIEW On
  * stage | Screens only, Play, Solo -- and a STAGE line under it only while
  * the stage shows something else. Clicking that line selects the live cue.
  */
@@ -69,6 +69,7 @@
 #include "workbench.h"
 #include "flowlayout.h"
 #include "statecolours.h"
+#include "onview.h"
 #include "doc.h"
 #include "fadeshape.h"
 
@@ -98,8 +99,10 @@ public:
 class BarWrap final : public QObject
 {
 public:
-    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail, QWidget *preview, QWidget *after)
-        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail), m_preview(preview), m_after(after)
+    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QLabel *name, QLabel *kind, QWidget *tail,
+            QWidget *preview, QWidget *after)
+        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_name(name), m_kind(kind), m_tail(tail)
+        , m_preview(preview), m_after(after)
     {
         bar->installEventFilter(this);
     }
@@ -120,7 +123,7 @@ public:
     void place()
     {
         if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull() || m_preview.isNull()
-            || m_after.isNull())
+            || m_after.isNull() || m_name.isNull() || m_kind.isNull())
             return;
         QBoxLayout *row = qobject_cast<QBoxLayout *>(m_tail->layout());
         if (row == nullptr)
@@ -128,46 +131,75 @@ public:
         // The tail's width with PREVIEW in it, wherever PREVIEW is now.
         const int tailWidth = m_tail->sizeHint().width()
                               + (m_split ? m_preview->sizeHint().width() + row->spacing() : 0);
-        const int need = m_head->minimumSizeHint().width() + tailWidth + m_grid->horizontalSpacing();
+        QHBoxLayout *line = qobject_cast<QHBoxLayout *>(m_head->layout());
+        if (line == nullptr)
+            return;
+        const int nameWidth = oneLine(m_name), kindWidth = oneLine(m_kind);
+        /* One row only when both read on one line there. Judged by their
+           one-word minimum, the pair was squeezed to a word a line and cut
+           off top and bottom (his Mac, 2026-12-25). */
+        const int headWidth = m_head->minimumSizeHint().width() - m_name->minimumSizeHint().width()
+                              - m_kind->minimumSizeHint().width() + nameWidth + kindWidth;
+        const int need = headWidth + tailWidth + m_grid->horizontalSpacing();
         const bool wrap = m_bar->width() < need;
         /* Under the name and still too wide (a narrow window on macOS, whose
            buttons are wider): PREVIEW and its two buttons go up beside the
-           name, the rest stays under it -- still two rows, and no label cut. */
+           name where that still reads on one line, else on a row of their
+           own; the rest stays under them. */
         const bool split = wrap && m_bar->width() < tailWidth;
-        if (wrap == m_wrapped && split == m_split && m_placed)
+        const int previewWidth = m_preview->sizeHint().width() + m_grid->horizontalSpacing();
+        const bool beside = split && headWidth + previewWidth <= m_bar->width();
+        // However many lines they take in the width left, all of them show.
+        const int room = !wrap ? m_bar->width() - tailWidth - m_grid->horizontalSpacing()
+                         : beside ? m_bar->width() - previewWidth : m_bar->width();
+        // Short of room, the name keeps its line and what it is wraps.
+        line->setStretchFactor(m_name, qMax(1, room < headWidth ? 3 * nameWidth : nameWidth));
+        line->setStretchFactor(m_kind, qMax(1, kindWidth));
+        const int tall = line->heightForWidth(qMax(room, m_head->minimumSizeHint().width()));
+        if (tall != m_head->minimumHeight())
+            m_head->setMinimumHeight(tall);
+        if (wrap == m_wrapped && split == m_split && beside == m_beside && m_placed)
             return;
         m_placed = true;
         m_wrapped = wrap;
         m_grid->removeWidget(m_tail);
-        if (split != m_split)
+        if (split != m_split || beside != m_beside)
         {
-            if (split)
-            {
-                row->removeWidget(m_preview);
+            (m_split ? static_cast<QLayout *>(m_grid) : row)->removeWidget(m_preview);
+            if (beside)
                 m_grid->addWidget(m_preview, 0, 1, Qt::AlignRight);
-            }
+            else if (split)
+                m_grid->addWidget(m_preview, 1, 0, 1, 2, Qt::AlignRight);
             else
-            {
-                m_grid->removeWidget(m_preview);
                 row->insertWidget(row->indexOf(m_after), m_preview);
-            }
             m_split = split;
+            m_beside = beside;
         }
         if (wrap)
-            m_grid->addWidget(m_tail, 1, 0, 1, 2, Qt::AlignRight);
+            m_grid->addWidget(m_tail, split && !beside ? 2 : 1, 0, 1, 2, Qt::AlignRight);
         else
             m_grid->addWidget(m_tail, 0, 1);
     }
 
 private:
+    /** The width @a l takes on one line (a wrapping label's own hint is a
+     *  guess at a nice block, not that). */
+    static int oneLine(const QLabel *l)
+    {
+        return l->fontMetrics().horizontalAdvance(l->text()) + 2;
+    }
+
     QPointer<QWidget> m_bar;
     QPointer<QGridLayout> m_grid;
     QPointer<QWidget> m_head;
+    QPointer<QLabel> m_name;
+    QPointer<QLabel> m_kind;
     QPointer<QWidget> m_tail;
     QPointer<QWidget> m_preview;
     QPointer<QWidget> m_after;
     bool m_wrapped = false;
-    bool m_split = false;
+    bool m_split = false;       //!< PREVIEW out of the tail...
+    bool m_beside = false;      //!< ...and beside the name
     bool m_placed = false;
     bool m_pending = false;
 };
@@ -209,9 +241,9 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
 
     cb.editing = new QLabel(tr("EDITING"), head);
     cb.editing->setObjectName(prefix + QStringLiteral("Editing"));
-    cb.editing->setToolTip(tr("Green: the stage shows what you edit. Blue: it doesn't (Operate, Screens only, "
-                              "or stopped): editing is blind. Amber: a GO took the stage; Play shows this "
-                              "instead."));
+    cb.editing->setToolTip(tr("Green: the stage shows what you edit. Grey: it doesn't (Operate, Screens only, "
+                              "or stopped). Amber: a GO took the stage; Play shows this instead. "
+                              "Blue: Blind is on."));
     hl->addWidget(cb.editing, 0, Qt::AlignTop);
     cb.name = new QLabel(head);
     cb.name->setObjectName(prefix + QStringLiteral("EditName"));
@@ -258,7 +290,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     cb.screens->setText(tr("Screens only"));
     cb.screens->setCheckable(true);
     cb.screens->setToolTip(tr("A cue you pick shows in the rig views only: the stage keeps what it has "
-                              "(blind editing, as in Operate). Play puts it on stage."));
+                              "(as in Operate). Play puts it on stage."));
     where->addButton(cb.onStage);
     where->addButton(cb.screens);
     connect(cb.screens, &QToolButton::toggled, this, [this](bool on) { setPreviewScreensOnly(on); });
@@ -291,7 +323,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     solo->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(solo, &QToolButton::toggled, this, &ShowTreeView::pageSoloToggled);
     h->addWidget(solo);
-    new BarWrap(barW, grid, head, tail, previewGroup, play);
+    new BarWrap(barW, grid, head, cb.name, cb.kind, tail, previewGroup, play);
     v->addWidget(barW);
 
     // STAGE: only while the stage shows something else.
@@ -489,14 +521,38 @@ int ShowTreeView::contextEditingRole() const
 {
     const quint32 cueId = currentCueId();
     const ShowTreeController::PreviewState state = m_st->previewState();
-    if (m_doc->isLocked())
+    // Blue is Blind's alone: being in Operate, or off the stage, is not it.
+    if (OnView::blindOn(m_doc))
         return StateColours::Blind;
+    if (m_doc->isLocked())
+        return StateColours::Muted;
     if (state == ShowTreeController::PreviewState::Held)
         return StateColours::Warn;
     const bool showsEdit = !m_screensOnly && cueId != invalidId() && m_st->previewedCue() == cueId
                            && (state == ShowTreeController::PreviewState::Playing
                                || state == ShowTreeController::PreviewState::Dark);
-    return showsEdit ? StateColours::Live : StateColours::Blind;
+    return showsEdit ? StateColours::Live : StateColours::Muted;
+}
+
+QString ShowTreeView::contextEditingBadge() const
+{
+    switch (contextEditingRole())
+    {
+        case StateColours::Blind:
+            return tr("EDITING · BLIND");
+        case StateColours::Muted:
+            break;
+        default:
+            return tr("EDITING");
+    }
+    if (!m_doc->isLocked())
+        return m_screensOnly ? tr("EDITING · SCREENS ONLY") : tr("EDITING · NOT ON STAGE");
+    // Operate: the cue that is live now can be the one in edit.
+    const quint32 cueId = currentCueId();
+    const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
+    if (list != nullptr && m_st->runningCue(list->id) == cueId)
+        return tr("EDITING · SHOWS ON NEXT GO");
+    return tr("EDITING · NOT ON STAGE");
 }
 
 void ShowTreeView::updateHitButtons()
@@ -602,8 +658,8 @@ void ShowTreeView::updatePageRig()
                       && (m_soloCue == cueId
                           || (m_st->previewSoloLayer() != invalidId() && m_st->previewedCue() == cueId));
     const bool onLayer = currentKind() == LayerNode || currentKind() == TrackedLayerNode;
-    const QString operate = tr("Operate: only the run is live — editing here is blind and reaches the "
-                               "stage on GO. Switch to Design to preview.");
+    const QString operate = tr("Operate: only the run is live — changes here reach the stage on the "
+                               "cue's next GO (a palette the live cue plays too: at once). Switch to Design to preview.");
 
     for (const ContextBar &cb : std::as_const(m_contextBars))
     {
@@ -619,7 +675,9 @@ void ShowTreeView::updatePageRig()
                                  .arg(StateColours::chipStyle(role));
         if (cb.editing->styleSheet() != chip)
             cb.editing->setStyleSheet(chip);
-        cb.editing->setText(role == StateColours::Blind && !design ? tr("EDITING · BLIND") : tr("EDITING"));
+        const QString badge = contextEditingBadge();
+        if (cb.editing->text() != badge)
+            cb.editing->setText(badge);
         cb.info->setToolTip(contextInfoText());
         cb.info->setVisible(cueId != invalidId());
         {
@@ -627,7 +685,7 @@ void ShowTreeView::updatePageRig()
             cb.onStage->setChecked(!m_screensOnly);
             cb.screens->setChecked(m_screensOnly);
         }
-        // Operate is blind already: the choice is Design's.
+        // Operate never previews: the choice is Design's.
         cb.onStage->setEnabled(design);
         cb.screens->setEnabled(design);
         const QString stage = contextStageText();

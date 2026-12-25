@@ -17,6 +17,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.
+- **0.7: BLIND is said only while Blind is on** (the owner's report 2026-12-25: "says editing in blind .. but not in blind mode?"). The Show Tree's badge read EDITING · BLIND any time the console was in Operate. With Blind off it now says **NOT ON STAGE**, **SCREENS ONLY** or, for the live cue, **SHOWS ON NEXT GO**, in grey; the Workbench's line and band do the same, and its *Back to Blind* is **Take Off Stage**. The value picker's **Everywhere** says *changes the stage now* when the live cue plays that palette: it always did, without saying so. `ShowTreeView_Test::blindIsSaidOnlyWhileBlindIsOn`, `::whatAnEditInOperateReaches`.
 - **0.7: on a board's drawing, keys that do something stand out from free ones** (the owner's note 2026-12-25: "buttons you can't read it doesn't look like they're used"): in Control Surfaces a used key is a solid, bright-edged cap with its job in white, a free one is hollow with a thin outline. The board's own keys are no longer dashed grey, and a board that isn't plugged in is drawn as bright as one that is.
 - **0.7: DualSense, PS4 and Xbox controllers are in Control Surfaces before you connect one** (the owner's note 2026-12-25: "doesn't show the controller unless connected?"): each is drawn with what every button does (*GO or hit H1* on ✕), with **How to Connect…** beside it. A connected pad has the same drawing, and it follows the jobs you tick for it.
 - **0.7: each game controller is drawn as the real one** (the owner's note 2026-12-25: "the xbox and ps4 controllers have different layouts"): the Xbox, DualShock 4 and DualSense pictures have their own shape, with every stick, button and touchpad where it is on the pad, in Control Surfaces, Test This Controller and Quick focus. The line from a label no longer crosses another control, or another line in a narrow panel, and a PlayStation pad's hits say *R2 held*, not *RT held*.
@@ -264,6 +265,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Patch / Re-address says why Apply is off:** a conflict names the fixture
   (or the venue, or the end of the universe) that is in the way, and **Use
   Next Free** moves what is in conflict to the next free address.
+- **0.7: the cue page's top bar shows all of its text.** In a narrow window the summary (*CUE · List default · ↑2s ↓0s · hold GO*) was cut off top and bottom, and on a Mac the arrow of a lit **MIB** covered its last letter (2026-12-25). `ShowTreeView_Test::theContextBarNeverCutsItsText`.
 
 ### Fixed
 - **No crash when a web command presses an animation's knob as if it were a button.**
