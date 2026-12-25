@@ -711,6 +711,47 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
     QCOMPARE(f.last().red, 0);
 }
 
+void HitRuns_Test::aHeldHitGoesAtItsRelease_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Design") << false;
+    QTest::newRow("Operate") << true;
+}
+
+/* A hit held past its time goes when the key comes up. In Operate it stayed
+   on another 0.2 s, a tap's shortest time counted from the release (timed on
+   build 7088, 2026-12-24). */
+void HitRuns_Test::aHeldHitGoesAtItsRelease()
+{
+    QFETCH(bool, operate);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hitId = addHit("Plain", m_red->id(), Function::invalidId());
+    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(hitId), ControlMap::Momentary });
+    const Function *hit = m_doc->function(st->lookFunction(hitId));
+    showCue(operate);
+    if (QTest::currentTestFailed())
+        return;
+    // How long it is still on after the key is up: the best of a few, for a slow machine.
+    auto after = [&](int heldMs) -> qint64 {
+        qint64 best = 100000;
+        for (int i = 0; i < 5; ++i)
+        {
+            press();
+            QTest::qWait(heldMs);
+            QElapsedTimer up;
+            up.start();
+            letGo();
+            while (hit->isRunning() && up.elapsed() < 3000)
+                QTest::qWait(2);
+            best = qMin(best, up.elapsed());
+            QTest::qWait(60);
+        }
+        return best;
+    };
+    const qint64 held = after(500);
+    QVERIFY2(held < 150, qPrintable(QString("on %1 ms after the key was up").arg(held)));
+}
+
 /* "wasn't in ST .. was in CU .. it didn't fire" (2026-12-24): a cue clicked in
    the Run tab is what you see, but only the Show Tree tab's selection armed its
    hits' keys. */

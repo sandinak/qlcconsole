@@ -50,6 +50,8 @@ private slots:
     void theHitPickedInTheTreeIsNotOnUntilFired();
     void aHitWithNoIntensityLeavesADarkLightDark_data();
     void aHitWithNoIntensityLeavesADarkLightDark();
+    void aHeldHitGoesAtItsRelease_data();
+    void aHeldHitGoesAtItsRelease();
     void aCueShownFromAnywhereArmsItsHits();
     void aLayerUnderAFlickerKeepsItsFader();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();

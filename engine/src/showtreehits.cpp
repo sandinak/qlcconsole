@@ -1294,8 +1294,15 @@ void ShowTreeController::playOutHit(quint32 hitId)
 {
     if (!m_pressClock.isValid())
         m_pressClock.start();
+    /* A trigger's own press started it, not pressHit(): pressed when it
+       started, not now, or a hit held for long stays on for a tap's time
+       after the key is up. */
     if (!m_pressedHits.contains(hitId))
-        m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    {
+        const Function *f = m_doc->function(lookFunction(hitId));
+        const qint64 on = f != nullptr && f->isRunning() ? qint64(f->elapsed()) : 0;
+        m_pressedHits.insert(hitId, m_pressClock.elapsed() - on);
+    }
     releaseHit(hitId);
 }
 
