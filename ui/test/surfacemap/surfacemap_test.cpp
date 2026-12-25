@@ -2261,6 +2261,122 @@ bool saidContains(const QSignalSpy &spy, const QString &text)
 }
 }
 
+void SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    settle();
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setValue(255);
+    m_doc->addPalette(full);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
+    half->setValue(128);
+    m_doc->addPalette(half);
+    const quint32 cue = show.cues.at(1);
+    const quint32 layer = st->addLayer(cue, front);
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(full->id())));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const SurfaceLayout &lay = mv->layout();
+    QVERIFY(lay.strips().mcuMeters);
+    QList<SurfaceLayout::Printed> meters;
+    for (const SurfaceLayout::Printed &p : lay.printed())
+        if (p.kind == QLatin1String("meter"))
+            meters << p;
+    QCOMPARE(meters.size(), 8);
+    std::sort(meters.begin(), meters.end(), [](const SurfaceLayout::Printed &a, const SurfaceLayout::Printed &b) {
+        return a.rect.left() < b.rect.left();
+    });
+    QCOMPARE(meters.first().segments, 12);
+    // What the dimmer puts out after a few frames (the cue's preview running).
+    auto frames = [this]() {
+        for (int i = 0; i < 4; ++i)
+        {
+            m_doc->masterTimer()->timerTick();
+            settle();
+        }
+        return outAt(m_doc, 0);
+    };
+
+    // Cues: no meters, none drawn lit.
+    QVERIFY(!bt->showsMeters(0));
+    QCOMPARE(mv->meterLit(0), 0);
+
+    // Show Tree, the cue picked: strip 1 is its layer at Full, the rest have nothing.
+    QVERIFY(bt->setMode(0, BoardTransport::ShowTree));
+    st->pickCue(cue);
+    settle();
+    bt->refreshAll();
+    QCOMPARE(frames(), 255);
+    bt->meterTick();
+    settle();
+    QCOMPARE(bt->meterLevels(0).value(0), 255);
+    QCOMPARE(mv->meterLit(0), 11);              // all but the red one
+    QCOMPARE(mv->meterLit(1), 0);
+    // The motor faders drawn where they were sent: strip 1 at its layer's level, strip 2 parked.
+    bt->refreshAll();       // picked up at what the stage puts out (LayerRides::level())
+    settle();
+    QCOMPARE(mv->valueText(513), QStringLiteral("100 %"));
+    QCOMPARE(mv->valueText(4609), QStringLiteral("0 %"));
+    QCOMPARE(SurfaceMapView::litSegments(255, 8), 7);   // the X-Touch's 4 green + 3 orange
+    QCOMPARE(SurfaceMapView::litSegments(1, 12), 1);    // any light on: the first
+
+    // As pixels: strip 1's bottom LED lit green, its red one not; strip 2's dark.
+    const int width = 1100;
+    mv->resize(width, mv->heightForWidth(width));
+    auto ledAt = [&](const QImage &img, int strip, int k) {
+        const QRect r1 = mv->cellRect(513), r8 = mv->cellRect(29185);
+        const double s = double(r8.left() - r1.left())
+                         / (lay.controls().at(lay.indexOf(29185)).rect.left() - lay.controls().at(lay.indexOf(513)).rect.left());
+        const QPointF o(r1.left() - lay.controls().at(lay.indexOf(513)).rect.left() * s,
+                        r1.top() - lay.controls().at(lay.indexOf(513)).rect.top() * s);
+        const QRectF g = meters.at(strip).rect;
+        const QRectF r = QRectF(o.x() + g.left() * s, o.y() + g.top() * s, g.width() * s, g.height() * s).adjusted(2, 2, -2, -2);
+        const double seg = r.height() / meters.at(strip).segments;
+        return QColor(img.pixel(QPoint(int(r.center().x()), int(r.bottom() - (k + 0.5) * seg))));
+    };
+    QImage img = mv->grab().toImage();
+    QCOMPARE(ledAt(img, 0, 0), QColor(0x3d, 0xdc, 0x6a));
+    QCOMPARE(ledAt(img, 0, 10), QColor(0xff, 0x9f, 0x1c));
+    QCOMPARE(ledAt(img, 0, 11), QColor(0x6a, 0x2a, 0x2a));
+    QCOMPARE(ledAt(img, 1, 0), QColor(0x2a, 0x5a, 0x3a));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        img.save(shots + QStringLiteral("/board-meters-p1m.png"));
+
+    // The layer at half: the meter follows the output.
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(half->id())));
+    st->pickCue(cue);
+    settle();
+    QCOMPARE(frames(), 128);
+    bt->meterTick();
+    settle();
+    QCOMPARE(mv->meterLit(0), SurfaceMapView::litSegments(128, 12));
+    QVERIFY(mv->meterLit(0) > 0 && mv->meterLit(0) < 11);
+    // Its motor at half too: the value sent, not the key-light rule's (that drew 35 %).
+    bt->refreshAll();
+    settle();
+    QCOMPARE(mv->valueText(513), QStringLiteral("50 %"));
+
+    // Back to Cues: every meter dark.
+    QVERIFY(bt->setMode(0, BoardTransport::Cues));
+    settle();
+    QVERIFY(!bt->showsMeters(0));
+    QCOMPARE(mv->meterLit(0), 0);
+    img = mv->grab().toImage();
+    QCOMPARE(ledAt(img, 0, 0), QColor(0x2a, 0x5a, 0x3a));
+}
+
 /* Bench R1.1-R1.4 (build 6432, dink): the X-Touch as his show has it -- its
    INT port and its EXT port each a board, the strips given groups on the
    Boards tab (fader 1 a group made after fader 2's) -- in the whole app.

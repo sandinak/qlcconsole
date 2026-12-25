@@ -79,6 +79,11 @@
 #include "outputrulekeeper.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
+#include "genericfader.h"
+#include "fadechannel.h"
+#include "universe.h"
+#include <QThread>
+#include <atomic>
 #include "qlccapability.h"
 #include "showcontrol.h"
 #include "mastertimer.h"
@@ -7272,6 +7277,11 @@ void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
     QCOMPARE(xt.lamp(128u + kXtSel1 + 2), 0);
     QCOMPARE(xt.lamp(128u + kXtSolo1 + 1), 0);      // no Solo on a scene row
     QCOMPARE(dimLevel(m_doc), 255);                 // cue 1 on stage (the preview)
+    // The meters (0.7): the cue's layer reads its lights' output; a scene row reads nothing.
+    bt->meterTick();
+    QVERIFY(bt->showsMeters(u));
+    QCOMPARE(bt->meterLevels(u).value(0), 255);
+    QCOMPARE(bt->meterLevels(u).value(1), -1);
     // Fader 2, the scene's: no job, said; nothing rides.
     QVERIFY(xt.set(QStringLiteral("#4609"), 127));
     QVERIFY(xt.set(QStringLiteral("#4609"), 40));
@@ -11805,6 +11815,315 @@ void SurfaceSim_Test::layersVPotTurnsTheWholeLayer()
    effect for the next of its kind, live; each swap undoes the one before
    (one step however far it spins); ENTER keeps it, UNDO puts the one it
    was back; OUTPUTS again goes back up. */
+void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const int kAux = 66, kCues = 62;
+    QVERIFY(SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch")).strips().mcuMeters);
+    qint64 now = 100000;
+    bt->setClock([&now]() { return now; });
+    const auto realClock = qScopeGuard([bt]() { bt->setClock(nullptr); });
+    // The meters read here only when the test says (a busy machine fires their timer in a wait).
+    bt->holdMeterTimer(true);
+    const auto meterTimer = qScopeGuard([bt]() { bt->holdMeterTimer(false); });
+
+    // A wash (dimmer, red, green, blue) in red, and a hazer: each its own layer of cue 1, after runList()'s Dim.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Meter Wash"));
+    def->setType(QLCFixtureDef::ColorChanger);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("4ch"));
+    const QList<QLCChannel::Preset> presets = { QLCChannel::IntensityDimmer, QLCChannel::IntensityRed,
+                                                QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
+    QLCFixtureHead head;
+    for (int k = 0; k < presets.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setPreset(presets.at(k));
+        ch->setName(QStringLiteral("Ch %1").arg(k + 1));
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *wash = new Fixture(m_doc);
+    wash->setName(QStringLiteral("Wash"));
+    wash->setFixtureDefinition(def, mode);
+    wash->setUniverse(0);
+    wash->setAddress(10);
+    m_doc->addFixture(wash);
+    Fixture *haze = new Fixture(m_doc);
+    haze->setName(QStringLiteral("Hazer"));
+    haze->setUniverse(0);
+    haze->setAddress(40);
+    haze->setChannels(1);
+    m_doc->addFixture(haze);
+    haze->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    QVERIFY(FixtureRest::isHazard(haze));
+    QLCPalette *full = nullptr;
+    for (QLCPalette *p : m_doc->palettes())
+        if (p->name() == QLatin1String("Full"))
+            full = p;
+    QVERIFY(full != nullptr);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName(QStringLiteral("Red"));
+    red->setValue(QColor(255, 0, 0));
+    QVERIFY(m_doc->addPalette(red));
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 dimLayer = list->cues.at(0).layers.first().id;
+    // Copied now: adding the hit below adds a list, which can move the one this points into.
+    const ShowTree::Target dimTarget = list->cues.at(0).layers.first().target;
+    quint32 layerOf[2] = { ShowTree::invalidId(), ShowTree::invalidId() };
+    int k = 0;
+    for (Fixture *f : { wash, haze })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(f->name());
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+        ShowTree::Target t;
+        t.groups << g->id();
+        layerOf[k] = st->addLayer(c1, t, f->name());
+        QVERIFY(layerOf[k] != ShowTree::invalidId());
+        QVERIFY(st->setLayerLook(c1, layerOf[k], st->lookForPalette(full->id())));
+        ++k;
+    }
+    QVERIFY(st->setLayerLook(c1, layerOf[0], st->lookForPalette(red->id())));
+    // A hit of cue 1 on what its first layer lights (Dim): its strip after the layers.
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
+    QVERIFY(hit != ShowTree::invalidId());
+    st->setLayerLook(hit, st->addLayer(hit, dimTarget), st->lookForPalette(full->id()));
+    Function *hitFn = m_doc->function(st->lookFunction(hit));
+    QVERIFY(hitFn != nullptr);
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+
+    /* The meters' messages since the last look: (strip, value), each two
+       bytes on the wire (D0 on MIDI channel 1, strip << 4 | value). */
+    auto meters = [&xt]() {
+        QList<QPair<int, int>> out;
+        for (const SimMidiDevice::Out &o : xt.takeMeters())
+        {
+            if (o.channel != SimMidiDevice::kMeterChannel)
+                continue;
+            if (o.midi.size() != 2 || uchar(o.midi.at(0)) != 0xD0)
+                return QList<QPair<int, int>>() << qMakePair(-1, int(o.midi.size()));
+            out << qMakePair(int(uchar(o.midi.at(1))) >> 4, int(uchar(o.midi.at(1))) & 0x0F);
+        }
+        return out;
+    };
+    auto sentTo = [](const QList<QPair<int, int>> &m, int strip) {
+        QList<int> v;
+        for (const auto &p : m)
+            if (p.first == strip)
+                v << p.second;
+        return v;
+    };
+
+    // Cues mode: no meters, nothing sent.
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    bt->meterTick();
+    QVERIFY(!bt->showsMeters(u));
+    QVERIFY(bt->meterLevels(u).isEmpty());
+    QVERIFY(meters().isEmpty());
+
+    // Show Tree mode: Dim, Wash and Hazer on strips 1-3.
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    const int ds = 0, ws = 1, hs = 2, hits = 3;
+    QCOMPARE(bt->stripLayer(u, ds), dimLayer);
+    QCOMPARE(bt->stripLayer(u, ws), layerOf[0]);
+    QCOMPARE(bt->stripLayer(u, hs), layerOf[1]);
+    QCOMPARE(bt->stripHit(u, hits), hit);
+    QCOMPARE(dimLevel(m_doc), 255);
+    QVERIFY(bt->showsMeters(u));
+    meters();
+    bt->meterTick();
+    QList<int> lv = bt->meterLevels(u);
+    QCOMPARE(lv.size(), 8);
+    QCOMPARE(lv.at(ds), 255);
+    QCOMPARE(lv.at(ws), 255);                   // its dimmer
+    QCOMPARE(lv.at(hs), -1);                    // a hazard's layer: never a meter
+    QCOMPARE(lv.at(hits), 0);                   // a hit not fired: dark, though the cue lights Dim
+    QCOMPARE(lv.at(4), -1);                     // a spare strip
+    QList<QPair<int, int>> m = meters();
+    QVERIFY2(!m.contains(qMakePair(-1, 3)), "a meter went out as three bytes");
+    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });  // 0xD: the top LED under the red one
+    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
+    QCOMPARE(sentTo(m, hs), QList<int>{ 0 });   // dark, once (whatever lit it before: Logic's)
+    QCOMPARE(sentTo(m, hits), QList<int>{ 0 });
+    QCOMPARE(sentTo(m, 4), QList<int>{ 0 });
+
+    // Held there: nothing again until the board would let it fall (180 ms), then each lit one.
+    now += 100;
+    bt->meterTick();
+    QVERIFY(meters().isEmpty());
+    now += BoardTransport::kMeterKeepMs - 100;
+    bt->meterTick();
+    m = meters();
+    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });
+    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
+    QCOMPARE(m.size(), 2);
+
+    // The hit fired: its strip reads its lights while it plays; stopped, dark again.
+    hitFn->start(m_doc->masterTimer(), FunctionParent::master());
+    QCOMPARE(dimLevel(m_doc), 255);
+    QVERIFY(hitFn->isRunning());
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(hits), 255);
+    QCOMPARE(sentTo(meters(), hits), QList<int>{ 13 });
+    hitFn->stop(FunctionParent::master());
+    dimLevel(m_doc);
+    QVERIFY(!hitFn->isRunning());
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(hits), 0);
+    QCOMPARE(sentTo(meters(), hits), QList<int>{ 0 });
+
+    /* The output moves under the cue (a chase, an effect: here a writer
+       over it): the meter follows on its own tick, the fader holds still. */
+    Universe *uni = iom->universe(0);
+    QVERIFY(uni != nullptr);
+    QSharedPointer<GenericFader> over = uni->requestFader(Universe::Override);
+    {
+        GenericFader::ChannelRef fc = over->getChannelFader(m_doc, uni, Fixture::invalidId(), 0);
+        fc->addFlag(FadeChannel::Override);
+        fc->setStart(64);
+        fc->setCurrent(64);
+        fc->setTarget(64);
+    }
+    const auto dropOver = qScopeGuard([uni, over]() { uni->dismissFader(over); });
+    QCOMPARE(dimLevel(m_doc), 64);
+    const int motorBefore = xt.lampMessages(513u + 4096u * ds);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ds), 64);
+    QCOMPARE(int(BoardTransport::mcuMeterValue(64)), 3);
+    m = meters();
+    QCOMPARE(sentTo(m, ds), QList<int>{ 3 });
+    QVERIFY(sentTo(m, ws).isEmpty());           // unchanged, not due yet
+    QCOMPARE(xt.lampMessages(513u + 4096u * ds), motorBefore);
+
+    // AUX: the colour V-Pots; the wash's meter is its red now, the V-Pot's push: its green (none).
+    QVERIFY(xtKey(xt, kAux));
+    QCOMPARE(bt->vpotFamily(u), BoardTransport::VPots::Colour);
+    QCOMPARE(bt->vpotPart(u, ws), int(BoardCueEdit::Red));
+    dimLevel(m_doc);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), 255);
+    QCOMPARE(bt->meterLevels(u).at(ds), 64);    // no colour: its level still
+    QVERIFY(xtKey(xt, 32 + ws));
+    QCOMPARE(bt->vpotPart(u, ws), int(BoardCueEdit::Green));
+    meters();
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), 0);
+    QCOMPARE(sentTo(meters(), ws), QList<int>{ 0 });
+    QVERIFY(xtKey(xt, kAux));
+    QCOMPARE(bt->vpotFamily(u), BoardTransport::VPots::Position);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), 255);
+
+    // MUTE on the wash: it plays nothing, its meter has nothing; again: back.
+    QVERIFY(xtKey(xt, kXtMute1 + ws));
+    QVERIFY(st->isPreviewMuted(c1, layerOf[0]));
+    meters();
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), -1);
+    QCOMPARE(sentTo(meters(), ws), QList<int>{ 0 });
+    QVERIFY(xtKey(xt, kXtMute1 + ws));
+    dimLevel(m_doc);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), 255);
+
+    /* The wash patched elsewhere: its meter reads it there, a turn later
+       (each light's channels are kept until the patch changes). The cue
+       still plays the old address until it starts again; the new one has
+       a writer of its own. */
+    wash->setAddress(5);
+    {
+        GenericFader::ChannelRef fc = over->getChannelFader(m_doc, uni, wash->id(), 0);
+        fc->addFlag(FadeChannel::Override);
+        fc->setStart(200);
+        fc->setCurrent(200);
+        fc->setTarget(200);
+    }
+    settle();
+    dimLevel(m_doc);
+    QCOMPARE(int(uchar(uni->preGMValues().at(5))), 200);
+    QCOMPARE(int(uchar(uni->preGMValues().at(10))), 255);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(ws), 200);
+
+    /* A frame being built (the universe thread holding its frame) is never
+       waited for: the tick keeps the last frame it read and goes on. */
+    std::atomic<bool> held(false), release(false);
+    QThread *frame = QThread::create([uni, &held, &release]() {
+        uni->m_frameMutex.lock();
+        held = true;
+        while (!release)
+            QThread::msleep(5);
+        uni->m_frameMutex.unlock();
+    });
+    frame->start();
+    // No event loop while the frame is held (QTRY_VERIFY runs one): a refresh waiting in it reads this frame, for good.
+    QElapsedTimer waited;
+    waited.start();
+    while (!held && waited.elapsed() < 5000)
+        QThread::msleep(1);
+    if (!held)
+    {
+        release = true;
+        frame->wait();
+        delete frame;
+        QFAIL("the frame thread never took the frame in 5 s");
+    }
+    QElapsedTimer took;
+    took.start();
+    bt->meterTick();
+    const qint64 ms = took.elapsed();
+    release = true;
+    frame->wait();
+    delete frame;
+    QVERIFY2(ms < 500, qPrintable(QStringLiteral("the tick waited %1 ms for the frame").arg(ms)));
+    QCOMPARE(bt->meterLevels(u).at(ds), 64);
+    QVERIFY(bt->lastMeterTickNs() > 0);
+
+    // None of it in the Board Log (tens a second): only that meters went on.
+    const QList<SurfaceBoardLog::Entry> log = m_doc->surfaceSetup()->boardLog()->entries(u);
+    for (const SurfaceBoardLog::Entry &e : log)
+        QVERIFY2(e.bytes.isEmpty() || uchar(e.bytes.at(0)) != 0xD0, qPrintable(e.text));
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("Meters on")));
+
+    // Back to Cues: the lit meters dark at once, no more meters.
+    QVERIFY(bt->meterMessages() > 0);
+    meters();
+    QVERIFY(xtKey(xt, kCues));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(!bt->showsMeters(u));
+    m = meters();
+    QCOMPARE(sentTo(m, ds), QList<int>{ 0 });
+    QCOMPARE(sentTo(m, ws), QList<int>{ 0 });
+    const int sent = bt->meterMessages();
+    now += 1000;
+    bt->meterTick();
+    QCOMPARE(bt->meterMessages(), sent);
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("Meters off")));
+}
+
 void SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

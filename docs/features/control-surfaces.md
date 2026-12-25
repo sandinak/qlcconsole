@@ -1954,7 +1954,7 @@ As with layers these are edits: Design only, and nothing but **ENTER**'s
 store is kept in the show. In Operate and Rehearsal the board says so.
 
 **A cue's target moves (0.7).** After its layers and hits, each target the
-cue moves (a person, a mark: [Moves in a cue](../design/BLOCKING.md#moves-in-a-cue-2026-12-24))
+cue moves (a person, a mark: [Target moves](show-tree.md#target-moves))
 has a strip, cyan, the target's name on top and where it goes below
 (*DSC*, as the Show Tree's row says it). A move tracked in from an earlier
 cue is blue (*T 1.1.2*): it belongs to that cue, so only **REC** works on it.
@@ -1973,6 +1973,29 @@ fader sets the level the cue will use, and **ENTER** stores it, but in
 Design the hazard stays off: an edit never reaches a hazard. What the
 fader may do with a hazard while a show runs (Rehearsal and Operate) comes
 with the hazard arming work and isn't on the board yet.
+
+**Level meters (0.7).** In Show Tree and Build mode each strip's meter
+shows what its layer puts out now: the brightest of its lights on the
+output. The fader is the layer's level; the meter moves by itself with a
+chase, an effect, a fade or a hit while the fader holds still (a candle
+effect flickers its meter, a layer fading in climbs). With **AUX** up (the
+colour V-Pots) the meter is the colour part the strip's lower line names:
+the brightest red of the layer's lights, say. Inside a layer each light's
+strip shows that light, and at its colour parts each part. A hit's strip
+is dark until the hit fires, then shows its lights while it plays.
+Nothing shows on a hazard's layer (a meter never says a hazard is out),
+stage machinery, a target's move, a layer muted or quiet while another is
+soloed, an effect's settings, or in Cues, Timeline and Speed mode. Two
+layers that share a light both show it: the output does not say which
+layer lit it. The board's top (red) light is never lit; on a mixer it
+means clipping.
+
+The meters read the output ten times a second and never wait for it, so
+they never hold up a key, **GO** or Blackout. They are not written in the
+Board Log, which would fill in seconds: it says when the meters go on and
+off, and how long the longest reading took. The iCON P1-M lights its
+12-segment meters the same way, and the Connections map draws them lit as
+the board does.
 
 **Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
 its lights on the faders: one light a fader, in the order the layer lists
