@@ -5660,10 +5660,21 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
     SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
     QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
     settle();
-    ControlMap *cm = m_doc->controlMap();
-    for (quint32 ch : { 32u, 39u, 64u, 71u })      // S 1, S 8, R 1, R 8
-        cm->setBinding({ 0, ch, ControlMap::cue(0x2000 + ch), ControlMap::Toggle });
-    settle();
+    // The words are the show's hit buttons (Show Settings, Hit Buttons).
+    auto words = [](const QList<SurfaceKeyLabels::Strip> &strips, const QString &name) {
+        QStringList says;
+        for (const SurfaceKeyLabels::Strip &st : strips)
+            for (const SurfaceKeyLabels::Key &k : st.keys)
+                if (st.name == name)
+                    says << SurfaceKeyLabels::stripText(k);
+        return says;
+    };
+    auto numbered = [](const QString &word, int n) {
+        QStringList l;
+        for (int i = 1; i <= n; ++i)
+            l << word.arg(i);
+        return l;
+    };
     QWidget parent;
     QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, nk, &parent);
     QVERIFY2(!o.isNull(), "no offer for the nanoKONTROL2");
@@ -5676,6 +5687,8 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
         names << st.name;
     names.sort();
     QCOMPARE(names, QStringList({ QStringLiteral("R 1 to R 8"), QStringLiteral("REW to REC"), QStringLiteral("S 1 to S 8") }));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("S 1 to S 8")), numbered(QStringLiteral("H%1"), 8));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("R 1 to R 8")), numbered(QStringLiteral("Show %1"), 8));
     const QString stock = dlg->stockLine();
     QVERIFY2(stock.contains(QStringLiteral("above their keys: S 1 to S 8")), qPrintable(stock));
     QVERIFY2(stock.contains(QStringLiteral("below their keys: R 1 to R 8")), qPrintable(stock));
@@ -5694,9 +5707,14 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
         settle();
         QVERIFY(maps.view(0)->grab().save(dir + QStringLiteral("/nanokontrol2-map.png")));
     }
-    // One label a key: S 1, S 8, R 1, R 8, GO and Back, not the 35 keys.
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, dlg->strips(), 12, &error).size()), 3);
+    }
+    // One label a key: the 16 hit buttons, GO and Back, not the 35 keys.
     dlg->setRowStrips(false);
-    QCOMPARE(int(dlg->keys().size()), 6);
+    QCOMPARE(int(dlg->keys().size()), 18);
     dlg->setTapeMm(0);
     QCOMPARE(int(dlg->keys().size()), 35);      // a sheet still has every key
     delete dlg;
@@ -5704,8 +5722,6 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
     SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 1, kMaize,
                         profile("MaizeDMX-Playback-Controller.qxi"));
     QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
-    settle();
-    cm->setBinding({ 1, 128, ControlMap::job(ControlMap::ClearSelectionTarget), ControlMap::StartOnly });
     settle();
     QVERIFY(LabelStripOffer::offer(m_doc, 1, kMaize, &parent) == nullptr);
     SurfaceMaps maps(m_doc);
@@ -5715,9 +5731,16 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
     SurfaceKeyLabelsDialog md(mv);
     md.setTapeMm(12);
     md.setRowStrips(true);
-    QVERIFY(!md.strips().isEmpty());
+    QCOMPARE(int(md.strips().size()), 2);
     QCOMPARE(md.strips().first().name, QStringLiteral("1 to 10"));
+    QCOMPARE(words(md.strips(), QStringLiteral("1 to 10")), numbered(QStringLiteral("H%1"), 10));
+    QCOMPARE(words(md.strips(), md.strips().last().name), numbered(QStringLiteral("Show %1"), 10));
     QVERIFY2(md.sizeLine().contains(QStringLiteral("not measured")), qPrintable(md.sizeLine()));
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, md.strips(), 12, &error).size()), 2);
+    }
 }
 
 void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()

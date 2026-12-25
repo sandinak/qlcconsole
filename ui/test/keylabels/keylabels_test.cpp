@@ -31,6 +31,7 @@
 #include "keylabels_test.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
+#include "hitbuttons.h"
 #include "pageset.h"
 
 namespace
@@ -618,17 +619,15 @@ const QString kMaize = QStringLiteral("MaizeDMX Playback Controller");
 const QString kP1m = QStringLiteral("iCON P1-M");
 const QString kNano = QStringLiteral("KORG nanoKONTROL2");
 
-/** Jobs as the app gives them: the hits by number, the show's own hits, the desk's keys. */
+/** Jobs as the app gives them: the show's hit buttons out of the box, the desk's keys. */
 std::function<QString(quint32)> otherBoardJob(const QString &profile)
 {
     return [profile](quint32 ch) -> QString {
-        if (profile == kMaize)
-            return ch >= 128 && ch <= 137 ? QStringLiteral("H%1").arg(ch - 127)
-                 : ch >= 143 && ch <= 152 ? QStringLiteral("Show %1").arg(ch - 142) : QString();
+        for (const HitButtons::Button &b : HitButtons::buttons())
+            if (b.board == profile && b.control == ch)
+                return HitButtons::shortText(b.job);
         if (profile == kNano)
-            return ch >= 32 && ch <= 39 ? QStringLiteral("H%1").arg(ch - 31)
-                 : ch >= 64 && ch <= 71 ? QStringLiteral("Show %1").arg(ch - 63)
-                 : ch == 41 ? QStringLiteral("GO") : ch == 43 ? QStringLiteral("Back") : QString();
+            return ch == 41 ? QStringLiteral("GO") : ch == 43 ? QStringLiteral("Back") : QString();
         static const QHash<quint32, QString> p1m = {
             { 176, QStringLiteral("◀ 1") }, { 177, QStringLiteral("1 ▶") }, { 174, QStringLiteral("◀ 8") },
             { 175, QStringLiteral("8 ▶") }, { 178, QStringLiteral("Timeline") },

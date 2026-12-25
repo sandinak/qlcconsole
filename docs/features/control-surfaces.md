@@ -1262,6 +1262,10 @@ Operate, as a show's trigger does.
     | **iCON P1-M** | CH to Flip | above the keys | ¼ in (6 mm) |
     | **MaizeDMX** | 1 to 10, and ◁ (Left) 1 to 10 | above the keys | the one you pick |
 
+    The hit keys say the show's [hit buttons](show-control.md#hit-buttons):
+    **H1** to **H10** for the cue's own hits, **Show 1** and up for the others.
+    Change a button there and the strip prints the new name.
+
     The nanoKONTROL2's sizes are from KORG's own picture and published size,
     so hold the first strip to the keys. The MaizeDMX's spacing isn't measured
     yet: the dialog says so, and no strip is offered when it is plugged in.
