@@ -127,6 +127,12 @@ public:
     quint32 addStation(const QString &name);
     bool removeStation(quint32 id);
 
+    /** What a phone user does, in the operator's words: printed on their
+     *  sheet (PhoneSheet::key() says whose; a spotter's too). Its own, not
+     *  the plan's: a change lets no phone go. */
+    QString job(const QString &key) const { return m_jobs.value(key); }
+    void setJob(const QString &key, const QString &text);
+
     /** Whether the card's @p showId, @p id and @p token are a station's of
      *  this show now (constant time over the secrets) */
     bool pairMatches(const QString &showId, quint32 id, const QString &token) const;
@@ -185,6 +191,7 @@ private:
 
     Doc *m_doc;
     Plan m_plan;
+    QHash<QString, QString> m_jobs;
     QSet<quint32> m_phones;
     /** Clear every acknowledgement if the next cue is not the one they
      *  were given for (says liveChanged) */

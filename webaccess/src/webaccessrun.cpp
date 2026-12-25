@@ -134,6 +134,11 @@ bool WebAccessRun::pinRequired() const
     return m_doc->operateSettings()->hasPin();
 }
 
+bool WebAccessRun::pinLockedOut() const
+{
+    return m_locked && m_lockout.elapsed() < kLockoutMs;
+}
+
 WebAccessRun::PinResult WebAccessRun::checkPin(const QString &pin)
 {
     if (m_locked)

@@ -109,6 +109,7 @@ private slots:
     void noPreviewControlClosesTheCurtain_data();
     void noPreviewControlClosesTheCurtain();
     void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
+    void aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt();
     /** cueLevels() of a few fixtures: each one's bytes as the whole
      *  cue's, worked out from only the scenes that set them. */
     void aFewFixturesLevelsAreTheirsInTheWholeCue();

@@ -43,7 +43,15 @@ class OutputRuleKeeper;
  *           standby call and still held, not REFUSED or CUT -- or a
  *           Running hazard armed by every spotter on its list) and the NEXT cue -- the one GO plays --
  *           fires it;
- *   Firing  RED: its output is live now (OutputRuleKeeper::hazardLive()).
+ *   Firing  RED: its output is live now (OutputRuleKeeper::hazardLive());
+ *   Preview GREEN, dashed, tagged SAFE: Design, where the cue picked (or
+ *           played) sets it above off. Drawn as it would look; the real
+ *           unit is held safe (OutputRuleKeeper::PicturePreview);
+ *   Skipped an outline tagged SKIPPED: Rehearsal, where the cue playing sets
+ *           it above off and it was not cleared, or is locked out;
+ *   Dry     GREEN, dashed, tagged DRY RUN: Rehearsal or Operate, cleared and
+ *           its cue up, drawn as it would look, while the real unit stays
+ *           off (OutputRuleKeeper::PictureDry).
  *
  *  One per view. It only READS the keeper and the cue runner's list; it
  *  polls on a timer that runs while the view is shown (setActive()), 5 Hz
@@ -55,7 +63,7 @@ class QLC_UI_EXPORT HazardViz : public QObject
     Q_OBJECT
 
 public:
-    enum State { Idle = 0, Next, Firing };
+    enum State { Idle = 0, Next, Firing, Preview, Skipped, Dry };
 
     explicit HazardViz(Doc *doc, QObject *parent = nullptr);
 
@@ -95,6 +103,10 @@ public:
     QList<quint32> hazards() const { return m_hazards; }
     State state(quint32 fixtureId) const { return State(m_state.value(fixtureId, Idle)); }
     bool isBurst(quint32 fixtureId) const { return m_burst.contains(fixtureId); }
+    /** Nobody is on its spotter list: it never fires, and its tag says so */
+    bool hasNoSpotter(quint32 fixtureId) const { return m_noSpotter.contains(fixtureId); }
+    /** A laser: its own light is its effect, so no haze is drawn round it */
+    bool isLaser(quint32 fixtureId) const { return m_lasers.contains(fixtureId); }
     /** Seconds since @p fixtureId went out; negative when it is not. */
     qreal age(quint32 fixtureId) const;
     /** Something is out: the view keeps repainting. */
@@ -103,6 +115,19 @@ public:
     /** A state ring and tint at @p c (pixels) for @p s; nothing for Idle. */
     static void drawState(QPainter &p, const QPointF &c, State s, qreal radius = kRingRadius);
     static constexpr qreal kRingRadius = 20.0;
+    /** The state's word in a tag under a ring at @p c (@p p's coordinates)
+     *  of @p radius: SAFE on green hashes with "preview only", SKIPPED in an
+     *  outline. With @p noSpotter, NO SPOTTER in red in
+     *  any state, for nothing fires it. Its size is the screen's, whatever @p p's zoom. Nothing for
+     *  the other states. Returns its rectangle on the screen. */
+    static QRectF drawTag(QPainter &p, const QPointF &c, State s, qreal radius = kRingRadius,
+                          bool noSpotter = false);
+    /** Skipped: the outline of what would have come out, nothing filled: a
+     *  cone along @p along (a Burst), or with no @p along a circle. */
+    static void drawSkippedOutline(QPainter &p, const QPointF &c, const QPointF &along, qreal radius);
+    /** The age a preview's effect is drawn at: a still picture, so a cue
+     *  picked in Design costs no repaints */
+    static constexpr qreal kStillAge = 0.6;
     /** The flat views' effect: rings opening out from @p c while the hazard
      *  is out (@p burst), or a soft haze (running). @p age in seconds. */
     static void drawMark(QPainter &p, const QPointF &c, bool burst, qreal age, qreal scale = 1.0);
@@ -124,6 +149,8 @@ private:
     bool m_active = false;
     QList<quint32> m_hazards;
     QSet<quint32> m_burst;
+    QSet<quint32> m_lasers;
+    QSet<quint32> m_noSpotter;
     QHash<quint32, int> m_state;
     QHash<quint32, qint64> m_since;     ///< when each went out (m_clock ms)
     QElapsedTimer m_clock;

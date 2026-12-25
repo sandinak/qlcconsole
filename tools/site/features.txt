@@ -153,7 +153,7 @@ Following timecode | shows.md#following-timecode | Play the Timeline from incomi
 
 ## Hazards and spotters
 Behaves as | fixture-manager.md#behaves-as | Every fixture is a light, machinery or a hazard. | 0.6
-Burst and Running hazards | fixture-manager.md#hazard-types | Flame and CO₂ fire only while held; haze only once armed. | 0.6
+Burst and Running hazards | fixture-manager.md#what-a-hazards-fixture-carries | Flame and CO₂ fire only while held; haze only once armed. | 0.6
 Spotters on phones | fixture-manager.md#spotters-on-phones-one-tick | Each spotter holds a hazard from their phone, paired by a QR code. | 0.6
 Show only output rule | fixture-manager.md#output-rules | Lasers, foggers and relays fire only from a running show.
 Spotter status on a board | control-surfaces.md#spotter-status-on-a-board | Each spotter's state on a board's lamps. | 0.6
