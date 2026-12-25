@@ -1591,6 +1591,12 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         note(universe, timelineCycleOn() ? tr("CYCLE: the Timeline's cycle on")
                                          : tr("CYCLE: the Timeline's cycle off"));
     }
+    else if (is("rewind") && m_shift.contains(universe) && m_timeline.seek && !playing)
+    {
+        // Shift + REW: the start in one press. Playing (Operate), Shift is REW's guard.
+        m_timeline.seek(0);
+        note(universe, tr("SHIFT + REW: the start of the Timeline"));
+    }
     else if ((is("rewind") || is("ff")) && m_nudge.contains(universe))
     {
         // NUDGE lit: a beat (BEATS on the display) or a second (SMPTE) back or on.

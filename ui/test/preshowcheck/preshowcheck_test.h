@@ -59,6 +59,8 @@ private slots:
     void thisComputer();
     /** The footer's other entries: Show Details… opens the readiness dialog */
     void readinessFooter();
+    /** A clip set to a projector that isn't plugged in */
+    void videoScreens();
     /** Each line says its state in a symbol and a word; the summary too;
      *  the channel check is by hand and offers Quick Focus */
     void neverColourAlone();

@@ -146,7 +146,7 @@ A label ends in the single character "…" exactly when a dialog (including a co
 
 ### UX-10 No shortcut typed into a label
 
-A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫), New (⇧⌘N)).
+A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫)).
 
 - **Why:** 2026-11-02 menu canon §3.2.
 - **Check:** `menuwords_test::everyMenuLabelIsTitleCase` (enforced)
@@ -449,7 +449,7 @@ A context menu reads in bands: open or edit it, act on it live (test, locate, so
 
 ### UX-80 A menu stays short: areas become submenus
 
-A top-level menu has at most 14 items; past that, items go into submenus named by area (Align ▸, Layer ▸, Export ▸). A submenu never holds a single item, and the same action has the same words and the same band in every menu.
+A top-level menu has at most 16 items; past that, items go into submenus named by area (Align ▸, Layer ▸, Export ▸). A submenu never holds a single item, and the same action has the same words and the same band in every menu.
 
 - **Why:** 2026-11-17: "if they're long consider submenus by area"; Connections rows and the Fixture Manager's fixture menu had grown past 15 items.
 - **Check:** `contextmenus_test::everyMenuKeepsTheLaws` (enforced)

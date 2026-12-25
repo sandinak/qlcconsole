@@ -1326,7 +1326,7 @@ QList<quint32> Doc::functionFunctions(quint32 fid) const
 }
 
 void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                          bool append) const
+                          bool append, const QSet<quint32> *only) const
 {
     if (m_lastLook == NULL)
         return;
@@ -1334,6 +1334,8 @@ void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
     QList<LastLookEffect::ChannelHold> holds;
     foreach (quint32 fxiId, functionFixtures(fid))
     {
+        if (only != NULL && !only->contains(fxiId))
+            continue;
         Fixture *fxi = fixture(fxiId);
         if (fxi == NULL)
             continue;
@@ -1943,6 +1945,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setTransport(fixture->transport());
         newFixture->setStageLook(fixture->stageLook());
         newFixture->setBehaviourSetting(fixture->behaviourSetting());
+        newFixture->setMovedByPerson(fixture->isMovedByPerson(), fixture->movedByStation());
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setHazardWords(fixture->hazardClearanceMm(), fixture->hazardNotes());
@@ -3067,6 +3070,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
+    m_showTree->linkPlainEffectBases();
 
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer

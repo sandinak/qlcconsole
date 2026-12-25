@@ -2323,9 +2323,6 @@ void ProgrammingManager_Test::newHereMakesASceneInTheFolder()
     mgr.resize(1200, 800);
     mgr.show();
     QVERIFY(QTest::qWaitForWindowExposed(&mgr));
-    QShortcut *sc = mgr.findChild<QShortcut *>("buildNewHere");
-    QVERIFY(sc != nullptr);
-    QCOMPARE(sc->key(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     ProgrammingOutline *o = mgr.m_outline;
     mgr.setSection(ProgrammingManager::ScenesSection);
     o->rebuild();

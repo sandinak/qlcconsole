@@ -58,6 +58,23 @@ watchdog force-stops it at 8 GB on the Macs that `UC_RESTART=` in `poolwatch.con
 names (his OK for dink, brm and brm2, 2026-12-19; empty turns it off), at most once an
 hour each. It asks only when that fails or Universal Control doesn't come back.
 
+**Found on 2026-12-24: our test programs were apps.** Of the memory below that belongs to
+no process, this is the part gates cause. 195 test programs were built as `.app` bundles,
+in three legs, in a folder that is new for every gate. macOS adds each app it finds
+(Spotlight) or runs to its app database (Launch Services) and saves the whole database
+again, about 265 MB on brm; WindowServer keeps the replaced copies until a restart. Two
+full gates in a row on brm, the same 350 tests a leg:
+
+| | Memory lost | Apps added | Database saves |
+|---|---|---|---|
+| test programs as .app bundles | 1.5 GB | 2,190 | 249 |
+| as plain programs | 0.2 GB | 64 | 13 |
+
+So `qlc_guard_test_programs()` in the top `CMakeLists.txt` builds every test program
+plain, whatever its own `add_executable()` says. Keep it that way; a test that truly needs
+a bundle should be the only one. Memory already lost comes back only with a restart. val
+also loses about 3.5 GB a day with no gate running: that has another cause, not found yet.
+
 **Memory that belongs to no process**, on ender. From the restart on December 12 to the
 19th it grew 34.3 GB in 57 hours with gates (0.6 GB an hour) and 0.2 GB in the other
 108. That ties it to gates, but the step that causes it is not proven. Only a restart

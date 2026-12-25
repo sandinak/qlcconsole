@@ -72,6 +72,9 @@ public:
      *  edit its cues there."); empty when none was refused. */
     QString lastRefusal() const { return m_lastRefusal; }
 
+    /** @reimp — deletes the cues picked in it */
+    QAction *ownRemoval(QMenu *menu) override;
+
 protected:
     /** @reimp — keep the chase name in a compact top strip so it doesn't clash
      *  with the per-cue labels drawn in the body. */
@@ -80,6 +83,8 @@ protected:
 
     /** @reimp */
     void contextMenuEvent(QGraphicsSceneContextMenuEvent *) override;
+    /** @reimp — the cues picked in it: their timing */
+    void addOwnEntries(QMenu *menu) override;
 
     /** Drag a step boundary to retime individual cues. When the press is on an
      *  interior step divider we resize that step's hold; otherwise we defer to

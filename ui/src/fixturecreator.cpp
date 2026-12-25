@@ -58,7 +58,7 @@ QList<quint32> FixtureCreator::addFromDialog(QWidget *parent, Doc *doc, bool inv
     }
 
     const std::unique_ptr<GroupEdits::Adding> adding(
-        addToGroup != nullptr ? new GroupEdits::Adding(doc, addToGroup->id()) : nullptr);
+        addToGroup != nullptr ? new GroupEdits::Adding(doc, addToGroup->id(), false) : nullptr);
     QString name = af.name();
     quint32 address = af.address();
     quint32 universe = af.universe();
