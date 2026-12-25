@@ -198,7 +198,8 @@ a depth line before it is built.
    beat-quantized Swop in "Backlog — asked for" folds into it.
 4. **Flame, CO₂, confetti and cold spark drawn in the Rig View**: hazard
    bursts draw nothing today (the concert effects survey, 2026-12-20, item
-   3; deferred then because the rig has no SFX units).
+   3; deferred then because the rig has no SFX units). Agreed again by the
+   owner 2026-12-24, after the comparison with other visualizers (item 10).
 5. **MVR rig file import** (G6): bring in a rig (fixtures, positions,
    patch) from an MVR file made by another console or a CAD tool.
 6. **OLA nodes: Fix on Node and discovery** beyond today's read-only check
@@ -230,6 +231,23 @@ a depth line before it is built.
    is one row there, its members take its spotters: one that joins gets
    them, one that leaves keeps what it had, and either change disarms it and
    shows in Show Review. It is never left with nobody without saying so.
+10. **A perspective camera in the Rig Overview** (owner, 2026-12-24, for
+    after the February show; ROI: every picture and clip of the rig reads as
+    a room, and a saved view can be a real seat; depth: Standard, one choice
+    in the View menu). Today the view is orthographic: near and far things
+    draw the same size. The projection, the depth buffer, picking and the
+    pointer's readout (`StructureStudioView::worldAt()`) all assume that, so
+    scope those first. From the comparison with other visualizers
+    (https://claude.ai/artifact/37ChPjz7vEdVacKGsNZYcb): Eos and grandMA3
+    have one.
+11. **Save a picture or a video of a cue or a song from the Rig Overview**
+    (owner, 2026-12-24, for after the February show; ROI: a director sees
+    the show before load-in, and it promotes the feature; depth: Standard).
+    The picture is the small half and can go first. Best after item 10, so
+    what is saved is in perspective.
+
+Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
+companion. The Rig Overview is good enough for what the app is for.
 
 ### Later (after 0.8, not scheduled)
 
