@@ -89,6 +89,7 @@
 #include "venuefromshowdialog.h"
 #include "surfacesetupdialog.h"
 #include "preshowcheck.h"
+#include "cuechooser.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "rdmdevicesdialog.h"
@@ -446,6 +447,9 @@ QList<Row> windows()
                 })
          << row("NetworkTopologyDialog", QStringLiteral("Network Topology"),
                 [](App *a) { studio(a)->slotEditNetworkNode(0); })
+         << row("CueChooser", QStringLiteral("Choose a Cue"),
+                // Use in Cue ▸ Choose a Cue…, on any light's right-click.
+                [](App *a) { CueChooser::choose(a->m_doc, QStringLiteral("Front Wash"), a); })
          << row("PatchListDialog", QStringLiteral("Patch List"),
                 [](App *a) {
                     // The plot's More menu (a tool button's menu).

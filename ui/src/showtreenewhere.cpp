@@ -21,6 +21,7 @@
 #include <QTreeWidget>
 #include <QLineEdit>
 #include <QLabel>
+#include <QTimer>
 
 #include "showtreeview.h"
 #include "showtreecontroller.h"
@@ -32,20 +33,17 @@
 
 using namespace ShowTree;
 
-/* ⇧⌘N, New (here): the next thing the selection calls for -- a production,
-   a cue list, a cue after the selected one, a layer in the cue, a look. The
+/* ⌘N in the Show Tree: a new cue after the selected one (a hit in the Hits;
+   a production or a cue list when there is no list to put a cue in). The
    plan is worked out once, for the Edit menu's text and for the doing. */
 
 struct ShowTreeView::NewHerePlan
 {
-    enum What { Nothing, Production, CueList, Cue, Layer, PickLayer, Look, Bench };
+    enum What { Nothing, Production, CueList, Cue, Look, Bench };
     What what = Nothing;
     quint32 production = ShowTree::invalidId();
     quint32 list = ShowTree::invalidId();
-    quint32 cue = ShowTree::invalidId();
     int after = -1;                     //!< Cue: after this index of the list
-    QList<quint32> groups, fixtures, sets;
-    QString where;                      //!< PickLayer: the cue, as the tree labels it
     QString label;
 };
 
@@ -81,51 +79,8 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
             return plan;
         }
 
-    // What the Library has selected that can be a layer's target.
-    for (QTreeWidgetItem *item : m_library->selectedItems())
-    {
-        const int kind = item->data(0, KindRole).toInt();
-        const quint32 id = item->data(0, IdRole).toUInt();
-        if (kind == LibGroup && !plan.groups.contains(id))
-            plan.groups << id;
-        else if (kind == LibFixture && !plan.fixtures.contains(id))
-            plan.fixtures << id;
-        else if (const quint32 set = setOfRow(item); set != invalidId() && !plan.sets.contains(set))
-            plan.sets << set;
-    }
-    const bool targets = !plan.groups.isEmpty() || !plan.fixtures.isEmpty() || !plan.sets.isEmpty();
-    const bool inLibrary = focus != nullptr && (focus == m_library || m_library->isAncestorOf(focus));
     const NodeKind kind = currentKind();
     const quint32 cueId = currentCueId();
-
-    auto layerOn = [&](quint32 cue) {
-        const CueList *l = m_st->listOfCue(cue);
-        plan.cue = cue;
-        Target t;
-        t.groups = plan.groups;
-        t.fixtures = plan.fixtures;
-        const QString where = l != nullptr ? m_st->cueLabel(*l, l->indexOf(cue)) : QString();
-        QString on = m_st->targetLabel(t);
-        if (!plan.sets.isEmpty())
-        {
-            QStringList names;
-            if (!on.isEmpty())
-                names << on;
-            for (quint32 s : plan.sets)
-                if (const GroupSet *gs = m_st->groupSet(s))
-                    names << gs->name;
-            on = names.join(QStringLiteral(", "));
-        }
-        plan.what = NewHerePlan::Layer;
-        plan.label = tr("New Layer on %1 in %2").arg(on, where);
-    };
-
-    // Groups picked in the Library: a layer on them in the selected cue.
-    if (inLibrary && targets && cueId != invalidId())
-    {
-        layerOn(cueId);
-        return plan;
-    }
 
     if (selectionInLooks())
     {
@@ -139,18 +94,9 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
 
     switch (kind)
     {
+    // A layer: the cue after its own, wherever in the cue you are.
     case LayerNode:
     case TrackedLayerNode:
-        if (targets)
-            layerOn(cueId);
-        else if (const CueList *l = m_st->listOfCue(cueId))
-        {
-            plan.what = NewHerePlan::PickLayer;
-            plan.cue = cueId;
-            plan.where = m_st->cueLabel(*l, l->indexOf(cueId));
-            plan.label = tr("New Layer in %1…").arg(plan.where);
-        }
-        return plan;
     case CueNode:
     {
         // A sub-cue: the next main cue after its cue, as + Cue makes it.
@@ -219,10 +165,24 @@ QString ShowTreeView::newHereLabel() const
 quint32 ShowTreeView::newHere()
 {
     if (m_renaming)
+    {
+        // The name being typed is kept (it lands a moment after its editor
+        // closes), then the next one is made: ⌘N, a name, ⌘N, a name.
+        m_tree->setFocus(Qt::ShortcutFocusReason);
+        if (!m_renaming)
+            QTimer::singleShot(0, this, [this]() { newHere(); });
         return invalidId();
-    const NewHerePlan plan = planNewHere();
+    }
+    NewHerePlan plan = planNewHere();
+    if (plan.what == NewHerePlan::Cue || plan.what == NewHerePlan::Look)
+    {
+        // A field of the cue's page being typed in is taken first, for the
+        // cue it is about; a new number may have moved that cue.
+        m_tree->setFocus(Qt::ShortcutFocusReason);
+        commitPendingCueEdits();
+        plan = planNewHere();
+    }
     quint32 made = invalidId();
-    quint32 madeCue = invalidId();      // a layer's cue
     switch (plan.what)
     {
     case NewHerePlan::Nothing:
@@ -252,35 +212,11 @@ quint32 ShowTreeView::newHere()
     case NewHerePlan::Cue:
         made = m_st->addCue(plan.list, plan.after, QString());
         break;
-    case NewHerePlan::PickLayer:
-        // A layer needs its fixtures: the cue selected (Return in the
-        // Library makes a layer in it, not adds to the layer) and the
-        // Library's filter to find them.
-        selectNode(plan.cue);
-        focusLibraryFilter();
-        m_hint->setText(tr("New layer in %1: pick its groups in the Library, then Return").arg(plan.where));
-        return invalidId();
-    case NewHerePlan::Layer:
-    {
-        const ShowTree::Cue *before = m_st->cue(plan.cue);
-        QList<quint32> had;
-        if (before != nullptr)
-            for (const ShowTree::Layer &l : before->layers)
-                had << l.id;
-        if (!dropTargets(plan.cue, plan.groups, plan.fixtures, false, plan.sets))
-            return invalidId();
-        if (const ShowTree::Cue *after = m_st->cue(plan.cue))
-            for (const ShowTree::Layer &l : after->layers)
-                if (!had.contains(l.id))
-                    made = l.id;
-        madeCue = plan.cue;
-        break;
-    }
     }
     if (made == invalidId())
         return invalidId();
     // Selected, its name in place to type (F2's editor).
-    selectNode(made, madeCue);
+    selectNode(made);
     if (QTreeWidgetItem *item = m_tree->currentItem())
         m_tree->scrollToItem(item);
     m_tree->setFocus(Qt::ShortcutFocusReason);

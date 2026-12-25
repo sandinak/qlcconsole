@@ -775,6 +775,11 @@ the footer uses; `ShowEmbedding` says whether the show carries a copy.
 Says: *"No definition for 'Warmdance XL-450' (4 fixtures). Install it or
 embed it."* [Fixtures ▸ Definition Updates]
 
+**FIX-30 Missing channel modifier.** · B · cheap ✓
+Detects: a channel whose modifier is only a name
+(`Fixture::missingModifierChannels()`): no file here, no copy in the show.
+Its values go out unchanged. Footer: `fixtures.nomodifier`.
+
 **FIX-02 Definition problems.** · W · cheap · v1 ✓
 Detects: `FixtureDefCheck::check()` Issues on definitions the show uses —
 Error as W, Warning as N — and a definition that loads but loses parts of
@@ -1589,6 +1594,7 @@ Branson's review), after the freeze lifts.
 | PAT-05 | Venue clashes, for every venue (overlap, not ours, slot) |
 | PAT-06 | A universe with fixtures and no output |
 | FIX-01 | Missing definitions |
+| FIX-30 | Missing channel modifiers |
 | FIX-02 | Definition problems (FixtureDefCheck) |
 | FIX-05 | Fixtures not on the plot (warning when focus, aim or power needs it) |
 | FIX-08 | Dead-marked lights still used |

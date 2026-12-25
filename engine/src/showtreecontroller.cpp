@@ -6159,6 +6159,42 @@ void ShowTreeController::linkEffectBases(const QList<ScenePlan> &plans, const QH
     }
 }
 
+/* The same for what is no longer the tree's: a detached list's cues, a
+   detached layer in a cue, a cue cloned in the Function Manager. Their
+   scenes still leave out what a scene beside them in their Collection
+   lights, and no plan says so any more: read from the scenes themselves.
+   A generated scene in a generated Collection is linked from its plan,
+   above, in the bake's order: not again here. */
+void ShowTreeController::linkPlainEffectBases()
+{
+    for (const Function *f : m_doc->functions())
+    {
+        const Collection *coll = qobject_cast<const Collection *>(f);
+        if (coll == nullptr)
+            continue;
+        const bool trees = m_generatedCollections.contains(coll->id());
+        QList<ScenePlan> plans;
+        QHash<int, quint32> sceneAt;
+        bool any = false;
+        for (quint32 fid : coll->functions())
+        {
+            const Scene *scene = qobject_cast<const Scene *>(m_doc->function(fid));
+            if (scene == nullptr)
+                continue;
+            ScenePlan plan;
+            plan.layer = int(plans.count());
+            plan.palettes = scene->palettes();
+            if (!trees || !m_generatedScenes.contains(fid))
+                plan.excluded = scene->excludedFixtures();
+            any = any || !plan.excluded.isEmpty();
+            sceneAt.insert(plan.layer, fid);
+            plans << plan;
+        }
+        if (any)
+            linkEffectBases(plans, sceneAt);
+    }
+}
+
 QList<ShowTreeController::ScenePlan> ShowTreeController::bakePlan(const CueList &list,
                                                                   const QList<ResolvedCue> &resolved,
                                                                   int index, const QHash<quint32, int> &order)
@@ -6718,9 +6754,10 @@ void ShowTreeController::bake()
                 ShowControl *sc = m_doc->showControl();
                 if (sc != nullptr && sameSteps(chaser->steps(), steps))
                 {
-                    const int loaded = sc->loadedStep(chaser->id());
-                    if (loaded >= 0)
-                        sc->moveLoaded(chaser->id(), ChaserRunner::followStep(have, steps, loaded));
+                    QList<int> held = sc->heldSteps(chaser->id());
+                    for (int &at : held)
+                        at = at >= 0 ? ChaserRunner::followStep(have, steps, at) : -1;
+                    sc->moveHeldSteps(chaser->id(), held);
                 }
             }
         }
@@ -6735,6 +6772,7 @@ void ShowTreeController::bake()
     for (auto it = m_planCache.begin(); it != m_planCache.end();)
         it = plannedCues.contains(it.key()) ? std::next(it) : m_planCache.erase(it);
 
+    linkPlainEffectBases();
     m_baking = false;
 
     // The current production's main list may have a (new) chaser now.
@@ -7139,7 +7177,10 @@ int ShowTreeController::ownCopyOneOffs(Scene *scene)
 
 Function *ShowTreeController::plainCopy(quint32 fid, QList<quint32> *made)
 {
-    return plainCopy(fid, made, 0);
+    Function *copy = plainCopy(fid, made, 0);
+    if (copy != nullptr)
+        linkPlainEffectBases();
+    return copy;
 }
 
 Function *ShowTreeController::plainCopy(quint32 fid, QList<quint32> *made, int depth)
@@ -8389,6 +8430,7 @@ void ShowTreeController::reset()
     // the stopped MasterTimer just before Doc deleted them (crash
     // 2026-11-13, File > Open over a show previewing a cue).
     m_productions.clear();
+    releaseStopHold();
     m_upCue = invalidId();          // the next show gives its ids out again
     stopPreview();
     m_sweepTimer->stop();     // nothing of the old show is left to sweep
@@ -8475,16 +8517,22 @@ void ShowTreeController::previewCue(quint32 cueId)
         stopPreview();
         return;
     }
-    // Again for the same cue is fine: it brings back what something else
-    // stopped (Stop all), and changes nothing otherwise.
+    // Again for the same cue is fine: it changes nothing. After STOP ALL it
+    // stays off the stage until a pick, Play or a GO (holdForStop()).
+    if (picksStayOffStage())
+    {
+        // Rehearsal: another cue is looked at, not played, until Play.
+        if (cueId != m_previewCue)
+            m_previewHeld = true;
+    }
+    // Held by a run: selecting stays off stage while a list runs; with
+    // none running any more, a cue selected plays again.
+    else if (m_previewHeld && listsRunning().isEmpty())
+        m_previewHeld = false;
     m_previewCue = cueId;
     if (!isLook(cueId))
         m_upCue = cueId;            // what a hit picked next is shown over
     setEditedCue(cueId);
-    // Held by a run: selecting stays off stage while a list runs; with
-    // none running any more, a cue selected plays again.
-    if (m_previewHeld && listsRunning().isEmpty())
-        m_previewHeld = false;
     syncPreview();
 }
 
@@ -8526,12 +8574,36 @@ void ShowTreeController::pickCue(quint32 cueId)
 {
     // The latest action wins: a pick after GO takes the stage back (over
     // the run, which keeps going underneath) until the next GO.
-    if (cue(cueId) != nullptr)
+    if (cue(cueId) != nullptr && !picksStayOffStage())
+    {
         m_previewHeld = false;
-    // In Design a cue picked is what a GO is in the show.
-    if (m_doc->mode() == Doc::Design && cue(cueId) != nullptr && m_doc->outputRuleKeeper() != nullptr)
-        m_doc->outputRuleKeeper()->endBlackoutCut();
+        releaseStopHold();
+        // In Design a cue picked is what a GO is in the show.
+        if (m_doc->mode() == Doc::Design && m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->endBlackoutCut();
+    }
     previewCue(cueId);
+}
+
+bool ShowTreeController::picksStayOffStage() const
+{
+    return m_doc->isRehearsalMode();
+}
+
+void ShowTreeController::holdPicksOffStage(quint32 cueId)
+{
+    if (!picksStayOffStage() || m_previewHeld)
+        return;
+    if (cueId == m_previewCue && !m_soloPlaying && m_soloLayer == invalidId())
+        return;
+    m_previewHeld = true;
+    syncPreview();
+    emit previewChanged();      // a Workbench Solo is no state of the preview's
+}
+
+bool ShowTreeController::previewStaysHeld() const
+{
+    return m_stopHeld || (m_previewHeld && (picksStayOffStage() || !listsRunning().isEmpty()));
 }
 
 void ShowTreeController::setEditedCue(quint32 cueId)
@@ -8772,6 +8844,7 @@ QStringList ShowTreeController::takeStageForRun()
     if (m_previewState == PreviewState::Playing)
         held << tr("the Show Tree preview");
     m_previewHeld = true;
+    releaseStopHold();      // a GO: the show goes on
     m_upCue = invalidId();          // the run's cue is up now
     syncPreview();
     emit stageTakenForRun(&held);
@@ -8780,10 +8853,28 @@ QStringList ShowTreeController::takeStageForRun()
 
 void ShowTreeController::resumePreview()
 {
-    if (!m_previewHeld)
+    if (!m_previewHeld && !m_stopHeld)
         return;
     m_previewHeld = false;
+    releaseStopHold();
     syncPreview();
+}
+
+void ShowTreeController::holdForStop()
+{
+    if (m_doc->isLocked())
+        return;
+    m_stopHeld = true;
+    syncPreview();
+    emit stopHeldChanged(true);
+}
+
+void ShowTreeController::releaseStopHold()
+{
+    if (!m_stopHeld)
+        return;
+    m_stopHeld = false;
+    emit stopHeldChanged(false);
 }
 
 void ShowTreeController::setPreviewSolo(quint32 cueId, quint32 layerId)
@@ -8894,12 +8985,13 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId, const QString &name)
 {
     if (!on)
         function = invalidId();
     if (!on)
         cueId = invalidId();
+    m_soloName = on ? name : QString();
     if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
         return;
     m_soloPlaying = on;
@@ -8920,9 +9012,11 @@ void ShowTreeController::syncRunHold()
        playing, so an auto-follow on to the next never flashes through.
        What the preview plays itself (a scene both share) stays up. */
     QSet<quint32> hold;
+    // STOP ALL lets the preview go before the run's functions have ended:
+    // what was held off stage stays so until they have, never a flash of it.
     const bool own = !m_doc->isLocked() && !m_previewHeld
                      && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark
-                         || m_soloPlaying);
+                         || m_soloPlaying || (m_stopHeld && !m_runMuted.isEmpty()));
     if (own)
     {
         QSet<quint32> containers;       // what the run starts its cues' functions from
@@ -9029,9 +9123,9 @@ void ShowTreeController::syncPreview()
         // Rehearsal mode previews as Design does (REHEARSAL_MODE.md B).
         state = PreviewState::NotDesign;
     }
-    else if (m_previewHeld)
+    else if (m_previewHeld || m_stopHeld)
     {
-        // A run took the stage (GO): nothing previews until Play.
+        // A run took the stage (GO), or STOP ALL: nothing previews until Play.
         state = PreviewState::Held;
     }
     else
@@ -9108,7 +9202,7 @@ void ShowTreeController::syncPreview()
     for (quint32 fid : want)
     {
         // start() is a no-op for a parent the function already has, and
-        // brings back one something else stopped (Stop all, a mode change).
+        // brings back one something else stopped (a mode change).
         if (Function *f = m_doc->function(fid))
         {
             startPreviewed(f);
@@ -9150,10 +9244,14 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
     if (keeper == nullptr)
         return;
+    // STOP ALL: a curtain stays where it is. What was held for the edit is
+    // let go by the next GO, or by leaving the preview, as before.
+    if (m_stopHeld && state == PreviewState::Held)
+        return;
     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
     // The Workbench's Solo stops the preview: its cue has the curtains then.
-    const bool solo = !own && m_soloPlaying && m_doc->mode() == Doc::Design && cue(m_soloPlayingCue) != nullptr
+    const bool solo = !own && m_soloPlaying && !m_doc->isLocked() && cue(m_soloPlayingCue) != nullptr
                       && (!m_previewHeld || listsRunning().isEmpty());
     if (!own && !solo)
     {
@@ -9183,7 +9281,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
         m_machineryGlide = -1;
         m_machineryCue = invalidId();
         // Nothing playing for real: drawn on where the cue had them.
-        keeper->releaseMachineryForEdit(uint(glide), m_doc->mode() == Doc::Design && !m_previewHeld
+        keeper->releaseMachineryForEdit(uint(glide), !m_doc->isLocked() && !m_previewHeld
                                                          && listsRunning().isEmpty());
         return;
     }
@@ -9193,7 +9291,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
 
 bool ShowTreeController::runHasStage() const
 {
-    return m_doc->mode() == Doc::Operate || (m_previewHeld && !listsRunning().isEmpty());
+    return m_doc->isLocked() || (m_previewHeld && !listsRunning().isEmpty());
 }
 
 QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const
@@ -9267,6 +9365,10 @@ void ShowTreeController::slotModeChanged()
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
+    releaseStopHold();
+    // Into Rehearsal too: the show has the stage until Play.
+    if (picksStayOffStage())
+        m_previewHeld = true;
     m_hitHolds.clear();
     if (m_doc->mode() == Doc::Design)
     {
@@ -9301,7 +9403,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
             {
                 const Function *f = m_doc->function(fid);
                 if (f != nullptr && f->isRunning() && !f->startedOnlyByPreview()
-                    && !m_doc->isLocked() && !m_previewHeld)
+                    && !m_doc->isLocked() && (!m_previewHeld || m_stopHeld))
                 {
                     // A curtain held for the edit travels over this cue's fade.
                     if (const Chaser *ch = qobject_cast<const Chaser *>(f))

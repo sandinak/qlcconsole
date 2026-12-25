@@ -2640,7 +2640,8 @@ void ConnectionsTree_Test::ctrlNAddsAndCtrlDDeletesAUniverseAndUndoPutsItBack()
     QVERIFY(del->shortcut().isEmpty());
     QCOMPARE(undo->shortcut(), QKeySequence(QKeySequence::Undo));
     // Connections' own: not the window's New / Dump DMX.
-    QCOMPARE(add->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    // (Shown beside Add Universe; the key is App's, App::newThing().)
+    QCOMPARE(add->shortcutContext(), Qt::WidgetShortcut);
     QCOMPARE(undo->shortcutContext(), Qt::WidgetWithChildrenShortcut);
 
     const quint32 before = io->universesCount();

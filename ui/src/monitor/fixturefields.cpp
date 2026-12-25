@@ -45,6 +45,7 @@
 #include "wleddevicewrite.h"
 #include "powerprofiledialog.h"
 #include "showsettingsdialog.h"
+#include "crewcalls.h"
 #include "outputrulekeeper.h"
 #include "lightcontrols.h"
 #include "monitor.h"
@@ -74,6 +75,9 @@ namespace
 /* "mixed": an extra item a combo shows while the fixtures differ, gone once
    one is chosen. Its data is -99 in every role a combo here reads. */
 const int MixedData = -99;
+
+/** Moved by's entries that aren't a crew station's id */
+enum MovedBy { MovedByStations = -2, MovedByMotor = -1, MovedByNobody = 0 };
 
 void comboMixed(QComboBox *cb, bool mixed)
 {
@@ -253,6 +257,33 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
         foreach (quint32 fid, m_fids)
             if (Fixture *fx = doc->fixture(fid))
                 fx->setBehaviourSetting(b);     // changed() -> the rules, the lists
+        finishEdit();
+    });
+
+    /* A curtain pulled by hand: its cue calls the crew instead of saying
+       it moved. One list: a motor, or a person at each crew station. */
+    m_movedBy = new QComboBox(parent);
+    m_movedBy->setObjectName(QStringLiteral("fixtureMovedBy"));
+    m_movedBy->setToolTip(tr("A motor: the cue moves it. A person: the cue calls the move on the Run tab and on the "
+                             "crew station's phone, and it counts as moved once somebody presses Done. GO never "
+                             "waits for that."));
+    form->addRow(tr("Moved by:"), m_movedBy);
+    connect(m_movedBy, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
+        if (m_loading || m_fids.isEmpty() || comboIsMixed(m_movedBy))
+            return;
+        const int to = m_movedBy->currentData(Qt::UserRole).toInt();
+        Doc *doc = m_monitor->m_doc;
+        if (to == MovedByStations)
+        {
+            reload();               // back to what it was; the page may add a station
+            ShowSettingsDialog::openPage(doc, m_parent, ShowSettingsDialog::Crew);
+            reload();
+            return;
+        }
+        emit aboutToEdit(QStringLiteral("movedBy"));
+        foreach (quint32 fid, m_fids)
+            if (Fixture *fx = doc->fixture(fid))
+                fx->setMovedByPerson(to != MovedByMotor, to > 0 ? quint32(to) : 0);
         finishEdit();
     });
 
@@ -759,7 +790,7 @@ void FixtureFields::setPowerCompact()
 void FixtureFields::hideAll()
 {
     for (QWidget *w : { static_cast<QWidget *>(m_look), static_cast<QWidget *>(m_owner),
-                        static_cast<QWidget *>(m_behaves), m_spotters, m_limits,
+                        static_cast<QWidget *>(m_behaves), static_cast<QWidget *>(m_movedBy), m_spotters, m_limits,
                         static_cast<QWidget *>(m_mountOn), static_cast<QWidget *>(m_towerPos),
                         static_cast<QWidget *>(m_colour), static_cast<QWidget *>(m_orientation),
                         static_cast<QWidget *>(m_face), static_cast<QWidget *>(m_placement),
@@ -1006,6 +1037,32 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
     }
     row(m_behaves, true);
     row(m_behavesWhy, !m_behavesWhy->text().isEmpty());
+
+    // Moved by: only for machinery (all of a selection).
+    {
+        bool machinery = true;
+        foreach (quint32 fid, m_fids)
+            machinery = machinery && FixtureRest::behaviour(doc->fixture(fid)) == Fixture::MachineryBehaviour;
+        if (machinery)
+        {
+            const QSignalBlocker block(m_movedBy);
+            m_movedBy->clear();
+            m_movedBy->addItem(tr("A motor"), int(MovedByMotor));
+            foreach (const CrewCalls::Station &s, doc->crewCalls()->stations())
+                m_movedBy->addItem(tr("A person: %1").arg(s.name), int(s.id));
+            m_movedBy->addItem(tr("A person, no crew station"), int(MovedByNobody));
+            m_movedBy->addItem(tr("Crew Stations…"), int(MovedByStations));
+            const int station = fx->isMovedByPerson() ? int(fx->movedByStation()) : int(MovedByMotor);
+            const int at = m_movedBy->findData(station, Qt::UserRole);
+            // A station removed since calls nobody.
+            m_movedBy->setCurrentIndex(at >= 0 ? at : m_movedBy->findData(int(MovedByNobody), Qt::UserRole));
+            comboMixed(m_movedBy, differs([doc, fx](quint32 f) {
+                const Fixture *o = doc->fixture(f);
+                return o != nullptr && o->isMovedByPerson() == fx->isMovedByPerson()
+                       && o->movedByStation() == fx->movedByStation(); }));
+        }
+        row(m_movedBy, machinery);
+    }
 
     // A hazard's spotters (H1): every one on its list holds (arms) it.
     {

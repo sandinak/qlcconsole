@@ -32,6 +32,7 @@
 #include <QFont>
 #include <QSize>
 #include <QMap>
+#include <QStringList>
 
 #include "truss.h"
 #include "measurementunits.h"
@@ -736,7 +737,7 @@ public:
         bool    visible = true;
         bool    locked  = false;
         bool    labels  = true;   ///< show item labels for members of this layer
-        int     order   = 0;      ///< ascending stacking / list order
+        int     order   = 0;      ///< place in the list, 0 at the top (listOrderDraws())
     };
 
     /** Fixed id of the always-present Default layer. */
@@ -799,6 +800,20 @@ public:
     /** Next unused layer id. */
     quint32 nextLayerId() const;
 
+    /** The plot draws in the order Plot Layers lists things: the top of the
+     *  list on top, for the layers and for what is in each (PlotStack). A
+     *  show saved before 0.7 has no such order and draws by kind, lights
+     *  over trusses over decks, until somebody orders its list. */
+    bool listOrderDraws() const { return m_listOrderDraws; }
+    void setListOrderDraws(bool on) { m_listOrderDraws = on; }
+    /** What was ordered by hand, as "kind:id" ("group:3", "fixture:12"), top
+     *  first: only the order between things in one place counts. What isn't
+     *  in it goes by kind (PlotStack). */
+    QStringList drawOrder() const { return m_drawOrder; }
+    void setDrawOrder(const QStringList &keys) { m_drawOrder = keys; }
+    /** Give the layers this order, first on top. Ids left out follow. */
+    void setLayersOrder(const QList<quint32> &ids);
+
 private:
     /** Anything at all on it: an object, a folder, a fixture. */
     bool layerInUse(quint32 id, const class PowerDistribution *pd, const class NetworkTopology *nt) const;
@@ -808,6 +823,8 @@ private:
 
     QMap<quint32, MonitorLayer> m_layers;
     quint32 m_activeLayerId = defaultLayerId;
+    bool m_listOrderDraws = true;
+    QStringList m_drawOrder;
     bool m_itemLocksOwn = true;   ///< see migrateLegacyLocks()
 
     /********************************************************************
@@ -1567,13 +1584,14 @@ public:
     bool hasShowTurn(quint32 fid) const { return m_showTurn.contains(fid); }
     int showTurn(quint32 fid) const { return m_showTurn.value(fid); }
 
+    /** Every fixture filed in group @a gid, at any level. */
+    QList<quint32> fixturesUnder(quint32 gid) const;
+
 private:
     QMap<quint32, FixtureRigProps> m_rigProps;
 
     /** Fixture -> the arranged group placing it, and where it is (metres). */
     typedef QMap<quint32, QPair<quint32, QVector3D> > Placed;
-    /** Every fixture filed in @a gid, at any level. */
-    QList<quint32> fixturesUnder(quint32 gid) const;
     Placed placedIn(const QList<quint32> &fids) const;
     /** Those placed by another group now stay where @a before says. */
     void keepPlaces(const Placed &before);

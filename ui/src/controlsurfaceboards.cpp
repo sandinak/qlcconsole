@@ -57,6 +57,8 @@
 #include "surfacelayout.h"
 #include "surfacemap.h"
 #include "surfacesetup.h"
+#include "controlsurfaceswindow.h"
+#include "inputdevicenotices.h"
 #include "showsettingsdialog.h"
 #include "controlowners.h"
 #include "consolejobsoffer.h"
@@ -119,6 +121,18 @@ int boardScore(const ControlSurfaceBoards::Board &b)
 }
 
 const int RowRole = Qt::UserRole + 1;
+}
+
+namespace
+{
+/* An unplugged board's status: why it isn't missing, when it isn't (not
+   used on this computer, not here for weeks, another venue's). */
+QString notHereStatus(const Doc *doc, const QString &device)
+{
+    const QString why = SurfaceAutoPatch::notExpectedReason(device, SurfaceAutoPatch::venueOf(doc));
+    return why.isEmpty() ? QCoreApplication::translate("ControlSurfaceBoards", "Not plugged in here")
+                         : QCoreApplication::translate("ControlSurfaceBoards", "Not plugged in here · %1").arg(why);
+}
 }
 
 QString ControlSurfaceBoards::sectionTitle(Section section)
@@ -245,7 +259,8 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 layoutsOf(b);
                 /* Not plugged in here: what a show opened on another
                    computer is, calmly (no warning sign: nothing is wrong). */
-                b.status = tr("Not plugged in here");
+                b.notUsed = SurfaceAutoPatch::notUsedHere(b.device);
+                b.status = notHereStatus(doc, b.device);
                 b.state = tr("Not plugged in here");
                 out << b;
                 break;
@@ -305,7 +320,8 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.plugged = false;
                 b.device = kept.uid;
                 b.plugin = kept.plugin;
-                b.status = tr("Not plugged in here");
+                b.notUsed = SurfaceAutoPatch::notUsedHere(b.device);
+                b.status = notHereStatus(doc, b.device);
                 b.state = tr("Not plugged in here");
             }
             b.name = profile.isEmpty() ? b.device : shortNameOf(profile, b.device);
@@ -534,6 +550,7 @@ QStringList ControlSurfaceBoards::mappedOf(Doc *doc, quint32 universe)
                                          ControlMap::modeName(b.mode, b.target.type));
     return out;
 }
+
 
 ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -997,6 +1014,19 @@ void ControlSurfaceBoards::refresh()
         buttons->addWidget(r.setUp);
         buttons->addWidget(r.remove);
         buttons->addWidget(r.never);
+        /* Unplugged: which boards belong here is this computer's to say, not
+           the show's (the owner, 2026-12-24). Used again by itself when it
+           is plugged in here. */
+        if (!b.plugged && b.universe != UINT_MAX && SurfaceAutoPatch::seenHere(b.device))
+        {
+            r.notUsed = new QPushButton(b.notUsed ? tr("Used on This Computer") : tr("Not Used on This Computer"), r.page);
+            r.notUsed->setObjectName(QStringLiteral("controlSurfaceBoardNotUsed"));
+            r.notUsed->setToolTip(b.notUsed
+                ? tr("Warn again when this board is not plugged in here.")
+                : tr("This computer doesn't use this board: no warning when it is not plugged in. The show keeps it. "
+                     "Plugged in here again, it is used again by itself."));
+            buttons->addWidget(r.notUsed);
+        }
         // Not here, or its profile not on this computer: where its patch is fixed. The only Patch It….
         if (b.universe != UINT_MAX && (!b.plugged || b.profileMissing))
         {
@@ -1134,6 +1164,8 @@ void ControlSurfaceBoards::refresh()
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
         connect(r.never, &QPushButton::clicked, this, [this, i]() { neverRow(i); });
+        if (r.notUsed != nullptr)
+            connect(r.notUsed, &QPushButton::clicked, this, [this, i]() { notUsedRow(i); });
         m_stack->addWidget(r.page);
         m_rows << r;
     }
@@ -1396,6 +1428,32 @@ void ControlSurfaceBoards::neverRow(int row)
         return;
     const Board b = m_rows.at(row).board;
     SurfaceAutoPatch::setDeclined(b.device, !b.declined);
+    refresh();
+}
+
+void ControlSurfaceBoards::notUsedRow(int row)
+{
+    if (row < 0 || row >= m_rows.size())
+        return;
+    const Board b = m_rows.at(row).board;
+    SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
+    if (ss == nullptr || ss->autoPatch() == nullptr)
+        return;
+    ss->autoPatch()->setNotUsed(b.universe, !b.notUsed);
+    // This computer's hazard keys on it: said once, here too.
+    if (!b.notUsed)
+        if (const QString text = InputDeviceNotices::hazardKeysOn(m_doc, { b.device }); !text.isEmpty())
+        {
+            QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton, this);
+            box.setInformativeText(tr("Learn them on a control this computer has, on the Hazards tab. Until then "
+                                      "hazards on the Board operator's list can't be armed from this computer."));
+            QPushButton *learn = box.addButton(tr("Open Hazards"), QMessageBox::AcceptRole);
+            box.addButton(tr("Later"), QMessageBox::RejectRole);
+            box.setDefaultButton(learn);
+            box.exec();
+            if (box.clickedButton() == learn)
+                ControlSurfacesWindow::open(m_doc, window(), ControlSurfacesWindow::HazardsTab);
+        }
     refresh();
 }
 

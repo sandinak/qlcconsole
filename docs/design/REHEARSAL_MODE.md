@@ -189,9 +189,11 @@ Where the build differs from the proposal above, this wins.
   emitted after `modeChanged` when both change. `setMode()` (either way)
   clears it. The programmer's show lock and autosave follow `isLocked()`.
 - **What "editing open" means.** The Show Tree already edits in Operate
-  (blind, reaching the stage on GO). What Rehearsal adds: the Show Tree's
-  and the Workbench's preview work as in Design (picking a cue shows it,
-  a GO takes the stage back, Play shows it again):
+  (blind, reaching the stage on GO). What Rehearsal adds: **Play** in the
+  Show Tree and the Workbench shows the cue in edit until the next GO or
+  the next cue clicked. A click alone never puts a cue on stage: that is
+  Design only (his rule 2026-12-23; it used to preview as Design does),
+  `ShowTreeController::picksStayOffStage()`:
   `ShowTreeController`'s preview checks, `showtreeplay.cpp`,
   `ShowTreeView::previewCurrentCue`, `workbench.cpp` read `isLocked()`.
   Design-only structure (sub-cue conversion, AI plans) stays Design-only.
