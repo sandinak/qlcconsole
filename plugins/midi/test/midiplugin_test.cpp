@@ -300,11 +300,19 @@ void MidiPlugin_Test::lampsGoOutAsTheBoardWantsThem()
 
 void MidiPlugin_Test::theInitMessageGoesOutAsTheBoardOpens()
 {
-    MidiTemplate *lamps = new MidiTemplate;
-    lamps->setName(QStringLiteral("PMJ Black 1 idle lights"));
-    lamps->setInitMessage(QByteArray::fromHex("98000f98010f"));
-    QVERIFY(m_plugin->addMidiTemplate(lamps));
-    QVERIFY(!m_plugin->addMidiTemplate(lamps));
+    /* The board's own template by its name: the shipped one where this program
+       finds the app's resources, else one made here. */
+    const QString idle = QStringLiteral("PMJ Black 1 idle lights");
+    if (m_plugin->midiTemplate(idle) == nullptr)
+    {
+        MidiTemplate *made = new MidiTemplate;
+        made->setName(idle);
+        made->setInitMessage(QByteArray::fromHex("98000f98010f"));
+        QVERIFY(m_plugin->addMidiTemplate(made));
+        QVERIFY(!m_plugin->addMidiTemplate(made));
+    }
+    MidiTemplate *lamps = m_plugin->midiTemplate(idle);
+    QVERIFY(lamps != nullptr && !lamps->initMessage().isEmpty());
 
     // The board it is made for takes it with nothing set up; no other does.
     QVERIFY(m_plugin->openOutput(0, 0));
