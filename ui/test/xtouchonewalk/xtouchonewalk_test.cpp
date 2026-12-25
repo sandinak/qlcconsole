@@ -274,10 +274,14 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
                  qPrintable(footer()));
     QTRY_VERIFY(screens(stub, board).startsWith(QStringLiteral("STOPPED / ")));
     shot("6-stopped");
-    const QString named = screens(stub, board).section(QStringLiteral(" / "), 1).section(QStringLiteral(" |"), 0, 0);
     QVERIFY(board.release(QStringLiteral("Stop")));
     QVERIFY(board.release(QStringLiteral("Fast Forward")));
     QTest::qWait(600);                          // the hand is off the stop: half a second
+    /* Read now, not as STOPPED came up: the list ends a tick after the stop, so
+       for one look of the screen (0.1 s) it could still name the next cue. */
+    QVERIFY(keeper->emergencyStopped() && !steps->isRunning());
+    QVERIFY(screens(stub, board).startsWith(QStringLiteral("STOPPED / ")));
+    const QString named = screens(stub, board).section(QStringLiteral(" / "), 1).section(QStringLiteral(" |"), 0, 0);
     QVERIFY(board.tap(QStringLiteral("Play")));
     QTRY_VERIFY(!keeper->emergencyStopped() && steps->isRunning());
     QCOMPARE(steps->stepCue(steps->currentStepIndex()), named);
