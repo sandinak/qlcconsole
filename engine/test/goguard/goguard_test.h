@@ -110,7 +110,7 @@ private slots:
      *  or a Stop, a cue the runner has not begun. */
     void onlyPressingOnCatchesUp();
     /** Rule 7: pressing on stops at the last cue: it never ends the list,
-     *  nor starts it again; a GO on its own there still ends it. */
+     *  nor starts it again; nor does a GO on its own; Stop does. */
     void pressingOnStopsAtTheLastCue();
 
 private:

@@ -1099,32 +1099,26 @@ void GoGuard_Test::pressingOnStopsAtTheLastCue()
             QCOMPARE(list->currentStepIndex(), 2);
             QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: this is the last cue"));
 
-            // The pressing stopped: a GO on its own ends the list ...
-            m_now += ShowControl::catchUpGapMs();
-            QVERIFY2(send(ShowControl::Go, source, list), who);
+            // The pressing stopped: a GO on its own keeps it up too; Stop ends it.
+            m_now += 5000;
+            QVERIFY2(!send(ShowControl::Go, source, list), who);
+            QVERIFY2(list->isRunning(), who + ": a GO on its own ended the list");
+            QVERIFY2(send(ShowControl::Stop, source, list), who);
             QVERIFY2(!list->isRunning(), who + ": the list did not end");
-            // ... and pressing on after it does not start it again.
-            for (int i = 0; i < 5; ++i)
-            {
-                m_now += gap;
-                QVERIFY2(!send(ShowControl::Go, source, list), who + ": started again");
-                QVERIFY(!list->isRunning());
-            }
-            QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: the list has ended"));
             m_now += 1000;
             QVERIFY2(send(ShowControl::Go, source, list), who);
-            QCOMPARE(list->currentStepIndex(), 0);
+            QCOMPARE(list->currentStepIndex(), 2);     // the cue it stopped on
         }
 
-    // A Fast last cue: the one GO after it goes, as Fast says.
+    // A Fast last cue stays up as any other.
     markFast(list, 2);
     stopAll();
     m_now += 10000;
     QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list, "3"));
     QCOMPARE(list->currentStepIndex(), 2);
     m_now += 100;
-    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list));
-    QVERIFY(!list->isRunning());
+    QVERIFY(!send(ShowControl::Go, ShowControl::RouteKey, list));
+    QVERIFY(list->isRunning());
 }
 
 void GoGuard_Test::fastIsSavedAndLoaded()

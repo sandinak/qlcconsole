@@ -227,7 +227,7 @@ public:
      *      begun is still waited for. Pressing on stops at the last cue:
      *      a GO there within catchUpGapMs() of the press before is held,
      *      whatever the window, so it neither ends the list nor, ended,
-     *      starts it again. A GO on its own there still ends the list.
+     *      starts it again. Nor does a GO on its own there (below).
      *
      *  The last cue stays up (the owner's pick, 2026-12-24): a GO with no
      *  cue to go to, on a list that is playing, is held from every source,
