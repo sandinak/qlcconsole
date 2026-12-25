@@ -2009,8 +2009,8 @@ other cue is renumbered:
 A number a sub-cue already answers to is skipped (with sub-cues 4.1 to 4.5,
 a cue dropped between 4 and 4.6 becomes 4.0.5). If nothing fits three levels
 down, the drop is refused and the hint says to use **Renumber This Level…**
-first. **Move Up or Down ▸** on a cue's right-click menu renumbers in
-the same way.
+first. **Move Up or Down ▸** on a cue's right-click menu, or **⌘↑** / **⌘↓** in the
+tree (Design mode), renumbers in the same way.
 
 Several selected cues dragged together move as a block. They keep their
 order, and each is numbered in turn after the one before it (three cues
@@ -2973,7 +2973,7 @@ menus](fixture-manager.md#right-click-menus)):
   **Renumber or Ripple Timecode ▸**; [Reordering and
   numbering](#reordering-and-numbering)) | **Make Sub-cue(s) of …** /
   **Make Main Cue(s)** (⌘] / ⌘[), **Make Cue Reusable…** (or, on a use, **Unlink Here**),
-  **Move Up or Down ▸** | **Copy**, **Paste After This Cue** /
+  **Move Up or Down ▸** (⌘↑ / ⌘↓) | **Copy**, **Paste After This Cue** /
   **Paste into This Cue**, **Duplicate** | **Delete Cue**. Its base cue,
   mode and includes are on its page;
 - a hit: the same, with **Make VC Page** and **Move to Folder ▸**; Hits or
@@ -4055,6 +4055,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
+| **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](#reordering-and-numbering)) |
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place ([Reordering and numbering](#reordering-and-numbering)); with **⌥**, include it |
 | Click / **⌘-click** / **⇧-click** (in the tree) | Select a row / add or remove one / take the rows between |

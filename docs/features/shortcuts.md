@@ -209,6 +209,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
+| **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
 | **⌘]** / **⌘[** (in the tree) | The selected cues become sub-cues of the first of them (one: of the cue before) / the selected sub-cues become main cues after their cue ([Sub-cue ↔ main cue](show-tree.md#sub-cue--main-cue)) |
 | **⌥↩** (Library) | A layer for each group selected |
 | **⌘D** (Library) | Duplicate the selected palettes (one: the copy opens to edit) or reusable cue; one ⌘Z undoes it |

@@ -2285,6 +2285,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         outSc->setObjectName(QStringLiteral("stMakeMainCuesKey"));
         outSc->setContext(Qt::WidgetShortcut);
         connect(outSc, &QShortcut::activated, this, [this]() { convertSelectedCues(1); });
+        // ⌘↑ / ⌘↓: the selected cues (or hits) one place up or down.
+        QShortcut *upSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up), m_tree);
+        upSc->setObjectName(QStringLiteral("stMoveCueUpKey"));
+        upSc->setContext(Qt::WidgetShortcut);
+        connect(upSc, &QShortcut::activated, this, [this]() { shiftSelectedCues(-1); });
+        QShortcut *downSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down), m_tree);
+        downSc->setObjectName(QStringLiteral("stMoveCueDownKey"));
+        downSc->setContext(Qt::WidgetShortcut);
+        connect(downSc, &QShortcut::activated, this, [this]() { shiftSelectedCues(1); });
     }
     /* ⌘D duplicates, Esc backs out then clears the selection: the edit keys
        every list has (EditKeys). ⌘D is Duplicate only; Control ▸ Dump DMX is
@@ -9985,6 +9994,44 @@ bool ShowTreeView::toggleSkipSelected()
     return setCuesSkipped(cues, !all);
 }
 
+bool ShowTreeView::shiftSelectedCues(int by)
+{
+    if (m_doc->isLocked())
+    {
+        m_hint->setText(tr("⌘↑ and ⌘↓ move cues in Design mode only."));
+        return false;
+    }
+    QList<quint32> cues;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
+            cues << (*it)->data(0, IdRole).toUInt();
+    const CueList *list = cues.isEmpty() ? nullptr : m_st->listOfCue(cues.first());
+    if (list == nullptr)
+    {
+        m_hint->setText(tr("⌘↑ and ⌘↓ move the selected cues: select a cue."));
+        return false;
+    }
+    int first = list->cues.count(), last = -1;
+    for (quint32 c : cues)
+    {
+        const int i = list->indexOf(c);
+        if (i < 0)
+        {
+            m_hint->setText(tr("The selected cues are in different lists: select cues of one list to move them."));
+            return false;
+        }
+        first = qMin(first, i);
+        last = qMax(last, i);
+    }
+    const int to = by < 0 ? first - 1 : last + 1;
+    if (to < 0 || to >= list->cues.count())
+    {
+        m_hint->setText(by < 0 ? tr("Already first in its list") : tr("Already last in its list"));
+        return false;
+    }
+    return dropCues(cues, list->cues.at(to).id, by > 0);
+}
+
 void ShowTreeView::slotRecordCue()
 {
     const quint32 cueId = currentCueId();
@@ -13051,6 +13098,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                 dropCues(cues, list->cues.at(first - 1).id, false);
             });
             up->setObjectName(QStringLiteral("stMoveCueUp"));
+            up->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Up));
             up->setEnabled(first > 0);
             if (first <= 0)
                 up->setToolTip(tr("Already first in its list"));
@@ -13058,6 +13106,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                 dropCues(cues, list->cues.at(last + 1).id, true);
             });
             down->setObjectName(QStringLiteral("stMoveCueDown"));
+            down->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Down));
             down->setEnabled(last + 1 < list->cues.count());
             if (last + 1 >= list->cues.count())
                 down->setToolTip(tr("Already last in its list"));

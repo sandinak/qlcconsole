@@ -325,7 +325,7 @@ and the Workbench's (docked) layer row.
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
   VC Page
 - Organise: Make Sub-cue(s) of … / Make Main Cue(s), Make Cue Reusable… /
-  Unlink Here, Move to Folder ▸ (a hit), Move Up or Down ▸
+  Unlink Here, Move to Folder ▸ (a hit), Move Up or Down ▸ (⌘↑ / ⌘↓)
 - Edit: Copy, Paste After This Cue / Paste into This Cue, Duplicate
 - Remove: Delete Cue / Delete Sub-cue / Delete Hit
 

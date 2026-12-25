@@ -84,6 +84,7 @@ private slots:
     /** New ▸ + Layer on a cue, + Hit in the toolbar's More (2026-12-24) */
     void whatTheTreeMakesIsInBothMenus();
     void aCuesMenuFoldsHowItPlays();
+    void keysMoveACueUpOrDown();
     void aCarriedInLayerOffersTheTrackOps();
     void theShowTreeMenusFollowTheCanon();
     /** Q310/Q325: Assign to Control…, one item per thing */

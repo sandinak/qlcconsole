@@ -2936,6 +2936,105 @@ void ContextMenus_Test::aCuesMenuFoldsHowItPlays()
     QCOMPARE(st->listOfCue(sub)->cues.first().id, sub2);
 }
 
+/* ⌘↑ / ⌘↓ in the tree are the menu's Move Up / Move Down ("move up and down
+   should be also shortcut keys", 2026-12-25): one cue, two as a block, a
+   sub-cue, a hit; each press one undo step. Nothing at the ends, across
+   lists or in Operate, with the reason in the hint. */
+void ContextMenus_Test::keysMoveACueUpOrDown()
+{
+    m_doc->setMode(Doc::Design);
+    const TreeShow show = makeTreeShow(m_doc, m_groupA, halfPalette(m_doc));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue3 = st->addCue(show.list, 1, "Three");
+    const quint32 sub = st->addSubCue(show.cue, "Inside");
+    const quint32 sub2 = st->addSubCue(show.cue, "Inside too", sub);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, show.cue2, "Bang");
+    const quint32 hit2 = st->addHit(ShowTree::HitScope::Cue, show.cue2, "Boom");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 1000);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    auto order = [st](quint32 anyCue) {
+        QList<quint32> out;
+        for (const ShowTree::Cue &c : st->listOfCue(anyCue)->cues)
+            out << c.id;
+        return out;
+    };
+    auto press = [&view](Qt::Key key) {
+        view.m_tree->setFocus();
+        QTest::keyClick(view.m_tree, key, Qt::ControlModifier);
+    };
+    using Ids = QList<quint32>;
+
+    // The menu names the keys.
+    QVERIFY(view.selectNode(show.cue2));
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.m_tree->currentItem());
+        QCOMPARE(menu.findChild<QAction *>("stMoveCueUp")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Up));
+        QCOMPARE(menu.findChild<QAction *>("stMoveCueDown")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Down));
+    }
+    // One cue: up, then down twice; it stays selected.
+    const int steps = st->undoDepth();
+    press(Qt::Key_Up);
+    QCOMPARE(order(show.cue), Ids({ show.cue2, show.cue, cue3 }));
+    QCOMPARE(st->undoDepth(), steps + 1);
+    QCOMPARE(view.currentCueId(), show.cue2);
+    press(Qt::Key_Up);
+    QCOMPARE(st->undoDepth(), steps + 1);
+    QCOMPARE(view.m_hint->text(), QString("Already first in its list"));
+    press(Qt::Key_Down);
+    press(Qt::Key_Down);
+    QCOMPARE(order(show.cue), Ids({ show.cue, cue3, show.cue2 }));
+    press(Qt::Key_Down);
+    QCOMPARE(st->undoDepth(), steps + 3);
+    while (st->undoDepth() > steps)
+        QVERIFY(st->undo());
+    QCOMPARE(order(show.cue), Ids({ show.cue, show.cue2, cue3 }));
+
+    // Two as a block.
+    auto pick = [&view](const Ids &ids) {
+        QList<QTreeWidgetItem *> rows;
+        view.m_tree->clearSelection();
+        for (quint32 id : ids)
+        {
+            view.selectNode(id);
+            rows << view.m_tree->currentItem();
+        }
+        for (QTreeWidgetItem *row : rows)
+            row->setSelected(true);
+    };
+    pick({ show.cue, show.cue2 });
+    press(Qt::Key_Down);
+    QCOMPARE(order(show.cue), Ids({ cue3, show.cue, show.cue2 }));
+    QCOMPARE(view.selectedCues(), Ids({ show.cue, show.cue2 }));
+    press(Qt::Key_Up);
+    QCOMPARE(order(show.cue), Ids({ show.cue, show.cue2, cue3 }));
+
+    // A sub-cue inside its cue, a hit among its cue's hits.
+    pick({ sub2 });
+    press(Qt::Key_Up);
+    QCOMPARE(order(sub), Ids({ sub2, sub }));
+    const Ids hits = order(hit);
+    pick({ hit2 });
+    press(Qt::Key_Up);
+    QVERIFY(order(hit).indexOf(hit2) < order(hit).indexOf(hit));
+    QVERIFY(order(hit) != hits);
+
+    // Cues of two lists, and Operate: nothing moves.
+    const int before = st->undoDepth();
+    pick({ sub, show.cue2 });
+    press(Qt::Key_Up);
+    QVERIFY2(view.m_hint->text().contains("different lists"), qPrintable(view.m_hint->text()));
+    m_doc->setMode(Doc::Operate);
+    pick({ show.cue2 });
+    press(Qt::Key_Up);
+    QVERIFY2(view.m_hint->text().contains("Design mode"), qPrintable(view.m_hint->text()));
+    QCOMPARE(st->undoDepth(), before);
+    m_doc->setMode(Doc::Design);
+}
+
 /* A grey (carried-in) layer: Bring Into This Cue and Start Here Instead are
    the place's own, on top, on the tree's row and the Workbench's alike; the
    layer's own row has neither. */
