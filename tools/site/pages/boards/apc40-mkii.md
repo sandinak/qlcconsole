@@ -1,7 +1,8 @@
 ---
 slug: apc40-mkii
 title: Akai APC40 mkII
-menu_order: 2
+menu_order: 10
+legacy: yes
 layout: Akai-APC40-mkII
 drawing: docs/images/board-apc40-mkii.png
 guide: the-akai-apc40-mkii
@@ -10,16 +11,16 @@ back: **Record**
 stop: **Shift + Stop All Clips**
 gm: The **Master** fader
 buy: No longer made: [Akai](https://www.akaipro.com/apc40-mk2/) lists it as a legacy product. Look for one on [Reverb](https://reverb.com/p/akai-apc40-mkii)
-card: The board for building looks. Sixteen knobs with light rings, nine faders and forty colour pads.
+card: Legacy: no longer made. The board for building looks. Sixteen knobs with light rings, nine faders and forty colour pads.
 ---
-The board for building looks: sixteen knobs with light rings, nine faders
+A legacy board: Akai no longer makes it. The board for building looks: sixteen knobs with light rings, nine faders
 and forty colour pads. It runs a cue list well too, from its pads.
 
 {{BOARD}}
 
 ## Use it for
 
-- **Busking.** Our pick for it. Eight faders for group levels and a
+- **Busking.** Eight faders for group levels and a
   Master, forty lit pads for hits and looks, all under your hands.
 - **Writing looks.** **Pan** puts the knobs on **Move** (pan, tilt, focus,
   zoom, gobo) and **Sends** on **Beam** (zoom, focus, iris, frost, strobe,

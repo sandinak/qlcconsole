@@ -28,7 +28,17 @@ Also: a **Stream Deck** through Bitfocus Companion, and a **Steam Deck,
 phone or tablet** through the console's own web pages, with nothing to
 install.
 
-Each board's page says where to buy it. The APC40 mkII is no longer made.
+Each board's page says where to buy it.
+
+## Legacy boards
+
+No longer made, so look for a used one.
+
+{{LEGACYCARDS}}
+
+**The original Akai APC40** (2009) is on QLC+'s own list of controllers, and
+its input profile and lamp set-up come with the app. You patch it and learn
+its keys yourself: it has no drawn map and doesn't set itself up.
 
 ## What happens when you plug one in
 

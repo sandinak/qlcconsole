@@ -1,7 +1,7 @@
 ---
 slug: apc64
 title: Akai APC64
-menu_order: 6
+menu_order: 2
 layout: Akai-APC64
 drawing: docs/images/board-apc64.png
 guide: the-akai-apc64
@@ -20,6 +20,8 @@ touch strips, so it is weaker for riding levels by hand.
 
 ## Use it for
 
+- **Busking.** Our pick for it: sixty-four lit pads for hits, looks and
+  cues under your hands. Levels are on touch strips, not faders.
 - **A wall of cues and hits.** The pads stay free for cues, hits and
   scenes, lit by what a press would do. The app writes on its display.
 - **Colour and movement on the strips.** Turn the encoder for **Colour**

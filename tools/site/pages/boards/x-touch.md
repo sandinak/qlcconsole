@@ -14,7 +14,7 @@ setup: Sets itself up when you plug it in, with **Undo**. Leave it in its factor
 buy: [Behringer](https://www.behringer.com/en/products/0808-AAD) · [Sweetwater](https://www.sweetwater.com/store/detail/XTouch)
 card: Nine motor faders with your group masters on eight of them, scribble strips that name them, and a full transport and jog for the Timeline.
 ---
-Nine touch-sensitive motor faders, eight V-Pots, a scribble strip on every
+The best board we have run so far. Nine touch-sensitive motor faders, eight V-Pots, a scribble strip on every
 channel and a full transport. It runs both of the show's modes: **Cues**,
 with your group masters on the faders, and the **Timeline**, played like a
 DAW. The display beside the timecode says which: **CU** or **TL**.
@@ -33,7 +33,7 @@ DAW. The display beside the timecode says which: **CU** or **TL**.
   Timeline (**Shift + INPUTS** while operating). **PLAY** plays it, **REW**
   and **FF** jump between markers, the jog moves the playhead, and the
   display counts bars and beats, or timecode.
-- **Calling a cue show.** **PLAY** is GO and **REW** is Back, each lit when
+- **Running a cue show.** Our pick for it. **PLAY** is GO and **REW** is Back, each lit when
   a press would do something. **Shift + Stop** is the stop.
 
 ## Good to know
