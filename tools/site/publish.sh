@@ -78,7 +78,9 @@ for _ in $(seq 1 540); do
     sleep 5
     log="$("${SSH[@]}" 'cat /tmp/qlcsite/load.log')"
     if grep -qE '^DONE$|failed:|Traceback' <<<"$log"; then break; fi
-    running || break
+    # The loader can stop between the read above and this check: read its
+    # log once more, so a DONE written in that gap isn't missed.
+    running || { log="$("${SSH[@]}" 'cat /tmp/qlcsite/load.log')"; break; }
 done
 echo "$log"
 if running; then
