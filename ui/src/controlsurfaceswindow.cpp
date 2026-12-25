@@ -36,6 +36,7 @@
 #include <QVBoxLayout>
 
 #include "controlsurfaceswindow.h"
+#include "apputil.h"
 #include "controlsurfaceboards.h"
 #include "controlsurfacespanel.h"
 #include "controllertestpanel.h"
@@ -83,7 +84,9 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
        board's own page or the list does not have. */
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("controlSurfacesTabs"));
-    m_tabs->setDocumentMode(true);
+    /* No document mode, here or on a board's tabs: that strip is as wide as
+       the window with its tabs at the left, and macOS draws it in its own
+       colours. */
     m_panel = new ControlSurfacesPanel(doc, nullptr, ControlSurfacesPanel::Window, m_tabs);
     for (const char *key : { "map", "estop", "encoder", "pmj", "feedback", "setup", "pads", "devices" })
         m_panel->hideRow(QString::fromLatin1(key));
@@ -127,7 +130,6 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     detailLay->setContentsMargins(0, 0, 0, 0);
     m_boardTabs = new QTabWidget(detail);
     m_boardTabs->setObjectName(QStringLiteral("controlSurfaceBoardTabs"));
-    m_boardTabs->setDocumentMode(true);
     QWidget *keys = new QWidget;
     keys->setObjectName(QStringLiteral("controlSurfaceKeysPage"));
     QVBoxLayout *keysLay = new QVBoxLayout(keys);
@@ -136,7 +138,7 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     m_unmapped = new QLabel(tr("There is no drawing of this board yet. What its keys do is in Key List."), keys);
     m_unmapped->setObjectName(QStringLiteral("controlSurfaceBoardsUnmapped"));
     m_unmapped->setWordWrap(true);
-    m_unmapped->setStyleSheet(QStringLiteral("color: gray;"));
+    AppUtil::setThemedText(m_unmapped);
     keysLay->addWidget(m_unmapped);
     keysLay->addStretch(1);
     m_unmapped->hide();
