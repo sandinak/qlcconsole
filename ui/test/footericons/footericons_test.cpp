@@ -225,7 +225,8 @@ void FooterIcons_Test::safetyChipsCantBeHidden()
     for (const FooterIcons::Entry &e : FooterIcons::entries())
         if (e.locked)
             locked << e.id;
-    for (const char *must : { "readiness", "hazard", "editlive", "pad", "overrides", "test", "desk", "student" })
+    for (const char *must : { "readiness", "hazard", "editlive", "pad", "overrides", "test", "simpledesk", "desk",
+                              "student" })
         QVERIFY2(locked.contains(QLatin1String(must)), must);
     QMenu *menu = m_app->footerMenu();
     emit menu->aboutToShow();

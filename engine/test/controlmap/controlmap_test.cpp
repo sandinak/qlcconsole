@@ -1190,8 +1190,9 @@ void ControlMap_Test::aHitFires()
     QVERIFY(m_doc->function(coll)->isRunning());
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(255)));
     send(20, 0);
+    // However short the press, it is seen; then it ends by itself.
+    QTRY_VERIFY((tick(), !m_doc->function(coll)->isRunning()));
     tick(3);
-    QVERIFY(!m_doc->function(coll)->isRunning());
     // Dim, not dark: the hit's place is live, so a press would fire it (CS3).
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(30)));
 }
@@ -4527,8 +4528,8 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     for (quint32 h : { stab, one, two, later })
         QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit Stab"));
-    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit H1 Stab"));
+    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
     QVERIFY(st->hitSubGoText(stab).startsWith("Sub GO fires this while cue "));
 
     const quint32 kSub = kNote + 6;
@@ -4543,7 +4544,7 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(stab));
     QVERIFY(!on(later));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Stab"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Stab"));
     send(kSub, 127); send(kSub, 0); tick(4);
     QVERIFY(!on(stab));
     QVERIFY(!on(later));
@@ -4553,12 +4554,12 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     QCOMPARE(st->runningCue(listId), cues.at(1));
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(one) && !on(two));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(two));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Aah (2 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H2 Aah (2 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(4);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
     QVERIFY(!on(one));
 
     // GO on: the hits Sub GO left on end with their cue.
@@ -4588,7 +4589,7 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
         litHit(m_doc, h);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
     QVERIFY(st->setHitsOnSubGo({ b }, false));
-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires Ooh, Yeah in turn"));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires H1 Ooh, H3 Yeah in turn"));
 
     const quint32 kSub = kNote + 6;
     cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
@@ -4600,13 +4601,13 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
     QCOMPARE(st->runningCue(listId), cues.at(0));
 
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Yeah (2 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H3 Yeah (2 of 2)"));
     QVERIFY(on(a) && on(c));
     QVERIFY2(!on(b), "Sub GO fired a hit not chosen for it");
     send(kSub, 127); send(kSub, 0); tick(4);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
     QVERIFY(!on(b));
 
     // None chosen: refused, with the reason on the footer.
@@ -4635,7 +4636,7 @@ void ControlMap_Test::subGoNamesAnUnnamedHit()
     litHit(m_doc, hit);
     QVERIFY(st->cue(hit) != nullptr && st->cue(hit)->name.isEmpty());
     const QString label = st->hitName(hit);
-    QVERIFY2(QRegularExpression("^Hit \\d+$").match(label).hasMatch(), qPrintable(label));
+    QVERIFY2(QRegularExpression("^H\\d+$").match(label).hasMatch(), qPrintable(label));
     QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit %1").arg(label));
 
     const quint32 kSub = kNote + 6;
@@ -4677,8 +4678,8 @@ void ControlMap_Test::subGoHoldsAFlashHit()
     QVERIFY(f->isRunning());
     tick(3);
     QVERIFY2(f->isRunning(), "a held Flash let go before its release");
-    send(kSub, 0); tick(4);
-    QVERIFY(!f->isRunning());
+    send(kSub, 0);
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4725,7 +4726,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
         QVERIFY2(sc->run(r, route), qPrintable(ShowControl::routeName(route)));
         tick(4);
         QVERIFY2(!f->isRunning(), qPrintable("the second press did nothing: " + ShowControl::routeName(route)));
-        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit Blinder off"));
+        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit H1 Blinder off"));
     }
 
     // The Run tab's button: a Flash. A second press while it is held says it did nothing.
@@ -4739,8 +4740,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
     QVERIFY(!sc->subGoRelease(ShowControl::RouteKey));  // another route's release: not this one's
     QVERIFY(f->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY(!f->isRunning());
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4782,11 +4782,10 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     QCOMPARE(sc->subGoHeldCount(), 2);
     send(kSub, 0); tick(4);                         // the board's key let go: Ooh
     QCOMPARE(sc->subGoHeldCount(), 1);
-    QVERIFY(!f1->isRunning());
+    QTRY_VERIFY((tick(), !f1->isRunning()));
     QVERIFY(f2->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
+    QTRY_VERIFY2((tick(), !f1->isRunning() && !f2->isRunning()), "a held Flash never let go");
     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
@@ -4861,7 +4860,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
     send(kNote, 127); send(kNote, 0); tick(3);
     QCOMPARE(st->runningCue(listId), cues.at(0));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
 
     // GO on, then Back to the cue: Ooh again, not Aah.
     send(kNote, 127); send(kNote, 0); tick(6);
@@ -4873,7 +4872,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
     tick(6);
     QCOMPARE(st->runningCue(listId), cues.at(0));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4924,7 +4923,7 @@ void ControlMap_Test::subGoFromAnotherThreadFiresTheHitOnTheMainThread()
     tick(3);                                        // which the timer then plays
     QVERIFY(f->isRunning());
     QVERIFY2(saidOn == mainThread, "the hit's outcome was said off the main thread");
-    QCOMPARE(said, QString("Sub GO: hit Stab"));
+    QCOMPARE(said, QString("Sub GO: hit H1 Stab"));
     disconnect(sc, &ShowControl::commandHandled, this, nullptr);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);

@@ -68,6 +68,7 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();
     void oneOffValuesGoToRecentNotAll();
@@ -186,6 +187,7 @@ private slots:
     void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
+    void aHitsRowIsItsOwnHitsOnly();
     void looksAreOneUndoStepAndTyped();
 
     // P5: multiple productions
@@ -268,6 +270,8 @@ private slots:
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();
+    /** The cue in edit's hits are buttons on its page: held, one plays. */
+    void theCuesHitsAreButtonsHeldToPlay();
     void theValuePopoverNudgesThisCueOnly();
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
@@ -325,6 +329,7 @@ private slots:
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
+    void theHitPageHasAHoldAndShowsItsLinesWhole();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();
     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of
@@ -346,6 +351,10 @@ private slots:
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
     void aBoardsFaderMovesTheEffectRowsInPlace();
+    /** A board's fader on an effect that ends plays it again once, when the
+     *  fader stops. */
+    void aBoardsFaderReplaysItsEffectOnceItStops();
+    void theBoardsJogSwapsALayersEffectForAnotherOfItsKind();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's
      *  Front / Behind and Starts from. */

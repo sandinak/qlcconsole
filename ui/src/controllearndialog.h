@@ -154,6 +154,8 @@ private slots:
 
 private:
     void updateText();
+    /** The OK button: "Assign Drop", "Assign" while nothing is chosen. */
+    QString okWords() const;
     /** The list: every control with an owner and every patched profile's
      *  controls, each with who has it. */
     void buildList();

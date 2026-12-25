@@ -25,6 +25,7 @@
 #include <functional>
 
 #include "phoneqrsheet.h"
+#include "phonesheetdialog.h"
 
 class QCheckBox;
 class QLabel;
@@ -114,7 +115,14 @@ public:
      *  back as it was, or nothing when it was on already */
     static std::function<void()> startWebForPhones(Doc *doc);
 
-    /** Print QR Codes…: every phone QR the show has now, the crew
+    /** Print Sheets… (the Crew and Hazards tabs): the window that picks who
+     *  gets one, then the sheets or the QR codes printed. What to say on
+     *  the page, as printQrCodes(). */
+    QString printSheets();
+    /** Everyone with a phone, with their sheet, address and QR, in
+     *  qrCards()' order */
+    QList<PhoneSheetPage> sheetPages() const;
+    /** QR Codes Only…: every phone QR the show has now, the crew
      *  stations' then the spotters' ("Crew: House", "Spotter: Alex") */
     QList<PhoneQrSheet::Card> qrCards() const;
     /** Print them (the system's print dialog): what to say on the page --
@@ -179,6 +187,11 @@ public slots:
     /** Cancel: every change that worked at once is taken back first */
     void reject() override;
 
+protected:
+    /** Return in a box finishes what is typed there: only a button is
+     *  pressed by it, never OK from elsewhere */
+    void keyPressEvent(QKeyEvent *e) override;
+
 private slots:
     void slotSetPin();
     void slotRemovePin();
@@ -187,7 +200,10 @@ private slots:
     void updateEnabled();
 
 private:
+    void fitToScreen();
     void updatePinText();
+    /** Why no phone QR can be printed now; empty: they can */
+    QString noQrReason() const;
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */
     bool applyAll();

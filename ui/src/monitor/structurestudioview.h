@@ -1210,7 +1210,7 @@ private:
      *  second and more a frame on a show with lit steps in front of a cyc
      *  (evoms, 2026-12-17: "if I try to pan it around it delays by
      *  seconds"). Let go with the kept landings (throwScene(), m_drapeKey)
-     *  and when not asked for in a frame. */
+     *  and, past a few thousand, when not asked for in a frame. */
     struct WashKey
     {
         float v[15];            ///< both ends, the facing, half angle, the opening
@@ -1748,6 +1748,8 @@ private:
     bool     m_decorations = true;
     bool     m_showNames = false;
     class HazardViz *m_hazards = nullptr;
+    /** A fixture's values as drawn: OutputRuleKeeper::drawnValues() */
+    QByteArray pictureValues(Fixture *fx) const;
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;
@@ -1774,6 +1776,8 @@ private:
     QList<quint32> m_dragGroup;
     QHash<quint32, QPointF> m_dragGroupStart;  ///< each one's screen centre at the press
     QPointF  m_dragPressPx;
+    QPoint   m_pressPx;             ///< where the left button went down
+    bool     m_dragBegun = false;   ///< the pointer has gone the drag distance since
     QPointF  m_dragFidStartPx;   ///< the dragged fixture's screen centre at the press
     bool     m_pressedSelected = false;  ///< pressed one of several: a click narrows to it
     RotateHandle m_rotate;          ///< handle being dragged (mode None = not rotating)

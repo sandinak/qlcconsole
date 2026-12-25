@@ -366,6 +366,39 @@ void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
     QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
 }
 
+void DeskJobs_Test::anXTouchSeededBeforeGetsFireHitOnce()
+{
+    patchBoards(true);
+    D *desk = m_doc->deskRecord();
+    desk->rebind();
+    QCoreApplication::processEvents();
+    const quint32 kDrop = 215;
+    QString job;
+    QVERIFY(desk->isDeskJobControl(1, kDrop, &job));
+    QCOMPARE(job, QStringLiteral("fireHit"));
+    auto olderBuild = [&]() {
+        desk->clearJob(1, kDrop);
+        QSettings().remove(D::settingsGroup() + QStringLiteral("/seededHitJobs"));
+    };
+    olderBuild();
+    QVERIFY(desk->clearJob(1, kRecord));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY2(desk->isDeskJobControl(1, kDrop), "a board seeded before Fire Hit never got it");
+    QVERIFY2(!desk->isDeskJobControl(1, kRecord), "a key cleared by hand came back");
+    // Once: cleared again, it stays cleared.
+    QVERIFY(desk->clearJob(1, kDrop));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY(!desk->isDeskJobControl(1, kDrop));
+    // The show uses DROP: it is left alone.
+    olderBuild();
+    m_doc->controlMap()->setBinding(CM::Binding(1, kDrop, CM::hit(7), CM::Momentary));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY(!desk->isDeskJobControl(1, kDrop));
+}
+
 /* Bench XT25 (0.7): "should there be a board switch for this?" A key may be
    given the app's Design / Operate switch (this computer's console job, or
    the show's). In Design one press asks for Operate; in Operate it takes
@@ -465,11 +498,37 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     e->setOpenLayer(cue, t);
     QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
     QCOMPARE(cm->lamp(*cm->deskJobOn(0, kLoopKey)), CM::LampStandby);     // lit: a press would keep
-    // FF alone: two controls, nothing kept.
+    e->drop();
+    // Update's key alone is Replay: lit for a cue in edit that changes
+    // something, by the cue being picked and nothing else.
+    auto updateLamp = [&]() { return cm->lamp(*cm->deskJobOn(0, kFastForward)); };
+    st->markEdited(ShowTree::invalidId());
+    QCOMPARE(updateLamp(), CM::LampOff);
+    QTest::qWait(20);
+    QSignalSpy lamps(cm, &ControlMap::lampsChanged);
+    st->markEdited(cue);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    QTRY_VERIFY(!lamps.isEmpty());
+    st->markEdited(st->addCue(list, 0, QStringLiteral("All carried in")));
+    QCOMPARE(updateLamp(), CM::LampOff);
+    st->markEdited(cue);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(updateLamp(), CM::LampOff);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    send(0, kLatch, 127);       // Shift down: Update, with nothing to keep
+    QCOMPARE(updateLamp(), CM::LampOff);
+    send(0, kLatch, 0);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    e->setOpenLayer(cue, t);
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    // FF alone keeps nothing. It is Replay: the cue in edit plays again.
+    QVERIFY(!st->isReplaying());
     press(0, kFastForward);
-    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
-             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(st->isReplaying());
+    QVERIFY(e->hasPending());
     QCOMPARE(level(), 128);
+    st->stopPreview();
     // LOOP: recorded into the cue, its own.
     press(0, kLoopKey);
     QCOMPARE(level(), 128 + 2 * qRound(BoardCueEdit::levelStep(false)));
@@ -492,6 +551,11 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("off in Operate")),
              qPrintable(blocked.last().at(0).toString()));
     QCOMPARE(level(), 128 + 3 * qRound(BoardCueEdit::levelStep(false)));
+    // Update's key alone is no Replay there.
+    press(0, kFastForward);
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
+             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(!st->isReplaying());
     m_doc->setMode(Doc::Design);
 }
 
