@@ -1,0 +1,144 @@
+From 08b84b7ecfb17147f6a07fe637dd1d05eea083e3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 20:03:46 +0000
+Subject: [PATCH] Many Hazard Kills queue one finish, not one each
+
+On Windows Qt's fast timer looks through the whole event queue, its lock
+held, on every tick: with a clean-up queued for each Kill the main thread
+could never empty it (hazardarming_test hung on CI).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ CHANGELOG.md                                  |  1 +
+ docs/dev/TEST_MAP.md                          |  1 +
+ engine/src/outputrulekeeper.cpp               |  8 ++++-
+ engine/src/outputrulekeeper.h                 |  2 ++
+ .../test/hazardarming/hazardarming_test.cpp   | 35 +++++++++++++++++++
+ engine/test/hazardarming/hazardarming_test.h  |  3 ++
+ 6 files changed, 49 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 859f7428d..f261bd524 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -338,6 +338,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **The footer and the yellow ring said ARMED when one of two spotters had armed** (2026-12-23; the laser stayed dark all along): both ask for every spotter on the hazard's list now, and the footer says *DISARMED · waiting for Spotter 2*. `HazardArming_Test::armedOnlyOnceEverySpotterHasArmed`, `HazardViz_Test::oneArmOfTwoIsNotYellow`.
+ - **Return in Show Settings no longer closes the window** (his report 2026-12-23: "pressing enter in a spotter name closes the window"): in a new spotter's or crew station's name it adds it and the window stays open, and a name that is refused says why; every other box there is the same. Return on a button still presses it.
+ - **Dev: a gate no longer costs a Mac 1.5 GB of memory** (2026-12-24): macOS added every test app to its app database, some 2,000 entries a gate, and kept memory that only a restart gave back. Test programs are plain programs on macOS now, not .app bundles: run one as `./foo_test` (docs/dev/POOL_FAILURES.md).
++- **A flood of Hazard Kills can't freeze the app on Windows** (2026-12-25): each Kill from a board or a pad queued its own clean-up, and with hundreds of thousands waiting, Windows never let the app get through them. Now one waits, however many Kills came. Seen only in a test that sends Kills without a pause; the hazards were off throughout. `HazardArming_Test::manyKillsQueueOneFinish`.
+ - **A Blackout key tap heard late is still a tap** (12-24): a guarded Blackout key's hold ends only after any let-go the board already sent is delivered, so a slow frame or a busy app can't turn a tap into a blackout. `SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap`.
+ - **A spotter's Kill, or Hold let go, on a board or a game controller never waits for a busy screen** (safety, 2026-12-24): a MIDI board and a pad are read on their own thread, but what they sent was then queued behind whatever the app's window was doing, so a hazard stayed on for as long as the window was busy. Those two now go straight from the device to the output, as a phone's KILL does. A press of Hold or Arm still goes the ordinary way, and a press older than a let-go counts for nothing. A Kill learned on a stick or a trigger is not covered: use a button. `HazardArming_Test::aKillNeverWaitsForABusyMainThread`, `::aLetGoNeverWaitsForABusyMainThread`.
+ - **Plot layers: a dragged layer goes where you drop it** (the owner's bug, 2026-12-23: "if I move something it goes.. then move something else I loise the first move"): it traded places with the layer it was dropped on, so the next drag undid part of the last. The others keep their order now, the line between two layers counts, and below the last one is the end. `Monitor_Test::aDraggedLayerGoesWhereItIsDropped`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 5037dfff4..985040e09 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3412,6 +3412,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2793 | A hit picked in Design shows over its cue | The cue under it stays up with what it tracks; picking the cue again takes only the hit away; Solo shows the hit alone; an override hit replaces; a hit with no cue is over the last cue up, or what a list plays after a GO; Blind draws the same; a held curtain is drawn where the cue tracks it (hit and sub-cue) and its output never moves | **ShowTree_Test::aPickedHitShowsOverItsCue**, **TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt** | the look on the rig by eye | covered | high | Physical curtain, by reading and on a simulated rig only |
+ | M2794 | Hazard Kill and let-go, main thread busy | A Kill read on the device's thread 100 ms into a 2 s stall: the hazer at 0 at the output within 300 ms; one Kill in the log, a fresh Arm then counts. The Hold let go the same; a press older than the let-go holds nothing | **HazardArming_Test::aKillNeverWaitsForABusyMainThread**, **::aLetGoNeverWaitsForABusyMainThread** (engine/test/hazardarming) | none | covered | high | A real board and pad still to try |
+ | M2795 | At once only makes safe | A Hold or Arm press said at once does nothing; another line's Kill and another control are not ours; unplugged held and back, its Kill at once again; patches unpatched under a sending device | **HazardArming_Test::atOnceOnlyEverMakesSafe**, **::aReplugKeepsTheKillAtOnce**, **::aPatchGoesWhileItsDeviceSends** (engine/test/hazardarming) | none | covered | high | A real board and pad still to try |
++| Mnew | Many Kills queue one finish | 1000 Kills read by the device before the main thread gets to them: one clean-up queued, all of them finished; the next lot too | **HazardArming_Test::manyKillsQueueOneFinish** (engine/test/hazardarming) | none | covered | high | |
+ | M2796 | The plugins say a value at once | The real MIDI plugin over boards that are not there, and a virtual pad: a value read on the device's thread is said before the main thread hears it, on the line the device is on now, once, not after its input closed; a stick is not | **Midi_Test::aValueIsSaidAtOnceOnItsLine** (plugins/midi/test), **HIDRescan_Test::aButtonIsSaidAtOnce** (plugins/hid/test) | none | covered | high | A real board and pad still to try |
+ | M2797 | Simple Desk: closing it while it shows | Its cue list lets go of the cue stack before the engine deletes it: Windows asks the list for rows as the window hides, and crashed | **SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine** (ui/test/simpledeskengine) | none | covered | high | Fails on d2900f896 |
+ | M2798 | A cue's hits have numbers: 1.1.2.H1 | Given when made (highest + 1), kept when others go or are reordered, follow the cue's number, next number at a new cue; Renumber Hits tidies; saved, and an older file counts from the top; typed 1.1.2.H1 / hit H1 selects, renames, notes, renumbers, deletes; no such number makes nothing | **ShowTree_Test::aCuesHitsAreNumbered, ::hitNumbersAreSavedAndRead, ::hitsByNumberOnTheCommandLine** (new); ShowTreeView_Test::hitsLiveUnderTheirPlace | none | covered | high |  |
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index f7bfd68ea..b76264a4f 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -408,7 +408,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+                    [](void *keeper) {
+                        // From the input thread: finished on the main thread (F2).
+                        OutputRuleKeeper *k = static_cast<OutputRuleKeeper *>(keeper);
+-                       QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
++                       /* One queued however many Kills come first: on Windows a
++                          pile of them kept Qt's timer thread looking through
++                          the event queue, its lock held, for good. */
++                       if (!k->m_inputKillQueued.exchange(true, std::memory_order_seq_cst))
++                           QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
+                    }, this, &m_armedAtKill);
+     // Every list's every step, whatever moves it.
+     foreach (Function *f, doc->functions())
+@@ -6435,6 +6439,8 @@ bool OutputRuleKeeper::killPending() const
+ 
+ void OutputRuleKeeper::finishInputKill()
+ {
++    // Before killPending(): a Kill counted after that look queues its own.
++    m_inputKillQueued.exchange(false, std::memory_order_seq_cst);
+     if (m_shutDown || !killPending())
+         return;                 // the slow path, or another Kill, finished it
+     killHazards();
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index 2d0e31c9b..962ca5290 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -1703,6 +1703,8 @@ private:
+      *  shut while they differ (R1, F1, F4) */
+     std::atomic<quint32> m_killsAsked { 0 };
+     std::atomic<quint32> m_killsDone { 0 };
++    /** finishInputKill() is queued and has not begun */
++    std::atomic<bool> m_inputKillQueued { false };
+     /** The desk's arm was on when the input thread's Kill cleared it (N3) */
+     std::atomic<bool> m_armedAtKill { false };
+     /** When a Kill was last logged: the slow path's second call for the
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 6845454c0..6d1728c4a 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -8362,4 +8362,39 @@ void HazardArming_Test::aPatchGoesWhileItsDeviceSends()
+     QCOMPARE(taps, 1);
+ }
+ 
++void HazardArming_Test::manyKillsQueueOneFinish()
++{
++    struct Queued : public QObject
++    {
++        int calls = 0;
++        bool eventFilter(QObject *, QEvent *e) override
++        {
++            calls += e->type() == QEvent::MetaCall ? 1 : 0;
++            return false;
++        }
++    };
++    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
++    const quint32 line = quint32(m_pmj->line()), ch = m_pmj->channelOf(QStringLiteral("3-Down"));
++    K *k = m_doc->outputRuleKeeper();
++    QCoreApplication::processEvents();
++    QVERIFY(!k->killPending());
++    Queued queued;
++    k->installEventFilter(&queued);
++    for (int round = 1; round <= 3; ++round)
++    {
++        std::thread([&]() {
++            for (int i = 0; i < 1000; ++i)
++            {
++                emit m_stub->inputReadAtOnce(line, ch, 127);
++                emit m_stub->inputReadAtOnce(line, ch, 0);
++            }
++        }).join();
++        QVERIFY(k->killPending());          // every gate shut until it is finished
++        QCoreApplication::processEvents();
++        QVERIFY(!k->killPending());
++        QCOMPARE(queued.calls, round);
++    }
++    k->removeEventFilter(&queued);
++}
++
+ QTEST_GUILESS_MAIN(HazardArming_Test)
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index 3f57ab3fd..0389777b1 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -597,6 +597,9 @@ private slots:
+     /** Patches unpatched and patched again while a device thread sends
+      *  values without a pause: none lands on a patch that has gone. */
+     void aPatchGoesWhileItsDeviceSends();
++    /** Many Kills read before the main thread gets to them queue one finish,
++     *  and the next Kill after it is finished too. */
++    void manyKillsQueueOneFinish();
+ 
+ private:
+     /** @p control read by its device's thread at @p value (0..127), as the
+-- 
+2.43.0
+
