@@ -41,7 +41,8 @@
 /features/control-surfaces/lpd8/ | Akai LPD8 and LPD8 mk2 for DMX lighting control | The smallest board for running lights: GO, Back and a two-pad stop on eight pads, with eight knobs. For the original LPD8 and the mk2.
 /features/control-surfaces/maizedmx/ | MaizeDMX Playback Controller with qlcconsole | Big GO and BACK keys, ten faders with flash keys and its own Grand Master: a small board built for running a show, with every control mapped.
 /features/control-surfaces/pmj-black-1/ | PMJ Blackout X1 with qlcconsole | Laid out like a lighting desk: its own Go, Back and Master, ten faders with select keys and four encoders, with every control mapped.
-/hardware/ | DMX hardware and boards that work with qlcconsole | The gear around the console: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED and boards to run a show from. What we've tested, and where to buy it.
+/hardware/computers/ | What qlcconsole runs on: Mac, Windows, Linux, Pi | The computers and operating systems qlcconsole runs on, which versions you need, how well each is tested, and how big a show each one can run.
+/hardware/ | DMX hardware and boards that work with qlcconsole | What it runs on, and the gear around it: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED and boards to run a show from. What we've tested, and where to buy it.
 /download/ | Download free lighting software for Mac, Windows and Linux | Download the latest qlcconsole for macOS 12 or later, 64-bit Windows and Linux. Free and open source, with release notes and checksums.
 /guide/ | qlcconsole user guide | The qlcconsole user guide: the same pages as the app's own help, from your first show to patching, effects, cue lists, boards and touring.
 /getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+ and Eos users.

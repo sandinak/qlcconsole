@@ -43,8 +43,7 @@ NAV = [
             ("Safe to run", "/features/running-the-show/#safe-to-run"),
             ("Spotters and hazards", "/features/spotters-and-hazards/"),
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
-            ("Follow spot", "/features/running-the-show/#the-follow-spot"),
-            ("Performance", "/features/performance/")]),
+            ("Follow spot", "/features/running-the-show/#the-follow-spot")]),
         ("From QLC+ 4", "/features/qlc-plus/", [
             ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
         ("Gallery", "/features/gallery/", [
@@ -52,6 +51,12 @@ NAV = [
             ("Made for your kind of show", "/features/made-for/")]),
         ("Every feature", "/features/every-feature/")]),
     ("Hardware", "/hardware/", [
+        ("Computers", "/hardware/computers/", [
+            ("Mac", "/hardware/computers/#mac"),
+            ("Windows", "/hardware/computers/#windows"),
+            ("Linux", "/hardware/computers/#linux"),
+            ("Raspberry Pi", "/hardware/computers/#raspberry-pi"),
+            ("Performance", "/features/performance/")]),
         ("DMX out", "/hardware/#dmx-out", [
             ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
             ("USB DMX interfaces", "/features/usb-dmx/"),

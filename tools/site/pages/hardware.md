@@ -3,9 +3,17 @@ slug: hardware
 title: Hardware
 menu_order: 2
 ---
-The gear around the console: what gets the DMX to the lights, and the
-boards and controllers you run the show from. Each has its own page,
-and each lists the hardware we've run ourselves and where to buy it.
+What the console runs on, what gets the DMX to the lights, and the boards
+and controllers you run the show from. Each has its own page, with what
+we've run ourselves.
+
+## Computers
+
+A Mac, a Windows PC, a Linux PC or a Raspberry Pi 5. A Mac is the best
+tested, and any of them has the power for a school show.
+
+[Computers and operating systems](/hardware/computers/) ·
+[Performance](/features/performance/)
 
 ## DMX out
 
