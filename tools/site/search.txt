@@ -1,0 +1,89 @@
+# What a search engine shows for each page of qlcconsole.org:
+#   address | search title | description
+# The search title is the blue line in a result and the browser tab; the
+# page's own heading stays its title. " – qlcconsole" is added when there's
+# room (65 characters). A description is 70 to 165 characters, and every
+# claim in it must be on the page. The build stops on a page with no line
+# here, a line with no page, or two pages with one search title. Guide pages
+# and release posts use their own first words; a guide page that opens
+# mid-thought has a line at the end.
+
+/ | qlcconsole: free DMX lighting software for theatre and schools | Free DMX lighting software for Mac, Windows and Linux. Design the rig, write the show as cues, see it in 3D and run it live. Opens QLC+ shows.
+/features/ | Lighting console features: rig, cues, focus and playback | What qlcconsole does, in the order a show gets made: plan the rig, patch it, build tracking cue lists, focus from the stage and run the show.
+/features/cue-lists/ | Theatre cue lists with tracking, in free lighting software | Write a show as cue lists that track, with layers, palettes, Standby and GO: the Show Tree, Build and the Run tab in qlcconsole.
+/features/the-rig/ | Plan a stage lighting rig in 2D and see it in 3D | Lay out trusses, risers and fixtures in the Lighting Studio, see the show in the 3D Rig Overview, and focus from the stage with a game controller.
+/features/rig-overview/ | See your stage lighting in 3D: the Rig Overview | A 3D view of your stage, lit by the show as it plays. It's built into qlcconsole and draws from the plot you laid out in the Lighting Studio.
+/features/running-the-show/ | Run a light show from a laptop, phone or game controller | Call GO from a laptop, phone, Stream Deck, QLab or game controller, with checks that keep a running show from being changed by accident.
+/features/patching/ | Patch DMX fixtures, universes and show control | Connect interfaces, nodes and WLED in one device tree, patch fixtures, print labels, and link QLab, OSC and MIDI Show Control to the show.
+/features/power-management/ | Stage lighting power: circuits, breakers and load per cue | See what your lighting rig draws, cue by cue. Put fixtures on circuits, or let qlcconsole assign them, and find an overload before a breaker trips.
+/features/qlc-plus/ | Everything QLC+ 4 does, inside qlcconsole | qlcconsole keeps what QLC+ 4 built: its engine, plugins, fixture library, Virtual Console and its own tabs, one click away.
+/features/every-feature/ | Every qlcconsole lighting feature, with its guide page | The full list of qlcconsole features, from tracking cues and 3D views to spotters, boards and teaching tools, each linked to its page in the guide.
+/features/gallery/ | Screenshots of qlcconsole lighting software | Pictures of qlcconsole running, each taken from the app itself: the rig, the Show Tree, effects, focus and the Run tab. Click one to enlarge it.
+/features/examples/ | Example light show files to open and learn from | Free example shows to open in qlcconsole and take apart, with a show choir practice stage. None has an output, so they're safe on any network.
+/features/made-for/ | Lighting software for theatre, dance, worship and touring | What qlcconsole brings to theatre, dance, bands, show choir, worship, corporate events, touring and classrooms, with a link to each feature.
+/features/made-for/school-theatre/ | Free lighting software for school theatre | Free lighting software for school plays and musicals: tracking cues, a big GO, crew calls on phones, and a course that teaches students to run it.
+/features/made-for/show-choir/ | Show choir lighting software, free | Light a show choir song by song: cues against the music, performers on the risers in 3D, follow spots, and each competition room saved as a venue.
+/features/spotters-and-hazards/ | Stage hazard control: flame, CO₂, haze and laser spotters | Flame, CO₂, confetti, haze and lasers fire only when their spotter lets them. Each spotter holds the hazard from their own phone.
+/features/songs-on-the-timeline/ | Sync stage lighting cues to a song on a timeline | Drop a song on the Timeline, find its tempo, lay cue lists against the music and practise calling the show, with a score for every cue.
+/features/performance/ | Best computer for DMX lighting software: measured | Which computer to run a light show on, how many universes ours handled, and how to set one up. Every number was measured on our own machines.
+/features/art-net-nodes/ | Art-Net and sACN nodes for DMX lighting software | Set up Art-Net and sACN nodes, patch universes to their ports and watch them during the show, with the nodes we've run on our own rigs.
+/features/usb-dmx/ | USB DMX interfaces for Mac, Windows and Linux | Which USB DMX interfaces work with qlcconsole on Mac, Windows and Linux, and which ones we've tested ourselves, from a laptop to one DMX line.
+/features/ola/ | Raspberry Pi as an Art-Net to DMX bridge with OLA | Use OLA on a Raspberry Pi to turn Art-Net or sACN into DMX or pixels, with the setup that runs on our own show rig.
+/features/wled/ | Control WLED from a lighting console | Three ways to run WLED lanterns, pixel strings and props from qlcconsole: WLED's own JSON API, Art-Net or sACN, and WLED's effects in a look.
+/features/control-surfaces/ | MIDI controllers for DMX lighting that set themselves up | Run a light show from an X-Touch, APC40, FaderPort and more. Plug a board in and GO, Back, STOP and the Grand Master are already on it.
+/features/which-board/ | Best MIDI controller for lighting: which board for which job | Compare MIDI boards for calling a show, busking, programming and playback to music, with our pick for each job and the reasons behind it.
+/features/control-surfaces/x-touch/ | Behringer X-Touch for DMX lighting control | Use a Behringer X-Touch as a lighting desk: motor faders for group masters, scribble strips that name them, and GO, Back and STOP on its keys.
+/features/control-surfaces/apc40-mkii/ | Akai APC40 mkII for DMX lighting control | Use an Akai APC40 mkII to run lights: sixteen knobs for building looks, nine faders, and forty colour pads for hits and cues, with its full map.
+/features/control-surfaces/apc64/ | Akai APC64 for DMX lighting control | Use an Akai APC64 as a cue board: sixty-four pads for cues and hits, touch strips for levels, and a map of what every control does.
+/features/control-surfaces/apc-mini-mk2/ | Akai APC mini mk2 for DMX lighting control | A small, affordable fader box for lighting: eight faders for group levels, a master, and sixty-four colour pads, with every control mapped.
+/features/control-surfaces/faderport-2/ | PreSonus FaderPort 2 for DMX lighting control | One long motor fader for the Grand Master, with Play as GO and Rewind as Back. See how a FaderPort 2 runs lights, control by control.
+/features/control-surfaces/icon-p1-m/ | iCON P1-M for DMX lighting control | Eight motor faders for group masters, a touchscreen for songs and a jog wheel for the Timeline: how the iCON P1-M runs lights in qlcconsole.
+/features/control-surfaces/lpd8/ | Akai LPD8 and LPD8 mk2 for DMX lighting control | The smallest board for running lights: GO, Back and a two-pad stop on eight pads, with eight knobs. For the original LPD8 and the mk2.
+/features/control-surfaces/maizedmx/ | MaizeDMX Playback Controller with qlcconsole | Big GO and BACK keys, ten faders with flash keys and its own Grand Master: our pick for running a show, with every control mapped.
+/features/control-surfaces/pmj-black-1/ | PMJ Black 1 with qlcconsole | Laid out like a lighting desk: its own Go, Back and Master, ten faders with select keys and four encoders, with every control mapped.
+/hardware/ | DMX hardware and boards that work with qlcconsole | The gear around the console: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED, and the boards to run a show from, with what we've tested.
+/download/ | Download free lighting software for Mac, Windows and Linux | Download the latest qlcconsole for macOS 12 or later, 64-bit Windows and Linux. Free and open source, with release notes and checksums.
+/guide/ | qlcconsole user guide | The qlcconsole user guide: the same pages as the app's own help, from your first show to patching, effects, cue lists, boards and touring.
+/getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+ and Eos users.
+/getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 to qlcconsole | Your QLC+ 4 shows open in qlcconsole. See what stays the same, what's added, and where each part of your workflow lives now.
+/getting-started/coming-from-eos/ | Coming from ETC Eos: import a show into qlcconsole | Eos words and where they are in qlcconsole, and how to bring in an Eos show's patch, groups, palettes, cue lists and subs.
+/getting-started/teachers/ | Free stage lighting course for schools | A free course that takes a high school crew from "what does lighting do?" to running a real show, with lessons, show files and teacher guides.
+/course/ | Free stage lighting course: qlcconsole and the Show Tree | A free lighting course, one lesson at a time, from the rig to calling the show, on a virtual stage that's never connected to real lights.
+/course-feedback/ | Course feedback | Tell us how a lesson of the qlcconsole lighting course went: zero to five stars and an optional comment, with no name needed.
+/support/ | qlcconsole help and support | Where to get help with qlcconsole, how to report a problem, and what to include so it can be found and fixed.
+/about/ | About qlcconsole, a free lighting console built on QLC+ | qlcconsole is a free, open-source lighting console built on QLC+. Who made what, how it's licensed, and how to build it yourself.
+/about/news/ | qlcconsole news and releases | What changed in each release of qlcconsole, the free lighting console, in one short post, so you can decide whether to update.
+/about/privacy-policy/ | qlcconsole privacy policy | What qlcconsole.org and the qlcconsole app do, and don't do, with your information, in plain words.
+
+/guide/getting-started/ | Getting started – qlcconsole guide | Start qlcconsole, open or make a show, and find your way around the tabs, with four ways a show usually comes together.
+/guide/getting-started/finding-your-way/ | Finding your way around – qlcconsole guide | The tabs, views, levels and footer of qlcconsole, show files and autosave, and the difference between Design and Operate.
+/guide/getting-started/running/ | Running the show – qlcconsole guide | How to play a show in qlcconsole: Design and Operate, GO, and a chase that can hold its GO for the beat or the bar.
+/guide/lighting-studio/ | Lighting Studio: draw a stage lighting plot in qlcconsole | Draw your rig from the top, front and side in the Lighting Studio: trusses, risers, fixtures and stage marks, with a 3D view of the show.
+/guide/lighting-studio/scenery/ | Scenery, fountains and pixel paths – qlcconsole guide | Add a cyc, walls and drapes that block light as real ones do, fountains, and LED strips laid along a path on the stage.
+/guide/fixtures/ | Fixtures and groups – qlcconsole guide | Keep fixtures in folders of groups, lay a group's heads out on a grid, and set one level for a whole group with its group master.
+/guide/fixtures/inventory/ | Inventory and patching – qlcconsole guide | Stock the rig before it has addresses, then patch fixtures to universes in one go and export the patch list to CSV, Excel or PDF.
+/guide/fixtures/definitions/ | The fixture menu and definitions – qlcconsole guide | What a fixture's right-click menu does, how to make or change a fixture definition, and opening a show whose definitions are missing.
+/guide/stage-targets/ | Stage targets: aim moving lights at places on stage | Aim movers at places on the stage instead of pan and tilt values. Move the target, and every light aimed at it follows.
+/guide/stage-targets/follow-spot/ | Follow spots: walk a moving head with a game controller | Turn a moving head into a follow spot and walk it across the stage with a game controller's sticks in qlcconsole.
+/guide/stage-targets/aim-solver/ | The Aim Solver – qlcconsole guide | How qlcconsole works out pan and tilt for each light from where it hangs, how it's turned and where the target stands.
+/guide/power/ | Power distribution – qlcconsole guide | Put fixtures on circuits and breakers, and see what the rig draws while you build and in every cue of the show.
+/guide/connections/wled-and-universes/ | WLED, universes and feedback – qlcconsole guide | Connect WLED lanterns, pixel strings and props to qlcconsole over Wi-Fi, and manage universes and controller feedback.
+/guide/build/ | Build tab – qlcconsole guide | Build scenes and looks from palettes and groups on the Build tab, with the Workbench, the Look Editor and effects.
+/guide/build/looks/ | Building a look – qlcconsole guide | Build a look from fixture groups and palettes, preview it on the rig, and see which of its lights still need an address.
+/guide/build/look-editor/ | The Look Editor – qlcconsole guide | Set a look's colour, intensity, position and beam in the Look Editor, beside the layers it belongs to.
+/guide/effects/catalogue/ | Colour, dimmer and movement effects – qlcconsole guide | The colour, dimmer and movement effects in qlcconsole, what each one does to your lights and the settings that shape it.
+/guide/show-tree/ | The Show Tree: write a show as cues in qlcconsole | Write a whole show as one tree of songs, cues and layers that track from cue to cue, then run it with GO.
+/guide/show-tree/quick-start/ | Show Tree quick start – qlcconsole guide | Write your first cues in the Show Tree: groups and palettes onto a cue, then the next cue with only what changes.
+/guide/show-tree/tracking/ | Tracking – qlcconsole guide | How cues track in the Show Tree: what a cue keeps from the one before, how to block it, and changing a value where it was set.
+/guide/show-tree/numbering/ | Names, numbers and songs – qlcconsole guide | Name layers, number cues and split a show into songs, with Show.Part.Iteration, hundreds per song or free cue numbers.
+/guide/show-tree/playing/ | Playing the Show Tree – qlcconsole guide | Play cues from the Show Tree with GO and Back, ride group masters, and see what each cue does before it goes.
+/guide/ai-assist/ | AI Assist – qlcconsole guide | Ask about the open show in plain words from the command line. AI Assist proposes, you decide, and it's off until you turn it on.
+/guide/run-tab/ | The Run tab – qlcconsole guide | Where a show is run: the cue list, big GO and Back buttons, Pause and Stop, and what the next cue will do.
+/guide/show-control/qlab/ | Fire lighting cues from QLab with OSC or MIDI Show Control | Set QLab to fire qlcconsole's cues by number over OSC or MIDI Show Control, and send a GO back the other way.
+/guide/show-review/ | Show Review – qlcconsole guide | Show Review checks the show for problems before an audience sees them, and says how to fix each one, often in one click.
+/guide/show-review/checks/ | What Show Review checks – qlcconsole guide | Every check Show Review makes on a show, by area, and what each finding means.
+/guide/boards/assigning/ | Giving a control a job – qlcconsole guide | Put GO, a cue, a hit or a level on a key, pad or fader of your control board, and see how each press acts.
+/guide/boards/pmj-black-1/ | PMJ Black 1 – qlcconsole guide | Set up a PMJ Black 1 with qlcconsole and see what its faders, encoders and keys do on each page.
+/guide/pad-run/ | GO from an Xbox or PlayStation controller – qlcconsole guide | Run a show's cues from an Xbox or PlayStation controller held on stage, with a safety so a bumped button can't fire GO.
+/guide/keys/ | Keyboard and mouse – qlcconsole guide | Every keyboard shortcut in qlcconsole for Mac, Windows and Linux, and what the mouse does in each view.
+/guide/workspace/ | The window, the footer and settings – qlcconsole guide | What the footer tells you, how the window and its tabs work, and the settings that shape qlcconsole.

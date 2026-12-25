@@ -15,6 +15,7 @@ the app today, with a link to where it is described.
   out to phones as standby and GO with each cue.
 - Focus from the stage with a game controller, each call saved for the
   venue. [The rig and focus](/features/the-rig/)
+- At a school? See [Lighting for school theatre](/features/made-for/school-theatre/).
 
 ## Dance
 
@@ -40,6 +41,7 @@ the app today, with a link to where it is described.
   sticks. [Running the show](/features/running-the-show/)
 - Each competition room is a **venue**: its house rig, outputs and focus
   kept beside the show. [The rig and focus](/features/the-rig/)
+- More on [lighting for show choir](/features/made-for/show-choir/).
 
 ## Worship
 

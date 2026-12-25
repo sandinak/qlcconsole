@@ -1267,6 +1267,80 @@ LOGO = "tools/site/assets/qlcconsole-logo.png"
 if LOGO not in images:
     images.append(LOGO)
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+    print("note: no Pillow; pictures are copied at full size")
+
+# What a search engine and a link preview show for each page: search.txt for
+# the site's own pages; a guide page's or a post's from its own first words.
+SEARCH_IMG = "docs/course/images/lesson-1-1/rig-chorus.png"   # a page with no picture of its own
+if SEARCH_IMG not in images:
+    images.append(SEARCH_IMG)
+_key_page = {p.get("key", p["slug"]): p for p in pages}
+def _where(p):
+    return "/" if p["slug"] == "home" else (_where(_key_page[p["parent"]]) if p.get("parent") else "/") + p["slug"] + "/"
+def _text(html):
+    return re.sub(r"\s+", " ", htmlmod.unescape(re.sub(r"<[^>]+>", "", html))).strip()
+def _own_words(p):
+    """The first real paragraph, whole sentences while they fit."""
+    body = re.sub(r"<(style|script|nav|table|details)\b.*?</\1>", "", p["content"], flags=re.S)
+    body = re.sub(r'<span class="qk-pc">.*?</span>', "", body)   # keys as on a Mac, once
+    paras = [_text(t) for t in re.findall(r'<(?:p|p class="qc-lead")>(.*?)</p>', body, re.S)]
+    paras = [t for t in paras if len(t) >= 40 and not t.startswith(("Shortcuts are written", "Lengths in this guide"))]
+    text = " ".join(paras[:2]) or p["title"] + (": what changed in this qlcconsole release, in a few lines." if p in posts
+                                                else ", in the qlcconsole user guide.")
+    text = re.sub(r":$", ".", text)
+    if len(text) <= 160:
+        return text
+    cut = [m.end() for m in re.finditer(r"[.!?](?= )", text[:161])]
+    return text[:cut[-1]] if cut and cut[-1] >= 70 else text[:157].rsplit(" ", 1)[0].rstrip(",;:. ") + "…"
+def _picture(p):
+    for rp in re.findall(r"\{\{IMG:([^}]+\.(?:png|jpg))\}\}", p["content"]):
+        if Image is None or Image.open(os.path.join(REPO, rp)).width >= 600:
+            return rp
+    return SEARCH_IMG
+def _branded(t):
+    return t if "qlcconsole" in t or len(t) + 13 > 65 else t + " – qlcconsole"
+_lines, _bad = {}, []
+for _l in read("tools/site/search.txt").splitlines():
+    if _l.strip() and not _l.startswith("#"):
+        _a, _t, _de = (x.strip() for x in _l.split("|"))
+        if _a in _lines:
+            _bad.append(f"{_a}: two lines")
+        if len(_t) > 65:
+            _bad.append(f"{_a}: the search title is {len(_t)} characters (65 at most)")
+        if not 70 <= len(_de) <= 165:
+            _bad.append(f"{_a}: the description is {len(_de)} characters (70 to 165)")
+        _lines[_a] = (_branded(_t), _de)
+_names = [p["title"] for p in guide_pages]
+for _p in pages:
+    _a = _where(_p)
+    if _a.startswith("/guide/") and _a != "/guide/":
+        _t = _p["title"]
+        if _names.count(_t) > 1:   # two guide pages of one name: say whose
+            _t += f' ({_key_page[_p["parent"]]["title"]})'
+        # A line in search.txt wins: for a page that opens mid-thought.
+        _p["search"] = (dict(zip(("title", "description"), _lines.pop(_a))) if _a in _lines
+                        else {"title": _t + " – qlcconsole guide", "description": _own_words(_p)})
+    elif _a in _lines:
+        _p["search"] = dict(zip(("title", "description"), _lines.pop(_a)))
+    else:
+        _bad.append(f"{_a}: no line")
+        continue
+    _p["search"]["image"] = _picture(_p)
+_bad += [f"{a}: no such page" for a in _lines]
+for _p in posts:
+    _p["search"] = {"title": _branded(_p["title"]), "description": _own_words(_p), "image": _picture(_p)}
+_seen = {}
+for _p in pages + posts:
+    if "search" in _p:
+        _seen.setdefault(_p["search"]["title"], []).append(_p["slug"])
+_bad += [f"{t}: the search title of {', '.join(sl)}" for t, sl in _seen.items() if len(sl) > 1]
+if _bad:
+    raise SystemExit("tools/site/search.txt:\n  " + "\n  ".join(_bad))
+
 missing_imgs = [i for i in images if not os.path.exists(os.path.join(REPO, i))]
 if missing_imgs:
     raise SystemExit("missing pictures: " + ", ".join(missing_imgs))
@@ -1276,11 +1350,6 @@ if link_errors:
 # Web copies of the pictures, in OUT/img/<repo path>: the help's are 2x
 # screenshots (400-600 KB); on the site a picture is at most 1440 wide and
 # 256 colours, as small as the site's others. The repo keeps one picture.
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
-    print("note: no Pillow; pictures are copied at full size")
 WEB_W, WEB_BYTES = 1440, 200_000
 for rp in images:
     src, dst = os.path.join(REPO, rp), os.path.join(OUT, "img", rp)

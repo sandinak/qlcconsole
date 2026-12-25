@@ -17,6 +17,7 @@ step with the README and the docs:
 | User guide (`/guide/` and its ~90 pages) | the in-app help, `docs/features/*.md`, cut into pages as `tools/site/guide.txt` says (`tools/site/guide.py`); see *The user guide* below |
 | Every feature (`/features/every-feature/`) | `tools/site/features.txt`: one line per feature under a `## Group`, linked to its help section; the build stops on a heading or help file that doesn't exist. A last field `0.6` marks it new in that release |
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
+| Search titles, descriptions and link previews | `tools/site/search.txt`, one line per page of the site (the build stops on a page without one); guide pages and posts use their own first words. `mu-plugins/qlcconsole-search.php` prints them |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |
 
 The top bar is ours, not the theme's page list: `NAV` in load.py
