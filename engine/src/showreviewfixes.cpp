@@ -54,6 +54,7 @@ const QHash<QString, Row> &rows()
     { "PAT-05", { F::GoThere, tr("Two venue files claim the same channels: change the address of one in Fixtures, or edit the venue's kept channels.") } },
     { "PAT-06", { F::GoThere, tr("Give this universe an output in Connections ▸ Devices, or move its fixtures to a universe that has one.") } },
     { "FIX-01", { F::GoThere, tr("Install the definition for %f (Fixture Editor, or copy its .qxf into the user fixtures folder), or open the show where it was built and save it as .qlcc so it carries the definition.") } },
+    { "FIX-30", { F::GoThere, tr("Open the show on the computer that has the modifier and save it there: the show then carries it. Or put its .qxmt file in this computer's modifier folder (the footer's entry names it) and open the show again, or choose another modifier in Fixtures ▸ Channel Behaviour & Modifiers….") } },
     { "FIX-02", { F::GoThere, tr("Open the definition of %f in the Fixture Editor and fix what it lists, or pick a corrected definition for the fixture.") } },
     { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in Rig Overview so focus calls can aim it.") } },
     { "FIX-07", { F::GoThere, tr("Enter lumens and watts on the definition of %f, Physical tab, so the plot and power checks stop guessing.") } },

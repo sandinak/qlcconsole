@@ -229,8 +229,11 @@ public:
      *  as Standby), a Back ("Went back from 1.0.4 to 1.0.3." Load 1.0.4 as
      *  Standby), Stop All, or a Blackout (Blackout Off). Its buttons take no
      *  focus, so Space stays GO; nothing plays until GO. Gone on the next
-     *  GO, on Dismiss, or when the blackout is let go. */
-    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout };
+     *  GO, on Dismiss, or when the blackout is let go. In Design only STOP
+     *  ALL has a line (RecoverStopDesign): stopped, and its button shows the
+     *  cue again without running the list. */
+    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout,
+                    RecoverStopDesign };
     Recovery recovery() const { return m_recovery; }
     bool isRecoveryShown() const;
     QString recoveryText() const;
@@ -313,6 +316,8 @@ public:
 public slots:
     void go();
     void back();
+    /** Shift + Back: the list's first cue is next; nothing plays. */
+    void toStart();
     void subGo();
     void subBack();
     void pauseResume();
@@ -640,6 +645,10 @@ private:
     void onCueTaken(int command, quint32 chaserId, int fromStep, int step);
     void onListStopped(quint32 chaserId);
     void onBlackoutChanged(bool on);
+    /** Design: everything was stopped (ShowTreeController::holdForStop()). */
+    void onStopHeld(bool on);
+    quint32 stoppedCue() const;
+    void showStoppedCue();
     /** S: the stage beside the list at Student level (Full only). */
     void syncStagePane();
     class QHBoxLayout *m_midRow = nullptr;

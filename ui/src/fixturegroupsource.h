@@ -16,6 +16,7 @@
 
 #include <QTreeWidget>
 #include <QHash>
+#include "rigmenus.h"
 
 class QTreeWidgetItem;
 class QMimeData;
@@ -56,11 +57,8 @@ public:
            NameRole = Qt::UserRole + 3  /*!< plain group name (no count suffix) */ };
     enum NodeKind { CategoryNode = 0, GroupNode = 1, FixtureNode = 2, UniverseNode = 3 };
 
-    /** Select every row similar to the selection (and @p also, the row
-     *  right-clicked): FixtureManager::similarFixtures() -- in the group a
-     *  fixture was picked in, or across the rig -- and similarGroups().
-     *  Returns how many rows are selected. */
-    int selectAllSimilar(QTreeWidgetItem *also = nullptr);
+    /** Select @p rows and nothing else, opened and in view. */
+    int selectRows(const QList<QTreeWidgetItem *> &rows);
 
     /** The right-click menu for the selection and @p at, the row under the
      *  cursor, into @p menu (ContextMenus::rig: the canon's menu) */
@@ -124,6 +122,7 @@ private:
 
 private:
     Doc *m_doc;
+    GroupMembership m_groupsOf;     //!< the groups each fixture is in, as of the last reload()
     QHash<QString, QTreeWidgetItem*> m_folderMap; //!< rebuilt each reload()
     bool m_clearing = false;  //!< true while the Doc is clearing/tearing down
     QString m_filter;         //!< setFilterText(), re-applied after reload()

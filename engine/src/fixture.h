@@ -464,6 +464,14 @@ public:
      *  Returns NULL if no modifier has been assigned */
     ChannelModifier *channelModifier(quint32 idx);
 
+    /** Every channel's modifier, by channel */
+    QMap<quint32, ChannelModifier *> channelModifiers() const { return m_channelModifiers; }
+
+    /** The channels whose modifier is only a name here: no file on this
+     *  computer and no copy in the show (ChannelModifier::isMissing()).
+     *  Until it is back their values go out unchanged. */
+    QList<quint32> missingModifierChannels() const;
+
     /** What full is on @p idx before its modifier: its definition's steady
      *  top (QLCChannel::dimmerCeiling()), or with a modifier the highest value
      *  it still keeps at or under that top. So a modifier that already does
