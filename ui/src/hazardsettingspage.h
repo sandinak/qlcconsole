@@ -31,9 +31,6 @@
 class QCheckBox;
 class QComboBox;
 class QDialog;
-class QDoubleSpinBox;
-class QTableWidget;
-class LengthSpinBox;
 class QPainter;
 class QPrinter;
 class QListWidget;
@@ -61,7 +58,7 @@ class Doc;
  * once, each its own step (setStepSink(): Show Settings' Cancel and its
  * Undo take it back): Add (the spotter's QR drawn there and then), the
  * Spotters use their phones tick (web access started if it is off) and New
- * QR. Rename, Remove, the chips and the hazard types edit a copy that Show
+ * QR. Rename, Remove and the chips edit a copy that Show
  * Settings' OK (or Apply) applies (OutputRuleKeeper::setSpotterPlan()).
  */
 class QLC_UI_EXPORT HazardSettingsPage final : public QWidget
@@ -76,7 +73,7 @@ public:
      *  nothing is recorded. */
     using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
     void setStepSink(const StepSink &sink) { m_sink = sink; }
-    /** Print QR Codes…: what runs it (Show Settings, with both tabs' phones).
+    /** Print Sheets…: what runs it (Show Settings, with both tabs' phones).
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
@@ -121,7 +118,7 @@ public:
     QLabel *phonesStatus() const { return m_phonesStatus; }
     QLabel *addressLabel() const { return m_addressLabel; }
     QPushButton *setPinButton() const { return m_setPin; }
-    /** Print QR Codes… (the crew stations' and the spotters') */
+    /** Print Sheets… (the crew stations' and the spotters') */
     QPushButton *printButton() const { return m_print; }
     QPushButton *newQrButton() const { return m_newQr; }
     QComboBox *addressPicker() const { return m_addressPick; }
@@ -150,37 +147,26 @@ public:
     void removeSpotter(quint32 id);
     /** Tick (or untick) spotter @p id on hazard @p fixtureId's list */
     void setOnList(quint32 fixtureId, quint32 id, bool on);
+    /** Hazard @p fixtureId: its spotters must hold as well as arm */
+    void setMustHold(quint32 fixtureId, bool on);
+
+    /** The same in Rehearsal: from then on a list of its own there */
+    void setOnRehearsalList(quint32 fixtureId, quint32 id, bool on);
+    /** Rehearsal's own list opened, or (false) the same as Operate again */
+    void setOwnRehearsalList(quint32 fixtureId, bool own);
+    /** What hazard @p fixtureId starts as in @p mode, this page's edits first */
+    OutputRuleKeeper::Firing startsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode) const;
+    void setStartsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode, OutputRuleKeeper::Firing firing);
+    /** OK: the Dry or Live edits into the show (beside plan()) */
+    void applyStartsAs();
 
     /** The chip for spotter @p id on hazard @p fixtureId's row */
     QToolButton *chip(quint32 fixtureId, quint32 id) const;
+    /** The same on Rehearsal's own list (none while it is Operate's) */
+    QToolButton *rehearsalChip(quint32 fixtureId, quint32 id) const;
     /** The row's words: "needs: Board operator and SL pyro" */
     QLabel *needsLabel(quint32 fixtureId) const;
-    /* Hazard workflow H3 (board Q407 C): the Hazard types block, one row
-     * per fixture type that is a hazard in this show -- kind, Burst limit,
-     * clearance (a length, in Settings ▸ Units), LSO, notes -- edited on
-     * a copy that OK or Apply hands the keeper (setHazardTypes()). */
-    /** The rows as edited */
-    QList<OutputRuleKeeper::HazardType> types() const { return m_types; }
-    /** Which keeper edit the rows were copied from */
-    quint64 typesGeneration() const { return m_typesGen; }
-    /** Whether the rows were edited here */
-    bool typesChanged() const { return m_types != m_typesOpened; }
-    /** Why the rows as edited would be refused (empty: they would not) */
-    QString typesProblem() const;
-    /** A row for type @p key (OutputRuleKeeper::typeKey()) from one of its
-     *  units, as it is now; false when it has one or no unit has it */
-    bool addType(const QString &key);
-    void removeType(const QString &key);
-    QTableWidget *typeTable() const { return m_typeTable; }
-    /** "Add a type…": the rig's types with no row */
-    QComboBox *typeAddPicker() const { return m_typeAdd; }
-    QComboBox *kindField(const QString &key) const;
-    QDoubleSpinBox *limitField(const QString &key) const;
-    LengthSpinBox *clearanceField(const QString &key) const;
-    QCheckBox *lsoField(const QString &key) const;
-    QLineEdit *notesField(const QString &key) const;
-
-    /** Let go of what hazard @p fixtureId kept from a type row it left
+    /** Let go of what hazard @p fixtureId kept from an older show (its hazard type)
      *  (H3, the one pin): Design only, the show's PIN when it has one;
      *  disarms, logs, one undo step (undoLastClear(), and the Monitor's).
      *  False, said, when refused. */
@@ -210,11 +196,10 @@ private:
     void layoutHazardRows();
     void refreshPhoneBadges();
     void rebuildCues();
-    void rebuildTypes();
-    /** The row of m_types for @p key, -1 for none */
-    int typeIndex(const QString &key) const;
-    /** One edit of row @p key's fields (from its widgets) */
-    void typeEdited(const QString &key);
+    /** Different for Rehearsal… (@p own) or Same as Operate */
+    QToolButton *rehearsalButton(quint32 fixtureId, const QString &text, const QString &tip, bool own);
+    QList<quint32> inOrder(const QList<quint32> &list) const;
+    bool startsAsPending() const;
     void updateButtons();
     void say(const QString &text);
     void refreshPhones();
@@ -263,6 +248,7 @@ private:
     QString m_phonesText;
     QPushButton *m_setPin = nullptr;
     QPushButton *m_print = nullptr;
+    QPushButton *m_record = nullptr;
     StepSink m_sink;
     std::function<QString()> m_printer;
     QPushButton *m_newQr = nullptr;
@@ -270,23 +256,12 @@ private:
     std::function<bool()> m_hasPin;
     std::function<bool()> m_askPin;
     bool m_updating = false;
-    QList<OutputRuleKeeper::HazardType> m_types;
-    QList<OutputRuleKeeper::HazardType> m_typesOpened;
-    quint64 m_typesGen = 0;
-    QTableWidget *m_typeTable = nullptr;
-    /** The Hazard types heading: opens or folds the block away */
-    QToolButton *m_typeFold = nullptr;
-    /** Some type had a row when last laid out (the block opens itself once) */
-    bool m_typesSeen = false;
-    QComboBox *m_typeAdd = nullptr;
-    QPushButton *m_typeAddButton = nullptr;
-    QLabel *m_typesNone = nullptr;
-    QHash<QString, QComboBox *> m_kindFields;
-    QHash<QString, QDoubleSpinBox *> m_limitFields;
-    QHash<QString, LengthSpinBox *> m_clearanceFields;
-    QHash<QString, QCheckBox *> m_lsoFields;
-    QHash<QString, QLineEdit *> m_notesFields;
     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
+    QHash<QPair<quint32, quint32>, QToolButton *> m_rehearsalChips;
+    /** Dry or Live as edited here, by fixture and mode, until OK */
+    QHash<QPair<quint32, int>, OutputRuleKeeper::Firing> m_startsAs;
+    /** Hazards whose Rehearsal list is open here, the same as Operate's or not yet */
+    QSet<quint32> m_ownRehearsal;
     QHash<quint32, QLabel *> m_needs;
     QHash<quint32, QToolButton *> m_clearKept;
     std::function<void()> m_lastClearUndo;
