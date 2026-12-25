@@ -4186,7 +4186,9 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
        D-pad's Up and Down its speed step, Left and Right its beam size
        (before the Run map, which has no use for them and would swallow
        them). */
-    if (!active && !isPan && !isTilt && followSpotTakes(universe, channel, int(role), value))
+    // RT held, armed for the hits: the D-pad is theirs (PadRun::takesHitButton()).
+    if (!active && !isPan && !isTilt && !m_padRun->takesHitButton(universe, role, value)
+        && followSpotTakes(universe, channel, int(role), value))
         return true;
 
     /* Board Q135, two pads: the first to press Start (a tool started on the

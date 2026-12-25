@@ -42,6 +42,7 @@
 #include "controlmap.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
+#include "hitbuttons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "inputpatch.h"
@@ -87,9 +88,6 @@ const QLatin1String kSeededJobs("seededJobs");
    Cue: a board writes into a cue), by identity: a board seeded before them
    gets those two once, and the rest of its keys as the person left them. */
 const QLatin1String kSeededCueJobs("seededCueJobs");
-/* The same for Fire Hit (the X-Touch's DROP, 0.7): a board already set up
-   gets it once, on a key nothing uses. */
-const QLatin1String kSeededHitJobs("seededHitJobs");
 /* Show files this computer does not offer a move for again (Q433 B, Never). */
 const QLatin1String kNeverOffer("neverOfferMove");
 /* The .qlcdesk version this build writes: 2 adds the console jobs. */
@@ -113,6 +111,7 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         m_lastUniverses[r] = kInvalid;
         m_lastState[r] = NotSet;
         m_lastPassthrough[r] = false;
+        m_busking[r] = false;
     }
     m_holdLive = s_holdAtStart;
     m_elapsed.start();
@@ -125,6 +124,9 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
     });
     load();
 
+    // A board set to Busking, or back to Show console.
+    if (m_doc != nullptr && m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, [this]() { portChanged(kInvalid); });
     if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
     {
         /* Where each role is follows the patch and the devices: a repatch
@@ -457,7 +459,16 @@ DeskRecord::State DeskRecord::state(Role role) const
         return Off;
     if (m_universes[role] != kInvalid)
         return Live;
+    if (m_busking[role])
+        return Busking;
     return linesOf(b.identity).isEmpty() ? NotConnected : NotPatched;
+}
+
+bool DeskRecord::isBusking(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    const InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    return ip != nullptr && m_doc->hitButtons() != nullptr && m_doc->hitButtons()->isBusking(ip->profileName());
 }
 
 quint32 DeskRecord::universeOf(Role role) const
@@ -541,6 +552,8 @@ QString DeskRecord::stateText(Role role) const
                 return tr("%1 is not connected (%2)").arg(b.device, why.toLower());
             return tr("%1 is not connected").arg(b.device);
         }
+        case Busking:
+            return tr("%1 is set to Busking in this show").arg(b.device);
     }
     return QString();
 }
@@ -730,6 +743,7 @@ void DeskRecord::rebind()
     {
         was[r] = m_universes[r];
         m_universes[r] = kInvalid;
+        m_busking[r] = false;
     }
     if (iom != nullptr && anySet())
     {
@@ -749,7 +763,10 @@ void DeskRecord::rebind()
             {
                 if (ids.value(u) == b.identity && !iom->getUniversePassthrough(int(u)))
                 {
-                    m_universes[r] = u;
+                    // A board played live has no GO, Back or Grand Master; its STOP and hazard keys stay.
+                    m_busking[r] = r != Stop && !isHazardRole(r) && isBusking(u);
+                    if (!m_busking[r])
+                        m_universes[r] = u;
                     break;
                 }
             }
@@ -3468,12 +3485,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
 {
     const QString cueKey = settingsGroup() + QLatin1Char('/') + kSeededCueJobs;
     QStringList seededCue = QSettings().value(cueKey).toStringList();
-    const QString hitKey = settingsGroup() + QLatin1Char('/') + kSeededHitJobs;
-    QStringList seededHit = QSettings().value(hitKey).toStringList();
     const bool seenBefore = seededJobs->contains(identity);
     const bool cueSeen = seenBefore && seededCue.contains(identity);
-    const bool hitSeen = seenBefore && seededHit.contains(identity);
-    if ((cueSeen && hitSeen) || m_holdJobSeeding)
+    if (cueSeen || m_holdJobSeeding)
+        return false;
+    // Played live in this show: given when it is a Show console again.
+    if (isBusking(universe))
         return false;
     /* A board first plugged in during a show gets its console keys when the
        show is back in Design (a key never takes on a job mid-show). */
@@ -3484,9 +3501,6 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
     if (!seededCue.contains(identity))
         seededCue << identity;
     QSettings().setValue(cueKey, seededCue);
-    if (!seededHit.contains(identity))
-        seededHit << identity;
-    QSettings().setValue(hitKey, seededHit);
     ControlMap *cm = m_doc->controlMap();
     SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
@@ -3504,7 +3518,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         if (!r.seed || !ControlMap::consoleJobFromRole(r.role, &t))
             continue;
         // Seeded before: only the keys added since (a cleared key stays cleared).
-        if (ControlMap::isHitJob(t.type) ? hitSeen : ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
+        if (ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
             continue;
         if (taken.contains(r.channel))
         {
@@ -3563,9 +3577,6 @@ void DeskRecord::forgetJobsSeeded(const QString &identity)
     QStringList seededCue = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededCueJobs).toStringList();
     if (seededCue.removeAll(identity) > 0)
         QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededCueJobs, seededCue);
-    QStringList seededHit = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededHitJobs).toStringList();
-    if (seededHit.removeAll(identity) > 0)
-        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededHitJobs, seededHit);
 }
 
 int DeskRecord::moveShowJobs(QString *summary, QStringList *kept, const QHash<quint64, QString> &taken)
@@ -3705,6 +3716,8 @@ bool DeskRecord::hasJobOn(quint32 universe, quint32 channel) const
 QString DeskRecord::jobProblemHere(quint32 universe, quint32 channel, const ControlMap::Target &job) const
 {
     const QString name = controlName(universe, channel);
+    if (isBusking(universe))
+        return tr("%1: this board is set to Busking in this show, so its keys are free").arg(name);
     Role role = Stop;
     if (isDeskControl(universe, channel, &role))
         return tr("%1 is this computer's %2").arg(name, roleName(role));

@@ -35,6 +35,8 @@
     <file alias="MaizeDMX-Playback-Controller.qxi">../../resources/inputprofiles/MaizeDMX-Playback-Controller.qxi</file>
     <file alias="PreSonus-FaderPort-2.qxi">../../resources/inputprofiles/PreSonus-FaderPort-2.qxi</file>
     <file alias="Behringer-X-Touch.qxi">../../resources/inputprofiles/Behringer-X-Touch.qxi</file>
+    <!-- No drawing yet: here for its hit keys (HitButtons). -->
+    <file alias="KORG-nanoKONTROL2.qxi">../../resources/inputprofiles/KORG-nanoKONTROL2.qxi</file>
     <file alias="iCON-P1-M.qxi">../../resources/inputprofiles/iCON-P1-M.qxi</file>
     <file alias="PMJ-Black-1.qxi">../../resources/inputprofiles/PMJ-Black-1.qxi</file>
 </qresource>

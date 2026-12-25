@@ -249,10 +249,10 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
                     },
                     [rt]() { rt->refreshFocusArmed(); },
                     [rt]() { return rt->m_focusArmed; } };
-    // What the pad's RT fires, armed.
+    // The pad's hit buttons, armed.
     out << Message{ QStringLiteral("pad-hit"),
                     [rt]() {
-                        rt->m_padHit->setText(QStringLiteral("Hit ▸ Thunder Crack (1 of 2)"));
+                        rt->m_padHit->setText(QStringLiteral("Hits ▸ hold RT: A H1 Thunder Crack"));
                         rt->m_padHit->show();
                     },
                     [rt]() { rt->refreshPadHit(); },

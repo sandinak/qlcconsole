@@ -121,7 +121,8 @@ public:
         Off,            //!< learned, turned off on this computer (Q317)
         Live,           //!< its device is on a universe's input: it works
         NotPatched,     //!< its device is here, but this show's patch lacks it (Patch It)
-        NotConnected    //!< its device is not plugged in
+        NotConnected,   //!< its device is not plugged in
+        Busking         //!< its board is set to Busking in this show (HitButtons)
     };
 
     struct Binding
@@ -190,6 +191,11 @@ public:
     bool anySet() const;
     State state(Role role) const;
     bool isLive(Role role) const { return state(role) == Live; }
+    /** Whether the show has the board on @a universe set to Busking
+     *  (HitButtons::isBusking()): its GO, Back and Grand Master and its
+     *  console jobs are off here, kept for when it is a Show console again.
+     *  A STOP and the hazard keys always work. */
+    bool isBusking(quint32 universe) const;
     /** Whether a control is known to be a button (board Q368): its input
      *  profile's channel is not a slider, knob or encoder, or with no such
      *  channel, the board's drawing makes it a key or a pad. False when
@@ -351,6 +357,9 @@ public:
      *  alone): only the Control Map's triggers are known. */
     using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
     void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
+    /** Which of @a channels the show's other listeners have, and whose they are. */
+    QHash<quint32, QString> takenOn(quint32 universe, const QList<quint32> &channels) const
+    { return m_takenProvider ? m_takenProvider(universe, channels) : QHash<quint32, QString>(); }
     /** The app starting (App::startup()): every DeskRecord made from now on
      *  keeps its console keys off until the first show is ready, or the app
      *  says there is none to load (showReady()): a press while the splash
@@ -884,6 +893,8 @@ private:
     MoveUndo m_moveUndo;
     QString m_importNote;
     TakenProvider m_takenProvider;
+    /** Its board is here, set to Busking (rebind()). */
+    bool m_busking[RoleCount];
     /** A show loads: a board's console keys wait for it all (showReady()). */
     bool m_holdJobSeeding = false;
     /** Jobs seeded before any show was ready (the app's start), to check

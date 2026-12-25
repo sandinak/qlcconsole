@@ -500,13 +500,14 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
     {
         const QJsonObject a = it.value().toObject();
         const QString what = a.value(QStringLiteral("do")).toString();
-        if (what == QLatin1String("arm") || what == QLatin1String("hold") || what == QLatin1String("alloff"))
+        if (what == QLatin1String("arm") || what == QLatin1String("hold") || what == QLatin1String("alloff")
+            || what == QLatin1String("hits"))       // the hit buttons: rtHeldPlaysTheButtonsHitOnThePage()
             continue;
         const QString word = QStringLiteral("QLC+RUN|")
             + (a.contains(QStringLiteral("cmd")) ? a.value(QStringLiteral("cmd")).toString() : what);
-        // The safety (LT) for every word but the hit, which is RT's own.
+        // The safety (LT) for every word.
         const QString guard = a.value(QStringLiteral("guard")).toString();
-        QCOMPARE(guard, it.key() == QLatin1String("rt") ? QString() : QStringLiteral("lt"));
+        QCOMPARE(guard, QStringLiteral("lt"));
         auto fire = [&](const QString &held) {
             QJsonObject base;
             if (!held.isEmpty())
@@ -524,13 +525,13 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
         arm(true);
         if (!guard.isEmpty())
         {
-            // Armed, alone: nothing. RT is no safety (it is the hit): not this word.
+            // Armed, alone: nothing. RT is no safety (it is the hits'): not this word.
             fire(QString());
             QVERIFY2(sent().isEmpty(), qPrintable(it.key()));
             fire(QStringLiteral("rt"));
             QVERIFY2(!sent().contains(word), qPrintable(it.key()));
         }
-        // Armed, with the safety held (the hit: on its own): the word, once
+        // Armed, with the safety held: the word, once
         // -- and still armed after.
         fire(guard);
         QCOMPARE(sent(), QStringList{ word });
@@ -538,7 +539,7 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
         arm(false);
         ++checked;
     }
-    QCOMPARE(checked, map.count() - 4);      // not the two bumpers, the safety, the stop
+    QCOMPARE(checked, map.count() - 5);      // not the two bumpers, the safety, the hits' RT, the stop
     QVERIFY(js(QStringLiteral("__vibrations.length")).toInt() >= 1);     // the arm and a GO buzz
 
     // The four together: ALL OFF, once, armed or not; the arm drops and the page says so.
@@ -652,11 +653,45 @@ void PageScript_Test::noHitOnTheWayToTheStopOnThePage()
     pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "lb", 1 }, { "rb", 1 } });
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|alloff") });
     pad(QJsonObject(), 50);
-    // RT on its own, armed, is still the hit.
+}
+
+void PageScript_Test::rtHeldPlaysTheButtonsHitOnThePage()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    sent();
+    const QJsonArray hits{ QJsonObject{ { "id", 7 }, { "name", "Red" }, { "armed", true }, { "pad", "a" } },
+                           QJsonObject{ { "id", 9 }, { "name", "Blue" }, { "armed", true }, { "pad", "dpad_up" } },
+                           QJsonObject{ { "id", 11 }, { "name", "Fifth" }, { "armed", true } } };
+    runState(liveRun(QJsonObject{ { "hits", hits } }));
+    auto rtAnd = [&](const char *button) {
+        pad(QJsonObject{ { "rt", 1 } });
+        pad(QJsonObject{ { "rt", 1 }, { button, 1 } });
+        pad(QJsonObject{ { "rt", 1 } });
+        pad(QJsonObject());
+        return sent();
+    };
+    // Not armed: nothing.
+    QCOMPARE(rtAnd("a"), QStringList());
     armPad();
+    // RT alone: nothing.
     pad(QJsonObject{ { "rt", 1 } });
     pad(QJsonObject());
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|hit") });
+    QCOMPARE(sent(), QStringList());
+    // Each button its own hit; one with none plays nothing, never another.
+    QCOMPARE(rtAnd("a"), QStringList{ QStringLiteral("QLC+RUN|hit|7") });
+    QCOMPARE(rtAnd("dpad_up"), QStringList{ QStringLiteral("QLC+RUN|hit|9") });
+    QCOMPARE(rtAnd("b"), QStringList());
+    // Both triggers: neither the GO nor the hit.
+    pad(QJsonObject{ { "lt", 1 }, { "rt", 1 } });
+    pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "a", 1 } });
+    pad(QJsonObject());
+    QCOMPARE(sent(), QStringList());
+    // LT and A is still GO.
+    pad(QJsonObject{ { "lt", 1 } });
+    pad(QJsonObject{ { "lt", 1 }, { "a", 1 } });
+    pad(QJsonObject());
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|go") });
 }
 
 void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
@@ -664,9 +699,8 @@ void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
     loadPage(WebAccessRun::html());
     js(QStringLiteral("__open()"));
     sent();
-    const QString red = QString::fromUtf8("Hit \u25b8 Red (1 of 2)");
-    const QString redOff = QString::fromUtf8("Hit \u25b8 Red off (1 of 2)");
-    const QString blue = QString::fromUtf8("Hit \u25b8 Blue (2 of 2)");
+    const QString red = QString::fromUtf8("Hits \u25b8 hold RT: A H1 Red \u00b7 B H2 Blue");
+    const QString redOn = QString::fromUtf8("Hits \u25b8 hold RT: A H1 Red (on) \u00b7 B H2 Blue");
     // Not armed: the console names a hit, the page says nothing of it.
     runState(liveRun(QJsonObject{ { "hit", red } }));
     QVERIFY(!shown(QStringLiteral("padhit")));
@@ -675,14 +709,9 @@ void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
     QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("ARMED: LT + A IS GO"));
     QVERIFY(shown(QStringLiteral("padhit")));
     QCOMPARE(text(QStringLiteral("padhit")), red);
-    // Each pull's state: what the next pull does.
-    pad(QJsonObject{ { "rt", 1 } });
-    pad(QJsonObject());
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|hit") });
-    runState(liveRun(QJsonObject{ { "hit", redOff } }));
-    QCOMPARE(text(QStringLiteral("padhit")), redOff);
-    runState(liveRun(QJsonObject{ { "hit", blue } }));
-    QCOMPARE(text(QStringLiteral("padhit")), blue);
+    // One plays: said.
+    runState(liveRun(QJsonObject{ { "hit", redOn } }));
+    QCOMPARE(text(QStringLiteral("padhit")), redOn);
     // The cue moved on to one with no hit: nothing, not "none".
     runState(liveRun());
     QVERIFY(!shown(QStringLiteral("padhit")));

@@ -1696,7 +1696,7 @@ void CueRunner::buildFullLayout()
     /* The message row (fix/060-run-tab-stable-layout): always there, one
        height, empty while there is nothing to say. A message that comes or
        goes -- a GO held, the crash offer, venue focus waiting, what the
-       pad's RT fires -- never moves GO, the list or a group master under
+       pad's hit buttons play -- never moves GO, the list or a group master under
        the operator's click. The focus call's Start sits at the row's left
        end and the crash offer's buttons at its right, so one message never
        moves another's button either. */
@@ -2209,16 +2209,16 @@ void CueRunner::buildFullLayout()
     m_subNext->setFont(big);
     m_subNext->setWordWrap(true);
     v->addWidget(m_subNext);
-    /* Under what GO plays, what the pad's RT fires (armed): its name before
-       it fires, "1 of 2" when two take turns -- PadRun's words, as the
-       footer's Pad chip and the phone page say it. Nothing while there is
-       nothing to fire (UX-23). */
+    /* Under what GO plays, the pad's hit buttons (armed, RT held) with the
+       hit each one plays -- PadRun's words, as the footer's Pad chip and the
+       phone page say it. Nothing while no button has a hit (UX-23). */
     m_padHit = new QLabel(this);
     m_padHit->setObjectName(QStringLiteral("crPadHit"));
     m_padHit->setFont(hf);
     m_padHit->hide();
     msg->insertWidget(msg->indexOf(m_resumeBar), m_padHit, 0, Qt::AlignLeft | Qt::AlignVCenter);
     connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshPadHit);
+    connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshHitStrip);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadHit);
     refreshPadHit();
     m_tcNext = new QLabel(this);
@@ -3061,8 +3061,8 @@ void CueRunner::refreshPadHit()
     m_padHit->setStyleSheet(QStringLiteral("QLabel { color: %1; background: %2; padding: 2px 8px; border-radius: 4px; }")
                                 .arg(run->stateInk().name(), PadRun::armedColour().name()));
     m_padHit->setToolTip(m_doc->programmer()->padText(
-        tr("What {RT} fires now, armed and pulled on its own: the hit armed at the narrowest place. "
-           "Two or more there take turns, one a pull; on, the pull lets it go.")));
+        tr("Hold {RT}, then press the button: each one always plays the same hit of the cue. {RT} alone does nothing. A cue's hits past H4 are on a board or the "
+           "hit strip here.")));
     setMessageShown(m_padHit, !text.isEmpty());
 }
 
@@ -4432,7 +4432,8 @@ void CueRunner::refreshHitStrip()
     for (quint32 h : armed)
         key += QStringLiteral("|%1:%2:%3:%4").arg(h).arg(st->cue(h) != nullptr ? st->cue(h)->name : QString(),
                                                         st->hitColour(h).name())
-                   .arg(int(actionOf(h)));
+                   .arg(int(actionOf(h)))
+                   + m_doc->programmer()->padRun()->hitKeysNow(h);
     if (key == m_hitStripKey && !m_hitStripKey.isEmpty())
     {
         fitHitStrip();          // the show's hits may have changed: its room
@@ -4505,7 +4506,9 @@ void CueRunner::refreshHitStrip()
         QToolButton *b = new QToolButton(m_hitStrip);
         b->setObjectName(QStringLiteral("crHit"));
         b->setProperty("hitId", h);
-        b->setText(st->hitName(h));
+        // Its button on the game controller, always the same one: "RT + A  H1 Ahhh".
+        const QString keys = m_doc->programmer()->padRun()->hitKeysNow(h);
+        b->setText(keys.isEmpty() ? st->hitName(h) : tr("%1  %2").arg(st->hitName(h), keys));
         b->setFocusPolicy(Qt::NoFocus);
         b->setMinimumHeight(40);
         b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);

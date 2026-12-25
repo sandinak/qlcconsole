@@ -2384,6 +2384,19 @@ public:
     void restartHitTurn();
     /** Why there is none, in words. */
     QString noHitText() const;
+
+    /* The hit buttons (HitButtons, owner 2026-12-24): one button, one hit. */
+    /** What the button with job @a job (HitButtons::cueHit(), showHit())
+     *  fires now. In Design, over the cue in preview: that cue's hit of the
+     *  number, or the show's hit of the number that its cue plays under. In
+     *  Operate and after a GO: the armed one (isHitArmed()). Invalid when
+     *  there is none: never another hit in its place. */
+    quint32 hitOnButton(int job) const;
+    /** Why hitOnButton() has none, in words: "Cue 1.1.2 has no hit H3". */
+    QString noHitOnButtonText(int job) const;
+    /** The job of the button that fires hit @a hitId: its number at its cue,
+     *  or the number a hit of the show keeps (ShowTree::Cue::hitButton). */
+    int hitButtonJob(quint32 hitId) const;
     /** Hit @a hitId played while something is held (Fire Hit's key, the
      *  hit's button on the cue page): over the cue in preview, else for
      *  real. The release lets go -- a Runs Once effect plays to its end
@@ -3024,6 +3037,10 @@ private:
      *  takes the next. The hits that are not a cue's are numbered the same
      *  way per Hits section, for the "Hit 4" one without a name goes by. */
     static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** Every hit that is not a cue's keeps a button number of its own
+     *  (ShowTree::Cue::hitButton): one that has it from before stays, a new
+     *  one takes the lowest that no hit live beside it has. */
+    static void numberHitButtons(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;

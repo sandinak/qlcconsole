@@ -26,6 +26,7 @@
 #include <QRegularExpression>
 
 #include "boardtransport.h"
+#include "hitbuttons.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
 #include "boardcueedit.h"
@@ -99,33 +100,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             letGoOfHeld(u);
         });
         // A board patched, or its profile changed: back to Cues, its strips lit.
-        connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 u) {
-            m_mode.remove(u);
-            m_modeShow.remove(u);
-            m_trackOffset.remove(u);
-            m_layerOffset.remove(u);
-            m_shift.remove(u);
-            m_names.remove(u);
-            m_counter.remove(u);
-            m_nudge.remove(u);
-            m_fineJog.remove(u);
-            m_lastJog.remove(u);
-            m_click.remove(u);
-            letGoOfHeld(u);
-            for (const quint64 k : m_touched.values())
-                if (quint32(k >> 32) == u)
-                    m_touched.remove(k);
-            for (const quint64 k : m_sent.keys())
-                if (quint32(k >> 32) == u)
-                    m_sent.remove(k);
-            m_lamps.forget(u);
-            if (isBoard(u))
-            {
-                mcuHello(u);
-                refresh(u);
-            }
-        });
+        connect(iom, &InputOutputMap::inputPatchChanged, this, &BoardTransport::startAfresh);
     }
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, &BoardTransport::buskingChanged);
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
     connect(m_doc, &Doc::modeChanged, this, [this]() {
         m_shift.clear();
@@ -247,6 +225,75 @@ BoardTransport::Mode BoardTransport::mode(quint32 universe) const
     return m_modeShow.value(universe, 0xFFFFFFFF) == m_timeline.show()->id() ? Timeline : Cues;
 }
 
+void BoardTransport::startAfresh(quint32 u)
+{
+    m_mode.remove(u);
+    m_modeShow.remove(u);
+    m_trackOffset.remove(u);
+    m_layerOffset.remove(u);
+    m_shift.remove(u);
+    m_names.remove(u);
+    m_counter.remove(u);
+    m_nudge.remove(u);
+    m_fineJog.remove(u);
+    m_lastJog.remove(u);
+    m_click.remove(u);
+    letGoOfHeld(u);
+    for (const quint64 k : m_touched.values())
+        if (quint32(k >> 32) == u)
+            m_touched.remove(k);
+    for (const quint64 k : m_sent.keys())
+        if (quint32(k >> 32) == u)
+            m_sent.remove(k);
+    m_lamps.forget(u);
+    if (isBoard(u))
+    {
+        mcuHello(u);
+        refresh(u);
+    }
+}
+
+void BoardTransport::buskingChanged()
+{
+    const DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (desk == nullptr || iom == nullptr)
+        return;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const bool busking = desk->isBusking(u);
+        if (busking == m_busking.contains(u))
+            continue;
+        if (busking)
+        {
+            m_busking.insert(u);
+            const SurfaceLayout l = layoutOf(u);
+            // Its keys dark, its scribble strips and time display empty: nothing left says what it was.
+            for (const quint32 ch : lampKeysOf(l))
+                m_lamps.set(u, ch, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
+            if (l.isValid() && l.mcuTimecode())
+                for (quint32 ch = 64; ch <= 75; ++ch)
+                    sendCached(u, ch, uchar(mcuSegment(QLatin1Char(' ')) << 1));
+            if (l.strips().mcuDisplay)
+            {
+                QStringList none;
+                for (int i = 0; i < l.strips().count(); ++i)
+                    none << QString();
+                mcuSysEx(u, mcuStripText(none), tr("scribble strip: empty (Busking)"));
+                mcuSysEx(u, mcuStripText(none, 1), tr("scribble strip, lower line: empty (Busking)"));
+            }
+        }
+        else
+        {
+            m_busking.remove(u);
+            m_lampsSwept.remove(u);
+        }
+        startAfresh(u);
+        emit modeChanged(u);
+        emit chipChanged(u);
+    }
+}
+
 void BoardTransport::resend(quint32 universe)
 {
     for (const quint64 k : m_sent.keys())
@@ -359,6 +406,9 @@ SurfaceLayout BoardTransport::layoutOf(quint32 universe) const
 
 bool BoardTransport::isBoard(quint32 universe) const
 {
+    // A board the show has set to Busking is the Virtual Console's and the map's, all of it.
+    if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isBusking(universe))
+        return false;
     const SurfaceLayout l = layoutOf(universe);
     return l.isValid() && (l.strips().count() > 0 || l.transportKey(QStringLiteral("mode")) != kNone);
 }

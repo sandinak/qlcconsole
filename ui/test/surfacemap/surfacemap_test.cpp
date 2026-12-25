@@ -68,6 +68,7 @@
 #include "deskrecord.h"
 #include "collection.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "mastertimer.h"
 #include "qlcpalette.h"
 #include "controllearndialog.h"
@@ -1768,6 +1769,12 @@ void SurfaceMap_Test::theApcMiniMk2IsDrawnAndAnOlderCopyIsSaid()
     sd.setNameFilters(QStringList() << QStringLiteral("*.qxi"));
     m_doc->inputOutputMap()->loadProfiles(ud);
     m_doc->inputOutputMap()->loadProfiles(sd);
+    // A board the show doesn't have is nobody's business here ...
+    hub.refresh();
+    QVERIFY(!hub.status(QStringLiteral("setup")).contains(QStringLiteral("APC40")));
+    // ... patched, it is said.
+    const quint32 u = m_doc->inputOutputMap()->universesCount() - 1;
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(u, m_stub->name(), QString(), 0, QStringLiteral("Akai APC40 mkII")));
     hub.refresh();
     const QString say = hub.status(QStringLiteral("setup"));
     QVERIFY2(say.contains(QStringLiteral("Your copy of the Akai APC40 mkII profile"))
@@ -5587,6 +5594,29 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
     QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
     QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
+    // The hit keys, from the show's hit buttons (Show Settings, Hit Buttons).
+    auto hitWords = [](const SurfaceMapView *view) {
+        QStringList words;
+        for (quint32 ch = 212; ch <= 215; ++ch)
+            words << view->briefTextNoPage(ch);
+        return words;
+    };
+    QCOMPARE(hitWords(o->view()), QStringList({ "H1", "H2", "H3", "H4" }));
+    QStringList marker;
+    for (const SurfaceKeyLabels::Key &k : strips.at(2).keys)
+        marker << SurfaceKeyLabels::stripText(k);
+    for (const char *word : { "H1", "H2", "H3", "H4" })
+        QVERIFY2(marker.contains(QLatin1String(word)), qPrintable(marker.join(QLatin1Char(','))));
+    {
+        HitButtons *hits = m_doc->hitButtons();
+        auto back = qScopeGuard([hits]() { hits->reset(); settle(); });
+        HitButtons::Changes changes;
+        changes.insert({ xt, 215 }, HitButtons::showHit(1));
+        hits->setChanges(changes, QStringList());
+        settle();
+        const_cast<SurfaceMapView *>(o->view())->refresh();     // as the board's map does on a change
+        QCOMPARE(hitWords(o->view()).last(), QStringLiteral("Show 1"));
+    }
     QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("F1 to F8")));
     // One window a board.
     QCOMPARE(LabelStripOffer::offer(m_doc, 0, xt, &parent), o.data());
@@ -5871,9 +5901,8 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
                        profile("Behringer-X-Touch.qxi"));
     QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
     settle();
-    // DROP comes with Fire Hit: cleared on the board's map, a hit can have it.
-    QVERIFY(m_doc->deskRecord()->clearJob(3, 215));
-    settle();
+    // DROP is the cue's H4 (Show Settings, Hit Buttons); a hit put on it by
+    // hand is what it fires where that hit is.
     const JobShow show = jobShow(m_doc);
     ShowTreeController *st = m_doc->showTree();
     const quint32 cue = show.cues.at(0);
@@ -5898,7 +5927,7 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
         d.show();
         QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
         QVERIFY(!ok->isEnabled());
-        QCOMPARE(d.rowOf(3, 215)->text(1), QStringLiteral("Free"));
+        QVERIFY2(d.rowOf(3, 215)->text(1).contains("H4"), qPrintable(d.rowOf(3, 215)->text(1)));
         // The board's own in its edit modes: said on a key that is free now.
         QVERIFY2(d.rowOf(3, 209)->text(1).startsWith("Free · the board's "), qPrintable(d.rowOf(3, 209)->text(1)));
         QVERIFY(d.rowOf(3, 209)->text(1).contains("Show Tree and Build"));
@@ -6010,7 +6039,105 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
     QCOMPARE(outAt(m_doc, 0), 255);
 }
 
-void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
+void SurfaceMap_Test::aHitKeyIsChangedOnTheDrawing()
+{
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    HitButtons *hits = m_doc->hitButtons();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 marker = 212, drop = 215, f8 = 189;
+    const QString board = QStringLiteral("Behringer X-Touch");
+    auto ticked = [&maps](quint32 ch) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.checked)
+                return j.key;
+        return QString();
+    };
+    auto offered = [&maps](quint32 ch, const char *key) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.key == QLatin1String(key))
+                return j.enabled;
+        return false;
+    };
+    // Out of the box: on the drawing with GO and STOP, and nothing to put back.
+    QCOMPARE(maps.view(0)->jobText(marker), HitButtons::jobText(HitButtons::cueHit(1)));
+    QCOMPARE(maps.view(0)->briefTextNoPage(drop), QStringLiteral("H4"));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+    QVERIFY(offered(marker, "none"));
+    QVERIFY(!offered(marker, "hits-default"));
+
+    // H1 on F8: MARKER lets go of it, and the press is H1's.
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hit:1")));
+    QCOMPARE(hits->job(board, f8), HitButtons::cueHit(1));
+    QCOMPARE(hits->job(board, marker), int(HitButtons::Nothing));
+    QVERIFY(cm->hitKeyOn(0, f8) != nullptr);
+    QVERIFY(cm->hitKeyOn(0, marker) == nullptr);
+    QCOMPARE(maps.view(0)->briefTextNoPage(f8), QStringLiteral("H1"));
+    QCOMPARE(ticked(f8), QStringLiteral("hit:1"));
+    QVERIFY(ticked(marker).isEmpty());
+    QVERIFY(offered(marker, "hits-default"));
+    QVERIFY(maps.undoLast());
+    QVERIFY(hits->isDefault(board));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+
+    // No job on a hit key: no hit there, and all of them back at once.
+    QVERIFY(maps.applyJob(0, drop, QStringLiteral("none")));
+    QVERIFY(cm->hitKeyOn(0, drop) == nullptr);
+    QVERIFY(maps.applyJob(0, marker, QStringLiteral("hit:102")));       // Show hit 2
+    QCOMPARE(maps.view(0)->briefTextNoPage(marker), QStringLiteral("Show 2"));
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hits-default")));
+    QVERIFY(hits->isDefault(board));
+    QVERIFY(cm->hitKeyOn(0, drop) != nullptr);
+
+    // Never on a fader, the Shift or STOP's key, nor on a board that is played live.
+    QString why;
+    QVERIFY(!maps.applyJob(0, 198, QStringLiteral("hit:1"), &why));
+    QVERIFY2(!why.isEmpty(), "no reason given");
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("stop"), &why) || !why.isEmpty());
+    const DeskRecord::Binding stop = desk->binding(DeskRecord::Stop);
+    QVERIFY(stop.isSet());
+    QVERIFY(!maps.applyJob(0, stop.channel, QStringLiteral("hit:1"), &why));
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, stop.channel);
+    QVERIFY(hits->isDefault(board));
+    hits->setBusking(board, true);
+    QVERIFY(!maps.applyJob(0, marker, QStringLiteral("hit:3"), &why));
+    QVERIFY2(why.contains(QStringLiteral("Busking")), qPrintable(why));
+    hits->reset();
+}
+
+void SurfaceMap_Test::defaultLayoutShots_data()
+{
+    // One at a time: a second board leaves GO, STOP and the Grand Master to the first.
+    QTest::addColumn<QString>("port");
+    QTest::addColumn<QString>("type");
+    QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch");
+    QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI") << QStringLiteral("MaizeDMX Playback Controller");
+}
+
+void SurfaceMap_Test::defaultLayoutShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QFETCH(QString, port);
+    QFETCH(QString, type);
+    QDir().mkpath(shots);
+    SimMidiDevice board(m_doc, m_stub, port, 0, type,
+                        profile(qPrintable(QString(type).replace(QLatin1Char(' '), QLatin1Char('-')) + QStringLiteral(".qxi"))));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    mv->resize(1200, mv->heightForWidth(1200));
+    QVERIFY(mv->grab().save(QStringLiteral("%1/default-%2.png").arg(shots, QLatin1String(QTest::currentDataTag()))));
+}
+
+void SurfaceMap_Test::theXTouchsHitKeysFireTheCuesHitsByNumber()
 {
     m_stub->m_hasFeedback = true;
     auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
@@ -6019,9 +6146,9 @@ void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
     QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
     settle();
     ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Binding *drop = cm->deskJobOn(3, 215);
-    QVERIFY2(drop != nullptr, "DROP has no job");
-    QCOMPARE(int(drop->target.type), int(ControlMap::FireHitTarget));
+    // Marker, Nudge, Cycle, Drop: H1 to H4, the show's, no job of this Mac's.
+    for (quint32 key : { 212u, 213u, 214u, 215u })
+        QVERIFY(cm->deskJobOn(3, key) == nullptr);
     const JobShow show = jobShow(m_doc);
     ShowTreeController *st = m_doc->showTree();
     ShowTree::Target front;
@@ -6032,19 +6159,22 @@ void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
         m_doc->addPalette(p);
         st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
     };
-    auto held = [&]() {
-        if (!xint.press(QStringLiteral("Drop")))
+    auto lamp = [&](const char *key) {
+        return int(cm->controlLamp(3, 212 + QStringList({ "Marker", "Nudge", "Cycle", "Drop" }).indexOf(key)));
+    };
+    auto held = [&](const char *key) {
+        if (!xint.press(QString::fromUtf8(key)))
             return -1;
         runTicks(m_doc);
         const int out = outAt(m_doc, 0);
-        const int lamp = int(cm->controlLamp(3, 215));
-        xint.release(QStringLiteral("Drop"));
+        const int lit = lamp(key);
+        xint.release(QString::fromUtf8(key));
         for (int i = 0; i < 40; ++i)        // past the shortest a tap shows
         {
             QTest::qWait(10);
             runTicks(m_doc, 1);
         }
-        return lamp == int(ControlMap::LampRunning) ? out : -2;
+        return lit == int(ControlMap::LampRunning) ? out : -2;
     };
     const quint32 cue = show.cues.at(0);
     const quint32 other = show.cues.at(1);
@@ -6054,38 +6184,61 @@ void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
     st->pickCue(cue);
     cm->setSelectedTargets({ ControlMap::cue(cue) });
     runTicks(m_doc);
-    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampOff));
-    QVERIFY(xint.press(QStringLiteral("Drop")));
-    QVERIFY(xint.release(QStringLiteral("Drop")));
-    runTicks(m_doc);
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampOff));
+    QCOMPARE(held("Marker"), -2);
     QCOMPARE(outAt(m_doc, 0), 64);
-    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("One")), 200);
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("One"));
+    lookAt(one, 200);
     lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Two")), 250);
     lookAt(st->addHit(ShowTree::HitScope::Cue, other, QStringLiteral("Three")), 150);
     settle();
     st->pickCue(cue);
     cm->setSelectedTargets({ ControlMap::cue(cue) });
     runTicks(m_doc);
-    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
-    QCOMPARE(held(), 200);
+    // Two hits: two keys lit, each its own hit however often it is pressed.
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampStandby));
+    QCOMPARE(lamp("Nudge"), int(ControlMap::LampStandby));
+    QCOMPARE(lamp("Cycle"), int(ControlMap::LampOff));
+    QCOMPARE(lamp("Drop"), int(ControlMap::LampOff));
+    QCOMPARE(held("Marker"), 200);
     QCOMPARE(outAt(m_doc, 0), 64);          // let go: the cue is back
-    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
-    QCOMPARE(held(), 250);
-    QCOMPARE(held(), 200);                  // round again
-    st->restartHitTurn();                   // a Replay
-    QCOMPARE(held(), 200);
-    // Another cue: its own first hit.
+    QCOMPARE(held("Marker"), 200);
+    QCOMPARE(held("Nudge"), 250);
+    QCOMPARE(held("Drop"), -2);             // no H4: nothing, never another hit
+    // Another cue: its own H1, and no H2.
     st->pickCue(other);
     cm->setSelectedTargets({ ControlMap::cue(other) });
     runTicks(m_doc);
-    QCOMPARE(held(), 150);
+    QCOMPARE(held("Marker"), 150);
+    QCOMPARE(lamp("Nudge"), int(ControlMap::LampOff));
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    // The board on the Timeline: those keys are the Timeline's.
+    Show *timelineShow = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(timelineShow));
+    BoardTransport::TimelineHandler timeline;
+    timeline.show = [timelineShow]() { return timelineShow; };
+    cm->transport()->setTimeline(timeline);
+    auto noTimeline = qScopeGuard([cm]() { cm->transport()->setTimeline(BoardTransport::TimelineHandler()); });
+    QVERIFY(cm->transport()->setMode(3, BoardTransport::Timeline));
+    QVERIFY(xint.press(QStringLiteral("Marker")));
+    runTicks(m_doc);
+    QVERIFY(!st->isHitOn(one));
+    QCOMPARE(outAt(m_doc, 0), 64);
+    QVERIFY(xint.release(QStringLiteral("Marker")));
+    QVERIFY(cm->transport()->setMode(3, BoardTransport::Cues));
     st->pickCue(cue);
     cm->setSelectedTargets({ ControlMap::cue(cue) });
     runTicks(m_doc);
-    QCOMPARE(held(), 200);
+    QCOMPARE(held("Marker"), 200);
+    // H1 deleted: H2 stays where it was.
+    QVERIFY(st->removeCue(one));
+    runTicks(m_doc);
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampOff));
+    QCOMPARE(held("Nudge"), 250);
     // A quick tap shows for a moment, then the cue is back.
-    QVERIFY(xint.press(QStringLiteral("Drop")));
-    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QVERIFY(xint.press(QStringLiteral("Nudge")));
+    QVERIFY(xint.release(QStringLiteral("Nudge")));
     runTicks(m_doc);
     QCOMPARE(outAt(m_doc, 0), 250);
     QTRY_VERIFY((runTicks(m_doc, 1), outAt(m_doc, 0) == 64));

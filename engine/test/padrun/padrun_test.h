@@ -213,25 +213,18 @@ private slots:
     void theLayerLineSaysItsColour();
 
     /* The Hits page (0.4 item 2 leftovers). */
-    /** Armed, RT fires the armed hit and says its name; again lets it go. */
-    void rtFiresTheArmedHit();
-    /** Not armed, with no hit armed, in Design, RT only brushed or pulled
-     *  with a bumper down: nothing starts; one pull is one hit. */
-    void noHitWithoutArmOrAnArmedHit();
-    /** A hit assigned to RT (Q439) is what RT fires where its place is
-     *  live, over the narrowest armed hit; elsewhere the default; disarmed
-     *  or with LT held, nothing; the four together still stop. */
-    void rtFiresTheHitAssignedToIt();
-    void aHitOnRtAndABoardControlFiresFromEither();
-    /** Hits at several places: the narrowest armed place wins; several at
-     *  one place take turns. */
-    void theNarrowestArmedHitWins();
-    /** The hit is named before it fires (0.4.6): hitText() says what the
-     *  next pull does -- "Hit ▸ Red (1 of 2)", "Hit ▸ Red off (1 of 2)" --
-     *  and is what the pull then fires, at every turn; armedHitText() only
-     *  while armed; nothing in Design, with no hit armed, or with no hits;
-     *  hitChanged() goes with each change. */
-    void theNextHitIsNamedBeforeItFires();
+    /** Armed, RT held: A B X Y fire the cue's hits by number, the D-pad the
+     *  show's; RT alone nothing; a number the cue hasn't, nothing, said; a
+     *  hit deleted moves no other's button; LT + RT, nothing; LT + A is GO;
+     *  the four together the stop. */
+    void rtHeldFiresTheCuesHitsByNumber();
+    /** Not armed, RT only brushed or with a bumper down: nothing starts. */
+    void noHitWithoutTheArm();
+    /** A button the show has changed (HitButtons) does that on the pad too. */
+    void aHitButtonTheShowChangedDoesThat();
+    /** hitText() names each button's hit before it is pressed; armedHitText()
+     *  only while armed; hitChanged() goes with each change. */
+    void theHitButtonsAreNamedBeforeTheyFire();
     /** Hold View + Menu 1 s: Tools to Run and back, said, the Run tab's
      *  button follows. */
     void theRoleHoldSwitchesNothing();
@@ -285,6 +278,8 @@ private:
      *  then the frame's flush; a hold, then the flush. */
     void padPress(IOPluginStub *stub, quint32 line, quint32 channel);
     void padHold(IOPluginStub *stub, quint32 line, quint32 channel, bool down);
+    /** The Main list, on its first cue. */
+    void startList();
     /** A hit with one layer (so its look has something to play). */
     quint32 hitWithLayer(ShowTree::HitScope scope, quint32 placeId, const QString &name);
     /** A pad in the Run role, armed or not as asked; Operate. */

@@ -86,13 +86,9 @@ the show's, and can never be moved. A **game pad's** buttons and triggers
 are its Run map: a Control Map trigger or the emergency stop learned on
 one is refused, naming its job in the pad's own words -- *Cross on the
 pad: GO with L2 held (the pad's Run map)* -- because a trigger there would
-fire a cue on one press, without the arm and the safety. Hits from the
-pad are the right trigger's, by their place. The one exception is **RT
-(R2) for a hit**: right-click a hit ▸ **Assign to Control…** and pull RT,
-and that hit is what RT fires (armed, at the place you choose). The hit
-keeps any board pad or key it already had, and either one fires it; anything
-else on RT is refused, *RT on a game pad fires hits only*. See [Put a hit
-on RT](show-control.md#put-a-hit-on-rt). A **computer key** the app
+fire a cue on one press, without the arm and the safety. Hits
+have their own buttons on the pad, with RT held ([Hit
+buttons](show-control.md#hit-buttons)). A **computer key** the app
 already uses (a menu shortcut, an edit key, a Virtual Console key) is
 named the same way: *the shortcut for Save Show*.
 
@@ -247,6 +243,9 @@ These come as surface types:
 | **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its Desk Roles…** gives these three and the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
 | **PMJ 9 Faders**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
+The X-Touch, the MaizeDMX and the nanoKONTROL2 also have the show's [hit
+buttons](show-control.md#hit-buttons).
+
 **The profile is the one place a type says what its fixed controls are**
 (board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
 Grand Master and console keys from it the first time the board is plugged
@@ -275,6 +274,22 @@ is fixed: save your changes as a copy (a new name). The editor refuses to
 save a type that breaks its rules -- the stop on anything but a button, the
 Grand Master on anything but a fader, a role on two controls -- and says
 which control.
+
+### Show console or Busking
+
+With two boards you can run the show on one and play the other live. In
+**Control ▸ Control Surfaces… ▸ Boards**, each board has a choice:
+
+- **Show console** (how every board starts): the board's keys do what its type
+  does, as in the table above, with the show's hit buttons and this computer's
+  console keys.
+- **Busking**: those are all off, GO and Back too, and every key and fader is
+  free for the Virtual Console and your own triggers (**Assign to
+  Control…**). **STOP and the hazard keys keep working.** A console job such as
+  Blackout can't be put on it while it is set to Busking.
+
+It is saved with the show. Set it back to **Show console** and everything the
+board did is back; what you put on it by hand stays.
 
 ## The rules for a surface
 
@@ -867,7 +882,8 @@ Status are **this show's**.
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit stays up while the key is held, whatever the hit's own Toggle, and always for its **Hold**; then it ends by itself: a look that stays on is a sub-cue's job. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
-| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
+| **Fire Hit ▸ The cue's H1** to **H10**, **Show hit 1** to **10** | Always that hit, while the key is held: the board's [hit keys](show-control.md#hit-buttons), changed for this show. The key that had it is free. **All Hit Keys Back to Default** undoes them all. | Dim with a hit to play, bright while it plays, dark with none. |
+| **Fire Hit ▸ The cue's hits in turn** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). No board has it from the start: each hit has [its own button](show-control.md#hit-buttons). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -975,7 +991,7 @@ mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
 its map. In Design the **Update Cue** key pressed **alone** is
 [Replay](show-tree.md): the cue you are editing plays again from the end of
 the cue before (the X-Touch's **REPLACE**), and the key is lit while there is
-one to replay. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
+one to replay. A board set up
 before gets a new job once, and only on a key that neither this computer nor
 the show uses. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
@@ -1797,8 +1813,10 @@ rings stay dark). What differs:
   **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
   ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **REPLACE**
-  alone, in Design, is **Replay**: the cue you are editing plays again. **DROP** is
-  **Fire Hit**: hold it for the cue's H1, again for H2. **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
+  alone, in Design, is **Replay**: the cue you are editing plays again. **MARKER**,
+  **NUDGE**, **CYCLE** and **DROP** are the cue's hits **H1** to **H4** (in the
+  Timeline they keep the Timeline's jobs): see [Hit
+  buttons](show-control.md#hit-buttons). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the strips' groups (Cues; *--*
   for a strip with none) or tracks (Timeline) on the eight strips, six

@@ -69,7 +69,7 @@ is labelled with its job.
 | Page Up / Page Down, [ / ], Enter, Backspace | The console's Focus mode keys: call, light, save, revert |
 
 **Run page** (the pad's Run role, by the console pad's rules: the bumpers
-arm and disarm, the left trigger is the safety, the right trigger the hit)
+arm and disarm, the left trigger is the safety, the right trigger is for hits)
 
 | Control | Does |
 |---|---|
@@ -78,7 +78,8 @@ arm and disarm, the left trigger is the safety, the right trigger the hit)
 | Armed, hold LT + B | Back |
 | Armed, hold LT + X | Sub GO |
 | Armed, hold LT + Y | Sub Back |
-| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**), or the hit put on RT where the show is ([Put a hit on RT](show-control.md#put-a-hit-on-rt); a hit on RT may also be on a board pad or key, and either fires it) |
+| Armed, hold RT + A / B / X / Y | The hits H1 to H4 of the cue that is on ([Hit buttons](show-control.md#hit-buttons)). RT alone does nothing |
+| Armed, hold RT + D-pad up / right / down / left | The show's hits 1 to 4 |
 | LB + RB + LT + RT | Emergency stop: everything off (the page says EMERGENCY STOP). The page says SENDING STOP until the console answers that it is done, then EMERGENCY STOP. The stop goes even with **Allow GO from the phone Run page** off, and needs no PIN: a page that has not been given the show's PIN still stops it. With the connection gone or the stop refused it says STOP NOT SENT and why (STOP NOT CONFIRMED when no answer came): stop from the laptop |
 | Armed, hold LT + View | Solo: the first layer of the cue in the preview, or the whole cue again |
 | Armed, hold LT + D-pad right / left | Solo the next / previous layer |
@@ -92,11 +93,11 @@ one picked there, else the main list), the same list as the console's
 controller, and the page's cue on now and next are that list's. A
 Companion button or an OSC message that names a list plays that list.
 
-While the page's controller is armed, the line under **ARMED** names the
-hit RT fires next, in the console's words: **Hit ▸ Breathe**, **Hit ▸
-Breathe off** when the pull lets it go, **Hit ▸ Red (1 of 2)** when two
-take turns (the console's controller and the page's share the turn).
-Nothing shows when there is no hit to fire.
+While the page's controller is armed, the line under **ARMED** names each
+button's hit, in the console's words: **Hits ▸ hold RT: A H1 Breathe · B H2
+Stab**, with **(on)** by one that is playing. The page follows the show's
+[hit buttons](show-control.md#hit-buttons). Nothing shows when there is no hit
+to play.
 
 The last three are the remote's own. The console's controller does not
 use View, the D-pad or LS in its Run role, so nothing clashes.
@@ -315,7 +316,7 @@ show from any pad.
   light is blue, and the runner's GO, Back, Sub GO, Sub Back and new hits
   are refused with *Venue focus is running on* (the focus pad)*: nothing
   plays until it ends.* A hit already playing keeps playing (a one-shot
-  to its end; a toggle until the runner pulls RT to let it go). The focus
+  to its end; one held, until its button is let go). The focus
   pad ends it with LT + Menu, and the runner's GO works again at once, no
   re-arm (two short buzzes). One pad with Run cues and Focus works as
   before: armed, LT + Menu. A focus started on the laptop leaves a
@@ -380,7 +381,7 @@ show from any pad.
 - **One pad listed twice is one pad.** macOS sometimes lists one
   controller twice; with the same address (or USB port) it is one
   controller here: the Pad chip names no second runner, both get the same
-  light, and one press is one action -- one LT + A is one GO, one RT one
+  light, and one press is one action -- one LT + A is one GO, one RT + A one
   hit, the four one stop, one Menu one walk, one trigger pull one cue
   step of the walk (even when one listing sends the trigger as a button
   and the other as an axis), one D-pad press one follow spot speed or
@@ -407,14 +408,14 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
    and the voice says "Hold LT and press Menu to begin."
 3. On B, press Menu alone. *Expected:* nothing starts; the chip says
    *To start the venue focus, hold LT and press Menu.*
-4. On A, pull RT (a hit with a Hold of 60 s comes on). On B, hold LT and press
+4. On A, hold RT and press A (a hit with a Hold of 60 s comes on). On B, hold LT and press
    Menu. *Expected:* the calls start; **Pad: FOCUS · B**, blue, only B's
    light blue; A's light its own colour; the hit still on.
 5. On A, hold LT and press A, then B, X, Y. *Expected:* nothing plays;
    the chip says *Pad: FOCUS · B · nothing plays until the venue focus
    ends* each time.
-6. On A, pull RT. *Expected:* the hit lets go ("… off."). Pull again:
-   refused with the same words, nothing comes on.
+6. On A, hold RT and press A. *Expected:* refused with the same words,
+   nothing comes on.
 7. On A, hold LB + RB for a second. *Expected:* nothing changes; same
    words.
 8. On B, hold LT and press Menu. *Expected:* the focus ends; **Pad:
@@ -479,16 +480,13 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
     let go of RB and press it again. *Expected:* nothing arms; the chip
     says *Let go of both bumpers, then hold LB and RB again.* Let go of
     both and hold LB + RB: it arms.
-22. A hit on RT and on a board control (needs one MIDI pad or a computer
-    key). In the Show Tree, right-click a hit ▸ **Assign to Control…**,
-    press the MIDI pad (or a key), OK. Right-click it again ▸ **Assign to
-    Control…**, pull RT on pad A, OK. *Expected:* the hit's page lists
-    **Pad RT (R2)** and the pad or key under **Fired by**; the Control Map
-    table (Control ▸ Control Surfaces…) has a row for each. In Operate, press
-    the MIDI pad: the hit plays. With A disarmed, pull RT: nothing. Arm A
-    and pull RT: the hit lets go (or plays), as the pad does. Hold LT and
-    pull RT: nothing. In the Control Map table select the **Pad RT (R2)**
-    row and **Remove**: the MIDI pad still fires the hit.
+22. A hit button and a key for the same hit (needs one MIDI pad or a computer
+    key). In the Show Tree, right-click a cue's first hit ▸ **Assign to
+    Control…**, press the MIDI pad (or a key), OK. In Operate with that cue
+    on, press the MIDI pad: the hit plays. Arm A, hold RT and press A: the
+    same hit plays. Right-click the hit ▸ **Assign to Control…** and press a
+    button of pad A: *Expected:* refused, saying hits have their own buttons
+    there.
 
 Write down any step that did not give its expected result, with the pads
 and how they were connected.

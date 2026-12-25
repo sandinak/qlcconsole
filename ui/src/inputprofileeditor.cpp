@@ -669,6 +669,10 @@ QString InputProfileEditor::roleKindLabel(const QString &kind)
         return tr("Parameter (encoder)");
     if (kind == QLatin1String("Page"))
         return tr("Page key");
+    if (kind == QLatin1String("Hit"))
+        return tr("The cue's hit (H)");
+    if (kind == QLatin1String("ShowHit"))
+        return tr("Show hit");
     return kind;
 }
 

@@ -48,6 +48,7 @@
 #include "virtualconsole.h"
 #include "inputpatch.h"
 #include "vcwidget.h"
+#include "controlmap.h"
 #include "doc.h"
 #include "apputil.h"
 #include "showlevel.h"
@@ -602,6 +603,13 @@ bool VCWidget::checkInputSource(quint32 universe, quint32 channel,
 
 void VCWidget::setInputSource(QSharedPointer<QLCInputSource> const& source, quint8 id)
 {
+    // A control a widget listens to is no hit button while it does (HitButtons).
+    if (ControlMap *map = m_doc->controlMap())
+    {
+        map->queueHitKeys();
+        connect(this, &QObject::destroyed, map, &ControlMap::queueHitKeys, Qt::UniqueConnection);
+    }
+
     // Connect when the first valid input source is set
     if (m_inputs.isEmpty() == true && !source.isNull() && source->isValid() == true)
     {

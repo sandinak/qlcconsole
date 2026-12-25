@@ -221,6 +221,7 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
        their phones' QRs and the crew's own PIN, beside the spotters'. */
     m_crew = new CrewSettingsPage(m_doc);
     m_tabs->addTab(scrolled(m_crew, QStringLiteral("showSettingsCrewScroll")), tr("Crew"));
+
     /* What a phone needs works at once (a station or spotter added, the
        phones tick, New QR, the PINs), each its own step: Undo and Cancel
        take it back. */
@@ -247,7 +248,7 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
         if (page == General)
             page = Hazards;
     }
-    m_tabs->setCurrentIndex(page == Crew ? 2 : page == Hazards ? 1 : 0);
+    m_tabs->setCurrentIndex(int(page));
     auto topic = [this]() {
         const int at = m_tabs->currentIndex();
         setProperty("helpTopic", at == 2   ? QStringLiteral("show-control.md#crew-calls")

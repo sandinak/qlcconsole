@@ -7098,6 +7098,7 @@ void App::fitStatusBar()
         && !m_doc->programmer()->padRun()->armedHitText().isEmpty())
     {
         m_padChipShort = true;
+        m_padChipTooLong = m_doc->programmer()->padRun()->armedHitText(true).size();
         updatePadRoleChip();
     }
 }
@@ -12852,7 +12853,7 @@ bool App::eventFilter(QObject *watched, QEvent *event)
         && (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize
             || event->type() == QEvent::Show))
     {
-        // Wider again: the Pad chip may say what RT fires (fitStatusBar() takes it back out).
+        // Wider again: the Pad chip may name the hit buttons (fitStatusBar() takes it back out).
         if (event->type() == QEvent::Resize && m_padChipShort)
         {
             m_padChipShort = false;
@@ -14163,12 +14164,14 @@ void App::updatePadRoleChip()
     QString text = run->roleText();
     if (run->isWalking())
         text += QStringLiteral(" · ") + pc->padText(tr("{Menu} to go back"));
-    /* Armed: what RT fires next, in the Run tab's words (PadRun::armedHitText()),
-       shortened in the middle past a long name so the chip still fits at
+    /* Armed: the hit buttons ("RT ▸ A H1 Ahhh", PadRun::armedHitText()), the
+       Run tab's words with less round them, shortened in the middle past a long name so the chip still fits at
        1024 wide; the whole line is on the Run tab. A notice takes its place
        for its few seconds: both at once squeezed the chip off a narrow
        footer, the state with it. */
-    const QString hit = run->armedHitText();
+    const QString hit = run->armedHitText(true);
+    if (m_padChipShort && hit.size() < m_padChipTooLong)
+        m_padChipShort = false;         // less to say than what had no room: try again
     if (!notice.isEmpty())
     {
         text += QStringLiteral(" · ") + notice;

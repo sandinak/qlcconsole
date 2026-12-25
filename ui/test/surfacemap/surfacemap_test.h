@@ -62,9 +62,16 @@ private slots:
      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
     void theXTouchsExtPortIsNotASecondBoard();
     void aHitAssignedToTheXTouchsDropFiresInDesign();
-    /** DROP is Fire Hit from the start: the cue in edit's hits, H1 then H2,
-     *  while held; another cue starts at its own H1. */
-    void theXTouchsDropFiresTheCuesHitsInTurn();
+    /** Marker, Nudge, Cycle and Drop are the cue's H1 to H4 from the start,
+     *  while held; one with no hit is dark and plays nothing. */
+    void theXTouchsHitKeysFireTheCuesHitsByNumber();
+    /** The hit keys are in the board's default layout, on its drawing; a
+     *  click gives one to another key, No job frees it, Undo and All Hit
+     *  Keys Back to Default put them back; never on STOP's key or the Shift. */
+    void aHitKeyIsChangedOnTheDrawing();
+    /** With QLC_SHOT_DIR: each board's default layout, as the map draws it. */
+    void defaultLayoutShots_data();
+    void defaultLayoutShots();
     /** A tap of a Momentary key plays a Runs Once hit to its end; one that
      *  reaches a hazard stops the moment the key is let go of. */
     void aTappedHitThatRunsOncePlaysToItsEnd();

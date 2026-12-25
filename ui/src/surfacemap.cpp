@@ -68,6 +68,7 @@
 #include "universe.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "hitbuttons.h"
 #include "showtreecontroller.h"
 #include "speedmasters.h"
 #include "fixturegroup.h"
@@ -183,6 +184,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
         case ControlMap::FireHitTarget: return QObject::tr("Hit");
+        case ControlMap::HitButtonTarget: return HitButtons::shortText(int(t.id));
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -533,6 +535,22 @@ void SurfaceMapView::refresh()
             lines << (c.job.isEmpty() && builtIn.isEmpty()
                           ? tr("The %1's own control: no job yet.").arg(m_layout.name())
                           : tr("The %1's own: %2.").arg(m_layout.name(), cell.job));
+        }
+        else if (const ControlMap::Binding *hit = cm != nullptr ? cm->hitKeyShown(m_universe, c.channel) : nullptr)
+        {
+            // One of the show's hit buttons: what a trigger placed here does instead is said below.
+            cell.group = Show;
+            cell.kept = tr("this show");
+            const int does = int(hit->target.id);
+            cell.job = HitButtons::jobText(does);
+            cell.brief = HitButtons::shortText(does);
+            lines << (HitButtons::isCueHit(does)
+                          ? tr("Hit button: plays hit H%1 of the cue that is on, while held. A cue with no H%1: nothing.")
+                          : tr("Hit button: plays the show's hit %1 (a song's, a cue list's or everywhere's), while held."))
+                         .arg(HitButtons::numberOf(does));
+            lines << tr("The same in the whole show. Click it to give it another job.");
+            if (!show.isEmpty())
+                lines << tr("Where it is armed, a trigger put here by hand does its job instead:");
         }
         else if (!show.isEmpty())
         {
@@ -2020,6 +2038,9 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::universeAdded, this, queueRebuild);
     connect(iom, &InputOutputMap::universeRemoved, this, queueRebuild);
     connect(m_doc, &Doc::loaded, this, queueRebuild);
+    // A board's use, or a hit button's job.
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, queueRebuild);
     // The desk's roles: where GO is on each board, and the Set Up… a board lacks.
     connect(m_doc->deskRecord(), &DeskRecord::changed, this, queueRebuild);
     connect(m_doc->deskRecord(), &DeskRecord::grandMasterWaitingChanged, this, &SurfaceMaps::refresh);
@@ -2362,6 +2383,32 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
     FlowLayout *h = new FlowLayout(0, 8, 4);
+    /* What this board is for in this show: the defaults of its type and the
+       hit buttons, or all its keys free to map (owner 2026-12-24). */
+    const InputPatch *patch = m_doc->inputOutputMap()->inputPatch(universe);
+    if (patch != nullptr && m_doc->hitButtons() != nullptr)
+    {
+        const QString board = patch->profileName();
+        QLabel *word = new QLabel(tr("Use as:"), block);
+        QComboBox *use = new QComboBox(block);
+        use->setObjectName(QStringLiteral("surfaceMapUse%1").arg(universe));
+        use->setAccessibleName(tr("Use this board as"));
+        use->addItem(tr("Show console"));
+        use->addItem(tr("Busking"));
+        use->setItemData(0, tr("Runs the show: this board type's own jobs and the show's hit buttons."), Qt::ToolTipRole);
+        use->setItemData(1, tr("Played live: its keys are free for the Virtual Console and your own triggers."), Qt::ToolTipRole);
+        use->setToolTip(tr("Show console: this board type's own jobs and the show's hit buttons. Busking: every key "
+                           "is free for the Virtual Console and your own triggers; only STOP and the hazard keys "
+                           "keep working. Saved with this show. Changes in Design only."));
+        use->setCurrentIndex(m_doc->hitButtons()->isBusking(board) ? 1 : 0);
+        use->setEnabled(m_doc->mode() != Doc::Operate);
+        connect(m_doc, &Doc::modeChanged, use, [use](Doc::Mode mode) { use->setEnabled(mode != Doc::Operate); });
+        connect(use, &QComboBox::activated, this, [this, board](int index) {
+            m_doc->hitButtons()->setBusking(board, index == 1);
+        });
+        h->addWidget(word);
+        h->addWidget(use);
+    }
     QPushButton *setUp = new QPushButton(tr("Controller Setup…"), block);
     setUp->setObjectName(QStringLiteral("surfaceMapOptSetUp%1").arg(universe));
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
@@ -2726,8 +2773,14 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         add(QStringLiteral("back"), tr("Back"), isRole(DeskRecord::Back));
         add(QStringLiteral("stop"), tr("STOP (all off)"), isRole(DeskRecord::Stop));
         add(QStringLiteral("subgo"), tr("Sub GO"), isJob(ControlMap::SubGoTarget, 0));
-        // The cue in edit's hits, in turn from H1 (Operate: the armed ones).
-        add(QStringLiteral("firehit"), tr("Fire Hit"), isJob(ControlMap::FireHitTarget, 0));
+        // The board's hit keys (HitButtons): one hit each, or the cue's in turn from H1.
+        const QString hit = tr("Fire Hit");
+        const ControlMap::Binding *hitKey = cm->hitKeyShown(universe, c.channel);
+        const int does = hitKey != nullptr ? int(hitKey->target.id) : int(HitButtons::Nothing);
+        for (const int j : HitButtons::jobs())
+            if (j != HitButtons::Nothing)
+                add(QStringLiteral("hit:%1").arg(j), HitButtons::jobText(j), j == does, true, hit);
+        add(QStringLiteral("firehit"), tr("The cue's hits in turn"), isJob(ControlMap::FireHitTarget, 0), true, hit);
         add(QStringLiteral("song-next"), tr("Next Song"), isJob(ControlMap::NextSongTarget, 0));
         add(QStringLiteral("song-prev"), tr("Previous Song"), isJob(ControlMap::PreviousSongTarget, 0));
         // Jump to cue N: GO that cue of the Run tab's list (a cue trigger).
@@ -2831,7 +2884,7 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
     ControlOwners::Owner boardKey;
     if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
     {
-        static const QStringList kShowJobs = { QStringLiteral("subgo"), QStringLiteral("song-next"),
+        static const QStringList kShowJobs = { QStringLiteral("subgo"), QStringLiteral("hit"), QStringLiteral("firehit"), QStringLiteral("song-next"),
                                                QStringLiteral("song-prev"), QStringLiteral("cue"),
                                                QStringLiteral("flash"), QStringLiteral("tap"),
                                                QStringLiteral("blind"), QStringLiteral("spotter"),
@@ -2855,6 +2908,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         has = has || j.checked;
     has = has || !cm->bindingsOn(universe, channel).isEmpty();
     add(QStringLiteral("none"), tr("No job"), false, has);
+    if (!m_doc->hitButtons()->isDefault(mv->layout().profileName()))
+        add(QStringLiteral("hits-default"), tr("All Hit Keys Back to Default"));
     return out;
 }
 
@@ -2879,7 +2934,8 @@ QMenu *SurfaceMaps::jobMenu(quint32 universe, quint32 channel)
     auto addJob = [&](const Job &j) {
         QAction *a = menu->addAction(j.text);
         a->setData(j.key);
-        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none") && j.key != QLatin1String("boardkey"));
+        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none") && j.key != QLatin1String("boardkey")
+                        && j.key != QLatin1String("hits-default"));
         a->setChecked(j.checked);
         a->setEnabled(j.enabled);
         connect(a, &QAction::triggered, this, [this, universe, channel, key = j.key]() {
@@ -3044,6 +3100,9 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     const QList<DeskRecord::Job> deskJobs = desk->jobs();
     const SurfacePages::KeyState keys = pages->keyState(universe);
     const QList<ControlMap::Binding> triggers = cm->bindingsOn(universe, channel);
+    HitButtons *hits = m_doc->hitButtons();
+    const QString board = mv->layout().profileName();
+    const HitButtons::Changes hitChanges = hits->changes();
     QString text;
     bool ok = false;
     QString reason;
@@ -3080,12 +3139,69 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("size"), ControlMap::EffectSizeTarget },
     };
     const bool isJobKey = kJobs.contains(base) && okN;
+    // One job per control: what the desk, the page keys and the show had on it goes (the PIN where it is asked).
+    auto letGo = [&]() {
+        if (desk->isDeskControl(universe, c.channel))
+        {
+            desk->setUnlocked(true);
+            for (DeskRecord::Role r : DeskRecord::roles())
+            {
+                const DeskRecord::Binding b = desk->binding(r);
+                if (b.isSet() && b.identity == desk->identityOfUniverse(universe) && c.hears(b.channel))
+                    desk->clear(r);
+            }
+            desk->relock();
+        }
+        // This computer's console key on it gives the control up (the PIN where the desk is locked, Q436).
+        if (desk->isDeskJobControl(universe, c.channel))
+        {
+            if (desk->isLocked()
+                && !askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                return false;
+            desk->setUnlocked(true);
+            desk->clearJob(universe, c.channel);
+            desk->relock();
+        }
+        pages->clearKey(universe, c.channel);
+        for (const ControlMap::Binding &b : triggers)
+            cm->removeBinding(b.target);
+        return true;
+    };
+    /* A hit (HitButtons): the board's own hit keys, changed for this show. */
+    const bool hitKey = base == QLatin1String("hit") && okN;
+    if (hitKey)
+    {
+        if (c.kind != SurfaceLayout::Button && c.kind != SurfaceLayout::Pad)
+            return refuse(tr("%1 takes a key.").arg(HitButtons::jobText(int(n))));
+        ControlOwners::Owner boardKey;
+        if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
+            return refuse(boardKey.fixedWhy);
+        if (!HitButtons::jobs().contains(int(n)))
+            return refuse(tr("Unknown job."));
+        if (hits->isBusking(board))
+            return refuse(tr("This board is set to Busking, so it has no hit keys. Set it to Show console first."));
+        // STOP and the hazard keys never give their key up.
+        for (DeskRecord::Role r : DeskRecord::roles())
+        {
+            const DeskRecord::Binding b = desk->binding(r);
+            if ((r == DeskRecord::Stop || DeskRecord::isHazardRole(r)) && b.isSet()
+                && b.identity == desk->identityOfUniverse(universe) && c.hears(b.channel))
+                return refuse(tr("%1 is %2: give that another key first.").arg(c.face, DeskRecord::roleName(r)));
+        }
+        if (!letGo())
+            return refuse(desk->lockedText());
+        hits->setJob(board, c.channel, int(n));
+        ok = true;
+        text = tr("%1 is %2").arg(c.face, HitButtons::jobText(int(n)));
+    }
     /* A console job (board Q431 A, Q432 A): this computer's, kept by its
        kind -- never asked. The desk's rules (DeskRecord::jobRefusal(): never
        a role's control, the Shift, the stop chord, a page key) and its PIN
        (Q436: as every desk change, Q319). */
     const bool consoleKey = isJobKey && ControlMap::isConsoleJob(kJobs.value(base));
-    if (consoleKey)
+    if (hitKey)
+        ;   // done above
+    else if (consoleKey)
     {
         job = ControlMap::job(kJobs.value(base), n);
         const QString k = ControlMap::consoleJobKey(job);
@@ -3166,30 +3282,8 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
             && (cm->shiftChannelOf(universe) == 0xFFFFFFFF || cm->shiftChannelOf(universe) == c.channel))
             return refuse(tr("%1 takes two controls, Shift and the key: this board has no Shift key to "
                              "hold.").arg(cm->targetName(job)));
-        if (desk->isDeskControl(universe, c.channel))
-        {
-            desk->setUnlocked(true);
-            for (DeskRecord::Role r : DeskRecord::roles())
-            {
-                const DeskRecord::Binding b = desk->binding(r);
-                if (b.isSet() && b.identity == desk->identityOfUniverse(universe) && c.hears(b.channel))
-                    desk->clear(r);
-            }
-            desk->relock();
-        }
-        // This computer's console key on it gives the control up (the PIN where the desk is locked, Q436).
-        if (desk->isDeskJobControl(universe, c.channel))
-        {
-            if (desk->isLocked()
-                && !askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
-                return refuse(desk->lockedText());
-            desk->setUnlocked(true);
-            desk->clearJob(universe, c.channel);
-            desk->relock();
-        }
-        pages->clearKey(universe, c.channel);
-        for (const ControlMap::Binding &b : triggers)
-            cm->removeBinding(b.target);
+        if (!letGo())
+            return refuse(desk->lockedText());
         if (const ControlMap::Binding *was = cm->binding(job))
             movedFrom << *was;
         cm->setBinding(ControlMap::Binding(universe, c.channel, job, ControlMap::modesFor(job.type).first()));
@@ -3217,8 +3311,14 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         }
         text = tr("%1 is %2").arg(c.face, DeskRecord::roleName(r));
     };
-    if (isJobKey || consoleKey)
+    if (isJobKey || consoleKey || hitKey)
         ;   // done above
+    else if (key == QLatin1String("hits-default"))
+    {
+        hits->backToDefault(board);
+        ok = true;
+        text = tr("%1's hit keys back to default").arg(mv->layout().shortName());
+    }
     else if (key == QLatin1String("go"))
         assign(DeskRecord::Go);
     else if (key == QLatin1String("back"))
@@ -3296,6 +3396,8 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         pages->clearKey(universe, c.channel);
         for (const ControlMap::Binding &b : triggers)
             cm->removeBinding(b.target);
+        if (hits->job(board, c.channel) != HitButtons::Nothing)
+            hits->setJob(board, c.channel, HitButtons::Nothing);
         text = tr("%1: no job").arg(c.face);
     }
     else
@@ -3306,7 +3408,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         return refuse(reason);
 
     m_undo.text = text;
-    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom, deskJobs]() {
+    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom, deskJobs, hitChanges]() {
         // What this control does now goes; what it and the moved job's control had comes back.
         ControlMap *map = m_doc->controlMap();
         for (const ControlMap::Binding &b : map->bindingsOn(universe, channel))
@@ -3331,6 +3433,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         d->relock();
         for (const ControlMap::Binding &b : triggers)
             m_doc->controlMap()->setBinding(b, true);
+        m_doc->hitButtons()->setChanges(hitChanges, m_doc->hitButtons()->busking());
     };
     refresh();
     refreshPages();

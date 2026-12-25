@@ -446,6 +446,8 @@ public:
      *  as built into the engine: its resource path, to read with
      *  QLCInputProfile::loader(). The installed copy may be a user's. */
     static QString builtInTypePath(const QString &fileName);
+    /** Every one of them, by path. */
+    static QStringList builtInTypes();
 
     /** Every problem of this layout against @p profile: a channel of the
      *  profile not placed, or placed twice; a channel the profile lacks;

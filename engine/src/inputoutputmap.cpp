@@ -3265,12 +3265,16 @@ void InputOutputMap::keepOneOf(QLCInputProfile *have, QLCInputProfile *prof)
     m_shadowed << rec;
 }
 
-QStringList InputOutputMap::shadowedProfileNotes() const
+QStringList InputOutputMap::shadowedProfileNotes(bool patchedOnly) const
 {
+    QStringList here;
+    for (quint32 u = 0; u < universesCount(); ++u)
+        if (const InputPatch *ip = inputPatch(u))
+            here << ip->profileName();
     QStringList out;
     for (const ShadowedProfile &s : m_shadowed)
     {
-        if (!s.builtInUsed)
+        if (!s.builtInUsed || (patchedOnly && !here.contains(s.name)))
             continue;
         out << tr("Your copy of the %1 profile (%2) is older than the one built in: it lacks "
                   "controls the board's map draws (%3). The built-in one is used; your file is "

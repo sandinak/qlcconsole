@@ -56,6 +56,7 @@ add_library(${module_name} SHARED
     boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
+    hitbuttons.cpp hitbuttons.h
     crewcalls.cpp crewcalls.h
     readycheck.cpp readycheck.h
     stagemachines.cpp stagemachines.h

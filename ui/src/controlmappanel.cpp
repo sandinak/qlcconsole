@@ -56,7 +56,6 @@ enum Column { ControlCol = 0, TargetCol, PlaceCol, ModeCol, LampCol };
 const int TargetRole = Qt::UserRole;
 const int TypeRole = Qt::UserRole + 1;
 /** A trigger row's control kind: 1 the game pad's RT, 0 a board control (a hit may have both, Q440). */
-const int PadRole = Qt::UserRole + 3;
 /** TypeRole of a kept trigger's row (a newer build's, A6): TargetRole is its index. */
 const int KeptType = -1;
 /** TypeRole of the pad's RT default line (Q439): read-only, never removed. */
@@ -177,23 +176,8 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
 
 bool ControlMapPanel::showsPadDefault() const
 {
-    /* The pad's RT (Q439): where no hit is assigned to it, it fires the
-       armed hit. Said while the pad runs the show here, or a hit is on RT;
-       not when one is on RT everywhere (the default never acts then). */
-    if (!PadRun::padRunSupported() || m_doc->programmer() == nullptr)
-        return false;
-    ControlMap *cm = m_doc->controlMap();
-    if (!m_doc->programmer()->padRun()->isEnabled() && !cm->hasPadRtBindings())
-        return false;
-    /* Hidden only when RT always fires an assigned hit: one on RT everywhere
-       whose hit is armed everywhere too (a hit of a narrower place is armed
-       only there, so RT falls back to the default elsewhere). */
-    ShowTreeController *st = m_doc->showTree();
-    for (const ControlMap::Binding &b : cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel))
-        if (b.place.scope == ControlMap::Everywhere && st != nullptr
-            && st->hitScope(b.target.id) == ShowTree::HitScope::Global)
-            return false;
-    return true;
+    // The pad's hit buttons, while the pad runs the show here.
+    return PadRun::padRunSupported() && m_doc->programmer() != nullptr && m_doc->programmer()->padRun()->isEnabled();
 }
 
 QString ControlMapPanel::summary() const
@@ -225,7 +209,6 @@ void ControlMapPanel::refresh()
         }
         c->setData(TargetRole, b.target.id);
         c->setData(TypeRole, int(b.target.type));
-        c->setData(PadRole, ControlMap::isPad(b) ? 1 : 0);
         m_table->setItem(r, ControlCol, c);
         QTableWidgetItem *t = new QTableWidgetItem(cm->targetName(b.target));
         t->setToolTip(cm->targetName(b.target));
@@ -243,10 +226,7 @@ void ControlMapPanel::refresh()
             mode->addItem(ControlMap::modeName(m, b.target.type), int(m));
         int at = mode->findData(int(b.mode));
         mode->setCurrentIndex(at < 0 ? 0 : at);
-        mode->setEnabled(!estop && !ControlMap::isPad(b));       // the stop and RT have one way to act
-        if (ControlMap::isPad(b))
-            mode->setToolTip(tr("RT acts one way: with the pad armed, a pull starts the hit and the next "
-                                "lets it go."));
+        mode->setEnabled(!estop);       // the stop has one way to act
         const ControlMap::Target target = b.target;
         connect(mode, QOverload<int>::of(&QComboBox::activated), this, [this, mode, target](int) {
             m_doc->controlMap()->setMode(target, ControlMap::Mode(mode->currentData().toInt()));
@@ -291,14 +271,6 @@ void ControlMapPanel::refresh()
             QString why = m_doc->controlMap()->placeRefusal(target, to);
             if (!m_doc->controlMap()->setPlace(target, to))
             {
-                // A hit on RT and a board control (Q440): the other one's control has no room there.
-                if (why.isEmpty())
-                    if (const ControlMap::Binding *cur = m_doc->controlMap()->binding(target))
-                    {
-                        ControlMap::Binding mv = *cur;
-                        mv.place = to;
-                        why = m_doc->controlMap()->partnerPlaceRefusal(mv);
-                    }
                 if (!why.isEmpty())
                 {
                     m_last->setText(why);
@@ -340,24 +312,22 @@ void ControlMapPanel::refresh()
         m_table->setItem(r, LampCol, new QTableWidgetItem(kt.song ? tr("Dark (song places come in a later build)")
                                                                   : tr("Dark (from a newer version)")));
     }
-    /* The pad's RT where no hit is assigned to it (Q439): one read-only
-       line, so what RT fires is seen without arming. */
+    // The pad's hit buttons: one read-only line, so what RT does is seen without arming.
     if (padDefault)
     {
         const int r = m_table->rowCount() - 1;
-        QTableWidgetItem *c = new QTableWidgetItem(ControlMap::padRtName());
+        QTableWidgetItem *c = new QTableWidgetItem(m_doc->programmer()->padText(tr("Pad {RT}")));
         c->setData(TargetRole, 0);
         c->setData(TypeRole, PadDefaultType);
         c->setFlags(Qt::ItemIsEnabled);
         m_table->setItem(r, ControlCol, c);
-        QTableWidgetItem *t = new QTableWidgetItem(ControlMap::padRtDefaultText());
+        QTableWidgetItem *t = new QTableWidgetItem(tr("the hit buttons"));
         t->setFlags(Qt::ItemIsEnabled);
-        t->setToolTip(tr("With the pad armed, RT pulled on its own fires the armed hit: the narrowest "
-                         "place's, several there taking turns. A hit assigned to RT (its Assign to "
-                         "Control…, pull RT) fires in its place instead."));
+        t->setToolTip(m_doc->programmer()->padText(
+            tr("With the pad armed, {RT} held: {A}, {B}, {X} and {Y} fire the cue's hits H1 to H4, and the D-pad "
+               "the show's other hits. {RT} alone does nothing. They are the same in every show.")));
         m_table->setItem(r, TargetCol, t);
-        const bool assigned = cm->hasPadRtBindings();
-        const QStringList cells = { assigned ? tr("Everywhere else") : tr("Everywhere"), tr("Armed, RT on its own"),
+        const QStringList cells = { tr("Everywhere"), tr("Armed, held with a button"),
                                     tr("No light") };
         const QList<int> cols = { int(PlaceCol), int(ModeCol), int(LampCol) };
         for (int i = 0; i < cols.count(); ++i)
@@ -393,9 +363,6 @@ QString ControlMapPanel::lampText(const ControlMap::Binding &b) const
     ControlMap *cm = m_doc->controlMap();
     if (ControlMap::isKey(b))
         return tr("A key has no light");
-    // The pad's RT: no light here; whether it fires now is said in words.
-    if (ControlMap::isPad(b))
-        return cm->padRtHits().contains(b.target.id) ? tr("No light · fires now") : tr("No light");
     // A universe with no feedback line cannot light anything: say so here
     // rather than leave a column that never changes.
     if (m_doc->inputOutputMap()->feedbackPatch(b.universe) == nullptr)
@@ -511,7 +478,7 @@ void ControlMapPanel::showEvent(QShowEvent *ev)
 
 void ControlMapPanel::slotRemove()
 {
-    QList<QPair<ControlMap::Target, bool>> targets;
+    QList<ControlMap::Target> targets;
     QList<int> kept;
     for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
     {
@@ -523,13 +490,11 @@ void ControlMapPanel::slotRemove()
         if (it->data(TypeRole).toInt() == KeptType)
             kept << it->data(TargetRole).toInt();
         else
-            targets << qMakePair(ControlMap::Target{ ControlMap::TargetType(it->data(TypeRole).toInt()),
-                                                     it->data(TargetRole).toUInt() },
-                                 it->data(PadRole).toInt() == 1);
+            targets << ControlMap::Target{ ControlMap::TargetType(it->data(TypeRole).toInt()),
+                                           it->data(TargetRole).toUInt() };
     }
-    // Only the selected row's control: a hit on RT and a board control keeps the other (Q440).
-    for (const QPair<ControlMap::Target, bool> &t : std::as_const(targets))
-        m_doc->controlMap()->removeBindingIn(t.first, t.second);
+    for (const ControlMap::Target &t : std::as_const(targets))
+        m_doc->controlMap()->removeBinding(t);
     // Last first: each index stays right while the ones after it go.
     std::sort(kept.begin(), kept.end(), std::greater<int>());
     for (int k : std::as_const(kept))

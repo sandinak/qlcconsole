@@ -87,6 +87,7 @@
 #include "programmercontroller.h"
 #include "controlmap.h"
 #include "padrun.h"
+#include "hitbuttons.h"
 #include "showwebaccess.h"
 #include "networkroute.h"
 #include "qlcfixturedefcache.h"
@@ -3031,7 +3032,10 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     QVERIFY(WebAccessRun::html().contains(QStringLiteral("Hits fire in Operate")));
     m_doc->setMode(Doc::Operate);
 
-    // the wide one isn't armed while a narrower one is
+    // the wide one isn't armed while a narrower one is, and here no button is its own
+    HitButtons::Changes noUp;
+    noUp.insert({ HitButtons::padBoard(), quint32(GamepadRole::DpadUp) }, HitButtons::Nothing);
+    m_doc->hitButtons()->setChanges(noUp, QStringList());
     heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
@@ -3039,8 +3043,21 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     QVERIFY(fn != nullptr);
     QVERIFY(!fn->isRunning());
 
-    // no id: the armed one; the second press lets it go
+    // its own button on the game controller always plays it
+    m_doc->hitButtons()->reset();
+    Function *wideFn = m_doc->function(st->lookFunction(wide));
+    QVERIFY(wideFn != nullptr);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), wideFn->isRunning()));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !wideFn->isRunning()));
+
+    // no id: the H1 of the cue that is on, and no cue has one here
+    heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+RUN|hit"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
+    // the armed one, and the second press lets it go
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(narrow));
     // the master timer is not running in a test: tick it by hand
     QTRY_VERIFY((m_doc->masterTimer()->timerTick(), fn->isRunning()));
     auto onOf = [&](quint32 id) {
@@ -3081,65 +3098,61 @@ void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
     WebAccessRun run(m_doc);
     PadRun *pad = m_doc->programmer()->padRun();
     MasterTimer *timer = m_doc->masterTimer();
-    auto said = [&]() { return QJsonDocument::fromJson(run.stateJson()).object().value(QStringLiteral("hit")).toString(); };
-    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
+    auto state = [&]() { return QJsonDocument::fromJson(run.stateJson()).object(); };
+    auto said = [&]() { return state().value(QStringLiteral("hit")).toString(); };
+    // The pad button the page's own pad fires @p id from.
+    auto button = [&](quint32 id) {
+        for (const QJsonValue &v : state().value(QStringLiteral("hits")).toArray())
+            if (v.toObject().value(QStringLiteral("id")).toInt() == int(id))
+                return v.toObject().value(QStringLiteral("pad")).toString();
+        return QString();
+    };
+    auto runs = [&](quint32 id) {
+        timer->timerTick();
+        return m_doc->function(st->lookFunction(id))->isRunning();
+    };
+    const QString hold = QString::fromUtf8("Hits \u25b8 hold RT: ");
 
     // No hits: nothing to say.
     m_doc->setMode(Doc::Operate);
-    QVERIFY(!QJsonDocument::fromJson(run.stateJson()).object().contains(QStringLiteral("hit")));
+    QVERIFY(!state().contains(QStringLiteral("hit")));
     const quint32 red = makeHit(QStringLiteral("Red"));
     const quint32 blue = makeHit(QStringLiteral("Blue"));
-    QCOMPARE(said(), arrow + QStringLiteral("Red (1 of 2)"));
+    // The show's hits, on the D-pad, each with a button of its own.
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b2 Red \u00b7 \u25b6 Blue"));
     QCOMPARE(said(), pad->hitText());
+    QCOMPARE(button(red), QStringLiteral("dpad_up"));
+    QCOMPARE(button(blue), QStringLiteral("dpad_right"));
 
-    // The page's pull fires what it named, and the console pad's next pull the one named after.
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Red off (1 of 2)"));
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Blue (2 of 2)"));
-    QCOMPARE(said(), pad->hitText());
-    QVERIFY(pad->fireHit());                    // the console pad's RT: Blue, as named
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(blue))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Blue off (2 of 2)"));
-    QVERIFY(pad->fireHit());
-    timer->timerTick();
-    QCOMPARE(said(), arrow + QStringLiteral("Red (1 of 2)"));
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);   // and back to the page: Red
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(red))->isRunning());
+    // No id is the cue's H1, here none: never "the next one".
+    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::NothingToDo);
+    QCOMPARE(run.hit(blue, true), WebAccessRun::Done);
+    QVERIFY(runs(blue));
+    QVERIFY(!runs(red));
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b2 Red \u00b7 \u25b6 Blue (on)"));
+    QCOMPARE(run.hit(red, true), WebAccessRun::Done);
+    QVERIFY(runs(red));
+    QCOMPARE(run.hit(blue, true), WebAccessRun::Done);      // again: let go
+    QVERIFY(!runs(blue));
+    QCOMPARE(run.hit(red, true), WebAccessRun::Done);
+    QVERIFY(!runs(red));
+    // One deleted: the other's button does not move.
+    QVERIFY(st->removeCue(red));
+    QCOMPARE(button(blue), QStringLiteral("dpad_right"));
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b6 Blue"));
 
-    // Design: no hit fires there, so the page names none.
-    QCOMPARE(run.hit(red, true), WebAccessRun::Done);       // let go (no timer thread here)
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
+    // Show Settings moves it: the page follows.
+    HitButtons::Changes changes;
+    changes.insert({ HitButtons::padBoard(), quint32(GamepadRole::A) }, HitButtons::showHit(2));
+    changes.insert({ HitButtons::padBoard(), quint32(GamepadRole::DpadRight) }, HitButtons::Nothing);
+    m_doc->hitButtons()->setChanges(changes, QStringList());
+    QCOMPARE(button(blue), QStringLiteral("a"));
+    QCOMPARE(said(), hold + QStringLiteral("A Blue"));
+    m_doc->hitButtons()->reset();
 
-    // A hit put on the pad's RT (Q439): the page's RT names and fires it too,
-    // and its own entry is armed, though narrower hits are armed by default.
-    const quint32 stab = makeHit(QStringLiteral("Stab"));
-    QVERIFY(st->setHitScope({ stab }, ShowTree::HitScope::Global, ShowTree::invalidId()));
-    m_doc->controlMap()->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab),
-                                      ControlMap::Toggle });
-    QCOMPARE(said(), arrow + QStringLiteral("Stab"));
-    bool stabArmed = false;
-    for (const QJsonValue &v : QJsonDocument::fromJson(run.stateJson()).object().value(QStringLiteral("hits")).toArray())
-        if (v.toObject().value(QStringLiteral("id")).toInt() == int(stab))
-            stabArmed = v.toObject().value(QStringLiteral("armed")).toBool();
-    QVERIFY(stabArmed);
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(stab))->isRunning());
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(run.hit(stab, true), WebAccessRun::Done);      // its own button: let go
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(stab))->isRunning());
-    QVERIFY(m_doc->controlMap()->removeBinding(ControlMap::hit(stab)));
+    // Design: the page fires no hits, so it names none.
     m_doc->setMode(Doc::Design);
-    QVERIFY(!QJsonDocument::fromJson(run.stateJson()).object().contains(QStringLiteral("hit")));
+    QVERIFY(!state().contains(QStringLiteral("hit")));
 }
 
 void WebAccess_Test::thePagePlaysTheListTheConsolePadPlays()
@@ -6427,8 +6440,8 @@ void WebAccess_Test::theRunPageMapIsPadRun()
     for (const char *k : { "a", "b", "x", "y" })
         QCOMPARE(map.value(QLatin1String(k)).toObject().value("guard").toString(), QString("lt"));
     QCOMPARE(map.value("lt").toObject().value("do").toString(), QString("hold"));
-    // RT is the armed hit, with no safety of its own.
-    QCOMPARE(map.value("rt").toObject().value("do").toString(), QString("hit"));
+    // RT held turns the others into the hit buttons, with no safety of its own.
+    QCOMPARE(map.value("rt").toObject().value("do").toString(), QString("hits"));
     QVERIFY(!map.value("rt").toObject().contains("guard"));
     // The bumpers are the mode only: the arm, the two held.
     QCOMPARE(map.value("rb").toObject().value("do").toString(), QString("arm"));

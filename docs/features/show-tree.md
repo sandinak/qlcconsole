@@ -3260,6 +3260,10 @@ called them looks; they open as they were.)
 - **A hit needs an intensity.** With a colour and no Dimmer look or effect, a
   hit colours the lights the cue has up. A light the cue has out stays dark,
   one with no dimmer of its own (an RGB bar) too.
+- **It has a button already.** H1 to H4 are on RT + A, B, X and Y of the game
+  controller and on the X-Touch's MARKER, NUDGE, CYCLE and DROP; the MaizeDMX
+  and the nanoKONTROL2 have more. They stay put: see [Hit
+  buttons](show-control.md#hit-buttons).
 - **Its key works for the cue you see.** In Design a hit's key is on while
   its cue is, picked in the Show Tree, in the Run tab or from a board.
 - **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
@@ -3273,9 +3277,9 @@ called them looks; they open as they were.)
   of its hits (*1.1.2.H1 Ahhh*). Hold one and the hit plays over the cue you
   are viewing, as a preview: machinery and hazards stay as they are. After a
   GO it fires for real. The button and the hit's row are lit while it is on,
-  and an effect that runs once plays to its end on a click. **Fire Hit** on a
-  board (the X-Touch's **DROP**) does the same, H1 then H2
-  ([its job](control-surfaces.md)).
+  and an effect that runs once plays to its end on a click. Each hit's own
+  [button](show-control.md#hit-buttons) on the X-Touch, the MaizeDMX, the
+  nanoKONTROL2 or the game controller does the same.
 - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
   each hit **armed right now**, the narrowest place first: the live
   cue's hits, then the list's, the production's, and hits for
@@ -3727,7 +3731,7 @@ In more detail:
 - **Nothing moves under your click.** Under the header is a message row
   that is always there, at one height, and empty while there is nothing
   to say. A GO held by the double-GO guard, the offer after a crash, venue
-  focus waiting for its Start and what the pad's RT fires all show there,
+  focus waiting for its Start and the game controller's hit buttons all show there,
   so GO, Back, Sub GO, Stop, the list and the group masters stay exactly
   where they are when a message comes or goes, even one that appears just
   as you click. While the Run tab is showing, the notice line that is

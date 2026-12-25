@@ -632,6 +632,11 @@ private:
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
     void mcuHello(quint32 universe);
+    /** The board on @a universe back to Cues with nothing held, everything sent again. */
+    void startAfresh(quint32 universe);
+    /** A board set to Busking lets go of its lights and names; one that is a
+     *  Show console again starts afresh. */
+    void buskingChanged();
     /** @p msg to @p universe's board, in its turn while the board is held
      *  after a replug (InputOutputMap::isFeedbackHeld()); @p urgent (the
      *  reply to its connection query) at once. */
@@ -717,6 +722,7 @@ private:
     QHash<quint32, EffectPick> m_effectPick;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
+    QSet<quint32> m_busking;             ///< the boards buskingChanged() last saw set to Busking
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
     QSet<quint32> m_shift;              ///< universes whose Shift is held
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on

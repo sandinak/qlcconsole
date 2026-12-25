@@ -53,6 +53,7 @@
 #include "fadechannel.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "deskrecord.h"
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
@@ -529,6 +530,24 @@ bool ControlMap::pressJob(const Binding &b)
             slotLampsMayHaveChanged();
             return true;        // its release lets go
         }
+        case HitButtonTarget:
+        {
+            ShowTreeController *st = m_doc->showTree();
+            const quint32 hit = st != nullptr ? st->hitOnButton(int(b.target.id)) : kNone;
+            if (hit == kNone || !st->pressHit(hit))
+            {
+                // Nothing there: nothing plays, never another hit.
+                say(k, st != nullptr ? st->noHitOnButtonText(int(b.target.id)) : QString());
+                break;
+            }
+            m_fireHeld.insert(k, hit);
+            const QString hitName = targetName(ControlMap::hit(hit));
+            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
+                           ? tr("%1 is on, over the cue in preview").arg(hitName)
+                           : tr("%1 is on").arg(hitName));
+            slotLampsMayHaveChanged();
+            return true;        // its release lets go
+        }
         case SpotterStatusTarget:
         {
             /* A lamp only (board Q413 A): a press never holds, arms or kills.
@@ -561,7 +580,7 @@ void ControlMap::releaseJob(const Binding &b)
         if (sc != nullptr && sc->subGoRelease(ShowControl::RouteControlMap))
             emit fired(tr("Sub GO: let go"));
     }
-    else if (b.target.type == FireHitTarget)
+    else if (b.target.type == FireHitTarget || b.target.type == HitButtonTarget)
     {
         const auto held = m_fireHeld.constFind(key(b.universe, b.channel));
         if (held == m_fireHeld.constEnd())
@@ -1156,6 +1175,18 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
                 if (st->isHitOn(h))
                     return LampRunning;
             return st->nextHitToFire() != kNone ? LampStandby : LampOff;
+        }
+        case HitButtonTarget:
+        {
+            // Lit while the hit it fires is on, ready while there is one, dark with none.
+            const ShowTreeController *st = m_doc->showTree();
+            const quint32 held = m_fireHeld.value(key(b.universe, b.channel), kNone);
+            if (st == nullptr)
+                return LampOff;
+            if (held != kNone && st->isHitOn(held))
+                return LampRunning;
+            const quint32 hit = st->hitOnButton(int(b.target.id));
+            return hit == kNone ? LampOff : st->isHitOn(hit) ? LampRunning : LampStandby;
         }
         case RecordCueTarget:
         case UpdateCueTarget:
