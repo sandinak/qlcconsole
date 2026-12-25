@@ -19,6 +19,7 @@
 #define FIXTUREINDEX_H
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QString>
 #include <QList>
 #include <QHash>
@@ -87,6 +88,13 @@ public:
     const QList<Entry> &entries() const { return m_entries; }
     QHash<QString, Source> sources() const { return m_sources; }
     QString generated() const { return m_generated; }
+
+    /** When the index was built (UTC); invalid when it doesn't say. */
+    QDateTime generatedAt() const;
+    /** Built more than @p days before @p now (or doesn't say when): the
+     *  nightly job has stopped publishing, and Add Fixture says so. */
+    bool isStale(const QDateTime &now, int days = StaleDays) const;
+    static const int StaleDays = 7;
 
     /** A source's display name: "QLC+ library", "Open Fixture Library". */
     static QString sourceLabel(const QString &source);

@@ -618,6 +618,7 @@ namespace
                                                             {QStringLiteral("channels"), 1}}};
         QJsonObject root;
         root[QStringLiteral("format")] = FixtureIndex::Format;
+        root[QStringLiteral("generated")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
         root[QStringLiteral("fixtures")] = QJsonArray{e};
         QFile idx(dir.filePath(QStringLiteral("fixture-index.json")));
         QVERIFY(idx.open(QIODevice::WriteOnly));
@@ -683,6 +684,7 @@ void AddFixture_Test::searchOnlineFindsInstallsAndSelectsAFixture()
     QTreeWidgetItem *item = onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 7"));
     QVERIFY(item != NULL);
     QCOMPARE(item->text(1), QStringLiteral("Open Fixture Library"));
+    QVERIFY2(item->parent()->text(1).isEmpty(), "a list built today isn't marked out of date");
 
     af.m_tree->setCurrentItem(item);
     QTRY_VERIFY(af.fixtureDef() != NULL);
