@@ -11,6 +11,7 @@ back: **Rewind**
 stop: **Shift + Stop** (Stop alone never stops)
 gm: The master fader (motor, touch sensor)
 setup: Sets itself up when you plug it in, with **Undo**. Leave it in its factory **MC** mode
+buy: [Behringer](https://www.behringer.com/en/products/0808-AAD) · [Sweetwater](https://www.sweetwater.com/store/detail/XTouch)
 card: Nine motor faders with your group masters on eight of them, scribble strips that name them, and a full transport and jog for the Timeline.
 ---
 Nine touch-sensitive motor faders, eight V-Pots, a scribble strip on every

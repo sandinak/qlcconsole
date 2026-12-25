@@ -10,6 +10,7 @@ back: **Back**
 stop: **Seq + O** together
 gm: **Master**
 setup: Found as soon as it is patched with its profile **PMJ Black 1**, on any MIDI channel, with its feedback line
+buy: Ours is a custom build that isn’t in the shop. [PMJ Controller](https://pmjcontroller.es/shop/) in Spain sells its own models and builds to order
 card: A lighting desk's layout: own Go and Back, a Master, ten faders and four encoders for looks.
 ---
 Laid out like a lighting desk: its own **Go**, **Back** and **Master**, ten

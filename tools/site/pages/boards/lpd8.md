@@ -10,6 +10,7 @@ back: **Pad 3**
 stop: **Pad 1 + Pad 8** (Pad 8 alone never stops)
 gm: Knob **K1**
 setup: Sets itself up when you plug it in, with **Undo**. Use its factory **Program 1**, pads in **PAD** (LPD8) or **NOTE** (mk2) mode
+buy: LPD8 mk2: [Akai](https://www.akaipro.com/lpd8-mk2) · [Sweetwater](https://www.sweetwater.com/store/detail/LPD8)
 card: The smallest board: eight pads and eight knobs. GO, Back and a two-pad stop in a backpack.
 ---
 The smallest board: eight pads in two rows and eight knobs. Both models,

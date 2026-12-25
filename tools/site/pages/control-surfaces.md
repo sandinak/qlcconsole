@@ -28,6 +28,8 @@ Also: a **Stream Deck** through Bitfocus Companion, and a **Steam Deck,
 phone or tablet** through the console's own web pages, with nothing to
 install.
 
+Each board's page says where to buy it. The APC40 mkII is no longer made.
+
 ## What happens when you plug one in
 
 - **It sets itself up**, with **Undo**. The first time, it asks once.

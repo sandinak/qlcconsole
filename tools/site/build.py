@@ -711,7 +711,7 @@ def _load_boards():
         meta, body = front_matter(read(BOARD_DIR + fn))
         meta["file"] = BOARD_DIR + fn
         meta["body"] = body
-        for k in ("slug", "title", "layout", "drawing", "card") + tuple(k for k, _ in BOARD_KEYS):
+        for k in ("slug", "title", "layout", "drawing", "card", "buy") + tuple(k for k, _ in BOARD_KEYS):
             if not meta.get(k):
                 raise SystemExit(f"{BOARD_DIR}{fn}: front matter needs {k}:")
         lay = f"resources/inputprofiles/layouts/{meta['layout']}.layout.json"
@@ -777,6 +777,7 @@ def board_facts(b):
     if w and h:
         rows.append(f"| Size | {_inches(w)} × {_inches(h)} in ({w:g} × {h:g} mm) |")
     rows.append("| Set-up | " + (b.get("setup") or "Sets itself up when you plug it in, with **Undo**") + " |")
+    rows.append(f"| Where to buy | {b['buy']} |")
     out += rows + [""]
     return "\n".join(out)
 

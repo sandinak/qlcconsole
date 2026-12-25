@@ -22,6 +22,17 @@ USB-DMX512 PRO, DMX4ALL NanoDMX and Stageprofi, plus Peperoni, uDMX and
 Velleman interfaces through their own plugins. We haven't run those
 ourselves yet.
 
+## Where to buy
+
+- **DMXking ultraDMX Micro:** the shops we checked now carry the
+  **ultraDMX MAX** instead, which we haven't run ourselves:
+  [DMXking's list of shops](https://dmxking.com/buy) ·
+  [DMX Pro Sales](https://dmxprosales.com/products/dmxking-ultradmx-max)
+- **Enttec DMX USB Pro:** [Enttec](https://www.enttec.com/product/dmx-usb-interfaces/dmx-usb-pro-professional-1u-usb-to-dmx512-converter/) ·
+  [Thomann](https://www.thomannmusic.com/enttec_dmx_usb_pro_interface.htm)
+
+Plain links, checked in December 2026. We earn nothing from them.
+
 ## What qlcconsole adds
 
 - **An interface that stops taking data says so.** If a USB interface

@@ -9,6 +9,7 @@ go: **Play**
 back: **Rewind**
 stop: **Shift + Stop**
 gm: The motor fader
+buy: Sold as just **FaderPort**, one fader: [PreSonus](https://www.presonus.com/products/faderport-daw-controller) · [Thomann](https://www.thomannmusic.com/presonus_faderport_v2.htm)
 card: One long motor fader for the Grand Master, and a transport for GO and the Timeline.
 ---
 A one-fader desk: a long motor fader with a touch sensor, a transport and

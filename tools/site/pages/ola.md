@@ -32,6 +32,16 @@ To qlcconsole, each Pi is just another Art-Net node. You patch it the same
 way as the [nodes](/features/art-net-nodes/), and it works with every
 build: Mac, Windows, Linux and the Pi.
 
+## Where to buy
+
+- **Raspberry Pi 3 Model B:** [Raspberry Pi](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) ·
+  [Adafruit](https://www.adafruit.com/product/3055)
+- **Fadecandy:** no longer stocked at [Adafruit](https://www.adafruit.com/product/1689),
+  which sold it. For new pixel strings, look at a [WLED](/features/wled/) controller.
+- **A USB DMX interface:** see [USB DMX interfaces](/features/usb-dmx/#where-to-buy).
+
+Plain links, checked in December 2026. We earn nothing from them.
+
 ## The OLA plugin
 
 The Linux and Raspberry Pi builds can also talk to OLA running on the

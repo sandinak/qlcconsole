@@ -9,6 +9,7 @@ go: **Scene 1** (printed *Clip Stop*)
 back: **Scene 2** (*Solo*)
 stop: **Shift + Scene 8** (*Stop All Clips*)
 gm: **Fader 9**
+buy: [Akai](https://www.akaipro.com/apc-mini-mk2) · [Sweetwater](https://www.sweetwater.com/store/detail/APCmini2--akai-professional-apc-mini-mk-2-performance-controller-for-ableton-live)
 card: Small and affordable. Eight faders and a master for group levels, sixty-four colour pads for cues.
 ---
 Small and affordable: eight short faders, a master fader and sixty-four
