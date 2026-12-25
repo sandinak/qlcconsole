@@ -49,6 +49,8 @@ private slots:
      *  STANDBY with its words, and its Standing by sends the ack for that
      *  cue; stood by, the button says so; no word for a while is NO LINK. */
     void theCrewPageStandsByForItsCue();
+    /** A move by hand: its Done sends that call, and no link greys it */
+    void theCrewPageSaysAMoveIsDone();
 
     /* The Run page */
     void runButtonsSendTheirWords();

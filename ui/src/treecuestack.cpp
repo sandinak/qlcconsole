@@ -507,36 +507,41 @@ int TreeCueStack::addSelectionLayers(const QList<quint32> &groups, const QList<q
     Q_UNUSED(after)     // a cue's layers play in the tree's order
     if (!canAddLayers())
         return -1;
+    const quint32 first = addLayersOn(st(), m_cue, groups, fixtures);
+    return first == ShowTree::invalidId() ? -1 : indexOfLayer(first);
+}
+
+quint32 TreeCueStack::addLayersOn(ShowTreeController *controller, quint32 cueId, const QList<quint32> &groups,
+                                  const QList<quint32> &fixtures)
+{
+    if (controller == nullptr || controller->cue(cueId) == nullptr)
+        return ShowTree::invalidId();
     QList<Target> targets;
     for (quint32 gid : groups)
-        if (m_doc->fixtureGroup(gid) != nullptr)
-        {
-            Target t;
-            t.groups << gid;
-            targets << t;
-        }
-    Target rest;
-    for (quint32 fid : fixtures)
-        if (m_doc->fixture(fid) != nullptr && !rest.fixtures.contains(fid))
-            rest.fixtures << fid;
-    if (!rest.fixtures.isEmpty())
+    {
+        Target t;
+        t.groups << gid;
+        targets << t;
+    }
+    if (!fixtures.isEmpty())
+    {
+        Target rest;
+        rest.fixtures = fixtures;
         targets << rest;
+    }
     if (targets.isEmpty())
-        return -1;
+        return ShowTree::invalidId();
     // Its own path: layers of the cue, one tree step for all of them.
-    ShowTreeController *controller = st();
     controller->beginBatch(tr("New Layer from Selection"));
     quint32 first = ShowTree::invalidId();
     for (const Target &t : targets)
     {
-        const quint32 lid = controller->addLayer(m_cue, t);
+        const quint32 lid = controller->addLayer(cueId, t);
         if (first == ShowTree::invalidId())
             first = lid;
     }
     controller->endBatch(first != ShowTree::invalidId());
-    if (first == ShowTree::invalidId())
-        return -1;
-    return indexOfLayer(first);
+    return first;
 }
 
 bool TreeCueStack::canAddFixturesToLayer(int layer) const
@@ -1074,7 +1079,8 @@ bool TreeCueStack::replaySolo(QString *why)
     f->stop(soloParent());
     const int turn = ++m_soloReplay;
     auto stillOn = [this, sid, turn]() {
-        return turn == m_soloReplay && m_solo && m_playing && m_soloScene == sid;
+        return turn == m_soloReplay && m_solo && m_playing && m_soloScene == sid
+               && (st() == nullptr || !st()->previewStaysHeld());    // not after a STOP ALL
     };
     QTimer::singleShot(ShowTreeController::kReplayBackMs, this, [this, sid, stillOn]() {
         Function *f = m_doc->function(sid);
@@ -1108,7 +1114,7 @@ bool TreeCueStack::ownPreviewHeld() const
     if (st() == nullptr || !m_playing)
         return false;
     if (m_solo)
-        return st()->previewHeld() && !st()->listsRunning().isEmpty();
+        return st()->previewStaysHeld();
     return st()->previewState() == ShowTreeController::PreviewState::Held && st()->previewedCue() == m_cue;
 }
 
@@ -1120,6 +1126,10 @@ void TreeCueStack::releaseRunHold()
 
 QString TreeCueStack::ownPreviewText() const
 {
+    if (m_solo && st() != nullptr && st()->stopHeld() && !st()->picksStayOffStage())
+        return tr("■ Stopped (STOP ALL). Press Play to solo the layer again.");
+    if (m_solo && ownPreviewHeld() && st()->listsRunning().isEmpty())
+        return tr("■ Rehearsal: the show has the stage. Press Play to solo the layer.");
     if (m_solo && ownPreviewHeld())
         return tr("■ Solo held — %1 running. Play to preview it instead.")
                    .arg(st()->listsRunning().join(QStringLiteral(", ")));
@@ -1185,7 +1195,8 @@ void TreeCueStack::setFocusLayer(int layer)
 void TreeCueStack::playSolo()
 {
     // RC8: held by a running show until Play, as the cue in context is.
-    if (st() != nullptr && st()->previewHeld() && !st()->listsRunning().isEmpty())
+    // After a STOP ALL too, until a pick, Play or a GO.
+    if (st() != nullptr && st()->previewStaysHeld())
     {
         stopSolo();
         return;
@@ -1197,7 +1208,10 @@ void TreeCueStack::playSolo()
     // and with no layer (an empty hit, nothing picked yet), nothing does.
     if (st() != nullptr)
     {
-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue);
+        const int focus = focusIndex();
+        const QList<Layer> ls = layers();
+        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue,
+                             focus >= 0 && focus < ls.size() ? ls.at(focus).label.trimmed() : QString());
         m_soloStage = true;
     }
     if (f != nullptr && sid == m_soloScene && f->isRunning())

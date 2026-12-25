@@ -19,6 +19,7 @@
 
 #include <QElapsedTimer>
 #include <QtTest>
+#include <QSignalSpy>
 #include <QFile>
 
 #define private public
@@ -604,6 +605,74 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
     QCOMPARE(low, 255);
 }
 
+/* STOP ALL in Design lasts: a hit about to play again, or an edit's refire,
+   brings nothing back. Replay is asking for the stage, and so is a pick. */
+void HitRuns_Test::stopAllHoldsReplayAndHitsBack()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
+    showCue(false);
+    const auto brightest = [this](int ms) {
+        frames();
+        QTest::qWait(ms);
+        int most = 0;
+        const QList<Level> all = frames();
+        for (const Level &l : all)
+            most = qMax(most, qMax(l.red, l.white));
+        return most;
+    };
+
+    QVERIFY(st->replay(id));
+    QTest::qWait(100);
+    QVERIFY(st->replay(id));                // out, then in again...
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));   // ...but for this
+    QVERIFY(st->stopHeld());
+    QTest::qWait(150);
+    QCOMPARE(brightest(600), 0);
+
+    QVERIFY(ShowTreeController::autoReplay());
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
+    ShowTree::Cue hit = *st->cue(id);
+    hit.fadeIn = 200;
+    QVERIFY(st->setCue(hit));
+    st->previewCue(id);                     // the page's own refresh
+    QCOMPARE(brightest(ShowTreeController::kAutoReplayMs + 400), 0);
+    QCOMPARE(replayed.count(), 0);
+
+    QVERIFY(st->replay(id));
+    QVERIFY(!st->stopHeld());
+    QCOMPARE(brightest(900), 255);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    QTest::qWait(150);
+    QCOMPARE(brightest(200), 0);
+    QVERIFY(st->replay(m_cue));
+    QCOMPARE(brightest(1200), kCueWhite);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    QTest::qWait(150);
+    QCOMPARE(brightest(200), 0);
+    st->pickCue(m_cue);
+    QCOMPARE(brightest(400), kCueWhite);
+}
+
+/* Rehearsal: a click never takes the stage, Replay does (as Play), a hit
+   not picked before too. */
+void HitRuns_Test::replayInRehearsalFiresAHit()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
+    m_doc->setRehearsalMode(true);
+    st->pickCue(m_cue);
+    int low = 0, high = 0;
+    redOver(300, &low, &high);
+    QCOMPARE(high, 0);
+    QVERIFY(st->replay(id));
+    redOver(900, &low, &high);
+    QCOMPARE(high, 255);
+    m_doc->setRehearsalMode(false);
+}
+
 void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark_data()
 {
     QTest::addColumn<bool>("operate");
@@ -709,6 +778,47 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
     QCOMPARE(lit.first(), 121);
     QCOMPARE(lit.last(), 121);
     QCOMPARE(f.last().red, 0);
+}
+
+void HitRuns_Test::aHeldHitGoesAtItsRelease_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Design") << false;
+    QTest::newRow("Operate") << true;
+}
+
+/* A hit held past its time goes when the key comes up. In Operate it stayed
+   on another 0.2 s, a tap's shortest time counted from the release (timed on
+   build 7088, 2026-12-24). */
+void HitRuns_Test::aHeldHitGoesAtItsRelease()
+{
+    QFETCH(bool, operate);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hitId = addHit("Plain", m_red->id(), Function::invalidId());
+    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(hitId), ControlMap::Momentary });
+    const Function *hit = m_doc->function(st->lookFunction(hitId));
+    showCue(operate);
+    if (QTest::currentTestFailed())
+        return;
+    // How long it is still on after the key is up: the best of a few, for a slow machine.
+    auto after = [&](int heldMs) -> qint64 {
+        qint64 best = 100000;
+        for (int i = 0; i < 5; ++i)
+        {
+            press();
+            QTest::qWait(heldMs);
+            QElapsedTimer up;
+            up.start();
+            letGo();
+            while (hit->isRunning() && up.elapsed() < 3000)
+                QTest::qWait(2);
+            best = qMin(best, up.elapsed());
+            QTest::qWait(60);
+        }
+        return best;
+    };
+    const qint64 held = after(500);
+    QVERIFY2(held < 150, qPrintable(QString("on %1 ms after the key was up").arg(held)));
 }
 
 /* "wasn't in ST .. was in CU .. it didn't fire" (2026-12-24): a cue clicked in

@@ -167,6 +167,16 @@ public:
      *  Burst and Arm a Running one with the Board operator among its spotters,
      *  Kill any. Empty for a show with no hazards. */
     QList<Role> deadHazardRoles() const;
+    /** Why @p role's device is not missing here though it is not connected
+     *  (SurfaceAutoPatch::notExpectedReason(): "Not used on this computer",
+     *  "Not plugged in here for 41 days"); empty when the role is live, or
+     *  its device is simply away and wanted. Such a role is not warned
+     *  about in the footer; a hazard key there is still named by Show
+     *  Review and the Run tab, and a Hazard kill there refuses arming. */
+    QString awayReason(Role role) const;
+    /** A board was said not used here, or used again (SurfaceAutoPatch::
+     *  setNotUsed()): changed() for the footer and the Run tab. */
+    void awayChanged();
     /** The Grand Master takes a fader; the others a button. */
     static bool takesFader(Role role) { return role == GrandMaster; }
     /** The QSettings group the record is kept in. */
@@ -659,7 +669,7 @@ private:
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);
-    void goPressed(bool back);
+    void goPressed(bool back, bool toStart = false);
     /** A hazard role's control: Hold down / up, Arm, Kill. */
     void hazardInput(Role role, quint64 k, quint32 universe, quint32 channel, uchar value);
     /** Hazard roles live at the last rebind(): one lost disarms them. */

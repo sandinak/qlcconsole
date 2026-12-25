@@ -16,6 +16,7 @@
 */
 
 #include <QHash>
+#include <algorithm>
 #include <QTimer>
 
 #include "outputrulekeeper.h"
@@ -101,6 +102,12 @@ void DeskChip::refresh()
                 break;
             case DeskRecord::NotConnected:
             {
+                /* Its board is not used on this computer, or has not been
+                   here for weeks (SurfaceAutoPatch::notExpectedReason()):
+                   not missing. A hazard key there stays in Show Review and
+                   the Run tab, and refuses arming; the footer says nothing. */
+                if (!desk->awayReason(r).isEmpty())
+                    break;
                 const QString device = desk->binding(r).device;
                 if (!away.contains(device))
                 {
@@ -137,7 +144,10 @@ void DeskChip::refresh()
         amber << tr("two devices of one name");
     amber.removeDuplicates();
 
-    const QList<DeskRecord::Role> deadKeys = desk->deadHazardRoles();
+    QList<DeskRecord::Role> deadKeys = desk->deadHazardRoles();
+    deadKeys.erase(std::remove_if(deadKeys.begin(), deadKeys.end(),
+                                  [desk](DeskRecord::Role r) { return !desk->awayReason(r).isEmpty(); }),
+                   deadKeys.end());
     // Only unpatched: Patch It is the fix, one click; else it must be plugged in, turned on or learned again.
     bool patchFixes = !red.isEmpty();
     for (DeskRecord::Role r : deadKeys)
