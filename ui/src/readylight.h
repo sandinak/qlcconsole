@@ -44,6 +44,8 @@ class Doc;
  *  - ◉ READY            every line ready (or not used)
  *  - ▲ CHECK 2          can run: lines to check, none that the audience sees
  *  - ✕ STAGE AT RISK    a line not ready: the audience will see it
+ *  - No outputs: preview only, calm: nothing reaches a rig, so nothing on
+ *    stage is at risk (setNoOutputs())
  *
  * Word and symbol, never colour alone. A drop while the show is in Operate
  * (Ready to Check, or to At risk) pulses the badges three times and is
@@ -57,7 +59,7 @@ class QLC_UI_EXPORT ReadyLight final : public QObject
     Q_OBJECT
 
 public:
-    enum Verdict { Ready, Check, AtRisk };
+    enum Verdict { Ready, Check, AtRisk, PreviewOnly };
     Q_ENUM(Verdict)
 
     explicit ReadyLight(Doc *doc, QObject *parent = nullptr);
@@ -66,8 +68,19 @@ public:
     /** The app's one light (null until the app makes it). */
     static ReadyLight *instance();
 
+    /** Before the House Opens' verdict, as last looked at. */
     Verdict verdict() const { return m_verdict; }
-    /** "◉ READY", "▲ CHECK 2", "✕ STAGE AT RISK". */
+    /** What the badges say now, on the Run tab and in the footer alike:
+     *  verdict() raised at once by a footer entry it has not looked at yet,
+     *  or PreviewOnly without an output. @a checks: how many to check. */
+    Verdict shownVerdict(int *checks = nullptr) const;
+    /** Nothing is patched to an output (App::rigHasOutputs()). */
+    void setNoOutputs(bool none);
+    /** The footer's entries that want a look: not notes, and with no output
+     *  anywhere not "universes with no output" either (the badge says it). */
+    static int toCheckCount(bool noOutputs);
+    /** "◉ READY", "▲ CHECK 2", "✕ STAGE AT RISK", "No outputs: preview
+     *  only". */
     QString badgeText() const;
     /** The line beside it: "Ready to open the house", "Can run: 2 to
      *  check", the first line the audience will see. */
@@ -113,6 +126,7 @@ private:
     QString m_line;
     QString m_detail;
     bool m_known = false;
+    bool m_noOutputs = false;
     /** Said once a drop; again only after being ready since. */
     bool m_saidSinceReady = false;
     QString m_said;

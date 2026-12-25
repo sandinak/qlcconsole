@@ -58,6 +58,7 @@
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "fixture.h"
+#include "hazardviz.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -256,15 +257,18 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
     // A Burst hazard's standby call, after a GO into the cue before it.
     out << Message{ QStringLiteral("hazard-call"),
                     [rt]() {
-                        rt->m_hazardCall->setText(QStringLiteral("Standby CO2 Jet: cue 4 fires it"));
-                        rt->m_hazardCall->show();
-                        rt->m_hazardBadge->setText(QStringLiteral("STANDBY"));
-                        rt->m_hazardBadge->setStyleSheet(QStringLiteral("QLabel { background: #b26a00; color: #ffffff; "
-                                                                        "border-radius: 3px; padding: 2px 8px; }"));
-                        rt->m_hazardBadge->show();
+                        // The side column's own call line (HazardPanel).
+                        QLabel *call = rt->findChild<QLabel *>(QStringLiteral("crHazardCall"));
+                        QLabel *badge = rt->findChild<QLabel *>(QStringLiteral("crHazardCallState"));
+                        QVERIFY(call != nullptr && badge != nullptr);
+                        call->setText(QStringLiteral("Standby CO2 Jet: cue 4 fires it"));
+                        call->show();
+                        badge->setText(HazardViz::lookWord(HazardViz::LookStandby));
+                        badge->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(HazardViz::LookStandby)));
+                        badge->show();
                     },
                     [rt]() { rt->refreshHazards(); },
-                    [rt]() { return rt->m_hazardCall; } };
+                    [rt]() { return rt->findChild<QLabel *>(QStringLiteral("crHazardCall")); } };
     // The hits armed now, under GO.
     out << Message{ QStringLiteral("hit-strip"),
                     [rt]() {
@@ -322,8 +326,10 @@ QHash<QString, QWidget *> RunTabStable_Test::runControls()
         { QStringLiteral("follow box"), rt->m_followBox },
         { QStringLiteral("Phone GO"), rt->m_phoneGoBtn },
         { QStringLiteral("LIVE/DESIGN"), rt->m_mode },
-        { QStringLiteral("Spotters"), rt->m_hazardSpotters },
-        { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
+        { QStringLiteral("Lock Out Hazards"), rt->findChild<QWidget *>(QStringLiteral("crHazardLockout")) },
+        { QStringLiteral("Dry or Live"), rt->findChild<QWidget *>(QStringLiteral("crHazardFiring")) },
+        { QStringLiteral("Set Up"), rt->findChild<QWidget *>(QStringLiteral("crHazardSetUp")) },
+        { QStringLiteral("hazard rows"), rt->findChild<QWidget *>(QStringLiteral("crHazards")) },
     };
     // R1 (0.7): the sub pair is there only while the list has sub-cues.
     if (rt->listHasSubCues())
@@ -351,7 +357,11 @@ void RunTabStable_Test::noMessageMovesAControl()
     QVERIFY(masters != nullptr);
     QTRY_COMPARE(masters->faderCount(), 2);
     rt->refreshHazards();
-    QVERIFY(rt->m_hazardBox->isVisibleTo(rt));
+    QWidget *hazardBox = rt->findChild<QWidget *>(QStringLiteral("crHazardBox"));
+    QVERIFY(hazardBox != nullptr && hazardBox->isVisibleTo(rt));
+    // Found by name: a name that went would compare nothing with nothing.
+    for (const char *name : { "Lock Out Hazards", "Dry or Live", "Set Up", "hazard rows" })
+        QVERIFY2(runControls().value(QString::fromUtf8(name)) != nullptr, name);
 
     // The list playing its first cue (the guard's clock is the test's), the
     // Operate offer that GO made put away: quiet.

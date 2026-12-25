@@ -2627,6 +2627,9 @@ void AppViews_Test::theShowTreeAndRunWearTheirOwnIcons()
 void AppViews_Test::pagesSquashWithTheWindow()
 {
     m_app->setWorkspaceView(App::ConsoleView);
+    // With the ready light at its longest: "No outputs: preview only · n to check".
+    ShowStatus::instance()->setStatus("test.squash", ShowStatus::Warning, "A test problem");
+    auto clear = qScopeGuard([]() { ShowStatus::instance()->clearStatus("test.squash"); });
     for (int i = 0; i < m_app->m_tab->count(); i++)
     {
         const QString tab = m_app->m_tab->tabText(i);
@@ -2635,6 +2638,14 @@ void AppViews_Test::pagesSquashWithTheWindow()
         m_app->m_tab->setCurrentIndex(i);
         QCoreApplication::processEvents();
         const int w = m_app->m_tab->widget(i)->minimumSizeHint().width();
+        if (tab == QLatin1String("Run") && qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            for (int width : { 760, 1024 })
+            {
+                m_app->resize(width, 640);
+                QTest::qWait(100);
+                m_app->m_tab->widget(i)->grab().save(QStringLiteral("%1/run-no-outputs-%2.png")
+                                                         .arg(qEnvironmentVariable("QLC_SHOT_DIR")).arg(width));
+            }
         QVERIFY2(w <= 700, qPrintable(QString("%1 is at least %2 px wide").arg(tab).arg(w)));
     }
 }
@@ -6336,6 +6347,19 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     ReadyLight::instance()->apply({});
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
+    // The Run tab's badge says the same, as calmly: never STAGE AT RISK here.
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QLabel badge;
+    rl->attach(&badge);
+    auto badgeRed = [&badge]() { return badge.styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
+    PreshowCheck::Line noOutput;
+    noOutput.key = QStringLiteral("outputs");
+    noOutput.state = PreshowCheck::NotReady;
+    noOutput.text = QStringLiteral("No universe has an output: nothing reaches the rig.");
+    rl->apply({ noOutput });
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(!badgeRed());
 
     // Universes with fixtures going nowhere: what the chip already says.
     status->setStatus("universes.nooutput", ShowStatus::Warning,
@@ -6348,6 +6372,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     // Something else to look at: counted, still grey.
     status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
     QCOMPARE(chip->text(), QString("No outputs: preview only · 1 to check"));
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("A test problem"));
 
@@ -6365,14 +6390,16 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     /* R2: one ready light. With a rig the chip is Before the House Opens'
        verdict, raised by the footer's entries: a warning is CHECK (amber),
        an error STAGE AT RISK (red). */
-    ReadyLight *rl = ReadyLight::instance();
-    QVERIFY(rl != nullptr);
+    rl->apply({});
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
     QVERIFY(!isRed());
     QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
     status->setStatus("test.error", ShowStatus::Error, "A test error");
     QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(badgeRed());
     status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");

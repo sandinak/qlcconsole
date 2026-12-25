@@ -3616,7 +3616,7 @@ At a glance:
 
 | Where | What it says or does |
 |---|---|
-| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
+| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN** (click to switch), **BLIND** while it is on, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
@@ -3655,7 +3655,21 @@ Before the House Opens' verdict in a word and a symbol: **◉ READY**,
 **▲ CHECK n** or **✕ STAGE AT RISK**. It looks again every few seconds and
 whenever the footer hears of a problem; click it for the page. If it drops
 while the show runs it pulses three times and says why once (*Stage at
-risk: Universe 2 reaches no node*), not again until it has been ready.
+risk: Universe 2 reaches no node*), not again until it has been ready. With
+nothing patched to an output it says **No outputs: preview only**, in grey,
+as the footer does: nothing on a stage is at risk.
+
+**The mode and Blind.** **DESIGN** / **LIVE** in the header is a button:
+click it to switch, as the mode button at the top of the main window does
+(it asks before it stops a show). While Blind is on, a blue **BLIND** chip
+says what GO does, in a window of its own too; click it to turn Blind off:
+
+- **BLIND RIG MUTED** (Design): the lights hold while GO moves the list on.
+  Fixtures set to ignore Blackout still follow it, and a cue's OSC and MIDI
+  messages still go out. Turn Blind off and the lights go to where the list
+  is.
+- **BLIND GO IS LIVE** (Operate): only your screens show the cue you are
+  editing. GO still changes the stage.
 
 **Stop stops in place.** After **Stop List** (or a board's, a pad's or the
 phone's stop) the cue it stopped on is **NEXT**: **GO** brings it back, and
@@ -3690,8 +3704,14 @@ shows the stage beside the list, and the Show Tree under the cue page: the
 Rig Overview's own picture, live, with **View** (45°, Top, Front), **Fit**
 and **Rig Overview ⇱** for the full window. A chip says what is live; an
 amber strip says when something keeps the lights off the picture
-(*Not showing the lights: Blackout is on.* with **Turn Off**). It is not
-there, and costs nothing, at Standard and Advanced.
+(*Not showing the lights: Blackout is on.* with **Turn Off**).
+
+**The stage picture on a big screen (Standard and Advanced).** On a window
+at least 1600 wide and 850 tall the Run tab shows the same picture beside
+the list. **Stage Picture** in the header puts it away and brings it back,
+and this computer remembers. Drawing the rig live is work for the computer,
+so turn it off if the show computer runs hot or slow; nothing else changes.
+On a smaller window, and on the Show Tree, it is not there.
 
 In more detail:
 
@@ -3722,11 +3742,44 @@ In more detail:
   covers GO, the other transport buttons or the group masters, and GO
   still works while it is open; nothing on the Run tab moves. Close it
   with its **×**, Esc, **+N More** again, or by using one of its buttons. With nothing to say the row reads
-  *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
+  *No messages*, dimly. A hazard's standby call keeps its room in the hazards column, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /
   DESIGN** stay put.
+- **The column at the right,** under **STOP ALL** and **Blackout**, is what
+  you watch, not what you press to run a cue. From the top:
+  - **Lock Out Hazards**, **Dry or Live** (switch a hazard to a dry run or to
+    fire for real, for the moment; **DRY** stands before the badge of one on
+    a dry run), and **Set Up** (**Spotters…** and **Hazard Buttons…**).
+  - **Hazards:** a row for each, its state on a badge: **SAFE**,
+    **WAITING** (one spotter of two has armed), **ARMED**, **STANDBY**,
+    **READY**, **ACTIVE**, **CUT**, **REFUSED**, **LOCKED OUT**, or **NO
+    SPOTTER** when it can never fire.
+    Beside the badge, *Sent 7:02 PM* is when it was last sent today (only
+    the time, or a **✓**, where there is less room); hover it for the
+    cue, the mode and who cleared it. *Not sent today* says it hasn't been.
+    Sent means this computer sent it: look at the unit to know it lit.
+  - **Spotters:** a row for each and the hazards they watch. **NO PHONE**
+    is one who hasn't joined; **DROPPED**, in red, one whose phone was here
+    and has gone.
+  - **Crew:** a row for each crew station, with **Ready Check** under them.
+    While a check is on, each crew and spotter row has a box that ticks
+    itself as they answer; click it to tick somebody on a radio by hand.
+  - **Remotes** on one line (*3 HERE, 1 NOT*; hover it for the names). One
+    that drops gets a red row of its own.
+  - **Parked** fixtures, with **Unpark**.
+
+  Every hazard and every spotter is always in view. On a short window the
+  second lines go first, then the rows stand two across. The column is
+  hidden in a show with nothing to put in it.
+- **What the next cue does with the hazards** is a line of its own under
+  **NEXT**: *Fires SL-LASER, SR-LASER*, or which stays off and whom it
+  waits for, so you know before you press GO.
+- **The Calls column** says what a cue asks of people: an **H**
+  with the spotters its hazards need (*H SL-SP1 + SL-SP2*, or *H no
+  spotter*), then the crew it calls. On the next cue, ✓ is a station
+  standing by.
 - **The list:** every cue, its sub-cues under it, each with its state —
   **▶** running (with its fade's progress), **▷ STANDBY** (loaded), **NEXT**,
   **SUB NEXT** — its timing (fade; *Sub GO* or *auto 0.5s*; an older show's
@@ -3750,6 +3803,14 @@ In more detail:
   on Windows and Linux, stops everything).
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
+  With a game controller connected, **GO**, **Back**, **Sub GO**, **Sub
+  Back** and **STOP ALL** say its keys under their word, as printed on it:
+  *LT + A* on an Xbox pad, *L2 + ✕* on a PlayStation one. The cue keys show
+  while **Pad:** is in Run and nothing else has the controller, and they work
+  once it is
+  [armed](show-control.md#go-from-the-game-controller-pad-run) (hold LB +
+  RB). **Pause**, **Stop List**, **Blackout** and **Load** have no
+  controller key.
 - **Click a cue, then Load** — in Operate a click only picks the row, so a
   stray click mid-show never changes what the next GO plays. **Load**
   (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on
@@ -3814,7 +3875,9 @@ those two.
 
 - **The info on top, the buttons under it.** The header is the
   production and list, with small **LIVE** / **DESIGN** and timecode chips
-  (the timecode only while there is a source). Under it: the cue on now,
+  (the timecode only while there is a source), and a blue **BLIND** chip
+  while Blind is on. In Operate, click the mode chip to go back to Design,
+  and BLIND to turn Blind off. Under it: the cue on now,
   large, with a thin fade bar while it fades; **NEXT** and what it
   changes; **SUB NEXT** while a sub-cue waits; then, in the compact size,
   the cues after NEXT ("then 3 Chorus"). Under the info: **GO** and **Sub
@@ -3843,6 +3906,15 @@ those two.
   GO while there is a cue to GO to, Sub GO while a sub-cue waits, Back and
   Stop while the list runs, Load next / previous while there is a cue to
   load, and Pause while paused.
+
+### The Hazards VC widget
+
+Virtual Console → Add → **New Hazards**. The show's hazards and their
+spotters, in the same rows as on the Run tab, and **Lock Out Hazards**. It
+can lock every hazard out; it never arms, fires or unlocks one (unlock on
+the Run tab), so it is safe on a page someone else runs. There is nothing to
+set: it always shows every hazard and every spotter, with less detail as it
+gets smaller, and it won't go smaller than that.
 
 ## Group masters
 

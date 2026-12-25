@@ -135,6 +135,7 @@
 #include "app.h"
 #include "effectrowsboard.h"
 #include "statecolours.h"
+#include "hazardviz.h"
 #include "readylight.h"
 #include "patchlock.h"
 #include "previewkeep.h"
@@ -4046,6 +4047,8 @@ void App::initToolBar()
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
     m_showControls->setModeMenu(m_modeMenu);
+    // The Run tab's mode and BLIND chips click as these do, in its own window too.
+    CueRunner::setShowActions(m_modeToggleAction, m_controlBlindAction);
 }
 
 QString App::showControlsPlacementKey()
@@ -11973,7 +11976,7 @@ void App::initStatusBar()
         updateShowOnlyFooter();
     }
 
-    /* Hazards (Q352/Q353): DISARMED, ARMED or HELD whenever the show has
+    /* Hazards (Q352/Q353): SAFE, ARMED, HOLD DOWN or ACTIVE whenever the show has
        one, and a cue that skipped one says so ("CO2 jet skipped — not
        held"). A click opens the spotter's controls. */
     m_statusHazardLabel = new QLabel(this);
@@ -12006,6 +12009,16 @@ void App::initStatusBar()
                     statusBar()->showMessage(notice, 15000);
             });
         });
+        /* What comes out follows its cue's fade, which signals nothing: the
+           chip says ACTIVE for as long as it does. */
+        QTimer *live = new QTimer(this);
+        live->setInterval(250);
+        connect(live, &QTimer::timeout, this, [this]() {
+            const OutputRuleKeeper *k = m_doc != NULL ? m_doc->outputRuleKeeper() : nullptr;
+            if (k != nullptr && k->hazardsLive() != m_hazardsLiveSaid)
+                updateHazardFooter();
+        });
+        live->start();
         updateHazardFooter();
     }
 
@@ -14178,22 +14191,20 @@ void App::updateStatusBar()
            a laptop session is told to ignore teaches people to ignore red.
            Universes "with no output" are what this chip already says. */
         const bool previewOnly = rigHasOutputs() == false;
+        ReadyLight *rl = ReadyLight::instance();
+        if (rl != nullptr)
+            rl->setNoOutputs(previewOnly);      // the Run tab's badge says the same
         if (previewOnly)
         {
-            QList<ShowStatus::Entry> toCheck;
-            foreach (const ShowStatus::Entry &e, entries)
-                if (e.key != QLatin1String("universes.nooutput"))
-                    toCheck << e;
-            if (toCheck.isEmpty() && m_statusMessage.isEmpty() == false)
+            const int toCheck = ReadyLight::toCheckCount(true);
+            if (toCheck == 0 && m_statusMessage.isEmpty() == false)
             {
                 setChipText(m_statusModeLabel, m_statusMessage);
                 FooterChips::setStyle(m_statusModeLabel, QString());
             }
             else
             {
-                setChipText(m_statusModeLabel, toCheck.isEmpty()
-                    ? tr("No outputs: preview only")
-                    : tr("No outputs: preview only · %n to check", "", toCheck.count()));
+                setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(ReadyLight::PreviewOnly, toCheck));
                 FooterChips::setStyle(m_statusModeLabel, "QLabel { color: #909090; }");
             }
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
@@ -14204,7 +14215,7 @@ void App::updateStatusBar()
             foreach (const ShowStatus::Entry &e, all)
                 if (e.key != QLatin1String("universes.nooutput"))
                     lines << (e.summary.isEmpty() ? e.key : e.summary);
-            lines << QString() << (toCheck.isEmpty() && notes.isEmpty()
+            lines << QString() << (toCheck == 0 && notes.isEmpty()
                                    ? tr("Click to open Connections") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setProperty("previewOnly", true);
@@ -14215,18 +14226,8 @@ void App::updateStatusBar()
            symbol -- READY, CHECK n, STAGE AT RISK -- in the footer too. Its
            verdict is Before the House Opens' (ReadyLight); a footer entry it
            has not looked at yet counts at once. */
-        ReadyLight *rl = ReadyLight::instance();
-        ReadyLight::Verdict verdict = rl != nullptr ? rl->verdict() : ReadyLight::Ready;
-        int checks = rl != nullptr ? rl->checkCount() : 0;
-        foreach (const ShowStatus::Entry &e, entries)
-        {
-            if (e.severity == ShowStatus::Error)
-                verdict = ReadyLight::AtRisk;
-            else if (verdict == ReadyLight::Ready)
-                verdict = ReadyLight::Check;
-        }
-        if (verdict == ReadyLight::Check)
-            checks = qMax(checks, int(entries.count()));
+        int checks = 0;
+        const ReadyLight::Verdict verdict = rl != nullptr ? rl->shownVerdict(&checks) : ReadyLight::Ready;
         const QString style = QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; }")
             .arg(StateColours::chipStyle(verdict == ReadyLight::AtRisk ? StateColours::Risk
                                          : verdict == ReadyLight::Check ? StateColours::Warn
@@ -14416,52 +14417,53 @@ void App::updateHazardFooter()
         }
         return;
     }
+    m_hazardsLiveSaid = k->hazardsLive();
     const bool variantsChanged = variants != m_hazardChipVariants;
     m_hazardChipVariants = variants;
     if (variantsChanged)
         setChipText(m_statusHazardLabel, text);
-    /* A standby call has its own look, and its word (never colour alone):
-       STANDBY and READY yellow, REFUSED red, CUT grey italic. Coming out
-       now is the only red band; armed is yellow, it has not fired yet;
-       grey at rest. */
+    /* Its badge is the word's own (HazardViz's table, the Run tab's too):
+       locked out over everything, then what is coming out, then a standby
+       call, then what is armed or held. A cue that skipped one is an
+       outline, and safe is only green text, quiet at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
-    const bool active = !k->hazardsOutNow().isEmpty();
-    QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
-                         ? QStringLiteral("#909090")
-                         : StateColours::text(StateColours::Warn).name();
-    if (k->hazardsLockedOut() || m_doc->mode() == Doc::Design)
-        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
-    QString extra;
+    HazardViz::Look badge = HazardViz::LookSafe;
+    if (k->hazardsLockedOut())
+        badge = HazardViz::LookLockedOut;
+    else if (!k->hazardsLive().isEmpty())
+        badge = HazardViz::LookActive;
+    else if (m_doc->mode() == Doc::Design)
+        badge = HazardViz::LookSafe;    // whatever is armed or held
+    else if (look == OutputRuleKeeper::LookStandby)
+        badge = HazardViz::LookStandby;
+    else if (look == OutputRuleKeeper::LookReady)
+        badge = HazardViz::LookReady;
+    else if (look == OutputRuleKeeper::LookRefused)
+        badge = HazardViz::LookRefused;
+    else if (look == OutputRuleKeeper::LookCut)
+        badge = HazardViz::LookCut;
+    else if (st == OutputRuleKeeper::HazardsHeld)
+        badge = HazardViz::LookHoldDown;
+    else if (st == OutputRuleKeeper::HazardsArmed)
+        badge = HazardViz::LookArmed;
+    else if (!k->hazardsSkipped().isEmpty())
+        badge = HazardViz::LookSkipped;
+    // One of two armed: not safe, not armed; the text says whom it waits for.
+    const StateColours::Role quiet = k->hazardsArmed() && m_doc->mode() != Doc::Design ? StateColours::Warn : StateColours::Safe;
     /* Fires for real in Rehearsal: solid red, over whatever a call is at.
        Dry in the show: outlined, the audience would not see it. */
     const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
     const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
-    switch (look)
-    {
-        case OutputRuleKeeper::LookStandby:
-        case OutputRuleKeeper::LookReady: colour = StateColours::text(StateColours::Warn).name(); break;
-        case OutputRuleKeeper::LookRefused: colour = StateColours::text(StateColours::Risk).name(); break;
-        case OutputRuleKeeper::LookCut:
-            colour = QStringLiteral("#8a8a8a");
-            extra = QStringLiteral(" font-style: italic;");
-            break;
-        case OutputRuleKeeper::LookNone: break;
-    }
-    if (real || active)
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; font-weight: bold; }")
-                                  .arg(StateColours::chipStyle(StateColours::Risk)));
-    else if (dryShow)
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { color: %1; border: 1px solid %1; border-radius: 3px; "
-                                             "padding: 0px 5px; font-weight: bold; }")
-                                  .arg(StateColours::text(StateColours::Warn).name()));
-    else
-        FooterChips::setStyle(m_statusHazardLabel,
-                              QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    if (real)
+        badge = HazardViz::LookFiresForReal;
+    else if (dryShow && badge == HazardViz::LookSafe)
+        badge = HazardViz::LookDryRun;
     m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
-    m_statusHazardLabel->setProperty("hazardActive", active);
+    FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
+        ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
+        : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
+    m_statusHazardLabel->setProperty("hazardActive", !k->hazardsOutNow().isEmpty());
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;

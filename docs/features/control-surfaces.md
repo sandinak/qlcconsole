@@ -368,7 +368,7 @@ lost) and, since 0.5.4, the Map, Board Options and Triggers and Jobs tabs
 that were in Connections. It opens from **Control ▸ Control Surfaces…**, from
 the footer's Surfaces chip (a click, or **Control Surfaces…** in its menu),
 from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's
-Hazards box (on its **Hazards** tab), from **Control Surfaces…** on
+hazards column (on its **Hazards** tab), from **Control Surfaces…** on
 Connections ▸ Devices ▸ Control surfaces, from **Set Up in Control
 Surfaces…** on a game controller in Connections (on its row, its test on),
 from **Controller Test…** in Quick focus's setup, and from the **Set up
@@ -502,7 +502,7 @@ show.** Learn them once and they work in every show you open here: a lab
 computer, the show-day laptop and the bench Mac each keep their own. They
 live in the **Desk Roles** tab of **Control ▸ Control Surfaces…** (see [the
 window](#the-control-surfaces-window)), and the **Hazards** tab next to it
-(also **Set Up Hazard Buttons…** in the Run tab's Hazards box). One row
+(also **Set Up ▸ Set Up Hazard Buttons…** in the Run tab's hazards column). One row
 each: what the role is on now (*APC MINI · Note 82 · on Universe 1*), an
 **On** tick, **Learn…** and **Clear**. **Clear** forgets the control, its
 device plugged in or not, and reads **Undo** until you leave the page;
@@ -3450,7 +3450,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
    (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3491,7 +3491,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
    (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3540,7 +3540,7 @@ their QRs.
    *Expect:* within two seconds **SL pyro**'s panel says **SAFE** and stays
    dark.
 5. Press **SL pyro**'s panel on the screen. *Expect:* the footer says *SL
-   pyro: SAFE*; the hazard chip in the footer still says DISARMED and the
+   pyro: SAFE*; the hazard chip in the footer says SAFE and the
    phone's HOLD button is unchanged.
 6. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).

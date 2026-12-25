@@ -302,6 +302,7 @@ add_library(${module_name}
     cuerunner.cpp cuerunner.h
     listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
+    hazardpanel.cpp hazardpanel.h
     statecolours.cpp statecolours.h
     readylight.cpp readylight.h
     valuenudge.cpp valuenudge.h
@@ -363,6 +364,7 @@ add_library(${module_name}
     hazardlimitsdialog.cpp hazardlimitsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
+    readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
     phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
@@ -387,6 +389,7 @@ add_library(${module_name}
     virtualconsole/vcclockproperties.cpp virtualconsole/vcclockproperties.h virtualconsole/vcclockproperties.ui
     virtualconsole/vcshowcontrol.cpp virtualconsole/vcshowcontrol.h
     virtualconsole/vccuerunner.cpp virtualconsole/vccuerunner.h
+    virtualconsole/vchazards.cpp virtualconsole/vchazards.h
     virtualconsole/vccuerunnerproperties.cpp virtualconsole/vccuerunnerproperties.h
     virtualconsole/vcshowcontrolproperties.cpp virtualconsole/vcshowcontrolproperties.h
     virtualconsole/vccuelist.cpp virtualconsole/vccuelist.h

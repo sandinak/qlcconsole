@@ -2566,7 +2566,7 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     m_doc->setMode(Doc::Operate);
     OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
     QCOMPARE(rules->hazardSkippedText(), QString());
-    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: SAFE"));
     act(c, { Go, 0 });
     settle(5);
     act(c, { Go, 0 });
@@ -2574,7 +2574,7 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     QTRY_COMPARE_WITH_TIMEOUT(rules->hazardSkippedText(), QStringLiteral("CO2 jet skipped — not held"), 2000);
     QCOMPARE(rules->hazardsSkipped(), QList<quint32>() << named("CO2 jet")->id());
     // Cue 3 tracks the jet on: it is called (board Q402 A).
-    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: DISARMED · Call: CO2 jet spotter, standby — press and "
+    QCOMPARE(rules->hazardChipText(), QStringLiteral("Hazards: Call: CO2 jet spotter, standby — press and "
                                                      "hold Hazard hold · CO2 jet skipped — not held"));
     act(c, { Go, 0 });          // cue 3 tracks the jet on: still skipped
     settle(5);

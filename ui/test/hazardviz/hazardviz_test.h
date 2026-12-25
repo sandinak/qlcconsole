@@ -43,6 +43,7 @@ private slots:
     void aRunningHazardIsYellowOnlyWhileArmed();
     void oneArmOfTwoIsNotYellow();
     void theViewDrawsTheColoursAndTheBurstOnlyWhileLive();
+    void oneColourAWord();
     void fixtureNamesToggle();
     void nothingIsPolledWhileHidden();
     void thePlotAlsoKnowsTheStates();
