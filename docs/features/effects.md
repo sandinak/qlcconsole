@@ -269,9 +269,10 @@ ignores the setting and always starts over.
 
 **The next cue still wins.** If it gives those lights a different look, it
 takes them on its own fade and the wave doesn't hold them. Stopping the cue
-list stops the wave too. After an iris or a zoom pulse, a light the next cue
-doesn't light still goes out on the cue's fade: the pulse finishes, but it
-doesn't keep the light on.
+list stops the wave too, and [**Replay**](show-tree.md#seeing-it-on-the-rig)
+cuts it, so the cue you replay plays from its start with nothing left over.
+After an iris or a zoom pulse, a light the next cue doesn't light still goes
+out on the cue's fade: the pulse finishes, but it doesn't keep the light on.
 
 **An effect with no clear end fades out.** There is no last step to wait
 for, so these effects don't have the setting. They go out over the next
