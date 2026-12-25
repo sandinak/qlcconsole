@@ -11473,7 +11473,7 @@ void ShowTreeView_Test::moveInBlackPerListAndCueInTheTree()
         bool seen = false, checked = false;
         ModalCloser closer([&](QWidget *w) {
             if (QMenu *m = qobject_cast<QMenu *>(w))
-                for (QAction *act : m->actions())
+                for (QAction *act : m->findChildren<QAction *>())
                     if (act->objectName() == QLatin1String("stCueNoMib"))
                     {
                         seen = true;
@@ -12315,7 +12315,7 @@ void ShowTreeView_Test::aCuesRightClickIsShort()
     const QStringList cue = menuOn(tree->visualItemRect(cueRow(tree, c1)).center());
     QVERIFY2(!cue.isEmpty(), "no menu on a cue");
     QVERIFY2(cue.contains("Duplicate"), qPrintable(cue.join(" | ")));
-    QVERIFY2(cue.contains("Mode"), qPrintable(cue.join(" | ")));
+    QVERIFY2(cue.contains("Skip, Blocking && Mode"), qPrintable(cue.join(" | ")));
     for (const char *gone : { "Duplicate cue", "Make the base cue", "Not the base cue",
                               "Include cue", "Track", "Block", "Cue-only", "+ Production…" })
         QVERIFY2(!cue.contains(QString::fromUtf8(gone)), gone);
