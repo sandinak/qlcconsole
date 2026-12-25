@@ -191,8 +191,9 @@ whatever fired it: a console key, a button, the pad. The cue is back, and
 the next press plays the hit again. At the end makes no difference there:
 the effect keeps its last frame until the hit is off. A press on a
 **Toggle** while it is still playing turns the hit off, as for any Toggle.
-A Loop hit, or one with no effect, is on and off as ever. A hit you pick in
-the Show Tree to work on stays shown when its run is over. A button or key
+A hit whose effect loops ends by itself too, after its
+[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
+until you let go. A button or key
 on a look or a collection that is no hit stays on after the run, and the
 next press plays it again.
 
