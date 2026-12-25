@@ -177,8 +177,13 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
         return app.statusBar()->currentMessage().contains(text);
     };
     auto footer = [&app]() {
+        // A press that did not do all it might is a problem, beside the message until it is seen.
         const FooterBar *bar = qobject_cast<const FooterBar *>(app.statusBar());
-        return bar != nullptr && bar->messageLabel() != nullptr ? bar->messageLabel()->text() : QString();
+        QString words;
+        for (const QLabel *l : { bar != nullptr ? bar->problemLabel() : nullptr, bar != nullptr ? bar->messageLabel() : nullptr })
+            if (l != nullptr && l->isVisible())
+                words += l->text() + QLatin1Char('\n');
+        return words;
     };
     auto next = [steps](int step, const char *name) {
         return QStringLiteral("%1 / %2 | ").arg(steps->stepCue(step), QLatin1String(name));
