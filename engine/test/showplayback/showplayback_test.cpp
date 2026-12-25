@@ -881,29 +881,23 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
         }
         return true;
     };
-    // The half second after a change is a timer of the app's: real time.
-    auto settle = []() { QTest::qWait(600); };
     QSignalSpy replayed(st, &ShowTreeController::replayed);
     QVERIFY(ShowTreeController::autoReplay());
     QVERIFY(drag());                                // nothing while it moves
-    settle();
     QCOMPARE(comesUp(80), 1);                       // once, when it stops
     QCOMPARE(int(uchar(frame().at(1))), 51);
 
     // Turned off: only the button does.
     st->setAutoReplay(false);
     QVERIFY(drag());
-    settle();
     QCOMPARE(comesUp(50), 0);
     st->setAutoReplay(true);
 
     // One that loops is never started again.
     bump->setEffectParamValue(EffectRuns::runsKey(), 0);
     m_doc->effectScriptRunner()->updateEffectParams(bump->id());
-    settle();
     comesUp(50);
     QVERIFY(drag());
-    settle();
     QCOMPARE(comesUp(50), 0);
     QCOMPARE(replayed.count(), 0);
 
@@ -916,7 +910,7 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
         tick(3);
     }
     QCOMPARE(replayed.count(), 0);
-    settle();
+    tick(30);
     QCOMPARE(replayed.count(), 1);
     QCOMPARE(replayed.at(0).at(0).toUInt(), r.c2);
     PLAYED_OUT();
@@ -926,7 +920,7 @@ void ShowPlayback_Test::aChangeReplaysOnceItStops()
     QVERIFY(st->setCue(two));
     QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.half)));
     st->previewCue(r.c1);
-    settle();
+    tick(40);
     QCOMPARE(replayed.count(), 1);
     st->stopPreview();
 }

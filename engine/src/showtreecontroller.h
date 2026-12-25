@@ -2505,6 +2505,7 @@ private:
     QTimer *m_replayTimer = nullptr;
     /** Refire by itself: what changed since the last one. */
     QTimer *m_settleTimer = nullptr;
+    ShowClock m_settleClock;            // since the last change
     QSet<quint32> m_settleEffects;      //!< effect looks edited
     bool m_settleCue = false;           //!< the cue's times were
     quint32 m_timesCue = 0xFFFFFFFF;    //!< whose m_times are

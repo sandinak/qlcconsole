@@ -106,6 +106,9 @@ public:
                     st->lifeStep();
                 if (st->m_replayTimer != nullptr && st->m_replayTimer->isActive())
                     st->slotReplayTick();
+                if (st->m_settleTimer != nullptr && st->m_settleTimer->isActive()
+                    && st->m_settleClock.elapsed() >= ShowTreeController::kAutoReplayMs)
+                    st->slotSettled();
             }
             if (PadRun *pad = m_doc->programmer()->padRun(); pad != nullptr && m_now % PadRun::blinkMs() < int(MasterTimer::tick()))
                 pad->letGoFinishedOneShots();
