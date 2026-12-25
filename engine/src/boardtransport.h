@@ -90,6 +90,7 @@ class SurfaceLayout;
 class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 {
     Q_OBJECT
+    friend class CueScreen;            // mcuSysEx(): one way out to a Mackie board
     friend class ShowManager_Test;     // the jog on a real running show
 
 public:
@@ -494,6 +495,11 @@ signals:
     void chipChanged(quint32 universe);
     /** A press that did nothing or something worth saying, in words (the footer). */
     void said(const QString &text);
+    /** Everything of @p universe's board was sent again (it came back, a
+     *  lamp test gave it back): what others write on it follows. */
+    void resent(quint32 universe);
+    /** A Mackie Control board confirmed its connection: it hears now. */
+    void boardConfirmed(quint32 universe);
     /** The said() that follows is a refusal: the press did nothing. The app
      *  keeps it on screen until it is seen (FooterBar::showProblem()). */
     void refused(const QString &text);

@@ -415,6 +415,9 @@ public:
     /** Cue @a step (sub-cue @a subCue, -1 for the cue itself) of
      *  @a chaser as a command names it: "4", "4.2". */
     static QString cueName(const Chaser *chaser, int step, int subCue);
+    /** The words after its number: a Show Tree cue's function is named
+     *  "1.0.2-Chorus", so just "Chorus". Empty: no such cue. */
+    static QString cueTitle(const Chaser *chaser, int step, int subCue);
 
     /** How far the cue @a chaser plays has faded in, 0..99 -- its sub-cue's
      *  own fade when it has sub-cues; -1 when nothing of it is fading (not

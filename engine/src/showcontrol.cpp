@@ -218,6 +218,23 @@ QString ShowControl::cueName(const Chaser *chaser, int step, int subCue)
     return subCue < 0 ? chaser->stepCue(step) : chaser->subCue(step, subCue);
 }
 
+QString ShowControl::cueTitle(const Chaser *chaser, int step, int subCue)
+{
+    if (chaser == nullptr || chaser->doc() == nullptr || step < 0)
+        return QString();
+    const QList<ChaserStep> steps = subCue < 0 ? chaser->steps() : chaser->subCueSteps(step);
+    const int index = subCue < 0 ? step : subCue;
+    const Function *f = index < steps.count() ? chaser->doc()->function(steps.at(index).fid) : nullptr;
+    if (f == nullptr)
+        return QString();
+    const QString cue = cueName(chaser, step, subCue);
+    const QString name = f->name();
+    if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
+            && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
+        return name.mid(cue.length() + 1).trimmed();
+    return name;
+}
+
 int ShowControl::standbyStep(const Chaser *chaser) const
 {
     if (chaser == nullptr)

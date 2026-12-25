@@ -833,11 +833,17 @@ private:
     void watchGrandMasterTouch();
     int m_gmSettleMs = 150;
     qint64 m_gmRefusedNoteAt = -100000;   ///< when the board log last said a move was not taken
+    qint64 m_wrongModeSaidAt = -100000;   ///< when a board last said it is in another mode
+    static constexpr int kWrongModeAgainMs = 15000;
     qint64 m_elsewhereSaidAt = -100000;   ///< when a board's own STOP/GM last said it is another's
     /** A board's own STOP key or Grand Master fader (its layout's default)
      *  touched while that role is another device's on this computer: said,
      *  never silent. True when it was said. */
     bool sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k);
+    /** A channel @p lay's board sends only in another mode of its own (the
+     *  X-Touch One in its MIDI mode): said, with how to put it right, at
+     *  most every kWrongModeAgainMs. */
+    bool sayWrongMode(quint32 universe, quint32 channel, const SurfaceLayout &lay);
     /** Q397 A: the board's printed STOP pressed alone (Shift not held, the
      *  chord's other key not held): the running cue lists released, as the
      *  Run tab's Stop (their fade out), never the emergency stop. Says so in

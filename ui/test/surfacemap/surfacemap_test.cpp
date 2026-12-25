@@ -6334,6 +6334,8 @@ void SurfaceMap_Test::siteBoardShots_data()
     QTest::addColumn<QString>("out");
     QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch")
                              << QStringLiteral("Behringer-X-Touch.qxi") << QStringLiteral("x-touch");
+    QTest::newRow("x-touch one") << QStringLiteral("X-TOUCH ONE") << QStringLiteral("Behringer X-Touch One")
+                                 << QStringLiteral("Behringer-X-Touch-One.qxi") << QStringLiteral("x-touch-one");
     QTest::newRow("apc40") << QStringLiteral("APC40 mkII") << kApc << QStringLiteral("Akai-APC40-mkII.qxi")
                            << QStringLiteral("apc40-mkii");
     QTest::newRow("apc64") << QStringLiteral("APC64 DAW") << QStringLiteral("Akai APC64")

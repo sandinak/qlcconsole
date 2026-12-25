@@ -2359,6 +2359,21 @@ void DeskRecord::grandMaster(uchar value)
     notifyGrandMasterWaiting();
 }
 
+bool DeskRecord::sayWrongMode(quint32 universe, quint32 channel, const SurfaceLayout &lay)
+{
+    if (!lay.wrongModeChannels().contains(channel) || now() - m_wrongModeSaidAt < kWrongModeAgainMs)
+        return false;
+    // Someone gave that control a job in this mode: their choice.
+    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (cm != nullptr && !cm->bindingsOn(universe, channel).isEmpty())
+        return false;
+    m_wrongModeSaidAt = now();
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(universe, lay.wrongModeWords());
+    emit refused(QStringLiteral("%1: %2").arg(lay.shortName(), lay.wrongModeWords()));
+    return true;
+}
+
 bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k)
 {
     /* The virtual bench (2026-11-27): STOP and the Grand Master learned on
@@ -2376,6 +2391,8 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
         return false;
     const SurfaceLayout lay = layoutOf(universe);
     if (!lay.isValid())
+        return false;
+    if (sayWrongMode(universe, channel, lay))
         return false;
     for (const SurfaceLayout::Role &r : lay.roles())
     {

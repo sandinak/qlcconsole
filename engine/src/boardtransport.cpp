@@ -84,7 +84,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             if (m_doc->inputOutputMap()->isFeedbackHeld(u))
                 return;
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
-                if (isBoard(u))
+                if (isBoard(u) || speaksMackie(u))
                 {
                     mcuHello(u);
                     resend(u);
@@ -246,11 +246,10 @@ void BoardTransport::startAfresh(quint32 u)
         if (quint32(k >> 32) == u)
             m_sent.remove(k);
     m_lamps.forget(u);
+    mcuHello(u);
     if (isBoard(u))
-    {
-        mcuHello(u);
         refresh(u);
-    }
+    emit resent(u);
 }
 
 void BoardTransport::buskingChanged()
@@ -303,6 +302,7 @@ void BoardTransport::resend(quint32 universe)
     m_lamps.forget(universe);       // a board that came back: every lamp again
     m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
+    emit resent(universe);
 }
 
 void BoardTransport::resendAll()
@@ -312,6 +312,9 @@ void BoardTransport::resendAll()
     m_lamps.clear();
     m_lampsSwept.clear();
     refreshAll();
+    if (const InputOutputMap *iom = m_doc->inputOutputMap())
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            emit resent(u);
 }
 
 void BoardTransport::setTimeline(const TimelineHandler &handler)
@@ -2098,7 +2101,12 @@ void BoardTransport::displayTick()
    others, sends it). Every message both ways is in the Board Log. */
 bool BoardTransport::speaksMackie(quint32 universe) const
 {
-    return isBoard(universe) && layoutOf(universe).mcuTimecode();
+    // With strips or without (the X-Touch One): the protocol is the board's, not its size's.
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || iom->inputPatch(universe) == nullptr
+        || (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isBusking(universe)))
+        return false;
+    return layoutOf(universe).mcuTimecode();
 }
 
 void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent)
@@ -2169,6 +2177,7 @@ void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
     {
         note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
         resend(universe);
+        emit boardConfirmed(universe);
     }
     else if (what == 0x04)
         note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));

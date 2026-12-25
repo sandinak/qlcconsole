@@ -38,6 +38,7 @@
 #include "controlmap.h"
 #include "hitbuttons.h"
 #include "p1mscreen.h"
+#include "cuescreen.h"
 #include "boardtransport.h"
 #include "surfacelamps.h"
 #include "surfacelayout.h"
@@ -158,6 +159,11 @@ ControlMap::ControlMap(Doc *doc)
         if (m_transport != nullptr)
             m_transport->resend(universe);
     });
+    // The next cue on a board that runs the show; written again whenever the board's own lights are.
+    m_cueScreen = new CueScreen(doc, this);
+    connect(m_transport, &BoardTransport::resent, m_cueScreen, &CueScreen::resend);
+    // A Mackie board says it is connected: this map's lights too, not only its transport's.
+    connect(m_transport, &BoardTransport::boardConfirmed, this, [this](quint32 universe) { sendLamps(true, universe); });
     m_editLive = new EditLive(doc, m_surfacePages, this);
     m_layerRides = new LayerRides(doc, m_editLive, this);
     // A ride moved, dropped or stored: the boards' motors, names and lamps follow.
