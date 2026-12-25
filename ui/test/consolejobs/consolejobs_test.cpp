@@ -355,7 +355,7 @@ void ConsoleJobs_Test::deskRolesFoldEachBoardsKeys()
 }
 
 /* A board with no drawing (the APC mini mk1) takes no role by itself; its
-   board's Use Its Desk Roles… gives GO and Back and leaves the slider the
+   board's Use Its GO, Back and Grand Master… gives GO and Back and leaves the slider the
    show's Virtual Console Grand Master is on, naming it. */
 void ConsoleJobs_Test::aBoardWithNoDrawingOffersItsRolesAndNamesTheShowsUse()
 {

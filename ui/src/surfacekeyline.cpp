@@ -25,6 +25,7 @@
 #include "surfacekeyline.h"
 #include "surfacemap.h"
 #include "controlmap.h"
+#include "deskrecord.h"
 #include "doc.h"
 
 SurfaceKeyLine::SurfaceKeyLine(SurfaceMaps *maps, QWidget *parent)
@@ -122,7 +123,11 @@ void SurfaceKeyLine::refresh()
     if (!picked)
     {
         m_key->clear();
-        m_job->setText(m_view != nullptr ? tr("Click a key to see or change its job.") : QString());
+        m_job->setText(m_view == nullptr ? QString()
+                       : m_view->doc()->deskRecord()->isBoardHere(m_universe)
+                           ? tr("Click a key to see its job, or press it on the board. Double-click it to change the job.")
+                           : tr("Click a key to see its job, double-click it to change it. What you set here works "
+                                "when the board is plugged in."));
         m_job->setStyleSheet(QStringLiteral("color: gray;"));
         return;
     }

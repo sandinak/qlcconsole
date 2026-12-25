@@ -153,7 +153,7 @@ public:
     /** Patch Feedback on @p row's page: its lamps get nothing back; else null. */
     QPushButton *feedbackButton(int row) const { return m_rows.at(row).feedback; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
-    /** "Use Its Desk Roles…" on a patched board with no drawing whose
+    /** "Use Its GO, Back and Grand Master…" on a patched board with no drawing whose
      *  profile declares GO, Back or the Grand Master (Surfaces S3a): null
      *  when it has none to offer. */
     QPushButton *typeRolesButton(int row) const { return m_rows.at(row).typeRoles; }
@@ -207,7 +207,8 @@ public:
     enum Place { OneSurface, AllSurfaces, ComputerKeyboard };
     Place place() const { return m_place; }
     /** Pick All Surfaces or Computer Keyboard (as a click on its line does);
-     *  OneSurface: the board picked last. */
+     *  OneSurface: the board picked last (All Surfaces while there is none,
+     *  and the first to come is picked). */
     void pickPlace(Place place);
     /** The pages of those two lines. */
     void setAllDetail(QWidget *all, QWidget *keyboard);
@@ -227,6 +228,8 @@ public:
     /** The "Known as" line of @p row's page (a controller's): how it is
      *  told from another of its model. */
     QLabel *knownAsLabel(int row) const { return m_rows.at(row).knownAs; }
+    /** Which of its buttons fire hits, on @p row's page; null on a board's. */
+    QLabel *hitsLabel(int row) const { return m_rows.at(row).hits; }
     /** Test This Controller on @p row's page; null on a board's or an
      *  unplugged controller's. */
     QPushButton *testButton(int row) const { return m_rows.at(row).test; }
@@ -277,6 +280,7 @@ private:
         QPushButton *typeRoles = nullptr;
         QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
         QLabel *knownAs = nullptr;
+        QLabel *hits = nullptr;            ///< a controller's: which buttons fire hits
         QPushButton *test = nullptr;
         QPushButton *patch = nullptr;
         QPushButton *feedback = nullptr;

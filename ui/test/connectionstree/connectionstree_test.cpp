@@ -706,7 +706,7 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
     QVERIFY(dlg != NULL);
     ControlSurfacesWindow *win = qobject_cast<ControlSurfacesWindow *>(dlg->window());
     QVERIFY(win != NULL && win->isVisible());
-    QCOMPARE(win->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    QCOMPARE(win->currentTab(), ControlSurfacesWindow::BoardsTab);
     // Its row picked on the Boards tab, the test on that controller.
     ControlSurfaceBoards *boards = win->boards();
     const int picked = boards->currentRow();
@@ -775,7 +775,7 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     const QString textSecond = boards->rowText(rowSecond);
     QVERIFY2(textFirst != textSecond, qPrintable(textFirst + " | " + textSecond));
     QVERIFY2(textSecond.contains("USB port 14300000"), qPrintable(textSecond));
-    QVERIFY2(textSecond.contains("Connected"), qPrintable(textSecond));
+    QCOMPARE(boards->itemOf(rowSecond)->text(1), QString());        // connected: nothing to say beside it
     QCOMPARE(boards->board(rowSecond).section, ControlSurfaceBoards::Controllers);
     QCOMPARE(boards->itemOf(rowSecond)->parent(), boards->sectionItem(ControlSurfaceBoards::Controllers));
     boards->setCurrentRow(rowSecond);
@@ -784,6 +784,9 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QLabel *known = boards->knownAsLabel(rowSecond);
     QVERIFY(known != nullptr && known->isVisibleTo(win));
     QCOMPARE(known->text(), QStringLiteral("Known as: USB port 14300000"));
+    // Which of its buttons fire hits, in one line.
+    QVERIFY(boards->hitsLabel(rowSecond)->isVisibleTo(win));
+    QVERIFY2(boards->hitsLabel(rowSecond)->text().contains("the cue's H1 to H4"), qPrintable(boards->hitsLabel(rowSecond)->text()));
     QVERIFY(boards->testButton(rowSecond) != nullptr && boards->testButton(rowSecond)->isVisibleTo(win));
 
     // All three on by default, and each switch is its own job.

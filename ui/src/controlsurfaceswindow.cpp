@@ -23,6 +23,7 @@
 #include <QScreen>
 #include <QPointer>
 #include <QPushButton>
+#include <QKeyEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -247,6 +248,16 @@ void ControlSurfacesWindow::hideEvent(QHideEvent *event)
         m_boards->stopTest();       // the pad is the runner's again at once
     }
     QDialog::hideEvent(event);
+}
+
+void ControlSurfacesWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+    {
+        event->accept();
+        return;
+    }
+    QDialog::keyPressEvent(event);
 }
 
 void ControlSurfacesWindow::showControlMap(const QString &key)

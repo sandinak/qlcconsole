@@ -2115,11 +2115,13 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                     heard->setText(heard->property("hint").toString());
                     heard->setStyleSheet(QStringLiteral("color: gray;"));
                     heard->setProperty("heard", false);
+                    heard->setVisible(!heard->text().isEmpty());
                 }
                 if (v > 0 && !mv->knows(ch))
                     if (QLabel *l = heard)
                     {
                         l->setProperty("heard", true);
+                        l->show();
                         QString name = m_doc->controlMap()->controlName(u, ch & 0xFFFF);
                         const int dot = name.indexOf(QStringLiteral(" · "));
                         if (dot >= 0)
@@ -2396,7 +2398,7 @@ void SurfaceMaps::buildPicked(QVBoxLayout *v, QWidget *block, quint32 universe, 
     connect(title, &QLabel::linkActivated, this, [](const QString &) {
         HelpBrowser::open(QStringLiteral("control-surfaces.md#which-board-for-which-job"));
     });
-    v->addWidget(title);
+    top->addWidget(title);
     m_titles.insert(universe, title);
 
     SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
@@ -2408,16 +2410,14 @@ void SurfaceMaps::buildPicked(QVBoxLayout *v, QWidget *block, quint32 universe, 
             [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });
     updateTitle(universe);
 
-    QLabel *hint = new QLabel(isHere
-        ? tr("Click a key to see its job, or press it on the board. Double-click it to change the job.")
-        : tr("Not plugged in. Click a key to see its job, double-click it to change it. What you set here "
-             "works when the board is plugged in."), block);
-    hint->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
-    hint->setProperty("hint", hint->text());
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: gray;"));
-    v->addWidget(hint);
-    m_heardLines.insert(universe, hint);
+    // Only a press the drawing does not know; how to use it is on the key line (SurfaceKeyLine).
+    QLabel *heard = new QLabel(block);
+    heard->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
+    heard->setProperty("hint", QString());
+    heard->setWordWrap(true);
+    heard->hide();
+    v->addWidget(heard);
+    m_heardLines.insert(universe, heard);
     addLegend(v, block, universe);
     v->addStretch(1);
 
@@ -2800,7 +2800,10 @@ bool SurfaceMaps::importPageSet(quint32 universe, const QString &path, QString *
     if (here.isValid() && incoming.profileName() != here.profileName())
     {
         if (error != nullptr)
-            *error = tr("It is made for the %1, not this board.").arg(incoming.profileName());
+        {
+            const QString made = SurfaceLayout::forProfile(incoming.profileName()).name();
+            *error = tr("It is made for the %1, not this board.").arg(made.isEmpty() ? incoming.profileName() : made);
+        }
         return false;
     }
     PageSet added;

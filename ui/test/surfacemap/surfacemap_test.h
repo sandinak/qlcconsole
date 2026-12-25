@@ -249,6 +249,20 @@ private slots:
     void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
     /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */
     void everyEntryPointOpensTheOneWindow();
+    /** Add… puts a board in the show with none here: drawn, its keys given
+     *  jobs by clicking them; saved with the show, and Remove takes it out. */
+    void aBoardIsAddedWithoutOneHere();
+    /** Jobs given to a board that is not here are its own when it is
+     *  plugged in, and a press does them. */
+    void jobsGivenToABoardNotHereWorkWhenItComes();
+    /** Remove on a board that is plugged in: it is Connected, Not
+     *  Configured; Undo has it back with its jobs. Never in Operate. */
+    void aPluggedInBoardIsRemovedAndUndone();
+    /** The Key List: one board's keys, searchable; a trigger whose scene was
+     *  deleted is flagged there and on the key line, and Remove It takes it off. */
+    void theKeyListIsOneBoardsAndFlagsWhatWasDeleted();
+    /** Computer Keyboard: only its keys. */
+    void theComputerKeyboardHasItsOwnPage();
     void theNewBoardWindowHasThreeAnswers();
     void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before

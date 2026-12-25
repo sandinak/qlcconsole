@@ -616,17 +616,20 @@ void ControlMapUi_Test::theShowControlPageHasTheMap()
 
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::ControlMapTab);
     QVERIFY(w != nullptr);
-    QCOMPARE(w->tabs()->tabText(ControlSurfacesWindow::ControlMapTab), QString("Control Map"));
-    QVERIFY(w->tabs()->widget(ControlSurfacesWindow::ControlMapTab)->isAncestorOf(w->controlMap()));
+    QCOMPARE(w->currentTab(), ControlSurfacesWindow::ControlMapTab);
+    QCOMPARE(w->tabs()->tabText(w->tabs()->currentIndex()), QString("Control Map"));
+    QVERIFY(w->tabs()->currentWidget()->isAncestorOf(w->controlMap()));
     QCOMPARE(w->controlMap()->summary(), QString("None"));
     Scene *a = scene("Warm");
     m_doc->controlMap()->setBinding({ 0, 1, ControlMap::function(a->id()), ControlMap::Toggle });
     QCOMPARE(w->controlMap()->summary(), QString("1 trigger"));
-    // The only Control Map there is: no second one anywhere.
+    // The only whole Control Map there is: the others are one board's keys (Key List) and the keyboard's.
     int editors = 0;
     for (QWidget *top : QApplication::topLevelWidgets())
-        editors += top->findChildren<ControlMapPanel *>().size();
+        for (const ControlMapPanel *p : top->findChildren<ControlMapPanel *>())
+            editors += p != w->keyList() && p != w->keyboardList() ? 1 : 0;
     QCOMPARE(editors, 1);
+    QCOMPARE(w->keyboardList()->board(), ControlMap::KeyboardUniverse);
     w->close();
     QCoreApplication::processEvents();
 }
@@ -2251,7 +2254,7 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
             if (c->isVisible())
                 w = c;
     QVERIFY(w != nullptr);
-    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QCOMPARE(w->currentTab(), ControlSurfacesWindow::ControlMapTab);
     QTableWidget *table = w->controlMap()->table();
     const QList<QTableWidgetItem *> picked = table->selectedItems();
     QVERIFY(!picked.isEmpty());
@@ -2742,7 +2745,7 @@ void ControlMapUi_Test::placeShots()
     }
     cm->setSelectedTargets({ ControlMap::cue(cues.at(1)) });
     QCoreApplication::processEvents();
-    // The Triggers by place row is in Control ▸ Control Surfaces… ▸ Triggers and Jobs; the Control Map table is in Connections.
+    // The Triggers by place row is in Control ▸ Control Surfaces… ▸ All Surfaces ▸ Options; the Control Map table is in Connections.
     InputOutputManager mgr(nullptr, m_doc);
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
@@ -2875,15 +2878,15 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
             if (c->isVisible())
                 mw = c;
     QVERIFY(mw != nullptr);
-    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QCOMPARE(mw->currentTab(), ControlSurfacesWindow::ControlMapTab);
     QVERIFY(mw->controlMap()->table()->isVisibleTo(mw) || mw->controlMap()->findChild<QWidget *>("controlMapEmpty")->isVisibleTo(mw));
     mw->showTab(ControlSurfacesWindow::BoardsTab);
     hub->setUpButton("estop")->click();
-    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QCOMPARE(mw->currentTab(), ControlSurfacesWindow::ControlMapTab);
     QVERIFY(mw->controlMap()->stopButton()->isVisibleTo(mw));
     mw->showTab(ControlSurfacesWindow::BoardsTab);
     hub->setUpButton("encoder")->click();
-    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QCOMPARE(mw->currentTab(), ControlSurfacesWindow::ControlMapTab);
     QVERIFY(mw->controlMap()->encoderBox()->isVisibleTo(mw));
     mw->close();
     QCoreApplication::processEvents();

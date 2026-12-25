@@ -100,6 +100,7 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_empty->setObjectName(QStringLiteral("controlMapEmpty"));
     m_empty->setWordWrap(true);
     m_empty->setStyleSheet(QStringLiteral("color: gray;"));
+    m_empty->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     lay->addWidget(m_empty);
     m_featureOff = new QLabel(tr("Control surfaces are off for this show (View ▸ Workspace ▸ Tabs & "
                                  "Features…): the triggers and the encoder bank are put away, and a "
@@ -159,7 +160,7 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setMinimumHeight(140);
-    lay->addWidget(m_table);
+    lay->addWidget(m_table, 1);
 
     QHBoxLayout *row = new QHBoxLayout();
     m_remove = new QPushButton(tr("Remove"), this);
@@ -862,7 +863,9 @@ void ControlMapPanel::buildEncoderBox(QVBoxLayout *lay)
     m_encCollision = new ControlCollisionBox(m_encoderBox);
     m_encCollision->setObjectName(QStringLiteral("encoderCollision"));
     box->addWidget(m_encCollision);
+    m_encoderBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);      // the table has the spare room
     lay->addWidget(m_encoderBox);
+    lay->addStretch(0);     // with no trigger yet the lines stay at the top
     connect(m_encCollision, &ControlCollisionBox::moveRequested, this, [this]() {
         // Take the controls from there, then set them here.
         const int target = m_encPending;

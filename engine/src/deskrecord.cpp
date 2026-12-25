@@ -969,12 +969,12 @@ void DeskRecord::rebind()
             m_lastUniverses[GrandMaster] = kInvalid;
             save();
             why = tr("Grand Master on %1 dropped: %2. Give it a fader in File \u25b8 Control "
-                     "Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
+                     "Surfaces\u2026 \u25b8 All Surfaces \u25b8 Options.").arg(name, what);
         }
         else
         {
             why = tr("Grand Master on %1 not used: %2. Kept for when its board says otherwise; give it a "
-                     "fader in Control \u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
+                     "fader in Control \u25b8 Control Surfaces\u2026 \u25b8 All Surfaces \u25b8 Options.").arg(name, what);
         }
         const QString noteKey = QStringLiteral("%1|%2|%3").arg(m_bindings[GrandMaster].identity).arg(u).arg(ch);
         if (agreed || noteKey != m_gmRefusedNoted)
@@ -2127,7 +2127,7 @@ bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
 QString DeskRecord::stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const
 {
     Q_UNUSED(universe)
-    return tr("%1: %2 is in use -- learn STOP on another key in Control ▸ Control Surfaces… ▸ Desk Roles")
+    return tr("%1: %2 is in use -- learn STOP on another key in Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards")
         .arg(layout.shortName(), controlName(universe, layout.roleChannel(QStringLiteral("stop"))));
 }
 
@@ -4017,7 +4017,7 @@ QList<DeskRecord::Role> DeskRecord::useTypeRoles(quint32 universe, const QSet<qu
             rearmGrandMaster();
         emit changed();
     }
-    say(tr("STOP: learn it in Desk Roles (this board has no drawing to say how its stop is guarded)."));
+    say(tr("STOP: learn it in All Surfaces ▸ GO, STOP and Hazards (this board has no drawing to say how its stop is guarded)."));
     return out;
 }
 

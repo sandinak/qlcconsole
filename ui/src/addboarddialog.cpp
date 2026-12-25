@@ -26,6 +26,7 @@
 
 #include "addboarddialog.h"
 #include "surfaceautopatch.h"
+#include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "doc.h"
 
@@ -52,13 +53,19 @@ AddBoardDialog::AddBoardDialog(Doc *doc, QWidget *parent)
     if (SurfaceSetup *ss = doc->surfaceSetup())
         for (const QString &profile : ss->autoPatch()->boardTypes())
         {
-            QListWidgetItem *item = new QListWidgetItem(profile, m_list);
+            // Its own name, which is not always its profile's.
+            const QString name = SurfaceLayout::forProfile(profile).name();
+            QListWidgetItem *item = new QListWidgetItem(name.isEmpty() ? profile : name, m_list);
             item->setData(Qt::UserRole, profile);
         }
     lay->addWidget(m_list, 1);
     connect(search, &QLineEdit::textChanged, this, [this](const QString &text) {
         for (int i = 0; i < m_list->count(); ++i)
-            m_list->item(i)->setHidden(!m_list->item(i)->text().contains(text.trimmed(), Qt::CaseInsensitive));
+        {
+            const QListWidgetItem *item = m_list->item(i);
+            m_list->item(i)->setHidden(!item->text().contains(text.trimmed(), Qt::CaseInsensitive)
+                                       && !item->data(Qt::UserRole).toString().contains(text.trimmed(), Qt::CaseInsensitive));
+        }
     });
     QDialogButtonBox *box = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
     QPushButton *add = box->addButton(tr("Add"), QDialogButtonBox::AcceptRole);

@@ -118,6 +118,8 @@ protected:
      *  other path may show it): its rows read the show again. */
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    /** Return in a search box presses no button (Add… is the first one). */
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
     /** The board picked: its drawing, its list, its key line. */

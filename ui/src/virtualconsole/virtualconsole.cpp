@@ -302,7 +302,7 @@ void VirtualConsole::dropGrandMasterOnAButton()
     syncGrandMasterInput();
     m_doc->setModified();
     const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in File "
-                           "\u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, refusal);
+                           "\u25b8 Control Surfaces\u2026 \u25b8 All Surfaces \u25b8 Options.").arg(name, refusal);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, why);
     emit grandMasterDropped(why);

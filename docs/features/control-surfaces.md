@@ -240,7 +240,7 @@ These come as surface types:
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
 | **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
-| **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its Desk Roles…** gives these three and the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
+| **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its GO, Back and Grand Master…** gives these three and the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
 | **PMJ 9 Faders**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
 The X-Touch, the MaizeDMX and the nanoKONTROL2 also have the show's [hit
@@ -251,7 +251,7 @@ buttons](show-control.md#hit-buttons).
 Grand Master and console keys from it the first time the board is plugged
 in here. A board with no drawing (the APC mini, the fader boxes) is never
 set up by itself: it is listed in **Control ▸ Control Surfaces… ▸ Boards**
-(*Connected (no drawing)*), and its page offers **Use Its Desk Roles…**
+(*Connected (no drawing)*), and its page offers **Use Its GO, Back and Grand Master…**
 (Design only), which makes its GO, Back and Grand Master this
 computer's -- never its STOP (learn that in Desk Roles: nothing says how
 such a board guards it) -- and leaves, naming it, any control the show
@@ -4206,7 +4206,7 @@ and **Cycle**, plug it in, let go.
    free universe with the **KORG nanoKONTROL2** profile, and listed in
    **Control ▸ Control Surfaces… ▸ Boards** as *Connected (no drawing)*;
    nothing of this computer's desk changes by itself.
-2. In Design, on its page, click **Use Its Desk Roles…**. *Expect:* GO on
+2. In Design, on its page, click **Use Its GO, Back and Grand Master…**. *Expect:* GO on
    **Play**, Back on **Rewind**, Grand Master on **Slider 8**, and a note
    *STOP: learn it in Desk Roles*. Press **Play** with a cue list loaded.
    *Expect:* GO. Press **Rewind**. *Expect:* Back. Move **Slider 8**.

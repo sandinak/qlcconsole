@@ -349,7 +349,7 @@ public:
      *  group's input, the encoder bank, the show's Grand Master input):
      *  channel -> what, in words, for @p channels of @p universe. Seeding a
      *  board's console keys leaves such a key to the show and names it in
-     *  the Board Log, as Move and Use Its Desk Roles… do. Unset (the engine
+     *  the Board Log, as Move and Use Its GO, Back and Grand Master… do. Unset (the engine
      *  alone): only the Control Map's triggers are known. */
     using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
     void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
