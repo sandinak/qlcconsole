@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTabBar>
 #include <QShortcut>
 #include <QToolBar>
