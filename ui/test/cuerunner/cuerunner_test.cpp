@@ -2942,22 +2942,23 @@ void CueRunner_Test::goInBlindOnTheWire()
     runner.refresh();
     QCOMPARE(runner.blindText(), QString());
 
-    // Design, the rig muted: the list moves on, the wire does not.
+    // Design, the rig muted: the list moves on, the wire does not. GO after Stop
+    // carries on from the cue it stopped on, the second.
     m_doc->setMode(Doc::Design);
     settle(40);
     const uchar before = wire();
-    QVERIFY(before != uchar(127));
+    QVERIFY(before != uchar(255));
     io->setOutputInhibited(true);
     runner.refresh();
     QCOMPARE(runner.blindText(), QString("BLIND, RIG MUTED"));
     runner.go();
-    QCOMPARE(settle()[0], uchar(127));
+    QCOMPARE(settle()[0], uchar(255));
     QVERIFY(runner.chaser()->isRunning());
     QCOMPARE(wire(), before);
     // Blind off: the lights go to where the list is.
     io->setOutputInhibited(false);
     settle();
-    QCOMPARE(wire(), uchar(127));
+    QCOMPARE(wire(), uchar(255));
     runner.refresh();
     QCOMPARE(runner.blindText(), QString());
     runner.stop();
