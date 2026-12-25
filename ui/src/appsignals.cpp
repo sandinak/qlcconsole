@@ -143,8 +143,12 @@ bool App::saveForSignal(bool live, QString *said)
             *said = QStringLiteral("SAVED ") + show;
             return true;
         }
-        failed = error != QFile::NoError ? QStringLiteral("could not write ") + show
-                                         : QStringLiteral("could not write the venues file beside ") + show;
+        if (error == QFile::NoError)
+            failed = QStringLiteral("could not write the venues file beside ") + show;
+        else if (showChangedOnDisk())       // saveXML() never writes over that
+            failed = show + QStringLiteral(" was changed by another computer since it was opened here");
+        else
+            failed = QStringLiteral("could not write ") + show;
     }
 
     // An autosave found at open and not offered yet is not written over.
