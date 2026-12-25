@@ -34,12 +34,11 @@ static const char kPage[] = R"HTML(<!doctype html>
 <style>
 :root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--arm:#ffd600;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b;--go2:#38c161}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body{position:relative}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* The page is exactly the screen left between the browser's bars (--h, kept by
    fit()): only the hazard list scrolls, so ARM, KILL and HOLD are always whole
    and in reach, on a short screen or a wide one (the owner's Duo, 2026-12-23). */
-body{display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh);overflow:hidden;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+body{position:relative;display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh);overflow:hidden;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #who{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
@@ -109,13 +108,6 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #main.nohold #hold{display:none}
 #main.nohold #acts button{min-height:max(76px,calc(var(--h,100vh)*.18))}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
-/* The ready check: laid over the header and the empty call box, so nothing under it moves (a finger may be on
-   its way to ARM or KILL). Blue: no state of a cue or a hazard is. Never over a call. */
-#ask{position:absolute;z-index:1;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 6px);display:none;flex-direction:column;justify-content:center;gap:8px;padding:10px 14px 12px;border-radius:16px;background:#12304f;border:2px solid #7ab8ff}
-#ask.show{display:flex}
-#askq{font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
-#asky{font:inherit;font-size:24px;font-weight:800;min-height:64px;border-radius:14px;border:0;background:#7ab8ff;color:#06182b}
-#in{display:none;font-size:14px;line-height:1.2;font-weight:700;padding:3px 9px;border-radius:99px;background:#12304f;color:#cfe5ff;white-space:nowrap}
 @media (max-height:620px){#call{padding:8px 12px}#call b{font-size:32px}#say{font-size:16px}#hold{margin-bottom:8px;font-size:32px}header{padding:6px 0 2px}}
 /* Short and wide (a phone on its side): what is happening on the left, the buttons on the right. */
 @media (max-height:480px) and (min-width:480px){body{max-width:none}
@@ -124,6 +116,13 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #acts{grid-column:2;grid-row:1/3;margin-top:4px}#hint{grid-column:2;grid-row:3}#hold{grid-column:2;grid-row:4;height:auto;margin-top:0}
 #main.nohold #acts{grid-row:1/5}}
 /* ARMED and READY are yellow, as on the console; green would read as SAFE. */
+/* The ready check: laid over the page, so nothing under it moves (a finger may be on its way to ARM or KILL).
+   Blue: no state of a cue or a hazard is. ask() places it. */
+#ask{position:absolute;z-index:1;display:none;flex-direction:column;justify-content:center;gap:8px;padding:10px 14px 12px;border-radius:16px;background:#12304f;border:2px solid #7ab8ff}
+#ask.show{display:flex}
+#askq{font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+#asky{font:inherit;font-size:24px;font-weight:800;min-height:64px;border-radius:14px;border:0;background:#7ab8ff;color:#06182b}
+#in{display:none;font-size:14px;line-height:1.2;font-weight:700;padding:3px 9px;border-radius:99px;background:#12304f;color:#cfe5ff;white-space:nowrap}
 </style></head><body>
 <div id="ask"><div id="askq"></div><button id="asky" type="button">Yes, I’m in place</button></div>
 <div id="nolink">NO LINK — NOT HOLDING</div>
@@ -196,14 +195,20 @@ h.addEventListener('contextmenu',function(e){if(e&&e.preventDefault)e.preventDef
 document.addEventListener('visibilitychange',function(){if(document.hidden)lift()});
 window.addEventListener('pagehide',function(){lift()});
 window.addEventListener('blur',function(){lift()});
-/* The ready check (the Run tab's Ready Check): asked until answered, never while there is a call or a hold. */
+/* The ready check (the Run tab's Ready Check): asked until answered, never while there is something to hold or
+   do. SAFE is what a laser's spotter reads with nothing to do. ARMED, WAITING and LOCKED OUT stay in view, and so
+   do FIRES FOR REAL and DRY RUN: the question then lies over the list of hazards. It ends above ARM, always. */
 var askedRound=-1;
-function ask(ok){var c=st.check,a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&!st.call&&!down;
- $('ask').className=a?'show':'';$('in').style.display=c&&c.in&&ok?'inline':'none';
+function ask(ok){var c=st.check,w=st.call||'',calm=w===''||w==='SAFE',still=calm||w==='ARMED'||w==='WAITING'||w==='LOCKED OUT';
+ var a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&still&&!down,e=$('ask');
+ $('in').style.display=c&&c.in&&ok?'inline':'none';
+ if(a)$('askq').textContent=(st.spotter||'')+': are you ready?';
+ e.className=a?'show':'';
  if(!a)return;
- /* Down to the foot of the call box, no further. */
- var e=$('ask'),k=$('call');if(k.getBoundingClientRect)e.style.minHeight=Math.max(0,Math.round(k.getBoundingClientRect().bottom-e.getBoundingClientRect().top))+'px';
- $('askq').textContent=(st.spotter||'')+': are you ready?';
+ var top=calm&&!st.real&&!st.dry,k=$(top?'call':'hz');
+ if(k.getBoundingClientRect){var r=k.getBoundingClientRect(),y=document.body.getBoundingClientRect().top;
+  e.style.left=(r.left-4)+'px';e.style.width=(r.width+8)+'px';e.style.minHeight=Math.max(0,Math.round(r.bottom-(top?y+6:r.top)))+'px';
+  e.style.top=Math.max(0,Math.round(r.bottom-y-e.getBoundingClientRect().height))+'px'}
  if(c.round!==askedRound){askedRound=c.round;if(navigator.vibrate)navigator.vibrate([200,100,200])}}
 $('asky').onclick=function(){if(st.check)send('QLC+SPOT|place|'+st.check.round)};
 setInterval(label,250);

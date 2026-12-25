@@ -6038,16 +6038,16 @@ void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
         m_doc->addFixture(f);
         return f;
     };
-    Fixture *drape = unit(QStringLiteral("Main drape"), 400), *hazer = unit(QStringLiteral("Hazer"), 401);
+    Fixture *drape = unit(QStringLiteral("Main drape"), 400), *laser = unit(QStringLiteral("SL-LASER"), 401);
     drape->setStageLook(Fixture::CurtainLook);
     drape->setMovedByPerson(true, rail);
-    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
-    const quint32 sl = k->addSpotter(QStringLiteral("SL spotter"));
-    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
-    // One cue, Verse: the drape opens and the haze goes.
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser"));
+    QVERIFY(k->setSpottersOf(laser->id(), { sl }));
+    // One cue, Verse: the drape opens and the laser goes.
     Scene *look = new Scene(m_doc);
     look->setValue(drape->id(), 0, 255);
-    look->setValue(hazer->id(), 0, 255);
+    look->setValue(laser->id(), 0, 255);
     QVERIFY(m_doc->addFunction(look));
     ShowTree::Target layer;
     layer.function = look->id();
@@ -6063,6 +6063,18 @@ void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
     ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     ws->sendTextMessage(crewPair(crew, rail));
     crewBeatOn(ws);
+    // The laser's spotter, on their own page.
+    QStringList spotHeard;
+    QWebSocket *spotter = runPage(&spotHeard);
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|pin|2468"));
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL laser"));
+    beatOn(spotter, false);
+    auto spot = [&spotHeard]() {
+        const QStringList all = spotHeard.filter(QStringLiteral("SPOT|state|"));
+        return all.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+    };
+    QTRY_COMPARE(spot().value("spotter").toString(), QStringLiteral("SL laser"));
     QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
     tick();
     QTRY_COMPARE(crewStateObject(heard).value("text").toString(), QStringLiteral("Main drape: pull open"));
@@ -6076,9 +6088,18 @@ void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
     check->start();
     QTRY_VERIFY(!crewStateObject(heard).value("check").toObject().isEmpty());
     QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    // The spotter is asked as well, though a laser's page never has an empty call: it reads SAFE.
+    QTRY_VERIFY(!spot().value("check").toObject().isEmpty());
+    QCOMPARE(spot().value("call").toString(), QStringLiteral("SAFE"));
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::NoAnswer);
     ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
     QTRY_COMPARE(check->state(ReadyCheck::Crew, rail), ReadyCheck::InPlace);
-    // In place isn't done...
+    QCOMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::NoAnswer);     // its own answer only
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::InPlace);
+    QTRY_VERIFY(spot().value("check").toObject().value("in").toBool());
+    // In place isn't done, nor armed...
+    QVERIFY(!k->isSpotterArmed(sl));
     QVERIFY(!machines->handCalls().first().done);
     QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
     ws->sendTextMessage(QStringLiteral("QLC+CREW|done|%1|%2").arg(drape->id()).arg(quint32(move.value("serial").toDouble())));
@@ -6090,7 +6111,8 @@ void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
     QVERIFY(!k->isSpotterArmed(sl));
     for (const QString &m : std::as_const(heard))
         if (m.startsWith(QStringLiteral("CREW|")))
-            QVERIFY2(!m.contains(QStringLiteral("Hazer")), qPrintable(m));
+            QVERIFY2(!m.contains(QStringLiteral("SL-LASER")), qPrintable(m));
+    dropPage(spotter);
     dropPage(ws);
     list->stop(FunctionParent::master());
     tick();

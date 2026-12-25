@@ -1281,7 +1281,7 @@ show has a crew station or a named spotter.
 
 **On the phone** a blue box asks *House: are you ready?* with one button,
 **Yes, I'm in place**. Android phones buzz too; iPhones don't. The box
-never covers a **STANDBY**, a **GO** or a spotter's call, and **ARM**,
+never covers a **STANDBY**, a **GO** or **ARMED**, and **ARM**,
 **KILL** and **HOLD** stay where they are. Once answered it goes, and the
 top of the page says **✓ In place**.
 

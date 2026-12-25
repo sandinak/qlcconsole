@@ -172,7 +172,10 @@ minutes to test the whole show, so nobody is asked one at a time.
   the pages' state has `check {round, in}` while one is on.
 - The phones' question is laid over the header and the empty call box:
   nothing under it moves, so a finger on its way to ARM or KILL lands there.
-  Hidden during any call or hold.
+  On a spotter's page that is while it reads nothing or SAFE; under ARMED,
+  WAITING, LOCKED OUT, FIRES FOR REAL or DRY RUN it lies over the list of
+  hazards instead, so those words stay in view. Hidden during any other call
+  and during a hold.
 - Words and colour: **in place**, a tick on the theme's highlight (blue).
   READY, ARMED, STANDBY and SAFE are hazards' and cues' words, green, amber,
   yellow and red theirs. *Phone gone* alone is amber, as a dropped phone is.

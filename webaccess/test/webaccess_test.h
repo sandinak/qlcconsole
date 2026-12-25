@@ -330,9 +330,10 @@ private slots:
     /** A curtain pulled by hand: its cue calls the station by itself, and
      *  only that station's Done says the move is made */
     void aCrewPhoneSaysTheCurtainIsDone();
-    /** The same cue fires a hazard, during a ready check: the station gets
-     *  its move and no word of the hazard, Done answers the move only and
-     *  "in place" the check only, and neither arms the hazard */
+    /** The same cue fires a laser, during a ready check: the station gets
+     *  its move and no word of the laser, Done answers the move only and
+     *  "in place" the check only; the laser's spotter is asked too, and
+     *  neither answer arms it */
     void aHandMoveAndAHazardInOneCueOnTheCrewPhone();
     /** A station's page without the show's PIN hears {locked:true} and
      *  nothing else (no station, mode, cue or call words); a wrong PIN

@@ -1351,6 +1351,18 @@ void PageScript_Test::theSpotterPageSaysItIsInPlace()
     hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", "" } })));
     QCOMPARE(js(askClass).toString(), QStringLiteral("show"));
     QCOMPARE(text(QStringLiteral("askq")), QStringLiteral("SL pyro: are you ready?"));
+    // A laser's spotter always reads a word: asked under these, never while there is something to do.
+    for (const char *still : { "SAFE", "ARMED", "WAITING", "LOCKED OUT" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", still } })));
+        QVERIFY2(js(askClass).toString() == QLatin1String("show"), still);
+    }
+    for (const char *busy : { "HOLD", "READY", "ON", "GO", "DRY RUN", "REFUSED", "CUT" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", busy } })));
+        QVERIFY2(js(askClass).toString().isEmpty(), busy);
+    }
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", "" } })));
     // Its answer is that alone: no hold, no arm.
     sent();
     QVERIFY(click(QStringLiteral("asky")));
