@@ -77,8 +77,11 @@ STALE_UNFIXED = set()
 # Delete each entry when its branch merges.
 # Lesson 2.3 makes a Set, as 0.6 has it (the students' version until 0.7 is
 # out); in 0.7 it is a fixture group. The lesson and its show files change
-# with the 0.7 release.
-EXPECTED_STALE = {"Make Set…", "Group sets"}
+# with the 0.7 release. So do the right-click names 0.7 gives one wording on
+# every tab (docs/design/CONTEXT_MENUS.md §6): Select ▸, Fixture ▸ with
+# Definition for All Shows… in it, Mounting & Facing ▸.
+EXPECTED_STALE = {"Make Set…", "Group sets", "Selection", "Fixture Setup",
+                  "Edit Fixture Definition…", "Mounting & Masking"}
 
 SEP = re.compile(r"\s*[▸→]\s*")
 BOLD = re.compile(r"\*\*((?:(?!\n[ \t]*\n).)+?)\*\*", re.S)

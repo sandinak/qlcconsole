@@ -722,6 +722,15 @@ ChannelModifier *Fixture::channelModifier(quint32 idx)
     return m_channelModifiers.value(idx, NULL);
 }
 
+QList<quint32> Fixture::missingModifierChannels() const
+{
+    QList<quint32> list;
+    for (auto it = m_channelModifiers.constBegin(); it != m_channelModifiers.constEnd(); ++it)
+        if (it.value() != NULL && it.value()->isMissing())
+            list << it.key();
+    return list;
+}
+
 uchar Fixture::levelCeiling(quint32 idx) const
 {
     const QLCChannel *ch = channel(idx);
@@ -1106,6 +1115,17 @@ void Fixture::setBehaviourSetting(int behaviour)
         behaviour = -1;
     if (m_behaviour.exchange(behaviour, std::memory_order_relaxed) == behaviour)
         return;
+    emit changed(m_id);
+}
+
+void Fixture::setMovedByPerson(bool person, quint32 station)
+{
+    if (!person)
+        station = 0;
+    if (m_movedByPerson == person && m_movedByStation == station)
+        return;
+    m_movedByPerson = person;
+    m_movedByStation = station;
     emit changed(m_id);
 }
 
@@ -1996,6 +2016,12 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             behavesByDefinition = xmlDoc.attributes().value(QStringLiteral("From")) == QLatin1String("Definition");
             behaviour = stringToBehaviour(xmlDoc.readElementText().trimmed());
         }
+        else if (xmlDoc.name() == KXMLFixtureMovedBy)
+        {
+            const quint32 station = xmlDoc.attributes().value(QStringLiteral("Station")).toUInt();
+            if (xmlDoc.readElementText().trimmed() == QLatin1String("Person"))
+                setMovedByPerson(true, station);
+        }
         else if (xmlDoc.name() == KXMLFixtureHazardKeep)
         {
             /* Read the stricter way: a limit below the shortest (100 ms) or
@@ -2035,14 +2061,15 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             {
                 quint32 chIdx = attrs.value(KXMLFixtureChannelIndex).toString().toUInt();
                 QString modName = attrs.value(KXMLFixtureModifierName).toString();
-                ChannelModifier *chMod = doc->modifiersCache()->modifier(modName);
-                if (chMod != NULL)
+                /* One this computer has no file of, and the show no copy
+                   of, keeps its name: the next save writes it back. */
+                if (!modName.isEmpty())
                 {
                     modifierIndices.append(chIdx);
-                    modifierPointers.append(chMod);
+                    modifierPointers.append(doc->modifiersCache()->modifierOrMissing(modName));
                 }
-                xmlDoc.skipCurrentElement();
             }
+            xmlDoc.skipCurrentElement();
         }
         else
         {
@@ -2402,6 +2429,14 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     }
     else if (behaviourOverridden())
         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
+    if (isMovedByPerson())
+    {
+        doc->writeStartElement(KXMLFixtureMovedBy);
+        if (movedByStation() != 0)
+            doc->writeAttribute(QStringLiteral("Station"), QString::number(movedByStation()));
+        doc->writeCharacters(QStringLiteral("Person"));
+        doc->writeEndElement();
+    }
     /* H3: what it kept of a hazard type row it left (an older build skips it) */
     if (hasHazardKeep() || m_hazardClearanceMm > 0.0 || !m_hazardNotes.isEmpty())
     {

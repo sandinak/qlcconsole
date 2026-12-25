@@ -4992,6 +4992,9 @@ void LookEditor::rebuildEffectDynWidget()
         len->setToolTip(tmpScript.endsWhenDone()
             ? tr("How long one run lasts. auto = until the effect has finished (%1: the fire has "
                  "reached every light); set a time to cut it there.").arg(tmpScript.name())
+            : tmpScript.runSteps().isValid() && !tmpScript.isOneShot()
+            ? tr("How long one run lasts. auto = one zip or flash, as long as its speed or the beat "
+                 "makes it; set a time and it repeats until then.")
             : tr("How long one run lasts. auto = the cue or chase step's time (else the "
                  "effect's own); set a time to fix it."));
         len->setValue(rs.lengthMs / 1000.0);
@@ -5045,8 +5048,44 @@ void LookEditor::rebuildEffectDynWidget()
         holdNote->setStyleSheet(QStringLiteral("color: palette(mid); font-style: italic;"));
         rl->addWidget(holdNote, 2, 1);
         const bool wledOverDmx = !p->wledEffect().isEmpty() && lookHasWledOverDmx();
+        /* A wave has an end to get to: a GO before that lets the waves on
+           their way finish, or not (QLCPalette::earlyGo()). */
+        QLabel *goLabel = new QLabel(tr("On the next GO:"), row);
+        QComboBox *earlyGo = new QComboBox(row);
+        earlyGo->setObjectName(QStringLiteral("effectEarlyGo"));
+        earlyGo->addItem(QString(), int(QLCPalette::EarlyGoStartOver));
+        earlyGo->addItem(tr("Finish the wave"), int(QLCPalette::EarlyGoFinish));
+        goLabel->setBuddy(earlyGo);
+        goLabel->setVisible(hasCycle);
+        earlyGo->setVisible(hasCycle);
+        rl->addWidget(goLabel, 3, 0);
+        rl->addWidget(earlyGo, 3, 1, Qt::AlignLeft);
+        auto showEarlyGo = [this, runs, earlyGo]() {
+            const bool loop = runs->currentIndex() == 0;
+            const QLCPalette *pp = m_doc->palette(m_paletteId);
+            const QSignalBlocker block(earlyGo);
+            earlyGo->setItemText(0, loop ? tr("Stop with the cue") : tr("Start over"));
+            earlyGo->setCurrentIndex(pp != nullptr && pp->finishesEarlyGo(loop) ? 1 : 0);
+            earlyGo->setToolTip(loop
+                ? tr("What the wave does when a GO leaves its cue. Finish the wave: the waves already "
+                     "on their way run out to the last light while the next cue plays, and no new one "
+                     "starts. Stop with the cue: it goes with the cue's fade.")
+                : tr("What the wave does when a GO comes before it has reached the last light. Finish "
+                     "the wave: it runs out while the next cue's starts on time. Start over: it is cut "
+                     "there and starts again with the next cue's."));
+        };
+        showEarlyGo();
+        connect(earlyGo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, earlyGo]() {
+            QLCPalette *pp = m_doc->palette(m_paletteId);
+            if (m_loading || !pp || pp->type() != QLCPalette::Effect)
+                return;
+            pp->setEarlyGo(QLCPalette::EarlyGo(earlyGo->currentData().toInt()));
+            m_doc->setModified();
+            emit paletteValueChanged(m_paletteId);
+        });
         rl->setColumnStretch(1, 1);
-        auto showEnd = [endLabel, atEnd, lenLabel, len, count, runs, holdNote, wledOverDmx]() {
+        auto showEnd = [endLabel, atEnd, lenLabel, len, count, runs, holdNote, wledOverDmx, showEarlyGo]() {
+            showEarlyGo();
             const bool once = runs->currentIndex() != 0;
             for (QWidget *w : std::initializer_list<QWidget *>{ endLabel, atEnd, lenLabel, len })
                 w->setVisible(once);

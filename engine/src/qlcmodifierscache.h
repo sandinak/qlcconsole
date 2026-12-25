@@ -21,6 +21,7 @@
 #define QLCMODIFIERSCACHE_H
 
 #include <QHash>
+#include <QList>
 #include <QDir>
 
 class ChannelModifier;
@@ -57,6 +58,41 @@ public:
     ChannelModifier* modifier(QString name) const;
 
     /**
+     * The same, and never NULL: a name nothing here has gets a stand-in that
+     * keeps the name and changes no value (ChannelModifier::isMissing()), so a
+     * fixture that uses it is saved as it was. Gone with the show
+     * (restoreComputer()).
+     */
+    ChannelModifier* modifierOrMissing(const QString &name);
+
+    /*********************************************************************
+     * A show's own copies (ShowEmbedding)
+     *********************************************************************/
+    /**
+     * Put the open show's copy in use under its name, this computer's set
+     * aside. The cache owns it.
+     *
+     * @return this computer's modifier of that name, or NULL
+     */
+    ChannelModifier* setShowModifier(ChannelModifier *modifier);
+
+    /** This computer's modifier of that name while the show's copy is in
+     *  use, or NULL. */
+    ChannelModifier* computerModifier(const QString &name) const
+    { return m_displaced.value(name, NULL); }
+
+    /** Put this computer's modifier back in place of the show's copy.
+     *  Returns it, or NULL (and nothing changed) when there is none. */
+    ChannelModifier* useComputerModifier(const QString &name);
+
+    /** The show's copy of @p name is this computer's from now on: it was
+     *  saved to this computer's folder. */
+    void keepShowModifier(const QString &name);
+
+    /** The show is gone: this computer's modifiers, and only those. */
+    void restoreComputer();
+
+    /**
      * Get the default system channels modifiers directory that contains
      * installed modifiers templates. The location varies greatly between
      * platforms.
@@ -86,6 +122,12 @@ public:
 
 private:
     QHash <QString, ChannelModifier*> m_modifiers;
+
+    /** Names the show's copy is in use for -> this computer's (or NULL) */
+    QHash <QString, ChannelModifier*> m_displaced;
+
+    /** Out of use, kept for a pointer still held (an undo, a universe) */
+    QList <ChannelModifier*> m_retired;
 };
 
 /** @} */

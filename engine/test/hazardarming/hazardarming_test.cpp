@@ -56,6 +56,7 @@
 #include "mastertimer.h"
 #include "showcontrol.h"
 #include "showreview.h"
+#include "surfaceautopatch.h"
 #include "showoperate.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
@@ -1926,6 +1927,56 @@ void HazardArming_Test::showReviewSaysWhatIsMissing()
     QCOMPARE(got.filter(QStringLiteral("FIX-22:2:")).size(), 0);
     // This computer's lines name the spotter's controls.
     QVERIFY(m_doc->deskRecord()->reviewLines().filter(QStringLiteral("Hazard hold: PMJ Black 1")).size() == 1);
+}
+
+/* The owner, 2026-12-24: a board this computer doesn't use (said on its
+   missing-board warning) stops warning; but a Hazard kill learned on it
+   can't be pressed, so it is still named by Show Review, and the Board
+   operator's hazards are not armed until a Kill can be pressed. */
+void HazardArming_Test::aKillOnABoardNotUsedHereRefusesArming()
+{
+    const QString gone = QStringLiteral("USB2.0-MIDI Port 1");
+    auto cleanup = qScopeGuard([gone]() {
+        QSettings s;
+        for (const char *k : { "surfaces/seen/", "surfaces/seenAt/", "surfaces/lastLive/", "surfaces/notHere/" })
+            s.remove(QLatin1String(k) + gone);
+    });
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    D *desk = m_doc->deskRecord();
+    K *k = m_doc->outputRuleKeeper();
+    QVERIFY(k->armRefusal().isEmpty());
+    const D::Binding kill = desk->binding(D::HazardKill);
+    D::Binding away = kill;
+    away.identity = QStringLiteral("midi:") + gone;
+    away.device = gone;
+    QVERIFY(desk->setBinding(D::HazardKill, away));
+    QCOMPARE(desk->state(D::HazardKill), D::NotConnected);
+    // Simply away: missing, said as before.
+    SurfaceAutoPatch::markSeenHere(gone);
+    QVERIFY(desk->awayReason(D::HazardKill).isEmpty());
+    QCOMPARE(desk->stateText(D::HazardKill), QStringLiteral("USB2.0-MIDI Port 1 is not connected"));
+    // Not used on this computer: the reason, and still dead for Show Review.
+    SurfaceAutoPatch::setNotUsedHere(gone, true);
+    desk->awayChanged();
+    QCOMPARE(desk->awayReason(D::HazardKill), QStringLiteral("Not used on this computer"));
+    QCOMPARE(desk->stateText(D::HazardKill),
+             QStringLiteral("USB2.0-MIDI Port 1 is not connected (not used on this computer)"));
+    QCOMPARE(desk->deadHazardRoles(), QList<D::Role>() << D::HazardKill);
+    // Nothing arms while the Kill can't be pressed: the desk's Arm says why in the log.
+    QVERIFY2(!k->armRefusal().isEmpty(), "a Kill nobody can press let the hazards arm");
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY2(k->hazardLog().join('\n').contains(QStringLiteral("Arm refused: Hazard kill can't be pressed")),
+             qPrintable(k->hazardLog().join('\n')));
+    // A Kill that can be pressed again: arming works.
+    QVERIFY(desk->setBinding(D::HazardKill, kill));
+    QVERIFY(k->armRefusal().isEmpty());
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(m_pmj->tap(QStringLiteral("3-Down")));
+    QVERIFY(!k->hazardsArmed());
 }
 
 void HazardArming_Test::everyEventIsLogged()

@@ -140,6 +140,17 @@ tablet and setting up users.
   written beside the old one first; if it can't be written whole, the old
   one stays as it was and the error names the file. Make room or Save As
   somewhere else.
+- **Two computers, one synced folder.** If another computer saved the show
+  while it was open here, **Save** asks instead of writing over it.
+  **Save As…** keeps both: yours goes under a new name (*Show* (2).qlcc is
+  offered). **Replace** gives yours the show's name and keeps the other
+  version beside it as *Show* (other copy *date-time*).qlcc. **Cancel**
+  saves nothing. In Design a line above the tabs says so within half a
+  minute of the other version arriving, before you have done an hour's
+  work on the old one. The same goes for the venues file: the other
+  computer's version is kept as *Show* (other copy *date-time*).venues.xml.
+  Editing on one computer at a time is still the simplest way: the app
+  doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the
   footer (hover says how many). A list opens, newest first: the time, what
   sort of thing (cue, layer, look, target, fixture, settings) and what was
@@ -165,6 +176,46 @@ tablet and setting up users.
   [Missing definitions and the show cache](fixture-manager.md#missing-definitions-and-the-show-cache).
 - A show kept in a **cloud folder** (iCloud, Dropbox, Synology…) is saved
   safely; see [Cloud storage](other-improvements.md#cloud-storage).
+
+### Save and quit from another computer
+
+With no one at the screen, a signal over ssh (Mac and Linux) saves the
+show:
+
+```
+pkill -USR1 -x qlcconsole    # save, and keep running
+pkill -USR2 -x qlcconsole    # save, then quit
+```
+
+- **In Design** the show is saved to its own file, as **Save** does.
+  Nothing is asked.
+- **In Operate and Rehearsal it never quits.** The unsaved changes go to
+  the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
+  left alone, and the show runs on.
+- **If a save fails it stays open**, with the changes still in it.
+- A show never saved goes to its recovery copy, offered at the next start;
+  so does a show that opened damaged. Then it quits.
+- An open menu or dialog is closed first when quitting, as **Esc** does:
+  what was typed in it and not yet accepted is lost. **USR1** leaves it
+  open.
+- While a show is being opened, the signal waits for it, up to a minute.
+
+A plain `kill`, the terminal's Ctrl+C or a dropped terminal session does
+what **USR2** does. `kill -9` ends the app at once and saves nothing.
+
+**Did it work?** The last answer is one line in `last-signal.txt` in your
+user folder. On a Mac:
+
+```
+cat ~/Library/Application\ Support/qlcconsole/last-signal.txt
+2026-12-28T10:02:11 pid 4120 SIGUSR2: SAVED /Users/you/Show.qlcc; quitting
+```
+
+On Linux it is `~/.qlcconsole/last-signal.txt`. It starts **SAVED**,
+**NOTHING TO SAVE**, **RECOVERY COPY SAVED** or **NOT SAVED** with why, and
+ends **quitting** or **still running**. Check its time, and that
+`pgrep -x qlcconsole` prints nothing once it has quit. These need 0.7: an
+older version ends on any of these signals without saving.
 
 ### Show settings
 
@@ -724,7 +775,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ New Fixture Group from Selection…**, or lay a group out from the
+   **Group ▸ New Fixture Group (Light Together)…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.
@@ -829,7 +880,7 @@ Steps, towers and booms usually come in sets that should all be the same:
 4. Right-click the first → **Patch Others Like This (N)…** and **Apply**:
    each fixture on the others gets the address of the one in the same place
    on the first, in its own structure's universe.
-5. **Select All Similar** on a fixture picks every one of the same model,
+5. **Select ▸ All Similar** on a fixture picks every one of the same model,
    for setting a property (orientation, power profile) on all of them.
 
 ## Running the show
@@ -853,8 +904,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   clear them all.
 - **Control ▸ Hold at End** — when a show (the Shows timeline) stops or
   ends in Operate, its last look stays on the rig until the next cue
-  takes over, instead of going dark. Untick it to let a held look go (the
-  held channels go dark).
+  takes over, instead of going dark. Untick it, or press **Stop All** or
+  **Fade and stop**, to let a held look go (the held channels go dark; after
+  a stop, a curtain or kabuki it holds stays where it is).
 - **Control ▸ Exit Timeline Control** (Operate, while a show runs) hands
   the rig to the Virtual Console while the timeline's playhead keeps
   following timecode; untick it and the timeline takes over again from
@@ -864,8 +916,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   the list of changes to write into those scenes, and **Undo Last Store**
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
-  is the panic button. It stops everything and puts every fixture at
-  rest: fog and haze off, gobos, prisms and WLED effects out, each channel
+  is the panic button. The lights go dark at once, whatever fade out their
+  looks have; **Fade and stop** is the soft version. It stops everything and
+  puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that
   happens once the fade is over, unless something was started meanwhile.

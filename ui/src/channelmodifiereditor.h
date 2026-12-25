@@ -27,6 +27,7 @@
 
 class Doc;
 class ChannelModifier;
+class QLabel;
 class ChannelModifierGraphicsView;
 
 class ChannelModifierEditor final : public QDialog, public Ui_ChannelModifierEditor
@@ -73,6 +74,7 @@ protected slots:
 
 private:
     ChannelModifier *m_currentTemplate;
+    QLabel *m_missingNote = nullptr;
 };
 
 #endif // CHANNELMODIFIEREDITOR_H

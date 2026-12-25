@@ -79,7 +79,7 @@ ShowDifferencesDialog::ShowDifferencesDialog(Doc *doc, QWidget *parent, bool eve
     QVBoxLayout *lay = new QVBoxLayout(this);
 
     QLabel *intro = new QLabel(everything
-        ? tr("The definitions and scripts this show carries, and how each compares with this "
+        ? tr("The definitions, scripts and channel modifiers this show carries, and how each compares with this "
              "computer's. Where they differ the show's is in use until you choose: use this "
              "computer's (the show carries it from the next save), keep the show's, or install "
              "the show's on this computer.")

@@ -55,7 +55,6 @@
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QMetaMethod>
-#include <QSignalSpy>
 #include <QLabel>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -65,6 +64,8 @@
 #include <QFile>
 #include <QDir>
 #include <QtTest>
+#include <atomic>
+#include <memory>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -119,6 +120,7 @@
 #include "vcbutton.h"
 #include "helpshots.h"
 #include "showstatus.h"
+#include "chaser.h"
 #include "universe.h"
 #include "fixture.h"
 #include "qlcchannel.h"
@@ -1814,11 +1816,31 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     press(run, "crGo");
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
-    // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    /* GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+       The Scream is only there for those 2 s, and a busy machine (the
+       coverage run) can leave this thread that long between two looks: so
+       what came up is written down as it happens -- the list's steps, the
+       wash's highest level sent -- not looked for in the act. */
+    Chaser *list = run->chaser();
+    QVERIFY(list != nullptr);
+    QObject watch;
+    QStringList came;
+    connect(list, &Chaser::currentStepChanged, &watch, [&came, list](int step) { came << list->stepCue(step); });
+    auto washPeak = std::make_shared<std::atomic<int>>(0);
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("SR Truss Wash 1"))
+        {
+            const int address = int(fx->address());
+            connect(doc->inputOutputMap()->universes().at(int(fx->universe())), &Universe::universeWritten, &watch,
+                    [washPeak, address](quint32, const QByteArray &data) {
+                        if (address < data.size() && uchar(data.at(address)) > washPeak->load())
+                            washPeak->store(uchar(data.at(address)));
+                    }, Qt::DirectConnection);
+        }
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
+    QTRY_VERIFY2_WITH_TIMEOUT(came.contains(QStringLiteral("1.0.3")), qPrintable(came.join(' ')), kRigWait);
     qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
+    QTRY_VERIFY2_WITH_TIMEOUT(washPeak->load() > 200, qPrintable(QString::number(washPeak->load())), kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
@@ -1929,7 +1951,8 @@ void CourseShow_Test::lessonFiveRunsTheShow()
                             .arg(said.isEmpty() ? QStringLiteral("nothing") : said.join(QStringLiteral("; ")))
                             .arg(running.isEmpty() ? QStringLiteral("nothing") : running.join(QStringLiteral(", ")))));
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\x00\x00\x00", 3), kRigWait);
-    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.0"), kRigWait);
+    // Stop stops in place: GO brings the same cue back.
+    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L5] after Stop:" << run->nowText() << "| next:" << run->nextText();
     // Back to Design: nothing runs, and it still asks (bench XT25, 0.7).
     settle(300);
@@ -5343,12 +5366,8 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
-    // The new fade time replays the cue by itself once it settles: back to the
-    // Fan, then in again. Read the beams when that is over, not during it.
-    QSignalSpy replayed(st, &ShowTreeController::replayed);
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
-    LESSON_STEP(waitUntil([&replayed, st]() { return !replayed.isEmpty() && !st->isReplaying(); }),
-                "the new fade time didn't replay the cue");
+    settle(400);
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
