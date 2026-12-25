@@ -1265,7 +1265,8 @@ Operate, as a show's trigger does.
 
     The hit keys say the show's [hit buttons](show-control.md#hit-buttons):
     **H1** to **H10** for the cue's own hits, **Show 1** and up for the others.
-    Change a button there and the strip prints the new name.
+    Click a key on the board's drawing to change its hit, and the next strip
+    you print has the new name.
 
     The nanoKONTROL2's sizes are from KORG's own picture and published size,
     so hold the first strip to the keys. The MaizeDMX's spacing isn't measured

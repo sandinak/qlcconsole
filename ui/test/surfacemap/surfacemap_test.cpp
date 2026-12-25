@@ -5660,7 +5660,7 @@ void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
     SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
     QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
     settle();
-    // The words are the show's hit buttons (Show Settings, Hit Buttons).
+    // The words are the show's hit buttons.
     auto words = [](const QList<SurfaceKeyLabels::Strip> &strips, const QString &name) {
         QStringList says;
         for (const SurfaceKeyLabels::Strip &st : strips)
@@ -5773,7 +5773,7 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
     QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
     QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
-    // The hit keys, from the show's hit buttons (Show Settings, Hit Buttons).
+    // The hit keys, from the show's hit buttons.
     auto hitWords = [](const SurfaceMapView *view) {
         QStringList words;
         for (quint32 ch = 212; ch <= 215; ++ch)
@@ -6080,7 +6080,7 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
                        profile("Behringer-X-Touch.qxi"));
     QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
     settle();
-    // DROP is the cue's H4 (Show Settings, Hit Buttons); a hit put on it by
+    // DROP is the cue's H4; a hit put on it by
     // hand is what it fires where that hit is.
     const JobShow show = jobShow(m_doc);
     ShowTreeController *st = m_doc->showTree();
