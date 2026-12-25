@@ -912,6 +912,27 @@ void ArtNet_Test::nodeWatchSilentAfterThreeMissedPolls()
     QCOMPARE(d.changes, 1);
 }
 
+/* A hazard's node that never answered is said before the show; no other is. */
+void ArtNet_Test::nodeWatchKnowsWhoNeverAnswered()
+{
+    NodeDriver d;
+    const QHostAddress all("172.18.2.255");
+    for (int i = 0; i < 10; i++)
+        d.interval(false);
+    QVERIFY(!d.watch.hasHeard(d.addr, false, 0));
+    QVERIFY(!d.watch.hasHeard(all, true, 0));
+    QVERIFY(d.watch.issuesFor(d.addr, false, 0).isEmpty());     // still no error of the footer's
+    d.interval(true);
+    QVERIFY(d.watch.hasHeard(d.addr, false, 0));
+    QVERIFY(!d.watch.hasHeard(QHostAddress("172.18.2.11"), false, 0));
+    QVERIFY(d.watch.hasHeard(all, true, 3));
+    QVERIFY(!d.watch.hasHeard(all, true, 4));                   // no port of its there
+    for (int i = 0; i < 6; i++)
+        d.interval(false);
+    QVERIFY(d.watch.hasHeard(d.addr, false, 0));                // it has: issuesFor() says it went
+    QVERIFY(d.silent());
+}
+
 void ArtNet_Test::nodeWatchAnsweringAgainNeedsTwoIntervals()
 {
     NodeDriver d;

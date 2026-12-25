@@ -200,6 +200,10 @@ void PadHit_Test::makeShow()
         const quint32 id = st->addHit(ShowTree::HitScope::Cue, cue, QString::fromUtf8(name));
         QVERIFY(id != ShowTree::invalidId());
         QVERIFY(st->setLayerLook(id, st->addLayer(id, h, QString::fromUtf8(name)), st->lookForPalette(full->id())));
+        // A long Hold: these stay on until a pull lets them go.
+        ShowTree::Cue held = *st->cue(id);
+        held.hold = 60000;
+        QVERIFY(st->setCue(held));
     };
     addHit(m_cues.at(0), "Staff Slam");
     addHit(m_cues.at(0), "Thunder");
@@ -302,20 +306,20 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
     // Opening: two hits take turns.
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
-    QTRY_COMPARE(run->armedHitText(), hit("Staff Slam (1 of 2)"));
-    pull("Opening, before the first pull", hit("Staff Slam (1 of 2)"));
-    QTRY_COMPARE(run->armedHitText(), hit("Staff Slam off (1 of 2)"));
-    pull("Staff Slam on: the pull lets it go", hit("Staff Slam off (1 of 2)"));
-    QTRY_COMPARE(run->armedHitText(), hit("Thunder (2 of 2)"));
-    pull("Thunder's turn", hit("Thunder (2 of 2)"));
-    QTRY_COMPARE(run->armedHitText(), hit("Thunder off (2 of 2)"));
-    surfaces("Thunder on", hit("Thunder off (2 of 2)"), hit("Thunder off (2 of 2)"));
+    QTRY_COMPARE(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"));
+    pull("Opening, before the first pull", hit("H1 Staff Slam (1 of 2)"));
+    QTRY_COMPARE(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"));
+    pull("Staff Slam on: the pull lets it go", hit("H1 Staff Slam off (1 of 2)"));
+    QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
+    pull("Thunder's turn", hit("H2 Thunder (2 of 2)"));
+    QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder off (2 of 2)"));
+    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("H2 Thunder off (2 of 2)"));
 
     // The cue moves on: Ballad's one hit, no "1 of 1".
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
-    QTRY_COMPARE(run->armedHitText(), hit("Breathe"));
-    surfaces("Ballad", hit("Breathe"), hit("Breathe"));
+    QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
+    surfaces("Ballad", hit("H1 Breathe"), hit("H1 Breathe"));
 
     /* At 1024 wide the Grand Master stays in the footer. Where the footer
        has no room for both (it depends on the platform's font: macOS has
@@ -330,9 +334,9 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
                      qPrintable(QString("GM squeezed at 1024 (chip '%1')").arg(chip->text())));
         QCOMPARE(chip->text().contains(QString::fromUtf8("Hit ▸")), !m_app->m_padChipShort);
         if (!m_app->m_padChipShort)
-            QVERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸ Breathe")), qPrintable(chip->text()));
+            QVERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸ H1 Breathe")), qPrintable(chip->text()));
         QVERIFY(chip->text().startsWith(QStringLiteral("Pad: ARMED")));
-        QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("Breathe"), 3000);     // redrawn on the loop, not with the model
+        QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("H1 Breathe"), 3000);     // redrawn on the loop, not with the model
         m_app->resize(1280, 800);
         settle(300);
         QTRY_VERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸")), qPrintable(chip->text()));
@@ -341,9 +345,9 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
 
     // Disarmed: the console says nothing; the page (its own arm) still knows.
     chord(false);
-    surfaces("disarmed", QString(), hit("Breathe"));
+    surfaces("disarmed", QString(), hit("H1 Breathe"));
     chord(true);
-    surfaces("armed again", hit("Breathe"), hit("Breathe"));
+    surfaces("armed again", hit("H1 Breathe"), hit("H1 Breathe"));
 
     // Finale: no hit -- nothing, not "none".
     go();
@@ -357,7 +361,7 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
     back.chaser = st->cueList(m_list)->chaser;
     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
-    QTRY_COMPARE(run->armedHitText(), hit("Breathe"));
+    QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
     value(kLB, 255);
     value(kRB, 255);
     value(kLT, 255);
@@ -491,7 +495,7 @@ void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
     // On to Ballad: only Breathe responds to RT; the first hit plays on.
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
     tap(kRT);
     QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 2000);
     QVERIFY(fired.last().at(0).toUInt() != hitId);
@@ -512,6 +516,60 @@ void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
     // drives only the first dimmer, so the hit's channel is the dark.
     hitFn->stop(FunctionParent::master());
     QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+}
+
+void PadHit_Test::aHitStaysUpWhileRtIsHeld()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    // Ballad's one hit, with no Hold of its own.
+    const quint32 breathe = st->hitsAt(ShowTree::HitScope::Cue, m_cues.at(1)).value(0, ShowTree::invalidId());
+    QVERIFY(st->cue(breathe) != nullptr);
+    const ShowTree::Cue was = *st->cue(breathe);
+    ShowTree::Cue none = was;
+    none.hold = 0;
+    QVERIFY(st->setCue(none));
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        st->setCue(was);
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+    settle(50);
+    Function *f = doc->function(st->lookFunction(breathe));
+    QVERIFY(f != nullptr);
+
+    // Pulled and kept: up well past its own time, off once let go.
+    value(kRT, 255);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
+    settle(900);
+    QVERIFY(f->isRunning());
+    QCOMPARE(level(1), 255);
+    value(kRT, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+
+    // A tap: up, then off by itself.
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
 }
 
 void PadHit_Test::aOneShotHitEndsOnItsOwnTimeNotAtTheGo()
@@ -834,21 +892,21 @@ void PadHit_Test::eachNewSetOfHitsStartsAtOneOfN()
     // Opening: two hits. Pull one (Staff Slam on), let it go (turn 2: Thunder).
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"), 2000);
     tap(kRT);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"), 2000);
     tap(kRT);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H2 Thunder (2 of 2)"), 2000);
     // On to a cue with a different set: its one hit, then back to Opening: 1 of 2.
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
     ShowControl::Request back;
     back.command = ShowControl::Back;
     back.chaser = st->cueList(m_list)->chaser;
     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"), 2000);
     // And what it fires is hit 1, not the old turn's.
     QSignalSpy fired(run, &PadRun::hitFired);
     tap(kRT);
@@ -908,12 +966,12 @@ void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
     settle(50);
     tap(kRT);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe off"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe off"), 2000);
     tap(kRT);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
     settle(50);
 
     // Back to Opening, and the pull comes before the main thread has heard.
@@ -924,17 +982,17 @@ void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
     QVERIFY(spinUntil([&]() { return st->runningCue(m_list) == m_cues.at(0); }, 3000));
     // A new set: 1 of 2, said and fired, though nothing has been told yet.
-    QCOMPARE(run->armedHitText(), hit("Staff Slam (1 of 2)"));
+    QCOMPARE(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"));
     tap(kRT);
     QCOMPARE(fired.count(), 1);
     QCOMPARE(st->cue(fired.last().at(0).toUInt())->name, QString("Staff Slam"));
     // Once heard, the turn the pull moved on stands: let go, Thunder is next.
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"), 2000);
     settle(300);                        // the one-shot tick and the queued news
     tap(kRT);
-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H2 Thunder (2 of 2)"), 2000);
     settle(300);
-    QCOMPARE(run->armedHitText(), hit("Thunder (2 of 2)"));
+    QCOMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
 }
 
 void PadHit_Test::pictures()

@@ -27,6 +27,7 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
+#include "remotestatus.h"
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
 #include "surfacesetup.h"
@@ -361,6 +362,83 @@ void InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid()
     QCOMPARE(said.count(), 1);
     QVERIFY2(said.at(0).at(0).toString().contains("disconnected"), qPrintable(said.at(0).at(0).toString()));
     QVERIFY(!footerEntry().key.isEmpty());
+}
+
+/* The owner, 2026-12-24 (the X-Touch on ender): the footer's not-connected
+   line offers Not Used on This Computer; said, the line goes, the show keeps
+   the device, and plugged in again it is said when it goes, as before. */
+void InputDeviceNotices_Test::aDeviceNotUsedHereIsNotSaid()
+{
+    auto cleanup = qScopeGuard([]() { SurfaceAutoPatch::setNotUsedHere(kPad, false); });
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+    const QStringList labels = ShowStatus::instance()->actionLabels(QStringLiteral("input.devices"));
+    const int at = labels.indexOf(QStringLiteral("Not Used on This Computer"));
+    QVERIFY2(at > 0, qPrintable(labels.join(", ")));
+    // No hazard key of this computer is on it: nothing modal to answer.
+    QVERIFY(InputDeviceNotices::hazardKeysOn(m_doc, { kPad }).isEmpty());
+
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QVERIFY(ShowStatus::instance()->runAction(QStringLiteral("input.devices"), nullptr, QVariantList() << 1u, at));
+    QVERIFY(SurfaceAutoPatch::notUsedHere(kPad));
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.at(0).at(0).toString().contains("not used on this computer"), qPrintable(said.at(0).at(0).toString()));
+    notices.settleNow();
+    QVERIFY(footerEntry().key.isEmpty());
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, 1));      // kept in the show, quiet here
+
+    // Plugged in again: used again by itself, and said when it goes.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(kPad));
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+}
+
+void InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped()
+{
+    /* The Run tab's Remotes row: a controller here, gone (DROPPED), back,
+       and one that was never here (not dropped); another desk's isn't there
+       at all, and one unpatched leaves the row. */
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    RemoteStatus remotes;
+    QList<RemoteStatus::Remote> now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().name, QStringLiteral("DualSense Wireless Controller"));
+    QCOMPARE(now.first().state, RemoteStatus::Here);
+    // The same pad on another universe too: one remote.
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 1));
+    QCOMPARE(remotes.read(m_doc).count(), 1);
+    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().state, RemoteStatus::DroppedDevice);
+    QCOMPARE(RemoteStatus::word(now.first()), QStringLiteral("DROPPED"));
+    // A show opened without it: not here, but it did not drop.
+    RemoteStatus opened;
+    QCOMPARE(opened.read(m_doc).first().state, RemoteStatus::NotHere);
+    QSettings().remove(QStringLiteral("surfaces/seen/") + kPad);
+    QVERIFY(opened.read(m_doc).isEmpty());      // another desk's
+
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    QCOMPARE(remotes.read(m_doc).first().state, RemoteStatus::Here);
+    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(1);
+    QVERIFY(remotes.read(m_doc).isEmpty());
 }
 
 void InputDeviceNotices_Test::onlyDeviceInputsCount()

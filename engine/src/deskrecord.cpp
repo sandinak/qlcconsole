@@ -49,6 +49,7 @@
 #include "universe.h"
 #include "surfacelayout.h"
 #include "surfacepages.h"
+#include "surfaceautopatch.h"
 #include "outputrulekeeper.h"
 #include "doc.h"
 
@@ -86,6 +87,9 @@ const QLatin1String kSeededJobs("seededJobs");
    Cue: a board writes into a cue), by identity: a board seeded before them
    gets those two once, and the rest of its keys as the person left them. */
 const QLatin1String kSeededCueJobs("seededCueJobs");
+/* The same for Fire Hit (the X-Touch's DROP, 0.7): a board already set up
+   gets it once, on a key nothing uses. */
+const QLatin1String kSeededHitJobs("seededHitJobs");
 /* Show files this computer does not offer a move for again (Q433 B, Never). */
 const QLatin1String kNeverOffer("neverOfferMove");
 /* The .qlcdesk version this build writes: 2 adds the console jobs. */
@@ -309,7 +313,7 @@ DeskRecord::~DeskRecord()
 
 QList<DeskRecord::Role> DeskRecord::roles()
 {
-    return { Stop, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill };
+    return { Stop, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill, HazardLockout };
 }
 
 QString DeskRecord::roleName(Role role)
@@ -323,6 +327,7 @@ QString DeskRecord::roleName(Role role)
         case HazardHold:    return tr("Hazard hold");
         case HazardArm:     return tr("Hazard arm");
         case HazardKill:    return tr("Hazard kill");
+        case HazardLockout: return tr("Hazard lockout");
     }
     return QString();
 }
@@ -338,6 +343,7 @@ QString DeskRecord::roleKey(Role role)
         case HazardHold:    return QStringLiteral("hazardhold");
         case HazardArm:     return QStringLiteral("hazardarm");
         case HazardKill:    return QStringLiteral("hazardkill");
+        case HazardLockout: return QStringLiteral("hazardlockout");
     }
     return QString();
 }
@@ -529,9 +535,27 @@ QString DeskRecord::stateText(Role role) const
                           "turn passthrough off there").arg(b.device);
             return tr("%1 is not patched in this show").arg(b.device);
         case NotConnected:
+        {
+            const QString why = awayReason(role);
+            if (!why.isEmpty())
+                return tr("%1 is not connected (%2)").arg(b.device, why.toLower());
             return tr("%1 is not connected").arg(b.device);
+        }
     }
     return QString();
+}
+
+void DeskRecord::awayChanged()
+{
+    rebind();           // the arm refusal's words follow
+    emit changed();
+}
+
+QString DeskRecord::awayReason(Role role) const
+{
+    if (state(role) != NotConnected)
+        return QString();
+    return SurfaceAutoPatch::notExpectedReason(m_bindings[role].device, SurfaceAutoPatch::venueOf(m_doc));
 }
 
 bool DeskRecord::isLocked() const
@@ -867,10 +891,17 @@ void DeskRecord::rebind()
     checkHazardRolesLost();
     // The Hold let go and the Kill reach the output from the input thread.
     if (OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr)
+    {
         k->setHazardControls(isLive(HazardHold) ? m_universes[HazardHold] : UINT_MAX,
                              m_bindings[HazardHold].channel,
                              isLive(HazardKill) ? m_universes[HazardKill] : UINT_MAX,
                              m_bindings[HazardKill].channel);
+        /* A Hazard kill this computer has that nobody can press: nothing is
+           armed until it can be (or it is cleared), from a key or a phone. */
+        k->setArmRefusal(m_bindings[HazardKill].isSet() && !isLive(HazardKill)
+                             ? tr("Hazard kill can't be pressed (%1)").arg(stateText(HazardKill))
+                             : QString());
+    }
     if (moved)
         emit changed();
 }
@@ -1001,8 +1032,13 @@ QList<DeskRecord::Role> DeskRecord::deadHazardRoles() const
     const QList<quint32> hazards = k->hazards();
     bool burst = false, running = false;
     for (quint32 id : hazards)
-        if (k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
+        if (k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator)
+            || k->spotterPlan().listIn(id, OutputRuleKeeper::ShowMode::Rehearsal).contains(OutputRuleKeeper::kBoardOperator))
+        {
             (k->isBurstHazard(id) ? burst : running) = true;
+            // One its spotters must hold needs the desk's hold as well.
+            burst = burst || k->mustHold(id);
+        }
     if (burst && dead(HazardHold))
         out << HazardHold;
     if (running && dead(HazardArm))
@@ -1047,9 +1083,21 @@ void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 cha
         return;
     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->assignListening())
         return;
+    /* Let go already at the device, the main thread having been busy: this
+       press is older than that let-go (heard next), so it holds nothing. */
+    if (role == HazardHold && m_doc->inputOutputMap() != nullptr
+        && m_doc->inputOutputMap()->hazardFastPath()->letGoAtDevice())
+        return;
     m_down.insert(k);
     if (role == HazardHold)
         keeper->setHazardHold(true);
+    else if (role == HazardLockout)
+    {
+        // Pressed again, off: every hazard is then left disarmed.
+        const bool on = !keeper->hazardsLockedOut();
+        keeper->setHazardLockout(on);
+        emit fired(on ? tr("Hazards locked out") : tr("Hazard lockout off"));
+    }
     else
     {
         keeper->armHazards();
@@ -2193,7 +2241,7 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
     return false;
 }
 
-void DeskRecord::goPressed(bool back)
+void DeskRecord::goPressed(bool back, bool toStart)
 {
     ControlMap *cm = m_doc->controlMap();
     ShowTreeController *st = m_doc->showTree();
@@ -2205,10 +2253,11 @@ void DeskRecord::goPressed(bool back)
     }
     ShowControl::Request r;
     r.chaser = list->chaser;
-    r.command = back ? ShowControl::Back : ShowControl::Go;
+    r.command = toStart ? ShowControl::ToStart : back ? ShowControl::Back : ShowControl::Go;
     // The one run path, with its double-GO guard (Q317: one press, no arm).
     if (m_doc->showControl()->run(r, ShowControl::RouteControlMap))
-        emit fired(back ? tr("Back: %1").arg(list->name) : tr("GO %1").arg(list->name));
+        emit fired(toStart ? tr("%1: back to the beginning. GO plays its first cue.").arg(list->name)
+                   : back ? tr("Back: %1").arg(list->name) : tr("GO %1").arg(list->name));
 }
 
 bool DeskRecord::bareStopIsDump(quint32 universe, quint32 channel, uchar value)
@@ -3197,11 +3246,13 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 emit fired(tr("Stop released"));
                 break;
             }
-            goPressed(role == Back);
+            // Shift + Back: to the beginning; nothing plays until GO.
+            goPressed(role == Back, role == Back && shiftHeld(universe));
             break;
         case HazardHold:
         case HazardArm:
         case HazardKill:
+        case HazardLockout:
             hazardInput(role, k, universe, channel, value);
             break;
         case Stop:
@@ -3417,8 +3468,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
 {
     const QString cueKey = settingsGroup() + QLatin1Char('/') + kSeededCueJobs;
     QStringList seededCue = QSettings().value(cueKey).toStringList();
+    const QString hitKey = settingsGroup() + QLatin1Char('/') + kSeededHitJobs;
+    QStringList seededHit = QSettings().value(hitKey).toStringList();
     const bool seenBefore = seededJobs->contains(identity);
-    if ((seenBefore && seededCue.contains(identity)) || m_holdJobSeeding)
+    const bool cueSeen = seenBefore && seededCue.contains(identity);
+    const bool hitSeen = seenBefore && seededHit.contains(identity);
+    if ((cueSeen && hitSeen) || m_holdJobSeeding)
         return false;
     /* A board first plugged in during a show gets its console keys when the
        show is back in Design (a key never takes on a job mid-show). */
@@ -3426,8 +3481,12 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         return false;
     if (!seenBefore)
         *seededJobs << identity;
-    seededCue << identity;
+    if (!seededCue.contains(identity))
+        seededCue << identity;
     QSettings().setValue(cueKey, seededCue);
+    if (!seededHit.contains(identity))
+        seededHit << identity;
+    QSettings().setValue(hitKey, seededHit);
     ControlMap *cm = m_doc->controlMap();
     SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
@@ -3445,7 +3504,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         if (!r.seed || !ControlMap::consoleJobFromRole(r.role, &t))
             continue;
         // Seeded before: only the keys added since (a cleared key stays cleared).
-        if (seenBefore && !ControlMap::isEditJob(t.type))
+        if (ControlMap::isHitJob(t.type) ? hitSeen : ControlMap::isEditJob(t.type) ? cueSeen : seenBefore)
             continue;
         if (taken.contains(r.channel))
         {
@@ -3504,6 +3563,9 @@ void DeskRecord::forgetJobsSeeded(const QString &identity)
     QStringList seededCue = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededCueJobs).toStringList();
     if (seededCue.removeAll(identity) > 0)
         QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededCueJobs, seededCue);
+    QStringList seededHit = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededHitJobs).toStringList();
+    if (seededHit.removeAll(identity) > 0)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeededHitJobs, seededHit);
 }
 
 int DeskRecord::moveShowJobs(QString *summary, QStringList *kept, const QHash<quint64, QString> &taken)

@@ -24,6 +24,8 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QDir>
+#include <QGuiApplication>
+#include <QScreen>
 
 #include "preshowcheck_test.h"
 #include "../common/shotdark.h"
@@ -38,6 +40,11 @@
 #include "preshowcheck.h"
 #include "showsettingsdialog.h"
 #include "programmercontroller.h"
+#include "outputrulekeeper.h"
+#include "scenevalue.h"
+#include "deskrecord.h"
+#include "scene.h"
+#include "../../../engine/test/iopluginstub/iopluginstub.h"
 #include "showoperate.h"
 #include "controlmap.h"
 #include "padrun.h"
@@ -48,6 +55,7 @@
 #include "qlcchannel.h"
 #include "scenery.h"
 #include "qlcfile.h"
+#include "video.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -519,6 +527,115 @@ void PreshowCheck_Test::thisComputer()
     QCOMPARE(page.line("wifi").state, PreshowCheck::Check);
 }
 
+/* The hazards the show fires: their nodes, their spotters, the kill, the
+   lockout -- and never in Operate's way. */
+void PreshowCheck_Test::hazardsReady()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ShowStatus::instance()->setAction("connections.universe", "Show in Connections", [](QWidget *, const QVariantList &) {});
+    PreshowCheck page(m_doc);
+    auto hz = [&page]() { page.rebuild(); return page.line("hazards"); };
+    QCOMPARE(hz().state, PreshowCheck::NotUsed);
+
+    Fixture *laser = dimmer(m_doc, "SL-LASER", 40);
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    QCOMPARE(k->hazards(), QList<quint32>() << laser->id());
+    QCOMPARE(hz().state, PreshowCheck::NotUsed);            // nothing fires it
+    Scene *look = new Scene(m_doc);
+    look->setValue(laser->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(look));
+
+    // Not sent anywhere.
+    PreshowCheck::Line l = hz();
+    QCOMPARE(l.state, PreshowCheck::NotReady);
+    QVERIFY2(l.items.contains("SL-LASER: universe 1 has no output"), qPrintable(l.items.join('|')));
+    QCOMPARE(l.fixLabel, QString("Show in Connections"));
+
+    // A node that never answered: here, and not in the footer's outputs line.
+    QVERIFY(patchStubOutput(m_doc));
+    IOPluginStub *stub = static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugin("I/O Plugin Stub"));
+    stub->m_targetAnswer = QLCIOPlugin::AnswerNone;
+    l = hz();
+    QCOMPARE(l.state, PreshowCheck::NotReady);
+    QVERIFY2(l.items.contains("SL-LASER: no answer yet from 10.0.0.7"), qPrintable(l.items.join('|')));
+    QCOMPARE(page.line("outputs").state, PreshowCheck::Ready);
+    stub->m_targetAnswer = QLCIOPlugin::AnswerHeard;
+
+    // Nobody, then a spotter whose phone isn't here.
+    QVERIFY(k->setSpottersOf(laser->id(), {}));
+    l = hz();
+    QCOMPARE(l.state, PreshowCheck::NotReady);
+    QVERIFY2(l.items.contains("SL-LASER: NO SPOTTER, so it never fires"), qPrintable(l.items.join('|')));
+    const quint32 sl = k->addSpotter("SL-SP1");
+    QVERIFY(k->setSpottersOf(laser->id(), { sl }));
+    l = hz();
+    QCOMPARE(l.state, PreshowCheck::NotReady);
+    QVERIFY2(l.items.join('|').contains("SL-SP1") && l.items.join('|').contains("SL-LASER won't fire"),
+             qPrintable(l.items.join('|')));
+    QCOMPARE(l.fixLabel, QString("Spotters…"));
+
+    // Here: what is left is the kill, not set (their phones have one).
+    k->setPhoneLapseMs(60000);
+    k->setSpotterPhones({ sl });
+    l = hz();
+    QCOMPARE(l.state, PreshowCheck::Check);
+    QCOMPARE(l.fixLabel, QString("Hazard Buttons…"));
+    // Set on a device that isn't here: worse than none.
+    DeskRecord::Binding b;
+    b.identity = "midi:APC MINI";
+    b.device = "APC MINI";
+    b.plugin = "MIDI";
+    b.channel = 5;
+    b.control = "Note 5, MIDI ch 1";
+    QVERIFY(m_doc->deskRecord()->setBinding(DeskRecord::HazardKill, b));
+    QCOMPARE(hz().state, PreshowCheck::NotReady);
+    m_doc->deskRecord()->setBinding(DeskRecord::HazardKill, DeskRecord::Binding());
+
+    // Locked out: said over the rest, and unlocked from here, still disarmed.
+    k->setHazardLockout(true);
+    l = hz();
+    QCOMPARE(l.state, PreshowCheck::NotReady);
+    QVERIFY2(l.text.startsWith("LOCKED OUT"), qPrintable(l.text));
+    page.fixButton("hazards")->click();
+    QVERIFY(!k->hazardsLockedOut());
+    QVERIFY(!k->anyHazardArmed());
+
+    // The phone goes with the page open: said, without a Check Again.
+    page.show();
+    k->setSpotterPhones({});
+    QTRY_COMPARE(page.line("hazards").state, PreshowCheck::NotReady);
+    // It never keeps the show out of Operate.
+    bool went = false;
+    page.offerOperate([&went]() { went = true; });
+    QVERIFY(page.goOperateButton()->isEnabled());
+    page.goOperateButton()->click();
+    QTRY_VERIFY(went);
+    stub->m_targetAnswer = QLCIOPlugin::AnswerUnknown;
+}
+
+void PreshowCheck_Test::videoScreens()
+{
+    // No clip with a screen of its own: no line about it.
+    Video *video = new Video(m_doc);
+    video->setName("Backdrop");
+    QVERIFY(m_doc->addFunction(video));
+    PreshowCheck page(m_doc);
+    const auto shown = [&page]() {
+        for (const PreshowCheck::Line &l : page.lines())
+            if (l.key == QLatin1String("videoscreens"))
+                return true;
+        return false;
+    };
+    QVERIFY(!shown());
+    video->setScreen(QGuiApplication::screens().count());
+    page.refresh();
+    QVERIFY(shown());
+    QCOMPARE(page.line("videoscreens").state, PreshowCheck::NotReady);
+    QVERIFY(page.line("videoscreens").items.join(" ").contains("Backdrop: Screen"));
+    m_doc->deleteFunction(video->id());
+}
+
 void PreshowCheck_Test::readinessFooter()
 {
     PreshowCheck page(m_doc);
@@ -702,6 +819,28 @@ void PreshowCheck_Test::screenshots()
     page.refresh();
     QTest::qWait(200);
     QVERIFY(page.grab().save(QStringLiteral("%1/%2-preshow-ready.png").arg(dir, tag)));
+
+    // Two lasers, two spotters, one phone here and a node still to answer.
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter("SL-SP1"), sr = k->addSpotter("SL-SP2");
+    Scene *look = new Scene(m_doc);
+    for (const char *name : { "SL-LASER", "SR-LASER" })
+    {
+        Fixture *laser = dimmer(m_doc, name, 40 + 10 * k->hazards().size());
+        laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+        k->rebuild();
+        look->setValue(laser->id(), 0, 255);
+        QVERIFY(k->setSpottersOf(laser->id(), { sl, sr }));
+    }
+    QVERIFY(m_doc->addFunction(look));
+    k->setPhoneLapseMs(60000);
+    k->setSpotterPhones({ sl });
+    IOPluginStub *stub = static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugin("I/O Plugin Stub"));
+    stub->m_targetAnswer = QLCIOPlugin::AnswerNone;
+    page.refresh();
+    QTest::qWait(200);
+    QVERIFY(page.grab().save(QStringLiteral("%1/%2-preshow-hazards.png").arg(dir, tag)));
+    stub->m_targetAnswer = QLCIOPlugin::AnswerUnknown;
 
     // The gone cue, said.
     const QList<quint32> cues = backwashShow(m_doc);

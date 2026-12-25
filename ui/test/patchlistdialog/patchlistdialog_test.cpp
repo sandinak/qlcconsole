@@ -227,7 +227,7 @@ void PatchListDialog_Test::theColumnsHaveNoChannelCount()
     }
     // No Ch: the mode says it. No Owner: everything is the tour's.
     QCOMPARE(cols, QStringList({ "Patch", "Fixture", "Make / model", "Mode", "Connection",
-                                 "Goes to", "Mounted on" }));
+                                 "Goes to", "Mounted on", "Groups" }));
     // A generic dimmer's mode says its count already.
     QCOMPARE(dlg.itemFor("Front")->text(PatchListDialog::ModeColumn), QString("4 Channel"));
     // An RGB panel's mode name doesn't say its count: it follows.

@@ -81,6 +81,10 @@ public:
          *  venue's own board; SurfaceAutoPatch::belongsElsewhere()). Not said, not in the
          *  footer: nothing is missing here. */
         bool otherDesk = false;
+        QString profile;            ///< its input profile, empty for none
+        /** Another port of a board that has its own universe (X-Touch EXT,
+         *  its DIN jacks): never a device of its own on a list. */
+        bool otherPort = false;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */
@@ -88,7 +92,12 @@ public:
 
     /** Every input patched to a device (a plugin whose lines are hardware):
      *  the open ones, and the ones kept offline whose plugin is here. */
-    QList<Device> devices() const;
+    QList<Device> devices() const { return devicesOf(m_doc); }
+    static QList<Device> devicesOf(const Doc *doc);
+
+    /** @p device without the address in brackets: "DualSense Wireless
+     *  Controller (aa-bb)" is "DualSense Wireless Controller". */
+    static QString plainName(const QString &device);
 
     /** A show was opened or cleared: forget what was said. The next notice
      *  names what is missing, not what is there. */
@@ -110,6 +119,14 @@ public:
 
     /** Say what changed now instead of after the settle time. */
     void settleNow();
+    /** "Not Used on This Computer" on the footer's line for @p universes:
+     *  their boards are not expected here (SurfaceAutoPatch::setNotUsed()),
+     *  and this computer's hazard keys on them are said once. */
+    void notUsedHere(QWidget *parent, const QVariantList &universes);
+    /** "Hazard arm, Hazard kill are on X-Touch INT, which this computer
+     *  doesn't use: …" for this computer's hazard keys on @p devices; empty
+     *  when none is there. */
+    static QString hazardKeysOn(const Doc *doc, const QStringList &devices);
 
     /** "Controller", "MIDI device" or "Input device", for @p plugin. */
     static QString kindName(const QString &plugin);

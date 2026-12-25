@@ -46,9 +46,25 @@ private slots:
      *  (a child's, an RGB bar's child Dimmer); from full with none. */
     void aLayersDimmerEffectScalesFromEachLightsOwnLevel();
     void aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow();
+    /** ...and so does what is taken out of the Show Tree: a detached cue
+     *  list or layer, a cloned cue; at once and in the show opened again. */
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree_data();
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree();
     /** A child with only a Colour keeps its parent's Dimmer under the
      *  parent's colour effect. */
     void aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect();
+    /** Replay in Design: the look before, then the cue with its fades and
+     *  effects; one layer, a carried-in one, a hit; and what ends it. */
+    void replayPlaysTheCueAgainFromTheEndOfTheOneBefore();
+    void replayPlaysOneLayerWithTheRestUp();
+    void aReplayedHitStaysOverItsCue();
+    void replayStartsAnEffectOver();
+    void aChangeReplaysOnceItStops();
+    /** A look's own wait and the cue's curve, which the preview leaves out. */
+    void replayPlaysALooksWaitAndTheCuesCurve();
+    void replayComesFromTheLastSubCueAndPastASkippedOne();
+    void replayEndsWhenSomethingElseTakesThePreview();
+    void replaySaysWhenThereIsNothingToReplay();
 
 private:
     bool loadShow(const QString &path);
@@ -57,6 +73,10 @@ private:
     QByteArray frame();
     void go(Chaser *c);
     void stop(Chaser *c);
+    /** @a function played alone for a second or so: the output then. */
+    QByteArray played(quint32 function);
+    /** The show saved to @a path and opened again. */
+    bool reopen(const QString &path);
 
 private:
     Doc *m_doc = nullptr;

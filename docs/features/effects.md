@@ -155,6 +155,11 @@ in Build ▸ Effects (**Runs ▸**):
   waits for Go). With neither, the effect's own length applies. Set a
   time to fix it.
 
+**Matrix Zips** and **Matrix Strobe** count instead: with Length on auto,
+Once is one zip or one flash, and N times is that many. The first starts at
+the GO or the press, on the beat or free, and the pixels end dark. Set a
+Length and it repeats for that long, as before.
+
 On a **WLED's own effect** (picked from the WLED tab), the WLED fixtures
 run the effect themselves, and Runs sets how long they run it: Once is one
 run's Length, not one cycle of the effect. A WLED effect that keeps
@@ -185,13 +190,17 @@ then holds its floor or releases. Looping, the spread stays an offset in
 the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
-A **Toggle** button on a hit that carries a Once or N times effect plays
-it again when you press after it has finished: the hit stays on, and it
-breathes again. A press while it is still playing turns the hit off, as
-for any Toggle. So to turn such a hit off after its breath has ended,
-press once to start the next breath and press again during it (or use a
-Stop all button). **Flash** breathes on every press as before, and a hit
-with no one-shot is on and off as ever.
+**A hit that carries a Once or N times effect lets go by itself** when the
+run is over (all of them, if it has several), in Design and Operate,
+whatever fired it: a console key, a button, the pad. The cue is back, and
+the next press plays the hit again. At the end makes no difference there:
+the effect keeps its last frame until the hit is off. A press on a
+**Toggle** while it is still playing turns the hit off, as for any Toggle.
+A hit whose effect loops ends by itself too, after its
+[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
+until you let go. A button or key
+on a look or a collection that is no hit stays on after the run, and the
+next press plays it again.
 
 Each new start of what carries the effect plays a Once or N times effect
 again from its start. That includes a cue's **GO** (also the next cue
@@ -384,6 +393,7 @@ colour. Once the look has stopped, starting it again spreads it again.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the spell to reach the last light (6) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, lights are reached a little early or late at random and glow faintly in the colour just before (0.2) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target are reached together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own. Not for a spell in from Stage Left or Stage Right |
 | **Flash** | How bright and white a light flashes as the spell reaches it (0.5) |
 | **Seed** | The same seed gives the same ragged front every run (1) |
 
@@ -600,6 +610,7 @@ instead.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the fire to reach the farthest head (8) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, heads catch a little early or late at random and kindle with a faint ember just before (0.3) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target catch together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own |
 | **Flare** | How bright and white a head flares as it catches (0.6) |
 | **Colours** | **Fire**, the fire's own colours (the default); or **Front and Behind**, the look's first colour as the front and its second as the backfill behind it |
 | **Front Width** | Front and Behind: seconds each head holds the front's colour before the backfill reaches it (1.5; 0.1 to 20) |
@@ -782,8 +793,16 @@ step, so the chase is not offered for it.
 | **Lights** | All on the same pattern, or each laser a step on from the last |
 
 Only the pattern is set. Turning the laser on, its colour and its size stay
-with the scene's other looks, and a hazardous laser still needs its hold
-before it lights ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+with the scene's other looks.
+
+**It never steps a laser that is a hazard**, armed or not: a hazard takes
+only the levels its cue sets, never an effect's
+([Hazards and arming](fixture-manager.md#hazards-and-arming)). That is a
+laser of class 3R or above, and one whose definition gives no class, as
+none of the bundled ones do. Where the label says class 1 to 2M, set
+**Laser class** on the definition's Hazard tab and the chase runs. For the
+others, set the pattern in each cue; Show Review lists the cues where an
+effect is on a hazard (**FIX-24**).
 
 ## Pixels and grids
 

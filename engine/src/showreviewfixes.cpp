@@ -54,6 +54,7 @@ const QHash<QString, Row> &rows()
     { "PAT-05", { F::GoThere, tr("Two venue files claim the same channels: change the address of one in Fixtures, or edit the venue's kept channels.") } },
     { "PAT-06", { F::GoThere, tr("Give this universe an output in Connections ▸ Devices, or move its fixtures to a universe that has one.") } },
     { "FIX-01", { F::GoThere, tr("Install the definition for %f (Fixture Editor, or copy its .qxf into the user fixtures folder), or open the show where it was built and save it as .qlcc so it carries the definition.") } },
+    { "FIX-30", { F::GoThere, tr("Open the show on the computer that has the modifier and save it there: the show then carries it. Or put its .qxmt file in this computer's modifier folder (the footer's entry names it) and open the show again, or choose another modifier in Fixtures ▸ Channel Behaviour & Modifiers….") } },
     { "FIX-02", { F::GoThere, tr("Open the definition of %f in the Fixture Editor and fix what it lists, or pick a corrected definition for the fixture.") } },
     { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in Rig Overview so focus calls can aim it.") } },
     { "FIX-07", { F::GoThere, tr("Enter lumens and watts on the definition of %f, Physical tab, so the plot and power checks stop guessing.") } },
@@ -65,11 +66,16 @@ const QHash<QString, Row> &rows()
     { "FIX-18", { F::GoThere, tr("Set the beam angle and the pan/tilt range on the definition of %f, Physical tab, so the plot can draw its beam.") } },
     { "FIX-19", { F::GoThere, tr("Load the missing gobo into %f in Gobo Wheels, or choose another slot in the cues that use it.") } },
     { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally."), kSafety } },
-    { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you."), kSafety } },
+    { "FIX-21", { F::GoThere, tr("Set Behaves as on %f back to Auto in Fixtures. Its definition makes it a hazard; to change that, edit the definition or a copy of it. This is a safety decision, so it is never done for you."), kSafety } },
+    { "FIX-26", { F::GoThere, tr("Look at the real %f with every channel at 0, on its key switch until you have. Then mark its channels in the Fixture Editor's Hazard tab, or accept this once you have seen it dark. Safety: never changed for you."), kSafety } },
+    { "FIX-27", { F::GoThere, tr("Open the definition of %f in the Fixture Editor, Hazard tab, and confirm each channel against its manual. Safety: never confirmed for you."), kSafety } },
+    { "FIX-28", { F::GoThere, tr("Find the value that turns %f off in its manual, or by trying it with the key switch in reach, and set it in the Fixture Editor's Hazard tab. Until then use its key switch. Safety: never guessed for you."), kSafety } },
     { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
-    { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you."), kSafety } },
+    { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and check it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed one is best said by its definition: the Fixture Editor's Hazard tab. Safety: its spotters are never changed for you."), kSafety } },
+    { "FIX-29", { F::OneClick, tr("Fix (this finding alone, never Fix All Safe) puts what the row says on %f, here and at every venue, and takes the row away: nothing gets less protected. Then check them in Show Settings ▸ Hazards."), kSafety } },
     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you."), kSafety } },
+    { "FIX-31", { F::GoThere, tr("Choose the crew station that moves %f: Fixture Properties, Moved by. Stations are named in Show Settings ▸ Crew.") } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
     { "FX-03", { F::GoThere, tr("Open the effect and give it something to move: more than one step, a size above 0, a speed above 0.") } },
     { "FX-07", { F::GoThere, tr("Choose a script for the effect look in its scene, or install the script it names on this computer.") } },
@@ -203,10 +209,9 @@ QString ShowReview::howToFix(const ReviewFinding &finding, Doc *doc)
 
 bool ShowReview::oneClickApplies(const ReviewFinding &finding)
 {
-    /* FIX-23 Confirm (hazard workflow H3): only a guessed hazard whose type
-       can have a row, as the check marks it. */
-    if (finding.check == QLatin1String("FIX-23"))
-        return finding.jump == QLatin1String("hazardtype") && finding.jumpData.size() == 1;
+    // An old show's hazard type row: named by its key (its fixtures may all be away).
+    if (finding.check == QLatin1String("FIX-29"))
+        return !finding.jumpData.isEmpty();
     // PAT-01 / PAT-02 move one fixture: each needs fixture targets.
     if (finding.check != QLatin1String("PAT-01") && finding.check != QLatin1String("PAT-02"))
         return false;

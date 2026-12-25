@@ -873,7 +873,7 @@ void AppViews_Test::virtualConsoleKeysDontClashWithTheApp()
         QVERIFY2(!app.contains(a->shortcut().toString()),
                  qPrintable(QString("%1 (%2) is also an app shortcut").arg(a->text(), a->shortcut().toString())));
     QCOMPARE(vc->m_addButtonMatrixAction->shortcut(), QKeySequence("CTRL+SHIFT+G"));
-    QCOMPARE(vc->m_addAnimationAction->shortcut(), QKeySequence("CTRL+SHIFT+N"));
+    QCOMPARE(vc->m_addAnimationAction->shortcut(), QKeySequence("CTRL+SHIFT+E"));
     vc->disableEdit();
 }
 
@@ -2631,6 +2631,9 @@ void AppViews_Test::theShowTreeAndRunWearTheirOwnIcons()
 void AppViews_Test::pagesSquashWithTheWindow()
 {
     m_app->setWorkspaceView(App::ConsoleView);
+    // With the ready light at its longest: "No outputs: preview only · n to check".
+    ShowStatus::instance()->setStatus("test.squash", ShowStatus::Warning, "A test problem");
+    auto clear = qScopeGuard([]() { ShowStatus::instance()->clearStatus("test.squash"); });
     for (int i = 0; i < m_app->m_tab->count(); i++)
     {
         const QString tab = m_app->m_tab->tabText(i);
@@ -2639,6 +2642,14 @@ void AppViews_Test::pagesSquashWithTheWindow()
         m_app->m_tab->setCurrentIndex(i);
         QCoreApplication::processEvents();
         const int w = m_app->m_tab->widget(i)->minimumSizeHint().width();
+        if (tab == QLatin1String("Run") && qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            for (int width : { 760, 1024 })
+            {
+                m_app->resize(width, 640);
+                QTest::qWait(100);
+                m_app->m_tab->widget(i)->grab().save(QStringLiteral("%1/run-no-outputs-%2.png")
+                                                         .arg(qEnvironmentVariable("QLC_SHOT_DIR")).arg(width));
+            }
         QVERIFY2(w <= 700, qPrintable(QString("%1 is at least %2 px wide").arg(tab).arg(w)));
     }
 }
@@ -3649,15 +3660,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3666,11 +3677,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3683,11 +3694,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this
@@ -5219,7 +5230,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5417,7 +5428,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);
@@ -5451,7 +5462,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);
@@ -6481,8 +6493,25 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     const QList<ShowStatus::Entry> before = status->allEntries();
     for (const ShowStatus::Entry &e : before)
         status->clearStatus(e.key);
+    // And the ready light's last look at that test's show: it looks again
+    // only from the event loop, which this test never turns.
+    QVERIFY(ReadyLight::instance() != nullptr);
+    ReadyLight::instance()->apply({});
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
+    // The Run tab's badge says the same, as calmly: never STAGE AT RISK here.
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QLabel badge;
+    rl->attach(&badge);
+    auto badgeRed = [&badge]() { return badge.styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
+    PreshowCheck::Line noOutput;
+    noOutput.key = QStringLiteral("outputs");
+    noOutput.state = PreshowCheck::NotReady;
+    noOutput.text = QStringLiteral("No universe has an output: nothing reaches the rig.");
+    rl->apply({ noOutput });
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(!badgeRed());
 
     // Universes with fixtures going nowhere: what the chip already says.
     status->setStatus("universes.nooutput", ShowStatus::Warning,
@@ -6495,6 +6524,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     // Something else to look at: counted, still grey.
     status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
     QCOMPARE(chip->text(), QString("No outputs: preview only · 1 to check"));
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("A test problem"));
 
@@ -6512,14 +6542,16 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     /* R2: one ready light. With a rig the chip is Before the House Opens'
        verdict, raised by the footer's entries: a warning is CHECK (amber),
        an error STAGE AT RISK (red). */
-    ReadyLight *rl = ReadyLight::instance();
-    QVERIFY(rl != nullptr);
+    rl->apply({});
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
     QVERIFY(!isRed());
     QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
     status->setStatus("test.error", ShowStatus::Error, "A test error");
     QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(badgeRed());
     status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");
@@ -9149,6 +9181,263 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     typeKey(tree, Qt::Key_D, Qt::ControlModifier);
     QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
     QCOMPARE(videoSpy.count(), 0);
+}
+
+/* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
+   words, 2026-12-24: "cmd shift , should be show settings"). */
+void AppViews_Test::shiftCmdCommaOpensShowSettings()
+{
+    m_app->clearDocument();
+    m_app->doc()->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() {
+        m_app->doc()->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    QAction *show = m_app->findChild<QAction *>(QStringLiteral("fileShowSettings"));
+    QAction *app = m_app->findChild<QAction *>(QStringLiteral("appSettings"));
+    QVERIFY(show && app);
+    const QKeySequence key(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma);
+    QCOMPARE(show->shortcut(), key);
+    QCOMPARE(show->shortcutContext(), Qt::ApplicationShortcut);
+    QCOMPARE(app->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
+    // Nothing else holds it, at any context (two on one key fire neither).
+    for (QAction *a : m_app->findChildren<QAction *>())
+        if (a != show)
+            QVERIFY2(!a->shortcuts().contains(key), qPrintable(a->text()));
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != key, qPrintable(sc->objectName()));
+
+    QSignalSpy appOpened(app, &QAction::triggered);
+    int opened = 0;
+    int n = 0;
+    for (const QString &tab : { QStringLiteral("Show Tree"), QStringLiteral("Fixtures"), QStringLiteral("Shows"),
+                                QStringLiteral("Virtual Console") })
+    {
+        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
+        m_app->activateWindow();        // the last dialog took the activation with it
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        QTimer::singleShot(0, m_app, [&opened]() {
+            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg != nullptr);
+            ++opened;
+            dlg->reject();
+        });
+        QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(opened, ++n);
+    }
+    QCOMPARE(appOpened.count(), 0);
+
+    // Greyed in Operate, as the menu item is: the key opens nothing.
+    m_app->slotModeOperate();
+    QCOMPARE(m_app->doc()->mode(), Doc::Operate);
+    QSignalSpy showOpened(show, &QAction::triggered);
+    QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(showOpened.count(), 0);
+    m_app->slotModeDesign();
+}
+
+/* ⌘N is each tab's own New (his words, 2026-12-23: "new cue in show tree,
+   new fixture in fixtures, new universe in connections, new track in
+   timeline ... shift cmd n was new file"), wherever in the tab the focus is.
+   It never starts a new show; a tab with nothing to add says so. */
+void AppViews_Test::cmdNMakesTheTabsOwnThing()
+{
+    const App::WorkspaceView was = m_app->workspaceView();
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::EverythingView);
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    auto restore = qScopeGuard([this, was]() {
+        m_app->doc()->setMode(Doc::Design);
+        m_app->clearDocument();
+        m_app->setWorkspaceView(was);
+    });
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("Timeline"));
+    QVERIFY(doc->addFunction(show));
+    ShowTreeController *st = doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("P")), QStringLiteral("Main"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("One"));
+
+    // The keys: one owner each in the whole app.
+    QAction *newHere = m_app->findChild<QAction *>(QStringLiteral("editNewHere"));
+    QVERIFY(newHere != nullptr);
+    QCOMPARE(newHere->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_N));
+    QCOMPARE(newHere->shortcutContext(), Qt::ApplicationShortcut);
+    QCOMPARE(m_app->m_fileNewAction->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+    QCOMPARE(m_app->m_fileNewAction->shortcutContext(), Qt::ApplicationShortcut);
+    for (QAction *a : m_app->findChildren<QAction *>())
+        if (a != newHere && a != m_app->m_fileNewAction && a->shortcutContext() != Qt::WidgetShortcut)
+            for (const QKeySequence &k : a->shortcuts())
+                QVERIFY2(k != newHere->shortcut() && k != m_app->m_fileNewAction->shortcut(), qPrintable(a->text()));
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != newHere->shortcut() && sc->key() != m_app->m_fileNewAction->shortcut(),
+                 qPrintable(QStringLiteral("%1 \"%2\" on %3 %4").arg(sc->key().toString(), sc->objectName(),
+                                QString::fromLatin1(sc->parent()->metaObject()->className()),
+                                sc->parent()->objectName())));
+
+    QSignalSpy fileNew(m_app->m_fileNewAction, &QAction::triggered);
+    DumpWatch dialogs(m_app);       // closes the dialogs the keys open
+    auto press = [this](QWidget *w) {
+        m_app->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        typeKey(w, Qt::Key_N, Qt::ControlModifier);
+    };
+    auto label = [this]() { return m_app->newThing().label; };
+
+    // Show Tree: a cue, from the tree, the Library and the command line.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QTreeWidget *tree = view->findChild<QTreeWidget *>(QStringLiteral("stTree"));
+    QVERIFY(tree != nullptr);
+    int cues = 1;
+    for (QWidget *w : { static_cast<QWidget *>(tree), static_cast<QWidget *>(view->library()),
+                        static_cast<QWidget *>(view->findChild<QLineEdit *>(QStringLiteral("stCueName"))) })
+    {
+        QVERIFY(w != nullptr);
+        QVERIFY(view->selectNode(cue));
+        press(w);
+        ++cues;                     // (not in the macro: it looks again and again)
+        QTRY_COMPARE(st->cueList(list)->cues.count(), cues);
+        tree->setFocus();           // its name, as it is
+        QTRY_VERIFY(!view->isRenaming());
+        QCoreApplication::processEvents();
+    }
+
+    // Fixtures: Add Fixture….
+    QWidget *page = showFront(m_app, QStringLiteral("Fixtures"));
+    QCOMPARE(page, static_cast<QWidget *>(FixtureManager::instance()));
+    QCOMPARE(label(), QString::fromUtf8("New Fixture\u2026"));
+    QSignalSpy fixture(FixtureManager::instance()->m_addAction, &QAction::triggered);
+    press(FixtureManager::instance()->m_fixtures_tree);
+    QTRY_COMPARE(fixture.count(), 1);
+
+    // Connections: a universe.
+    page = showFront(m_app, QStringLiteral("Connections"));
+    QVERIFY(page != nullptr);
+    QCOMPARE(label(), QString("New Universe"));
+    const quint32 universes = doc->inputOutputMap()->universesCount();
+    QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier);
+    QTRY_COMPARE(doc->inputOutputMap()->universesCount(), universes + 1);
+
+    // The Timeline: a track (or a function, from the same dialog).
+    page = showFront(m_app, QStringLiteral("Shows"));
+    QCOMPARE(page, static_cast<QWidget *>(ShowManager::instance()));
+    QAction *track = ShowManager::instance()->findChild<QAction *>(QStringLiteral("addFunction"));
+    QVERIFY(track != nullptr && track->isEnabled());
+    QCOMPARE(label(), QString::fromUtf8("New Track or Function\u2026"));
+    QSignalSpy tracks(track, &QAction::triggered);
+    press(ShowManager::instance()->findChild<MultiTrackView *>());
+    QTRY_COMPARE(tracks.count(), 1);
+
+    // Functions and Build: a scene. The Virtual Console: a button.
+    QVERIFY(showFront(m_app, QStringLiteral("Functions")) != nullptr);
+    QCOMPARE(label(), QString("New Scene"));
+    int functions = doc->functions().count();
+    QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier);
+    QTRY_COMPARE(doc->functions().count(), functions + 1);
+    QVERIFY(showFront(m_app, QStringLiteral("Build")) != nullptr);
+    QVERIFY2(label().startsWith(QStringLiteral("New ")), qPrintable(label()));
+    QVERIFY(showFront(m_app, QStringLiteral("Virtual Console")) != nullptr);
+    QCOMPARE(label(), QString("New Button"));
+    VCFrame *contents = VirtualConsole::instance()->contents();
+    const int buttons = contents->findChildren<VCButton *>().count();
+    QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier);
+    QTRY_COMPARE(contents->findChildren<VCButton *>().count(), buttons + 1);
+
+    // The Lighting Studio: a target position; locked, it says so.
+    QVERIFY(showFront(m_app, QStringLiteral("Lighting Studio")) != nullptr);
+    QCOMPARE(label(), QString("New Target Position"));
+    doc->monitorProperties()->setLayoutLocked(true);
+    QVERIFY(label().isEmpty());
+    QVERIFY2(m_app->newThing().whyNot.contains(QStringLiteral("locked")), qPrintable(m_app->newThing().whyNot));
+    doc->monitorProperties()->setLayoutLocked(false);
+
+    // Run and Simple Desk have nothing to add: nothing happens, said below.
+    functions = doc->functions().count();
+    for (const QString &tab : { QStringLiteral("Run"), QStringLiteral("Simple Desk") })
+    {
+        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
+        QVERIFY2(label().isEmpty(), qPrintable(tab + label()));
+        m_app->statusBar()->clearMessage();
+        QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier);
+        QVERIFY2(m_app->statusBar()->currentMessage().contains(QStringLiteral("nothing to add")),
+                 qPrintable(tab + m_app->statusBar()->currentMessage()));
+    }
+    QCOMPARE(doc->functions().count(), functions);
+    QCOMPARE(st->cueList(list)->cues.count(), cues);
+
+    // At Student, where some of the tabs' own add items are folded away, the
+    // level's stand-in for a folded key doesn't take it.
+    const ShowLevel::Level level = ShowLevel::instance()->level();
+    ShowLevel::instance()->setLevel(ShowLevel::Student);
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != newHere->shortcut(), "a folded action's stand-in holds the key");
+    ShowLevel::instance()->setLevel(level);
+
+    // The Edit menu names it, with the key in its column.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    QVERIFY(view->selectNode(cue));
+    QMenu *edit = qobject_cast<QMenu *>(newHere->parent());
+    QVERIFY(edit != nullptr);
+    emit edit->aboutToShow();
+    QCOMPARE(newHere->text(), view->newHereLabel());
+    QVERIFY2(newHere->text().startsWith(QStringLiteral("New Cue After ")), qPrintable(newHere->text()));
+
+    // In all of that, never a new show.
+    QCOMPARE(fileNew.count(), 0);
+}
+
+/* ⇧⌘N is New on every tab, and a show that is open is never closed without
+   a question, saved or not: Return and Esc keep it. */
+void AppViews_Test::newShowAlwaysAsksFirst()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() { m_app->clearDocument(); });
+    ShowTreeController *st = doc->showTree();
+    auto fill = [&]() {
+        st->addCue(st->addCueList(st->addProduction(QStringLiteral("P")), QStringLiteral("Main")), -1,
+                   QStringLiteral("One"));
+        doc->resetModified();
+    };
+    fill();
+    int asked = 0;
+    auto answer = [this, &asked](bool start) {
+        QTimer::singleShot(0, m_app, [&asked, start]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box != nullptr);
+            QCOMPARE(box->objectName(), QString("newShowBox"));
+            QVERIFY(box->defaultButton() != nullptr && box->defaultButton() == box->escapeButton());
+            ++asked;
+            if (start)
+                box->findChild<QPushButton *>(QStringLiteral("newShowStart"))->click();
+            else
+                box->defaultButton()->click();
+        });
+    };
+    int n = 0;
+    for (const QString &tab : { QStringLiteral("Show Tree"), QStringLiteral("Fixtures"), QStringLiteral("Shows"),
+                                QStringLiteral("Virtual Console") })
+    {
+        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
+        doc->resetModified();
+        answer(false);
+        QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(asked, ++n);
+        QCOMPARE(st->productions().count(), 1);
+    }
+    m_app->activateWindow();        // the question took the activation with it
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    answer(true);
+    QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(asked, ++n);
+    QVERIFY(st->productions().isEmpty());
+    // An empty show: nothing to lose, nothing asked.
+    doc->resetModified();
+    m_app->slotFileNewAsking();
+    QCOMPARE(asked, n);
 }
 
 void AppViews_Test::cmdASelectsEveryClipOnTheTimeline()

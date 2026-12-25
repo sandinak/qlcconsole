@@ -261,6 +261,39 @@ QStringList PadRun::mapLines(PadNames::Family family)
     return out;
 }
 
+QString PadRun::keyTokens(Action action)
+{
+    auto token = [](GamepadRole::Role role) {
+        return QStringLiteral("{%1}").arg(PadNames::name(role, PadNames::Xbox));
+    };
+    const QString plus = QStringLiteral(" + ");
+    if (action == EmergencyStop)
+        return QStringList({ token(GamepadRole::LB), token(GamepadRole::RB), token(GamepadRole::LeftTrigger),
+                             token(GamepadRole::RightTrigger) }).join(plus);
+    if (!needsSafety(action))
+        return QString();
+    return token(safetyRole()) + plus + token(roleFor(action));
+}
+
+QString PadRun::keysNow(Action action) const
+{
+    const QString keys = keyTokens(action);
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (keys.isEmpty() || iom == nullptr || m_pc == nullptr)
+        return QString();
+    const bool stop = action == EmergencyStop;
+    // Stopped is over a walk or a tool too: then the pad is still theirs.
+    if (!stop && (!m_enabled || !padRunSupported() || isFocusing() || isWalking() || !holder().isEmpty()))
+        return QString();
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip != nullptr && ip->isPatched() && (stop || hasJob(u, ControllerJobs::RunCues)) && m_pc->isPadUniverse(u))
+            return PadNames::expand(keys, m_pc->padFamilyOf(m_armed && !stop ? m_armUniverse : u), PadNames::Glyph);
+    }
+    return QString();
+}
+
 ShowControl::Command PadRun::commandFor(Action action)
 {
     switch (action)
@@ -967,13 +1000,22 @@ void PadRun::letGoFinishedOneShots()
 {
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     EffectScriptRunner *esr = m_doc != nullptr ? m_doc->effectScriptRunner() : nullptr;
-    if (st == nullptr || esr == nullptr || m_doc->mode() != Doc::Operate)
+    if (st == nullptr || esr == nullptr)
         return;
+    /* At a run's end too, not a blink later: what is under the hit comes
+       straight back. (Here: the Doc makes the runner after this.) */
+    connect(esr, &EffectScriptRunner::runsEnded, this, &PadRun::letGoFinishedOneShots, Qt::UniqueConnection);
+    /* In Design too: a hit fired there from its key stayed on after its run,
+       its button lit, and the next press did nothing. The hit picked in the
+       tree is no part of this: a preview plays the hit's looks, not the hit. */
     bool any = false;
     for (quint32 h : allHits())
     {
         Function *f = m_doc->function(st->lookFunction(h));
         if (f == nullptr || !f->isRunning() || esr->oneShotState(f->id()) != 1)
+            continue;
+        // Its Hold is longer than its run: ShowTreeController ends it.
+        if (st->hitHoldLeft(h))
             continue;
         // Its run is over: stop it, and the cue's own levels come back.
         f->stop(FunctionParent::master());
@@ -1145,6 +1187,7 @@ void PadRun::clear(bool four)
     else
     {
         m_held.clear();
+        letHeldHit();
         for (Pad &p : m_pads)
         {
             p.stopFired = false;
@@ -1207,6 +1250,21 @@ QString PadRun::toolOverFocus() const
     return QString();
 }
 
+void PadRun::letHeldHit()
+{
+    if (rtDown() || m_doc == nullptr || m_doc->showTree() == nullptr)
+        return;
+    m_doc->showTree()->letHits(QStringLiteral("pad"));
+}
+
+bool PadRun::rtDown() const
+{
+    for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
+        if (it.value().rt.isDown())
+            return true;
+    return false;
+}
+
 bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
 {
     /* Each line keeps its own reading (its trigger hysteresis); the pad's
@@ -1222,6 +1280,7 @@ bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
             /* RT's press is the pad's: not when another line of it has RT
                down already (one pull, one hit). */
             rtPressed = line.rt.update(value / 255.0f) && !downElsewhere(universe, role);
+            letHeldHit();
             break;
         default:                        break;
     }
@@ -1308,6 +1367,7 @@ void PadRun::forgetPad(quint32 universe)
        holds all four of a stop that really fired, so a squeeze completed
        afresh -- on a line that joins mid-squeeze too -- stops. */
     m_held.remove(universe);
+    letHeldHit();
     m_walkTriggers.remove(universe);
     // The walk's modifier and level, if it was the walker's pad.
     if (isWalking() && m_pc != nullptr && m_pc->controllerOwner() != UINT_MAX
@@ -2104,6 +2164,9 @@ bool PadRun::fireHit()
     if (f == nullptr)
         return refuse(tr("No hit armed."));
     nextHitTurn();
+    // Kept pulled, the hit stays up past its own time, as from any control.
+    if (rtDown())
+        st->holdHit(pick, QStringLiteral("pad"));
     f->start(m_doc->masterTimer(), FunctionParent::master());
     const ShowTree::Cue *c = st->cue(pick);
     m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
@@ -2208,7 +2271,8 @@ QString PadRun::hitText() const
         return QString();
     const ShowTreeController *st = m_doc->showTree();
     const ShowTree::Cue *c = st->cue(hit);
-    QString name = c != nullptr ? c->name : QString();
+    // A cue's hit with its number: "Hit ▸ H1 Ahhh".
+    QString name = c == nullptr ? QString() : st->hitNumber(hit).isEmpty() ? c->name : st->hitName(hit);
     if (name.isEmpty())
         if (const Function *f = m_doc->function(st->lookFunction(hit)))
             name = f->name();

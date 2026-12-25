@@ -1728,7 +1728,7 @@ bool ProgrammerController::isHighlightActive() const
     return m_highlightActive;
 }
 
-void ProgrammerController::setHighlightActive(bool active)
+void ProgrammerController::setHighlightActive(bool active, uint fadeMs)
 {
     if (m_highlightActive == active)
         return;
@@ -1737,7 +1737,9 @@ void ProgrammerController::setHighlightActive(bool active)
     // so take the locked copy of the selection FIRST and call out with no
     // lock held.
     const QList<quint32> selection = programmerSelection();
-    if (m_highlightEffect)
+    if (m_highlightEffect && !active && fadeMs > 0)
+        m_highlightEffect->fadeOut(fadeMs);
+    else if (m_highlightEffect)
         m_highlightEffect->setFixtures(active ? selection : QList<quint32>());
     emit highlightActiveChanged(active);
 }
@@ -2519,6 +2521,12 @@ void ProgrammerController::resetMoveInBlack()
     m_markPlanner->setDarkGapMs(MarkPlanner::defaultDarkGapMs());
     m_markPlanner->setEnabled(false);
     emit autoMoveInBlackChanged(false);
+}
+
+void ProgrammerController::letGoOfMoveInBlack()
+{
+    if (m_markPlanner != nullptr)
+        m_markPlanner->letGo();
 }
 
 int ProgrammerController::moveInBlackPresetCount() const
@@ -5083,6 +5091,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
             // Building a look is not the show: a Show-only fixture stays safe.
             fader->setHoldsShowOnly(true);
+            fader->setNotACommand(true);        // nor does it move a curtain
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }
@@ -5098,7 +5107,9 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
     // them so the rest of the show can take over cleanly (same reasoning as
     // VCSlider::writeDMXLevel).
     const QLCChannel *qch = fxi->channel(channel);
-    if (qch != NULL && qch->group() != QLCChannel::Intensity)
+    // A curtain's stays: the output never gets it, but the plot draws it
+    // (Universe::previewedValue()).
+    if (qch != NULL && qch->group() != QLCChannel::Intensity && !FixtureRest::freezesOnStop(fxi))
         fc->addFlag(FadeChannel::AutoRemove);
 
     fc->setStart(fc->current());

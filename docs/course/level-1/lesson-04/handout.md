@@ -88,8 +88,9 @@ only play when you run the cues with **GO**.
 
 ### Play it
 
-8. Click **Spring Show** in the tree, so no cue is being previewed, then
-   click the **Run** tab (⇧⌘7). Keep the Rig Overview in view.
+8. Click **1.0.0 Pose**, because GO starts at the cue you clicked last.
+   Then click **Spring Show** in the tree, so no cue is being previewed,
+   and the **Run** tab (⇧⌘7). Keep the Rig Overview in view.
    - *You should see:* a **Timing** column reading *fade 3s*, *fade 2s*,
      nothing for the chorus (a snap), *follow 2s* and *fade 3s*.
 9. Press **GO** and watch the cyc.
@@ -118,7 +119,7 @@ only play when you run the cues with **GO**.
 |---|---|
 | The box went back to its old time | **Esc** puts the old time back. Type it again, then press **Return** or click the next cue. |
 | Nothing fades when you click cues | That's expected: fades only play with **GO** in the Run tab. |
-| GO starts in the middle | Press **Stop**; the next **GO** starts from 1.0.0. |
+| GO starts in the middle | In Design, GO starts at the cue you clicked last. Press **Stop**, then **⇧**-click **Back**: the next **GO** starts from 1.0.0. |
 | The Solo never follows on its own | Check that the Scream's **Next cue plays on** reads **Auto-follow after 2.00 s**, not **GO**. |
 
 ## Done early? (Extension)

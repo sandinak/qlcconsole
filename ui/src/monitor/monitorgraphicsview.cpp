@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <tuple>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QApplication>
@@ -63,11 +64,14 @@
 #include "monitorgraphicsview.h"
 #include "itemicons.h"
 #include "hazardviz.h"
+#include "onview.h"
 #include "outputrulekeeper.h"
 #include "blockingview.h"
 #include "selectionmenu.h"
 #include "programmingmanager.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
+#include "focusmenu.h"
 #include "itemlock.h"
 #include "stagemarklabel.h"
 #include "stagepieceitem.h"
@@ -175,6 +179,10 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     m_hazardViz = new HazardViz(m_doc, this);
     connect(m_hazardViz, &HazardViz::changed, this, [this]() { viewport()->update(); });
 
+    // What the lights on the plot show now, in its corner (it scrolls under it).
+    m_onView = new OnViewTag(m_doc, this);
+    m_onView->setMargins(8, 8);
+
     // Select-together grouping: whenever the selection changes, pull in the
     // group-mates of any selected grouped item. Also re-emitted for the toolbar
     // Group/Ungroup enabled state. Kept a DIRECT (synchronous) connection so
@@ -207,6 +215,14 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
             const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
             for (auto it = m_fixtures.begin(); it != m_fixtures.end(); ++it)
                 it.value()->setHeldForEdit(k->heldForEdit(it.key()));
+        });
+    // A hazard in Design is drawn as its cue sets it: a pick redraws it.
+    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardPictureChanged, this, [this]() {
+            for (quint32 fid : m_doc->outputRuleKeeper()->hazards())
+                if (MonitorFixtureItem *item = m_fixtures.value(fid, nullptr))
+                    item->slotUpdateValues();
+            rebuildEmissionOverlay();
         });
     // Parked: the P beside it (board Q351).
     if (m_doc != nullptr && m_doc->programmer() != nullptr)
@@ -269,13 +285,8 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
             this, [this]() { emit rulersChanged(); });
 
     // Cmd/Ctrl+Z undoes the last move, paste or edit.
-    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, this);
-    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
     // Cmd/Ctrl+Shift+Z does again what was undone, where it can.
-    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, this);
-    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+    addUndoKeys(this);
 
     // Cmd/Ctrl+A selects everything that can be selected.
     QShortcut *allSc = new QShortcut(QKeySequence::SelectAll, this);
@@ -322,6 +333,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
        warnings exist for -- so a rig change re-checks, coalesced the same way. */
     connect(m_scene, &QGraphicsScene::selectionChanged,
             this, &MonitorGraphicsView::scheduleReachOverlay);
+    // A light let go of goes back to its place in Plot Layers' order.
+    connect(m_scene, &QGraphicsScene::selectionChanged,
+            this, &MonitorGraphicsView::scheduleDrawOrder);
     /* A reveal lasts until you select something else: the fixtures a bubble
        stands for go back under it, and their tags and footprints with them. */
     /* Readouts are stacked on screen, so again when the view moves or a line
@@ -363,6 +377,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
         connect(m_doc, &Doc::fixtureChanged, this, stale);
     }
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
+        // Lights kept out only while selected go back behind their count.
+        if (m_keptWhileSelected)
+            scheduleCountsForZoom();
         if (m_settingRevealSelection)
             return;
         if (!m_revealedFixtures.isEmpty())
@@ -431,6 +448,7 @@ void MonitorGraphicsView::wheelEvent(QWheelEvent *event)
     if (cur > 0.0 && target != cur)
     {
         scale(target / cur, target / cur);
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
     event->accept();
@@ -586,6 +604,7 @@ bool MonitorGraphicsView::viewportEvent(QEvent *event)
             if (cur > 0.0 && target != cur)
             {
                 scale(target / cur, target / cur);
+                scheduleCountsForZoom();
                 emit rulersChanged();
             }
             return true;
@@ -643,11 +662,14 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
     // via its private m_dragMoved before deciding whether to emit
     // itemDropped() at all.
     m_pressViewPos = event->pos();
+    m_dragBegun = false;
     m_lastBand = QRectF();      // Q201: a click, until a band is dragged
     m_dragRefused = false;
     m_dragRefusedNoted = false;
     m_pressOnLockedLayer = false;
     m_pressMountedOn.clear();
+    if (m_drawOrderQueued && !m_itemsRebuilding)
+        applyDrawOrder();       // the click goes to what is seen on top
 
     // Laying a free string, or one of its anchors grabbed: the string's.
     if (stringPress(event))
@@ -1044,15 +1066,25 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
     for (quint32 fid : hazards)
     {
         MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
-        if (item == nullptr || !item->isVisible())
+        /* Behind its structure's count, or with the rig's fixtures not shown,
+           a hazard is still marked: only its layer's eye hides it. */
+        if (item == nullptr || (!item->isVisible() && !hazardMarkedWhileHidden(fid)))
             continue;
         const QRectF box = item->sceneBoundingRect();
         const QPointF c = box.center();
         const qreal r = qMax<qreal>(10.0, qMax(box.width(), box.height()) * 0.65);
         const HazardViz::State s = m_hazardViz->state(fid);
-        if (s == HazardViz::Firing)
-            HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid), m_hazardViz->age(fid), r / 13.0);
+        // A laser's own light is drawn (its beams): no haze round it.
+        if (m_hazardViz->isBurst(fid) || !m_hazardViz->isLaser(fid))
+        {
+            if (s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry)
+                HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid),
+                                    s == HazardViz::Preview ? HazardViz::kStillAge : m_hazardViz->age(fid), r / 13.0);
+            else if (s == HazardViz::Skipped)
+                HazardViz::drawSkippedOutline(*painter, c, QPointF(), r * 1.8);
+        }
         HazardViz::drawState(*painter, c, s, r);
+        HazardViz::drawTag(*painter, c, s, r, m_hazardViz->hasNoSpotter(fid));
     }
 }
 
@@ -1335,6 +1367,7 @@ void MonitorGraphicsView::resetViewZoom()
     if (!qFuzzyCompare(viewScale(), 1.0))
     {
         resetTransform();
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
 }
@@ -2077,23 +2110,31 @@ void MonitorGraphicsView::ensureGroupRegistry()
     // group's anchor (both share one groupId), landing on whichever of the
     // two ran last and sometimes anchoring the group to the bar instead of
     // the truss.
-    foreach (TrussItem *i, m_trussItems)
+    /* By number, as groups made here are numbered as they come: in the
+       hashes' order the list, and what draws on top, came out different each
+       time. */
+    auto byNumber = [](const auto &items) {
+        auto ids = items.keys();
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    };
+    foreach (quint32 id, byNumber(m_trussItems))
     {
-        Truss *t = i->truss();
+        Truss *t = m_trussItems.value(id)->truss();
         if (t != nullptr && t->isChildBar() == false)
             ensureTrussGroup(t->id());
     }
 
     // Auto-group each riser with the fixtures mounted on it.
-    foreach (PlatformItem *i, m_platformItems)
-        if (StagePlatform *p = i->platform())
+    foreach (quint32 id, byNumber(m_platformItems))
+        if (StagePlatform *p = m_platformItems.value(id)->platform())
             ensurePlatformGroup(p->id());
 
     // ...and each tower and pipe.
-    foreach (TowerItem *i, m_towerItems)
-        ensureTowerGroup(i->towerId());
-    foreach (PipeItem *i, m_pipeItems)
-        ensureMountGroup(QStringLiteral("pipe"), i->pipeId());
+    foreach (quint32 id, byNumber(m_towerItems))
+        ensureTowerGroup(m_towerItems.value(id)->towerId());
+    foreach (quint32 id, byNumber(m_pipeItems))
+        ensureMountGroup(QStringLiteral("pipe"), m_pipeItems.value(id)->pipeId());
 }
 
 void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
@@ -2130,10 +2171,13 @@ void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
         changed = true;
     p->setGroupId(gid);
 
-    // Mounting is a strong signal — force the mounted fixtures into the group.
+    /* Lights mounted on it that are in no group join it. One filed in a group
+       by hand stays there, as on a truss: it was put back under the riser each
+       time the show was opened. */
     foreach (quint32 fid, mounted)
     {
-        if (props->fixtureGroup(fid) != gid)
+        const quint32 in = props->fixtureGroup(fid);
+        if (in != gid && (in == 0 || !props->hasGroup(in) || !props->group(in).anchorKind.isEmpty()))
         {
             props->setFixtureGroup(fid, gid);
             changed = true;
@@ -3039,27 +3083,42 @@ int MonitorGraphicsView::rotateSelectedItems(double deg, const QPointF *about)
     return turned;
 }
 
-int MonitorGraphicsView::ungroupSelectedItems()
+QList<quint32> MonitorGraphicsView::selectedTopGroups() const
 {
-    // Dissolve the OUTERMOST group of every selected grouped item by one level:
-    // its direct child groups and items are promoted to the group's parent
-    // (0 = directly under the layer for a top-level group).
-    QSet<quint32> tops;
+    QList<quint32> tops;
     foreach (QGraphicsItem *gi, m_scene->selectedItems())
     {
         const quint32 g = itemGroupId(gi);
-        if (g != 0)
-            tops.insert(topLevelGroup(g));
+        const quint32 top = g != 0 ? topLevelGroup(g) : 0;
+        if (top != 0 && !tops.contains(top))
+            tops << top;
     }
-    if (tops.isEmpty())
-        return 0;
+    return tops;
+}
 
-    int n = 0;
-    foreach (quint32 top, tops)
+int MonitorGraphicsView::ungroupSelectedItems()
+{
+    // Delete the OUTERMOST group of every selected grouped item, one level:
+    // its direct child groups and items are promoted to the group's parent
+    // (0 = directly under the layer for a top-level group).
+    const QList<quint32> tops = selectedTopGroups();
+    for (quint32 top : tops)
     {
-        n += itemsInGroup(top).size();
-        ungroupById(top);
+        const QString why = groupTargetBlocked(top);        // as its row's menu greys it
+        if (!why.isEmpty())
+        {
+            emit dragRefused(why);
+            return 0;
+        }
     }
+    int n = 0;
+    withRigUndo([this, &tops, &n]() {
+        for (quint32 top : tops)
+        {
+            n += itemsInGroup(top).size();
+            ungroupById(top);
+        }
+    });
     return n;
 }
 
@@ -3103,6 +3162,12 @@ void MonitorGraphicsView::selectItemsInGroup(quint32 gid)
         gi->setSelected(true);
 }
 
+void MonitorGraphicsView::selectStageGroup(quint32 gid)
+{
+    selectItemsInGroup(gid);
+    emit mapSelectionChanged();
+}
+
 void MonitorGraphicsView::selectMapItem(const QString &kind, quint32 id)
 {
     QGraphicsItem *target = itemFor(kind, id);
@@ -3119,6 +3184,7 @@ void MonitorGraphicsView::selectMapItem(const QString &kind, quint32 id)
             target->setSelected(true);
         target->ensureVisible();   // scroll the canvas so it's on screen
     }
+    enterPickedAssembly();
     m_extendingSelection = false;
     emit mapSelectionChanged();
 }
@@ -3164,8 +3230,11 @@ void MonitorGraphicsView::selectMapItems(const QList<QPair<QString, quint32> > &
     }
     if (first != nullptr)
         first->ensureVisible();    // scroll the canvas to the first of them
+    enterPickedAssembly();
     m_extendingSelection = false;
+    m_exactPick = true;
     extendSelectionToGroups();
+    m_exactPick = false;
     emit mapSelectionChanged();
 }
 
@@ -3192,6 +3261,12 @@ QGraphicsItem *MonitorGraphicsView::itemFor(const QString &kind, quint32 id) con
         return (spi != nullptr && spi->isVisible()) ? spi : nullptr;
     }
     return nullptr;
+}
+
+quint32 MonitorGraphicsView::objectLayer(const QString &kind, quint32 id) const
+{
+    QGraphicsItem *gi = itemFor(kind, id);
+    return gi != nullptr ? itemLayerId(gi) : UINT_MAX;
 }
 
 void MonitorGraphicsView::reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId)
@@ -3347,6 +3422,8 @@ void MonitorGraphicsView::extendSelectionToGroups()
         const quint32 a = props->assemblyOf(g);
         if (a != 0 && a != m_enteredAssembly)
         {
+            if (m_exactPick)
+                continue;
             parts.insert(a);
             continue;
         }
@@ -3367,6 +3444,34 @@ void MonitorGraphicsView::extendSelectionToGroups()
 quint32 MonitorGraphicsView::assemblyOfItem(QGraphicsItem *gi) const
 {
     return gi != nullptr ? m_doc->monitorProperties()->assemblyOf(itemGroupId(gi)) : 0;
+}
+
+/* Picked by name, a part of a fountain is that part, as if it had been gone
+   into with a double-click ("every time I select F2-TW1 .. it selects all the
+   leds"): the next thing to touch the selection doesn't take the rest of it.
+   All of it picked, or nothing of one, is not going into it. */
+void MonitorGraphicsView::enterPickedAssembly()
+{
+    quint32 in = 0;
+    foreach (QGraphicsItem *gi, m_scene->selectedItems())
+    {
+        const quint32 a = assemblyOfItem(gi);
+        if (a == 0 || (in != 0 && a != in))
+        {
+            in = 0;
+            break;
+        }
+        in = a;
+    }
+    if (in != 0)
+    {
+        bool whole = true;
+        foreach (QGraphicsItem *gi, itemsUnderGroup(in))
+            whole = whole && gi->isSelected();
+        if (whole)
+            in = 0;
+    }
+    m_enteredAssembly = in;
 }
 
 void MonitorGraphicsView::leaveAssembly()
@@ -3418,8 +3523,7 @@ void MonitorGraphicsView::selectGroupOf(const QString &kind, quint32 id)
     const quint32 g = selectableGroupOf(kind, id);
     if (g == 0)
         return;
-    selectItemsInGroup(g);
-    emit mapSelectionChanged();
+    selectStageGroup(g);
 }
 
 QString MonitorGraphicsView::similarKey(const QString &kind, quint32 id) const
@@ -3942,7 +4046,8 @@ static QPointF centreOf(const QGraphicsItem *it)
 
 double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                                            QList<quint32> *fixturesOut,
-                                                           double *stackFactorOut) const
+                                                           double *stackFactorOut,
+                                                           QRegion *clickableOut) const
 {
     const QGraphicsItem *host = nullptr;
     QRectF hostRect;
@@ -3993,6 +4098,18 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     const double hostArea = hostRect.width() * hostRect.height();
     if (hostArea <= 0.0)
         return 0.0;
+    /* Where a click finds the structure itself, in SCREEN pixels: its own
+       outline, so the corners beside a fountain's round front don't count. */
+    if (clickableOut != nullptr)
+    {
+        const QTransform zoom = QTransform::fromScale(viewScale(), viewScale());
+        *clickableOut = QRegion(zoom.mapRect(hostRect).toAlignedRect());
+        const QList<QPolygonF> outline = host->mapToScene(host->shape()).toFillPolygons();
+        QRegion shape;
+        for (const QPolygonF &poly : outline)
+            shape += QRegion(zoom.map(poly).toPolygon());
+        *clickableOut &= shape;
+    }
 
     MonitorProperties *props = m_doc->monitorProperties();
     const QString key = QStringLiteral("%1:%2").arg(kind).arg(id);
@@ -4041,6 +4158,72 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     return qBound(0.0, coveredArea / hostArea, 1.0);
 }
 
+/* "zoomed in they should show something .. how else could I select?" The share
+   of a structure its lights cover is the same at any zoom, so a fountain full
+   of LED strips stayed a number however close you went. Zoomed in, a light
+   comes out from behind the count once it has a spot of its own to click, and
+   none do unless the structure keeps one too ("so I can still click the
+   thing"). Lights piled on one spot never have one: they stay the count. */
+QSet<quint32> MonitorGraphicsView::fixturesPickableAtZoom(const QList<quint32> &fids,
+                                                          const QRegion &structure) const
+{
+    QSet<quint32> out;
+    const double zoom = viewScale();
+    if (zoom < kShowLightsZoom)
+        return out;
+
+    /* All in screen pixels. A fixture takes clicks a little outside its body
+       (clickMargin()), and a spot counts only this far clear of that. */
+    const int clear = 5;
+    const QTransform toScreen = QTransform::fromScale(zoom, zoom);
+    QHash<quint32, QRect> body, reach;
+    foreach (quint32 fid, fids)
+    {
+        const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+        if (item == nullptr)
+            continue;
+        const QRectF icon = item->iconRect();
+        const qreal grip = item->clickMargin();
+        body[fid] = toScreen.mapRect(item->mapRectToScene(icon)).toAlignedRect();
+        reach[fid] = toScreen.mapRect(item->mapRectToScene(icon.adjusted(-grip, -grip, grip, grip)))
+                         .toAlignedRect().adjusted(-clear, -clear, clear, clear);
+    }
+
+    QRegion left = structure;
+    for (auto it = body.constBegin(); it != body.constEnd(); ++it)
+    {
+        QRegion own(it.value());
+        for (auto other = reach.constBegin(); other != reach.constEnd(); ++other)
+            if (other.key() != it.key())
+                own -= other.value();
+        if (own.isEmpty())
+            continue;
+        out.insert(it.key());
+        left -= reach.value(it.key());
+    }
+    if (left.isEmpty())
+        out.clear();
+    return out;
+}
+
+void MonitorGraphicsView::scheduleCountsForZoom()
+{
+    /* A wheel or a pinch sends many steps: one recount for a run of them, and
+       none at all while nothing is crowded or the plot stays zoomed out. */
+    if (!m_anyCrowded || !m_showMountedFixtures || m_zoomCountsPending)
+        return;
+    if (viewScale() < kShowLightsZoom && m_countsZoom < kShowLightsZoom && !m_keptWhileSelected)
+        return;
+    m_zoomCountsPending = true;
+    QTimer::singleShot(40, this, [this]() {
+        m_zoomCountsPending = false;
+        refreshFixtureCountBadges();
+        for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
+            if (it.value() != nullptr)
+                it.value()->setVisible(fixtureItemShouldBeVisible(it.key()));
+    });
+}
+
 void MonitorGraphicsView::refreshFixtureCountBadges()
 {
     if (m_doc == nullptr || m_doc->monitorProperties() == nullptr)
@@ -4054,12 +4237,20 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
     m_buriedByOwnFixtures.clear();
     QSet<QString> wanted;
+    const QSet<quint32> wereShown = m_shownByZoom;
+    m_shownByZoom.clear();
+    m_anyCrowded = false;
+    m_keptWhileSelected = false;
+    m_countsZoom = viewScale();
 
     for (const QPair<QString, quint32> &sk : structures)
     {
         QList<quint32> fids;
         double stack = 0.0;
-        const double cover = structureCoverageByItsFixtures(sk.first, sk.second, &fids, &stack);
+        QRegion clickable;
+        const double cover = structureCoverageByItsFixtures(
+            sk.first, sk.second, &fids, &stack,
+            m_countsZoom >= kShowLightsZoom ? &clickable : nullptr);
         if (fids.isEmpty())
             continue;
 
@@ -4085,6 +4276,25 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
         if (m_showMountedFixtures)
         {
+            m_anyCrowded = true;
+            QSet<quint32> shown = fixturesPickableAtZoom(fids, clickable);
+            /* One picked while zoomed in stays out while it is selected, or
+               zooming back out to move it would hide it and drop it. */
+            foreach (quint32 fid, fids)
+            {
+                const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+                if (!shown.contains(fid) && wereShown.contains(fid)
+                    && item != nullptr && item->isSelected())
+                {
+                    shown.insert(fid);
+                    m_keptWhileSelected = true;
+                }
+            }
+            m_shownByZoom |= shown;
+            // The count is of what is still hidden.
+            fids.removeIf([&shown](quint32 fid) { return shown.contains(fid); });
+            if (fids.isEmpty())
+                continue;
             // Braces: foreach expands to an if/else, so a braceless if around
             // one is a dangling else.
             foreach (quint32 fid, fids)
@@ -4164,7 +4374,9 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
             : (sk.first == QStringLiteral("pipe"))     ? (QGraphicsItem *)m_pipeItems.value(sk.second, nullptr)
             : (QGraphicsItem *)m_platformItems.value(sk.second, nullptr);
         badge->setPos(centreOf(hostItem));
-        badge->setVisible(true);
+        // Not over its own names while they are out (revealBuriedFixtures()).
+        badge->setVisible(m_revealedFixtures.isEmpty()
+                          || m_revealKind != sk.first || m_revealId != sk.second);
     }
 
     // Drop badges for structures that no longer need one.
@@ -4224,6 +4436,13 @@ void MonitorGraphicsView::refreshBeneath()
         }
         mfi->setBeneath(beneath);
     }
+}
+
+bool MonitorGraphicsView::hazardMarkedWhileHidden(quint32 fid) const
+{
+    MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    return props != nullptr && !m_stageOnly && props->layer(props->fixtureLayer(fid)).visible
+           && (m_hazardViz->state(fid) != HazardViz::Idle || m_hazardViz->hasNoSpotter(fid));
 }
 
 bool MonitorGraphicsView::fixtureItemShouldBeVisible(quint32 fid) const
@@ -4636,6 +4855,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
     // A free string's anchors, when it is the one selected.
     if (m_stringHandles != nullptr || frp.pixelPath == PixelPath::FreeString)
         refreshStringHandles();
+    scheduleDrawOrder();
 
     /* The grid layout unions this too, but it runs before any item exists (and
        again on resize), so a fixture placed OUTSIDE the grid afterwards would
@@ -4782,6 +5002,7 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         updateFixture(fid);
         rebuildEmissionOverlay();         // its beam swings with it
     });
+    emit plottedFixturesChanged();
 }
 
 bool MonitorGraphicsView::removeFixture(quint32 id)
@@ -4805,6 +5026,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
     m_fixtures.take(id);
     m_doc->monitorProperties()->removeFixture(id);
     delete item;
+    emit plottedFixturesChanged();
 
     return true;
 }
@@ -4812,6 +5034,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
 void MonitorGraphicsView::clearFixtures()
 {
     QScopedValueRollback<bool> rb(m_itemsRebuilding); m_itemsRebuilding = true;
+    const bool hadAny = !m_fixtures.isEmpty();
     foreach (MonitorFixtureItem *item, m_fixtures)
         delete item;
     m_fixtures.clear();
@@ -4820,6 +5043,8 @@ void MonitorGraphicsView::clearFixtures()
     m_stringDragFid = UINT_MAX;
     if (m_stringHandles != nullptr)
         m_stringHandles->hide();
+    if (hadAny)
+        emit plottedFixturesChanged();
 }
 
 void MonitorGraphicsView::updateImages()
@@ -5799,7 +6024,8 @@ void MonitorGraphicsView::updatePlatforms()
         const QList<QPolygonF> parts = sceneryParts(sc, pose, &flown);
         SceneryItem *sci = new SceneryItem(sc, m_doc, anchor, parts, m_pov != PovTop);
         sci->setParts(anchor, parts, flown, pose);
-        sci->setHeldMark(sceneryHeldForEdit(sc));
+        sci->setHeldMark(sceneryHeldForEdit(sc), sceneryHeldForEdit(sc)
+                         && m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()));
         sci->setMovable(!m_layoutLocked);
         m_scene->addItem(sci);
         m_sceneryItems.insert(sc->id(), sci);
@@ -6416,7 +6642,8 @@ void MonitorGraphicsView::refreshScenery(quint32 sceneryId)
     if (sci == nullptr || sc == nullptr)
         return;
     const Scenery::Pose pose = sceneryPose(sc);
-    sci->setHeldMark(sceneryHeldForEdit(sc));
+    sci->setHeldMark(sceneryHeldForEdit(sc), sceneryHeldForEdit(sc)
+                         && m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()));
     if (sci->hasPose() && sci->pose() == pose)
         return;
     bool flown = false;
@@ -8897,7 +9124,7 @@ void MonitorGraphicsView::updateStageMarks()
             m_scene->addItem(m_apronDeckItem);
         }
     }
-    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); });
+    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); scheduleDrawOrder(); });
 
     if (props == nullptr || m_cellPixels <= 0 || !m_gridEnabled || m_pov != PovTop
         || props->stageMarks() == MonitorProperties::NoStageMarks)
@@ -9540,6 +9767,7 @@ void MonitorGraphicsView::scrollContentsBy(int dx, int dy)
 
 void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 {
+    scheduleDrawOrder();        // what was dragged may lie over something else now
     if (m_shapeDragHandle != StageShape::NoHandle && e->button() == Qt::LeftButton)
     {
         shapeDragEnd(e->modifiers());
@@ -9593,7 +9821,7 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 
     // Click again (see mousePressEvent): after the release has done all else.
     QGraphicsItem *pickOut = nullptr;
-    if (e->button() == Qt::LeftButton && m_clickAgainItem != nullptr
+    if (e->button() == Qt::LeftButton && m_clickAgainItem != nullptr && !m_dragBegun
         && (e->pos() - m_clickAgainPos).manhattanLength() < QApplication::startDragDistance())
         pickOut = m_clickAgainItem;
     m_clickAgainItem = nullptr;
@@ -9686,13 +9914,10 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
     // what it just stored, so a second call computes a zero delta and writes
     // nothing new.
     //
-    // Only when an actual drag happened, though -- gated the same way each
-    // item's own mouseReleaseEvent gates its itemDropped emit (m_dragMoved),
-    // otherwise a bare click to select something would run every selected
-    // kind's slot for no reason, needlessly marking the document modified.
-    const bool wasDrag = (e->pos() - m_pressViewPos).manhattanLength()
-                          >= QApplication::startDragDistance();
-    if (wasDrag && !refused && m_scene != nullptr)
+    // Only when items were actually dragged, though (m_dragBegun): a bare
+    // click, or a rubber band drawn round things, would otherwise run every
+    // selected kind's slot, which snaps what it is given to the grid.
+    if (m_dragBegun && !refused && m_scene != nullptr)
     {
         /* Guarded: a slot below, or whatever hears what it emits, may rebuild
            the plot's items (a resize or a blocking change runs updateTargets()
@@ -9835,6 +10060,23 @@ void MonitorGraphicsView::mouseMoveEvent(QMouseEvent *event)
         emit cursorReadout(viewportToReadout(event->pos()));
         event->accept();
         return;
+    }
+
+    /* A click is not steady: the hand slips a pixel or two, most of all
+       between the clicks of a double-click. Qt moves an item from the first
+       pixel, and the drop then snapped it to the grid, so opening a light
+       moved it. Nothing is dragged until the pointer has gone the drag
+       distance; from there the item is under the pointer, as always. */
+    if ((event->buttons() & Qt::LeftButton) && !m_dragBegun
+        && m_scene != nullptr && m_scene->mouseGrabberItem() != nullptr)
+    {
+        if ((event->pos() - m_pressViewPos).manhattanLength() < QApplication::startDragDistance())
+        {
+            emit cursorReadout(viewportToReadout(event->pos()));
+            event->accept();
+            return;
+        }
+        m_dragBegun = true;
     }
 
     // While a fixture item is being dragged, highlight any truss the cursor hovers.
@@ -10251,8 +10493,18 @@ static QString itemNameOf(Doc *doc, const QString &kind, quint32 id);
 
 QList<QPair<QString, quint32> > MonitorGraphicsView::selectedMapObjects() const
 {
+    return objectsOf(m_scene->selectedItems());
+}
+
+QList<QPair<QString, quint32> > MonitorGraphicsView::objectsInGroup(quint32 gid) const
+{
+    return objectsOf(itemsUnderGroup(gid));
+}
+
+QList<QPair<QString, quint32> > MonitorGraphicsView::objectsOf(const QList<QGraphicsItem *> &items)
+{
     QList<QPair<QString, quint32> > out;
-    foreach (QGraphicsItem *gi, m_scene->selectedItems())
+    foreach (QGraphicsItem *gi, items)
     {
         if (auto *fi = dynamic_cast<MonitorFixtureItem *>(gi))     out << qMakePair(QStringLiteral("fixture"), fi->fixtureID());
         else if (auto *ti = dynamic_cast<TrussItem *>(gi))         out << qMakePair(QStringLiteral("truss"), ti->trussId());
@@ -10385,8 +10637,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
     QList<QPair<QString, quint32> > objects = place.selection;
     if (!objects.contains(qMakePair(kind, id)))
         objects.prepend(qMakePair(kind, id));
-    QList<QAction *> selectionItems;    // New Fixture Group…: the canon's, under Selection ▸
-    populateOrganiseMenu(menu, objects, &selectionItems);
+    fillLayerMenu(menu, objects);
     QList<quint32> fixtures;
     for (const auto &o : objects)
         if (o.first == QLatin1String("fixture") && !fixtures.contains(o.second))
@@ -10394,21 +10645,22 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
 
     if (kind == QLatin1String("fixture"))
     {
-        // A selection with things that lock: lock them all from here too.
-        if (menuObjects(kind, id).size() > 1)
-            addLockAction(menu, kind, id);
-        // Taking it off the plot (it stays in the show): this place's own.
-        menu->addAction(tr("Remove from View"), this, [this, id]() {
-            requestDeleteItem(QStringLiteral("fixture"), id);
-        })->setObjectName(QStringLiteral("plotRemoveFromView"));
         ContextMenu::fileAsPlace(menu);
-
-        // ---- The fixture's own menu: the canon's (ContextMenus::rig) ----
         if (!fixtures.contains(id))
             fixtures = { id };
+        // Taking them off the plot (they stay in the show): this place's own.
+        if (design)
+        {
+            const QList<quint32> off = fixtures;
+            cm.addRemoval(off.size() > 1 ? tr("Remove %1 from Plot").arg(off.size()) : tr("Remove from Plot"),
+                          [this, off]() { removeFixturesFromPlot(off); }, QStringLiteral("plotRemoveFromView"))
+                ->setToolTip(tr("Off the plot; still in the show, with its address and its cues"));
+        }
+
+        // ---- The fixture's own menu: the canon's (ContextMenus::rig) ----
         /* Fixture groups picked in the Layers list too: they stay groups (a
-           block each in New Fixture Group from Selection…), beside the
-           fixture rows picked -- a mix, as in the Fixtures tab. */
+           block each in a new Fixture Group), beside the fixture rows
+           picked -- a mix, as in the Fixtures tab. */
         QList<quint32> groups;
         if (!place.fixtureGroups.isEmpty())
         {
@@ -10417,68 +10669,54 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
             if (!fixtures.contains(id))
                 fixtures.prepend(id);
         }
-        ContextMenus::RigPlace rig;
-        rig.parent = this;
-        rig.editable = design;
-        rig.offerNumber = true;
-        rig.properties = [this](const QList<quint32> &ids) {
-            if (ids.size() == 1)
-                emit fixtureDoubleClicked(ids.first());
-            else if (Monitor *mon = Monitor::instance())
-                mon->editFixturesProperties(ids);
-        };
-        // Every fixture of the same model and mode on the plot -- all the
-        // step bars, all the XL-450s -- to patch, move or group together.
-        {
-            rig.similarCount = qMax(1, int(similarObjects(kind, id).size()));
-            rig.selectSimilar = [this, kind, id]() { selectSimilarTo(kind, id); };
-        }
-        rig.patch = [this](const QList<quint32> &ids) {
-            PatchInventoryDialog dlg(m_doc, ids, this);
-            if (dlg.exec() != QDialog::Accepted)
-                return;
-            foreach (quint32 f, ids)
-                updateFixture(f);
-            emit mapStructureChanged();
-        };
-        rig.createGroup = [this, fixtures, groups]() {
-            // The one dialog, as the Fixtures tab: a mix of fixtures and groups too.
-            if (!CreateGroupsDialog::createFrom(m_doc, fixtures, groups, QString(), this).isEmpty())
-                emit mapStructureChanged();
-        };
+        ContextMenus::RigPlace rig = rigPlace(fixtures);
+        rig.objects = objects;
+        rig.unlocksShown = true;                // by populateItemMenu(), with the locks
+        if (groups.isEmpty())
+            rig.createGroup = [this, objects]() { newFixtureGroupFrom(objects); };
         if (place.renameInPlace)
         {
             const std::function<void()> inPlace = place.renameInPlace;
             rig.renameFixtureInPlace = [inPlace](quint32) { inPlace(); };
         }
-        rig.changed = [this, fixtures]() {
-            for (quint32 f : fixtures)
-                updateFixture(f);
-            emit mapStructureChanged();
-        };
         ContextMenus::rig(cm, m_doc, groups, fixtures, rig);
-        addSelectGroup(cm, kind, id);
         return;
     }
 
     // ---- A structure or a mark: its own menu ----
     ContextMenu::fileAsPlace(menu);
-    if (selectionItems.size() > 0)
-        for (QAction *a : selectionItems)
-            cm.add(ContextMenu::Selection, a);
-    /* Select All Similar, as for a fixture: every one of its kind -- the
-       people of its set, the trusses of its type. */
+    // Group ▸ and Select ▸ stand where they do on a light, with the same words.
+    if (design)
     {
+        fillGroupMenu(cm.addMenu(ContextMenu::Open, GroupMenu::title(), QStringLiteral("ctxGroup")), objects);
+    }
+    {
+        // Every one of its kind -- the people of its set, the trusses of its type.
         const int similar = int(similarObjects(kind, id).size());
-        if (similar > 0)
+        const quint32 in = selectableGroupOf(kind, id);
+        if (similar > 0 || in != 0)
         {
-            QAction *sim = cm.add(ContextMenu::Selection, ContextMenus::selectAllSimilarText(similar),
-                                  [this, kind, id]() { selectSimilarTo(kind, id); },
-                                  QStringLiteral("selectAllSimilar"));
-            sim->setEnabled(similar > 1);           // 1: nothing like it but itself
+            QMenu *select = cm.addMenu(ContextMenu::Selection, SelectMenu::title(), QStringLiteral("ctxSelect"));
+            select->setToolTipsVisible(true);
+            if (similar > 0)
+            {
+                QAction *sim = select->addAction(tr("All Similar (%1)").arg(similar), this,
+                                                 [this, kind, id]() { selectSimilarTo(kind, id); });
+                sim->setObjectName(QStringLiteral("selectAllSimilar"));
+                FocusMenu::setAvailable(sim, similar > 1 ? QString() : tr("There is only this one"), QString());
+            }
+            if (in != 0)
+            {
+                // A click takes one member; this takes the folder it is in,
+                // the same as clicking the folder's row in Plot Layers.
+                const QString name = props->group(in).name;
+                select->addAction(name.isEmpty() ? tr("Its Stage Group") : tr("All in Stage Group “%1” (%2)")
+                                                                       .arg(name).arg(objectsInGroup(in).size()), this,
+                                  [this, kind, id]() { selectGroupOf(kind, id); })
+                    ->setObjectName(QStringLiteral("selectSameStageGroup"));
+            }
         }
     }
-    addSelectGroup(cm, kind, id);
     if (kind == QLatin1String("target"))
     {
         // The Aim palettes pointing at it, each to edit.
@@ -10543,8 +10781,10 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 openStudioGroupForGroup(anchorGroup);
                 emit mapStructureChanged();
             }, QStringLiteral("plotFixtureLayout"));
-            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
-                   QStringLiteral("plotUngroup"));
+            cm.addRemoval(tr("Delete Its Group (Keep What's in It)"), [this, anchorGroup]() {
+                withRigUndo([this, anchorGroup]() { ungroupById(anchorGroup); });
+            },
+                          QStringLiteral("plotUngroup"));
         }
 
         /* Duplicate: the copy half a metre on, as Cmd/Ctrl+D -- for this, or
@@ -10589,17 +10829,51 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
     addItemRemoval(cm, kind, id);
 }
 
-/* Select Group: a click takes one member; this takes the folder it is in,
-   the same as clicking the folder's row in Plot layers. */
-void MonitorGraphicsView::addSelectGroup(ContextMenu &cm, const QString &kind, quint32 id)
+/* How the plot, its layers and the Studio do what the canon's fixture and
+   group menu offers (ContextMenus::rig). */
+ContextMenus::RigPlace MonitorGraphicsView::rigPlace(const QList<quint32> &lights)
 {
-    const quint32 g = selectableGroupOf(kind, id);
-    if (g == 0)
+    ContextMenus::RigPlace rig;
+    rig.parent = this;
+    rig.plot = this;
+    rig.onPlot = true;
+    rig.offerNumber = true;
+    rig.properties = [this](const QList<quint32> &ids) {
+        if (ids.size() == 1)
+            emit fixtureDoubleClicked(ids.first());
+        else if (Monitor *mon = Monitor::instance())
+            mon->editFixturesProperties(ids);
+    };
+    rig.selectable = m_fixtures.keys();
+    rig.selectFixtures = [this](const QList<quint32> &ids) {
+        QList<QPair<QString, quint32> > items;
+        for (quint32 f : ids)
+            items << qMakePair(QStringLiteral("fixture"), f);
+        selectMapItems(items);
+        emit selectInLayersRequested(items);
+    };
+    rig.changed = [this, lights]() {
+        for (quint32 f : lights)
+            updateFixture(f);
+        emit mapStructureChanged();
+    };
+    return rig;
+}
+
+void MonitorGraphicsView::removeFixturesFromPlot(const QList<quint32> &fixtures)
+{
+    bool any = false;
+    withRigUndo([this, &fixtures, &any]() {
+        for (quint32 fid : fixtures)
+            any = removeFixture(fid) || any;
+        if (any)
+            m_doc->monitorProperties()->recomputeStandMounts();
+    });
+    if (!any)
         return;
-    const QString name = m_doc->monitorProperties()->group(g).name;
-    cm.add(ContextMenu::Selection,
-           name.isEmpty() ? tr("Select Group") : tr("Select Group “%1”").arg(name),
-           [this, kind, id]() { selectGroupOf(kind, id); }, QStringLiteral("plotSelectGroup"));
+    refreshFixtureBindings();
+    m_doc->setModified();
+    emit mapStructureChanged();
 }
 
 /* An item's name, for prefilling Rename. */
@@ -10764,90 +11038,27 @@ void MonitorGraphicsView::removeFromFolder(const QList<QPair<QString, quint32> >
     emit mapStructureChanged();
 }
 
-void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
-                                               const QList<QPair<QString, quint32> > &objects,
-                                               QList<QAction *> *selectionItems)
+void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu, const QList<QPair<QString, quint32> > &objects)
+{
+    if (menu == nullptr || objects.isEmpty() || m_doc->mode() != Doc::Design)
+        return;
+    if (!menu->isEmpty())
+        menu->addSeparator();
+    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), GroupMenu::title());
+    groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
+    groupMenu->menuAction()->setObjectName(QStringLiteral("ctxGroup"));
+    fillGroupMenu(groupMenu, objects);
+    fillLayerMenu(menu, objects);
+}
+
+void MonitorGraphicsView::fillLayerMenu(QMenu *menu, const QList<QPair<QString, quint32> > &objects)
 {
     if (menu == nullptr || objects.isEmpty() || m_doc->mode() != Doc::Design)
         return;
     MonitorProperties *props = m_doc->monitorProperties();
-    if (!menu->isEmpty())
-        menu->addSeparator();
-
-    /* Groups: the plot's own (folders in Plot layers) -- a new one, one
-       already on the layer, or out of the one they are in. */
-    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
-    groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
-    groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
-    fillGroupMenu(groupMenu, objects);
-
-    // Fixture Groups: the lighting control groups, not folders.
-    QList<quint32> fixtures;
-    bool allFixtures = true;
-    for (const auto &o : objects)
-    {
-        if (o.first == QLatin1String("fixture"))
-            fixtures << o.second;
-        else
-            allFixtures = false;
-    }
-    if (!fixtures.isEmpty())
-    {
-        QList<FixtureGroup *> holding;
-        foreach (FixtureGroup *fg, m_doc->fixtureGroups())
-            for (quint32 fid : fixtures)
-                if (fg != nullptr && fg->fixtureList().contains(fid))
-                {
-                    holding << fg;
-                    break;
-                }
-        auto removeFrom = [this, fixtures](quint32 fgId) {
-            if (!ContextMenus::removeFromFixtureGroup(m_doc, m_doc->fixtureGroup(fgId), fixtures, this))
-                return;
-            m_doc->setModified();
-            emit mapStructureChanged();
-        };
-        if (holding.size() == 1)
-        {
-            const quint32 fgId = holding.first()->id();
-            QAction *off = new QAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()), menu);
-            connect(off, &QAction::triggered, this, [removeFrom, fgId]() { removeFrom(fgId); });
-            if (selectionItems != nullptr)
-                *selectionItems << off;     // with New Fixture Group…, below
-            else
-                menu->addAction(off);
-        }
-        else if (holding.size() > 1)
-        {
-            QMenu *from = new QMenu(tr("Remove from Fixture Group"), menu);
-            if (selectionItems != nullptr)
-                *selectionItems << from->menuAction();
-            else
-                menu->addMenu(from);
-            for (FixtureGroup *fg : holding)
-            {
-                const quint32 fgId = fg->id();
-                from->addAction(fg->name(), this, [removeFrom, fgId]() { removeFrom(fgId); });
-            }
-        }
-        if (allFixtures)
-        {
-            QAction *create = new QAction(tr("New Fixture Group from Selection…"), menu);
-            connect(create, &QAction::triggered, this, [this, fixtures]() {
-                if (!CreateGroupsDialog::createFrom(m_doc, fixtures, QList<quint32>(), QString(),
-                                                    this).isEmpty())
-                    emit mapStructureChanged();
-            });
-            // On the plot it goes under Selection ▸ (Q201).
-            if (selectionItems != nullptr)
-                *selectionItems << create;
-            else
-                menu->addAction(create);
-        }
-    }
 
     // Layers.
-    QMenu *moveMenu = menu->addMenu(tr("Move to Layer"));
+    QMenu *moveMenu = menu->addMenu(tr("Move to Plot Layer"));
     foreach (const MonitorProperties::MonitorLayer &lyr, props->layers())
     {
         const quint32 lid = lyr.id;
@@ -10859,26 +11070,24 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
             emit mapStructureChanged();
         });
     }
-    // A layer of the plot, not of a cue: Selection ▸ New Layer from
-    // Selection makes that.
+    // A layer of the plot, not of a cue: Use in Cue ▸ makes that.
     moveMenu->addSeparator();
-    moveMenu->addAction(tr("New Map Layer from Selection…"), this, [this, objects]() {
+    moveMenu->addAction(tr("New Plot Layer from Selection…"), this, [this, objects]() {
         MonitorProperties *p = m_doc->monitorProperties();
         bool ok = false;
-        const QString name = QInputDialog::getText(this, tr("New Map Layer"), tr("Layer name:"),
+        const QString name = QInputDialog::getText(this, tr("New Plot Layer"), tr("Layer name:"),
                                                    QLineEdit::Normal,
                                                    tr("Layer %1").arg(p->layers().count()), &ok).trimmed();
         if (!ok || name.isEmpty())
             return;
-        const quint32 lid = p->addLayer(name);
-        p->setActiveLayerId(lid);
-        reparentToLayer(objects, lid);
+        withRigUndo([&]() {
+            const quint32 lid = p->addLayer(name);
+            p->setActiveLayerId(lid);
+            reparentToLayer(objects, lid);
+        });
         m_doc->setModified();
         emit mapStructureChanged();
     });
-
-    // Several at once: Lock N Items stands where one object's lock does
-    // (addLockAction()).
 }
 
 static QString itemNoun(const MonitorProperties *props, const QString &kind, quint32 id)
@@ -10940,49 +11149,200 @@ int MonitorGraphicsView::itemUnits(const QList<QPair<QString, quint32> > &object
 
 void MonitorGraphicsView::addLockAction(QMenu *menu, const QString &kind, quint32 id)
 {
+    // Only Lock: what is locked already has its Unlock from addUnlocks().
+    const QList<QPair<QString, quint32> > objects = menuObjects(kind, id);
     QList<QPair<QString, quint32> > lockable;
-    for (const auto &o : menuObjects(kind, id))
+    bool allLocked = true;
+    for (const auto &o : objects)
         if (hasOwnLock(o.first, o.second))
+        {
             lockable << o;
+            allLocked = allLocked && itemOwnLocked(o.first, o.second);
+        }
     if (lockable.isEmpty())
     {
         // A mounted light: its feature's lock is the one that holds it.
         QString on;
         quint32 oid = 0;
-        if (kind != QLatin1String("fixture") || !featureOf(id, &on, &oid) || !hasOwnLock(on, oid))
+        if (kind != QLatin1String("fixture") || !featureOf(id, &on, &oid) || !hasOwnLock(on, oid)
+            || itemOwnLocked(on, oid))
             return;
-        const bool held = itemOwnLocked(on, oid);
-        QAction *lk = menu->addAction((held ? tr("Unlock “%1”") : tr("Lock “%1”")).arg(featureName(id)),
-                                      this, [this, on, oid, held]() {
-            const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-            setItemLocked(on, oid, !held);
-            if (!before.isEmpty())
-                pushRigUndo(before);
-        });
-        lk->setObjectName(QStringLiteral("featureLock"));
+        menu->addAction(tr("Lock “%1”").arg(featureName(id)), this, [this, on, oid]() {
+            withRigUndo([this, on, oid]() { setItemLocked(on, oid, true); });
+        })->setObjectName(QStringLiteral("featureLock"));
         return;
     }
-    bool allLocked = true;
-    for (const auto &o : lockable)
-        allLocked = allLocked && itemOwnLocked(o.first, o.second);
+    if (allLocked)
+        return;
     const int n = itemUnits(lockable);
-    QString text;
-    if (lockable.size() == 1 && lockable.first() == qMakePair(kind, id))
-        text = allLocked ? tr("Unlock Position") : tr("Lock Position");
-    else if (n == 1)
-        text = allLocked ? tr("Unlock 1 Item") : tr("Lock 1 Item");
-    else
-        text = allLocked ? tr("Unlock %1 Items").arg(n) : tr("Lock %1 Items").arg(n);
-    QAction *lk = menu->addAction(text, this, [this, lockable, allLocked]() {
-        const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-        for (const auto &o : lockable)
-            setItemLocked(o.first, o.second, !allLocked);
-        if (!before.isEmpty())
-            pushRigUndo(before);                // one undo step for all of them
+    const bool alone = lockable.size() == 1 && lockable.first() == qMakePair(kind, id);
+    QAction *lk = menu->addAction(alone ? tr("Lock Position") : n == 1 ? tr("Lock 1 Item") : tr("Lock %1 Items").arg(n),
+                                  this, [this, lockable]() {
+        withRigUndo([this, lockable]() {            // one undo step for all of them
+            for (const auto &o : lockable)
+                setItemLocked(o.first, o.second, true);
+        });
     });
     lk->setObjectName(QStringLiteral("itemLock"));
-    if (lockable.size() < menuObjects(kind, id).size())
+    if (lockable.size() < objects.size())
         lk->setToolTip(tr("Mounted lights have no lock of their own: what they are on holds them"));
+}
+
+quint32 MonitorGraphicsView::outerStageGroup(quint32 gid) const
+{
+    /* The outermost Stage Group @p gid is in, itself included. A feature's
+       own group (a truss's) and an assembly are their feature's lock. */
+    MonitorProperties *props = m_doc->monitorProperties();
+    quint32 top = 0;
+    for (int guard = 0; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
+    {
+        const MonitorProperties::MonitorGroup g = props->group(gid);
+        if (g.anchorKind.isEmpty() && !g.assembly)
+            top = gid;
+        gid = g.parentGroupId;
+    }
+    return top;
+}
+
+void MonitorGraphicsView::addUnlocks(QMenu *menu, const QList<QPair<QString, quint32> > &objects,
+                                     const QList<quint32> &stages, bool wholeGroups, bool mounts)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    struct Lock { QString text, name, tip; std::function<void()> lift; };
+    QList<Lock> locks;
+
+    // The plot layers they are on.
+    QList<quint32> layers;
+    for (const auto &o : objects)
+    {
+        bool found = false;
+        const quint32 lid = objectLayerId(o.first, o.second, &found);
+        if (found && !layers.contains(lid) && props->layer(lid).locked)
+            layers << lid;
+    }
+    for (quint32 lid : std::as_const(layers))
+        locks << Lock { tr("Unlock Plot Layer “%1”").arg(props->layer(lid).name), QStringLiteral("layerUnlock"),
+                        tr("Everything on this plot layer can be moved again"),
+                        [this, lid]() { setLayerLocked(lid, false); } };
+
+    /* Their own locks, and those of what the lights are mounted on. Rows of
+       whole groups name the group, or the one feature all of it is on: a
+       group across several is for lighting, and has no lock. */
+    QList<QPair<QString, quint32> > own, features;
+    QStringList featureNames;
+    QList<quint32> outer;
+    int mounted = 0;
+    for (const auto &o : objects)
+    {
+        QPair<QString, quint32> holder = o;
+        const bool light = o.first == QLatin1String("fixture");
+        if (light && featureOf(o.second, &holder.first, &holder.second))
+        {
+            mounted++;
+            if (!features.contains(holder) && hasOwnLock(holder.first, holder.second))
+            {
+                features << holder;
+                featureNames << featureName(o.second);
+            }
+        }
+        else if (hasOwnLock(o.first, o.second) && itemOwnLocked(o.first, o.second))
+            own << o;
+        if (!itemOwnLocked(holder.first, holder.second))
+            continue;
+        const quint32 top = outerStageGroup(light ? props->fixtureGroup(o.second) : objectGroupId(o.first, o.second));
+        if (top != 0 && !outer.contains(top))
+            outer << top;
+    }
+    QList<quint32> groups;
+    for (quint32 gid : stages.isEmpty() ? outer : stages)
+        if (groupLocks(gid).some())
+            groups << gid;
+    auto liftGroups = [this](const QList<quint32> &gids) {
+        return [this, gids]() {
+            withRigUndo([this, gids]() {
+                for (quint32 gid : gids)
+                    setGroupLocked(gid, false);
+            });
+        };
+    };
+    if (groups.size() > 1 && !stages.isEmpty())
+        locks << Lock { tr("Unlock %1 Stage Groups").arg(groups.size()), QStringLiteral("groupUnlock"),
+                        tr("Everything in them can be moved again"), liftGroups(groups) };
+    else
+        for (quint32 gid : std::as_const(groups))
+            locks << Lock { tr("Unlock Stage Group “%1”").arg(props->group(gid).name), QStringLiteral("groupUnlock"),
+                            tr("Everything in it can be moved again"), liftGroups({ gid }) };
+    if (stages.isEmpty() && (!wholeGroups || (features.size() == 1 && mounted == objects.size())))
+        for (int i = 0; i < features.size(); ++i)
+        {
+            const QPair<QString, quint32> f = features.at(i);
+            if (itemOwnLocked(f.first, f.second))
+                locks << Lock { tr("Unlock “%1”").arg(featureNames.at(i)), QStringLiteral("featureLock"),
+                                tr("What the lights are mounted on: it can be moved again, and they go with it"),
+                                [this, f]() { withRigUndo([this, f]() { setItemLocked(f.first, f.second, false); }); } };
+        }
+    if (!own.isEmpty() && stages.isEmpty() && !wholeGroups)
+    {
+        const int n = itemUnits(own);
+        locks << Lock { objects.size() == 1 ? tr("Unlock Position") : n == 1 ? tr("Unlock 1 Item")
+                                                                             : tr("Unlock %1 Items").arg(n),
+                        QStringLiteral("itemLock"), tr("Locked on the plot: it can be moved again"),
+                        [this, own]() {
+                            withRigUndo([this, own]() {
+                                for (const auto &o : own)
+                                    setItemLocked(o.first, o.second, false);
+                            });
+                        } };
+    }
+    /* Mounted, not locked: they move in the editor of what they are on, so
+       that is said, and offered, instead of an Unlock. */
+    const int lockCount = int(locks.size());
+    QList<QPair<QString, quint32> > on;
+    for (const auto &o : objects)
+    {
+        QPair<QString, quint32> f;
+        if (!mounts || o.first != QLatin1String("fixture") || !featureOf(o.second, &f.first, &f.second))
+            continue;
+        const FixtureRigProps rp = props->fixtureRigProps(o.second);
+        if (rp.onHanger())
+            f = qMakePair(QStringLiteral("hanger"), rp.hangerId);
+        if (on.contains(f))
+            continue;
+        on << f;
+        locks << Lock { tr("Mounted on “%1”: Edit…").arg(featureName(o.second)), QStringLiteral("editMount"),
+                        tr("Lights mounted on it are moved in its editor, not on the plot"),
+                        [this, f]() { requestEditItem(f.first, f.second); } };
+    }
+    if (locks.isEmpty())
+        return;
+
+    // One is an item; several, each by its name, are in one submenu.
+    QMenu *into = menu;
+    if (locks.size() > 1)
+    {
+        into = menu->addMenu(lockCount > 0 ? tr("Unlock") : tr("Mounted on %1 Things").arg(on.size()));
+        into->setObjectName(QStringLiteral("ctxUnlock"));
+        into->setToolTipsVisible(true);
+    }
+    for (int i = 0; i < locks.size(); ++i)
+    {
+        if (i == lockCount && i > 0)
+            into->addSeparator();
+        QAction *a = into->addAction(locks.at(i).text, this, locks.at(i).lift);
+        a->setObjectName(locks.at(i).name);
+        a->setToolTip(locks.at(i).tip);
+    }
+}
+
+void MonitorGraphicsView::addHeldByPlot(QMenu *menu)
+{
+    /* The plot's lock is over every other: any of them can be changed, but
+       nothing moves until the plot is unlocked. */
+    if (!m_layoutLocked)
+        return;
+    QAction *held = menu->addAction(tr("Held by the Plot Lock — Edit Plot to Move"));
+    held->setObjectName(QStringLiteral("itemHeldByPlot"));
+    held->setEnabled(false);
 }
 
 void MonitorGraphicsView::addItemRemoval(ContextMenu &cm, const QString &kind, quint32 id)
@@ -11160,21 +11520,12 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         /* Two locks: this one thing -- or all of the selection it is part
            of -- and the layer it is on. */
         addLockAction(menu, kind, id);
-        const bool layerLocked = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).locked;
-        const QString layerName = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).name;
-        menu->addAction(layerLocked ? tr("Unlock Layer “%1”").arg(layerName)
-                                    : tr("Lock Layer “%1”").arg(layerName),
-                        this, [this, kind, id, layerLocked]() {
-            setItemLayerLocked(kind, id, !layerLocked);
-        });
-        /* The plot's lock is over both: either can be changed, but the
-           object stays put until the plot is unlocked. */
-        if (m_layoutLocked)
-        {
-            QAction *held = menu->addAction(tr("Held by the Plot Lock — Edit Plot to Move"));
-            held->setObjectName(QStringLiteral("itemHeldByPlot"));
-            held->setEnabled(false);
-        }
+        const MonitorProperties::MonitorLayer layer = props->layer(objectLayerId(kind, id));
+        if (!layer.locked)
+            menu->addAction(tr("Lock Plot Layer “%1”").arg(layer.name), this,
+                            [this, kind, id]() { setItemLayerLocked(kind, id, true); });
+        addUnlocks(menu, menuObjects(kind, id));
+        addHeldByPlot(menu);
 
         return;
     }
@@ -11187,17 +11538,17 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
 
     /* What a fixture is and does -- Fixture Properties…, LED Layout…,
        Locate, Patch…, Select All Similar, Gobo Wheels… -- is the canon's
-       fixture menu (ContextMenus::rig), added by buildItemMenu() under
-       these: what only the plot does with it. */
+       menu (ContextMenus::rig), added by buildItemMenu() under these: what
+       only the plot does with it. */
     /* Where this one lands, on its own -- no need to select it first, and it
        stays drawn while you look at something else. */
-    /* What only the plot does with a fixture is one "Mounting && Masking" submenu, so
-       the menu stays short (UX-80): footprint, masking, what it is mounted
-       on, height, studio component. Its lock stays on top. */
-    QMenu *plotSetup = nullptr;      // "Mounting & Masking"
+    /* What only the plot does with a fixture is one "Mounting && Facing" submenu, so
+       the menu stays short (UX-80): what it is mounted on, height, facing,
+       footprint, masking, studio component. What holds it stays on top. */
+    QMenu *plotSetup = nullptr;      // "Mounting & Facing"
     {
         const bool fpOn = fixtureFootprintShown(fid);
-        plotSetup = menu->addMenu(tr("Mounting && Masking"));
+        plotSetup = menu->addMenu(tr("Mounting && Facing"));
         plotSetup->setObjectName(QStringLiteral("plotSetupMenu"));
         QAction *fp = plotSetup->addAction(tr("Show Light Footprint"), this, [this, fid]() {
             setFixtureFootprintShown(fid, !fixtureFootprintShown(fid));
@@ -11237,29 +11588,9 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         mountIds = { fid };
     fillMountMenu(plotSetup->addMenu(tr("Mount on")), mountIds);
 
-    // What it is mounted on: reach that, or come off it.
-    QString mountKind, mountName;
-    quint32 mountId = 0;
-    if (Hanger *hg = rp.onHanger() ? props->hanger(rp.hangerId) : nullptr)
-    { mountKind = QStringLiteral("hanger"); mountId = hg->id(); mountName = hg->name(); }
-    else if (Truss *t = (rp.trussId != Truss::invalidId()) ? props->truss(rp.trussId) : nullptr)
-    { mountKind = QStringLiteral("truss"); mountId = t->id(); mountName = t->name(); }
-    else if (Pipe *b = (rp.pipeId != Pipe::invalidId()) ? props->pipe(rp.pipeId) : nullptr)
-    { mountKind = QStringLiteral("pipe"); mountId = b->id(); mountName = b->name(); }
-    else if (Tower *tw = (rp.towerId != Tower::invalidId()) ? props->tower(rp.towerId) : nullptr)
-    { mountKind = QStringLiteral("tower"); mountId = tw->id(); mountName = tw->name(); }
-    else if (StagePlatform *pl = rp.riserPlatformId != FixtureRigProps::invalidPlatformId()
-                                     ? props->platform(rp.riserPlatformId)
-                                 : rp.deckPlatformId != FixtureRigProps::invalidPlatformId()
-                                     ? props->platform(rp.deckPlatformId) : nullptr)
-    { mountKind = QStringLiteral("platform"); mountId = pl->id(); mountName = pl->name(); }
-    if (!mountKind.isEmpty())
+    // Come off what it is mounted on. (Its editor: addUnlocks(), below.)
+    if (rp.isMounted())
     {
-        const QString label = mountName.isEmpty() ? itemNoun(props, mountKind, mountId) : mountName;
-        plotSetup->addAction(tr("Edit %1 “%2”…").arg(itemNoun(props, mountKind, mountId), label),
-                        this, [this, mountKind, mountId]() {
-            requestEditItem(mountKind, mountId);
-        });
         /* All of the lights picked with it that are on something, one undo. */
         QList<quint32> ids;
         for (const auto &o : menuObjects(QStringLiteral("fixture"), fid))
@@ -11278,10 +11609,10 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     }
 
     // Pointing and placing.
-    menu->addSeparator();
+    plotSetup->addSeparator();
     if (fxi != nullptr && fxi->channelNumber(QLCChannel::Pan, QLCChannel::MSB) != QLCChannel::invalid())
     {
-        QMenu *facing = menu->addMenu(tr("Facing (pan zero)"));
+        QMenu *facing = plotSetup->addMenu(tr("Facing (Pan Zero)"));
         const QList<QPair<QString, float> > dirs = {
             { tr("Downstage (0°)"), 0.0f }, { tr("Stage Right (90°)"), 90.0f },
             { tr("Upstage (180°)"), 180.0f }, { tr("Stage Left (270°)"), 270.0f } };
@@ -11324,7 +11655,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         const FocusFit fit = FocusFit::fit(m_doc, fid);
         if (fit.changesOffsets())
         {
-            QAction *t = menu->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
+            QAction *t = plotSetup->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
                                          this, [this, fid]() { emit takeFitRequested(fid); });
             t->setObjectName(QStringLiteral("plotTakeFit"));
             t->setToolTip(FocusReport::fitText(fit));
@@ -11346,16 +11677,58 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
             selectMapItem(QStringLiteral("fixture"), fid);
         browseStudioComponents();
     });
-    addLockAction(menu, QStringLiteral("fixture"), fid);
-    addGroupLockAction(menu, props->fixtureGroup(fid));
+    const QList<QPair<QString, quint32> > picked = menuObjects(QStringLiteral("fixture"), fid);
+    addUnlocks(menu, picked, QList<quint32>(), false, true);
+    addHeldByPlot(menu);
+    /* Its locks: its own and its Stage Group's. A mounted light has none of
+       its own: what it is on, and the group, lock with its mounting. */
+    QMenu *locks = rp.isMounted() ? plotSetup : new QMenu(tr("Lock"), menu);
+    if (rp.isMounted())
+        plotSetup->addSeparator();
+    addLockAction(locks, QStringLiteral("fixture"), fid);
+    addGroupLockAction(locks, props->fixtureGroup(fid));
+    if (locks != plotSetup && locks->actions().size() > 1)
+    {
+        locks->setObjectName(QStringLiteral("ctxLock"));
+        menu->addMenu(locks);
+    }
+    else if (locks != plotSetup)
+        menu->addActions(locks->actions());
 }
 
 void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
 {
+    if (m_rigUndoDepth > 0)
+    {
+        change();           // part of the step around it
+        return;
+    }
     const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-    change();
+    {
+        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
+        change();
+    }
     if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
         pushRigUndo(before);
+}
+
+void MonitorGraphicsView::asOneUndo(const std::function<void()> &change)
+{
+    if (m_openUndoBatch != 0)
+    {
+        change();
+        return;
+    }
+    const int batch = m_openUndoBatch = ++m_undoBatch;
+    {
+        auto closeBatch = qScopeGuard([this]() { m_openUndoBatch = 0; });
+        change();
+    }
+    // One step on its own is not a batch: it can be redone.
+    const int n = int(std::count_if(m_moveUndo.constBegin(), m_moveUndo.constEnd(),
+                                    [batch](const UndoEntry &e) { return e.batch == batch; }));
+    if (n == 1 && m_moveUndo.last().batch == batch)
+        m_moveUndo.last().batch = 0;
 }
 
 bool MonitorGraphicsView::confirmMountMove(const QList<quint32> &ids, const QString &kind, quint32 id)
@@ -11668,35 +12041,14 @@ void MonitorGraphicsView::fillMountMenu(QMenu *mountMenu, const QList<quint32> &
 
 void MonitorGraphicsView::addGroupLockAction(QMenu *menu, quint32 gid)
 {
-    /* The Stage Group itself, whole: the outermost one, named. A feature's
-       own group (a truss's) and an assembly are their feature's lock. */
-    MonitorProperties *props = m_doc->monitorProperties();
-    quint32 top = 0;
-    int guard = 0;
-    for (; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
-    {
-        const MonitorProperties::MonitorGroup g = props->group(gid);
-        if (g.anchorKind.isEmpty() && !g.assembly)
-            top = gid;
-        gid = g.parentGroupId;
-    }
+    // The Stage Group itself, whole. Its Unlock is addUnlocks()'s.
+    const quint32 top = outerStageGroup(gid);
     const MonitorProperties::GroupLocks locks = groupLocks(top);
-    if (top == 0 || locks.total == 0)
+    if (top == 0 || locks.total == 0 || locks.all())
         return;
-    const QString name = props->group(top).name;
-    auto add = [this, menu, top](const QString &text, bool lock) {
-        QAction *a = menu->addAction(text, this, [this, top, lock]() {
-            const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-            setGroupLocked(top, lock);
-            if (!before.isEmpty())
-                pushRigUndo(before);
-        });
-        a->setObjectName(lock ? QStringLiteral("groupLock") : QStringLiteral("groupUnlock"));
-    };
-    if (!locks.all())
-        add(tr("Lock Stage Group “%1”").arg(name), true);
-    if (locks.some())
-        add(tr("Unlock Stage Group “%1”").arg(name), false);
+    menu->addAction(tr("Lock Stage Group “%1”").arg(m_doc->monitorProperties()->group(top).name), this, [this, top]() {
+        withRigUndo([this, top]() { setGroupLocked(top, true); });
+    })->setObjectName(QStringLiteral("groupLock"));
 }
 
 quint32 MonitorGraphicsView::objectLayerId(const QString &kind, quint32 id, bool *found) const
@@ -11964,10 +12316,16 @@ void MonitorGraphicsView::setItemLayerLocked(const QString &kind, quint32 id, bo
     /* Lock or unlock the layer it is on: everything on that layer with it.
        An unknown object is ignored -- it must not fall through to layer 0
        and lock the whole Default layer. */
-    MonitorProperties *props = m_doc->monitorProperties();
     bool found = false;
     const quint32 lid = objectLayerId(kind, id, &found);
-    if (!found || props->layer(lid).locked == locked)
+    if (found)
+        setLayerLocked(lid, locked);
+}
+
+void MonitorGraphicsView::setLayerLocked(quint32 lid, bool locked)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props->layer(lid).locked == locked)
         return;
     props->setLayerLocked(lid, locked);
     m_doc->setModified();
@@ -12280,6 +12638,8 @@ void MonitorGraphicsView::revealBuriedFixtures(const QString &kind, quint32 id)
 {
     QList<quint32> fids;
     structureCoverageByItsFixtures(kind, id, &fids);
+    // Those on show already, zoomed in, need no name to be picked by.
+    fids.removeIf([this](quint32 fid) { return m_shownByZoom.contains(fid); });
     if (fids.isEmpty())
         return;
 
@@ -12654,7 +13014,8 @@ QPolygonF MonitorGraphicsView::fixtureProjection(quint32 fid) const
     if (dir.z() > -0.02f)
         return out;                       // level or upward: nothing lands
 
-    double deg = fixtureBeamAngle(fx, fx->channelValues(), traits);
+    double deg = fixtureBeamAngle(fx, m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->drawnValues(fx)
+                                                                     : fx->channelValues(), traits);
     if (deg <= 0.0 || deg >= 180.0)
         deg = 14.0;                       // undeclared: an ordinary spot
     const double half = qDegreesToRadians(deg / 2.0);
@@ -12748,7 +13109,9 @@ void MonitorGraphicsView::rebuildEmissionOverlay()
             if (fx == nullptr || !fixtureItemShouldBeVisible(fid))
                 continue;
             const FixtureVisualTraits traits = classifyFixture(fx);
-            const QByteArray vals = fx->channelValues();
+            // In Design a held laser as its cue sets it (tagged SAFE).
+            const QByteArray vals = m_doc->outputRuleKeeper() != nullptr
+                                        ? m_doc->outputRuleKeeper()->drawnValues(fx) : fx->channelValues();
             QColor live(Qt::white);
             uchar dim = 0;
             QVector3D dir;
@@ -13244,6 +13607,8 @@ void MonitorGraphicsView::slotFixtureMoved(MonitorFixtureItem *item)
     // convert the drop delta into a new trussOffset (Front view only).
     if (isElevation() && item != nullptr)
     {
+        // However it ends below: one Undo puts it back, its height too.
+        auto undoable = qScopeGuard([this]() { commitMoveUndo(); });
         MonitorProperties *props = m_doc->monitorProperties();
         const quint32 fid = m_fixtures.key(item, Fixture::invalidId());
 
@@ -13664,23 +14029,78 @@ void MonitorGraphicsView::slotFixtureMoved(MonitorFixtureItem *item)
     updateTrussAnchorLines();
 }
 
+/* What a drag on the plot can change of a fixture's mount: which structure
+   holds it, where on it, and the side it was turned to by hanging there. */
+static auto mountPlace(FixtureRigProps &rp)
+{
+    return std::tie(rp.trussId, rp.trussOffset, rp.trussCross, rp.trussCrossY, rp.trussMountSide,
+                    rp.mountingType, rp.mountZOffset, rp.hangerId,
+                    rp.pipeId, rp.pipeOffset, rp.pipeAngle,
+                    rp.towerId, rp.towerMountSide, rp.towerShelf, rp.towerU, rp.towerV,
+                    rp.riserPlatformId, rp.riserFace, rp.riserU, rp.riserV,
+                    rp.deckPlatformId, rp.deckHeightOffset, rp.heldBy, rp.placement, rp.groupLocal,
+                    rp.studioMount, rp.studioAngle, rp.studioTilt, rp.studioYaw,
+                    rp.studioFlip, rp.studioFaceChosen);
+}
+
+MonitorGraphicsView::FixturePlace MonitorGraphicsView::fixturePlace(quint32 fid,
+                                                                   const MonitorFixtureItem *item) const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
+    FixturePlace p;
+    p.real = item->realPosition();
+    p.stored = props->fixturePosition(fid, 0, 0);
+    p.mount = props->fixtureRigProps(fid);
+    p.group = props->fixtureGroup(fid);
+    return p;
+}
+
+void MonitorGraphicsView::restoreFixturePlace(quint32 fid, const FixturePlace &was)
+{
+    MonitorFixtureItem *mfi = m_fixtures.value(fid, nullptr);
+    if (mfi == nullptr)
+        return;
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureRigProps rp = props->fixtureRigProps(fid), old = was.mount;
+    const bool remounted = mountPlace(rp) != mountPlace(old);
+    if (remounted)
+    {
+        mountPlace(rp) = mountPlace(old);
+        props->setFixtureRigProps(fid, rp);
+        mfi->setBoundToTruss(rp.trussId != Truss::invalidId());
+    }
+    const bool regrouped = props->fixtureGroup(fid) != was.group;
+    if (regrouped)
+        props->setFixtureGroup(fid, was.group);
+    mfi->setRealPosition(was.real);
+    emit fixtureMoved(fid, was.real);       // the Monitor stores X and Y, as they are in Top...
+    props->setFixturePosition(fid, 0, 0, was.stored);   // ...and this what was stored, height too
+    updateFixture(fid);
+    if (remounted || regrouped)
+        emit mapStructureChanged();
+}
+
 void MonitorGraphicsView::commitMoveUndo()
 {
     // Commit the undo snapshot if anything actually moved.
     if (m_pendingMoveUndo.isEmpty())
         return;
-    QHash<quint32, QPointF> changed;
-    QHashIterator<quint32, QPointF> it(m_pendingMoveUndo);
+    QHash<quint32, FixturePlace> changed;
+    QHashIterator<quint32, FixturePlace> it(m_pendingMoveUndo);
     while (it.hasNext())
     {
         it.next();
         MonitorFixtureItem *mfi = m_fixtures.value(it.key(), NULL);
-        if (mfi != NULL && mfi->realPosition() != it.value())
-            changed.insert(it.key(), it.value());
+        if (mfi == NULL)
+            continue;
+        FixturePlace was = it.value(), now = fixturePlace(it.key(), mfi);
+        if (now.real != was.real || now.stored != was.stored || now.group != was.group
+            || mountPlace(now.mount) != mountPlace(was.mount))
+            changed.insert(it.key(), was);
     }
     if (changed.isEmpty() == false)
     {
-        UndoEntry e; e.type = UndoEntry::FixtureMove; e.fixturePositions = changed;
+        UndoEntry e; e.type = UndoEntry::FixtureMove; e.fixturePlaces = changed;
         pushUndo(e);
     }
     m_pendingMoveUndo.clear();
@@ -13707,7 +14127,7 @@ void MonitorGraphicsView::captureMoveUndo()
     {
         it.next();
         if (it.value() != NULL)
-            m_pendingMoveUndo.insert(it.key(), it.value()->realPosition());
+            m_pendingMoveUndo.insert(it.key(), fixturePlace(it.key(), it.value()));
     }
 }
 
@@ -13753,6 +14173,16 @@ void MonitorGraphicsView::pushUndo(UndoEntry e)
     emit undoChanged();
 }
 
+void MonitorGraphicsView::addUndoKeys(QWidget *w)
+{
+    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, w);
+    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
+    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, w);
+    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+}
+
 void MonitorGraphicsView::undoLastMove()
 {
     if (m_moveUndo.isEmpty())
@@ -13796,6 +14226,7 @@ void MonitorGraphicsView::redoLast()
         QScopedValueRollback<bool> redoing(m_redoing, true);
         QScopedValueRollback<bool> quiet(m_quietMoves, true);
         next.redo();
+        emit mapStructureChanged();
         // Done again: its undo is the next Ctrl+Z.
         pushUndo(next);
     }
@@ -13848,6 +14279,7 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
     if (entry.type == UndoEntry::Callback)
     {
         entry.callback();
+        emit mapStructureChanged();     // a fixture group's lights are listed in Layers
         return;
     }
     if (entry.type == UndoEntry::RigEdit)
@@ -14064,17 +14496,13 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
 
     if (entry.type == UndoEntry::FixtureMove)
     {
-        QHashIterator<quint32, QPointF> it(entry.fixturePositions);
+        QHashIterator<quint32, FixturePlace> it(entry.fixturePlaces);
         while (it.hasNext())
         {
             it.next();
-            MonitorFixtureItem *mfi = m_fixtures.value(it.key(), NULL);
-            if (mfi == NULL)
-                continue;
-            mfi->setRealPosition(it.value());
-            updateFixture(it.key());
-            emit fixtureMoved(it.key(), it.value());
+            restoreFixturePlace(it.key(), it.value());
         }
+        m_doc->setModified();
     }
     else // TrussMove
     {

@@ -14,12 +14,12 @@
  <Channel Name="Tilt" Preset="PositionTilt"/>
  <Channel Name="Tilt Fine" Preset="PositionTiltFine"/>
  <Channel Name="Speed" Preset="SpeedPanTiltSlowFast"/>
- <Channel Name="Effects">
-  <Group Byte="0">Effect</Group>
-  <Capability Min="0" Max="7">No Effect</Capability>
+ <Channel Name="Intensity">
+  <Group Byte="0">Intensity</Group>
+  <Capability Min="0" Max="7" Preset="ShutterClose">Light off</Capability>
   <Capability Min="8" Max="134">Dimming</Capability>
-  <Capability Min="135" Max="239">Strobe from slow to fast</Capability>
-  <Capability Min="240" Max="255">Light on</Capability>
+  <Capability Min="135" Max="239" Preset="StrobeSlowToFast">Strobe from slow to fast</Capability>
+  <Capability Min="240" Max="255" Preset="ShutterOpen">Light on</Capability>
  </Channel>
  <Channel Name="Red" Preset="IntensityRed"/>
  <Channel Name="Green" Preset="IntensityGreen"/>
@@ -78,7 +78,7 @@
  <Mode Name="9 Channel">
   <Channel Number="0">Pan</Channel>
   <Channel Number="1">Tilt</Channel>
-  <Channel Number="2">Effects</Channel>
+  <Channel Number="2">Intensity</Channel>
   <Channel Number="3">Red</Channel>
   <Channel Number="4">Green</Channel>
   <Channel Number="5">Blue</Channel>
@@ -92,7 +92,7 @@
   <Channel Number="2">Tilt</Channel>
   <Channel Number="3">Tilt Fine</Channel>
   <Channel Number="4">Speed</Channel>
-  <Channel Number="5">Effects</Channel>
+  <Channel Number="5">Intensity</Channel>
   <Channel Number="6">Red</Channel>
   <Channel Number="7">Green</Channel>
   <Channel Number="8">Blue</Channel>

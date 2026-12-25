@@ -32,6 +32,7 @@
 class QXmlStreamReader;
 class QXmlStreamWriter;
 class QTemporaryDir;
+class ChannelModifier;
 class QLCFixtureDef;
 class Doc;
 
@@ -46,7 +47,9 @@ class Doc;
  * (docs/design/SHOW_EMBEDDING_DESIGN.md).
  *
  * Saving a .qlcc embeds, byte for byte, every fixture definition, effect
- * script and RGB script the show uses that is not part of the app. Opening
+ * script, RGB script and channel modifier the show uses that is not part of
+ * the app (a modifier is the same when its curve is: saving one again only
+ * changes who saved it). Opening
  * one compares each with this computer's copy:
  *
  *  - only the show has it: the show's is used (and can be installed);
@@ -64,7 +67,7 @@ class QLC_ENGINE_EXPORT ShowEmbedding final : public QObject
     Q_OBJECT
 
 public:
-    enum Kind { FixtureDefinition, EffectScript, RGBScript };
+    enum Kind { FixtureDefinition, EffectScript, RGBScript, Modifier };
     enum State
     {
         ShowOnly,       ///< this computer has none
@@ -83,7 +86,7 @@ public:
         Kind kind = FixtureDefinition;
         QString manufacturer;   ///< a fixture definition's
         QString model;          ///< a fixture definition's
-        QString name;           ///< an RGB script's (algo.name)
+        QString name;           ///< an RGB script's (algo.name), a modifier's
         QString file;           ///< its file name
         QByteArray bytes;       ///< the file, unchanged
         QString sha256;         ///< of @a bytes, hex
@@ -100,7 +103,8 @@ public:
         QString computerSha;    ///< of that file
         bool usingShow = false; ///< the show's copy is the one in use
 
-        /** "fixture:Make|Model", "effect:file.js", "rgb:file.js". */
+        /** "fixture:Make|Model", "effect:file.js", "rgb:file.js",
+         *  "modifier:Name". */
         QString key() const;
         /** "PHS Chorus Step Row 64 Heads (fixture definition)". */
         QString displayName() const;
@@ -137,7 +141,7 @@ public:
     /** Before the show's contents load: each item compared with this
      *  computer's, and the show's put in use where this computer has none
      *  or a different one. Then @p showFolder's Fixtures/, EffectScripts/
-     *  and RGBScripts/ for what neither has. */
+     *  RGBScripts/ and ChannelModifiers/ for what neither has. */
     void apply(const QString &showFolder = QString());
     /** This computer's copies back, the show's working folder gone. */
     void restoreComputer();
@@ -190,6 +194,9 @@ public:
     /** Undo every useComputers() since clearUndo(), in one step: the show's
      *  copies in use again, each fixture back on its mode. */
     bool undoChoices();
+    /** The channel modifier @p name was saved to this computer from its
+     *  editor: the show uses that one now, and embeds it at its next save. */
+    void modifierSaved(const QString &name);
     /** This computer's file @p path was rewritten (a definition update):
      *  what the show compares itself with is read again. */
     void computerFileChanged(const QString &path);
@@ -215,7 +222,7 @@ public:
     QMap<QString, QString> transferPictures(const QStringList &extra = QStringList()) const;
 
     /** Write the items (collect() first) as files in @p folder: Fixtures/,
-     *  EffectScripts/, RGBScripts/, the show's LED maps as HeadLayouts/,
+     *  EffectScripts/, RGBScripts/, ChannelModifiers/, the show's LED maps as HeadLayouts/,
      *  and @p pictures (transferPictures()) at their places. @p written
      *  gets each file's path. False when one cannot be written. */
     bool writeTransferFolder(const QString &folder, QStringList *written = nullptr,
@@ -243,9 +250,12 @@ private:
     bool isShowCopy(const QString &path) const;
     void applyFixture(Item &item);
     void applyScript(Item &item);
+    void applyModifier(Item &item);
     void applyShowFolder(const QString &showFolder);
     void refreshScripts();
     void repointScripts(const QString &fromPath, const QString &toPath, const Item &item);
+    /** Every channel on @p from, and what its universe sends, onto @p to. */
+    void repointModifier(ChannelModifier *from, ChannelModifier *to);
     Item *find(const QString &key);
     bool discard(const QString &path) const;
 
@@ -265,6 +275,7 @@ private:
         QString key;
         QLCFixtureDef *show = nullptr;          ///< a fixture definition's
         QLCFixtureDef *computer = nullptr;
+        ChannelModifier *modifier = nullptr;    ///< a modifier's: the show's
         QHash<quint32, QString> modes;          ///< fixture -> its mode
     };
     QList<Switched> m_undo;                       ///< useComputers() since clearUndo()

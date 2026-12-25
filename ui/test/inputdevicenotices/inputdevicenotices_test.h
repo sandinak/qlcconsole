@@ -44,6 +44,8 @@ private slots:
     void aFlapIsNotSaid();
     void absentWhenTheShowOpensIsSaid();
     void anotherDesksDeviceIsNotSaid();
+    void aDeviceNotUsedHereIsNotSaid();
+    void theRunTabsRemotesSayWhatDropped();
     void onlyDeviceInputsCount();
     void theDefaultSettleIsTwoAndAHalfSeconds();
     void aControllerSlotSaysWhichIsInUse();

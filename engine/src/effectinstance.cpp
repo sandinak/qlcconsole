@@ -12,6 +12,7 @@
 #include "effectruns.h"
 #include "speedmasters.h"
 #include "spreadlayer.h"
+#include "mirrorpairs.h"
 #include "wledfixture.h"
 #include "aimsolver.h"
 #include "matriximage.h"
@@ -67,6 +68,7 @@ EffectInstance::EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteI
         return;
     }
 
+    m_scriptPath = pal->scriptPath();
     m_wledEffect = pal->wledEffect();
     m_isFollowSpot = pal->isFollowSpotEffect();
 
@@ -158,7 +160,7 @@ void EffectInstance::setStringParamValue(const QString &name, const QString &val
     m_stringParamValues[name] = value;
 }
 
-void EffectInstance::reloadParamsFromPalette()
+void EffectInstance::reloadParamsFromPalette(bool restart)
 {
     // Live param edit (main thread): overlay the palette's current param values
     // onto the running instance WITHOUT resetting m_state, so a param change
@@ -171,9 +173,11 @@ void EffectInstance::reloadParamsFromPalette()
         return;
     /* How it runs, before and after: a Runs edit (Loop to Once, Once to
        3 times) plays the run again from its start, and so does a new speed
-       for a wave that has finished its cycles -- what the edit does is
-       seen, not a frozen last frame. */
-    const QString cyc = m_script.isOneShot() ? QString() : m_script.cycleParam();
+       for a wave (or steps) that has finished its cycles -- what the edit does is
+       seen, not a frozen last frame. Not with @a restart off: whoever edits
+       plays it again when the change stops. */
+    const QString cyc = m_script.isOneShot() ? QString()
+                      : m_script.runSteps().isValid() ? m_script.runSteps().rate : m_script.cycleParam();
     const double runsWas = m_paramValues.value(EffectRuns::runsKey(), -1.0);
     const double cycleWas = cyc.isEmpty() ? 0.0 : m_paramValues.value(cyc, 0.0);
     const QMap<QString, double> &pp = pal->effectParamValues();
@@ -188,8 +192,9 @@ void EffectInstance::reloadParamsFromPalette()
     for (auto it = m_overrides.constBegin(); it != m_overrides.constEnd(); ++it)
         if (it.key() != spreadOverrideKey() && it.key() != hueOverrideKey())
             m_paramValues[it.key()] = it.value();
-    if (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
-        || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas))
+    if (restart
+        && (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
+            || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas)))
         restartRun();
     /* An effect idling for input (canIdle()) plays the change now: Floor
        Lights to Off left a follow spot's last frame on the floor until the
@@ -292,6 +297,101 @@ float EffectInstance::upDepth() const
     return rampDepth(m_depthUpMs);
 }
 
+bool EffectInstance::finishesEarlyGo() const
+{
+    const QLCPalette *pal = m_doc->palette(m_effectPaletteId);
+    return pal != nullptr && !m_script.isOneShot() && !m_script.cycleParam().isEmpty()
+           && pal->finishesEarlyGo(!endsByRuns());
+}
+
+bool EffectInstance::hasTail() const
+{
+    /* The scenes of one GO start one after another: the second one's start
+       is the same GO, not an early one. */
+    static constexpr qint64 kSameGoMs = 250;
+    // One that points its heads never outlives its cue: they go to the next
+    // cue's position, on its fade.
+    return !m_oneShotDone && !m_fadingOut && m_lastIntentDeg.isEmpty()
+           && nowMs() >= kSameGoMs && finishesEarlyGo();
+}
+
+void EffectInstance::setLeaving(quint32 sceneId, bool sure)
+{
+    const bool was = isTail();
+    m_leaving.insert(sceneId, sure ? -1 : nowMs());
+    if (was || !isTail())
+        return;
+    // From this frame on, not the next tick's: the cue's fade has begun.
+    QMutexLocker locker(&m_mutex);
+    holdLookUnderTail(m_lastResults);
+}
+
+void EffectInstance::takeDepthFrom(const EffectInstance *other)
+{
+    if (!other->m_depthFade)
+        return;
+    const qint64 left = qint64(other->m_depthMs) - (other->depthClockMs() - other->m_depthStartMs);
+    fadeDepthIn(uint(qMax<qint64>(0, left)), 0, false);
+    if (left > 0)
+        m_depthFrom = other->depth();
+}
+
+void EffectInstance::pruneResults()
+{
+    const QList<quint32> ids = lookFixtureIds();
+    const QSet<quint32> mine(ids.constBegin(), ids.constEnd());
+    QMutexLocker locker(&m_mutex);
+    m_lastResults.erase(std::remove_if(m_lastResults.begin(), m_lastResults.end(), [&mine](const DmxWrite &w) {
+        return !mine.contains(w.fixtureId);
+    }), m_lastResults.end());
+}
+
+bool EffectInstance::playLoopOut(QJSValue &inputs)
+{
+    bool ok = false;
+    const double rate = isTail() && !m_script.cycleParam().isEmpty() ? paramValue(m_script.cycleParam(), &ok) : 0.0;
+    if (!ok || rate <= 0.0)
+    {
+        m_tailCycle = -1.0;
+        return false;
+    }
+    /* A looping head is at _time x rate + its phase, in cycles: the wave
+       leaves the head with the largest phase and gets to the others later.
+       The last one to have left it is cycle @last; each head plays to the
+       end of that one and stays there. */
+    const double now = m_tickTime * rate;
+    const bool byHead = m_cellPhaseMax > 0.0 && m_script.takesHostSpread()
+                        && spreadSettings(m_doc->palette(m_effectPaletteId)).isActive();
+    if (m_tailCycle < 0.0)
+    {
+        m_tailCycle = std::ceil(now + (byHead ? m_cellPhaseMax : 0.0));
+        m_cycleDone = false;
+    }
+    /* Just short of the end: a cycle's end is the next one's start, which
+       for a falling saw is its top. */
+    const double stop = m_tailCycle - 1e-6;
+    if (!byHead)
+    {
+        if (now >= stop)
+            inputs.setProperty("_time", stop / rate);
+        m_cycleDone = now >= stop;
+        return true;
+    }
+    m_cellStage.fill(CellPlaying, m_cellPhase.size());
+    m_cycleDone = true;
+    for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
+    {
+        const double at = now + m_cellPhase.at(i);
+        if (at >= stop)
+            m_cellStage[i] = CellEnded;
+        else
+            m_cycleDone = false;
+        if (!m_cellObjects.at(i).isUndefined())
+            m_cellObjects[i].setProperty("phase", qMin(at, stop) - now);
+    }
+    return true;
+}
+
 void EffectInstance::sceneStarted()
 {
     if (!EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops())
@@ -301,6 +401,16 @@ void EffectInstance::sceneStarted()
 bool EffectInstance::endsByRuns() const
 {
     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
+}
+
+int EffectInstance::loopCycleMs() const
+{
+    if (endsByRuns() || m_script.cycleParam().isEmpty())
+        return 0;
+    bool ok = false;
+    const double rate = paramValue(m_script.cycleParam(), &ok);
+    // A minute at most: a wave slowed to nothing must not hold a hit up.
+    return ok && rate > 0.0 ? int(qMin(1000.0 / rate, 60000.0)) : 0;
 }
 
 void EffectInstance::restartRun()
@@ -314,6 +424,9 @@ void EffectInstance::restartRun()
     m_runIndex = 0;
     m_cycleStart = -1.0;
     m_cycleDone = false;
+    m_stepsPlayed = 0.0;
+    m_stepClock = 0;
+    m_stepsDone = false;
     m_clockAssignment = -2;   // the beat count starts again too
     if (m_script.isOneShot())
         m_state = m_script.newState();
@@ -457,7 +570,8 @@ void EffectInstance::runTick()
         m_envelope = qBound(0.0f, 1.0f - float(el) / float(m_fadeOutMs), 1.0f);
     }
     else
-        m_envelope = m_offStageMs >= 0 ? 1.0f : sceneEnvelope();
+        // (Its scene gone and the wave finishing: up, as it was.)
+        m_envelope = m_offStageMs >= 0 || m_leaving.contains(m_sceneId) ? 1.0f : sceneEnvelope();
 
     /* The scene's transitions: each cell's own envelope (envelopeFor()). The
        places are worked out once, the first time they are needed. */
@@ -537,12 +651,29 @@ void EffectInstance::runTick()
         const double rate = paramValue(m_script.cycleParam(), &ok);
         if (ok && rate > 0.0)
         {
-            m_cycleEnd = runs.runs / rate;
-            m_cycleRate = rate;
             m_cycleRuns = runs.runs;
+            /* Its cue gone: the cycles its first head has begun are played
+               out on every head, and the rest are dropped. */
+            if (!isTail())
+                m_tailRuns = 0;
+            else if (m_tailRuns == 0)
+            {
+                const double begun = m_delayCycles >= 0.0 ? m_delayCycles
+                                     : m_cycleStart >= 0.0 ? (m_tickTime - m_cycleStart) * rate : 0.0;
+                m_tailRuns = qBound(1, int(std::ceil(begun)), runs.runs);
+            }
+            if (m_tailRuns > 0)
+                m_cycleRuns = qMin(m_cycleRuns, m_tailRuns);
+            m_cycleEnd = m_cycleRuns / rate;
+            m_cycleRate = rate;
         }
     }
-    m_runLenMs = m_cycleEnd >= 0.0 ? 0
+    /* One that plays in steps (runSteps: a zip, a flash) plays that many of
+       them, unless its Length is set. Left to the cue's time, or the 2 s
+       that stand in for it, a Once at 2 zips a second zipped four times. */
+    m_stepRuns = !runs.loops() && !m_script.isOneShot() && runs.lengthMs <= 0 && stepRate(false) > 0.0
+                 ? runs.runs : 0;
+    m_runLenMs = m_cycleEnd >= 0.0 || m_stepRuns > 0 ? 0
                : (!runs.loops() || m_script.isOneShot()) ? resolvedDurationMs() : 0;
     if (m_script.isOneShot() && runs.runs != 1 && m_runLenMs > 0)
     {
@@ -565,15 +696,23 @@ void EffectInstance::runTick()
        largest phase leads, so here it starts first and each other head
        waits the phase it is behind it (max - its own). Only while such a
        run plays. */
+    m_cellStage.clear();
+    const bool loopOut = runs.loops() && playLoopOut(inputs);
     if (m_delayCycles >= 0.0)
     {
         const double c = m_delayCycles;
+        m_cellStage.fill(CellPlaying, m_cellPhase.size());
         for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
+        {
+            const double at = c - (m_cellPhaseMax - m_cellPhase.at(i));
+            m_cellStage[i] = at <= 0.0 ? CellWaiting : at >= m_cycleRuns ? CellEnded : CellPlaying;
             if (!m_cellObjects.at(i).isUndefined())
-                m_cellObjects[i].setProperty("phase",
-                    qBound(0.0, c - (m_cellPhaseMax - m_cellPhase.at(i)), double(m_cycleRuns)) - c);
+                m_cellObjects[i].setProperty("phase", qBound(0.0, at, double(m_cycleRuns)) - c);
+        }
         m_phaseDelayed = true;
     }
+    else if (loopOut)
+        m_phaseDelayed = true;
     else if (m_phaseDelayed)
     {
         for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
@@ -649,15 +788,20 @@ void EffectInstance::runTick()
         const bool done = (runs.runs == 1 && (m_script.isOneShot() || byScript))
                           && m_state.property("done").toBool();
         if (m_cycleEnd >= 0.0 ? m_cycleDone
+            : m_stepRuns > 0 ? m_stepsDone
             : byScript ? done
             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
         {
             m_oneShotDone = true;
-            if (runs.release)
+            const bool letGo = runs.release && !m_endsItsHit;
+            if (letGo)
                 writes.clear();
-            endDeviceRun(device, runs.release);
+            endDeviceRun(device, letGo);
         }
     }
+
+    if (loopOut && m_cycleDone)
+        m_oneShotDone = true;       // the loop's last wave is off its last head
 
     // --- Diagnostic: set QLC_EFFECT_DEBUG=<path> to trace note→column mapping ---
     // Logs only when the held-note set changes (not at 50 Hz). Shows the grid, the
@@ -1093,6 +1237,23 @@ float EffectInstance::sceneEnvelope() const
     return float(el) / float(fadeIn);
 }
 
+double EffectInstance::stepRate(bool onBeat) const
+{
+    const EffectScript::RunSteps &steps = m_script.runSteps();
+    if (!steps.isValid())
+        return 0.0;
+    bool ok = false;
+    if (!onBeat)
+    {
+        const double rate = paramValue(steps.rate, &ok);
+        return ok && rate > 0.0 ? rate : 0.0;
+    }
+    if (steps.timing.isEmpty() || steps.perBeat.isEmpty() || qRound(paramValue(steps.timing, &ok)) != 0 || !ok)
+        return 0.0;
+    const double division = paramValue(steps.division, &ok);
+    return steps.perBeat.at(ok ? qBound(0, qRound(division), int(steps.perBeat.size()) - 1) : 0);
+}
+
 int EffectInstance::resolvedDurationMs() const
 {
     // 1. Look override — a positive per-effect duration on the palette wins
@@ -1172,6 +1333,7 @@ int EffectInstance::resolvedDurationMs() const
 
 bool EffectInstance::removeScene(quint32 sceneId)
 {
+    m_leaving.remove(sceneId);
     if (m_alsoScenes.removeAll(sceneId) > 0)
         return true;
     if (sceneId != m_sceneId)
@@ -2024,24 +2186,32 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
        heads' extent, for one that sweeps in from a side of the stage
        (effect.floorPlace: Spell Spread's From), and how high it hangs
        (floorZ: Mirror Ball's spots). A pixel fixture's heads
-       each by their own place (RigHeads, where the rig view draws them).
+       each by their own place (RigHeads, where the rig view draws them), a
+       one-head light by its middle. (The Spread row still orders by the
+       stored position: its steps, and so saved waves, stay as they are.)
        Worked out again only when the cells, where things stand or the
        target change. */
     const bool wantsDist = m_script.wantsTargetDistance();
     const bool wantsFloor = m_script.wantsFloorPlace();
+    const bool wantsMirror = !m_script.mirrorPairsParam().isEmpty()
+                             && m_paramValues.value(m_script.mirrorPairsParam()) >= 0.5;
     if (wantsDist || wantsFloor)
     {
         QVector3D centre = mp != nullptr ? mp->stageCentre() : QVector3D();
         const bool aimed = wantsDist && aimCentre(&centre);
         if (!aimed && mp != nullptr)
             centre = mp->stageCentre();
-        if (rebuild || moved || !m_distBuilt || aimed != m_distAimed || centre != m_distCentre)
+        if (rebuild || moved || !m_distBuilt || aimed != m_distAimed || centre != m_distCentre
+            || wantsMirror != m_mirrorBuilt)
         {
             ++m_placesWorkedOut;
             QHash<quint32, QVector<QVector3D>> headsAt;
             double farthest = 0.0;
             double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0, z0 = 0.0, z1 = 0.0;
             bool any = false;
+            QVector<MirrorPairs::Head> mirrorHeads;
+            if (wantsMirror)
+                mirrorHeads.fill(MirrorPairs::Head{ QVector3D(), 0, false }, cells.size());
             for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
             {
                 if (m_cellObjects.at(i).isUndefined())
@@ -2058,6 +2228,21 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                         it = headsAt.insert(cell.fixtureId, RigHeads::headPositions(m_doc, cell.fixtureId));
                     if (cell.head >= 0 && cell.head < it->size())
                         p = it->at(cell.head);
+                }
+                else if (mp != nullptr && !p.isNull())
+                {
+                    /* Its middle: a free-placed light's position is the
+                       corner of its plot icon, a framed or mounted one's is
+                       already the middle, so two lights the same way out
+                       were not the same distance. */
+                    p = RigHeads::fixtureCentre(m_doc, cell.fixtureId);
+                }
+                if (wantsMirror && !p.isNull())
+                {
+                    // Like with like: a bar's pixel with a bar's pixel, a relay with a relay.
+                    const int kind = fit->heads * 8 + (fit->switches ? 4 : 0)
+                                     + (fit->hasRGB ? 2 : 0) + (fit->hasPanTilt ? 1 : 0);
+                    mirrorHeads[i] = MirrorPairs::Head{ p, kind, true };
                 }
                 if (wantsDist)
                 {
@@ -2089,6 +2274,14 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 m_floorBox.setProperty("z0", z0);
                 m_floorBox.setProperty("z1", z1);
             }
+            if (wantsMirror || m_mirrorBuilt)
+            {
+                const QVector<int> partner = MirrorPairs::find(mirrorHeads, double(centre.x()));
+                for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+                    if (!m_cellObjects.at(i).isUndefined())
+                        m_cellObjects[i].setProperty("mirrorOf", partner.value(i, -1));
+            }
+            m_mirrorBuilt = wantsMirror;
             m_distFar = farthest;
             m_distCentre = centre;
             m_distAimed = aimed;
@@ -2761,11 +2954,40 @@ QJSValue EffectInstance::buildInputsObject() const
         if (delayed)
             m_delayCycles = (time - m_cycleStart) * m_cycleRate;
     }
+    double beats = pos, firstBeat = m_startBeat;
+    if (m_stepRuns > 0)
+    {
+        /* Steps (runTick): the script's clocks count from the run's start,
+           so it opens on a step's first moment and not wherever the beat
+           happens to be, and stop where the last step ends -- later by the
+           lag of its last box when the script staggers them. */
+        const bool onBeat = bpm > 0.0 && stepRate(true) > 0.0;
+        const int clock = onBeat ? 2 : 1;
+        const double at = onBeat ? pos : time;
+        if (m_stepClock != clock)
+            m_stepLast = at;
+        m_stepClock = clock;
+        m_stepsPlayed += qMax(0.0, at - m_stepLast) * stepRate(onBeat);
+        m_stepLast = at;
+        const double lag = m_state.property(QStringLiteral("__staggerLag")).toNumber();
+        const double end = m_stepRuns + (lag > 0.0 ? lag : 0.0);    // (not a number: none)
+        if (m_stepsPlayed >= end)
+        {
+            m_stepsPlayed = end;
+            m_stepsDone = true;
+        }
+        time = m_stepsPlayed / stepRate(false);
+        if (onBeat)
+            beats = m_stepsPlayed / stepRate(true);
+        firstBeat = 0.0;
+        obj.setProperty("_runs", m_stepRuns);
+    }
+    m_tickTime = time;
     obj.setProperty("_time",      time);
     obj.setProperty("_bpm",       bpm);
-    obj.setProperty("_beat",      pos - std::floor(pos));
-    obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
-    obj.setProperty("_beatPos",   pos);
+    obj.setProperty("_beat",      beats - std::floor(beats));
+    obj.setProperty("_beatCount", int(std::floor(beats) - firstBeat));
+    obj.setProperty("_beatPos",   beats);
     // Which effect this is (its palette): an effect whose pattern is its
     // own (Matrix Veins' Pattern 0) seeds it from this, so two looks'
     // effects differ while each one's preview and stage agree.
@@ -3391,8 +3613,23 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
     int len = packed.valid ? qMin(packed.rows, int(cells.size()))
                            : qMin(intents.property("length").toInt(), cells.size());
+    /* A wave that starts head after head (runTick()): what is written for a
+       head it has not reached says so -- the tail of the wave before it keeps
+       that head till then (EffectScriptRunner::publishWrites()). */
+    int stamped = 0;
+    auto stampStage = [&](int cell) {
+        const char stage = cell >= 0 && cell < m_cellStage.size() ? m_cellStage.at(cell) : char(CellPlaying);
+        if (stage != CellPlaying)
+            for (int k = stamped; k < writes.size(); ++k)
+            {
+                writes[k].waiting = stage == CellWaiting;
+                writes[k].ended = stage == CellEnded;
+            }
+        stamped = int(writes.size());
+    };
     for (int i = 0; i < len; ++i)
     {
+        stampStage(i - 1);
         for (int place : saidPlaces)
             said[place] = IntentValue();
         saidPlaces.clear();
@@ -3639,7 +3876,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 // Base from the scene's Dimmer look; full if the scene sets none.
                 // A scale, not a set: two dimmer effects on it multiply.
-                const uchar base = sceneBaseValue(fid, miCh, 255);
+                const uchar base = sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
@@ -3667,7 +3904,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     if (!isEmitter) continue;
                     // Default to full so a fixture with no Colour look still
                     // flickers (user choice) rather than staying dark.
-                    const uchar base = sceneBaseValue(fid, c, 255);
+                    const uchar base = sceneBaseValue(fid, c, fxi->levelCeiling(c));
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
@@ -3745,7 +3982,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         auto writeEmitter = [&](QLCChannel::PrimaryColour colour, uchar dmxValRaw) -> bool {
             // Scale colour output by the scene's actuation envelope (so the effect
             // ramps in/holds with the scene) and by the look's master Dimmer.
-            uchar dmxVal = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
+            const uchar level = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
             bool matched = false;
             // Only THIS head's channels — so a pixel effect colours one pixel, not
             // the whole (multi-head) fixture.
@@ -3762,6 +3999,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
                                    ch->group() == QLCChannel::Intensity);
                 if (isColourCh)
                 {
+                    // Under its strobe, where the two share the channel.
+                    const uchar dmxVal = fxi->levelToValue(c, level);
                     // Skip zero-value colour writes: they're HTP-merged (replace=false)
                     // so max(base,0) leaves the base untouched — writing them just
                     // churns the fader and, more importantly, keeps an idle frame
@@ -3829,7 +4068,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 uchar amt = (uchar)qBound(0, (int)qRound(av.toInt() * envelope), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
-                               amt, fxid, miCh, /*replace=*/true});
+                               fxi->levelToValue(miCh, amt),
+                               fxid, miCh, /*replace=*/true});
             }
             else
             {
@@ -4093,6 +4333,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
        heads, so the brightest takes it -- as scales they went on to multiply
        (EffectScriptRunner::composeWrites(), right for two EFFECTS on one
        dimmer), and confetti's lit arm times its dark one left it black. */
+    stampStage(len - 1);
     QHash<qint64, int> scaled;              // (universe, address) -> index in writes
     for (int i = 0; i < writes.size(); )
     {
@@ -4116,11 +4357,84 @@ EffectInstance::parseIntents(const QJSValue &intents,
             kept.scale = w.scale;
             kept.value = w.value;
         }
+        kept.waiting = kept.waiting && w.waiting;
+        kept.ended = kept.ended && w.ended;
         writes.removeAt(i);
     }
 
+    if (isTail())
+        holdLookUnderTail(writes);
+
     m_writeHint = int(writes.size());
     return writes;
+}
+
+void EffectInstance::holdLookUnderTail(QList<DmxWrite> &writes) const
+{
+    const auto lights = [](const QLCChannel *ch) {
+        return ch != nullptr && (ch->group() == QLCChannel::Intensity || ch->group() == QLCChannel::Colour);
+    };
+    const auto key = [](quint32 fid, quint32 channel) { return (quint64(fid) << 32) | channel; };
+    QSet<quint64> done;
+    for (const DmxWrite &w : std::as_const(writes))
+        done.insert(key(w.fixtureId, w.channel));
+    /* What a fixture has to hold, by head (-1: the fixture's own), worked out
+       once: a panel's hundreds of writes each looked through all its channels,
+       and those through all its heads. Held once each, so taken as they go. */
+    struct Rest
+    {
+        QHash<quint32, int> headOf;
+        QHash<int, QList<quint32> > look;
+    };
+    QHash<quint32, Rest> rests;
+    const int own = int(writes.size());
+    for (int i = 0; i < own; ++i)
+    {
+        const DmxWrite w = writes.at(i);
+        const Fixture *fxi = m_doc->fixture(w.fixtureId);
+        const QLCFixtureMode *mode = fxi != nullptr ? fxi->fixtureMode() : nullptr;
+        if (mode == nullptr || !lights(fxi->channel(w.channel)))
+            continue;
+        auto rest = rests.find(w.fixtureId);
+        if (rest == rests.end())
+        {
+            rest = rests.insert(w.fixtureId, Rest());
+            const QVector<QLCFixtureHead> heads = mode->heads();
+            for (int h = int(heads.size()) - 1; h >= 0; --h)    // the first head it is on, last
+                for (quint32 c : heads.at(h).channels())
+                    rest->headOf.insert(c, h);
+            for (quint32 c = 0; c < fxi->channels(); ++c)
+                if (lights(fxi->channel(c)) && hasSceneBaseValue(w.fixtureId, c)
+                    && !done.contains(key(w.fixtureId, c)))
+                    rest->look[rest->headOf.value(c, -1)] << c;
+        }
+        if (rest->look.isEmpty())
+            continue;
+        // Its head's, and the fixture's own; a master dimmer's, every head's.
+        const int head = rest->headOf.value(w.channel, -1);
+        QList<quint32> hold = rest->look.take(head);
+        if (head >= 0)
+            hold += rest->look.take(-1);
+        else
+        {
+            for (const QList<quint32> &of : std::as_const(rest->look))
+                hold += of;
+            rest->look.clear();
+        }
+        for (quint32 c : std::as_const(hold))
+        {
+            const QLCChannel *ch = fxi->channel(c);
+            DmxWrite held { w.universeId, w.addr - int(w.channel) + int(c),
+                            sceneBaseValue(w.fixtureId, c, 0), w.fixtureId, c };
+            held.htp = true;                // over a cue that lights it: the brighter
+            // A wheel's slot means nothing part way.
+            held.snap = ch->group() == QLCChannel::Colour && ch->colour() == QLCChannel::NoColour;
+            held.waiting = w.waiting;
+            held.ended = w.ended;
+            held.heldWith = w.addr;
+            writes.append(held);
+        }
+    }
 }
 
 QStringList EffectInstance::scriptFixtureTypes() const

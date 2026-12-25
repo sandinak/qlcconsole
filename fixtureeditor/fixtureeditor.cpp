@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QXmlStreamWriter>
 #include <QTreeWidgetItem>
 #include <QInputDialog>
 #include <QHeaderView>
@@ -58,6 +59,7 @@
 #include "fixtureeditor.h"
 #include "problemspanel.h"
 #include "editphysical.h"
+#include "edithazard.h"
 #include "editchannel.h"
 #include "editmode.h"
 #include "util.h"
@@ -205,6 +207,28 @@ void QLCFixtureEditor::init()
     connect(m_phyEdit, SIGNAL(requestPasteFromClipboard()),
             this, SLOT(slotPastePhysicalInfo()));
 
+    /* Hazard page: which channels can make it fire, and at which values. A
+       laser's class is the Physical page's; the two combos follow each other. */
+    m_hazardEdit = new EditHazard(m_fixtureDef, m_tab);
+    m_hazardEdit->setObjectName(QStringLiteral("Hazard"));
+    m_tab->addTab(m_hazardEdit, tr("Hazard"));
+    connect(m_hazardEdit, &EditHazard::edited, this, [this]() { setModified(); });
+    if (QComboBox *cls = m_phyEdit->findChild<QComboBox *>(QStringLiteral("physLaserClass")))
+    {
+        connect(m_hazardEdit, &EditHazard::laserClassPicked, cls,
+                [cls](int c) { cls->setCurrentIndex(cls->findData(c)); });
+        connect(cls, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+            m_fixtureDef->setPhysical(m_phyEdit->physical());
+            m_hazardEdit->reload();
+            setModified();
+        });
+    }
+    // Its channels may have changed on theirs.
+    connect(m_tab, &QTabWidget::currentChanged, this, [this](int) {
+        if (m_tab->currentWidget() == m_hazardEdit)
+            m_hazardEdit->reload();
+    });
+
     /* Problems: the definition checked as it is edited -- errors for what
        is clearly wrong, warnings for what is missing. Re-checked a moment
        after any change; the Physical page says nothing when it is edited,
@@ -260,6 +284,7 @@ void QLCFixtureEditor::goToIssue(const FixtureDefCheck::Issue &issue)
     case Issue::Physical: page = QStringLiteral("Physical"); break;
     case Issue::Channels: page = QStringLiteral("Channels"); break;
     case Issue::Modes:    page = QStringLiteral("Modes"); break;
+    case Issue::Hazard:   page = QStringLiteral("Hazard"); break;
     }
     // A mode's own physical data is edited on the mode.
     if (issue.section == Issue::Physical && !issue.target.isEmpty()
@@ -271,6 +296,8 @@ void QLCFixtureEditor::goToIssue(const FixtureDefCheck::Issue &issue)
         selectNamed(m_channelList, CH_COL_NAME, issue.target);
     else if (page == QLatin1String("Modes"))
         selectNamed(m_modeList, MODE_COL_NAME, issue.target.section(QStringLiteral(", "), 0, 0));
+    else if (page == QLatin1String("Hazard"))
+        m_hazardEdit->selectChannel(issue.target);
 }
 
 void QLCFixtureEditor::closeEvent(QCloseEvent *e)
@@ -649,6 +676,7 @@ void QLCFixtureEditor::slotRemoveChannel()
         else
             next = NULL;
 
+        EditHazard::channelRemoved(m_fixtureDef, channel->name());
         // Remove the selected channel from the fixture (also deleted)
         m_fixtureDef->removeChannel(currentChannel());
         delete item;
@@ -698,6 +726,17 @@ void QLCFixtureEditor::slotEditChannel()
         }
         else
         {
+            /* Its ranges, name or kind changed: what its Hazard row says was
+               about the old ones, so it has to be confirmed again. */
+            auto asSaved = [](const QLCChannel *ch) {
+                QByteArray xml;
+                QXmlStreamWriter w(&xml);
+                ch->saveXML(&w);
+                return xml;
+            };
+            if (asSaved(real) != asSaved(ec.channel()))
+                EditHazard::channelChanged(m_fixtureDef, real->name(), ec.channel()->name());
+
             // Copy the channel's contents to the real channel
             *real = *(ec.channel());
 

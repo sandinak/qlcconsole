@@ -62,6 +62,7 @@
 #include "vcclock.h"
 #include "vcshowcontrol.h"
 #include "vccuerunner.h"
+#include "vchazards.h"
 #include "chaser.h"
 #include "vccuelist.h"
 #include "showtreecontroller.h"
@@ -455,6 +456,7 @@ void VirtualConsole::initActions()
 {
     /* Add menu actions */
     m_addButtonAction = new QAction(QIcon(":/button.png"), tr("New Button"), this);
+    m_addButtonAction->setObjectName(QStringLiteral("vcAddButton"));   // App's ⌘N too
     connect(m_addButtonAction, SIGNAL(triggered(bool)), this, SLOT(slotAddButton()), Qt::QueuedConnection);
 
     m_addButtonMatrixAction = new QAction(QIcon(":/buttonmatrix.png"), tr("New Button Matrix"), this);
@@ -505,6 +507,12 @@ void VirtualConsole::initActions()
                                         "production or one cue list"));
     connect(m_addCueRunnerAction, SIGNAL(triggered(bool)), this, SLOT(slotAddCueRunner()), Qt::QueuedConnection);
 
+    m_addHazardsAction = new QAction(QIcon(":/laser.svg"), tr("New Hazards"), this);
+    m_addHazardsAction->setObjectName(QStringLiteral("vcAddHazards"));
+    m_addHazardsAction->setToolTip(tr("The show's hazards and their spotters, as on the Run tab, and Lock Out Hazards. "
+                                      "It never arms, fires or unlocks one."));
+    connect(m_addHazardsAction, SIGNAL(triggered(bool)), this, SLOT(slotAddHazards()), Qt::QueuedConnection);
+
     /* Put add actions under the same group */
     m_addActionGroup = new QActionGroup(this);
     m_addActionGroup->setExclusive(false);
@@ -524,6 +532,7 @@ void VirtualConsole::initActions()
     m_addActionGroup->addAction(m_addAnimationAction);
     m_addActionGroup->addAction(m_addShowControlAction);
     m_addActionGroup->addAction(m_addCueRunnerAction);
+    m_addActionGroup->addAction(m_addHazardsAction);
 
     /* Tools menu actions */
     m_toolsSettingsAction = new QAction(QIcon(":/configure.png"), tr("Virtual Console Settings"), this);
@@ -674,6 +683,7 @@ void VirtualConsole::initMenuBar()
     m_addMenu->addAction(m_addXYPadAction);
     m_addMenu->addAction(m_addCueListAction);
     m_addMenu->addAction(m_addCueRunnerAction);
+    m_addMenu->addAction(m_addHazardsAction);
     m_addMenu->addAction(m_addAnimationAction);
     m_addMenu->addAction(m_addAudioTriggersAction);
     m_addMenu->addSeparator();
@@ -1197,6 +1207,17 @@ void VirtualConsole::slotAddCueRunner()
 
     VCCueRunner* cr = new VCCueRunner(parent, m_doc);
     setupWidget(cr, parent);
+    m_doc->setModified();
+}
+
+void VirtualConsole::slotAddHazards()
+{
+    VCWidget* parent(closestParent());
+    if (parent == NULL)
+        return;
+
+    VCHazards* hz = new VCHazards(parent, m_doc);
+    setupWidget(hz, parent);
     m_doc->setModified();
 }
 
@@ -2037,7 +2058,8 @@ void VirtualConsole::enableEdit()
     m_addLabelAction->setShortcut(QKeySequence("CTRL+SHIFT+L"));
     m_addAudioTriggersAction->setShortcut(QKeySequence("CTRL+SHIFT+A"));
     m_addClockAction->setShortcut(QKeySequence("CTRL+SHIFT+T"));
-    m_addAnimationAction->setShortcut(QKeySequence("CTRL+SHIFT+N"));
+    // Not ⇧⌘N: that is New Show, app-wide.
+    m_addAnimationAction->setShortcut(QKeySequence("CTRL+SHIFT+E"));
 
     m_editCutAction->setShortcut(QKeySequence("CTRL+X"));
     m_editCopyAction->setShortcut(QKeySequence("CTRL+C"));

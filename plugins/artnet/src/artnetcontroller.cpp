@@ -1085,6 +1085,23 @@ QList<QPair<quint32, QString> > ArtNetController::outputProblems(quint32 univers
     return problems(universe, true);
 }
 
+QLCIOPlugin::TargetAnswer ArtNetController::targetAnswer(quint32 universe, QString *target)
+{
+    QMutexLocker locker(&m_dataMutex);
+    const auto it = m_universeMap.constFind(universe);
+    if (it == m_universeMap.constEnd() || (it.value().type & Output) == 0)
+        return QLCIOPlugin::AnswerUnknown;
+    const UniverseInfo &info = it.value();
+    const bool broadcast = isBroadcastTarget(info.outputAddress);
+    if (target != nullptr)
+        *target = info.outputAddress.toString();
+    if (m_nodeWatch.hasHeard(info.outputAddress, broadcast, quint16(info.outputUniverse)))
+        return QLCIOPlugin::AnswerHeard;
+    // Nothing answers a poll sent to this computer or to a multicast group.
+    return broadcast || info.outputAddress.isLoopback() || info.outputAddress.isMulticast()
+               ? QLCIOPlugin::AnswerUnknown : QLCIOPlugin::AnswerNone;
+}
+
 QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, bool withSends)
 {
     QList<QPair<quint32, QString> > out;

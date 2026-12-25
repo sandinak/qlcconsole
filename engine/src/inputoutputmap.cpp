@@ -182,8 +182,16 @@ bool InputOutputMap::applyBlackout(bool blackout)
 
     m_blackout = blackout;
 
+    // Before any frame goes out without it: letting go never fires a laser.
+    if (blackout == false)
+    {
+        foreach (Universe *universe, m_universeArray)
+            universe->cutAfterBlackout();
+    }
+
     foreach (Universe *universe, m_universeArray)
     {
+        universe->setNewPatchBlackout(blackout);
         for (int i = 0; i < universe->outputPatchesCount(); i++)
         {
             OutputPatch *op = universe->outputPatch(i);
@@ -246,6 +254,8 @@ bool InputOutputMap::setOutputInhibited(bool inhibit)
     if (m_outputInhibited == inhibit)
         return false;
 
+    if (inhibit)
+        emit outputInhibiting();
     m_outputInhibited = inhibit;
     /* Show only (R7-4): Blind ending starts a new session (OutputRuleKeeper)
        before anything is sent -- a GO taken in Blind was checked on
@@ -343,6 +353,7 @@ bool InputOutputMap::addUniverse(quint32 id)
                 // In Blind: inhibited from its first frame, as the others are.
                 uni->setInhibitOutput(m_outputInhibited);
                 uni->setLoadHold(m_loadHold);
+                uni->setNewPatchBlackout(m_blackout);
                 connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
                 watchShowOnly(uni);
                 m_universeArray.append(uni);
@@ -357,6 +368,7 @@ bool InputOutputMap::addUniverse(quint32 id)
         uni->setHazardFastPath(&m_hazardFast);
         uni->setInhibitOutput(m_outputInhibited);
         uni->setLoadHold(m_loadHold);
+        uni->setNewPatchBlackout(m_blackout);
         connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
         watchShowOnly(uni);
         m_universeArray.append(uni);

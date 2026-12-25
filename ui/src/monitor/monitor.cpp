@@ -191,6 +191,7 @@
 #include "outputrulekeeper.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -347,12 +348,6 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
     s_instance = this;
 
     m_props = m_doc->monitorProperties();
-
-    /* ⇧⌘N: a new target at the pointer (Edit ▸ New names it). */
-    QShortcut *newHereSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newHereSc->setObjectName(QStringLiteral("studioNewHere"));
-    newHereSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newHereSc, &QShortcut::activated, this, [this]() { newHere(); });
 
     /* Master layout for toolbar and scroll area */
     new QVBoxLayout(this);
@@ -2969,8 +2964,8 @@ void Monitor::initGraphicsToolbar()
     connect(m_groupAction, SIGNAL(triggered()), this, SLOT(slotGroupItems()));
     moreMenu->addAction(m_groupAction);
 
-    m_ungroupAction = new QAction(QIcon(":/ungroup.png"), tr("Ungroup"), this);
-    m_ungroupAction->setToolTip(tr("Ungroup the selected group (Ctrl+Shift+G)"));
+    m_ungroupAction = new QAction(QIcon(":/ungroup.png"), ContextMenus::deleteStageGroupsText(1, false), this);
+    m_ungroupAction->setToolTip(tr("The group the selection is in goes; what is in it stays where it is (Ctrl+Shift+G)"));
     m_ungroupAction->setEnabled(false);
     connect(m_ungroupAction, SIGNAL(triggered()), this, SLOT(slotUngroupItems()));
     moreMenu->addAction(m_ungroupAction);
@@ -3020,8 +3015,7 @@ void Monitor::initGraphicsToolbar()
     plotAct->setToolTip(tr("Print the plot, or save it as a PDF, with a title block, a key of the "
                            "fixtures with counts, and a scale bar"));
     printMenu->addAction(tr("Patch List…"), this, [this]() {
-        PatchListDialog dlg(m_doc, this);
-        dlg.exec();
+        PatchListDialog::open(m_doc, this);
     });
     printMenu->addAction(tr("Network Report…"), this, &Monitor::slotNetworkReport);
 
@@ -6601,6 +6595,9 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
        structure it is no longer on; a platform clears its riser/deck mount. */
     const QString objectNoun = (kind == 1) ? tr("Tower") : (kind == 2) ? tr("Truss")
                              : (kind == 3) ? tr("Platform") : (kind == 4) ? tr("Boom") : tr("Stand");
+    auto removeText = [objectNoun](int n) {
+        return n > 1 ? tr("Remove %1 from %2").arg(n).arg(objectNoun) : tr("Remove from %1").arg(objectNoun);
+    };
     auto removeFromObject = [this, kind](const QList<quint32> &fids) {
         foreach (quint32 fid, fids)
         {
@@ -6618,60 +6615,59 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         m_doc->setModified();
     };
 
-    // Right-click the tree → add fixtures / a group, or make a group from selection.
+    auto refreshPlot = [this]() {
+        foreach (Fixture *fx, m_doc->fixtures())
+            if (fx) m_graphicsView->updateFixture(fx->id());
+    };
+    // Right-click the tree → add fixtures / a group, or what is selected.
     connect(tree, &QTreeWidget::customContextMenuRequested, tree,
             [this, tree, kind, id, view, rebuildTree, rebuildSource, selectedFids, pushUndo,
-             objectNoun, removeFromObject](const QPoint &pos) {
+             removeText, removeFromObject, refreshPlot](const QPoint &pos) {
+        /* The canon (docs/design/CONTEXT_MENUS.md): adding to this structure
+           on top, then the menu the lights or the group have everywhere
+           (ContextMenus::rig), and off the structure at the bottom. */
         QMenu m;
         QAction *aFix = m.addAction(tr("Add Fixtures…"));
         QAction *aGrp = m.addAction(tr("Add Existing Fixture Group…"));
-        const QList<quint32> selNow = selectedFids();
-        QAction *aNew = nullptr;
-        QAction *aRemove = nullptr;
-        if (!selNow.isEmpty())
-        {
-            m.addSeparator();
-            aRemove = m.addAction(selNow.size() > 1
-                                      ? tr("Remove %1 Fixtures from %2").arg(selNow.size()).arg(objectNoun)
-                                      : tr("Remove from %1").arg(objectNoun));
-        }
-        if (!selNow.isEmpty())
-        {
-            m.addSeparator();
-            aNew = m.addAction(tr("New Fixture Group from Selection…"));
-        }
-        // Rename whatever is under the cursor: a group folder, a fixture, a bar.
+        ContextMenu::fileAsPlace(&m);
         QTreeWidgetItem *hit = tree->itemAt(pos);
-        QAction *aRen = nullptr, *aLay = nullptr;
-        if (hit != nullptr && hit->data(0, Qt::UserRole + 1).toUInt() != 0)
+        const quint32 group = hit != nullptr ? hit->data(0, Qt::UserRole + 1).toUInt() : 0;
+        const bool bar = hit != nullptr && studioRowBarId(hit) != Truss::invalidId();
+        const QList<quint32> selNow = selectedFids();
+        QAction *aRemove = nullptr, *aRen = nullptr;
         {
-            m.addSeparator();
-            aRen = m.addAction(tr("Rename Group"));
-            aLay = m.addAction(tr("Head Layout…"));
-        }
-        else if (hit != nullptr && (hit->flags() & Qt::ItemIsEditable))
-        {
-            m.addSeparator();
-            aRen = m.addAction(studioRowBarId(hit) != Truss::invalidId() ? tr("Rename Bar")
-                                                                        : tr("Rename Fixture"));
+            ContextMenu cm(&m);
+            if (!selNow.isEmpty())
+                aRemove = cm.addRemoval(removeText(selNow.size()));
+            ContextMenus::RigPlace rig;
+            rig.parent = view;
+            rig.editLayout = [this](quint32 gid) { openGroupLayout(gid); };
+            rig.renameInPlace = [tree, hit](quint32) { tree->editItem(hit, 0); };
+            rig.renameFixtureInPlace = rig.renameInPlace;
+            rig.changed = [view, rebuildTree, rebuildSource, refreshPlot]() {
+                view->reload(); rebuildTree(); rebuildSource(); refreshPlot();
+            };
+            if (bar)
+                aRen = cm.add(ContextMenu::Edit, tr("Rename Bar"));
+            else if (group != 0)
+                ContextMenus::rig(cm, m_doc, { group }, QList<quint32>(), rig);
+            else if (!selNow.isEmpty())
+                ContextMenus::rig(cm, m_doc, QList<quint32>(), selNow, rig);
         }
         QAction *chosen = m.exec(tree->viewport()->mapToGlobal(pos));
+        if (chosen == nullptr)
+            return;
         if (chosen == aFix) { pushUndo(); studioAddFixture(kind, id, view); rebuildTree(); rebuildSource(); }
         else if (chosen == aGrp) { pushUndo(); studioAddGroup(kind, id, view); rebuildTree(); rebuildSource(); }
-        else if (aNew && chosen == aNew) { studioCreateGroup(selNow, view); rebuildTree(); rebuildSource(); }
-        else if (aRemove && chosen == aRemove)
+        else if (chosen == aRemove)
         {
             pushUndo();
             removeFromObject(selNow);
             view->reload(); rebuildTree(); rebuildSource();
         }
-        else if (aRen && chosen == aRen) { tree->editItem(hit, 0); }
-        else if (aLay && chosen == aLay) { openGroupLayout(hit->data(0, Qt::UserRole + 1).toUInt()); }
+        else if (chosen == aRen) { tree->editItem(hit, 0); }
     });
-    auto refreshMap = [this]() {
-        foreach (Fixture *fx, m_doc->fixtures())
-            if (fx) m_graphicsView->updateFixture(fx->id());
-    };
+    const auto refreshMap = refreshPlot;
 
     connect(distBtn, &QPushButton::clicked, tree,
             [view, selectedFids, pushUndo, refreshMap]() {
@@ -6744,7 +6740,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     // multi-select workflow), or edit/remove the fixture under the cursor.
     connect(view, &StructureStudioView::canvasContextMenu, body,
             [this, kind, id, view, tree, selectedFids, rebuildTree, rebuildSource, pushUndo, refreshMap,
-             objectNoun, removeFromObject]
+             removeText, removeFromObject]
             (const QPoint &globalPos, quint32 fidUnder) {
         QMenu m;
         /* "i can't add cross bar/truss on T2 .. that option is missing": the
@@ -6816,14 +6812,13 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
             // The ringed fixtures when this one is among them: Remove acts on
             // the same fixtures as the rest of the menu.
             const QList<quint32> menuFids = studioMenuFixtures(view, fidUnder);
-            QAction *aRem  = m.addAction(menuFids.size() > 1
-                                         ? tr("Remove %1 Fixtures from %2").arg(menuFids.size()).arg(objectNoun)
-                                         : tr("Remove from %1").arg(objectNoun));
+            QAction *aRem = nullptr;
             QAction *aBarF = addBarAction();
             QAction *aHangF = addHangerAction();
             ContextMenu::fileAsPlace(&m);
             {
                 ContextMenu cm(&m);
+                aRem = cm.addRemoval(removeText(menuFids.size()));
                 ContextMenus::RigPlace rig;
                 rig.parent = view;
                 rig.properties = [this](const QList<quint32> &ids) {
@@ -6872,14 +6867,10 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
             QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
             groupMenu->setObjectName(QStringLiteral("studioGroupMenu"));
             groupMenu->menuAction()->setObjectName(QStringLiteral("studioGroup"));
-            m_graphicsView->fillGroupMenu(groupMenu, { qMakePair(studioKind, id) });
             // Ctrl+G is the plot's: not offered where it does nothing.
-            for (QAction *a : groupMenu->actions())
-            {
-                if (a->objectName() == QLatin1String("plotNewGroup")
-                    || a->objectName() == QLatin1String("plotNewFixtureGroup"))
-                    a->setShortcut(QKeySequence());
-            }
+            GroupMenu::Pick pick;
+            pick.objects << qMakePair(studioKind, id);
+            GroupMenu::fill(groupMenu, m_doc, pick, GroupMenu::Hooks(), view, m_graphicsView);
         }
         QAction *ch = m.exec(globalPos);
         if (ch == aFix) { pushUndo(); studioAddFixture(kind, id, view); rebuildTree(); rebuildSource(); }
@@ -7168,7 +7159,7 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     }
     // Pick a fixture group.
     QStringList names; QList<quint32> ids;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g) { names << g->name(); ids << g->id(); }
     if (names.isEmpty())
     {
@@ -11265,10 +11256,17 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
         m_graphicsView->fillGroupMenu(groupMenu, picked);
         groupMenu->menuAction()->setEnabled(!picked.isEmpty());
     }
-    QAction *ungroupAct = cm.add(ContextMenu::Organise, tr("Ungroup"), [this]() { slotUngroupItems(); });
+    // The words of a group's own row; what is in the group stays.
+    const QList<quint32> inGroups = m_graphicsView != NULL ? m_graphicsView->selectedTopGroups() : QList<quint32>();
+    QAction *ungroupAct = cm.add(ContextMenu::Remove, ContextMenus::deleteStageGroupsText(int(inGroups.size()), false),
+                                 [this]() { slotUngroupItems(); }, QStringLiteral("plotDeleteStageGroup"));
     ungroupAct->setIcon(QIcon(":/ungroup.png"));
     ungroupAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
-    ungroupAct->setEnabled(m_graphicsView != NULL && m_graphicsView->selectionHasGroup());
+    QString whyNot = inGroups.isEmpty() ? tr("Nothing selected is in a Stage Group") : QString();
+    for (quint32 gid : inGroups)
+        if (whyNot.isEmpty())
+            whyNot = m_graphicsView->groupTargetBlocked(gid);
+    FocusMenu::setAvailable(ungroupAct, whyNot, tr("What is in it stays where it is, one level up"));
     QAction *rotateAct = cm.add(ContextMenu::Organise, tr("Rotate…"), [this]() { slotRotateSelection(); });
     rotateAct->setToolTip(tr("Or [ and ] to turn the selection"));
     rotateAct->setEnabled(m_graphicsView != NULL && !m_graphicsView->scene()->selectedItems().isEmpty());
@@ -11442,7 +11440,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         }
     }
     if (mi != QLCChannel::invalid())
-        svs << SceneValue(fxi->id(), mi, 255);
+        svs << SceneValue(fxi->id(), mi, fxi->levelCeiling(mi));
 
     // For RGB/RGBW/LED wash fixtures: set every Intensity-group colour channel
     // (Red, Green, Blue, White, Amber, UV …) to 255 so the fixture emits
@@ -11458,7 +11456,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         if ((isColourGroup || isIntensityColour)
             && ch->colour() != QLCChannel::NoColour)
         {
-            svs << SceneValue(fxi->id(), c, 255);
+            svs << SceneValue(fxi->id(), c, fxi->levelCeiling(c));
         }
     }
 
@@ -11667,14 +11665,14 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
             && ch->colour() == QLCChannel::NoColour
             && !FixtureRest::isAtmosphereChannel(ch))
         {
-            svs << SceneValue(fxi->id(), c, uchar(level));
+            svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, uchar(level)));
             anyDimmer = true;
             if (mi == QLCChannel::invalid())
                 mi = c;
         }
     }
     if (mi != QLCChannel::invalid() && !anyDimmer)
-        svs << SceneValue(fxi->id(), mi, uchar(level));
+        svs << SceneValue(fxi->id(), mi, fxi->levelToValue(mi, uchar(level)));
 
     /* A fixture with no dimmer channel has to be dimmed through its emitters,
        or "50% locate" would be full brightness on exactly the LED washes most
@@ -11705,7 +11703,8 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
         case QLCChannel::UV:    v = colour.blue() / 4;                                       break;
         default: continue;
         }
-        svs << SceneValue(fxi->id(), c, uchar(qBound(0.0, v * k, 255.0)));
+        const uchar emitted = uchar(qBound(0.0, v * k, 255.0));
+        svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, emitted));
     }
 
     uchar shutterVal = 0;
@@ -11932,6 +11931,9 @@ QString Monitor::locateRefusal(const Fixture *fxi)
         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
     if (FixtureRest::isLaser(fxi))
         return tr("Locate doesn't fire a laser");
+    // A curtain, a kabuki or a relay moves only on a command.
+    if (fxi != nullptr && FixtureRest::freezesOnStop(fxi))
+        return tr("Locate doesn't move a curtain, machinery or a relay: only a command does");
     if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
         return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
     return QString();
@@ -14410,6 +14412,9 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
     RigViewLock lock(this, &dlg, m_graphicsView, [&dlg, &fids, &next](quint32 fid) {
         if (fids.count() == 1 && fids.first() == fid)
             return;                       // the one it is editing: nothing to switch
+        if (FixtureFields *fields = dlg.findChild<FixtureFields *>())
+            if (!fields->commitDmx())
+                return;                   // as OK: stays open, saying why
         next = fid;
         dlg.accept();                     // as OK: its edits are one undo step
     });
@@ -15037,12 +15042,13 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     laserClassCb->addItem(tr("Not set"), 0);
     laserClassCb->addItem(tr("Class 1"), 1);
     laserClassCb->addItem(tr("Class 2"), 2);
-    laserClassCb->addItem(tr("Class 3R"), 3);
+    laserClassCb->addItem(tr("Class 3R (3a, IIIa on older US labels)"), 3);
     laserClassCb->addItem(tr("Class 3B"), 4);
     laserClassCb->addItem(tr("Class 4"), 5);
     laserClassCb->setToolTip(tr("The laser's power class, as its label says (Not set: its definition's). "
                                 "Show Review treats 1, 2 and 3R reaching the audience as a note, 3B and 4 "
-                                "as a warning; 3R and up behave as a Hazard unless you say otherwise."));
+                                "as a warning; 3R and up behave as a Hazard. A lower class here doesn't make "
+                                "one its definition says is a hazard into a light: set that in the Fixture Editor."));
     fields->insertBeforeDmx(tr("Laser class:"), laserClassCb);    // what it is, not where it points
 
     QDoubleSpinBox *panOffsetSpin = new QDoubleSpinBox;
@@ -16155,7 +16161,11 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
 
     QDialogButtonBox *btns = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // An address typed and not yet taken is taken, or OK says why it can't be.
+    connect(btns, &QDialogButtonBox::accepted, &dlg, [fields, &dlg]() {
+        if (fields->commitDmx())
+            dlg.accept();
+    });
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     /* Its definition and mode -- the one thing this does not change -- in
        the stock dialog, from here: Fixture Properties is THE fixture dialog

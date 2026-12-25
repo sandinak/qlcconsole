@@ -44,7 +44,8 @@ When something holds the rig over the show, the footer says so in one
 amber chip: **Overrides: Park (3), Hold at end · Clear**. It lists Park,
 Highlight, Hold at end, Quick focus and Blind, and is hidden when none of
 them is on. Click it to let go of all of them at once (Quick focus asks
-first if it has unsaved offsets). If the rig looks wrong and you don't
+first if it has unsaved offsets). **Stop All** and **Fade and stop** let go
+of Highlight and Hold at end too, but never of Park. If the rig looks wrong and you don't
 know why, look there first.
 
 **Busking over cue 2.5** joins the list when a scene, chaser or effect you
@@ -54,6 +55,84 @@ chip says which cue it is over. The chip then reads **· Park or Clear**: click 
 to stop the list and keep the busk look. Nothing is blocked, and the chip
 goes when the two no longer share a fixture. See
 [Busking or cued](build.md#busking-or-cued).
+
+## Simple Desk wins
+
+A channel you set on the **Simple Desk** is yours until you let go of it.
+It goes over cues, effects, previews, Solo, tracked looks, a Park and the
+hold on a curtain or lift, in Design and in Rehearsal, on stage **and** in
+the plot, the Rig Overview and the Lighting Studio.
+
+**In Operate it only shows.** The Simple Desk is for finding out what is wrong
+with a light, not for running a show. In Operate its faders follow what is
+going out and can't be moved. Going into Operate lets go of everything it
+held, and says how many channels that was. Click **Rehearsal** in the footer
+to work them.
+
+From the top, what wins a channel:
+
+1. **STOP ALL**: one press lets go of everything the Simple Desk holds and
+   stops its playbacks. Heads and curtains stay where they are.
+2. **Safety**: a [hazard](fixture-manager.md#hazards-and-arming) needs its
+   arm or its hold, and a [Show-only](fixture-manager.md#output-rules) fixture
+   is held in Design.
+3. **Simple Desk**.
+4. **Park**.
+5. Quick Focus, Refine, Flash and Highlight.
+6. The show: cues, hits, effects, sliders and previews.
+
+The **Grand Master**, **Blackout** and **Blind** still work on what the
+Simple Desk holds: they are there to take the rig down.
+
+**What it holds** is always in the footer: **Simple Desk Holds 3**. Click it
+for the list, each with its address, fixture and level. **Let Go of All**
+gives every one back; a click on a line lets go of that one. Held channels
+are not saved in the show and end when another show opens.
+
+**Lights** go back to whatever is playing when you let go. **A curtain or a
+lift** goes back to the cue that is running; with nothing playing it, it stays
+where you left it, so letting go never drops or closes it by surprise.
+
+**Two views.** The Simple Desk opens in the fixture view: every fixture of the
+universe side by side, whole, with a scroll bar under them when they don't all
+fit. The button at the top left switches to pages of channels by address, as
+many as the window is wide, and back; your choice is kept on this computer.
+
+### Hazards on the Simple Desk
+
+A flame, CO₂, confetti, haze, a class 3R and up laser or a laser with **no
+class in its definition** says where it stands, beside each of its faders and
+beside the fixture's name. What is a hazard comes from the
+[fixture's definition](fixture-manager.md#behaves-as); Fixture Properties can
+make a unit more hazardous, never less.
+
+| Word | Looks | Means |
+|---|---|---|
+| **SAFE** | Green with hashes | Nothing arms or holds it |
+| **KEPT OFF** | Green with hashes | You turned it off here; it stays off until you let go |
+| **LOCKED OUT** | Green with hashes | The [lockout](fixture-manager.md#hazards-and-arming) is on |
+| **ARMED** | Amber | A laser, haze or fog is armed, still off |
+| **HOLD DOWN** | Amber | A flame, CO₂ or confetti's Hazard hold is down, still off |
+| **ACTIVE** | Red | It is firing |
+
+**By hand, in Rehearsal only.** To check that a unit answers, go to
+**Rehearsal** and have its spotter arm it, as for a cue. Its faders now work.
+A flame, a CO₂ jet or confetti needs its **Hazard hold** kept down as well.
+The first time you raise one the app names the unit and warns you that the
+real one will fire; answer, then raise the fader. Clear the area first: if you
+only want to see the DMX change, unplug the unit or shut off its gas, because
+qlcconsole can't tell.
+
+It goes off at once, and never comes back on by itself, when you let go of it,
+let go of the hold, disarm, press Hazard kill or STOP ALL, lock hazards out,
+turn on Blind or leave Rehearsal. While you have it, its cue doesn't drive it;
+let go of, it stays off until a GO fires it. A burst also ends at its limit.
+Its faders don't answer the mouse wheel, a board or the web.
+
+**Off** under a fader turns a firing hazard off in Design and Rehearsal, even
+while its cue runs: it sends the value the definition says is off, 0 if it
+says none. In Design and Operate its faders are locked, armed or not.
+In Operate use **Hazard kill**.
 
 ## The footer, chip by chip
 
@@ -86,6 +165,7 @@ computer; the chips that report a safety state are always shown (marked
 | **Pad** (*always*) | The game controller: armed, disarmed, **Stopped** after an emergency stop | [Pad Run](show-control.md#go-from-the-game-controller-pad-run) |
 | **Follow spot** | A follow spot is following a performer | [Follow spots](stage-targets.md#follow-spot-behavior) |
 | **Overrides** (*always*) | Park, Highlight, Hold at end, Quick focus or Blind holding the rig over the show; a click clears them | [Overrides chip](#overrides-chip) |
+| **Simple Desk Holds N** (*always*) | Channels held by hand over the show; a click lists them and lets go | [Simple Desk wins](#simple-desk-wins) |
 | **Test** (*always*) | Test mode holding channels from Connections | [Connections](connections.md) |
 | **Desk: … not patched** (*always*) | This computer's desk (GO, Back, STOP, GM) has a board that this show has not patched yet | [This computer's desk](control-surfaces.md#this-computers-desk) |
 | **APC40**, **FaderPort**, … | One chip per board, never two for one board: its page; **▾** opens its menu (Map, Send to Board Again, Lamp Test, Board Log, Set Up) | [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |
@@ -229,7 +309,8 @@ out of reach, that wait used to hang the whole startup.
 
 A docked, tree-based organizer for everything on the 2D map — fixtures,
 trusses, platforms, targets, power sources, images — each layer with its own
-visibility, lock, and stacking order, plus a separate nested **group** tree
+visibility, lock, and place in the order
+([the top of the list draws on top](lighting-studio.md#what-draws-on-top)), plus a separate nested **group** tree
 for spatial select-together groupings underneath it. New items land on
 whichever layer is currently active.
 
@@ -242,7 +323,7 @@ visually-similar folder kinds.
 
 - **Two locks: the object's and the layer's.** An object's right-click menu
   has **Lock Position** (that object; it stays selectable and its row shows
-  a padlock) and **Lock Layer “Rig”** (everything on the layer). Everything
+  a padlock) and **Lock Plot Layer “Rig”** (everything on the layer). Everything
   locked is outlined in red. A Stage Group's **Lock** locks everything in
   it. See
   [Locks](lighting-studio.md#locks) -- including what happens to a 0.2
@@ -257,9 +338,9 @@ visually-similar folder kinds.
   "Fixture Groups" when they span layers. Right-click a group's row to move
   its fixtures to another layer, lay it out again from the stage, or remove
   it from a truss/tower.
-- **Select All Similar** on a fixture group's row selects the other groups
-  of the same fixtures laid out the same way (the four step fronts find each
-  other); on a fixture, every fixture of the same model and mode. Selecting
+- **Select ▸ All Similar Groups** on a fixture group's row selects the other groups
+  in the same folder made of the same fixtures (the four step fronts find each
+  other); **All with the Same Fixtures** adds those in other folders; on a fixture, every fixture of the same model and mode. Selecting
   plot items also selects their rows here.
 
 ## Edit a Stage Group in the Studio
@@ -321,13 +402,14 @@ programmer strip (Build's top bar, and a row under the Show Tree's toolbar):
 - **Park** holds selected fixtures' output frozen, out of cue control, and
   persists that with the workspace. A parked fixture sends exactly what it
   was showing when you parked it, whatever runs (a cue, a fader, Highlight,
-  the programmer) and wherever the **Grand Master** is. **Blackout** still
+  the programmer; only the [Simple Desk](#simple-desk-wins) is over it) and wherever the **Grand Master** is. **Blackout** still
   takes it out, like everything except fixtures set to **Ignore Blackout**,
   and Blind mutes it with the rest. Unpark it and it follows the show again
   from the next frame.
 - **Highlight** / **Flash** briefly drive selected fixtures to full white,
   for identifying which physical fixture is which. Both are over
-  everything that runs (only a park is above them): a Flash takes a dim
+  everything that runs (only a park and the
+  [Simple Desk](#simple-desk-wins) are above them): a Flash takes a dim
   fixture up to full and a bright one down to dark for its moment, whatever
   the cue gives it. The Grand Master and Blackout still apply to them.
 
@@ -683,6 +765,12 @@ How it keeps the show safe:
   other GO takes (the console's keys, the Run tab, the pad, OSC), so cues
   hold the Design previews and play exactly as from the console.
 
+- **A late GO is not played.** A GO that a stalled Wi-Fi delivers more than
+  two seconds after the tap is refused, and the page says *Too late*. When
+  the console doesn't answer for two seconds, the page says **NO LINK** and
+  its GO is off until it is back; it reconnects by itself. STOP is always
+  tried.
+
 The page drives the cue list the console's Run tab plays (the one picked
 there, else the show's main list), the same list as the console's game
 controller, and shows that list's cues. A Companion button or an OSC
@@ -784,7 +872,8 @@ go exactly as its MIDI trigger would.
     as on a VC button).
   - **What is selected in the Show Tree**: a selected hit arms its key; a
     cue (or one of its layers) its own and its hits'; a cue list its own,
-    its cues' and the hits under them.
+    its cues' and the hits under them. A hit plays over the cue in
+    preview ([What a hit does in Design](control-surfaces.md#where-a-trigger-works)).
   - A scene's or an effect's key (learned in Build) fires in Operate only.
   - In Design the menu reads **Trigger: Key · F5 · Armed…**, and the
     Control Map table says **Armed**, while a key may fire.

@@ -107,6 +107,18 @@ private slots:
 
     /** With a venue applied that clashes, the summary line names it. */
     void aVenueClashIsNamedInTheSummary();
+    /** "unable to repatch this .. apply doesn't enable" (2026-12-23): the
+     *  row and the line by Apply name what holds the address, and one click
+     *  takes the next free one. */
+    void aConflictNamesWhatHoldsTheAddress();
+    void aConflictWithTheVenueOrTheEndIsNamed();
+    void nextFreeClearsEveryConflict();
+    /** A removed fixture's addresses are free at once, here and in Fixture
+     *  Properties. */
+    void aRemovedFixturesAddressesAreFree();
+    /** Fixture Properties: OK takes an address typed and not left, or stays
+     *  open and says why it can't. */
+    void okInFixturePropertiesTakesATypedAddress();
     void theModeColumnFitsItsLongestName();
     void theIntroIsWholeAtTheSmallestSize();
 
