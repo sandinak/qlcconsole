@@ -1255,6 +1255,10 @@ asks for the PIN once, then shows
   standby words and the cue, and a big **Standing by** button;
 - **GO** in green, with the GO words, for five seconds when that cue fires,
   then the next standby;
+- a move it was asked to make (**Main drape: pull open**) with a **Done**
+  button, which stays until it is pressed. A
+  [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand)
+  makes these calls itself;
 - **NO LINK** in red when it has not heard from the console for a moment.
 
 **On the Run tab** the **Calls** column (shown once the show has a station)

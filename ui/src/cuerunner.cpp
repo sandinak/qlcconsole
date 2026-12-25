@@ -2024,15 +2024,37 @@ void CueRunner::buildFullLayout()
         capRow->addWidget(m_now, 1);
         onStageLay->insertLayout(0, capRow);
     }
-    // Under what plays: where the curtains and lifts are, which no cue's
-    // look says, and what Back would move. Nothing without one.
-    m_machines = new QLabel(this);
-    m_machines->setObjectName(QStringLiteral("crMachines"));
-    m_machines->setWordWrap(true);
-    m_machines->setToolTip(tr("Curtains, lifts and other machinery keep their place until a cue or a person "
-                              "moves them: where each one is, and the cue that put it there"));
-    m_machines->hide();
-    v->addWidget(m_machines);
+    /* On the stage pane: where the curtains and lifts are, which no cue's look
+       says; on Standby: what GO or Back would move. Each a line of its own,
+       there for good in a show with a machine (the list must not jump). */
+    {
+        auto line = [&](QFrame *pane, QVBoxLayout *in, const char *name) {
+            QLabel *l = new QLabel(pane);
+            l->setObjectName(QLatin1String(name));
+            l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            l->setMinimumWidth(1);
+            l->hide();
+            in->addWidget(l);
+            return l;
+        };
+        m_machines = line(m_onStage, onStageLay, "crMachines");
+        m_moves = line(m_standbyPane, standbyLay, "crMoves");
+        // The moves a person was asked for: Done, once each is made.
+        m_handDone = new QWidget(m_onStage);
+        m_handDone->setObjectName(QStringLiteral("crHandDone"));
+        QHBoxLayout *done = new QHBoxLayout(m_handDone);
+        done->setContentsMargins(0, 0, 0, 0);
+        done->addStretch(1);
+        m_handDone->setMinimumHeight(QToolButton().sizeHint().height());
+        m_handDone->hide();
+        onStageLay->addWidget(m_handDone);
+        // Queued: the button pressed is deleted as its row is redrawn.
+        connect(m_doc->stageMachines(), &StageMachines::handCallsChanged, m_handDone,
+                [this]() { refresh(); }, Qt::QueuedConnection);
+        QFont bold = m_moves->font();
+        bold.setBold(true);
+        m_moves->setFont(bold);
+    }
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -2875,6 +2897,10 @@ void CueRunner::setRunnerSize(Size size)
     m_tree = nullptr;
     m_now = nullptr;
     m_machines = nullptr;
+    m_moves = nullptr;
+    m_handDone = nullptr;
+    m_handCalls.clear();
+    m_handWords.clear();
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -3848,7 +3874,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext) const
     if (crew == nullptr || cue == nullptr)
         return QString();
     QStringList parts;
-    for (const ShowTree::CrewCall &c : cue->calls)
+    for (const ShowTree::CrewCall &c : crew->callsOf(cueId))
     {
         const QString name = crew->stationName(c.station);
         if (name.isEmpty())
@@ -4103,12 +4129,15 @@ void CueRunner::updateStates()
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
         // A curtain on the move first: it is what must not be cut short.
         const QString moves = m_doc->stageMachines()->goMoves(ch);
+        const QString handCalls = m_doc->stageMachines()->goCalls(ch);
         if (!moves.isEmpty())
             t += tr(" — moves %1").arg(moves);
+        if (!handCalls.isEmpty())
+            t += tr(" — calls %1").arg(handCalls);
         if (toCue != invalidId())
         {
             const QString what = st->changeLine(nowCue, toCue);
-            if (moves.isEmpty())
+            if (moves.isEmpty() && handCalls.isEmpty())
                 t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
             else if (!what.isEmpty())
                 t += QStringLiteral(" · ") + what;
@@ -4248,20 +4277,83 @@ QString CueRunner::backTip()
 
 void CueRunner::refreshMachines(const Chaser *ch)
 {
-    const QString back = m_doc->stageMachines()->backMoves(ch);
-    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
+    // What a motor does and what a person is asked to do, said apart.
+    auto press = [](const QString &moves, const QString &calls, const QString &what, const QString &asks) {
+        QStringList said;
+        if (!moves.isEmpty())
+            said << what.arg(moves);
+        if (!calls.isEmpty())
+            said << asks.arg(calls);
+        return said.join(QStringLiteral(" · "));
+    };
+    const StageMachines *machines = m_doc->stageMachines();
+    const QString tip = press(machines->backMoves(ch), machines->backCalls(ch),
+                              tr("Back moves %1"), tr("Back calls %1"));
     const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
     if (m_back->toolTip() != full)
         m_back->setToolTip(full);
-    if (m_machines == nullptr)
+    if (m_machines == nullptr || m_moves == nullptr)
         return;
-    QStringList lines = m_doc->stageMachines()->held();
+    refreshHandDone();
+    const QString held = machines->held().join(QStringLiteral(" · "));
+    const QString go = press(machines->goMoves(ch), machines->goCalls(ch), tr("GO moves %1"), tr("GO calls %1"));
+    QStringList presses;
+    if (!go.isEmpty())
+        presses << go;
     if (!tip.isEmpty())
-        lines << tip;
-    const QString text = lines.join(QStringLiteral(" · "));
-    if (m_machines->text() != text)
-        m_machines->setText(text);
-    m_machines->setVisible(!text.isEmpty());
+        presses << tip;
+    const QString moves = presses.join(QStringLiteral(" · "));
+    for (const auto &line : { qMakePair(m_machines, held), qMakePair(m_moves, moves) })
+    {
+        if (line.first->text() != line.second)
+        {
+            line.first->setText(line.second);
+            line.first->setToolTip(line.second);
+        }
+        line.first->setVisible(!held.isEmpty() || !moves.isEmpty());
+    }
+}
+
+void CueRunner::refreshHandDone()
+{
+    if (m_handDone == nullptr)
+        return;
+    // The row keeps its height while the show has any: the list must not jump.
+    m_handDone->setVisible(m_doc->stageMachines()->hasHandMoved());
+    QList<QPair<quint32, quint32> > calls;      // fixture, serial
+    QStringList words;
+    for (const StageMachines::HandCall &c : m_doc->stageMachines()->handCalls())
+        if (!c.done)
+        {
+            calls << qMakePair(c.move.fixture, c.serial);
+            words << tr("Done: %1 %2").arg(c.move.name, c.move.to);
+        }
+    // Only a changed row is rebuilt: a button under the finger stays.
+    if (calls == m_handCalls && words == m_handWords)
+        return;
+    m_handCalls = calls;
+    m_handWords = words;
+    qDeleteAll(m_handDone->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly));
+    QHBoxLayout *row = static_cast<QHBoxLayout *>(m_handDone->layout());
+    for (int i = 0; i < calls.count(); ++i)
+    {
+        QToolButton *b = new QToolButton(m_handDone);
+        b->setObjectName(QStringLiteral("crHandDone%1").arg(calls.at(i).first));
+        b->setText(words.at(i));
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setToolTip(tr("Press when you see it there, or when the crew says so. Until then it is only "
+                         "\"called\". GO never waits for it. The crew station's phone has the same button."));
+        const QPair<quint32, quint32> call = calls.at(i);
+        connect(b, &QToolButton::clicked, this, [this, call]() {
+            m_doc->stageMachines()->confirmHandMove(call.first, call.second);
+        });
+        row->insertWidget(i, b);
+    }
+}
+
+QString CueRunner::movesText() const
+{
+    return m_moves == nullptr ? QString() : m_moves->text();
 }
 
 QString CueRunner::machinesText() const

@@ -1340,6 +1340,47 @@ and this computer's copy differ, the stricter of the two counts. qlcconsole
 are hazards, but one patched new in 0.6 is known only by its laser class,
 type or name.
 
+### A curtain pulled by hand
+
+Not every curtain has a motor. In **Fixture Properties**, under **Behaves
+as: Machinery**, **Moved by** says who moves it: **A motor**, or **A person**
+at one of the show's [crew stations](show-control.md#crew-calls) (*A person:
+Fly rail*). **Crew Stations…** at the end of the list opens the tab where
+they are named. Then:
+
+- **The cue calls the move by itself.** The cue that opens the curtain puts
+  *Main drape: pull open* on that station's phone and in the Run tab's
+  **Calls** column, with nothing typed. Words you did type for the same
+  station stay, with the move after them; if they name the curtain already,
+  only yours are shown.
+- **Before the GO**, NEXT says who is called: *calls Main drape: pull open
+  (Fly rail)*. A sub-cue that moves it is called with its own number, so
+  nobody pulls at the main cue: *WAIT for 1.1.2*.
+- **After the GO** the Run tab says *Main drape: called open in 1.0.1*. It
+  says *open, held since 1.0.1* only once somebody presses **Done**, on the
+  crew phone or on the Run tab. **GO never waits for it.** The next cue that
+  moves the curtain makes a new call, and a late Done for the old one counts
+  for nothing.
+- **The first cue that sets it always calls**, closed too: until then nobody
+  knows where it is.
+
+The plot and the Rig Overview draw the curtain where the cue wants it, done
+or not. Who was called and who is done is not saved with the show. An older
+version of the app opens the show and treats the curtain as a motor's. With
+no crew station chosen only the Run tab calls it, and Show Review says so
+(**FIX-31**).
+
+**Check it.** In a show whose cue 2 opens a curtain:
+
+1. In **File ▸ Show Settings ▸ Crew** add **Fly rail**. In the curtain's
+   Fixture Properties set **Moved by** to **A person: Fly rail**.
+2. On the Run tab press **GO** for cue 1. *You should see:* NEXT says *calls
+   Main drape: pull open (Fly rail)*.
+3. Press **GO**. *You should see:* *Main drape: called open in 2*, and a
+   button **Done: Main drape open**.
+4. Press **Done: Main drape open**. *You should see:* *Main drape: open,
+   held since 2*, and the button is gone.
+
 ### Park
 
 **Park Here** holds a fixture exactly where it is now, over every cue, a

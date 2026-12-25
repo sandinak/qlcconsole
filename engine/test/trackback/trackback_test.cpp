@@ -42,6 +42,7 @@
 #include "functionparent.h"
 #include "genericdmxsource.h"
 #include "stagemachines.h"
+#include "crewcalls.h"
 #include "qlcfixturedefcache.h"
 #include "showembedding.h"
 #include "showcontrol.h"
@@ -1634,6 +1635,194 @@ void TrackBack_Test::theCurtainSaysSinceWhenItIsHeld()
     QCOMPARE(machines->held(house), QString());
 }
 
+void TrackBack_Test::aCurtainPulledByHandIsCalledUntilDone()
+{
+    Chaser *c = houseAndCurtainList(false, true, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    Fixture *drape = nullptr;
+    for (Fixture *f : m_doc->fixtures())
+        if (f->name() == "Main drape curtain")
+            drape = f;
+    QVERIFY(drape != nullptr);
+    // Cue 1 shuts it, cue 2 opens it, 3 and 4 leave it.
+    Scene *shut = new Scene(m_doc);
+    shut->setName("Curtain Closed");
+    shut->setValue(drape->id(), 0, 0);
+    QVERIFY(m_doc->addFunction(shut));
+    Target layer;
+    layer.function = shut->id();
+    const quint32 one = st->cueOfStep(m_list, 0), two = st->cueOfStep(m_list, 1);
+    QVERIFY(st->addLayer(one, layer) != ShowTree::invalidId());
+    const quint32 rail = crew->addStation("Fly rail");
+
+    // By a motor: nobody is called.
+    QVERIFY(!machines->hasHandMoved());
+    QVERIFY(crew->callsOf(two).isEmpty());
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(machines->hasHandMoved());
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: moved by hand, not called yet"));
+
+    // Its cues make the calls: nobody knows where it is, so cue 1 calls too.
+    QCOMPARE(crew->callsOf(one).count(), 1);
+    QCOMPARE(crew->callsOf(one).first().standby, QString("Main drape curtain: pull closed"));
+    QCOMPARE(crew->callsOf(two).count(), 1);
+    QCOMPARE(crew->callsOf(two).first().station, rail);
+    QCOMPARE(crew->callsOf(two).first().go, QString("Main drape curtain: pull open"));
+    QVERIFY(crew->callsOf(st->cueOfStep(m_list, 2)).isEmpty());
+    // A call typed for the same station is kept, and joined.
+    QVERIFY(st->setCueCall(two, rail, "Cyc strip", QString()));
+    QCOMPARE(crew->callsOf(two).first().standby, QString("Cyc strip · Main drape curtain: pull open"));
+    QCOMPARE(crew->callsOf(two).first().go, QString("Cyc strip · Main drape curtain: pull open"));
+    // One that names it says it already.
+    QVERIFY(st->setCueCall(two, rail, "MAIN DRAPE CURTAIN, slowly", QString()));
+    QCOMPARE(crew->callsOf(two).first().standby, QString("MAIN DRAPE CURTAIN, slowly"));
+    QVERIFY(st->setCueCall(two, rail, QString(), QString()));
+
+    // GO moves no motor of it, and asks for it.
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    QCOMPARE(machines->goCalls(c), QString("Main drape curtain: pull closed (Fly rail)"));
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: called closed in %1").arg(c->stepCue(0)));
+    StageMachines::HandCall call = machines->handCalls().first();
+    QVERIFY(!call.done);
+    QVERIFY(!machines->confirmHandMove(drape->id(), call.serial + 1));
+    QVERIFY(machines->confirmHandMove(drape->id(), call.serial));
+    QVERIFY(!machines->confirmHandMove(drape->id(), call.serial));
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: closed, held since %1").arg(c->stepCue(0)));
+
+    // The next cue: on standby for it, then called, and never "open" by itself.
+    QCOMPARE(crew->nextCue(), two);
+    QList<CrewCalls::Upcoming> up = crew->upcoming(rail, 4);
+    QCOMPARE(up.count(), 1);
+    QCOMPARE(up.first().cueId, two);
+    QCOMPARE(up.first().standby, QString("Main drape curtain: pull open"));
+    const quint32 closed = call.serial;
+    act(c, { Go, 0 });
+    land(c);
+    CrewCalls::Upcoming now;
+    QVERIFY(crew->onNow(rail, &now));
+    QCOMPARE(now.go, QString("Main drape curtain: pull open"));
+    const QString called = QString("Main drape curtain: called open in %1").arg(c->stepCue(1));
+    QCOMPARE(machines->held(drape->id()), called);
+    // A Done meant for the call before doesn't land on this one.
+    QVERIFY(!machines->confirmHandMove(drape->id(), closed));
+    QCOMPARE(machines->backCalls(c), QString("Main drape curtain: pull closed (Fly rail)"));
+
+    // GO didn't wait: two cues on, it is still only called.
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(c->currentStepIndex(), 2);
+    QCOMPARE(machines->held(drape->id()), called);
+    QVERIFY(machines->goCalls(c).isEmpty());
+    call = machines->handCalls().first();
+    QVERIFY(machines->confirmHandMove(drape->id(), call.serial));
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: open, held since %1").arg(c->stepCue(1)));
+
+    // A jump back to cue 1 calls it shut again.
+    act(c, { Jump, 0 });
+    land(c);
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: called closed in %1").arg(c->stepCue(0)));
+    // The list stopped: where it was called to stands, and is still not done.
+    c->stop(FunctionParent::master());
+    settle(20);
+    QVERIFY(!machines->handCalls().first().done);
+
+    // Saved with the fixture; no motor's show says anything new.
+    auto saved = [this](Fixture *f) {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        f->saveXML(&w);
+        return buf.data();
+    };
+    const QByteArray xml = saved(drape);
+    QVERIFY2(xml.contains("<MovedBy Station=\"1\">Person</MovedBy>"), xml.constData());
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    Fixture back(nullptr);
+    QVERIFY(back.loadXML(r, m_doc, m_doc->fixtureDefCache()));
+    QVERIFY(back.isMovedByPerson());
+    QCOMPARE(back.movedByStation(), rail);
+    drape->setMovedByPerson(false, rail);
+    QVERIFY(!saved(drape).contains("MovedBy"));
+    QCOMPARE(drape->movedByStation(), quint32(0));
+    QVERIFY(machines->handCalls().isEmpty());
+}
+
+void TrackBack_Test::aSubCueCallsTheCurtainAtItsOwnNumber()
+{
+    Chaser *c = houseAndCurtainList(false, true, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    Fixture *drape = nullptr;
+    for (Fixture *f : m_doc->fixtures())
+        if (f->name() == "Main drape curtain")
+            drape = f;
+    const quint32 rail = crew->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    // Cue 3's first sub-cue shuts it (cue 2 opened it).
+    Scene *shut = new Scene(m_doc);
+    shut->setName("Curtain Closed");
+    shut->setValue(drape->id(), 0, 0);
+    QVERIFY(m_doc->addFunction(shut));
+    const quint32 three = st->cueOfStep(m_list, 2);
+    const quint32 sub = st->addSubCue(three, "Bows");
+    QVERIFY(sub != ShowTree::invalidId());
+    Target layer;
+    layer.function = shut->id();
+    QVERIFY(st->addLayer(sub, layer) != ShowTree::invalidId());
+    QCOMPARE(c->subCueCount(2), 1);
+    const QString number = c->subCue(2, 0);
+
+    for (int i = 0; i < 2; ++i)
+    {
+        act(c, { Go, 0 });
+        land(c);
+    }
+    QVERIFY(machines->confirmHandMove(drape->id(), machines->handCalls().first().serial));
+    // Its main cue warns of it, and says to wait at its own GO.
+    const QList<CrewCalls::Upcoming> up = crew->upcoming(rail, 1);
+    QCOMPARE(up.count(), 1);
+    QCOMPARE(up.first().cueId, three);
+    QCOMPARE(up.first().standby, QString("Main drape curtain: pull closed at %1").arg(number));
+    QCOMPARE(up.first().go, QString("WAIT for %1: Main drape curtain: pull closed").arg(number));
+    QVERIFY(machines->goCalls(c).isEmpty());
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(c->currentStepIndex(), 2);
+    QCOMPARE(c->currentSubCueIndex(), -1);
+    QVERIFY(machines->handCalls().first().done);        // still open
+    QCOMPARE(machines->handMovesLeft(c).count(), 1);
+    QCOMPARE(machines->handMovesLeft(c).first().at, number);
+    // Sub GO calls it, by its number.
+    ShowControl::Request r;
+    r.command = ShowControl::SubGo;
+    r.chaser = c->id();
+    QVERIFY(m_doc->showControl()->execute(r));
+    land(c);
+    QCOMPARE(c->currentSubCueIndex(), 0);
+    const QString called = QString("Main drape curtain: called closed in %1").arg(number);
+    QCOMPARE(machines->held(drape->id()), called);
+    QCOMPARE(at("Main drape curtain"), 0);
+    QVERIFY(machines->handMovesLeft(c).isEmpty());
+    // Its phone is on standby for that already.
+    QCOMPARE(crew->upcoming(rail, 1).value(0).standby, QString("Main drape curtain: pull open"));
+    // On to cue 4: called where its look puts it, as a motor would go.
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(c->currentStepIndex(), 3);
+    QCOMPARE(at("Main drape curtain"), 255);
+    QCOMPARE(machines->held(drape->id()), QString("Main drape curtain: called open in %1").arg(c->stepCue(3)));
+}
+
 void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
 {
     Chaser *c = houseAndCurtainList(false, true, false);
@@ -1690,8 +1879,16 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
     m_doc->programmer()->parkFixtures({ drape });
     QVERIFY(!machines->goMoves(c).contains("drape"));
     QVERIFY(machines->held(drape).endsWith("parked"));
+    // The desk is over the Park, and says so.
+    m_doc->outputRuleKeeper()->setDeskLevels({ { m_doc->fixture(drape)->universeAddress(), 255 } });
+    QVERIFY(machines->held(drape).endsWith("set on Simple Desk"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
     m_doc->programmer()->unparkFixtures({ drape });
     QVERIFY(machines->goMoves(c).contains(shuts));
+    // The desk holds it: over the cue, so no GO moves it either.
+    m_doc->outputRuleKeeper()->setDeskLevels({ { m_doc->fixture(drape)->universeAddress(), 255 } });
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
     sc->moveLoaded(c->id(), -1);
     act(c, { Jump, 0 });
     land(c);
@@ -1793,6 +1990,14 @@ void TrackBack_Test::noPreviewControlClosesTheCurtain()
     settle(8);
     QCOMPARE(drawn(), 128);
     QCOMPARE(at("Main drape curtain"), real);
+    // The Simple Desk is a hand on it: over the Test, on the plot too.
+    const uint desk = drape->universeAddress();
+    m_doc->outputRuleKeeper()->setDeskLevels({ { desk, 200 } });
+    QCOMPARE(drawn(), 200);
+    QVERIFY(m_doc->stageMachines()->held(drape->id()).endsWith("set on Simple Desk"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
+    settle(8);
+    QCOMPARE(drawn(), 128);
     // A GO is the show: drawn where it really is, the Test still on or not.
     // (It travels there: a motor let go of never jumps.)
     {
