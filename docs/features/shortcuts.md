@@ -182,6 +182,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | `help` / `?` (in the command line) | Every word, or `help <word>` with examples |
 | ↑ / ↓ (in the command line) | Earlier / later commands |
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
+| **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
 | **⌘]** / **⌘[** (in the tree) | The selected cues become sub-cues of the first of them (one: of the cue before) / the selected sub-cues become main cues after their cue ([Sub-cue ↔ main cue](show-tree.md#sub-cue--main-cue)) |
 | **⌥↩** (Library) | A layer for each group selected |

@@ -11,6 +11,7 @@
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
 #include "fadechannel.h"
+#include "fixturerest.h"
 
 HighlightEffect::HighlightEffect(Doc *doc)
     : QObject(doc)
@@ -47,6 +48,9 @@ HighlightEffect::buildEntries(const QList<quint32>& fixtureIds) const
     {
         Fixture *fxi = m_doc->fixture(fid);
         if (!fxi || !fxi->fixtureMode() || !fxi->isPatched())
+            continue;
+        // Asking which light this is never moves a curtain, a kabuki or a relay.
+        if (FixtureRest::freezesOnStop(fxi))
             continue;
 
         FixEntry entry;

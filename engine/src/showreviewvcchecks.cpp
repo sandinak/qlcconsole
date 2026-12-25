@@ -104,7 +104,7 @@ static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
             if (fn != kInvalid && (functions.contains(fn) || mapped.contains(fn)
                                    || !doc->getUsage(fn).isEmpty()))
                 continue;
-            const QString name = hit.name.isEmpty() ? st->cueLabel(*looks, looks->indexOf(hit.id)) : hit.name;
+            const QString name = st->cueLabel(*looks, looks->indexOf(hit.id));    // "1.1.2.H1 Ahhh"
             out << ReviewContext::make(QStringLiteral("VC-03"), ReviewFinding::Warning,
                 tr("Hit '%1' isn't on any button, key or input: nothing can fire it. Put it on a "
                    "button, or make a VC page from the hits.").arg(name),

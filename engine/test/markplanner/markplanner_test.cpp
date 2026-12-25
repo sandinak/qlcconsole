@@ -29,6 +29,7 @@
 #include "fixture.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
 #include "qlcchannel.h"
 #include "scene.h"
 #include "chaser.h"
@@ -1781,4 +1782,357 @@ void MarkPlanner_Test::aFixtureThatCannotBeToldDarkIsNotPutBack()
     chaser->stop(FunctionParent::master());
     for (int i = 0; i < 4; ++i)
         timer.timerTick();
+}
+
+/*****************************************************************************
+ * A dimmer inside the head
+ *****************************************************************************/
+
+Fixture *MarkPlanner_Test::addFromFile(const QString &file, const QString &mode, quint32 address)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    if (def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + file) != QFile::NoError
+        || def->mode(mode) == nullptr)
+    {
+        delete def;
+        return nullptr;
+    }
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, def->mode(mode));
+    fx->setUniverse(0);
+    fx->setAddress(address);
+    m_doc->addFixture(fx);
+    return fx;
+}
+
+static void headDimmerRows()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("mode");
+    QTest::newRow("spot, 12 Channel") << "Branson-LED-Movinghead+Circle.qxf" << "12 Channel";
+    QTest::newRow("spot, 10 Channel") << "Branson-LED-Movinghead+Circle.qxf" << "10 Channel";
+    QTest::newRow("spot and ring heads") << "Branson-LED-Movinghead+Circle-2heads.qxf" << "12 Channel";
+    QTest::newRow("36LED") << "Branson-36LED-Moving-Head.qxf" << "15-Channel-Chinese";
+}
+
+void MarkPlanner_Test::aDimmerInsideTheHeadIsMovedInBlack_data()
+{
+    headDimmerRows();
+}
+
+void MarkPlanner_Test::aDimmerInsideTheHeadIsMovedInBlack()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, mode);
+    Fixture *fx = addFromFile(file, mode, 100);
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->masterIntensityChannel(), QLCChannel::invalid());
+    QVERIFY(ShutterAutoOpen::closingShutters(fx).isEmpty());
+    const quint32 pan = fx->channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    const quint32 tilt = fx->channelNumber(QLCChannel::Tilt, QLCChannel::MSB);
+    const quint32 dim = fx->channelNumber(QLCChannel::Intensity, QLCChannel::MSB);
+    QCOMPARE(fx->channel(dim)->name(), QString("Dimmer"));
+    const int panAt = 100 + int(pan), dimAt = 100 + int(dim);
+
+    Scene *now = new Scene(m_doc);
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), dim, 200);
+    next->setValue(fx->id(), pan, 128);
+    next->setValue(fx->id(), tilt, 90);
+    m_doc->addFunction(next);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    m_doc->addFunction(chaser);
+    setLive(m_doc, { { panAt, 10 } });          // as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    QCOMPARE(live(m_doc, panAt), 10);
+    QCOMPARE(live(m_doc, dimAt), 0);
+
+    // Before the GO: aimed, and dark.
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(fx->id()));
+    QCOMPARE(planner.plannedCount(), 1);
+    QVERIFY(!m_mark->markedValues(fx->id()).contains(dim));
+    QCOMPARE(live(m_doc, panAt), 128);
+    QCOMPARE(live(m_doc, 100 + int(tilt)), 90);
+    QCOMPARE(live(m_doc, dimAt), 0);
+    handOff(m_doc, m_mark);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(fx->id()));        // held while it is dark
+
+    // The GO: lit where it already is, and let go of.
+    ChaserAction go;
+    go.m_action = ChaserSetStepIndex;
+    go.m_stepIndex = 1;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(go);
+    for (int i = 0; i < 6; ++i)
+    {
+        timer.timerTick();
+        QCOMPARE(live(m_doc, panAt), 128);
+        handOff(m_doc, m_mark);
+        QMetaObject::invokeMethod(&planner, "evaluate");
+    }
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    QCOMPARE(live(m_doc, dimAt), 200);
+    QCOMPARE(live(m_doc, panAt), 128);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+void MarkPlanner_Test::aLitHeadWithItsDimmerInsideIsNotMoved_data()
+{
+    headDimmerRows();
+}
+
+void MarkPlanner_Test::aLitHeadWithItsDimmerInsideIsNotMoved()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, mode);
+    Fixture *fx = addFromFile(file, mode, 100);
+    QVERIFY(fx != nullptr);
+    const quint32 pan = fx->channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    const quint32 dim = fx->channelNumber(QLCChannel::Intensity, QLCChannel::MSB);
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), dim, 200);
+    next->setValue(fx->id(), pan, 128);
+    startChaserInto(m_doc, next);
+
+    setLive(m_doc, { { 100 + int(pan), 10 } });
+    Stage stage(m_doc);
+    stage.cue(100 + int(dim), 9);               // barely, but lit
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    QCOMPARE(live(m_doc, 100 + int(pan)), 10);
+
+    // Its light gone: moved at the next look.
+    stage.cue(100 + int(dim), 0);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(fx->id()));
+    QCOMPARE(live(m_doc, 100 + int(pan)), 128);
+    planner.setEnabled(false);
+}
+
+void MarkPlanner_Test::aColourRingIsLight_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("mode");
+    QTest::addColumn<int>("ring");
+    QTest::newRow("in the spot's head") << "Branson-LED-Movinghead+Circle.qxf" << "12 Channel" << 11;
+    QTest::newRow("in no head") << "Branson-LED-Movinghead+Circle.qxf" << "10 Channel" << 9;
+    QTest::newRow("a head of its own") << "Branson-LED-Movinghead+Circle-2heads.qxf" << "12 Channel" << 11;
+}
+
+void MarkPlanner_Test::aColourRingIsLight()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, mode);
+    QFETCH(int, ring);
+    Fixture *fx = addFromFile(file, mode, 100);
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->channel(quint32(ring))->name(), QString("Circle Color"));
+    const quint32 pan = fx->channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    const quint32 dim = fx->channelNumber(QLCChannel::Intensity, QLCChannel::MSB);
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), dim, 200);
+    next->setValue(fx->id(), pan, 128);
+    next->setValue(fx->id(), quint32(ring), 10);        // Red
+    startChaserInto(m_doc, next);
+
+    // The dimmer down, the ring green: seen, so not moved.
+    setLive(m_doc, { { 100 + int(pan), 10 }, { 100 + ring, 25 } });
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    QCOMPARE(live(m_doc, 100 + int(pan)), 10);
+
+    // The ring off: moved, and its red waits for the GO.
+    setLive(m_doc, { { 100 + ring, 0 } });
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(fx->id()));
+    QVERIFY(!m_mark->markedValues(fx->id()).contains(quint32(ring)));
+    QCOMPARE(live(m_doc, 100 + int(pan)), 128);
+    QCOMPARE(live(m_doc, 100 + ring), 0);
+    handOff(m_doc, m_mark);
+    QVERIFY(m_mark->isMarked(fx->id()));
+
+    // The ring on is the light on: let go of.
+    setLive(m_doc, { { 100 + ring, 10 } });
+    handOff(m_doc, m_mark);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    planner.setEnabled(false);
+}
+
+void MarkPlanner_Test::severalHeadsAreDarkOnlyTogether()
+{
+    // Two heads that pan with a dimmer each, and one of plain red and green.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("ThreeHeads");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    auto add = [&](const QString &name, QLCChannel::Group grp,
+                   QLCChannel::PrimaryColour colour = QLCChannel::NoColour) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(name);
+        ch->setGroup(grp);
+        ch->setColour(colour);
+        def->addChannel(ch);
+        mode->insertChannel(ch, def->channels().size() - 1);
+    };
+    add("Pan 1", QLCChannel::Pan);
+    add("Dimmer 1", QLCChannel::Intensity);
+    add("Pan 2", QLCChannel::Pan);
+    add("Dimmer 2", QLCChannel::Intensity);
+    add("Red", QLCChannel::Intensity, QLCChannel::Red);
+    add("Green", QLCChannel::Intensity, QLCChannel::Green);
+    for (const QList<quint32> &channels : { QList<quint32>({ 0, 1 }), QList<quint32>({ 2, 3 }),
+                                            QList<quint32>({ 4, 5 }) })
+    {
+        QLCFixtureHead head;
+        for (quint32 c : channels)
+            head.addChannel(c);
+        mode->insertHead(-1, head);
+    }
+    mode->cacheHeads();
+    def->addMode(mode);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, mode);
+    fx->setUniverse(0);
+    fx->setAddress(100);
+    m_doc->addFixture(fx);
+    QCOMPARE(fx->masterIntensityChannel(), QLCChannel::invalid());
+
+    // The next cue lights the second head alone.
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), 1, 0);
+    next->setValue(fx->id(), 2, 128);
+    next->setValue(fx->id(), 3, 200);
+    startChaserInto(m_doc, next);
+    QVERIFY(CueOutput::computeCues(m_doc, next->id()).value(fx->id()).lit);
+
+    setLive(m_doc, { { 102, 10 } });
+    Stage stage(m_doc);
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(false);
+    for (int lit : { 101, 103, 104, 105 })      // any one of them lit
+    {
+        stage.cue(lit, 100);
+        planner.setEnabled(true);
+        QVERIFY2(!m_mark->isMarked(fx->id()), qPrintable(QString::number(lit)));
+        planner.setEnabled(false);
+        stage.cue(lit, 0);
+    }
+    planner.setEnabled(true);                   // all dark
+    QVERIFY(m_mark->isMarked(fx->id()));
+    QCOMPARE(live(m_doc, 102), 128);
+    handOff(m_doc, m_mark);
+    QVERIFY(m_mark->isMarked(fx->id()));
+    stage.cue(103, 200);                        // one lit: handed over
+    handOff(m_doc, m_mark);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    planner.setEnabled(false);
+}
+
+void MarkPlanner_Test::aFixtureThatOnlyMixesColoursIsNotMoved()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("ColoursOnly");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    auto add = [&](const QString &name, QLCChannel::Group grp, QLCChannel::PrimaryColour colour) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(name);
+        ch->setGroup(grp);
+        ch->setColour(colour);
+        def->addChannel(ch);
+        mode->insertChannel(ch, def->channels().size() - 1);
+    };
+    add("Pan", QLCChannel::Pan, QLCChannel::NoColour);
+    add("Red", QLCChannel::Intensity, QLCChannel::Red);
+    add("Green", QLCChannel::Intensity, QLCChannel::Green);
+    add("Blue", QLCChannel::Intensity, QLCChannel::Blue);
+    QLCFixtureHead head;
+    for (quint32 c = 0; c < 4; ++c)
+        head.addChannel(c);
+    mode->insertHead(-1, head);
+    mode->cacheHeads();
+    def->addMode(mode);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, mode);
+    fx->setUniverse(0);
+    fx->setAddress(100);
+    m_doc->addFixture(fx);
+
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), 0, 128);
+    next->setValue(fx->id(), 1, 255);
+    startChaserInto(m_doc, next);
+    setLive(m_doc, { { 100, 10 } });
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    QCOMPARE(live(m_doc, 100), 10);
+    planner.setEnabled(false);
+}
+
+void MarkPlanner_Test::aDipToDarkLeavesTheHeadWhereItsCueHasIt()
+{
+    Fixture *fx = addFromFile("Branson-LED-Movinghead+Circle.qxf", "12 Channel", 100);
+    QVERIFY(fx != nullptr);
+    Scene *next = new Scene(m_doc);
+    next->setValue(fx->id(), 7, 200);
+    next->setValue(fx->id(), 0, 128);
+    startChaserInto(m_doc, next);
+
+    Stage stage(m_doc);                         // the cue on now aims it
+    stage.cue(100, 10);
+    stage.cue(107, 200);
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(!m_mark->isMarked(fx->id()));
+    for (int level : { 0, 200, 0, 200 })
+    {
+        stage.cue(107, level);
+        QMetaObject::invokeMethod(&planner, "evaluate");
+        QCOMPARE(live(m_doc, 100), 10);
+        handOff(m_doc, m_mark);
+        QCOMPARE(live(m_doc, 100), 10);
+    }
+    planner.setEnabled(false);
+}
+
+void MarkPlanner_Test::aMarkByHandKeepsItsRing()
+{
+    Fixture *fx = addFromFile("Branson-LED-Movinghead+Circle.qxf", "12 Channel", 100);
+    QVERIFY(fx != nullptr);
+    setLive(m_doc, { { 100, 10 }, { 111, 102 } });      // pan, the ring white
+    MarkEffect *mark = m_mark;
+    mark->markFixture(fx->id(), { { 0, 10 }, { 11, 102 } });
+    QVERIFY(mark->isMarked(fx->id()));
+    handOff(m_doc, mark);
+    QVERIFY(mark->isMarked(fx->id()));
+    Stage stage(m_doc);
+    stage.cue(107, 200);
+    handOff(m_doc, mark);
+    QVERIFY(!mark->isMarked(fx->id()));
 }

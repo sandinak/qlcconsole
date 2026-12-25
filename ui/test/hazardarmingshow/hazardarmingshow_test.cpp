@@ -23,6 +23,10 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QLabel>
+#include <QMenu>
+#include <QTimer>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QDir>
@@ -43,6 +47,9 @@
 #include "fixturerest.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
+#include "showwebaccess.h"
+#include "showoperate.h"
+#include "crewcalls.h"
 #include "showcontrol.h"
 #include "cuerunner.h"
 #include "chaser.h"
@@ -441,6 +448,126 @@ void HazardArmingShow_Test::theCommittedShowChecksOut()
     check(copy);
 }
 
+void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
+{
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("hazard-arming.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(HAZARD_COMMITTED), copy));
+    QVERIFY(open(copy));
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    const quint32 jet = fixtureNamed(doc, kJet)->id();
+    CueRunner *run = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(run != nullptr);
+    m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
+    QLabel *alert = run->findChild<QLabel *>(QStringLiteral("crHazardAlert"));
+    QLabel *rows = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+    QPushButton *button = run->findChild<QPushButton *>(QStringLiteral("crHazardFiring"));
+    QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
+    QVERIFY(alert != nullptr && rows != nullptr && button != nullptr && chip != nullptr);
+    settle(50);
+    QVERIFY(!button->isEnabled());                                 // Design: every one is dry
+    QMenu *menu = button->menu();
+    auto pick = [&](quint32 id = Fixture::invalidId()) {
+        emit menu->aboutToShow();
+        QAction *a = menu->findChild<QAction *>(QStringLiteral("firing%1").arg(id == Fixture::invalidId() ? jet : id));
+        const QString text = a != nullptr ? a->text() : QString();
+        if (a != nullptr)
+            a->trigger();
+        settle(50);
+        return text;
+    };
+    int asked = 0;
+    QString question;
+    auto answer = [&](const QString &with) {
+        QTimer::singleShot(0, m_app, [&asked, &question, with]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            ++asked;
+            question = box->informativeText();
+            for (QAbstractButton *b : box->buttons())
+                if (QString(b->text()).remove(QLatin1Char('&')) == with)
+                    return b->click();
+            box->reject();
+        });
+    };
+    auto shot = [&](const QString &name) {
+        const QString d = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (d.isEmpty())
+            return;
+        QDir().mkpath(d);
+        m_app->statusBar()->clearMessage();
+        m_app->resize(1440, 900);
+        settle(80);
+        QVERIFY(m_app->grab().save(QStringLiteral("%1/%2.png").arg(d, name)));
+    };
+
+    doc->setRehearsalMode(true);
+    settle(50);
+    QVERIFY(button->isEnabled());
+    QVERIFY(alert->isHidden());                                    // dry, as it starts
+    QVERIFY(rows->text().contains(QStringLiteral("DRY RUN, nothing comes out")));
+    shot(QStringLiteral("rehearsal-dry"));
+    // Asked, and no is no.
+    answer(QStringLiteral("Cancel"));
+    QCOMPARE(pick(), QStringLiteral("%1: Fire for Real…").arg(kJet));
+    QCOMPARE(asked, 1);
+    QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
+    answer(QStringLiteral("Fire for Real"));
+    pick();
+    QCOMPARE(asked, 2);
+    QVERIFY(!k->hazardDryNow(jet));
+    QVERIFY(!alert->isHidden());
+    QVERIFY2(alert->text().startsWith(QStringLiteral("FIRES FOR REAL: ")), qPrintable(alert->text()));
+    QVERIFY(rows->text().contains(QStringLiteral("FIRES FOR REAL")));
+    m_app->statusBar()->clearMessage();
+    m_app->resize(1024, 640);                                      // the narrowest: still said
+    settle(150);
+    QVERIFY2(chip->isVisible() && chip->text().contains(QStringLiteral("FIRES FOR REAL")), qPrintable(chip->text()));
+    QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("real"));
+    shot(QStringLiteral("rehearsal-fires-for-real"));
+    // Dry again at once: nothing asked.
+    QCOMPARE(pick(), QStringLiteral("%1: Dry Run").arg(kJet));
+    QCOMPARE(asked, 2);
+    QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
+
+    // A Running one already armed, by whom: said before it is made real.
+    quint32 running = Fixture::invalidId();
+    for (quint32 id : k->hazards())
+        if (!k->isBurstHazard(id) && !k->spottersOf(id).isEmpty())
+            running = id;
+    QVERIFY(running != Fixture::invalidId());
+    const quint32 sp1 = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 sp2 = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(running, { sp1, sp2 }));
+    QVERIFY(k->setFiringNow(running, OutputRuleKeeper::Firing::Dry));
+    QVERIFY(k->setSpotterArmed(sp1, true));
+    answer(QStringLiteral("Cancel"));
+    pick(running);
+    QVERIFY2(question.startsWith(QStringLiteral("Now: Spotter 1 armed, waiting for Spotter 2.")), qPrintable(question));
+    QVERIFY(k->setSpotterArmed(sp2, true));
+    answer(QStringLiteral("Cancel"));
+    pick(running);
+    QVERIFY2(question.startsWith(QStringLiteral("Already armed by Spotter 1 and Spotter 2")), qPrintable(question));
+    QCOMPARE(asked, 4);
+    QVERIFY(k->hazardDryNow(running));
+
+    // In the show it starts Live, and dry is what is said.
+    doc->setMode(Doc::Operate);
+    settle(50);
+    QVERIFY(!k->hazardDryNow(jet) && alert->isHidden());
+    pick();
+    QCOMPARE(asked, 4);
+    QVERIFY(k->hazardDryNow(jet) && !alert->isHidden());
+    QVERIFY2(alert->text().startsWith(QStringLiteral("DRY RUN: ")), qPrintable(alert->text()));
+    QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("dry"));
+    shot(QStringLiteral("operate-dry-run"));
+    doc->setMode(Doc::Design);
+    settle(50);
+    QVERIFY(alert->isHidden() && !button->isEnabled());
+}
+
 void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
 {
     const QString show = QStringLiteral(HAZARD_COMMITTED);
@@ -544,8 +671,9 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     shots(QStringLiteral("hazard-call-ready"));
     go();                                   // the CO2 hit, held
     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · OUT NOW")), qPrintable(rows->text()));
-    QVERIFY(!call->isVisible());
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · ACTIVE")), qPrintable(rows->text()));
+    // Its call is over. What the cue after it still waits for is all that's said.
+    QVERIFY2(!call->text().contains(QStringLiteral("CO2 jet")), qPrintable(call->text()));
     // Let go mid-cue: cut for the rest of it.
     k->setHazardHold(false);
     settle(50);
@@ -573,6 +701,65 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     k->setHazardHold(false);
     settle(50);
     QCOMPARE(call->text(), standby);
+    /* Two spotters on phones for the hazer: who has armed and whom it waits
+       for, and each spotter's own state in one row. */
+    chaser->stop(FunctionParent::master());
+    settle(100);
+    doc->setMode(Doc::Design);
+    quint32 hazer = Fixture::invalidId();
+    for (const Fixture *fx : doc->fixtures())
+        if (k->hazards().contains(fx->id()) && !k->isBurstHazard(fx->id()))
+            hazer = fx->id();
+    QVERIFY(hazer != Fixture::invalidId());
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    doc->setMode(Doc::Operate);
+    QLabel *spotters = m_app->findChild<QLabel *>(QStringLiteral("crSpotters"));
+    QVERIFY(spotters != nullptr);
+    k->setSpotterPhones({ one, two });
+    settle(50);
+    QVERIFY(spotters->isVisible());
+    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter&nbsp;1")) && spotters->text().contains(QStringLiteral("Spotter&nbsp;2"))
+                 && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
+    QVERIFY(k->setSpotterArmed(one, true));
+    settle(50);
+    QVERIFY2(rows->text().contains(QStringLiteral("DISARMED — Spotter 1 armed, waiting for Spotter 2")),
+             qPrintable(rows->text()));
+    // A phone that was here and is gone: said, not just absent.
+    k->setSpotterPhones({ one });
+    settle(50);
+    QVERIFY2(spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
+    shots(QStringLiteral("run-spotter-dropped"));
+    QVERIFY(k->setSpotterArmed(one, false));
+
+    /* The other remotes' row: nothing with none; a crew station, the Run
+       page and the focus remote as they come and go. */
+    QWidget *box = m_app->findChild<QWidget *>(QStringLiteral("crRemoteBox"));
+    QLabel *remotes = m_app->findChild<QLabel *>(QStringLiteral("crRemotes"));
+    QVERIFY(box != nullptr && remotes != nullptr);
+    QVERIFY2(!box->isVisible(), qPrintable(remotes->text()));
+    auto says = [remotes](const char *text) { return remotes->text().contains(QLatin1String(text)); };
+    const quint32 fly = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
+    QVERIFY(box->isVisible());
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>NOT&nbsp;HERE"), qPrintable(remotes->text()));
+    doc->crewCalls()->setPhones({ fly });
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    doc->webAccess()->setRunClients(2);
+    doc->webAccess()->setFocusClients(1);
+    QVERIFY2(says("Run&nbsp;page&nbsp;<b>2&nbsp;HERE") && says("Focus&nbsp;remote&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    doc->crewCalls()->setPhones({});
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    shots(QStringLiteral("run-remotes"));
+    // The last Run page gone: said while a phone may GO, else it just leaves.
+    doc->webAccess()->setFocusClients(0);
+    doc->webAccess()->setRunClients(0);
+    QVERIFY2(!says("Focus") && !says("Run&nbsp;page"), qPrintable(remotes->text()));
+    doc->operateSettings()->setRemoteGo(true);
+    QVERIFY2(says("Run&nbsp;page&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    doc->operateSettings()->setRemoteGo(false);
+    QVERIFY(doc->crewCalls()->removeStation(fly));
+    QVERIFY(!box->isVisible());
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(100);

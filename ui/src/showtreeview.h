@@ -159,7 +159,11 @@ public:
         LooksRole = Qt::UserRole + 54,
         /** The row spans its columns (a song section): set on a row built
          *  off the view, made so in it (patchRows()). */
-        SpannedRole = Qt::UserRole + 55
+        SpannedRole = Qt::UserRole + 55,
+        /** The flags column's badge of a cue or layer that fires a hazard
+         *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
+         *  the spotters it needs (hazardBadge()). */
+        HazardPieceRole = Qt::UserRole + 56
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -238,6 +242,8 @@ public:
      *  the tree scrolls to it -- never selecting it -- unless the tree was
      *  touched in the last kRevealQuietMs. */
     void refreshLiveCues();
+    /** The live rows alone: the cues that run, and the hits that are on. */
+    void markLiveRows();
     /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
     void noteTreeTouched();
     static constexpr int kRevealQuietMs = 10000;
@@ -294,6 +300,15 @@ public:
     /** Light the "follow" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
+    /** What the hazard badges say, as one text: every hazard, its name and
+     *  its spotters' names. The rows are built again when it changes. */
+    QString hazardKey() const;
+    /** A spotter given, renamed or a fixture become a hazard: the badges
+     *  follow (an arm or a hold changes nothing on a row). */
+    void refreshHazardBadges();
+    /** The badge of a row that fires @p hazards ("H Spotter 1 + Spotter 2",
+     *  "H no spotter"), and its tooltip; empty for none. */
+    QString hazardBadge(const QList<quint32> &hazards, QString *tip = nullptr) const;
     /** The open PWR-12 finding cue @a cueId is marked for: its key, or
      *  empty when it has none. */
     QString backwashFindingKey(quint32 cueId) const;
@@ -678,6 +693,16 @@ public:
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
     /** Select a layer carried into cue @a cueId, by its target signature. */
     bool selectTracked(quint32 cueId, const QString &signature);
+    /** Replay in a right-click menu: cue (or hit) @a cueId, or its layer on
+     *  @a target (empty: the whole cue; @a layerId: its own layer), is
+     *  selected and played again from the end of the cue before. */
+    void replayNode(quint32 cueId, quint32 layerId = 0xFFFFFFFF,
+                    const ShowTree::Target &target = ShowTree::Target());
+    /** Replay's words, the same on every button and menu item. */
+    static QString replayTip(bool design, bool layer);
+    /** The arrow on a Replay button: whether a change replays by itself
+     *  (ShowTreeController::setAutoReplay()). */
+    static void addReplayMenu(QToolButton *button, Doc *doc);
     /** A board's ◀ / ▶ / SEL (BoardTransport::EditHandler::openLayer): layer
      *  @a layerId of cue @a cueId opened in the Workbench -- the cue's own,
      *  or one carried in, found by its target (bench walk XB14, 12-20: ▶
@@ -878,11 +903,30 @@ public:
     bool dropLooksOnFolder(const QList<quint32> &lookIds, quint32 listId, const QString &folder);
     /** What that drop would do ("Hit 1 → Hits"); empty: refused. */
     QString lookFolderDropHint(const QList<quint32> &lookIds, quint32 listId, const QString &folder) const;
+    /** Where a page of hits looks: the production's Hits section (as made),
+     *  or the hits of cue or list @a of, of its song @a song, or everywhere's. */
+    struct HitPlace
+    {
+        ShowTree::HitScope scope = ShowTree::HitScope::Production;
+        quint32 of = 0xFFFFFFFF;
+        QString song;
+    };
+    /** Where hit @a hitId lives; not a hit: the production's Hits section. */
+    HitPlace hitPlaceFor(quint32 hitId) const;
+    /** The hits that belong at @a where: in the production, those of Looks
+     *  section @a listId in @a folder ("": all), without its cues', lists'
+     *  and songs' own. */
+    QList<quint32> hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const;
     /** Make VC page (P-D7): a frame on the Virtual Console with one Toggle
-     *  button per look in @a folder of Looks section @a listId ("": every
-     *  look), captioned with the look's name, coloured by its first colour.
-     *  False (and @a message why) when there is no VC or no look. */
-    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
+     *  button per hit of hitsThere(), captioned with the hit's name,
+     *  coloured by its first colour. False (and @a message why) when there
+     *  is no VC or no hit. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message, const HitPlace &where);
+    /** The same for the production's own hits. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr)
+    {
+        return makeVcPage(listId, folder, message, HitPlace());
+    }
     /** What fires look @a lookId, as text: its VC buttons, and the game
      *  pad's RT when the hit is assigned to it (Q439). */
     QStringList lookFiredBy(quint32 lookId) const;
@@ -1474,6 +1518,15 @@ private:
     QString contextInfoText() const;
     int contextEditingRole() const;
     void pagePlayClicked();
+    /** The page's Replay: the whole cue, on a layer's page too (his pick,
+     *  2026-12-23: "replay should [be] cue level"). */
+    void pageReplayClicked();
+    /** A board's Replay key: the button, on the cue last picked when a song
+     *  or a list is selected now (the key is lit for it). */
+    void boardReplay();
+    /** Replay the cue selected, or only its layer @a layerId; docked, in
+     *  the Workbench. */
+    void replayPicked(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
@@ -1507,6 +1560,7 @@ private:
     QToolButton *m_previewPlay = nullptr;   //!< RC8: Play over a running show
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
+    QList<QToolButton *> m_pageReplay;      //!< ...and their Replay
     bool m_previewStopped = false;          //!< Stop pressed: held until Play or another cue
     /** C: one bar per page (cue, layer): what is in edit, the preview's
      *  place, Play / Solo, and the STAGE line under it. */
@@ -1522,8 +1576,13 @@ private:
         QToolButton *onStage = nullptr;
         QToolButton *screens = nullptr;
         QToolButton *stage = nullptr;
+        QWidget *hits = nullptr;
+        QLayout *hitsFlow = nullptr;
     };
     QList<ContextBar> m_contextBars;
+    /** The cue in edit's hits, a button each on the context bars. */
+    void updateHitButtons();
+    QStringList m_hitButtonsSig;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
@@ -1543,6 +1602,7 @@ private:
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it
+    QString m_hazardKey;                //!< hazardKey() at the last build
     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
     int m_flagsNeeds = 0;               //!< ...and the F column's
     bool m_fittingColumns = false;
@@ -1656,6 +1716,9 @@ private:
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
+    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
+    uint holdOnPage(const ShowTree::Cue &c) const;
+    void showHoldOnPage(const ShowTree::Cue &c);
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;
@@ -1985,7 +2048,11 @@ private:
     bool selectionInLooks() const;
     /** The production the selection is in (invalid: none). */
     quint32 currentProductionId() const;
-    void showLooksPage(quint32 listId, const QString &folder);
+    /** The place of the Hits row selected (any other row: the production). */
+    HitPlace currentHitPlace() const;
+    /** "1.1.2 Drop", "everywhere"; empty for the production. */
+    QString hitPlaceText(const HitPlace &where) const;
+    void showLooksPage(quint32 listId, const QString &folder, const HitPlace &where);
     void lookLinkActivated(const QString &link);
     /** "Move to folder" for looks @a lookIds of Looks section @a listId. */
     void lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds);

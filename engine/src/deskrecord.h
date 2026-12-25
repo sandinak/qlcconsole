@@ -110,9 +110,9 @@ public:
     explicit DeskRecord(Doc *doc, QObject *parent = nullptr);
     ~DeskRecord() override;
 
-    enum Role { Stop = 0, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill };
+    enum Role { Stop = 0, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill, HazardLockout };
     Q_ENUM(Role)
-    static constexpr int RoleCount = 7;
+    static constexpr int RoleCount = 8;
 
     /** Where a role stands on this computer in this show. */
     enum State
@@ -143,13 +143,16 @@ public:
 
     static QList<Role> roles();
     /** "STOP", "Grand Master", "GO", "Back", "Hazard hold", "Hazard arm",
-     *  "Hazard kill" */
+     *  "Hazard kill", "Hazard lockout" */
     static QString roleName(Role role);
     /** The settings key: "stop", "gm", "go", "back", "hazardhold",
-     *  "hazardarm", "hazardkill" */
+     *  "hazardarm", "hazardkill", "hazardlockout" */
     static QString roleKey(Role role);
-    /** The spotter's: Hazard hold, arm or kill */
-    static bool isHazardRole(Role role) { return role == HazardHold || role == HazardArm || role == HazardKill; }
+    /** The spotter's (Hazard hold, arm or kill) and the master lockout's */
+    static bool isHazardRole(Role role)
+    {
+        return role == HazardHold || role == HazardArm || role == HazardKill || role == HazardLockout;
+    }
     /** Why @p role may not be learned on @p universe / @p channel (it is
      *  GO's, Back's or a STOP's, the desk's or the show's, or a key of the
      *  computer keyboard: ControlMap::KeyboardUniverse); empty when it may.

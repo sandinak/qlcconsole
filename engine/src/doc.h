@@ -257,6 +257,7 @@ private:
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
     class GoLog *m_goLog = nullptr;
@@ -1015,6 +1016,9 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** The same, by name: for a list or menu people read. */
+    QList <FixtureGroup*> fixtureGroupsByName() const;
+
     /** Whether a new group may have ID @p id: no group has it, no deleted
      *  group had it, and nothing in the show names it (a show saved before
      *  the deleted ones were kept track of). */
@@ -1328,6 +1332,9 @@ public:
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** Where the curtains, lifts and turntables are, and what GO or Back
+     *  would move, in words */
+    class StageMachines *stageMachines() const { return m_stageMachines; }
     /** Teaching mode (a flag saved with the show; docs/features/teaching.md) */
     class TeachingSettings *teachingSettings() const { return m_teaching; }
     /** Show Review: the show's acceptances and its last review

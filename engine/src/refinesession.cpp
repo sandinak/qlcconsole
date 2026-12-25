@@ -21,6 +21,7 @@
 #include <algorithm>
 
 #include "showtreecontroller.h"
+#include "editlive.h"
 #include "monitorproperties.h"
 #include "venuecorrections.h"
 #include "inputoutputmap.h"
@@ -1041,9 +1042,12 @@ bool RefineSession::changeLevel(float value, bool absolute)
         refuseOnce(tr("Level is set in the Build scene's own values."));
         return false;
     }
+    /* A light with a dimmer, or with only colour emitters (its virtual
+       dimmer: the Dimmer look scales its colour, docs/design/VIRTUAL_DIMMER.md;
+       bench 12-21: an RGB-only light's fader inside a layer did nothing). */
     quint32 first = kInvalid;
     for (quint32 fid : fixtures)
-        if (levelChannel(m_doc->fixture(fid)) != QLCChannel::invalid())
+        if (EditLive::levelChannel(m_doc->fixture(fid)) != QLCChannel::invalid())
         {
             first = fid;
             break;
@@ -1053,8 +1057,11 @@ bool RefineSession::changeLevel(float value, bool absolute)
         refuseOnce(tr("No dimmer here."));
         return false;
     }
-    Edit &e = edit();
-    if (!e.hasLevel)
+    const auto have = m_edits.constFind(editKey());
+    float start = 0.0f;
+    if (have != m_edits.constEnd() && have->hasLevel)
+        start = have->level;
+    else
     {
         // From what the cue gives it: its Dimmer look, else what it is at.
         int from = -1;
@@ -1062,15 +1069,20 @@ bool RefineSession::changeLevel(float value, bool absolute)
             if (const QLCPalette *p = m_doc->palette(look->palettes.value(0, kInvalid)))
                 if (p->type() == QLCPalette::Dimmer)
                     from = p->value().toInt();
+        if (from < 0 && EditLive::levelChannel(m_doc->fixture(first)) == EditLive::VirtualDimmer)
+            from = qMax(0, virtualDimmer(first));
         if (from < 0)
             from = cueLevel(first, levelChannel(m_doc->fixture(first)));
-        e.level = float(qBound(0, from, 255));
-        e.hasLevel = true;
+        start = float(qBound(0, from, 255));
     }
-    const float was = e.level;
-    e.level = absolute ? value : qBound(0.0f, e.level + value, 255.0f);
-    if (e.level == was)
+    const float to = absolute ? value : qBound(0.0f, start + value, 255.0f);
+    /* No change: no edit (a hand resting on a fader sends where it is,
+       bench 12-21: a touched fader marked its light changed). */
+    if (to == start)
         return false;
+    Edit &e = edit();
+    e.level = to;
+    e.hasLevel = true;
     m_lastRefusal.clear();
     rebuildWrites();
     emit changed();
@@ -1126,7 +1138,7 @@ bool RefineSession::pendingColourPart(quint32 fid, int part, int &value) const
     return found;
 }
 
-bool RefineSession::setColourPart(int part, int value)
+bool RefineSession::setColourPart(int part, int value, const QList<int> &from)
 {
     if (!m_active || m_holding || part < 0 || part > 5 || scopeFixtures().isEmpty())
         return false;
@@ -1135,18 +1147,26 @@ bool RefineSession::setColourPart(int part, int value)
         refuseOnce(tr("Colour is set in the Build scene's own values."));
         return false;
     }
-    const int was = colourPart(part);
+    const auto have = m_edits.constFind(editKey());
+    const bool mixed = have != m_edits.constEnd() && have->hasMix;
+    /* Where the mix starts: what the caller shows for each part (a board's
+       faders show what the cue gives the light), else the Colour look. */
+    int start[6];
+    for (int i = 0; i < 6; ++i)
+        start[i] = !mixed && from.value(i, -1) >= 0 ? qBound(0, from.at(i), 255) : colourPart(i);
+    const int was = start[part];
+    const int v = qBound(0, value, 255);
+    /* No change: no edit (a hand resting on a fader sends where it is,
+       bench 12-21: a touch marked every part Changed). */
+    if (v == was)
+        return false;
     Edit &e = edit();
     if (!e.hasMix)
     {
-        // From what the cue gives it now (its Colour look), every part.
-        QColor rgb(colourPart(0), colourPart(1), colourPart(2));
-        QColor wauv(colourPart(3), colourPart(4), colourPart(5));
-        e.rgb = rgb;
-        e.wauv = wauv;
+        e.rgb = QColor(start[0], start[1], start[2]);
+        e.wauv = QColor(start[3], start[4], start[5]);
         e.hasMix = true;
     }
-    const int v = qBound(0, value, 255);
     switch (part)
     {
         case 0: e.rgb.setRed(v); break;
@@ -1156,8 +1176,6 @@ bool RefineSession::setColourPart(int part, int value)
         case 4: e.wauv.setGreen(v); break;
         case 5: e.wauv.setBlue(v); break;
     }
-    if (v == was)
-        return false;
     m_lastRefusal.clear();
     rebuildWrites();
     emit changed();
@@ -2316,7 +2334,8 @@ QList<SceneValue> RefineSession::previewValues(const Edit &e) const
             if (fc >= 0)
                 out << SceneValue(fid, quint32(fc), uchar(rev ? 255 - e.focus : e.focus));
         }
-        if (e.hasLevel)
+        const bool virtualDim = EditLive::levelChannel(fx) == EditLive::VirtualDimmer;
+        if (e.hasLevel && !virtualDim)
         {
             // As the Dimmer look will play it (a dimmer's ceiling honoured).
             QLCPalette level(QLCPalette::Dimmer);
@@ -2327,7 +2346,26 @@ QList<SceneValue> RefineSession::previewValues(const Edit &e) const
             if (pid != kInvalid)
                 if (QLCPalette *p = m_doc->palette(pid))
                     out << p->valuesFromFixtures(m_doc, { fid });
-        if (e.hasMix)
+        if (virtualDim && (e.hasLevel || e.hasMix))
+        {
+            /* No dimmer: the level scales the colour, as the Dimmer look
+               plays it (the light's own colour at full, or the mix). */
+            QHash<quint32, uchar> full;
+            const int atCue = virtualDimmer(fid, &full);
+            const int level = e.hasLevel ? qRound(e.level) : atCue >= 0 ? atCue : 255;
+            if (e.hasMix)
+            {
+                QLCPalette mix(QLCPalette::Color);
+                mix.setValue(QLCPalette::colorToString(e.rgb, e.wauv));
+                full.clear();
+                for (const SceneValue &sv : mix.valuesFromFixtures(m_doc, { fid }))
+                    if (sv.fxi == fid)
+                        full.insert(sv.channel, sv.value);
+            }
+            for (auto it = full.constBegin(); it != full.constEnd(); ++it)
+                out << SceneValue(fid, it.key(), uchar(qBound(0, qRound(it.value() * level / 255.0), 255)));
+        }
+        else if (e.hasMix)
         {
             // As the Colour look will play it.
             QLCPalette mix(QLCPalette::Color);
@@ -2336,6 +2374,20 @@ QList<SceneValue> RefineSession::previewValues(const Edit &e) const
         }
     }
     return out;
+}
+
+int RefineSession::virtualDimmer(quint32 fid, QHash<quint32, uchar> *full) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || m_sceneMode)
+        return -1;
+    const QHash<quint32, ShowTreeController::VirtualDimmer> all = st->cueVirtualDimmers(m_cue);
+    const auto it = all.constFind(fid);
+    if (it == all.constEnd())
+        return -1;
+    if (full != nullptr)
+        *full = it->full;
+    return it->level;
 }
 
 int RefineSession::cueLevel(quint32 fid, quint32 channel)

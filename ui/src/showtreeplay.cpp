@@ -27,6 +27,9 @@
  *
  *  - Play previews the selected cue (a layer page: the cue, the layer in
  *    context); Stop holds it until Play, or until another cue is picked.
+ *  - Replay plays the selected cue again from the end of the cue before,
+ *    with its fades and effects (ShowTreeController::replay()); on a layer's
+ *    page too. One layer alone is its right-click's Replay This Layer.
  *  - Solo plays only the selected layer of the cue (and its child layers),
  *    as the pad walk's Solo does (ShowTreeController::setPreviewSolo).
  *    Moving to another layer of the cue solos that one; leaving the cue
@@ -63,6 +66,8 @@
 
 #include "showtreeview.h"
 #include "showtreecontroller.h"
+#include "workbench.h"
+#include "flowlayout.h"
 #include "statecolours.h"
 #include "doc.h"
 #include "fadeshape.h"
@@ -93,8 +98,8 @@ public:
 class BarWrap final : public QObject
 {
 public:
-    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail)
-        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail)
+    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail, QWidget *preview, QWidget *after)
+        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail), m_preview(preview), m_after(after)
     {
         bar->installEventFilter(this);
     }
@@ -114,15 +119,40 @@ public:
     }
     void place()
     {
-        if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull())
+        if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull() || m_preview.isNull()
+            || m_after.isNull())
             return;
-        const int need = m_head->minimumSizeHint().width() + m_tail->sizeHint().width() + m_grid->horizontalSpacing();
+        QBoxLayout *row = qobject_cast<QBoxLayout *>(m_tail->layout());
+        if (row == nullptr)
+            return;
+        // The tail's width with PREVIEW in it, wherever PREVIEW is now.
+        const int tailWidth = m_tail->sizeHint().width()
+                              + (m_split ? m_preview->sizeHint().width() + row->spacing() : 0);
+        const int need = m_head->minimumSizeHint().width() + tailWidth + m_grid->horizontalSpacing();
         const bool wrap = m_bar->width() < need;
-        if (wrap == m_wrapped && m_placed)
+        /* Under the name and still too wide (a narrow window on macOS, whose
+           buttons are wider): PREVIEW and its two buttons go up beside the
+           name, the rest stays under it -- still two rows, and no label cut. */
+        const bool split = wrap && m_bar->width() < tailWidth;
+        if (wrap == m_wrapped && split == m_split && m_placed)
             return;
         m_placed = true;
         m_wrapped = wrap;
         m_grid->removeWidget(m_tail);
+        if (split != m_split)
+        {
+            if (split)
+            {
+                row->removeWidget(m_preview);
+                m_grid->addWidget(m_preview, 0, 1, Qt::AlignRight);
+            }
+            else
+            {
+                m_grid->removeWidget(m_preview);
+                row->insertWidget(row->indexOf(m_after), m_preview);
+            }
+            m_split = split;
+        }
         if (wrap)
             m_grid->addWidget(m_tail, 1, 0, 1, 2, Qt::AlignRight);
         else
@@ -134,7 +164,10 @@ private:
     QPointer<QGridLayout> m_grid;
     QPointer<QWidget> m_head;
     QPointer<QWidget> m_tail;
+    QPointer<QWidget> m_preview;
+    QPointer<QWidget> m_after;
     bool m_wrapped = false;
+    bool m_split = false;
     bool m_placed = false;
     bool m_pending = false;
 };
@@ -203,9 +236,16 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     });
     hl->addWidget(cb.info, 0, Qt::AlignTop);
 
-    QLabel *previewLabel = new QLabel(tr("PREVIEW"), tail);
+    // PREVIEW and its two buttons, together: in the row, or on their own when narrow.
+    QWidget *previewGroup = new QWidget(tail);
+    previewGroup->setObjectName(prefix + QStringLiteral("PreviewGroup"));
+    QHBoxLayout *ph = new QHBoxLayout(previewGroup);
+    ph->setContentsMargins(0, 0, 0, 0);
+    ph->setSpacing(6);
+    h->addWidget(previewGroup);
+    QLabel *previewLabel = new QLabel(tr("PREVIEW"), previewGroup);
     previewLabel->setObjectName(prefix + QStringLiteral("PreviewLabel"));
-    h->addWidget(previewLabel);
+    ph->addWidget(previewLabel);
     QButtonGroup *where = new QButtonGroup(tail);
     where->setExclusive(true);
     cb.onStage = new QToolButton(tail);
@@ -226,8 +266,8 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
         if (on)
             setPreviewScreensOnly(false);
     });
-    h->addWidget(cb.onStage);
-    h->addWidget(cb.screens);
+    ph->addWidget(cb.onStage);
+    ph->addWidget(cb.screens);
 
     QToolButton *play = new QToolButton(tail);
     play->setObjectName(prefix + QStringLiteral("Play"));
@@ -236,6 +276,14 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     connect(play, &QToolButton::clicked, this, &ShowTreeView::pagePlayClicked);
     h->addWidget(play);
 
+    QToolButton *replay = new QToolButton(tail);
+    replay->setObjectName(prefix + QStringLiteral("Replay"));
+    replay->setText(tr("Replay"));
+    replay->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(replay, &QToolButton::clicked, this, &ShowTreeView::pageReplayClicked);
+    addReplayMenu(replay, m_doc);
+    h->addWidget(replay);
+
     QToolButton *solo = new QToolButton(tail);
     solo->setObjectName(prefix + QStringLiteral("Solo"));
     solo->setText(tr("Solo"));
@@ -243,7 +291,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     solo->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(solo, &QToolButton::toggled, this, &ShowTreeView::pageSoloToggled);
     h->addWidget(solo);
-    new BarWrap(barW, grid, head, tail);
+    new BarWrap(barW, grid, head, tail, previewGroup, play);
     v->addWidget(barW);
 
     // STAGE: only while the stage shows something else.
@@ -261,8 +309,16 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     });
     v->addWidget(cb.stage);
 
+    // HITS: the cue's own, each played while its button is held (Design).
+    cb.hits = new QWidget(box);
+    cb.hits->setObjectName(prefix + QStringLiteral("Hits"));
+    cb.hitsFlow = new FlowLayout(cb.hits, 0, 6, 4);
+    cb.hits->hide();
+    v->addWidget(cb.hits);
+
     m_pagePlay << play;
     m_pageSolo << solo;
+    m_pageReplay << replay;
     m_contextBars << cb;
     return box;
 }
@@ -353,6 +409,11 @@ QString ShowTreeView::contextKindText() const
         return QLocale().toString(ms / 1000.0, 'g', 4) + tr("s");
     };
     QStringList bits;
+    // A hit: no mode, and its Hold is the time it stays up.
+    if (m_st->isLook(cueId))
+        return QStringList({ tr("HIT"), tr("↑%1 ↓%2").arg(secs(cue->fadeIn), secs(cue->fadeOut)),
+                             tr("hold %1").arg(secs(ShowTreeController::hitHoldMs(*cue))) })
+            .join(QStringLiteral(" · "));
     bits << tr("CUE");
     switch (cue->mode)
     {
@@ -438,6 +499,93 @@ int ShowTreeView::contextEditingRole() const
     return showsEdit ? StateColours::Live : StateColours::Blind;
 }
 
+void ShowTreeView::updateHitButtons()
+{
+    /* The hits of the cue in edit, so they can be played over it with no
+       board (owner 2026-12-23). Held, as a board's key plays them. */
+    const quint32 cueId = currentCueId();
+    QList<quint32> hits;
+    if (!m_doc->isLocked() && cueId != invalidId())
+    {
+        quint32 of = cueId;
+        if (const CueList *l = m_st->listOfCue(cueId))
+        {
+            if (l->looks)
+                hits << cueId;
+            else if (l->isSubCues())
+                of = l->subOf;
+        }
+        if (hits.isEmpty())
+            hits = m_st->hitsAt(HitScope::Cue, of);
+    }
+    QStringList sig;
+    for (quint32 h : std::as_const(hits))
+        sig << QStringLiteral("%1|%2|%3").arg(h).arg(m_st->hitNumber(h), m_st->cue(h)->name);
+    const QString on = QStringLiteral("QToolButton { %1 border-radius: 3px; padding: 2px 6px; }")
+                           .arg(StateColours::chipStyle(StateColours::Live));
+    if (sig != m_hitButtonsSig)
+    {
+        m_hitButtonsSig = sig;
+        for (const ContextBar &cb : std::as_const(m_contextBars))
+        {
+            // Held as it goes (the hit deleted, another cue picked): let go of.
+            const QList<QWidget *> old = cb.hits->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+            for (QWidget *w : old)
+            {
+                if (QToolButton *b = qobject_cast<QToolButton *>(w))
+                    if (b->isDown())
+                        m_st->releaseHit(b->property("hit").toUInt());
+                cb.hitsFlow->removeWidget(w);
+                w->hide();
+                w->deleteLater();
+            }
+            if (hits.isEmpty())
+                continue;
+            QLabel *label = new QLabel(tr("HITS"), cb.hits);
+            label->setToolTip(tr("Fire a hit over this cue; hold its button to keep it up"));
+            cb.hitsFlow->addWidget(label);
+            for (quint32 h : std::as_const(hits))
+            {
+                QToolButton *b = new QToolButton(cb.hits);
+                const QString name = m_st->cue(h)->name.trimmed();
+                const QString no = m_st->hitNumber(h);
+                const QString text = no.isEmpty() ? (name.isEmpty() ? tr("Hit") : name)
+                                                  : (name.isEmpty() ? no : tr("%1 %2").arg(no, name));
+                b->setObjectName(QStringLiteral("stHit%1").arg(h));
+                b->setProperty("hit", h);
+                b->setText(b->fontMetrics().elidedText(text, Qt::ElideRight, 160).replace(QLatin1Char('&'), QStringLiteral("&&")));
+                b->setAccessibleName(tr("Play hit %1").arg(text));
+                b->setToolTip(tr("Fire %1 over this cue, as a preview: machinery and hazards stay as they are. "
+                                 "It plays its Hold and its effect, then fades out by itself; hold the button to "
+                                 "keep it up. After a GO it fires for real.").arg(text));
+                connect(b, &QToolButton::pressed, this, [this, h]() { m_st->pressHit(h); });
+                connect(b, &QToolButton::released, this, [this, h]() { m_st->releaseHit(h); });
+                // Wide enough for its lit look, so it never moves as it is pressed.
+                b->setStyleSheet(on);
+                b->ensurePolished();
+                const int lit = b->sizeHint().width();
+                b->setStyleSheet(QString());
+                b->ensurePolished();
+                b->setMinimumWidth(qMax(lit, b->sizeHint().width()));
+                label->setMinimumHeight(qMax(label->minimumHeight(), b->sizeHint().height()));
+                cb.hitsFlow->addWidget(b);
+                b->show();
+            }
+            label->show();
+        }
+    }
+    for (const ContextBar &cb : std::as_const(m_contextBars))
+    {
+        cb.hits->setVisible(!hits.isEmpty());
+        for (QToolButton *b : cb.hits->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly))
+        {
+            const QString want = m_st->isHitOn(b->property("hit").toUInt()) ? on : QString();
+            if (b->styleSheet() != want)
+                b->setStyleSheet(want);
+        }
+    }
+}
+
 void ShowTreeView::updatePageRig()
 {
     if (m_st.isNull() || m_tree == nullptr)
@@ -445,6 +593,7 @@ void ShowTreeView::updatePageRig()
     const bool design = !m_doc->isLocked();
     const quint32 cueId = currentCueId();
     const bool docked = isWorkbenchDocked();
+    updateHitButtons();
     const ShowTreeController::PreviewState state = m_st->previewState();
     const bool playing = cueId != invalidId() && m_st->previewedCue() == cueId && !m_screensOnly
                          && (state == ShowTreeController::PreviewState::Playing
@@ -503,6 +652,11 @@ void ShowTreeView::updatePageRig()
             play->setToolTip(onLayer ? tr("Play this cue on the rig, this layer in context")
                                      : tr("Play this cue on the rig"));
     }
+    for (QToolButton *button : std::as_const(m_pageReplay))
+    {
+        button->setEnabled(design && cueId != invalidId());
+        button->setToolTip(replayTip(design, solo && onLayer));
+    }
     for (QToolButton *button : std::as_const(m_pageSolo))
     {
         button->setEnabled(design && cueId != invalidId());
@@ -514,6 +668,9 @@ void ShowTreeView::updatePageRig()
             button->setToolTip(onLayer ? tr("Solo: only this layer plays. Select another layer of the cue "
                                             "and it plays alone instead; leaving the cue turns Solo off. "
                                             "Off: the whole cue plays, in context.")
+                         : m_st->isLook(cueId)
+                                       ? tr("Solo: this hit alone, without the cue under it. Select a layer of "
+                                            "it and only that plays; leaving the hit turns Solo off.")
                                        : tr("Solo: select a layer of this cue and only it plays; leaving the "
                                             "cue turns Solo off. Off: the whole cue plays, in context."));
     }
@@ -542,6 +699,91 @@ void ShowTreeView::pagePlayClicked()
         m_st->resumePreview();      // in Rehearsal only Play does
     }
     syncPreview();
+}
+
+QString ShowTreeView::replayTip(bool design, bool layer)
+{
+    if (!design)
+        return tr("Replay is for editing: in Operate, GO plays the cues");
+    return layer ? tr("Play this layer again from the end of the cue before, with its fades and effects. "
+                      "The rest of the cue stays up.")
+                 : tr("Go back to the end of the cue before and play this one again, with its fades and "
+                      "effects");
+}
+
+void ShowTreeView::addReplayMenu(QToolButton *button, Doc *doc)
+{
+    QMenu *menu = new QMenu(button);
+    menu->setToolTipsVisible(true);
+    QAction *byItself = menu->addAction(tr("Replay After a Change"));
+    byItself->setObjectName(QStringLiteral("replayAfterChange"));
+    byItself->setCheckable(true);
+    byItself->setToolTip(tr("Half a second after you stop changing an effect that ends (Once or a number of "
+                            "times), it plays again. A new fade time, delay or curve replays the cue. An effect that loops "
+                            "just carries on."));
+    connect(menu, &QMenu::aboutToShow, byItself, [byItself]() {
+        byItself->setChecked(ShowTreeController::autoReplay());
+    });
+    connect(byItself, &QAction::triggered, button, [doc](bool on) {
+        if (doc->showTree() != nullptr)
+            doc->showTree()->setAutoReplay(on);
+    });
+    button->setMenu(menu);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+}
+
+void ShowTreeView::pageReplayClicked()
+{
+    replayPicked(false);
+}
+
+void ShowTreeView::boardReplay()
+{
+    if (currentCueId() == invalidId() && !selectNode(m_st->editedCue()))
+        return;
+    replayPicked(false);
+}
+
+void ShowTreeView::replayPicked(bool layerOnly)
+{
+    const quint32 cueId = currentCueId();
+    if (m_doc->isLocked() || cueId == invalidId())
+        return;
+    commitPendingCueEdits();        // a time typed and not yet left plays too
+    if (Workbench *bench = dockedWorkbench())
+    {
+        bench->replayPicked(layerOnly);
+        return;
+    }
+    const NodeKind kind = currentKind();
+    const quint32 layerId = layerOnly && (kind == LayerNode || kind == TrackedLayerNode) ? currentId()
+                                                                                         : invalidId();
+    // As Play: it is asking for the stage.
+    m_screensOnly = false;
+    m_previewStopped = false;
+    m_lastPickedCue = cueId;
+    syncSolo(cueId);
+    QString why;
+    if (!m_st->replay(cueId, layerId, &why))
+    {
+        m_st->pickCue(cueId);
+        if (!why.isEmpty())
+            QToolTip::showText(QCursor::pos(), why, this);
+    }
+    updatePageRig();
+    slotPreviewChanged();
+}
+
+void ShowTreeView::replayNode(quint32 cueId, quint32 layerId, const Target &target)
+{
+    // The row right-clicked is what is picked from here on, as by a click.
+    if (layerId != invalidId())
+        selectNode(layerId, cueId);
+    else if (!target.isEmpty())
+        selectTracked(cueId, target.signature());
+    else
+        selectNode(cueId);
+    replayPicked(layerId != invalidId() || !target.isEmpty());
 }
 
 void ShowTreeView::pageSoloToggled(bool on)
