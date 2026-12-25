@@ -96,8 +96,10 @@ On 2026-12-24 the live menu offered *Lighting Studio and Rig Overview*
 beside *The Rig Overview*, and every link and title check had passed. So
 build.py now reads `NAV` (and `MENU_SHORT`) from load.py and stops on:
 
-- two menu items going to the same page or the same `#section` (a top
-  menu may share its page with its first group: Learn and Getting started);
+- two items in one top menu going to the same page or the same `#section`
+  (a top menu may share its page with its first group: Learn and Getting
+  started). One page may sit under two top menus: Performance is under
+  Features and Hardware;
 - an item whose name holds a neighbour's or its group's name;
 - an item starting with *The* (none does, so the menus read alike);
 - a whole-page item whose name isn't its page's title, unless the title
