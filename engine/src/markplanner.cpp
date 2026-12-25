@@ -54,6 +54,14 @@ void MarkPlanner::setEnabled(bool enable)
     emit enabledChanged(enable);
 }
 
+void MarkPlanner::letGo()
+{
+    if (m_planned.isEmpty())
+        return;
+    clearPlanned();
+    emit plannedChanged(0);
+}
+
 void MarkPlanner::clearPlanned(bool handOver)
 {
     noteStarted();

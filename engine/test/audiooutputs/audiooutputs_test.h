@@ -27,6 +27,12 @@ private slots:
     void eachPlaysOutputIsDeleted_data();
     void eachPlaysOutputIsDeleted();
 
+    /** A song with a fade out goes down to nothing at its own end, and
+     *  still ends (the next step of a list waits for it). */
+    void aSongFadesOutAtItsOwnEnd();
+    /** Faded to nothing it stays there: no burst at full level after it */
+    void aFadeOutEndsInSilence();
+
 private:
     class Doc *m_doc = nullptr;
 };

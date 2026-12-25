@@ -392,6 +392,9 @@ protected:
 public:
     void showFixturePropertiesById(quint32 fxId);
 
+    /** The plot: what is selected on it, and its Stage Groups. */
+    MonitorGraphicsView *plotView() const { return m_graphicsView; }
+
     /** Flash a fixture at full intensity 3x to help find it on the rig -- same
      *  mechanism as the rig editor's own "Locate" button, but callable directly
      *  (e.g. from a right-click), no dialog required. Calling this again on a
@@ -1071,7 +1074,7 @@ public:
      *  False: nothing came off (nothing selected, or the question was
      *  cancelled). */
     bool removeSelectionWithUndo();
-    /** ⇧⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
+    /** ⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
      *  Position, without the dialog) at the pointer, else mid-view, on the
      *  active layer with its Aim palette; selected, its name open in Plot
      *  layers; one undo step. StageTarget::invalidId(): nothing made. */

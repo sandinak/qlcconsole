@@ -177,7 +177,8 @@ vcpage
 
 ![Seven cues and the hit, typed](../../images/lesson-2-8/finished.png)
 
-Then **Run** tab (⇧⌘7) and **GO** through the song.
+Then **Run** tab (⇧⌘7), **⇧**-click **Back** (the beginning) and **GO**
+through the song.
 Save: **⌘S**.
 
 **Stuck?** Red words beside the line say why a line didn't run, and

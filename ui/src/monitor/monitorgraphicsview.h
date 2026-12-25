@@ -23,6 +23,7 @@
 #include <climits>
 #include <QElapsedTimer>
 #include "monitorproperties.h"
+#include "plotstack.h"
 #include "showtreecontroller.h"
 #include "../qlcui_export.h"
 #include <QPointer>
@@ -65,6 +66,7 @@ class MonitorImageItem;
 class FreeStringHandles;
 struct StringAnchor;
 class Doc;
+namespace ContextMenus { struct RigPlace; }
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -735,6 +737,18 @@ public:
      *  or global-lock toggle, and at the end of each item-rebuild path. */
     void refreshItemLayerState();
 
+    /** Everything on the plot and in Plot Layers, "kind:id" ("group:3" for a
+     *  group), as the list orders it: top first (PlotStack). */
+    QStringList plotOrder() const;
+    /** Draw what the list has on top on top, and so take its clicks -- in the
+     *  Top view of a show whose list order draws. scheduleDrawOrder() does it
+     *  once, soon, after whatever is changing the plot now. */
+    void applyDrawOrder();
+    void scheduleDrawOrder();
+    /** Have an older show, drawn by kind until now, draw by its list,
+     *  its layers in the order they were left. */
+    void orderPlotByList();
+
     /** Assign every currently-selected map item (fixture / truss / platform /
      *  target / power source) to the given organizational layer, then refresh.
      *  Returns the number of items reassigned. */
@@ -762,8 +776,10 @@ public:
      *  items select and move together. */
     int groupSelectedItems();
 
-    /** Ungroup every group represented in the current selection; returns the
-     *  number of items ungrouped. */
+    /** The outermost group of each thing selected, once each. */
+    QList<quint32> selectedTopGroups() const;
+    /** Delete those groups and keep what is in them, one undo step; returns
+     *  the number of items let out. A locked one stays, and says why. */
     int ungroupSelectedItems();
 
     /** Turn the selection about the vertical by @p deg (+X toward +Y, the
@@ -853,6 +869,8 @@ public:
      *  nested sub-groups). Used by the Layers tree when a group folder is
      *  clicked. */
     void selectItemsInGroup(quint32 gid);
+    /** The same, chosen by hand: whoever follows the plot's selection does */
+    void selectStageGroup(quint32 gid);
 
     /** The plot group Select Group picks for an item: the folder it is filed
      *  in (for a truss or riser, the one around its own parts group); 0 when
@@ -915,6 +933,12 @@ public:
         QList<quint32> looseFixtures;                   ///< with them: the fixture rows picked
     };
 
+    /** The plot's own way with the canon's fixture and group menu, for
+     *  @p lights: for its items, and the rows of Plot Layers. */
+    ContextMenus::RigPlace rigPlace(const QList<quint32> &lights);
+    /** Off the plot, still in the show: one undo step. */
+    void removeFixturesFromPlot(const QList<quint32> &fixtures);
+
     /** The WHOLE right-click menu for one item, identical in the plot and in
      *  the Layers list apart from the one action that says where it is. By
      *  the canon (docs/design/CONTEXT_MENUS.md): the plot's own on top --
@@ -925,14 +949,16 @@ public:
     void buildItemMenu(class QMenu *menu, const QString &kind, quint32 id,
                        const MenuPlace &place, const QPointF &scenePos = QPointF());
 
-    /** Section 3 on its own, for rows with no single item (a folder, a layer). */
-    /** @a selectionItems: the selection-shaped items go there instead
-     *  (the plot puts them under Selection ▸); null: on @a menu. */
-    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects,
-                              QList<class QAction *> *selectionItems = nullptr);
+    /** Group ▸ and Move to Plot Layer ▸ for what is selected, on a row with no
+     *  single item (a layer). */
+    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
+    /** Move to Plot Layer ▸ alone. */
+    void fillLayerMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
 
     /** What is selected on the plot, as kind/id pairs. */
     QList<QPair<QString, quint32> > selectedMapObjects() const;
+    /** Everything in Stage Group @p gid, at any level. */
+    QList<QPair<QString, quint32> > objectsInGroup(quint32 gid) const;
 
     /** Select again what selectedMapObjects() gave before items were rebuilt. */
     void keepMapSelection(const QList<QPair<QString, quint32> > &selected);
@@ -995,12 +1021,28 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
-    /** Lock / Unlock Stage Group “name” for the outermost one @p gid is in. */
+    /** Run @p change; whatever steps it records are undone together. */
+    void asOneUndo(const std::function<void()> &change);
+    /** Lock Stage Group “name” for the outermost one @p gid is in. */
     void addGroupLockAction(QMenu *menu, quint32 gid);
+    /** The outermost Stage Group @p gid is in, itself included; 0: none. */
+    quint32 outerStageGroup(quint32 gid) const;
+    /** An Unlock, by name, for each lock that holds @p objects: their plot
+     *  layers, their Stage Groups, what lights are mounted on, their own.
+     *  One is an item, several are in Unlock ▸, none adds nothing.
+     *  @p stages: those Stage Groups were picked, whole. @p wholeGroups: the
+     *  objects are the lights of fixture groups picked whole. @p mounts: say
+     *  what lights are mounted on too, and offer its editor -- a mount is no
+     *  lock, they move there. */
+    void addUnlocks(QMenu *menu, const QList<QPair<QString, quint32> > &objects,
+                    const QList<quint32> &stages = QList<quint32>(), bool wholeGroups = false, bool mounts = false);
+    /** While the whole plot is locked: a greyed line that says so. */
+    void addHeldByPlot(QMenu *menu);
     /** Lock or unlock the object itself; its layer is left as it is. */
     void setItemLocked(const QString &kind, quint32 id, bool locked);
     /** Lock or unlock the layer the object is on -- everything on it. */
     void setItemLayerLocked(const QString &kind, quint32 id, bool locked);
+    void setLayerLocked(quint32 layerId, bool locked);
 
     /** Delete an item the way its own menu does, asking first where it asks. */
     void requestDeleteItem(const QString &kind, quint32 id);
@@ -1026,6 +1068,9 @@ public:
      *  and the truss's count bubble, which counts the fixtures it can see,
      *  never changed. */
     void ensureFixtureOnPlot(quint32 fid);
+
+    /** The plot layer @p kind / @p id is on; UINT_MAX when it is not drawn. */
+    quint32 objectLayer(const QString &kind, quint32 id) const;
 
     /** Reparent a set of (kind,id) items to a layer (loose, ungrouped). */
     void reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId);
@@ -1198,7 +1243,9 @@ public:
     class HazardViz *hazardViz() const { return m_hazardViz; }
 
 private:
+    static QList<QPair<QString, quint32> > objectsOf(const QList<QGraphicsItem *> &items);
     class HazardViz *m_hazardViz = nullptr;
+    class OnViewTag *m_onView = nullptr;    //!< the camera tag (OnView::now())
     /** Viewport size the grid was last fitted to. The scale is derived from
      *  the widget's dimensions, so any size we have NOT fitted to is a scale
      *  that does not match the window -- which is what "opens zoomed in" was.
@@ -1260,6 +1307,8 @@ protected:
     void applySnapToAllItems();
 
 public:
+    /** Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z in @p w are this view's undo and redo. */
+    void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
     /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
@@ -1441,14 +1490,12 @@ private:
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */
     QString similarKey(const QString &kind, quint32 id) const;
-    /** Select Group, in @p cm's Selection section, when the item is in one. */
-    void addSelectGroup(ContextMenu &cm, const QString &kind, quint32 id);
     /** What a menu action on (@p kind, @p id) acts on: the selection when it
      *  was right-clicked inside it, else the item alone. */
     QList<QPair<QString, quint32> > menuObjects(const QString &kind, quint32 id) const;
     /** How many things @p objects are: an assembly's parts count once. */
     int itemUnits(const QList<QPair<QString, quint32> > &objects) const;
-    /** Lock / Unlock Position, or Lock N Items for the selection: one undo. */
+    /** Lock Position, or Lock N Items for the selection: one undo. */
     void addLockAction(QMenu *menu, const QString &kind, quint32 id);
 
     /** Scene-pixel Y of the floor (Z=0) line — bottom of the grid — used as the
@@ -1684,6 +1731,18 @@ private:
     QHash<int, class StagePieceItem *> m_stagePieceItems;
     /** The apron's own deck, drawn as a deck but picked as the apron piece. */
     PlatformItem *m_apronDeckItem = nullptr;
+
+    /** A thing Plot Layers lists, with what draws it here (last) and what is
+     *  picked over that, and its kind's own z. */
+    struct PlotThing : PlotStack::Thing
+    {
+        double z = 0.0;
+        QList<QGraphicsItem *> items;
+    };
+    QList<PlotThing> plotThings() const;
+    bool m_drawOrderQueued = false;
+    bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
+    int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
@@ -2232,9 +2291,9 @@ public:
     /* Group ▸ (docs/features/lighting-studio.md "Grouping stage features"):
        the plot's own groups -- folders in Plot layers -- from a right-click
        on the plot, an object, or a Studio canvas. */
-    /** Fill @p menu (the Group submenu) for @p objects: New Group (Ctrl+G),
-     *  the groups on their layer to add them to, Remove from Group. What a
-     *  locked group, layer or plot stops is greyed with the reason. */
+    /** Fill @p menu (the Group submenu) for @p objects: GroupMenu's, as
+     *  everywhere, with Ctrl+G on the one it makes. What a locked group,
+     *  layer or plot stops is greyed with the reason. */
     void fillGroupMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
     /** Why @p objects can't go in a Stage Group together, or empty: lights
      *  in different Stage Groups or on different features would be pulled
@@ -2268,11 +2327,16 @@ public:
     /** newGroupFrom() with an automatic name, no dialog (Ctrl+G, Group ▸ New
      *  Group); emits groupCreated() so Plot layers can rename it in place. */
     quint32 newGroupNow(const QList<QPair<QString, quint32> > &objects);
+    /** A new group where group @p gid is, with that one in it, whole; its id,
+     *  or 0. One undo step; emits groupCreated(). */
+    quint32 newGroupAround(quint32 gid);
     /** Add @p objects to group @p gid; how many moved. One undo step. */
     int addToGroup(const QList<QPair<QString, quint32> > &objects, quint32 gid);
     /** Take @p objects out of the group they are in (one level out, on the
      *  same layer); how many moved. One undo step. */
     int removeFromGroup(const QList<QPair<QString, quint32> > &objects);
+    /** Take the group @p gid, whole, out of the group it is in (one level out). */
+    bool moveGroupOut(quint32 gid);
     /** The group @p kind / @p id is filed in, as Plot layers shows it. */
     quint32 filedGroupOf(const QString &kind, quint32 id) const;
 private:
