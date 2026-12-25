@@ -26,8 +26,8 @@
 /features/spotters-and-hazards/ | Stage hazard control: flame, CO₂, haze and laser spotters | Flame, CO₂, confetti, haze and lasers fire only when their spotter lets them. Each spotter holds the hazard from their own phone.
 /features/songs-on-the-timeline/ | Sync stage lighting cues to a song on a timeline | Drop a song on the Timeline, find its tempo, lay cue lists against the music and practise calling the show, with a score for every cue.
 /features/performance/ | Best computer for DMX lighting software: measured | Which computer to run a light show on, how many universes ours handled, and how to set one up. Every number was measured on our own machines.
-/features/art-net-nodes/ | Art-Net and sACN nodes for DMX lighting software | Set up Art-Net and sACN nodes, patch universes to their ports and watch them during the show, with the nodes we've run on our own rigs.
-/features/usb-dmx/ | USB DMX interfaces for Mac, Windows and Linux | Which USB DMX interfaces work with qlcconsole on Mac, Windows and Linux, and which ones we've tested ourselves, from a laptop to one DMX line.
+/features/art-net-nodes/ | Art-Net and sACN nodes for DMX lighting software | Set up Art-Net and sACN nodes, patch universes to their ports and watch them during the show, with the nodes we've run and where to buy them.
+/features/usb-dmx/ | USB DMX interfaces for Mac, Windows and Linux | Which USB DMX interfaces work with qlcconsole on Mac, Windows and Linux, which ones we've tested ourselves, and where to buy them.
 /features/ola/ | Raspberry Pi as an Art-Net to DMX bridge with OLA | Use OLA on a Raspberry Pi to turn Art-Net or sACN into DMX or pixels, with the setup that runs on our own show rig.
 /features/wled/ | Control WLED from a lighting console | Three ways to run WLED lanterns, pixel strings and props from qlcconsole: WLED's own JSON API, Art-Net or sACN, and WLED's effects in a look.
 /features/control-surfaces/ | MIDI controllers for DMX lighting that set themselves up | Run a light show from an X-Touch, APC40, FaderPort and more. Plug a board in and GO, Back, STOP and the Grand Master are already on it.
@@ -41,7 +41,7 @@
 /features/control-surfaces/lpd8/ | Akai LPD8 and LPD8 mk2 for DMX lighting control | The smallest board for running lights: GO, Back and a two-pad stop on eight pads, with eight knobs. For the original LPD8 and the mk2.
 /features/control-surfaces/maizedmx/ | MaizeDMX Playback Controller with qlcconsole | Big GO and BACK keys, ten faders with flash keys and its own Grand Master: our pick for running a show, with every control mapped.
 /features/control-surfaces/pmj-black-1/ | PMJ Black 1 with qlcconsole | Laid out like a lighting desk: its own Go, Back and Master, ten faders with select keys and four encoders, with every control mapped.
-/hardware/ | DMX hardware and boards that work with qlcconsole | The gear around the console: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED, and the boards to run a show from, with what we've tested.
+/hardware/ | DMX hardware and boards that work with qlcconsole | The gear around the console: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED and boards to run a show from. What we've tested, and where to buy it.
 /download/ | Download free lighting software for Mac, Windows and Linux | Download the latest qlcconsole for macOS 12 or later, 64-bit Windows and Linux. Free and open source, with release notes and checksums.
 /guide/ | qlcconsole user guide | The qlcconsole user guide: the same pages as the app's own help, from your first show to patching, effects, cue lists, boards and touring.
 /getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+ and Eos users.
