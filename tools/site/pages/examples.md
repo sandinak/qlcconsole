@@ -1,6 +1,6 @@
 ---
 slug: examples
-title: Examples
+title: Example shows
 menu_order: 3
 parent: features
 ---

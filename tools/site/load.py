@@ -25,8 +25,8 @@ _BOARD = "/features/control-surfaces/"
 NAV = [
     ("Features", "/features/", [
         ("Plan the rig", "/features/the-rig/", [
-            ("Lighting Studio and Rig Overview", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
-            ("The Rig Overview", "/features/rig-overview/"),
+            ("Lighting Studio", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
+            ("Rig Overview", "/features/rig-overview/"),
             ("Focus from the stage", "/features/the-rig/#focus-from-the-stage"),
             ("Venues and touring", "/features/the-rig/#venues-house-rig-and-tour-package")]),
         ("Patch and connect", "/features/patching/", [
@@ -35,7 +35,7 @@ NAV = [
             ("WLED and candles", "/features/patching/#wled-and-hand-held-candles"),
             ("Power management", "/features/power-management/")]),
         ("Build the show", "/features/cue-lists/", [
-            ("The Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
+            ("Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
             ("Build and the Workbench", "/features/cue-lists/#build-and-the-workbench"),
             ("Songs on the Timeline", "/features/songs-on-the-timeline/")]),
         ("Run the show", "/features/running-the-show/", [
@@ -43,13 +43,11 @@ NAV = [
             ("Safe to run", "/features/running-the-show/#safe-to-run"),
             ("Spotters and hazards", "/features/spotters-and-hazards/"),
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
-            ("The follow spot", "/features/running-the-show/#the-follow-spot"),
+            ("Follow spot", "/features/running-the-show/#the-follow-spot"),
             ("Performance", "/features/performance/")]),
         ("From QLC+ 4", "/features/qlc-plus/", [
-            ("Everything QLC+ 4 does", "/features/qlc-plus/"),
-            ("The three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
-        ("See it", "/features/gallery/", [
-            ("Gallery", "/features/gallery/"),
+            ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
+        ("Gallery", "/features/gallery/", [
             ("Example shows", "/features/examples/"),
             ("Made for your kind of show", "/features/made-for/")]),
         ("Every feature", "/features/every-feature/")]),
@@ -74,7 +72,7 @@ NAV = [
         ("Getting started", "/getting-started/", [
             ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
             ("Coming from Eos", "/getting-started/coming-from-eos/")]),
-        ("The course", "/course/", [
+        ("Course", "/course/", [
             ("Level 0: Lighting concepts", _COURSE + "level-0/"),
             ("Level 1: Basics", _COURSE + "level-1/"),
             ("Level 2: Intermediate", _COURSE + "level-2/"),
@@ -88,6 +86,16 @@ NAV = [
                            ("Privacy", "/about/privacy-policy/")]),
 ]
 
+
+# A menu name that isn't its page's title, on purpose: a group's short name
+# for its area page. build.py stops on any other mismatch.
+MENU_SHORT = {
+    "/features/the-rig/": "Plan the rig",
+    "/features/cue-lists/": "Build the show",
+    "/features/running-the-show/": "Run the show",
+    "/features/qlc-plus/": "From QLC+ 4",
+    "/getting-started/": "Learn",
+}
 
 def _items(entries):
     out = ""
