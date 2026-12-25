@@ -62,13 +62,13 @@ NAV = [
         ("Control surfaces", _BOARD, [
             ("Which board for which job", "/features/which-board/"),
             ("Behringer X-Touch", _BOARD + "x-touch/"),
-            ("Akai APC40 mkII", _BOARD + "apc40-mkii/"),
+            ("Akai APC40 mkII (legacy)", _BOARD + "apc40-mkii/"),
             ("Akai APC64", _BOARD + "apc64/"),
             ("Akai APC mini mk2", _BOARD + "apc-mini-mk2/"),
             ("Akai LPD8", _BOARD + "lpd8/"),
             ("iCON P1-M", _BOARD + "icon-p1-m/"),
             ("MaizeDMX", _BOARD + "maizedmx/"),
-            ("PMJ Black 1", _BOARD + "pmj-black-1/"),
+            ("PMJ Blackout X1", _BOARD + "pmj-black-1/"),
             ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
     ("Learn", "/getting-started/", [
         ("Getting started", "/getting-started/", [

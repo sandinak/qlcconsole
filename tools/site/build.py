@@ -581,17 +581,21 @@ BENCHED = {n: "Tried on our own unit, December 2026" for n in (
 # Not yet: the iCON P1-M (the owner, 2026-12-18: "p1m we need to test").
 
 # The board we recommend for each role, from using them (the owner,
-# 2026-12-18: the X-Touch for programming and playback to music; the MaizeDMX
-# or a pad for running the show; the APC40 for busking). A role with none names no pick: the
+# 2026-12-18 and 2026-12-24: the X-Touch, "the best one so far", for running
+# the show, programming and playback to music; a pad on the stage. For busking, the APC64 since 2026-12-24: Akai no longer makes the APC40 mkII). A role with none names no pick: the
 # ratings above only say what a board's controls can do, not how it holds
 # up in use, so they never pick a board by themselves.
 OUR_PICKS = {
     "Programmer": ("Behringer X-Touch",),
     "Playback to music": ("Behringer X-Touch",),
-    "Show caller": ("MaizeDMX Playback Controller",),
-    "Busking operator": ("APC40 mkII",),
+    "Show caller": ("Behringer X-Touch",),
+    "Busking operator": ("APC64",),
     "On the stage": ("DualSense / DS4",),
 }
+
+
+# Boards on the site under their maker's name, where the app's differs.
+SITE_NAMES = {"PMJ Black 1": "PMJ Blackout X1"}
 
 
 def our_pick(role, name):
@@ -634,7 +638,9 @@ def ratings_html():
     for _, name, cells in boards:
         used = benched(name)
         tag = '' if used else '<span class="qc-untested">Not yet benched</span>'
-        out.append(f'<tr><th scope="row">{E(name)}{tag}</th>')
+        if name in LEGACY:
+            tag += '<span class="qc-untested">Legacy</span>'
+        out.append(f'<tr><th scope="row">{E(SITE_NAMES.get(name, name))}{tag}</th>')
         for role, _, jobs, only, why in RATING_ROLES:
             exact = scores[role, name]
             if exact is None:
@@ -659,7 +665,7 @@ def ratings_html():
                '<div class="qc-roles-wrap"><table><thead><tr><th scope="col">Board</th>'
                + "".join(f'<th scope="col">{E(l)}</th>' for _, l in RATING_JOBS) + '</tr></thead><tbody>')
     for _, name, cells in boards:
-        out.append(f'<tr><th scope="row">{E(name)}</th>' + "".join(
+        out.append(f'<tr><th scope="row">{E(SITE_NAMES.get(name, name))}</th>' + "".join(
             f'<td><b>{cells.get(k, [0, ""])[0]}</b> {E(cells.get(k, [0, ""])[1])}</td>' for k, _ in RATING_JOBS) + '</tr>')
     out.append('</tbody></table></div></details>')
     return "".join(out)
@@ -723,6 +729,8 @@ def _load_boards():
         meta["cells"] = j.get("ratings", {}).get("cells", {})
         meta["size"] = (j.get("published", {}).get("widthMm"), j.get("published", {}).get("heightMm"))
         meta["url"] = f"/features/control-surfaces/{meta['slug']}/"
+        if meta.get("size_mm"):  # the maker's own figure, over the drawing's
+            meta["size"] = tuple(float(x) for x in meta["size_mm"].split("x"))
         _rel(meta["file"], meta["drawing"])
         if meta.get("photo"):
             _rel(meta["file"], meta["photo"])
@@ -732,6 +740,7 @@ def _load_boards():
 
 
 BOARDS = _load_boards()
+LEGACY = {b["name"] for b in BOARDS if b.get("legacy") == "yes"}  # no longer made
 
 
 def _inches(mm):
@@ -801,7 +810,7 @@ def boards_table(src_file):
     rows = ["| Board | GO | Back | STOP | Grand Master | Controls tested |", "|---|---|---|---|---|---|"]
     rows += [f"| [{b['title']}]({b['url']}) | {b['go']} | {b['back']} | {b['stop']} | {b['gm']} | {b['controls']} |"
              for b in BOARDS]
-    return _cards(src_file, BOARDS) + "\n" + "\n".join(rows) + "\n"
+    return _cards(src_file, [b for b in BOARDS if b["name"] not in LEGACY]) + "\n" + "\n".join(rows) + "\n"
 
 
 def board_cards(src_file):
@@ -828,6 +837,8 @@ def page_html(meta, body, src):
     if board:
         body = body.replace("{{BOARD}}", board_facts(board)) + "\n" + board_footer(board)
     body = body.replace("{{BOARDTABLE}}", boards_table(src) if "{{BOARDTABLE}}" in body else "")
+    body = body.replace("{{LEGACYCARDS}}", _cards(src, [b for b in BOARDS if b["name"] in LEGACY])
+                        if "{{LEGACYCARDS}}" in body else "")
     body = body.replace("{{BOARDCARDS}}", board_cards(src) if "{{BOARDCARDS}}" in body else "")
     return md(body, src)
 

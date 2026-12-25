@@ -6,8 +6,10 @@ parent: features
 ---
 No board is best at everything, so pick by **who will hold it**. Find the
 role in the top row: **Our pick** is the board we recommend for it,
-from running them ourselves. For programming and playback to music, the X-Touch; for running
-the show, the MaizeDMX or a game pad; for busking, the APC40 (no longer made). Every
+from running them ourselves. The X-Touch is the best so far: our pick
+for running the show, programming and playback to music. For busking, the
+APC64; on the stage, a game pad. If you only run cues, the MaizeDMX does
+it from a small board, with big GO and BACK keys and no transport. Every
 board sets itself up when you plug it in (the MaizeDMX asks first), and
 none stops the show on one
 brushed key.
