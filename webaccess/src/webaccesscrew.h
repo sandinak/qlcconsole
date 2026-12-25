@@ -56,8 +56,9 @@ public:
      *  none); then {api, mode, beat, known (paired), station, call
      *   ("GO", "STANDBY" or ""), cue {id, num, name}, text, acked,
      *   upcoming:[{num, name, standby}], moves:[{fixture, serial, text,
-     *   cue}]} -- moves: what it was asked to move and hasn't said done.
-     *   While a ready check is on, check {round, in (they have answered)}. */
+     *   cue}]} -- moves: what it was asked to move and hasn't said done --
+     *   and while a ready check is on check {round, in (they have
+     *   answered)}. */
     QByteArray stateJson(const void *client) const;
 
     void addClient(const void *client);
