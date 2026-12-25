@@ -43,7 +43,8 @@ NAV = [
             ("Safe to run", "/features/running-the-show/#safe-to-run"),
             ("Spotters and hazards", "/features/spotters-and-hazards/"),
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
-            ("Follow spot", "/features/running-the-show/#the-follow-spot")]),
+            ("Follow spot", "/features/running-the-show/#the-follow-spot"),
+            ("Performance", "/features/performance/")]),
         ("From QLC+ 4", "/features/qlc-plus/", [
             ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
         ("Gallery", "/features/gallery/", [
@@ -91,6 +92,10 @@ NAV = [
                            ("Privacy", "/about/privacy-policy/")]),
 ]
 
+
+# Pages in two menus on purpose (the owner's call, 2026-12-25). build.py stops
+# on any other page that is in the menus twice.
+MENU_TWICE = ["/features/performance/"]
 
 # A menu name that isn't its page's title, on purpose: a group's short name
 # for its area page. build.py stops on any other mismatch.

@@ -97,7 +97,9 @@ beside *The Rig Overview*, and every link and title check had passed. So
 build.py now reads `NAV` (and `MENU_SHORT`) from load.py and stops on:
 
 - two menu items going to the same page or the same `#section` (a top
-  menu may share its page with its first group: Learn and Getting started);
+  menu may share its page with its first group: Learn and Getting started;
+  `MENU_TWICE` in load.py lists a page that is in two menus on purpose:
+  Performance, under Features and Hardware);
 - an item whose name holds a neighbour's or its group's name;
 - an item starting with *The* (none does, so the menus read alike);
 - a whole-page item whose name isn't its page's title, unless the title
