@@ -1,6 +1,6 @@
 ---
 slug: rig-overview
-title: The Rig Overview
+title: Rig Overview
 menu_order: 9
 parent: features
 toc: yes

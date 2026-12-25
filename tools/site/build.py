@@ -357,7 +357,7 @@ FEATURE_GROUPS = [
 # its page (in the menus they are in its submenu).
 MORE = {
     "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
-    "the-rig": [("The Rig Overview", "/features/rig-overview/")],
+    "the-rig": [("Rig Overview", "/features/rig-overview/")],
     "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
     "patching": [("Power management", "/features/power-management/")],
     "qlc-plus": [],
@@ -1442,6 +1442,67 @@ _lost = [_address(p) for k, p in _parent.items() if p["slug"] not in _OFF_ON_PUR
          and not any(_address(p) in urls for k2, urls in _linked.items() if k2 != k)]
 if _lost:
     raise SystemExit("pages no other page links to: " + ", ".join(_lost))
+
+# --- The menus, read as a visitor reads them (load.py's NAV). A menu once
+# offered "Lighting Studio and Rig Overview" beside "The Rig Overview"
+# (2026-12-24) and every link check passed. So the build stops on:
+#  - two menu items going to the same page (a group's own name may share
+#    its top menu's page: Learn and Getting started);
+#  - an item whose name holds a neighbour's, or its group's, name;
+#  - an item starting with "The" (none do, so none may);
+#  - a whole-page item whose name isn't its page's title, unless it is the
+#    title's start (Akai LPD8 for "Akai LPD8 and LPD8 mk2") or a short name
+#    in MENU_SHORT on purpose;
+#  - two pages with the same title, unless one is the in-app guide's and the
+#    other the site's own (each says which it is in its band's trail).
+def _nav_from_load():
+    import ast
+    tree = ast.parse(read("tools/site/load.py"))
+    env = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and \
+                node.targets[0].id in ("_COURSE", "_BOARD", "NAV", "MENU_SHORT"):
+            env[node.targets[0].id] = eval(compile(ast.Expression(node.value), "load.py", "eval"), {}, env)
+    return env["NAV"], env.get("MENU_SHORT", {})
+def _menu_problems():
+    nav, short = _nav_from_load()
+    titles = {_url(p): p["title"] for p in pages}
+    seen, out = {}, []
+    words = lambda s: " " + re.sub(r"[^a-z0-9+]+", " ", s.lower()).strip() + " "
+    def walk(items, trail, top):
+        names = [i[0] for i in items]
+        for label, href, *sub in items:
+            where = " ▸ ".join(trail + [label])
+            page = href.split("#")[0]
+            if top:
+                seen.setdefault(href, where)
+            elif href in seen and not (len(trail) == 1 and seen[href] == trail[0]):
+                out.append(f"{where} and {seen[href]} both go to {href}")
+            else:
+                seen.setdefault(href, where)
+            if label.startswith("The "):
+                out.append(f'{where}: no menu item starts with "The"')
+            for other in names + trail[-1:]:
+                if other != label and words(other) in words(label):
+                    out.append(f'{where}: its name holds "{other}", beside it')
+            if "#" not in href and page in titles:
+                t, bare = titles[page], re.sub(r"\s*\([^)]*\)$", "", label)
+                if t != label and not t.startswith(bare) and short.get(page) != label:
+                    out.append(f'{where}: the page is called "{t}" (rename one, or list it in MENU_SHORT in load.py)')
+            if sub and sub[0]:
+                walk(sub[0], trail + [label], False)
+    walk(nav, [], True)
+    by_title = {}
+    for p in pages:
+        by_title.setdefault(p["title"], []).append(_url(p))
+    for t, urls in by_title.items():
+        site = [u for u in urls if not u.startswith("/guide/")]
+        if len(site) > 1 or len(urls) - len(site) > 1:
+            out.append(f'two pages are called "{t}": ' + ", ".join(urls))
+    return out
+_menu = _menu_problems()
+if _menu:
+    raise SystemExit("the menus:\n  " + "\n  ".join(_menu))
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:
