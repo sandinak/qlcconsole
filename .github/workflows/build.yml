@@ -932,6 +932,15 @@ jobs:
         shell: bash
         run: cmake --build build --target check
 
+      # Which window is in front is macOS's own doing: off screen there is
+      # nothing to see, so this one test runs on the runner's real screen.
+      - name: Dialogs stay above the dialog they opened from (Cocoa)
+        shell: bash
+        run: |-
+          cd build/ui/test/windowspace
+          QLC_TEST_REAL_SCREEN=1 QT_QPA_PLATFORM=cocoa ./test.sh 2>&1 | tee windowspace.log
+          if grep -q "^SKIP" windowspace.log; then echo "it did not run on Cocoa"; exit 1; fi
+
       - name: Install
         shell: bash
         run: |-
