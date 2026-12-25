@@ -44,6 +44,7 @@
 #include "scenevalue.h"
 
 #include "followspotframing.h"
+#include "showclock.h"
 
 class Doc;
 class Scene;
@@ -591,7 +592,7 @@ private:
 
     EffectScript     m_script;
     QJSValue         m_state;
-    QElapsedTimer    m_elapsed;
+    ShowClock        m_elapsed;
     qint64           m_offStageMs = -1;     //!< setOffStageClock()
     /** Its time, ms: m_elapsed, or the off-stage clock. */
     qint64 nowMs() const { return m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed(); }
@@ -721,7 +722,7 @@ private:
     uint             m_depthMs = 0;
     int              m_depthShape = 0;      //!< setDepthShape()
     qint64           m_waitEndMs = -1;      //!< on m_depthClock: the wait before a run that ends; -1: none
-    QElapsedTimer    m_depthClock;
+    ShowClock        m_depthClock;
     qint64           m_depthTestMs = -1;    //!< setDepthClock()
     /* A release that goes both ways (startFadeOut(down, up, keys)): the
        channels in m_upKeys go from m_depthFrom to 0 over m_depthUpMs. */

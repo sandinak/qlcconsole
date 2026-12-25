@@ -19,11 +19,10 @@
 #define HITRUNS_TEST_H
 
 #include <QObject>
-#include <QElapsedTimer>
 #include <QMutex>
-#include <atomic>
 #include <memory>
-#include <thread>
+
+#include "../common/steppedshow.h"
 
 class Doc;
 class QLCPalette;
@@ -57,7 +56,7 @@ private slots:
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:
-    struct Level { int red; int white; qint64 at; };     // at: ms
+    struct Level { int red; int white; };
     /** Every frame sent since the last call. */
     QList<Level> frames();
     /** Red's highest and lowest over @p ms. */
@@ -71,8 +70,7 @@ private:
     Doc *m_doc = nullptr;
     quint32 m_group = 0, m_list = 0, m_cue = 0, m_hit = 0;
     QLCPalette *m_red = nullptr, *m_blue = nullptr, *m_breathe = nullptr;
-    std::unique_ptr<std::thread> m_timer;
-    std::atomic<bool> m_stop{false};
+    std::unique_ptr<SteppedShow> m_show;
     QMutex m_framesMutex;
     QList<Level> m_frames;
 };

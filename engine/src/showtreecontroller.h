@@ -23,9 +23,7 @@
 #include <functional>
 #include <vector>
 #include <QStringList>
-#include <QElapsedTimer>
 #include <QObject>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -37,6 +35,7 @@
 #include "qlcpalette.h"
 #include "palettefade.h"
 #include "scenevalue.h"
+#include "showclock.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -2407,6 +2406,7 @@ private slots:
 
 private:
     friend class TrackBack_Test;
+    friend class SteppedShow;
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
@@ -2444,7 +2444,7 @@ private:
     /** When each pressed hit was pressed (ms on m_pressClock), until it is let go of. */
     QHash<quint32, qint64> m_pressedHits;
     QSet<quint32> m_releasedHits;       ///< released, on until its effect or kHitTapMs is over
-    QElapsedTimer m_pressClock;
+    ShowClock m_pressClock;
     QTimer *m_releaseTimer = nullptr;
     void releaseStep();
     void letGoOfHit(quint32 hitId);
@@ -2499,7 +2499,7 @@ private:
     QSet<quint32> m_replaySet;          //!< what plays from its start
     QSet<quint32> m_replaySnapped;      //!< Scene::setSnap() on
     QSet<quint32> m_replayFaded;        //!< started with the cue's fades
-    QElapsedTimer m_replayClock;
+    ShowClock m_replayClock;
     int m_replayForwardMs = 0;
     bool m_replayOff = false;           //!< what replays was off at the last look
     QTimer *m_replayTimer = nullptr;
