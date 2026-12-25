@@ -236,6 +236,7 @@ private slots:
     void aMovedFaderKeepsItsName();
     void theOneChipNamesTheBoardNotItsPort();
     void aMissingBoardTheShowUsesTurnsTheChipRed();
+    void anotherDesksBoardIsNamedQuietly();
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
     void theBoardsTabRendersEachKindOfRow();

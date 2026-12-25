@@ -21,7 +21,6 @@
 #define APPSETTINGS_H
 
 #include <QDialog>
-#include <QMap>
 
 class QCheckBox;
 class QComboBox;
@@ -93,7 +92,6 @@ private:
     // the speed masters' beat -- this computer's (was the View menu)
     QComboBox *m_themeCombo = nullptr;
     QComboBox *m_tabLabelModeCombo = nullptr;
-    QMap<int, QCheckBox *> m_footerChecks;      ///< App::FooterChip -> its box
     QComboBox *m_beatStyleCombo = nullptr;
     QComboBox *m_beatWhenCombo = nullptr;
     QCheckBox *m_scrollBarsCheck = nullptr;

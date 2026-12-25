@@ -3157,8 +3157,9 @@ them.
 computers that have different boards: the one you write it on at home, the
 show Mac, a lab computer. A board kept in the show that **this computer has
 never had** belongs to the desk the show was written at, so here it is not
-missing, used or not: the surfaces chip stays as it is, no notice says *not
-connected*, and nothing about it is in the footer. **Control ▸ Control
+missing, used or not: there is no warning and no notice. With no board of
+your own set up, the surfaces chip names it in grey, *X-Touch (Not
+Connected)*. **Control ▸ Control
 Surfaces…** lists it under **In This Show, Not Plugged In**, and **Connections ▸
 Devices** says *another desk's or venue's — not used here, kept for it*.
 The show keeps its patch untouched, so it works again on the desk that has
@@ -3229,10 +3230,17 @@ wrong, board by board.
 - **Yellow, with a warning sign**: a board has a conflict: a DAW running here
   may also drive it (below), or a control of it has two jobs. The sign is
   there as well as the colour.
+- **Grey, *(Not Connected)***: the only boards this show has are not plugged
+  in, and none is missed here: one holding just its automatic set-up, or
+  another desk's. It says which board to plug in, and it is the first thing
+  to give way when the footer is short of room. A board said **Not Used on
+  This Computer** is not named.
 
 The **▾** beside the chip, or a right-click on it, lists every board set up
-and configured, each a submenu. An unplugged board that holds only its
-automatic set-up is not listed. Each board's submenu holds:
+and configured, each a submenu. An unplugged board that is not missed is listed as *(Not
+Connected)*, unless another of its model is plugged in or it was said **Not
+Used on This Computer**. **Hide “Control Surfaces”** at the foot of the
+right-click takes the chip out of the footer. Each board's submenu holds:
 
 - **Map**: the board's map.
 - **Send to Board Again**: everything the app keeps on the board, sent

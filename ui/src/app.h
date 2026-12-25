@@ -554,9 +554,8 @@ public:
     static QList<QPair<int, QString> > themeChoices();
 
     /** The footer's optional chips, each shown or hidden for this computer
-     *  (QSettings workspace/showFooter*): set by a right-click on the footer
-     *  (footerChipMenu()) or in Settings ▸ Appearance -- one setting, so the
-     *  two never disagree. */
+     *  (QSettings workspace/showFooter*): set in View ▸ Footer;
+     *  a right-click on the chip hides it (footerItemMenu()). */
     enum FooterChip { FooterLoad, FooterPower, FooterGrandMaster, FooterSpeedMasters };
     bool footerChipShown(FooterChip chip) const;
     void setFooterChipShown(FooterChip chip, bool on);
@@ -565,11 +564,15 @@ public:
     static int footerChipFeature(FooterChip chip);
     /** Shown on this computer and its feature on for the open show. */
     bool footerChipWanted(FooterChip chip) const;
-    /** The footer's right-click: a tick for each chip, and Tabs &
-     *  Features…. Opened at @p globalPos when @p exec. */
     /** The Load chip, clicked: the heaviest running functions (measured while open) */
     void showLoadBreakdown();
-    class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
+    /** The id of the footer item (its chip or icon) at @p pos on the
+     *  status bar; empty for the bare footer. */
+    QString footerItemAt(const QPoint &pos) const;
+    /** A footer item's right-click: its own actions (Review, the control
+     *  surfaces), then Hide; a safety chip says it can't be hidden. Opened
+     *  at @p globalPos when @p exec. Null for no such item. */
+    class QMenu *footerItemMenu(const QString &id, const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
 
@@ -1802,7 +1805,7 @@ private:
     double m_loadStallMs = 0.0;
     QLabel* m_statusPowerLabel = nullptr;
     // Whether the engine-load / power-estimate / GM-fader footer chips are
-    // shown at all, set in Settings ▸ Appearance and persisted
+    // shown at all, set in View ▸ Footer and persisted
     // (workspace/showFooterLoad, workspace/showFooterPower,
     // workspace/showFooterGM). Independent of whether a chip currently has
     // anything to show (e.g. Power only ever appears once an estimate exists).

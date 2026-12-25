@@ -4326,9 +4326,11 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     menuAction(third.get(), "chipMenuLampTest")->trigger();
     QCOMPARE(log.count(), 1);
     QCOMPARE(test.count(), 1);
-    // A right-click on the chip opens the whole menu: each board a submenu, then Control Surfaces….
-    QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(4, 4), chips.chip()->mapToGlobal(QPoint(4, 4)));
-    QApplication::sendEvent(chips.chip(), &ctx);
+    // The arrow opens the whole menu: each board a submenu, then Control Surfaces….
+    // (A right-click has it too, with Hide: the footer's, AppViews_Test.)
+    QToolButton *arrow = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesMenuButton"));
+    QVERIFY(arrow != nullptr);
+    arrow->click();
     QVERIFY(chips.lastMenu() != nullptr);
     QCOMPARE(chips.lastMenu()->objectName(), QStringLiteral("footerSurfacesMenu"));
     QAction *desk = menuAction(chips.lastMenu(), "chipMenuControlSurfaces");
@@ -4372,8 +4374,8 @@ void SurfaceMap_Test::theOneChipNamesTheBoardNotItsPort()
 }
 
 /* RED (with the sign) when a board configured for this computer is missing:
-   unplugged and used by the show. One that holds only its automatic set-up is
-   not worth a word. */
+   unplugged and used by the show. One that holds only its automatic set-up
+   stands there grey, Not Connected, with no warning. */
 void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
@@ -4384,16 +4386,22 @@ void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
     QVERIFY(apc.unplug());
     settle();
     SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
-    // Default only: not listed, nothing red (and no chip at all with no other board).
+    // Default only: said quietly, no sign and nothing red.
     QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
-    QVERIFY(chips.universes().isEmpty());
-    QVERIFY(chips.chip() == nullptr);
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(chips.isQuiet());
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QVERIFY(chips.chip() != nullptr && chips.chip()->isVisibleTo(&chips));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40 (Not Connected)"));
+    QVERIFY2(!chips.chip()->styleSheet().contains(QStringLiteral("#b3261e")), qPrintable(chips.chip()->styleSheet()));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("not connected")), qPrintable(chips.hoverText()));
     // The show gives it a job: used, so missing.
     m_doc->controlMap()->setBinding(ControlMap::Binding(0, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
     settle();
     QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedUsed);
     QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(!chips.isQuiet());
     QCOMPARE(chips.state(), SurfaceChips::Missing);
     QToolButton *chip = chips.chip();
     QVERIFY(chip != nullptr && chip->isVisibleTo(&chips));
@@ -4412,6 +4420,42 @@ void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
     settle();
     QCOMPARE(chips.state(), SurfaceChips::Normal);
     QCOMPARE(chips.chip()->text(), QStringLiteral("APC40"));
+}
+
+/* The owner's X-Touch, 2026-12-25: Control surfaces ticked in View ▸ Footer
+   and nothing in the footer. A board of another desk's (never on this
+   computer), used by the show or not, is named there without a warning;
+   one said not used on this computer is not listed. */
+void SurfaceMap_Test::anotherDesksBoardIsNamedQuietly()
+{
+    const QString port = QStringLiteral("APC40 mkII");
+    SimMidiDevice apc(m_doc, m_stub, port, 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    QVERIFY(apc.unplug());
+    settle();
+    auto cleanup = qScopeGuard([port]() { SurfaceAutoPatch::setNotUsedHere(port, false); });
+    QSettings().remove(QStringLiteral("surfaces/seen/") + port);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardElsewhere);
+    SurfaceChips chips(m_doc);
+    chips.show();
+    settle();
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(chips.isQuiet());
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QVERIFY(chips.chip() != nullptr && chips.chip()->isVisibleTo(&chips));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40 (Not Connected)"));
+
+    // Had here once, then said not used here: gone from the footer.
+    QSettings().setValue(QStringLiteral("surfaces/seen/") + port, true);
+    QVERIFY(!ap->setNotUsed(0, true).isEmpty());
+    settle();
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(chips.universes().isEmpty());
+    QVERIFY(chips.isHidden());
 }
 
 /* The menu: every board a submenu -- Map, Send to Board Again, Profile,
