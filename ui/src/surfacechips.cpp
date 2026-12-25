@@ -27,6 +27,10 @@
 #include <QPalette>
 
 #include "surfacechips.h"
+#include <QPointer>
+#include <QPushButton>
+#include <QMessageBox>
+#include "inputdevicenotices.h"
 #include "footericons.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
@@ -264,6 +268,33 @@ QMenu *SurfaceChips::boardMenu(quint32 universe)
         rm->setObjectName(QStringLiteral("chipMenuRemove"));
         rm->setToolTip(tr("Take this unplugged board out of the show. Undo is offered."));
         connect(rm, &QAction::triggered, this, [ap, universe]() { ap->removeFromShow(universe); });
+        /* This computer's word, not the show's: the chip goes, the show keeps
+           the board, and it is used again by itself when plugged in here. */
+        QAction *nu = menu->addAction(tr("Not Used on This Computer"));
+        nu->setObjectName(QStringLiteral("chipMenuNotUsed"));
+        nu->setToolTip(tr("No warning on this computer while this board is not plugged in here. The show keeps it."));
+        QPointer<Doc> doc(m_doc);
+        QPointer<QWidget> self(this);
+        connect(nu, &QAction::triggered, this, [ap, universe, doc, self]() {
+            const QString device = ap->setNotUsed(universe, true);
+            if (doc.isNull() || device.isEmpty())
+                return;
+            if (const QString text = InputDeviceNotices::hazardKeysOn(doc.data(), { device }); !text.isEmpty())
+            {
+                QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton,
+                                self.isNull() ? nullptr : self->window());
+                box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ "
+                                          "All Surfaces. Until then hazards on the Board operator's list can't be armed "
+                                          "from this computer."));
+                QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
+                box.addButton(tr("Later"), QMessageBox::RejectRole);
+                box.setDefaultButton(learn);
+                box.exec();
+                if (box.clickedButton() == learn && !doc.isNull())
+                    ControlSurfacesWindow::open(doc.data(), self.isNull() ? nullptr : self->window(),
+                                                ControlSurfacesWindow::HazardsTab);
+            }
+        });
     }
     return menu;
 }
@@ -375,6 +406,9 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::inputDeviceConnected, this, queue);
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // A board said not used here (or used again): its chip goes or comes.
+    if (m_doc->surfaceSetup() != nullptr && m_doc->surfaceSetup()->autoPatch() != nullptr)
+        connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged, this, queue);
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     // A page change, a mixer board's Cues / Timeline switch and its bank: the chip lit for a second.
     auto flash = [this, queue](quint32 u) {

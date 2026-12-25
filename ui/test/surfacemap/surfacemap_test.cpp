@@ -4585,6 +4585,20 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
     QCOMPARE(boards->patchLabel(row)->text(), QString::fromUtf8("<b>Patch:</b> MIDI · APC40 mkII · universe 3"));
     QVERIFY2(boards->jobsLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->jobsLabel(row)->text()));
 
+    // Which boards belong here is this computer's to say: on its Options, once it has had the board.
+    SurfaceAutoPatch::markSeenHere(QStringLiteral("APC40 mkII"));
+    boards->refresh();
+    QVERIFY(boards->notUsedButton(row) != nullptr);
+    QVERIFY(w->boardTabs()->widget(2)->isAncestorOf(boards->notUsedButton(row)));
+    boards->notUsedButton(row)->click();
+    settle();
+    QCOMPARE(boards->notUsedButton(row)->text(), QStringLiteral("Used on This Computer"));
+    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("not used on this computer"), Qt::CaseInsensitive),
+             qPrintable(boards->statusLabel(row)->text()));
+    boards->notUsedButton(row)->click();
+    settle();
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(QStringLiteral("APC40 mkII")));
+
     // Picked, its page is shown; Patch It… (its only one) goes to Connections, on universe 3's input.
     boards->setCurrentRow(row);
     QCOMPARE(boards->currentRow(), row);

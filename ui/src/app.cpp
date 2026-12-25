@@ -1082,6 +1082,10 @@ void App::init()
         // Another venue: its own boards are expected, the last one's are not.
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, [this]() { updateOutputReadiness(); });
+        // A board said not used on this computer (or used again): the same.
+        if (m_doc->surfaceSetup() != nullptr && m_doc->surfaceSetup()->autoPatch() != nullptr)
+            connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged,
+                    this, [this]() { updateOutputReadiness(); });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);

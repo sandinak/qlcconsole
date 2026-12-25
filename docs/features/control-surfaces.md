@@ -444,6 +444,8 @@ Boards are added and removed in Design, not in Operate.
   - **Only on this computer**: the jobs this computer keeps on it (GO, STOP,
     console keys), **Never for This Board** (this computer never
     sets it up by itself; the button then says **Allow Set-Up by Itself**),
+    **Not Used on This Computer** for a board that isn't plugged in
+    ([Unplugged boards](#unplugged-boards)),
     its pages, **Controller Setup…** and **Board Log…**.
 
 What is wrong is said over the tabs with its fix: **Patch Feedback** when its
@@ -3038,6 +3040,26 @@ venue applied, or at two venues, travels with the computer and is missing
 anywhere it is not plugged in. A renamed venue keeps its boards. The first
 time a venue's own board is plugged in, apply the venue first, or it counts
 as the computer's own.
+
+**Not used on this computer.** Which boards belong to a computer is that
+computer's to say, not the show's. A board this computer has had once but
+doesn't use any more (it went back to the other desk) can be said so where
+its warning is: **Not Used on This Computer** on its *not connected* line
+in the footer's details, on its surfaces chip's menu, or in **Control ▸
+Control Surfaces…**, on the board's **Options** (there, **Used on This
+Computer** takes it back). From then on nothing on this computer says it is missing,
+and the show keeps it, untouched, for the desk that uses it. Plug it in
+here again and it is this computer's board again by itself. A board that
+has not been plugged in here for 30 days is not missing either: the
+board's page says *Not plugged in here for 41 days*.
+
+Hazard keys are the exception, because nobody can press them. When a board
+said not used holds this computer's **Hazard hold**, **arm** or **kill**,
+you are told once, with **Open Hazards…** to learn them on a control this
+computer has. They are not said again in the footer, but **Show Review**
+still names them, the Run tab's Hazards box still says they can't be
+pressed, and while this computer's **Hazard kill** can't be pressed the
+Board operator's hazards don't arm (the hazard log says *Arm refused*).
 
 **A board is known by its USB ID on another computer.** macOS, Linux and
 Windows name one board's port differently (*APC40 mkII*, *APC40 mkII MIDI

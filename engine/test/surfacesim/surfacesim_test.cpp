@@ -24,6 +24,7 @@
 #include <tuple>
 #include <cmath>
 #include <QSettings>
+#include <QDateTime>
 #include <QDir>
 #include <QBuffer>
 #include <QXmlStreamWriter>
@@ -2482,6 +2483,8 @@ void forgetBoard(const QString &port)
     s.remove(QStringLiteral("surfaces/seen/") + port);
     s.remove(QStringLiteral("surfaces/seenAt/") + port);
     s.remove(QStringLiteral("surfaces/lastUniverse/") + port);
+    s.remove(QStringLiteral("surfaces/lastLive/") + port);
+    s.remove(QStringLiteral("surfaces/notHere/") + port);
     SurfaceAutoPatch::setDeclined(port, false);
 }
 }
@@ -2589,6 +2592,107 @@ void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
     emit m_stub->configurationChanged();
     QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
     QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* The owner, 2026-12-24 ("I am still being pinged for missing board on
+   ender", the X-Touch): which boards belong here is this computer's to say.
+   Not Used on This Computer quiets it, the show keeps it, and plugged in
+   here again it is used again by itself. */
+void SurfaceSim_Test::aBoardNotUsedHereIsNotMissing()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    // Unplugged now: counted from now, never a month gone.
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 0);
+
+    QSignalSpy changed(ap, &SurfaceAutoPatch::devicesChanged);
+    QCOMPARE(ap->setNotUsed(u, true), port);
+    QVERIFY(changed.count() >= 1);
+    QVERIFY(SurfaceAutoPatch::notUsedHere(port));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(SurfaceAutoPatch::notExpectedReason(port, QString()), QStringLiteral("Not used on this computer"));
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
+    // The show is untouched: kept for the desks that use it.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    bool kept = false;
+    for (const Universe::OfflinePatch &op : iom->universe(u)->offlinePatches())
+        kept = kept || (op.tag == Universe::InputPatchTag && op.uid == port);
+    QVERIFY2(kept, "Not Used on This Computer took the board out of the show");
+    // A live universe has nothing to say it of.
+    QVERIFY(ap->setNotUsed(UINT_MAX - 1, true).isEmpty());
+
+    // Plugged in here again: used again by itself, and missing when it goes.
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(port));
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    // Said, then taken back by hand: missing again.
+    ap->setNotUsed(u, true);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    ap->setNotUsed(u, false);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* A board plugged in here once, long ago, is not this computer's: not
+   missing once it has been away kQuietAfterDays. One seen before the time
+   was kept counts from the first load that keeps it. */
+void SurfaceSim_Test::aBoardGoneForAMonthIsNotMissing()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    const QString key = QStringLiteral("surfaces/lastLive/") + port;
+    auto liveDaysAgo = [&](int days) {
+        QSettings().setValue(key, QDateTime::currentDateTimeUtc().addDays(-days).toString(Qt::ISODate));
+    };
+    liveDaysAgo(SurfaceAutoPatch::kQuietAfterDays - 1);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);       // still this computer's
+    liveDaysAgo(40);
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 40);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QCOMPARE(SurfaceAutoPatch::notExpectedReason(port, QString()), QStringLiteral("Not plugged in here for 40 days"));
+    // Seen before the time was kept: expected, and counted from the next load.
+    QSettings().remove(key);
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), -1);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    emit m_doc->loaded();
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 0);
+    // Used again by hand: counted from then.
+    liveDaysAgo(40);
+    SurfaceAutoPatch::setNotUsedHere(port, false);
     QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
 
     QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));

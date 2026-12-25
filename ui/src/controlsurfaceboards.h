@@ -104,6 +104,7 @@ public:
         QString status;                ///< "Connected", "Not Connected"... in words
         bool warns = false;            ///< a DAW may drive it too, or a control has two jobs
         bool declined = false;         ///< Never for This Board
+        bool notUsed = false;          ///< Not Used on This Computer (SurfaceAutoPatch::notUsedHere())
         bool unknown = false;          ///< plugged in, no profile claims its name: Set Up asks which one it is
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
         QString identity;              ///< a game controller's (ControllerJobs)
@@ -153,6 +154,9 @@ public:
     /** Patch Feedback on @p row's page: its lamps get nothing back; else null. */
     QPushButton *feedbackButton(int row) const { return m_rows.at(row).feedback; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
+    /** An unplugged board's "Not Used on This Computer" (or "Used on This
+     *  Computer" once said): null on a board plugged in or not in the show. */
+    QPushButton *notUsedButton(int row) const { return m_rows.at(row).notUsed; }
     /** "Use Its GO, Back and Grand Master…" on a patched board with no drawing whose
      *  profile declares GO, Back or the Grand Master (Surfaces S3a): null
      *  when it has none to offer. */
@@ -278,6 +282,7 @@ private:
         QComboBox *layout = nullptr;
         QPushButton *setUp = nullptr;
         QPushButton *never = nullptr;
+        QPushButton *notUsed = nullptr;   ///< an unplugged board's Not Used on This Computer
         QPushButton *typeRoles = nullptr;
         QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
         QLabel *knownAs = nullptr;
@@ -325,6 +330,7 @@ private:
     void setUpRow(int row);
     void removeRow(int row);
     void neverRow(int row);
+    void notUsedRow(int row);
 
     void announce();
     void showPage();

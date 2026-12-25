@@ -50,6 +50,7 @@
 #include "universe.h"
 #include "surfacelayout.h"
 #include "surfacepages.h"
+#include "surfaceautopatch.h"
 #include "outputrulekeeper.h"
 #include "doc.h"
 
@@ -582,11 +583,29 @@ QString DeskRecord::stateText(Role role) const
                           "turn passthrough off there").arg(b.device);
             return tr("%1 is not patched in this show").arg(b.device);
         case NotConnected:
+        {
+            const QString why = awayReason(role);
+            if (!why.isEmpty())
+                return tr("%1 is not connected (%2)").arg(b.device, why.toLower());
             return tr("%1 is not connected").arg(b.device);
+        }
         case Busking:
             return tr("%1 is set to Busking in this show").arg(b.device);
     }
     return QString();
+}
+
+void DeskRecord::awayChanged()
+{
+    rebind();           // the arm refusal's words follow
+    emit changed();
+}
+
+QString DeskRecord::awayReason(Role role) const
+{
+    if (state(role) != NotConnected)
+        return QString();
+    return SurfaceAutoPatch::notExpectedReason(m_bindings[role].device, SurfaceAutoPatch::venueOf(m_doc));
 }
 
 bool DeskRecord::isLocked() const
@@ -1076,10 +1095,17 @@ void DeskRecord::rebind()
     checkHazardRolesLost();
     // The Hold let go and the Kill reach the output from the input thread.
     if (OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr)
+    {
         k->setHazardControls(isLive(HazardHold) ? m_universes[HazardHold] : UINT_MAX,
                              m_bindings[HazardHold].channel,
                              isLive(HazardKill) ? m_universes[HazardKill] : UINT_MAX,
                              m_bindings[HazardKill].channel);
+        /* A Hazard kill this computer has that nobody can press: nothing is
+           armed until it can be (or it is cleared), from a key or a phone. */
+        k->setArmRefusal(m_bindings[HazardKill].isSet() && !isLive(HazardKill)
+                             ? tr("Hazard kill can't be pressed (%1)").arg(stateText(HazardKill))
+                             : QString());
+    }
     if (moved)
         emit changed();
 }
