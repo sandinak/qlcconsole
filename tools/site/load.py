@@ -94,10 +94,6 @@ NAV = [
 ]
 
 
-# Pages in two menus on purpose (the owner's call, 2026-12-25). build.py stops
-# on any other page that is in the menus twice.
-MENU_TWICE = ["/features/performance/"]
-
 # A menu name that isn't its page's title, on purpose: a group's short name
 # for its area page. build.py stops on any other mismatch.
 MENU_SHORT = {
