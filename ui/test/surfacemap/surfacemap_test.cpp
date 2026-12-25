@@ -6321,6 +6321,104 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
+{
+    const QString nk = QStringLiteral("KORG nanoKONTROL2");
+    auto forget = [nk]() {
+        for (const QString &p : { nk, kMaize })
+        {
+            QSettings().remove(LabelStripOffer::settingKey(p));
+            QSettings().remove(LabelStripOffer::wordsKey(p));
+        }
+    };
+    forget();
+    auto settingsBack = qScopeGuard(forget);
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    // The words are the show's hit buttons.
+    auto words = [](const QList<SurfaceKeyLabels::Strip> &strips, const QString &name) {
+        QStringList says;
+        for (const SurfaceKeyLabels::Strip &st : strips)
+            for (const SurfaceKeyLabels::Key &k : st.keys)
+                if (st.name == name)
+                    says << SurfaceKeyLabels::stripText(k);
+        return says;
+    };
+    auto numbered = [](const QString &word, int n) {
+        QStringList l;
+        for (int i = 1; i <= n; ++i)
+            l << word.arg(i);
+        return l;
+    };
+    QWidget parent;
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, nk, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the nanoKONTROL2");
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());
+    QStringList names;
+    for (const SurfaceKeyLabels::Strip &st : dlg->strips())
+        names << st.name;
+    names.sort();
+    QCOMPARE(names, QStringList({ QStringLiteral("R 1 to R 8"), QStringLiteral("REW to REC"), QStringLiteral("S 1 to S 8") }));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("S 1 to S 8")), numbered(QStringLiteral("H%1"), 8));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("R 1 to R 8")), numbered(QStringLiteral("Show %1"), 8));
+    const QString stock = dlg->stockLine();
+    QVERIFY2(stock.contains(QStringLiteral("above their keys: S 1 to S 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("below their keys: R 1 to R 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("9 mm")) && stock.contains(QStringLiteral("6 mm")), qPrintable(stock));
+    QVERIFY2(!dlg->sizeLine().contains(QStringLiteral("not measured")), qPrintable(dlg->sizeLine()));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        dlg->resize(640, 380);
+        dlg->show();
+        settle();
+        QVERIFY(dlg->grab().save(dir + QStringLiteral("/nanokontrol2-print-key-labels.png")));
+        SurfaceMaps maps(m_doc);
+        maps.resize(1180, 640);
+        maps.show();
+        settle();
+        QVERIFY(maps.view(0)->grab().save(dir + QStringLiteral("/nanokontrol2-map.png")));
+    }
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, dlg->strips(), 12, &error).size()), 3);
+    }
+    // One label a key: the 16 hit buttons, GO and Back, not the 35 keys.
+    dlg->setRowStrips(false);
+    QCOMPARE(int(dlg->keys().size()), 18);
+    dlg->setTapeMm(0);
+    QCOMPARE(int(dlg->keys().size()), 35);      // a sheet still has every key
+    delete dlg;
+
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 1, kMaize,
+                        profile("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    QVERIFY(LabelStripOffer::offer(m_doc, 1, kMaize, &parent) == nullptr);
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(1);
+    QVERIFY(mv != nullptr);
+    SurfaceKeyLabelsDialog md(mv);
+    md.setTapeMm(12);
+    md.setRowStrips(true);
+    QCOMPARE(int(md.strips().size()), 2);
+    QCOMPARE(md.strips().first().name, QStringLiteral("1 to 10"));
+    QCOMPARE(words(md.strips(), QStringLiteral("1 to 10")), numbered(QStringLiteral("H%1"), 10));
+    QCOMPARE(words(md.strips(), md.strips().last().name), numbered(QStringLiteral("Show %1"), 10));
+    QVERIFY2(md.sizeLine().contains(QStringLiteral("not measured")), qPrintable(md.sizeLine()));
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, md.strips(), 12, &error).size()), 2);
+    }
+}
+
 void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
 {
     const QString xt = QStringLiteral("Behringer X-Touch");
@@ -6351,7 +6449,7 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
     QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
     QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
-    // The hit keys, from the show's hit buttons (Show Settings, Hit Buttons).
+    // The hit keys, from the show's hit buttons.
     auto hitWords = [](const SurfaceMapView *view) {
         QStringList words;
         for (quint32 ch = 212; ch <= 215; ++ch)
@@ -6660,7 +6758,7 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
                        profile("Behringer-X-Touch.qxi"));
     QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
     settle();
-    // DROP is the cue's H4 (Show Settings, Hit Buttons); a hit put on it by
+    // DROP is the cue's H4; a hit put on it by
     // hand is what it fires where that hit is.
     const JobShow show = jobShow(m_doc);
     ShowTreeController *st = m_doc->showTree();

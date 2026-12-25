@@ -13,6 +13,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Changed
+- **0.7: printed label strips for the MaizeDMX, iCON P1-M and nanoKONTROL2**: Print Key Labels has a strip for the MaizeDMX's 1 to 10 and ◁ rows, the P1-M's channel, bank and Flip keys, and the nanoKONTROL2's S, R and transport rows. Their names are on the keys, so each strip goes above or below its keys and the dialog says which. **6 mm TZe tape** is new, for the narrow gaps. One label a key on tape now prints only the keys that do another job than their printed name, on a board whose keys come named. A row whose spacing isn't measured (the MaizeDMX's) can be printed but is never offered on connect. `KeyLabels_Test::theOtherBoardsHaveTheirStrips`, `::aSixMillimetreTapeIsReadable`.
+- **0.7: the KORG nanoKONTROL2 has a drawing** in Control Surfaces, at its real size. Like every drawn board it now takes GO (Play), Back (Rewind) and the Grand Master (Slider 8) by itself when first plugged in, each only where no other board has it; it takes no STOP, because its Stop key sits next to Play. `SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles`.
 - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.
 
 ### Added

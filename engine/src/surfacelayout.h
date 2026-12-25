@@ -315,6 +315,10 @@ public:
         /** The row above, key over key (its names' gap too small for a strip):
          *  printed as a second line on this one, ▲ over ▼. Empty: one line. */
         QList<quint32> upper;
+        /** "place": where the tape goes when the names are printed on the
+         *  keys and not beside them (the nanoKONTROL2's S): "above" or
+         *  "below" the keys. Empty: over the names printed beside them. */
+        QString place;
     };
     const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */

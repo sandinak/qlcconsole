@@ -1594,36 +1594,30 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
 
 /* The KORG nanoKONTROL2 (bench 2026-12-16): before this its profile had no
    Match, so a plugged board was never patched by itself, and its transport
-   keys had no role. Now it is found by its port's name, is a board with no
-   drawing (nothing taken by itself on a connect), and its Set Up gives Play
-   GO, Rewind Back and Slider 8 the Grand Master -- never a STOP on the bare
-   Stop key beside Play. */
+   keys had no role. Now it is found by its port's name and, drawn since
+   2026-12-24, set up like every drawn board: Play GO, Rewind Back and
+   Slider 8 the Grand Master -- never a STOP on the bare Stop key beside
+   Play. */
 void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
 {
     const QString name = QStringLiteral("KORG nanoKONTROL2");
     QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("KORG-nanoKONTROL2.qxi")) != nullptr);
-    QVERIFY(!SurfaceLayout::forProfile(name).isValid());
+    const SurfaceLayout layout = SurfaceLayout::forProfile(name);
+    QVERIFY(layout.isValid());
+    // Drawn at KORG's published 325 x 83 mm; S 1 to S 8 193.5 mm on their photo at that size.
+    QVERIFY(qAbs(mmOf(layout, 39).center().x() - mmOf(layout, 32).center().x() - 193.5) < 0.5);
+    QVERIFY(qAbs(layout.unitMm() - layout.published().widthMm / layout.size().width()) < 0.01);
     // Patched by its port's name only (macOS's): its profile follows.
     SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0);
     QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
     settle();
     QCOMPARE(m_doc->inputOutputMap()->inputPatch(0)->profileName(), name);
     DeskRecord *desk = m_doc->deskRecord();
-    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
-
-    QStringList keys;
-    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(0))
-        keys << r.role;
-    keys.sort();
-    QCOMPARE(keys, QStringList() << QStringLiteral("back") << QStringLiteral("gm") << QStringLiteral("go"));
-    QStringList notes;
-    const QList<DeskRecord::Role> got = desk->useTypeRoles(0, QSet<quint32>(), &notes);
-    QCOMPARE(int(got.size()), 3);
+    QVERIFY(desk->offeredTypeRoles(0).isEmpty());                           // a drawn board's are taken, not offered
     QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(41));           // Play
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
     QVERIFY(!desk->isSet(DeskRecord::Stop));
-    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(notes.join('\n')));
 
     runList(m_doc);
     QList<int> commands;
