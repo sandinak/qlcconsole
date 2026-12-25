@@ -45,6 +45,9 @@
 #include "controllerjobs.h"
 #include "hitbuttons.h"
 #include "padnames.h"
+#include "padrun.h"
+#include "padpairinghelp.h"
+#include "focuscontrolmap.h"
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "encoderbank.h"
@@ -99,6 +102,63 @@ QString keyOf(const ControlSurfaceBoards::Board &b)
     if (!b.pad)
         return b.device;
     return QStringLiteral("pad:%1:%2:%3").arg(b.plugin).arg(b.line).arg(b.identity);
+}
+
+/* A game controller's kind by name, for a list ("DualSense (PS5)"): the
+   console's name too, which is what the box says. */
+QString kindName(const QString &kind)
+{
+    if (kind == QLatin1String("dualsense"))
+        return ControlSurfaceBoards::tr("DualSense (PS5)");
+    if (kind == QLatin1String("dualshock4"))
+        return ControlSurfaceBoards::tr("DualShock 4 (PS4)");
+    return ControlSurfaceBoards::tr("Xbox");
+}
+
+/* What each control of a pad with @p jobs does in the Run role, for its
+   drawing: PadRun's map and the hit buttons, said short. */
+void labelPad(FocusControlMap *map, ControllerJobs::Jobs jobs)
+{
+    using R = GamepadRole::Role;
+    QHash<int, QString> notes;
+    if (jobs.testFlag(ControllerJobs::RunCues))
+    {
+        QHash<int, int> hits;       // role -> the hit it fires with RT held
+        int shows = 0;
+        for (const HitButtons::Button &hit : HitButtons::buttons())
+            if (hit.board == HitButtons::padBoard())
+            {
+                hits.insert(int(hit.control), hit.job);
+                shows += HitButtons::isShowHit(hit.job) ? 1 : 0;
+            }
+        const struct { PadRun::Action action; QString word; } cues[] = {
+            { PadRun::Go, ControlSurfaceBoards::tr("GO") },
+            { PadRun::Back, ControlSurfaceBoards::tr("Back") },
+            { PadRun::SubGo, ControlSurfaceBoards::tr("Sub GO") },
+            { PadRun::SubBack, ControlSurfaceBoards::tr("Sub Back") } };
+        for (const auto &c : cues)
+        {
+            const R role = PadRun::roleFor(c.action);
+            const QString hit = HitButtons::shortText(hits.value(role, HitButtons::Nothing));
+            notes.insert(role, hit.isEmpty() ? c.word : ControlSurfaceBoards::tr("%1 or hit %2").arg(c.word, hit));
+        }
+        notes.insert(GamepadRole::LB, ControlSurfaceBoards::tr("Arm: hold both"));
+        notes.insert(GamepadRole::RB, ControlSurfaceBoards::tr("Arm: hold both"));
+        notes.insert(GamepadRole::LeftTrigger, ControlSurfaceBoards::tr("Hold for GO, Back"));
+        notes.insert(GamepadRole::RightTrigger, ControlSurfaceBoards::tr("Hold for hits"));
+        if (shows > 0)
+            notes.insert(GamepadRole::DpadUp, ControlSurfaceBoards::tr("The show's hits 1 to %1").arg(shows));
+        notes.insert(GamepadRole::RS, ControlSurfaceBoards::tr("Say what's next"));
+    }
+    if (jobs.testFlag(ControllerJobs::FollowSpot))
+    {
+        notes.insert(GamepadRole::LeftX, ControlSurfaceBoards::tr("Follow spot"));
+        notes.insert(GamepadRole::RightX, ControlSurfaceBoards::tr("Follow spot, fine"));
+    }
+    if (jobs.testFlag(ControllerJobs::Focus))
+        notes.insert(GamepadRole::Start, ControlSurfaceBoards::tr("Walk the show, focus"));
+    for (int role = GamepadRole::A; role <= GamepadRole::TouchClick; ++role)
+        map->setRoleNote(role, notes.value(role));
 }
 
 /* The port @p universe's input listens to: live, its plugin, line and name;
@@ -416,6 +476,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.device = lines.at(l).trimmed();
                 b.plugin = plugin->name();
                 b.identity = ControllerJobs::identityOf(plugin, quint32(l));
+                b.kind = PadPairingHelp::kindOfLine(plugin, quint32(l));
                 b.name = ControllerJobs::shortName(b.device, b.identity);
                 b.status = tr("Game Controller, Connected");
                 b.state = tr("Connected");
@@ -439,6 +500,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
             const QString named = id.startsWith(QLatin1String("name:")) ? id.section(QLatin1Char(':'), 2)
                                                                        : tr("Game Controller");
             b.device = id;
+            b.kind = PadPairingHelp::kindOf(named, QString());
             b.plugin = id.startsWith(QLatin1String("mac:")) ? QString() : id.section(QLatin1Char(':'), 1, 1);
             b.name = ControllerJobs::shortName(named, id);
             b.status = tr("Game Controller, Not Connected");
@@ -454,6 +516,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         b.pad = true;
         b.plugged = false;
         b.device = device;
+        b.kind = PadPairingHelp::kindOf(device, QString());
         b.plugin = QStringLiteral("HID");
         b.identity = QStringLiteral("name:HID:%1").arg(device);
         b.name = ControllerJobs::shortName(device, QString());
@@ -639,6 +702,33 @@ QStringList ControlSurfaceBoards::mappedOf(Doc *doc, quint32 universe)
     return out;
 }
 
+
+QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::padKinds(const QList<Board> &listed)
+{
+    QList<Board> out;
+    for (const QString &kind : { QStringLiteral("dualsense"), QStringLiteral("dualshock4"), QStringLiteral("xbox") })
+    {
+        bool have = false;
+        for (const Board &b : listed)
+            have = have || (b.pad && b.kind == kind);
+        if (have)
+            continue;
+        Board b;
+        b.section = Controllers;
+        b.pad = true;
+        b.plugged = false;
+        b.kindOnly = true;
+        b.kind = kind;
+        b.name = kindName(kind);
+        b.device = b.name;
+        b.identity = QStringLiteral("kind:%1").arg(kind);
+        b.status = tr("Game Controller, Not Connected");
+        b.state = tr("Not connected");
+        b.patch = b.state;
+        out << b;
+    }
+    return out;
+}
 
 ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -913,7 +1003,7 @@ void ControlSurfaceBoards::pickPlace(Place place)
         // Back to the board picked last, else the first.
         if (m_place == OneSurface)
             return;
-        if (!m_rows.isEmpty())
+        if (m_found > 0)
         {
             setCurrentRow(qBound(0, m_last, int(m_rows.size()) - 1));
             return;
@@ -1046,6 +1136,7 @@ void ControlSurfaceBoards::announce()
     if (m_keyboard != nullptr)
         m_keyboard->setVisible(m_place == ComputerKeyboard);
     m_spare->setVisible(m_place == OneSurface);
+    fitPadRoom();
     // The test is of the row it started on: another row ends it.
     if (m_test != nullptr && (row < 0 || row >= m_rows.size() || keyOf(m_rows.at(row).board) != m_testKey))
         stopTest();
@@ -1064,7 +1155,7 @@ void ControlSurfaceBoards::announce()
     {
         if (m_detail != nullptr)
             m_detail->hide();
-        m_spare->setVisible(m_test == nullptr);
+        fitPadRoom();
         emit controllerSelected(b.plugged);
         return;
     }
@@ -1073,6 +1164,16 @@ void ControlSurfaceBoards::announce()
         m_detail->setVisible(b.universe != UINT_MAX);
     m_spare->setVisible(b.universe == UINT_MAX || m_detail == nullptr);
     emit boardSelected(b.universe, b.plugged);
+}
+
+/* The room under a pad's lines is its drawing's; while its test is on, the
+   test's. Under a board's lines it is the board's tabs'. */
+void ControlSurfaceBoards::fitPadRoom()
+{
+    const bool pad = m_place == OneSurface && m_current >= 0 && m_current < m_rows.size() && m_rows.at(m_current).board.pad;
+    m_right->setStretchFactor(m_pages, pad && m_test == nullptr ? 1 : 0);
+    if (pad)
+        m_spare->hide();
 }
 
 bool ControlSurfaceBoards::selectController(const QString &plugin, const QString &device)
@@ -1095,6 +1196,82 @@ QCheckBox *ControlSurfaceBoards::jobSwitch(int row, int job) const
     return row >= 0 && row < m_rows.size() ? m_rows.at(row).jobs.value(job) : nullptr;
 }
 
+/* What each control does, on the pad itself: there with no pad connected.
+   Under it its hit buttons, always the same ones (HitButtons), in this pad's
+   own words, and the stop, which is every pad's whatever its jobs. It
+   scrolls, so a small window keeps the lines over it. */
+void ControlSurfaceBoards::buildPadDrawing(Row &r)
+{
+    const PadNames::Family family = PadNames::familyFrom(r.board.kind);
+    r.about = new QScrollArea(r.page);
+    r.about->setObjectName(QStringLiteral("controlSurfaceControllerAbout"));
+    r.about->setFrameShape(QFrame::NoFrame);
+    r.about->setWidgetResizable(true);
+    r.about->setMinimumHeight(fontMetrics().height() * 8);
+    QWidget *box = new QWidget(r.about);
+    QVBoxLayout *lines = new QVBoxLayout(box);
+    lines->setContentsMargins(0, 0, 0, 0);
+    r.picture = new FocusControlMap(box);
+    r.picture->setObjectName(QStringLiteral("controlSurfaceControllerPicture"));
+    r.picture->setAccessibleName(tr("What each control of the %1 does").arg(r.board.name));
+    r.picture->setLabels(FocusControlMap::JobLabels);
+    r.picture->setFamily(family);
+    QMap<int, QString> controls;
+    for (int role = GamepadRole::A; role <= GamepadRole::TouchClick; ++role)
+        controls.insert(role, QString());
+    r.picture->setControls(controls);
+    // As large as the room, up to a drawing whose words still sit beside their controls.
+    r.picture->setMinimumHeight(qMax(r.picture->minimumSizeHint().height(), fontMetrics().height() * 19));
+    r.picture->setMaximumHeight(fontMetrics().height() * 28);
+    lines->addWidget(r.picture, 1);
+    QStringList cueKeys;
+    int shows = 0;
+    for (const HitButtons::Button &hit : HitButtons::buttons())
+    {
+        if (hit.board != HitButtons::padBoard())
+            continue;
+        if (HitButtons::isCueHit(hit.job))
+            cueKeys << PadNames::name(GamepadRole::Role(hit.control), family);
+        else
+            ++shows;
+    }
+    r.hits = new QLabel(tr("Hits, while it runs cues: hold %1 and press %2 for the cue's H1 to H%3, or the D-pad (up, right, "
+                           "down, left) for the show's hits 1 to %4.")
+                            .arg(PadNames::name(GamepadRole::RightTrigger, family), cueKeys.join(QStringLiteral(", ")))
+                            .arg(cueKeys.size()).arg(shows), box);
+    r.hits->setObjectName(QStringLiteral("controlSurfaceControllerHits"));
+    r.hits->setWordWrap(true);
+    QLabel *stop = new QLabel(PadNames::expand(PadRun::emergencyStopLabel(), family), box);
+    stop->setObjectName(QStringLiteral("controlSurfaceControllerStop"));
+    stop->setWordWrap(true);
+    lines->addWidget(r.hits);
+    lines->addWidget(stop);
+    lines->addStretch(0);
+    r.about->setWidget(box);
+    QGridLayout *grid = qobject_cast<QGridLayout *>(r.page->layout());
+    grid->addWidget(r.about, 5, 0, 1, 2);
+    grid->setRowStretch(5, 1);
+}
+
+/* How to Connect…, on a pad that isn't here: the pairing steps of its kind. */
+void ControlSurfaceBoards::addConnectHow(Row &r)
+{
+    if (r.board.kind.isEmpty())
+        return;
+    QGridLayout *grid = qobject_cast<QGridLayout *>(r.page->layout());
+    r.connectHow = new QPushButton(tr("How to Connect…"), r.page);
+    r.connectHow->setObjectName(QStringLiteral("controlSurfaceControllerConnect"));
+    r.connectHow->setToolTip(tr("The steps that pair it with this computer over Bluetooth, or by cable."));
+    const QString name = r.board.name, kind = r.board.kind;
+    connect(r.connectHow, &QPushButton::clicked, this, [this, name, kind]() {
+        PadPairingHelp::open(m_doc, this, UINT_MAX, name, kind);
+    });
+    QHBoxLayout *row = new QHBoxLayout;
+    row->addWidget(r.connectHow);
+    row->addStretch(1);
+    grid->addLayout(row, 4, 0, 1, 2);
+}
+
 void ControlSurfaceBoards::buildPadPage(Row &r)
 {
     const Board &b = r.board;
@@ -1103,12 +1280,25 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
     grid->setColumnStretch(1, 1);
     r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), r.page);
     r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
-    r.name->setToolTip(b.plugged ? b.device : ControllerJobs::describe(b.identity));
+    r.name->setToolTip(b.plugged || b.kindOnly ? b.device : ControllerJobs::describe(b.identity));
     r.status = new QLabel(b.status, r.page);
     r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
     r.status->setWordWrap(true);
     grid->addWidget(r.name, 0, 0);
     grid->addWidget(r.status, 0, 1);
+
+    buildPadDrawing(r);
+    if (b.kindOnly)
+    {
+        QLabel *how = new QLabel(tr("Every %1 does this as soon as it is connected: there is nothing to set up. Once it is "
+                                    "connected you can choose which of these jobs it has on this computer.")
+                                     .arg(PadPairingHelp::shortName(b.kind)), r.page);
+        how->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
+        how->setWordWrap(true);
+        grid->addWidget(how, 1, 0, 1, 2);
+        addConnectHow(r);
+        return;
+    }
 
     /* Its jobs on this computer (docs/design/CONTROLLER_JOBS.md): what it
        is for, saved at once with this computer, not the show. */
@@ -1160,31 +1350,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
         ? tr("This controller sends no Bluetooth address and its plugin gives no port: another "
              "of its model shares these jobs.")
         : tr("How this controller is told from another of its model. Its jobs follow it."));
-    grid->addWidget(r.knownAs, 3, 0, 1, 2);
-
-    /* Its hit buttons, always the same ones (HitButtons), in this pad's own
-       words: with the job that uses them, not in a list of their own. */
-    QLCIOPlugin *plugin = m_doc->ioPluginCache() != nullptr ? m_doc->ioPluginCache()->plugin(b.plugin) : nullptr;
-    const PadNames::Family family = PadNames::familyFrom(plugin != nullptr && b.line != UINT_MAX
-                                                             ? plugin->inputDeviceKind(b.line) : QString());
-    QStringList cueKeys;
-    int shows = 0;
-    for (const HitButtons::Button &hit : HitButtons::buttons())
-    {
-        if (hit.board != HitButtons::padBoard())
-            continue;
-        if (HitButtons::isCueHit(hit.job))
-            cueKeys << PadNames::name(GamepadRole::Role(hit.control), family);
-        else
-            ++shows;
-    }
-    r.hits = new QLabel(tr("Hits, while it runs cues: hold %1 and press %2 for the cue's H1 to H%3, or the D-pad (up, right, "
-                           "down, left) for the show's hits 1 to %4.")
-                            .arg(PadNames::name(GamepadRole::RightTrigger, family), cueKeys.join(QStringLiteral(", ")))
-                            .arg(cueKeys.size()).arg(shows), r.page);
-    r.hits->setObjectName(QStringLiteral("controlSurfaceControllerHits"));
-    r.hits->setWordWrap(true);
-    grid->addWidget(r.hits, 2, 0, 1, 2);
+    grid->addWidget(r.knownAs, 2, 0, 1, 2);
 
     if (!b.plugged)
     {
@@ -1192,7 +1358,8 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
                                      "own again when it is switched on or plugged in."), r.page);
         away->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
         away->setWordWrap(true);
-        grid->addWidget(away, 4, 0, 1, 2);
+        grid->addWidget(away, 3, 0, 1, 2);
+        addConnectHow(r);
         return;
     }
     /* The test takes the pad (the runner disarms, as the Controller Test
@@ -1207,7 +1374,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
     testNote->setObjectName(QStringLiteral("controlSurfaceControllerTestNote"));
     testNote->setWordWrap(true);
     testRow->addWidget(testNote, 1);
-    grid->addLayout(testRow, 4, 0, 1, 2);
+    grid->addLayout(testRow, 3, 0, 1, 2);
     const QString key = keyOf(b);
     connect(r.test, &QPushButton::clicked, this, [this, key]() {
         if (m_test != nullptr && m_testKey == key)
@@ -1238,6 +1405,12 @@ void ControlSurfaceBoards::refreshJobs()
         {
             const QSignalBlocker block(it.value());
             it.value()->setChecked(jobs.testFlag(ControllerJobs::Job(it.key())));
+        }
+        if (r.picture != nullptr)
+        {
+            labelPad(r.picture, jobs);
+            // The test has a live picture of its own.
+            r.about->setVisible(m_test == nullptr || m_testKey != keyOf(r.board));
         }
         if (r.test != nullptr)
         {
@@ -1270,7 +1443,7 @@ ControllerTestPanel *ControlSurfaceBoards::startTest()
     m_testKey = keyOf(b);
     test->showInput(b.plugin, b.line);
     m_testScroll->show();
-    m_spare->hide();
+    fitPadRoom();
     refreshJobs();
     return test;
 }
@@ -1284,6 +1457,7 @@ void ControlSurfaceBoards::stopTest()
     m_testKey.clear();
     m_testScroll->hide();
     m_spare->setVisible(m_place == OneSurface);
+    fitPadRoom();
     refreshJobs();
 }
 
@@ -1293,6 +1467,8 @@ void ControlSurfaceBoards::refresh()
     // The board picked stays picked, by its device (its row may move).
     const int was = m_current;
     const QString keep = was >= 0 && was < m_rows.size() ? keyOf(m_rows.at(was).board) : QString();
+    const QString wasKind = was >= 0 && was < m_rows.size() && m_rows.at(was).board.kindOnly ? m_rows.at(was).board.kind
+                                                                                             : QString();
     const int seen = m_tree->verticalScrollBar()->value();
     {
         QSignalBlocker block(m_tree);
@@ -1308,13 +1484,21 @@ void ControlSurfaceBoards::refresh()
                 w->deleteLater();
             }
     m_rows.clear();
-    const QList<Board> boards = boardsOf(m_doc);
-    m_empty->setVisible(boards.isEmpty());
+    const QList<Board> found = boardsOf(m_doc);
+    m_found = int(found.size());
+    m_empty->setVisible(found.isEmpty());
+    // Then the kinds of game controller with none here: what they do is there to see.
+    const QList<Board> boards = found + padKinds(found);
     // Nothing picked by hand: a board of the show first, before one that waits to be set up.
     int pick = 0;
-    for (int i = boards.size() - 1; i >= 0; --i)
+    for (int i = m_found - 1; i >= 0; --i)
         if (boards.at(i).section != NotSetUp)
             pick = i;
+    // A pad's kind was picked and one of that kind is here now: that one.
+    if (!wasKind.isEmpty())
+        for (int i = m_found - 1; i >= 0; --i)
+            if (boards.at(i).pad && boards.at(i).kind == wasKind)
+                pick = i;
     for (int i = 0; i < boards.size(); ++i)
     {
         const Board &b = boards.at(i);
@@ -1573,7 +1757,7 @@ void ControlSurfaceBoards::refresh()
     }
     refreshJobs();
     if (!m_chosen)
-        m_place = boards.isEmpty() ? AllSurfaces : OneSurface;
+        m_place = found.isEmpty() ? AllSurfaces : OneSurface;
     else if (m_place == OneSurface && boards.isEmpty())
     {
         m_place = AllSurfaces;
@@ -1617,7 +1801,8 @@ void ControlSurfaceBoards::fillTree(int pick)
                            : b.pad ? (b.plugged ? QString() : b.state)
                            : b.section == NotSetUp && b.declined ? tr("By hand only") : QString());
         r.item->setData(0, RowRole, i);
-        const QString tip = b.pad ? (b.plugged ? b.device : ControllerJobs::describe(b.identity))
+        const QString tip = b.kindOnly ? tr("What each of its buttons does. No %1 is connected.").arg(b.name)
+                            : b.pad ? (b.plugged ? b.device : ControllerJobs::describe(b.identity))
                                   : b.status + QLatin1Char('\n') + b.patch;
         r.item->setToolTip(0, tip);
         r.item->setToolTip(1, b.status);
@@ -1633,7 +1818,13 @@ void ControlSurfaceBoards::fillTree(int pick)
     }
     for (int s = 0; s < Sections; ++s)
         if (QTreeWidgetItem *section = m_sections.at(s))
-            section->setText(0, tr("%1 (%2)").arg(sectionTitle(Section(s))).arg(section->childCount()));
+        {
+            // The boards it has; the kinds of pad with none here are not counted.
+            int found = 0;
+            for (int i = 0; i < m_found; ++i)
+                found += int(m_rows.at(i).board.section) == s ? 1 : 0;
+            section->setText(0, found > 0 ? tr("%1 (%2)").arg(sectionTitle(Section(s))).arg(found) : sectionTitle(Section(s)));
+        }
     m_keyboardItem = new QTreeWidgetItem(m_tree, { tr("Computer Keyboard") });
     m_keyboardItem->setData(0, RowRole, KeyboardRow);
     m_keyboardItem->setFirstColumnSpanned(true);

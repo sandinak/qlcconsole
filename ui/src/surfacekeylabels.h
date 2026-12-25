@@ -95,6 +95,7 @@ public:
         QSizeF mm;          //!< the real key (the label's cut)
         QSizeF cover;       //!< the whole cap, for a full cover; the key's when not given
         QSizeF pitch;       //!< one key's start to the next, across and down; empty: not given
+        bool screen = false; //!< a key on a touch screen: it takes no tape
         QPointF at;         //!< the drawing's centre, grid units (the grid a sheet keeps)
         int group = -1;     //!< the layout's size rule it came from (a sheet keeps a group's grid)
     };
@@ -113,6 +114,7 @@ public:
         double pitchMm = 0;         //!< one key's centre to the next
         double bandMm = 0;          //!< the printed names' height; 0: not measured
         bool measured = false;      //!< the spacing was measured on the board, not taken off the drawing
+        QString place;              //!< "above" or "below" the keys; empty: over the names beside them
         int tapeMm = 0;             //!< the tape its row takes (keys.json "tapeMm"); 0: the one chosen
         /** The key above each (keys.json "upper"): a second line, ▲ its words
          *  over ▼ this row's; empty: one line. A key with none has an empty face. */
@@ -243,6 +245,10 @@ public:
     static QList<QPair<int, QList<Strip>>> byTape(const QList<Strip> &strips, int chosenMm);
     /** Which tape to load for which rows ("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: SAVE to ENTER."). */
     static QString loadLine(const QList<Strip> &strips, int chosenMm);
+    /** Where the strips of a board with its names on the keys go ("Stick these
+     *  just above their keys: S 1 to S 8."); empty when they go over names
+     *  printed beside the keys. */
+    static QString placeLine(const QList<Strip> &strips);
     /** What each strip says, by row ("F1 to F8" -> its keys' words), to tell a reprint by. */
     static QHash<QString, QStringList> stripWords(const QList<Strip> &strips);
     /** One strip on tape: as long as the row, @p tapeMm's printable width
@@ -381,7 +387,9 @@ public:
 
     LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
 
-    /** The strips the board needs. */
+    /** The strips the board needs, of the rows whose spacing is known: a
+     *  row not measured yet (keys.json "pitchMm") is never offered, only
+     *  printed on request from Print Key Labels. */
     QList<SurfaceKeyLabels::Strip> strips() const;
     Answer answer() const { return m_answer; }
     const SurfaceMapView *view() const { return m_view; }

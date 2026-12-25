@@ -59,6 +59,11 @@ AddBoardDialog::AddBoardDialog(Doc *doc, QWidget *parent)
             item->setData(Qt::UserRole, profile);
         }
     lay->addWidget(m_list, 1);
+    QLabel *pads = new QLabel(tr("A game controller (DualSense, DualShock 4, Xbox) needs no adding: it is under Game "
+                                 "Controllers already."), this);
+    pads->setObjectName(QStringLiteral("addBoardPads"));
+    pads->setWordWrap(true);
+    lay->addWidget(pads);
     connect(search, &QLineEdit::textChanged, this, [this](const QString &text) {
         for (int i = 0; i < m_list->count(); ++i)
         {

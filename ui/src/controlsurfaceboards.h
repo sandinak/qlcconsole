@@ -30,6 +30,7 @@
 #include "universe.h"
 
 class ControllerTestPanel;
+class FocusControlMap;
 class Doc;
 class QCheckBox;
 class QComboBox;
@@ -68,9 +69,12 @@ class QPushButton;
  *
  * Game controllers are listed after the boards (board Q417 A: every
  * control-surface setting is here; Connections keeps the patch): each one
- * connected, and each one this computer keeps jobs for that is not. A
+ * connected, each one this computer keeps jobs for that is not, and one line
+ * for each kind of pad with none of those (padKinds(): DualSense, DualShock
+ * 4, Xbox), so what its buttons do can be seen before one is here. A
  * controller's page holds its jobs on this computer (ControllerJobs: Run
- * cues, Follow spot, Focus) and, connected, Test This Controller: the
+ * cues, Follow spot, Focus), a drawing of it with what each control does and,
+ * connected, Test This Controller: the
  * live picture, every input, the sticks and Check Mapping
  * (ControllerTestPanel) under it. The test takes the pad (the runner is
  * disarmed, as the Controller Test window did), so only that button, or
@@ -108,6 +112,8 @@ public:
         bool unknown = false;          ///< plugged in, no profile claims its name: Set Up asks which one it is
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
         QString identity;              ///< a game controller's (ControllerJobs)
+        QString kind;                  ///< a game controller's: "dualsense", "dualshock4", "xbox" (empty: not known)
+        bool kindOnly = false;         ///< no pad of this kind is known here: the kind itself (padKinds())
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
         bool inShowOnly = false;       ///< listed for what the show has on it (no layout drawn for it)
         QString patch;                 ///< how it is patched, in words: "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
@@ -124,6 +130,9 @@ public:
      *  here, one with no layout drawn, with jobs or triggers on it), whatever
      *  this computer sees. */
     static QList<Board> boardsOf(Doc *doc);
+    /** A line for each kind of game controller that none of @p listed is:
+     *  what every pad of that kind does as soon as it is connected. */
+    static QList<Board> padKinds(const QList<Board> &listed);
     /** What the show gives @p universe's board (its triggers, the Encoder
      *  bank, a page set for @p profile), in words; empty: nothing. */
     static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile);
@@ -132,7 +141,10 @@ public:
     /** The show's Control Map entries on @p universe: "Clip 1,1: Warm wash (Toggle)". */
     static QStringList mappedOf(Doc *doc, quint32 universe);
 
-    int rowCount() const { return int(m_rows.size()); }
+    /** The boards and controllers found, first in the list; the kinds of
+     *  pad with none here come after them (listedCount() has both). */
+    int rowCount() const { return m_found; }
+    int listedCount() const { return int(m_rows.size()); }
     Board board(int row) const { return m_rows.at(row).board; }
     QLabel *nameLabel(int row) const { return m_rows.at(row).name; }
     QLabel *statusLabel(int row) const { return m_rows.at(row).status; }
@@ -239,6 +251,12 @@ public:
     QLabel *knownAsLabel(int row) const { return m_rows.at(row).knownAs; }
     /** Which of its buttons fire hits, on @p row's page; null on a board's. */
     QLabel *hitsLabel(int row) const { return m_rows.at(row).hits; }
+    /** The drawing on @p row's page, each control labelled with what it does
+     *  (a controller's, connected or not); null on a board's. */
+    FocusControlMap *padPicture(int row) const { return m_rows.at(row).picture; }
+    /** How to Connect… on a controller that is not here; null when it is, or
+     *  its kind is not known. */
+    QPushButton *connectButton(int row) const { return m_rows.at(row).connectHow; }
     /** Test This Controller on @p row's page; null on a board's or an
      *  unplugged controller's. */
     QPushButton *testButton(int row) const { return m_rows.at(row).test; }
@@ -291,6 +309,9 @@ private:
         QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
         QLabel *knownAs = nullptr;
         QLabel *hits = nullptr;            ///< a controller's: which buttons fire hits
+        QScrollArea *about = nullptr;      ///< a controller's: its drawing and what is said under it
+        FocusControlMap *picture = nullptr; ///< a controller's: what each control does
+        QPushButton *connectHow = nullptr; ///< a controller's that is not here
         QPushButton *test = nullptr;
         QPushButton *patch = nullptr;
         QPushButton *feedback = nullptr;
@@ -326,6 +347,9 @@ private:
     QPointer<QWidget> m_viewport;
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
+    void buildPadDrawing(Row &r);
+    void fitPadRoom();
+    void addConnectHow(Row &r);
     void refreshJobs();
     /** The Options tab's words: showJobsOf() and its hit buttons. */
     QString showJobsText(const Board &b) const;
@@ -372,6 +396,7 @@ private:
     QList<Row> m_rows;
     QList<QTreeWidgetItem *> m_sections;    ///< by Section; null: nothing in it
     Unpatched m_unpatched;
+    int m_found = 0;                        ///< rowCount()
     int m_current = -1;                     ///< the row picked (a port under it picks it too)
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)

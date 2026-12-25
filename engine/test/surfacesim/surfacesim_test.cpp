@@ -888,7 +888,7 @@ QJsonObject layoutJson(const QString &file)
 QRectF mmOf(const SurfaceLayout &l, quint32 ch)
 {
     const SurfaceLayout::Control &c = l.controls().at(l.indexOf(ch));
-    const double k = l.published().widthMm / l.size().width();
+    const double k = l.published().sizeMm().width() / l.size().width();
     return QRectF(c.rect.x() * k, c.rect.y() * k, c.rect.width() * k, c.rect.height() * k);
 }
 }
@@ -904,6 +904,7 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         const char *file;
         double wMm, hMm;
         QHash<QString, int> counts;
+        QSizeF drawn = QSizeF();    // the part of it that is drawn; none: all of it
     };
     const QList<Board> boards = {
         { "Akai-APC40-mkII.layout.json", 424, 254, { { "fader", 10 }, { "encoder", 18 }, { "key", 119 } } },
@@ -912,7 +913,8 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
         { "Behringer-X-Touch-One.layout.json", 196, 233, { { "fader", 1 }, { "encoder", 2 }, { "key", 34 }, { "meter", 1 }, { "panel", 3 } } },
         { "MaizeDMX-Playback-Controller.layout.json", 170, 160, { { "fader", 11 }, { "key", 45 } } },
-        { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
+        // The maker's size is the case with its sloped front; the drawing is its control plate.
+        { "PMJ-Black-1.layout.json", 279, 302, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } }, QSizeF(262.8, 250.8) },
         { "PreSonus-FaderPort-2.layout.json", 141, 204, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
     };
     QHash<QString, QString> byName;
@@ -934,6 +936,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(!pub.source.isEmpty(), qPrintable(file + ": no source"));
         QCOMPARE(pub.widthMm, b.wMm);
         QCOMPARE(pub.heightMm, b.hMm);
+        QCOMPARE(pub.drawnMm.isEmpty(), b.drawn.isEmpty());
+        const QSizeF mm = b.drawn.isEmpty() ? QSizeF(b.wMm, b.hMm) : b.drawn;
+        QCOMPARE(pub.sizeMm(), mm);
         for (auto it = b.counts.begin(); it != b.counts.end(); ++it)
         {
             QCOMPARE(pub.counts.value(it.key(), -1), it.value());
@@ -945,9 +950,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         if (pub.isValid())
         {
             const double drawn = l.size().width() / l.size().height();
-            QVERIFY2(qAbs(drawn / (b.wMm / b.hMm) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
+            QVERIFY2(qAbs(drawn / (mm.width() / mm.height()) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
             // The sticker sheet cuts to the real size: one grid unit is the board's width over the drawing's.
-            QVERIFY2(qAbs(l.unitMm() - b.wMm / l.size().width()) < 0.1,
+            QVERIFY2(qAbs(l.unitMm() - mm.width() / l.size().width()) < 0.1,
                      qPrintable(QStringLiteral("%1: unitMm %2").arg(file).arg(l.unitMm())));
         }
         QLCInputProfile *p = QLCInputProfile::loader(byName.value(l.profileName()));
@@ -991,6 +996,22 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
     const SurfaceLayout pmj = SurfaceLayout::forProfile(QStringLiteral("PMJ Black 1"));
     sizeIs(pmj, 32934, 18.5, 18.5, 0.15);
     pitchIs(pmj, 32934, 32935, 19.05, 0);
+    // Every key is one key wide; the two rows over the faders and the two under them; 60 mm faders (2026-12-25).
+    for (const SurfaceLayout::Control &c : pmj.controls())
+        if (c.kind == SurfaceLayout::Button)
+            sizeIs(pmj, c.channel, 18.5, 18.5, 0.15);
+    pitchIs(pmj, 32934, 32921, 0, 19.0);                 // 1 to Load
+    pitchIs(pmj, 32921, 32908, 0, 110.0);                // Load to Up, the faders between
+    pitchIs(pmj, 32908, 32897, 0, 19.0);                 // Up to Down
+    pitchIs(pmj, 32907, 32908, 42.6, 0);                 // Back to Up
+    for (quint32 ch = 32768; ch <= 32778; ++ch)
+    {
+        sizeIs(pmj, ch, 11, 60);
+        // The cap at either end stays clear of the keys over and under it.
+        const double half = pmj.faderCapMm().height() / 2;
+        QVERIFY(mmOf(pmj, ch).top() - half > mmOf(pmj, 32921).bottom());
+        QVERIFY(mmOf(pmj, ch).bottom() + half < mmOf(pmj, 32908).top());
+    }
     // The FaderPort 2: one fader, its travel 100 mm.
     const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
     const double travel = mmOf(fp, 513).height();
@@ -1024,6 +1045,33 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(found >= 0, qPrintable(face));
         QCOMPARE(mini.keySizes().at(found).mm, QSizeF(7, 7));      // the label is cut at 7 x 7 mm
     }
+}
+
+/* The board PMJ sells as the Blackout X1 (2026-12-25): that is its name on
+   screen; the profile, which shows are saved with, is still "PMJ Black 1". */
+void SurfaceSim_Test::thePmjIsShownByItsMakersNameAndKeepsItsProfile()
+{
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("PMJ Black 1")), QStringLiteral("PMJ Blackout X1"));
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("Someone's own profile")), QStringLiteral("Someone's own profile"));
+    for (const QString &file : SurfaceLayout::builtInFiles())
+    {
+        const SurfaceLayout l = SurfaceLayout::fromFile(file);
+        if (l.isValid() && l.profileName() != QLatin1String("PMJ Black 1"))
+            QCOMPARE(SurfaceLayout::boardName(l.profileName()), l.profileName());
+    }
+
+    // A show saved with the board: its patch names the profile, and finds its drawing by it.
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 0, QStringLiteral("PMJ Black 1"), pmjFile());
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    QCOMPARE(m_doc->surfaceSetup()->title(0), QStringLiteral("PMJ Blackout X1 (universe 1)"));
+    QByteArray xml;
+    QXmlStreamWriter out(&xml);
+    QVERIFY(m_doc->inputOutputMap()->saveXML(&out));
+    QVERIFY2(xml.contains("PMJ Black 1"), xml.constData());
+    QVERIFY(!xml.contains("Blackout X1"));
+    const SurfaceLayout l = SurfaceLayout::forProfile(m_doc->inputOutputMap()->inputPatch(0)->profileName());
+    QVERIFY(l.isValid());
+    QCOMPARE(l.name(), QStringLiteral("PMJ Blackout X1"));
 }
 
 /* Bench, build 5368: "go and back are swapped .. go is bottom left". GO is
@@ -1546,36 +1594,30 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
 
 /* The KORG nanoKONTROL2 (bench 2026-12-16): before this its profile had no
    Match, so a plugged board was never patched by itself, and its transport
-   keys had no role. Now it is found by its port's name, is a board with no
-   drawing (nothing taken by itself on a connect), and its Set Up gives Play
-   GO, Rewind Back and Slider 8 the Grand Master -- never a STOP on the bare
-   Stop key beside Play. */
+   keys had no role. Now it is found by its port's name and, drawn since
+   2026-12-24, set up like every drawn board: Play GO, Rewind Back and
+   Slider 8 the Grand Master -- never a STOP on the bare Stop key beside
+   Play. */
 void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
 {
     const QString name = QStringLiteral("KORG nanoKONTROL2");
     QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("KORG-nanoKONTROL2.qxi")) != nullptr);
-    QVERIFY(!SurfaceLayout::forProfile(name).isValid());
+    const SurfaceLayout layout = SurfaceLayout::forProfile(name);
+    QVERIFY(layout.isValid());
+    // Drawn at KORG's published 325 x 83 mm; S 1 to S 8 193.5 mm on their photo at that size.
+    QVERIFY(qAbs(mmOf(layout, 39).center().x() - mmOf(layout, 32).center().x() - 193.5) < 0.5);
+    QVERIFY(qAbs(layout.unitMm() - layout.published().widthMm / layout.size().width()) < 0.01);
     // Patched by its port's name only (macOS's): its profile follows.
     SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0);
     QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
     settle();
     QCOMPARE(m_doc->inputOutputMap()->inputPatch(0)->profileName(), name);
     DeskRecord *desk = m_doc->deskRecord();
-    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
-
-    QStringList keys;
-    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(0))
-        keys << r.role;
-    keys.sort();
-    QCOMPARE(keys, QStringList() << QStringLiteral("back") << QStringLiteral("gm") << QStringLiteral("go"));
-    QStringList notes;
-    const QList<DeskRecord::Role> got = desk->useTypeRoles(0, QSet<quint32>(), &notes);
-    QCOMPARE(int(got.size()), 3);
+    QVERIFY(desk->offeredTypeRoles(0).isEmpty());                           // a drawn board's are taken, not offered
     QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(41));           // Play
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
     QVERIFY(!desk->isSet(DeskRecord::Stop));
-    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(notes.join('\n')));
 
     runList(m_doc);
     QList<int> commands;
@@ -3169,7 +3211,8 @@ QList<int> sentTo(SimMidiDevice &board, quint32 channel)
 }
 
 /* The iCON P1-M's layout against section 2.1 of SURFACE_DEFAULTS.md (iCON's
-   manual, p. 9), read from the file itself: eight faders, not nine; the
+   manual, p. 9) and the owner's own board (photo and measurements,
+   2026-12-24), read from the file itself: eight faders, not nine; the
    strips' keys beside each fader; the maker's published counts and shape; and
    the right-hand section (DAW keys, layer keys, the 4 x 4 screen, bank and
    channel keys, automation row, one row of transport, Master, Move, jog and
@@ -3214,7 +3257,7 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         const QJsonArray band = fd.value("band").toArray();
         QVERIFY2(band.size() == 4, "a fader has no name band");
         QVERIFY(band.at(1).toDouble() + band.at(3).toDouble() <= num(fd, "y"));
-        QVERIFY(band.at(2).toDouble() >= 1.3);
+        QVERIFY(band.at(2).toDouble() >= 1.2);
     }
     // Each strip: a meter and the REC / SOLO / MUTE / SEL stack, to the right of the fader at mid height.
     for (int i = 0; i < 8; ++i)
@@ -3235,8 +3278,8 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         for (const QJsonValue &v : printed)
         {
             const QJsonObject m = v.toObject();
-            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") - 0.6
-                && num(m, "x") < num(fd, "x") + num(fd, "w") && num(m, "y") < num(fd, "y"))
+            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") + num(fd, "w")
+                && num(m, "x") < num(fd, "x") + 1.2 && num(m, "y") + num(m, "h") < num(byFace("REC", i), "y"))
                 ++meters;
         }
         QCOMPARE(meters, 1);
@@ -3335,8 +3378,21 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
     QVERIFY(num(byFace("Flip"), "y") < num(byFace("Off"), "y"));
     QVERIFY(num(byFace("Off"), "y") < num(byFace("REW"), "y"));
     QVERIFY(num(byFace("REW"), "y") < num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Shuf"), "y") == num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Master"), "y") < num(byFace("Jog"), "y"));
+    // Master is under strip 8's SEL, not in the block right of it.
+    QVERIFY(num(byFace("Master"), "y") > num(byFace("SEL", 7), "y"));
+    QVERIFY(num(byFace("Master"), "x") < num(byFace("Shuf"), "x"));
+    // The measured distances (mm), centre to centre and across.
+    const double mm = num(root, "unitMm");
+    auto mid = [&](const QString &face, int nth = 0) { return (num(byFace(face, nth), "x") + num(byFace(face, nth), "w") / 2) * mm; };
+    QVERIFY2(qAbs(mid("SEL", 5) - mid("SEL", 0) - 180) < 0.5, qPrintable(QString::number(mid("SEL", 5) - mid("SEL", 0))));
+    QVERIFY2(qAbs(mid("● REC") - mid("REW") - 80) < 2, qPrintable(QString::number(mid("● REC") - mid("REW"))));
+    const double glass = (num(byFace("F4"), "x") + num(byFace("F4"), "w") - num(byFace("F1"), "x")) * mm;
+    QVERIFY2(qAbs(glass - 70) < 1.5, qPrintable(QString::number(glass)));
+    QVERIFY(qAbs(num(faders.first(), "h") * mm - 100) < 0.1);
+    QVERIFY(qAbs(num(byFace("REC"), "w") * mm - 10) < 0.1);
+    QVERIFY(qAbs(num(byFace("DAW 1"), "w") * mm - 9.8) < 0.1);
+    QVERIFY(qAbs(num(byFace("Read"), "w") * mm - 12.99) < 0.1);
+    QVERIFY(qAbs(num(byFace("PLAY"), "w") * mm - 17.35) < 0.1);
     QVERIFY(num(byFace("Navi"), "x") < num(byFace("Jog"), "x"));
     QVERIFY(num(byFace("Focus"), "x") > num(byFace("Jog"), "x") + num(byFace("Jog"), "w") - 0.01);
     QCOMPARE(byFace("Master").value("local").toBool(), true);       // the board's own key
@@ -3765,7 +3821,7 @@ void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblin
 
 /* The X-Touch's drawing: nine faders (eight strips and the master), nine
    encoders (eight V-Pots and the jog), the board's published size (452 x 301
-   mm) within 2 %, every key of the Mackie set, the master on the right. */
+   mm) within 2 %, every key of the Mackie set, the master right of the strips. */
 void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
 {
     const QJsonObject root = layoutJson(QStringLiteral("Behringer-X-Touch.layout.json"));
@@ -3791,7 +3847,7 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
             QVERIFY2(qAbs(c.rect.height() * l.unitMm() - 100.0) < 1.0, qPrintable(c.face));
         }
     QCOMPARE(faders, 9);
-    // The master is the last fader, right of everything else, with its own touch sensor.
+    // The master is the last fader, right of the strips, with its own touch sensor.
     const quint32 master = (8u << 12) | 513u;
     QCOMPARE(l.roleChannel(QStringLiteral("gm")), master);
     QCOMPARE(l.controls().at(l.indexOf(master)).touch, 240u);
@@ -3805,9 +3861,10 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
     QCOMPARE(l.roleChannel(QStringLiteral("stop")), 128u + 93);
     for (const SurfaceLayout::Control &c : l.controls())
         if (c.channel != master && c.channel != 240u)
-            QVERIFY2(c.isFader() ? c.rect.x() < l.controls().at(l.indexOf(master)).rect.x()
-                                  : c.rect.right() < l.controls().at(l.indexOf(master)).rect.left() + 0.5,
-                     qPrintable(c.face));
+            QVERIFY2(!c.isFader() || c.rect.x() < l.controls().at(l.indexOf(master)).rect.x(), qPrintable(c.face));
+    // The transport is right of the master, as on the board (his photo, 2026-12-23).
+    for (quint32 ch : { 198u, 212u, 219u, 60u })
+        QVERIFY(l.controls().at(l.indexOf(ch)).rect.left() > l.controls().at(l.indexOf(master)).rect.right());
     // The Mackie set: every note 40-101 is a key on it, once.
     for (int note = 40; note <= 101; ++note)
         QVERIFY2(l.indexOf(128u + note) >= 0, qPrintable(QString::number(note)));

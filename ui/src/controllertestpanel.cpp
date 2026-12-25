@@ -465,7 +465,9 @@ void ControllerTestPanel::refreshHitNotes()
         const int job = m_doc->hitButtons()->padJob(GamepadRole::Role(b.control));
         const quint32 hit = st->hitOnButton(job);
         const QString what = hit == UINT_MAX ? HitButtons::shortText(job) : st->hitName(hit);
-        m_picture->setRoleNote(int(b.control), what.isEmpty() ? QString() : tr("RT held: %1").arg(what));
+        // By the shown pad's own name for the trigger: R2 on a PlayStation pad.
+        const QString rt = PadNames::name(GamepadRole::RightTrigger, m_picture->family());
+        m_picture->setRoleNote(int(b.control), what.isEmpty() ? QString() : tr("%1 held: %2").arg(rt, what));
     }
 }
 
@@ -1044,7 +1046,11 @@ void ControllerTestPanel::loadControls()
                                 : PadNames::familyFrom(kind);
     }
     m_picture->setControls(controls);
-    m_picture->setFamily(family);
+    if (family != m_picture->family())
+    {
+        m_picture->setFamily(family);
+        refreshHitNotes();
+    }
     refreshIdentity();
 }
 

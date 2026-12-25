@@ -3618,7 +3618,7 @@ void AppViews_Test::aSecondPmjBoardIsNamedNotIgnoredInSilence()
     m_app->m_pmjOverlay->slotInputValueChanged(2, 32768, 40, QString());
     QCOMPARE(int(iom->grandMasterValue()), 200);                 // the second board is not heard...
     const QString said = m_app->statusBar()->currentMessage();   // ...and it says so
-    QVERIFY2(said.contains("second PMJ Black 1") && said.contains("universe 3") && said.contains("universe 2"),
+    QVERIFY2(said.contains("second PMJ Blackout X1") && said.contains("universe 3") && said.contains("universe 2"),
              qPrintable(said));
     iom->setGrandMasterValue(255);
 }
