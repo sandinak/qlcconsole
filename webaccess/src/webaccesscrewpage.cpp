@@ -62,6 +62,8 @@ li{background:var(--card);border:1px solid var(--line);border-radius:12px;paddin
 li .n{font-weight:700}
 li .c{display:block;font-size:15px;color:var(--dim)}
 #ack{margin-top:auto;margin-bottom:14px;min-height:30vh;min-height:30dvh;width:100%;border-radius:24px;border:4px solid var(--warn);background:#2a333b;color:var(--warn);font:inherit;font-size:36px;font-weight:800;letter-spacing:.04em}
+/* Never off the screen, however many moves wait for their Done above it. */
+#ack{position:sticky;bottom:calc(14px + env(safe-area-inset-bottom));z-index:1;flex:0 0 auto}
 #ack.done{background:var(--go);border-color:var(--go2);color:#fff}
 #ack:disabled{background:var(--card);border-style:dashed;border-color:var(--line);color:var(--dim);font-size:26px}
 #nolink{display:none;text-align:center;font-size:22px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
@@ -76,6 +78,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 #lock p{margin:0;text-align:center;color:var(--dim)}
 #lock .err{color:var(--warn);min-height:1.3em}
 #pinok{font:inherit;font-weight:700;min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+@media (max-height:700px){#ack{min-height:22vh;min-height:22dvh}#moves div{padding:8px 12px}#moves b{font-size:22px}#moves button{min-height:56px;margin-top:6px}}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 /* The ready check: laid over the header and the empty call box, so nothing under it moves (a finger may be on
    its way to Standing by). Blue: no state of a cue or a hazard is. Never over a call. */
