@@ -11962,7 +11962,9 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
         uni->m_frameMutex.unlock();
     });
     frame->start();
-    QTRY_VERIFY(held.load());
+    // No event loop while the frame is held (QTRY_VERIFY runs one): a refresh waiting in it reads this frame, for good.
+    while (!held)
+        QThread::msleep(1);
     QElapsedTimer took;
     took.start();
     bt->meterTick();
