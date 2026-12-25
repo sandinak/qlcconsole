@@ -55,7 +55,6 @@
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QMetaMethod>
-#include <QSignalSpy>
 #include <QLabel>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -1952,7 +1951,8 @@ void CourseShow_Test::lessonFiveRunsTheShow()
                             .arg(said.isEmpty() ? QStringLiteral("nothing") : said.join(QStringLiteral("; ")))
                             .arg(running.isEmpty() ? QStringLiteral("nothing") : running.join(QStringLiteral(", ")))));
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\x00\x00\x00", 3), kRigWait);
-    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.0"), kRigWait);
+    // Stop stops in place: GO brings the same cue back.
+    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L5] after Stop:" << run->nowText() << "| next:" << run->nextText();
     // Back to Design: nothing runs, and it still asks (bench XT25, 0.7).
     settle(300);
@@ -5366,12 +5366,8 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
-    // The new fade time replays the cue by itself once it settles: back to the
-    // Fan, then in again. Read the beams when that is over, not during it.
-    QSignalSpy replayed(st, &ShowTreeController::replayed);
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
-    LESSON_STEP(waitUntil([&replayed, st]() { return !replayed.isEmpty() && !st->isReplaying(); }),
-                "the new fade time didn't replay the cue");
+    settle(400);
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())

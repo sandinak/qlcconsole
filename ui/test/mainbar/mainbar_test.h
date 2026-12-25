@@ -111,6 +111,7 @@ private slots:
     void theFootersNextIsStatusOnly();
     /** With a Show Tree production current, the footer says whose GO it is */
     void theFooterNamesTheCurrentProduction();
+    void theFootersNextIsGreyWhenAnotherCueIsOnView();
     /** The footer's Grand Master: moving it sets the GM and dims the rig */
     void theFooterGrandMasterDimsTheRig();
     /** Q89: the power estimate only for a show with its power set up */

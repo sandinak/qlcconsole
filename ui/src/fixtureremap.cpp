@@ -260,7 +260,7 @@ void FixtureRemap::slotImportFixtures()
 {
     QString fileName = createImportDialog();
 
-    QMessageBox msgBox;
+    QMessageBox msgBox(this);
     msgBox.setText(tr("Do you want to automatically connect fixtures with the same name?"));
     msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     msgBox.setDefaultButton(QMessageBox::Yes);

@@ -49,9 +49,11 @@
 #include "helpbrowser.h"
 #include "showstatus.h"
 #include "showreview.h"
+#include "videoprovider.h"
 #include "outputpatch.h"
 #include "qlcioplugin.h"
 #include "universe.h"
+#include "video.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -722,6 +724,33 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = tr("Plugged in.");
         }
         lines << l;
+    }
+
+    /* The clips' screens, when a clip has one of its own */
+    {
+        QStringList missing;
+        int wanting = 0;
+        for (Function *f : doc->functionsByType(Function::VideoType))
+        {
+            Video *video = qobject_cast<Video *>(f);
+            if (video == nullptr || video->screen() < 1)
+                continue;
+            ++wanting;
+            if (VideoWidget::screenMissing(video))
+                missing << tr("%1: Screen %2").arg(video->name()).arg(video->screen() + 1);
+        }
+        if (wanting > 0)
+        {
+            Line l;
+            l.key = QStringLiteral("videoscreens");
+            l.title = tr("Video screens connected");
+            l.state = missing.isEmpty() ? Ready : NotReady;
+            l.text = missing.isEmpty() ? tr("Every clip's screen is there.")
+                                       : tr("A clip's screen isn't connected: it would play in a small window here. "
+                                            "Plug the projector in, or pick another screen in the clip's editor.");
+            l.items = missing;
+            lines << l;
+        }
     }
 
     /* The screen */

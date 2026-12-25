@@ -49,6 +49,7 @@ the lines also follow the footer as things change.
 | **Show Review** | Its blockers and warnings ([Show Review](show-review.md#the-review-chip-and-the-panel)) | **Open Show Review**, on the first blocker |
 | **The footer's readiness list** | Whatever else the footer lists as not ready ([Readiness footer](other-improvements.md#readiness-footer)) | **Show Details…** |
 | **Mains power** | On battery or plugged in, and how full | Plug it in |
+| **Video screens connected** | Only when a clip is set to Screen 2 or later: whether that screen is plugged in | Plug the projector in, or pick another screen on the clip |
 | **Screen stays awake** | Whether the screen sleeps or locks during the show | **Settings ▸ Performance…** |
 | **DMX off Wi-Fi** | Whether Art-Net or sACN goes out over Wi-Fi | **Settings ▸ Performance…** |
 | **This computer, for the show** | The rest of [Settings ▸ Performance](system-tuning.md#settings--performance) marked important: the timer, full speed, heat, backups | **Settings ▸ Performance…** |

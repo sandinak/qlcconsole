@@ -467,6 +467,22 @@ void ShowReview_Test::fix01()
     QCOMPARE(f.targets, QStringList() << "fx:7");
 }
 
+void ShowReview_Test::fix30()
+{
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-30"));
+    QVERIFY(loadFixtureXml(m_doc,
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+        "<ID>7</ID><Name>LM70 #1</Name><Universe>0</Universe><Address>100</Address><Channels>3</Channels>"
+        "<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/></Fixture>"));
+    QVERIFY(fires("FIX-30"));
+    const ReviewFinding f = findings("FIX-30").first();
+    QCOMPARE(f.severity, ReviewFinding::Blocker);
+    QVERIFY2(f.message.contains("'LED-No Strobe'") && f.message.contains("LM70 #1 channel 3"),
+             qPrintable(f.message));
+    QCOMPARE(f.targets, QStringList() << "fx:7");
+}
+
 void ShowReview_Test::fix05()
 {
     Fixture *a = par("Par 1", 0);
@@ -3008,6 +3024,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
     QCOMPARE(ShowReview::footerCheckId("fixtures.clash"), QStringLiteral("PAT-01"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.unpatched"), QStringLiteral("PAT-03"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.nodefinition"), QStringLiteral("FIX-01"));
+    QCOMPARE(ShowReview::footerCheckId("fixtures.nomodifier"), QStringLiteral("FIX-30"));
     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
     // Runtime: the footer's only.

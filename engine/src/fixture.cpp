@@ -722,6 +722,15 @@ ChannelModifier *Fixture::channelModifier(quint32 idx)
     return m_channelModifiers.value(idx, NULL);
 }
 
+QList<quint32> Fixture::missingModifierChannels() const
+{
+    QList<quint32> list;
+    for (auto it = m_channelModifiers.constBegin(); it != m_channelModifiers.constEnd(); ++it)
+        if (it.value() != NULL && it.value()->isMissing())
+            list << it.key();
+    return list;
+}
+
 uchar Fixture::levelCeiling(quint32 idx) const
 {
     const QLCChannel *ch = channel(idx);
@@ -2052,14 +2061,15 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             {
                 quint32 chIdx = attrs.value(KXMLFixtureChannelIndex).toString().toUInt();
                 QString modName = attrs.value(KXMLFixtureModifierName).toString();
-                ChannelModifier *chMod = doc->modifiersCache()->modifier(modName);
-                if (chMod != NULL)
+                /* One this computer has no file of, and the show no copy
+                   of, keeps its name: the next save writes it back. */
+                if (!modName.isEmpty())
                 {
                     modifierIndices.append(chIdx);
-                    modifierPointers.append(chMod);
+                    modifierPointers.append(doc->modifiersCache()->modifierOrMissing(modName));
                 }
-                xmlDoc.skipCurrentElement();
             }
+            xmlDoc.skipCurrentElement();
         }
         else
         {

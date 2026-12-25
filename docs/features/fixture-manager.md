@@ -106,7 +106,7 @@ any of its targets are unpatched.
   settings, unpatched, named on ("Front" → "Front #2"). On a group it makes
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
-  **⇧⌘Z** puts them back. A new group (**⇧⌘N** or **New Group…**) and a
+  **⇧⌘Z** puts them back. A new group (**New Group…**) and a
   group's rename (in place or in its editor) are one step each the same way.
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
@@ -547,6 +547,11 @@ In **Connections**, right-click a universe and choose **Patch List for
 U13…** to open this list with only the fixtures patched on that universe (a
 line beside the filters says so, and **All Universes** shows them all again).
 
+Right-click a row, or several, for its labels, **Copy the List**, and
+[the menu lights have everywhere](#lights-and-groups): their properties,
+groups, cues and patch. The list stays open beside the app and follows what
+changes in the show.
+
 What Show and Owner leave out is left out of the copy, the exports, the PDF
 and the labels too, and they follow the grouping.
 
@@ -663,9 +668,11 @@ channel makeup.
   collide with anything outside the moving set.
 - Shift+click/drag extends a rectangular marquee selection; ⌘-click toggles
   one cell at a time.
-- Right-click a cell for **"Move `<fixture>` up/down/left/right"** (shifts
-  every head of that one fixture as a unit) or, on a pasted block,
-  **"Move sub-group up/down/left/right"**.
+- Right-click a cell for **Move “`<fixture>`” ▸ Up / Down / Left / Right**
+  (every head of the fixture as a unit; with cells of several fixtures
+  picked, **Move 3 Fixtures ▸**) or, on a pasted block, **Move Block ▸**. A
+  way with something in it is greyed. **Remove Head from Group** is last. In
+  between is [the menu lights have everywhere](#lights-and-groups).
 - ⌘Z undoes the last edit (50-deep history).
 
 ## Fixture-group folders
@@ -679,28 +686,30 @@ Three ways to file a group into one:
 1. **Right-click a folder (or the root) → "New Group..."** — the new group
    is filed there immediately; typing a never-before-seen path creates the
    folder.
-2. **Move to Folder ▸** (right-click one or more selected groups) — pick
+2. **Move to Folder ▸** (right-click a group ▸ **Fixture Group “DS1” ▸**, or
+   several ▸ **4 Groups ▸**) — pick
    **Fixture Groups (no folder)** or any folder in use, or **New Folder…**
    to name a new one; it is made inside the folder the groups are in (a
    `/` in the name nests it further).
 3. **Drag and drop** a group onto a folder, onto another group (joins its
    folder), or onto empty space / the root (un-files it).
 
-**Select All Similar** (right-click a fixture or a group) picks out the rest
-of its kind, ready to group or file in one go:
+**Select ▸ All Similar** (right-click a fixture; **All Similar Groups** on a
+group) picks out the rest of its kind, ready to group or file in one go. The
+number after it is how many you will have:
 
-- **A fixture**: every fixture of the same definition and mode. Picked
-  inside a group, it stays in that group; picked under a universe or the
-  Inventory, it takes in the whole rig.
+- **A fixture**: every fixture of the same definition and mode in the rig.
+  For one that is in a group, **All Similar in “DS1”** stays in that group,
+  and **All in Fixture Group “DS1”** takes the whole of it.
 - **A group**: every group in the same folder made of the same fixtures —
   as many of each kind — with as many heads. A truss's DS1t, DS2t, CS1t…
   tops are alike; its faces (DS1f…) and a "DS1t RGB" split (the same
   fixtures, only their RGB heads) are not. The grid shape is not
   compared.
 
-Then **Move N Fixture Groups to Folder ▸ New Folder…** files them together,
-or **New Fixture Group from Selection…** makes one group of them, each
-as a block. Groups made from a selection start in the folder it was made in.
+Then **4 Groups ▸ Move to Folder ▸ New Folder…** files them together,
+or **4 Groups ▸ New Fixture Group (Light Together)…** makes one group of
+them, each as a block. Groups made from a selection start in the folder it was made in.
 None of these are on the Undo (⌘Z) history, which covers the rig and the
 patch; moving them back is the same menu.
 
@@ -712,13 +721,11 @@ group in a sub-folder underneath it — gets its path updated to match.
 
 - **Right-click "Fixture Groups" or any folder → "New Group..."** — an empty
   group at your chosen grid size.
-- **⇧⌘N** with a group, a fixture in a group, a group folder or "Fixture
-  Groups" selected: an empty 4×4 group named *New Group* in that folder,
-  selected, with its name in the editor ready to type. The **Edit** menu
-  says where it goes (*New Group in Movers (⇧⌘N)*).
-- **Select fixtures and/or groups → right-click → Group ▸ "New Fixture Group from Selection…"**
-  (also under Selection ▸), or the toolbar's **Add Fixture to
-  Group** arrow ▸ the same item at the top — one group of the selection, a
+- **Select fixtures and/or groups → right-click → Group ▸ New Fixture Group
+  (Light Together)…** (one group: **Fixture Group “DS1” ▸**, several:
+  **3 Groups ▸**), or the toolbar's
+  **Add Fixture to Group** arrow ▸ **New Fixture Group from Selection…** at
+  the top — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
   before any is made (below). Fixtures and groups picked together (⌘-click)
   make one group: each group a block, each fixture whole. The Lighting
@@ -727,8 +734,8 @@ group in a sub-folder underneath it — gets its path updated to match.
 
 ### New Fixture Group from Selection
 
-One menu item, **New Fixture Group from Selection…**, for one group
-or many. Take eight bars, each with 16 RGB pixels and 4 white strobe
+One window for one group or many, from **New Fixture Group (Light
+Together)…** on any right-click menu. Take eight bars, each with 16 RGB pixels and 4 white strobe
 cells. It offers:
 
 1. **One group with every head** — all 160 heads in one group, made just
@@ -901,9 +908,8 @@ the same editor as [LED Layout](#led-layout); the map you fix is kept in
 the show, and — with **Also save as the default for this model**, ticked
 to start with — as your default for the model.
 
-It's offered when making a group from mixed fixtures on the Lighting
-Studio plot's fixture menu, and on a fixture group's row in the Studio's
-Plot layers list. (In the Fixture Manager, option 2 of
+It's in **Group ▸** for mixed fixtures, wherever they are right-clicked, and in
+**Fixture Group “DS1” ▸** on a group's row. (In the Fixture Manager, option 2 of
 [New Fixture Group from Selection](#new-fixture-group-from-selection) does the
 same job.)
 
@@ -922,6 +928,12 @@ take) that scales the group's dimmers as the Grand Master does everything.
 See [Group masters](show-tree.md#group-masters).
 
 ## Where a group is used
+
+Each light has a **Groups** column: how many groups it is in, Fixture Groups
+and its Stage Group together. Point at the number for their names. The Patch
+List has the same column (on screen, not in what it exports), and a light in
+Build, in Plot Layers and in the Show Tree's Library shows the same names when
+you point at it. On a touchscreen, **Group ▸ In 3 Groups ▸** is that list.
 
 Each fixture-group row has a **Used** column: how many places in the show use
 that group. A group nothing uses reads as a dim dash, which makes the
@@ -957,7 +969,7 @@ source group's id. This is what lets the editor:
 
 - **Color-code** the pasted block distinctly from the rest of the grid, so
   you can see at a glance which heads came from which source group.
-- **Move the whole block as one unit** via "Move sub-group…", instead of
+- **Move the whole block as one unit** (right-click ▸ **Move Block ▸**), instead of
   dragging every head separately.
 - **Rebuild a composite from its members** — re-pull each source group's
   *current* layout (even if it's since been edited) and re-block them side
@@ -966,13 +978,14 @@ source group's id. This is what lets the editor:
 
 ### Change Definition
 
-Select fixtures of one definition and right-click → **Change
-Definition…** to move them all to another definition of the same
-manufacturer that is a **drop-in**: every mode they use is there by name,
+Select fixtures of one type and right-click → **6 Fixtures ▸ Model & Mode in
+This Show…**. It lists the type's other modes, and every other definition of
+the same manufacturer that is a **drop-in**: every mode they use is there by name,
 with the same channels in the same order. Addresses, names, groups and
 everything programmed stay; only what the definition adds changes — a
-mover's colour ring made a head of its own, say. The item only shows when
-there is such a definition. Undo it the same way (the old definition is a
+mover's colour ring made a head of its own, say. A mode a scene could not
+follow is left out, with the reason, and a mode with more channels asks where
+to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
 
 ## Output rules
@@ -1373,8 +1386,8 @@ no crew station chosen only the Run tab calls it, and Show Review says so
 **Park Here** holds a fixture exactly where it is now, over every cue, a
 cue you pick, the emergency stop and the GO after it, until you
 **Unpark** it. Right-click it — on the plot, in the Fixtures list, in
-Build or the Show Tree — and open **Selection ▸** for **Park Here** or
-**Unpark** (it parks everything picked). A parked fixture
+Build or the Show Tree — ▸ **Park Here** or **Unpark** (it parks everything
+picked). A parked fixture
 has a **P** beside it on the plot and on its icon, the Fixtures list says
 **· Parked**, and the **Run** tab lists every parked fixture under
 **Parked** (double-click one, or pick and **Unpark**; none picked unparks
@@ -1386,7 +1399,7 @@ is doing — and stays off parked, whatever an older show saved for it.
 1. In Design, click a cue that switches the relay on. It stays off; the
    plot draws it on, with the held badge.
 2. GO that cue from the Run. It switches on.
-3. Right-click the relay → **Selection ▸ Park Here**. GO the next cue that turns it
+3. Right-click the relay → **Park Here**. GO the next cue that turns it
    off: it stays on. The Run tab lists it under **Parked**.
 4. **Unpark** it there. The next GO drives it again.
 5. GO a cue that sends the hazer, with nothing armed. It stays off; the
@@ -2174,21 +2187,22 @@ Art-Net 0:0:0.
 
 ### Right-click menus
 
-Every right-click menu has two parts:
+Every right-click menu has three parts, top to bottom:
 
-1. **On top: what only this place offers.** On a cue's look row that is
+1. **What only this place offers.** On a cue's look row that is
    **Set to ▸**, **None (off here)** and **Clear (inherit)**; on the plot,
-   **Unmount**, **Mount on** and the locks; in the Library, **Pin**.
+   **Mounting & Facing ▸** and the locks; in the Library, **Pin**.
    The list's own view (**Expand All**, **Group by Type**) is here too.
-2. **Under one separator: the thing's own menu.** It is the same, in the
-   same order and with the same words, wherever the thing is right-clicked.
-   Its order is always:
+2. **The thing's own menu.** It is the same, in the same order and with the
+   same words, wherever the thing is right-clicked:
    - its editor (the default, as a double-click);
    - what it does;
    - selecting more like it;
    - making something from it and filing it;
-   - Copy, Paste, Duplicate and Rename;
-   - **Delete…**, always last.
+   - Copy, Paste, Duplicate and Rename.
+3. **What takes something away**, in red: first **Remove from …**, which
+   leaves it in the show, and **Delete …** last. On a cue's look row that
+   is **Delete Colour from This Layer** (or Dimmer Effect, Position…).
 
 So a palette right-clicked in Build, in the Library, on a cue's look row or
 in the Workbench offers the same **Edit Palette**, **Used By ▸**, **Move to
@@ -2218,14 +2232,68 @@ The same two parts hold elsewhere:
   to ▸**, **None (off here)**, **Clear (inherit)** and **Save as
   Formation…**, then the Formation palette's own menu.
 
-| | A fixture group | A fixture |
+#### Lights and groups
+
+The same selection has the same menu in the Fixtures tab, the Lighting Studio
+(the plot and Plot Layers), Build, the Show Tree's Library, the Patch List and
+the Head Layout grid (these two list lights only):
+
+| | Lights | A group, of either kind |
 |---|---|---|
-| Editor | **Edit Head Layout…** | **Fixture Properties…** (several at once too) |
-| What it does | **Locate**, **Why is this on?** (its first light), **Gobo Wheels…** (all its members), **Output Rules…**, [Split by Head Type…](#split-by-head-type), [Lay Out from the Stage…](#lay-out-from-the-stage) | **Locate**, **Why is this on?**, **Patch…** ("Patch N Fixtures…"), [LED Layout…](#led-layout), **Gobo Wheels…** (several of one kind too), **Output Rules…**, **Split by Head Type…** |
-| More like it | **Select All Similar** | **Select All Similar** |
-| Filing | **New Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **New Fixture Group from Selection…** |
-| Name | **Rename** (in place) or **Rename…** | **Rename** (in place) or **Rename…** |
-| Last | **Delete Fixture Group…**: it asks first, and the fixtures stay | |
+| Itself | **Fixture Properties…** (**Properties of 6 Fixtures…**) | **Fixture Group “DS1” ▸** or **Stage Group “Truss 1” ▸**: what changes the group |
+| The lights | **Fixture ▸** (**6 Fixtures ▸**) | **Its 12 Fixtures ▸**: the same, and their properties and patch |
+| Groups | **Group ▸**: a new Fixture Group or Stage Group, add to one, take out of one | in the submenus above |
+| Cues | **Use in Cue ▸** | **Use in Cue ▸** |
+| What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
+| Select more | **Select ▸** | **Select ▸** |
+| Name | **Rename** (one light) | **Rename** (one group) |
+| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+
+The words follow what is selected: one light reads **Fixture**, several
+**6 Fixtures**, several groups **3 Groups** and **Their 30 Fixtures**.
+
+**Fixture ▸** starts with what the lights are (*Chauvet Maverick MK2, 36
+channels*, or *2 types: 4 LM70, 2 PAR*). Then:
+
+- **Model & Mode in This Show…** changes which model or mode these lights are
+  in this show ([below](#change-definition)).
+- **Definition for All Shows…** opens the type's own file in the
+  [fixture editor](#the-fixture-editor): every show on this computer that uses
+  the type gets the change.
+- These two need lights of one type. With several types they are greyed, and
+  the tip says how many types there are.
+- **Plot Symbol ▸**, **LED Layout…** (one light with several heads), **Gobo
+  Wheels…**, **Channel Behaviour & Modifiers…** and, on the plot, **Number…**.
+
+**Group ▸** starts with the groups the lights are in, of both kinds: **In 3
+Groups ▸**, **In Fixture Group “DS1”** when it is one, or *In No Group*.
+Choosing one goes to its row, or selects what is in it where the list has no
+row for it. With several lights selected, **DS1 (2 of 6)** is a group that
+holds two of the six, there and in **Add to Fixture Group ▸**.
+
+It makes and changes groups too. **New Fixture Group (Light
+Together)…** opens the [new group window](#new-fixture-group-from-selection).
+**New Stage Group (Move Together)** files them together on the plot; it is
+greyed, with the reason, for lights that aren't on the plot or hang on
+different features. **Add to Fixture Group ▸** and **Add to Stage Group ▸**
+list the groups there are; **Remove from Fixture Group …** is last.
+On a group's row the same items are first in **Fixture Group “DS1” ▸** or
+**Stage Group “Band” ▸**, and on several in **3 Groups ▸**. A new Fixture
+Group from a group has it as a block. What is greyed has the reason under it;
+a locked plot layer stops the Stage Group items and not a new Fixture Group.
+
+**Use in Cue ▸** puts the lights in a cue:
+
+- With a cue open, its name is at the top: **New Cue Layer in Cue 12** adds them
+  as a layer of their own, and **Add to Cue Layer “Towers”** to the layer
+  selected in it.
+- **Recent Cues ▸** has the cues you opened last.
+- **Choose a Cue…** lists every cue by production, show and song. Type part of
+  a name or number to find one among hundreds; Return takes it.
+
+**Select ▸** only selects: **All Similar**, **All in Fixture Group “DS1”**,
+**All in Stage Group “Truss 1”**, everything on the same truss or tower. Each
+says how many you will have.
 
 **What Locate does.** It flashes the light over whatever is playing, in the
 Locate colour and level (Preferences ▸ Locate), then gives back what was
@@ -2235,33 +2303,35 @@ head. Some kinds are handled their own way:
 - A **hazer, fogger or fan** is never flashed. Its level is its output, so a
   flash would fill the room. Locate is greyed for it, and says why.
 - A **laser** is never fired to find it. Locate is greyed for it too.
+- A light with **no address** can't flash: with none patched, Locate is greyed
+  (*Not patched: no address to flash*). With some patched it flashes those and
+  its tip counts the rest.
 - A **strobe light** flashes at a quarter of the Locate level, steady, not
   as a full burst. Its strobe channels are left as they are.
 - A channel named for fog or haze on any other light (a moving light with a
   fog channel) is left alone.
 
 With several fixtures picked, Locate flashes the ones it can and its tip
-says the hazers, foggers, fans and lasers are left alone.
+says the hazers, foggers, fans, lasers and stage machinery are left alone.
 
 A place leaves out only what makes no sense there:
 
-- **The Fixtures tab** adds on top: **Test Fixture…** (one fixture; on a
-  group or several it is greyed and its tip says to pick one), Reset (one
-  fixture), a **Group** submenu (New Fixture Group from Selection…, Add to Group ▸, Remove from Group, Rebuild
-  Composite from Members), **Fixture Setup ▸** (Definition & Mode…, Change
-  Definition…, Edit Fixture Definition…, Plot Symbol ▸, Power ▸,
-  Channel Behaviour & Modifiers…). **Return to Inventory…** sits next to
-  Patch…. **Reset** is greyed, with its reason, on a group or several
-  fixtures. **View ▸** (Expand All, Collapse All) is on the roots, not on
-  a fixture or group row. **Delete…** for fixtures is last.
+- **The Fixtures tab** adds **Test & Reset ▸** and **Power ▸** on top. Test
+  and Reset work on one fixture; on a group or several they are greyed with
+  the reason. At the bottom are **Return to Inventory…** (**Return 6 to
+  Inventory…**) and **Delete Fixture from Show…**. **View ▸** (Expand All,
+  Collapse All) is on the roots, not on a fixture or group row.
+- **Where something is locked on the plot**, every tab has its **Unlock** on
+  top, by name (**Unlock Plot Layer “Stage”**), or **Unlock ▸** when several
+  locks hold it.
+- **The Lighting Studio** adds **Mounting & Facing ▸**, the locks, **Move to
+  Layer ▸** and **Show in Plot Layers** (or **Show on Map**) on top, and
+  **Remove from Plot** (**Remove 6 from Plot**) at the bottom. In a
+  structure's own editor it is **Remove from Tower**.
 - **A Build scene** lists a group or fixture as part of that scene. It
-  adds **Remove from Scene** and **Focus This Look…** on top, and has no
-  Delete, Move to Folder or Select All Similar.
-- **Plot Layers** adds the Plot's own groups and layers (Group ▸, Move to
-  Layer ▸) on top, so it has no Move to Folder ▸. It
-  adds **Remove from “Truss”** for a group listed under a truss, tower or
-  boom.
-- **The Library** adds Pin on top.
+  adds **Focus This Look…** on top and **Remove from Scene** at the bottom,
+  and has no Delete or Move to Folder.
+- **The Library** adds **Pin** on top.
 
 The rest of what the Fixtures tab offers depends on the row clicked:
 
@@ -2272,19 +2342,23 @@ The rest of what the Fixtures tab offers depends on the row clicked:
 - their roots: Number the Duplicates, Patch the Clashing Fixtures…;
 - the inventory: Add … to Inventory / Patch Inventory….
 
-Expand All / Collapse All are on top of every row's menu, with this tab's own.
-
 Patch is offered whenever none of the fixtures has an address yet; moving
 patched ones is Design mode's — the same rule everywhere.
 
-**Selection ▸** (in *More like it*) works on what the rows pick: **New
-Layer from Selection** and **Add to Current Layer** put them in the
-Workbench or the Show Tree cue open now. Picking rows here is the
+Picking rows here is the
 programmer's selection too — a fixture or head row its fixture, a group row
 its fixtures — so the Workbench, the plot and the Studio follow it; a
 deselect (or the tree rebuilding) leaves the selection alone. One or two
 short of a group brings a chip under the tree offering the rest (click it
 or **Tab**; **Esc** leaves it). See [One selection](build.md#one-selection).
+
+#### Coloured menus
+
+**Settings ▸ Appearance ▸ Colour menu sections** tints the parts of a right-click menu. It
+is off to start with: a menu is plain, with what takes something away written
+in red. Turned on, the thing's own menu sits on a dim version of your theme's
+selection colour, the place's own items on grey, and what takes something away
+on dim red.
 
 ### Plot Symbol
 
@@ -2378,8 +2452,8 @@ there are any. See [Definition Updates](definition-updates.md).
 
 ### The fixture editor
 
-**"Edit Fixture Definition..."** (right-click a fixture, several fixtures
-of one definition, or a group of them) opens the fixture editor on its
+**Definition for All Shows…** (right-click a fixture, several of one type, or
+a group of them ▸ **Fixture ▸**) opens the fixture editor on its
 definition. On top of stock QLC+'s editor:
 
 - **Repair view.** A definition that won't load opens in a Repair view
@@ -2438,7 +2512,7 @@ definition. On top of stock QLC+'s editor:
   how many LEDs it really drives.
 - Saving a definition while the show is open re-reads its physical data in
   place, so a "no light output" warning clears without reopening the show.
-- When qlcconsole opens the editor for you (Edit Fixture Definition, or a
+- When qlcconsole opens the editor for you (Definition for All Shows, or a
   repair from the footer), it **closes when you're done** — window closed or
   repair cancelled — rather than leaving an empty editor behind. An editor
   you already had open is left alone.
@@ -2463,7 +2537,8 @@ else — if it's an online-only file in cloud storage — it's fetched (with a
 ### Opening a show on another computer
 
 A **.qlcc carries its own copies** of every fixture definition, effect
-script and RGB Matrix script it uses that isn't part of the app — your own
+script, RGB Matrix script and [channel modifier](#channel-modifiers-and-other-computers)
+it uses that isn't part of the app — your own
 definitions, ones linked in from the old QLC+ folder, ones from the show
 cache. Saving writes each one into the show file exactly as it is on disk
 (a few KB each); the ones that ship with the app stay out. A **.qxw** is
@@ -2511,11 +2586,34 @@ newer definition on this computer reaches the show only through **Use This
 Computer's**. Opening another show starts from this computer's copies
 again.
 
+#### Channel modifiers and other computers
+
+A channel modifier (**Channel Behaviour & Modifiers…**) shapes or limits what
+one channel sends: *LED-No Strobe* can keep a dimmer below its strobe range.
+Yours are files on the computer you made them on, and a .qlcc carries a copy
+of each one it uses, name and curve, so they work on any computer.
+
+- **An older show** has only the names. It gets its copies the next time it
+  is saved on the computer that has the modifiers.
+- **This computer has another curve of that name:** the show's is used, and
+  **Review…** says which channels would send something else, and what each
+  would send at full. A modifier saved again with the same curve is no
+  difference.
+- **Neither the show nor this computer has it:** the footer and
+  [Show Review](show-review.md) (FIX-30) name the fixture and the channel.
+  Until it is back **that channel's values go out unchanged**, with no curve
+  and no limit, so a dimmer the modifier kept out of a strobe range can
+  strobe. The name stays on the channel and in the file, also when you
+  confirm Channel Behaviour & Modifiers.
+- **Editing one** and saving it in the modifier window changes it on this
+  computer and in the open show. Opening a show never writes to this
+  computer's modifiers; **Install on This Computer** does.
+
 #### Collect for Transfer
 
 **File → Collect for Transfer…** makes a folder named after the show
 holding the show as a .qlcc and, beside it, **Fixtures/**, **EffectScripts/**,
-**RGBScripts/** and **HeadLayouts/** (the show's LED maps) — everything it
+**RGBScripts/**, **ChannelModifiers/** and **HeadLayouts/** (the show's LED maps) — everything it
 uses that isn't part of the app, as plain files. The show's venues
 (*Show*.venues.xml: each room's focus corrections, house rig and patch)
 go in beside it, and every picture it uses goes in **images/**: truss

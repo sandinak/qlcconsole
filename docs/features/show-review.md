@@ -216,6 +216,9 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-30** Missing channel modifier: neither this computer nor the show has
+  it, so the channel's values go out unchanged, with no curve and no limit
+  (blocker). See [Channel modifiers and other computers](fixture-manager.md#channel-modifiers-and-other-computers).
 - **FIX-05** Not on the plot: a warning when a focus call needs to aim it.
   Only asked of a show that uses the plot.
 - **FIX-07** A definition with no lumens or power.
@@ -545,7 +548,7 @@ both give the same answer.
 - **FILE-01** A sound or video outside the show's folder: it works on this
   computer only. File ▸ Collect for Transfer copies it in.
 - **FILE-02** A sound or video that isn't there (blocker).
-- **FILE-03** A definition or script the .qlcc carries that couldn't be read
+- **FILE-03** A definition, script or channel modifier the .qlcc carries that couldn't be read
   or was altered (a warning), or that differs from this computer's (a note).
   Definitions only the show has are normal and stay information.
 - **FILE-08** A video track in Build or Train: its picture plays only in the

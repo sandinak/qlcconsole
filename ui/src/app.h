@@ -28,6 +28,7 @@
 #include <QString>
 #include <QList>
 #include <QFile>
+#include <QDateTime>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QIcon>
@@ -45,7 +46,7 @@
 #include "qlcui_export.h"
 
 class QProgressDialog;
-class QDateTime;
+class SignalWatcher;
 class QSettings;
 class QXmlStreamWriter;
 class VideoProvider;
@@ -469,6 +470,9 @@ private:
      *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
      *  names any (true), else "Workspace" */
     bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** The root's other attributes: the window and view it is shown in, its
+     *  tabs, the features turned off, its level */
+    void writeShowAttributes(class QXmlStreamWriter &doc) const;
     /** Why a show is on the newer root, in a few words */
     QString newRootReason() const;
     /** A show for a newer release (QLCFile::showLoadRefusal()): said and
@@ -915,7 +919,28 @@ private:
     /** The Teaching chip's menu */
     void showTeachingMenu();
 
+public:
+    /** What ⌘N makes in a place, and the doing of it. */
+    struct NewThing
+    {
+        QString label;                  ///< "New Cue After 0.0.3" (empty: nothing now)
+        std::function<void()> make;
+        QString whyNot;                 ///< Said in the status bar when there is nothing
+    };
+    /** ⌘N where you are: the tab (or its own window) with the focus, else
+     *  the tab in front. Each tab's main New: a universe, a fixture, a cue,
+     *  a track... Never a new show: that is ⇧⌘N everywhere. */
+    NewThing newThing() const;
+    /** ⌘N / Ctrl+N and ⇧⌘N / Ctrl+Shift+N. */
+    static QKeySequence newThingShortcut();
+    static QKeySequence newShowShortcut();
+
 public slots:
+    /** ⌘N: make newThing(), or say why there is nothing to make. */
+    void slotNewThing();
+    /** File ▸ New (⇧⌘N): slotFileNew(), but a show that is open is never
+     *  closed without asking, saved or not. */
+    void slotFileNewAsking();
     bool slotFileNew();
     QFile::FileError slotFileOpen();
     /** File ▸ Import ▸ Any Supported File…: one dialog for every source,
@@ -1370,6 +1395,42 @@ private:
     QString m_damagedFile;
 
     /*********************************************************************
+     * The show changed on disk by another computer
+     *********************************************************************/
+public:
+    /** The open show's file holds something else than this window read from
+     *  it or saved to it (another computer, through a synced folder). Save
+     *  asks then; saveXML() writes nothing and fails. A file that is gone is
+     *  not changed: a save puts it back. */
+    bool showChangedOnDisk() const;
+
+private slots:
+    /** Say once, in Design, that the show changed on disk while it is open */
+    void slotLookForOtherChanges();
+
+private:
+    enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
+    ChangedChoice askAboutChangedShow();
+    /** What @a path held when last read or written here */
+    void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
+    /** The show an autosave was made from, as it was then: empty in one
+     *  from an older build (writeShowAttributes() doesn't write it) */
+    static QByteArray autosaveBase(const QString &autosave);
+
+    QString m_diskShow;
+    QByteArray m_diskFingerprint;
+    /** The other computer's version already said (slotLookForOtherChanges()) */
+    QByteArray m_diskSaid;
+    /** Its date and size when last looked at, so it is read only when they change */
+    QDateTime m_diskSeenWhen;
+    qint64 m_diskSeenSize = -1;
+    /** The person said Replace: saveXML() keeps the other version aside */
+    bool m_replaceChanged = false;
+    QTimer *m_diskTimer = nullptr;
+
+private:
+
+    /*********************************************************************
      * Autosave
      *********************************************************************/
 public:
@@ -1391,6 +1452,9 @@ public:
 private slots:
     /** Slot called by autosave timer to perform autosave */
     void slotAutosave();
+    /** Write the show's recovery copy to @a autosavePath, as it is now;
+     *  false when it could not (m_autosaveFailure says why) */
+    bool writeAutosave(const QString &autosavePath);
     /** The status chip says the last autosave failed, and @a why on hover */
     void autosaveFailed(const QString &why);
 
@@ -1403,6 +1467,45 @@ private:
 
     /** Remove autosave file for current document */
     void removeAutosaveFile();
+
+    /** The user's qlcconsole folder (an unnamed show's autosave is there) */
+    static QString userDataFolder();
+
+    /*********************************************************************
+     * Saved, and quit, from outside (appsignals.cpp)
+     *********************************************************************/
+public:
+    /** From now on a Unix signal is answered (main() calls it once the show
+     *  is open): SIGUSR1 saves; SIGUSR2, SIGTERM, SIGHUP and SIGINT save and
+     *  quit. In Operate and Rehearsal each writes a recovery copy and the
+     *  show runs on. Work that could not be saved keeps the app open. */
+    void listenForSignals();
+
+    /** Where the answer to the last signal is written, one line */
+    static QString signalResultFile();
+
+private slots:
+    void slotSignalCaught(int signo);
+    /** Save and quit as asked, or look again in a moment */
+    void answerSignal();
+
+private:
+    /** Save without asking anything; true when closing now loses nothing */
+    bool saveForSignal(bool live, QString *said);
+    void finishSignal(const QString &said, bool quit);
+
+    SignalWatcher *m_signalWatcher = nullptr;
+    bool m_signalPending = false;
+    bool m_signalQuit = false;
+    QString m_signalName;
+    int m_signalCloses = 0;
+    QElapsedTimer m_signalClock;
+    /** How long a show being opened is waited for */
+    int m_signalPatienceMs = 60000;
+    /** closeEvent() asks nothing: the show was saved for a signal */
+    bool m_quitBySignal = false;
+    /** Ends the event loop; a test puts its own here */
+    std::function<void()> m_signalExit = []() { QCoreApplication::exit(0); };
 
 public:
     /** What to do with a saved show's autosave when the show is opened */

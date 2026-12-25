@@ -77,6 +77,8 @@
 #include "qlcphysical.h"
 #include "showstatus.h"
 #include "showembedding.h"
+#include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "fixturedefupdates.h"
 #include "qlcioplugin.h"
 #include "ioplugincache.h"
@@ -1635,6 +1637,43 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 items, ids, groups);
     }
 
+    /* Channel modifiers that are only a name here: no file on this computer
+       and no copy in the show. The name is kept; the channel has no curve and
+       no limit, which can matter (one keeps a dimmer out of its strobe range). */
+    {
+        QStringList items, groups;
+        QVariantList ids;
+        foreach (Fixture *fx, doc->fixtures())
+        {
+            if (fx == nullptr)
+                continue;
+            const QList<quint32> missing = fx->missingModifierChannels();
+            for (quint32 c : missing)
+            {
+                const QLCChannel *ch = fx->channel(c);
+                items << QCoreApplication::translate("AppUtil", "%1, channel %2 %3").arg(fx->name())
+                             .arg(c + 1).arg(ch != nullptr ? ch->name() : QString()).trimmed();
+                groups << fx->channelModifier(c)->name();
+                ids << fx->id();
+            }
+        }
+        if (items.isEmpty())
+            status->clearStatus("fixtures.nomodifier");
+        else
+            status->setStatus("fixtures.nomodifier", ShowStatus::Error,
+                QCoreApplication::translate("AppUtil", "%n channel(s) use a modifier this computer does not have",
+                                            "", items.count()),
+                QCoreApplication::translate("AppUtil", "Their values go out unchanged, with no curve and no "
+                                            "limit: a dimmer the modifier kept out of a strobe range can "
+                                            "strobe. The show keeps the modifier's name. To have it back, "
+                                            "open the show on the computer that has it and save it there "
+                                            "(the show then carries it), or put its .qxmt file into %1 and "
+                                            "open the show again.")
+                    .arg(QDir::toNativeSeparators(
+                        QLCModifiersCache::userTemplateDirectory().absolutePath())),
+                items, ids, groups);
+    }
+
     /* Files in cloud storage that are not on this machine -- an online-only
        placeholder (Synology Drive, iCloud, OneDrive...). Reading one waits on
        the cloud, and with it out of reach that wait was the whole startup, so
@@ -1746,7 +1785,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
     {
         QStringList items, groups;
         QVariantList keys;
-        bool allDefinitions = true;
+        bool allDefinitions = true, modifiers = false;
         foreach (const ShowEmbedding::Item &it, e->showOnly())
         {
             items << it.displayName();
@@ -1756,12 +1795,16 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
                        : QCoreApplication::translate("AppUtil", "In the show file"));
             if (it.kind != ShowEmbedding::FixtureDefinition)
                 allDefinitions = false;
+            if (it.kind == ShowEmbedding::Modifier)
+                modifiers = true;
         }
         if (items.isEmpty())
             status->clearStatus("embedded.showonly");
         else
             status->setStatus("embedded.showonly", ShowStatus::Ok,
-                allDefinitions
+                modifiers
+                    ? QCoreApplication::translate("AppUtil", "%n item(s) came with this show", "", items.count())
+                    : allDefinitions
                     ? QCoreApplication::translate("AppUtil", "%n definition(s) came with this show",
                                                   "", items.count())
                     : QCoreApplication::translate("AppUtil", "%n definition(s) and script(s) came with this show",
