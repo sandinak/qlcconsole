@@ -151,6 +151,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-best li{margin:.3em 0}
 .qc-every{width:100%}
 .qc-every td:first-child{white-space:nowrap;font-weight:600}
+@media (max-width:600px){.qc-every td:first-child{white-space:normal;min-width:7em}}
 .qc-new{display:inline-block;font-size:.72em;font-weight:700;padding:.05em .5em;border-radius:999px;background:#ff9f2e;color:#1b1206;vertical-align:.1em;margin-left:.3em}
 .qc-film{margin:1.2em 0 1.6em}.qc-film video{display:block;width:100%;height:auto;border-radius:10px;background:#000}
 .qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
@@ -261,7 +262,7 @@ def md(text, src_file):
     # goes with each request) and they say nothing a visitor needs.
     h = re.sub(r'(<a[^>]*>\s*)?<img[^>]*img\.shields\.io[^>]*>(\s*</a>)?', "", h)
     h = re.sub(r"<p>\s*</p>", "", h)
-    return rewrite(h, src_file)
+    return rewrite(keep_flags(h), src_file)
 
 
 def section(text, heading, level=2):
@@ -281,6 +282,14 @@ MDIT = (MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough
         .use(anchors_plugin, min_level=1, max_level=6, slug_func=guide.heading_slug))
 
 
+def keep_flags(h):
+    """A command-line flag (--web-bind) stays two hyphens: WordPress turns
+    "--" into a dash outside <code>. A spaced "--" is the help's dash and
+    is left for WordPress to draw as one."""
+    return "".join(t if t.startswith("<") else re.sub(r"(?<![\w-])--(?=[A-Za-z])", "&#45;&#45;", t)
+                   for t in re.split(r"(<[^>]+>)", h))
+
+
 def md_help(text, src_file):
     # A wrapped line that starts "+ " (Shift\n+ Stop, a key chord) would
     # start a list in CommonMark; in the help it never does.
@@ -288,7 +297,7 @@ def md_help(text, src_file):
     h = MDIT.render(text)
     # WordPress turns "--" into a dash outside <code>, so --web-bind in
     # bold read "–web-bind"; as entities it stays two hyphens.
-    h = "".join(t if t.startswith("<") else t.replace("--", "&#45;&#45;") for t in re.split(r"(<[^>]+>)", h))
+    h = keep_flags(h)
     h = re.sub(r"<p>\s*</p>", "", h)
     return rewrite(h, src_file)
 
@@ -345,7 +354,7 @@ FEATURE_GROUPS = [
      "Design the rig in the Lighting Studio and view it in 3D in the Rig Overview, aim at marks on the stage, "
      "focus from the stage itself, "
      "and take the show to the next room with its focus.",
-     ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
+     ["the-lighting-studio", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
     ("running-the-show", "Run it safely, from anywhere",
      "Hazards that fire only in the show, one stop that always works, and GO from a board, "
      "a game controller or a follow spot op's hands.",

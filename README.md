@@ -116,7 +116,7 @@ edit a cue, and has Build's programmer strip. Build is a tab of the
 Everything view; the qlcconsole view hides it.
 → [Build](docs/features/build.md) · [Effects](docs/features/effects.md)
 
-### The Lighting Studio and the Rig Overview
+### The Lighting Studio
 
 <img src="docs/images/lighting-studio-stage-marks.png" alt="The Lighting Studio's top view: trusses with movers and pars, the curtain line, the apron and the number line, a target with its stage position" width="900" />
 
@@ -128,8 +128,7 @@ marks (centre line, **curtain line**, **number line**) and the **apron**,
 so every target reads in crew terms (*SL 2.4 · US 3.1*, in the units
 set in **Settings ▸ Units**). **Stage
 targets** (a mark, a riser, a soloist) let moving heads aim at places
-instead of pan and tilt values. The **Rig Overview** (⇧⌘R, the picture at
-the top) is the show seen from the house: beams that land where they're
+instead of pan and tilt values. The **Rig Overview** (⇧⌘R) is the show seen from the house: beams that land where they're
 aimed, haze, gobos, LED bars glowing in their live colour.
 → [Lighting Studio](docs/features/lighting-studio.md) ·
 [Stage targets](docs/features/stage-targets.md)
