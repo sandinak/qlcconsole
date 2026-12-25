@@ -829,7 +829,7 @@ void WhyOn_Test::whyNotAnOperateEditIsBlind()
     QCOMPARE(w.whyNotTexts(), QStringList()
              << "Universe 1 has no output: nothing leaves the computer for it (Connections)"
              << "The Grand Master is at 0 %"
-             << "Cue 1 One is being edited blind (Operate): the edit reaches the stage only on GO");
+             << "Cue 1 One is being edited in Operate: the edit reaches the stage only on GO");
     QCOMPARE(w.whyNot.at(2).kind, WhyOn::Kind::BlindEdit);
     QCOMPARE(w.whyNot.at(2).cueId, c1);
     // A light the cue doesn't touch isn't blamed on it.

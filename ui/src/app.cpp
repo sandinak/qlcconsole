@@ -6444,6 +6444,13 @@ void App::setBlindView(bool on)
                 slotUniverseWritten(uni->id(), *uni->postGMValues());
     }
     updateBlindLook();
+    // The Show Tree's badge and the Workbench's line say BLIND only while it
+    // is on (Design's mute they hear from the map).
+    if (ShowTreeView *view = ShowTreeView::instance())
+        view->blindChanged();
+    if (ProgrammingManager *build = ProgrammingManager::instance())
+        if (build->workbench() != nullptr)
+            build->workbench()->blindChanged();
 }
 
 void App::refreshBlindView()
@@ -6745,8 +6752,8 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         stage = Stage::Live;
         text = tr("\u25cf LIVE \u00b7 Workbench: %1")
                    .arg(ProgrammingManager::instance()->workbench()->liveName());
-        tip = tr("The Workbench is playing what is loaded on the stage (Play Live). Click Back to "
-                 "Blind in the Workbench, or leave it, to take it off. Show-only fixtures still "
+        tip = tr("The Workbench is playing what is loaded on the stage (Play Live). Click Take Off "
+                 "Stage in the Workbench, or leave it, to take it off. Show-only fixtures still "
                  "wait for a GO.") + runningTip;
     }
     else if (!playing.isEmpty())

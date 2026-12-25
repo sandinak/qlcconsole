@@ -249,17 +249,21 @@ shows.
   palette used elsewhere, **Everywhere** (the palette itself, with how many
   places use it). It always opens on *This cue only*. Each press is an
   absolute value made the way **Colour…** makes one, and **Apply** is one
-  undo step. In Operate it says *Blind: reaches the stage on GO*.
+  undo step. In Operate the title starts *Shows on its next GO*;
+  **Everywhere** says *changes the stage now* when the live cue plays that
+  palette, because it does.
 - **One context bar.** A cue or layer page starts with one bar: **EDITING**
   and the cue whole, what it is (*CUE · Track · ↑3s ↓2s · hold GO*),
   **Focus**, **ⓘ** (its list and production, layers, what is on the rig,
   what fires it), **PREVIEW On stage | Screens only**, **Play**, **Replay**
-  and **Solo**. EDITING is green when the stage shows what you edit, blue when
-  it doesn't (Operate, Screens only, or stopped) and amber when a GO holds
-  the stage. Under it, only while the stage shows another cue, a
+  and **Solo**. EDITING is green when the stage shows what you edit and amber when
+  a GO holds the stage. When the stage doesn't show it, it is grey and says
+  why: **NOT ON STAGE** (Operate, or stopped), **SCREENS ONLY**, or, in
+  Operate with the live cue itself open, **SHOWS ON NEXT GO**. **BLIND**, in
+  blue, is there only while **Blind** is on. Under it, only while the stage shows another cue, a
   **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
   **Screens only** (Design) keeps the stage as it is: a cue you pick shows
-  in the rig views (Blind) and Play puts it on stage. Where it starts is
+  in the rig views and Play puts it on stage. Where it starts is
   **Settings** (⌘,) → **General** → **Show Tree** → **Preview in Design**:
   **On stage** (the default), **Screens only**, or **Screens only while a
   list runs**, which switches by itself: Screens only as soon as a cue
@@ -2126,8 +2130,8 @@ the tracked values (**Tracked in**, the **T** counts) after a move.
 **Undo.** Every move, typed number and renumber is one step on the tab's
 shared undo history, whatever it changed.
 
-**Operate.** These edits work in Operate as other tree edits do: they are
-blind. The running list picks up the new order and numbers at the next
+**Operate.** These edits work in Operate as other tree edits do: they wait
+for a GO. The running list picks up the new order and numbers at the next
 GO.
 
 **Older shows.** Numbers are saved as typed (`Number="2.5"`,
@@ -2567,9 +2571,15 @@ undoing the delete brings them back.
   chaser or the Virtual Console started is stopped.
 
 **Operate mode: only the run is live.** Selecting and editing a cue in
-the tree is blind: it doesn't touch the rig, and reaches the stage when the
-cue next plays, on GO. The top right says *"Live: editing is blind, changes
-reach the stage on GO"*, in blue — blind is blue everywhere.
+the tree doesn't touch the rig; it reaches the stage when the cue next
+plays, on GO, the live cue's own layers too. The top right says *"Operate:
+changes to this cue reach the stage on its next GO"*. This isn't Blind:
+that word, and its blue, show only while the **Blind** button is on.
+
+**One edit doesn't wait: a palette itself.** Change a named palette (its
+own page, or **Apply to: Everywhere**) and every cue playing it follows at
+once, the live one too. To change only the cue you have open, use **This cue
+only**.
 
 - **Blind**, in Operate, is the **Blind view**: the plot, the Lighting
   Studio and every fixture picture show the cue you are editing here
@@ -4228,7 +4238,8 @@ and *MIB · n* counts the lights a list set **On** is moving.
   stage's: a cue that also plays live isn't drawn in step with the stage,
   and an effect that follows MIDI, audio or a joystick shows without that
   input.
-- **Edits in Operate are blind** and reach the stage on the cue's next GO.
+- **Edits in Operate** reach the stage on the cue's next GO, except a change
+  to a palette the live cue plays, which shows at once.
 - **Import** doesn't carry a step's own speed master or Sub GO steps (a
   chaser step plays as a function layer).
 - **Sub-cues are one level** (no 4.1.1) and have no includes, mode or base.

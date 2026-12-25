@@ -9,8 +9,16 @@ model or playback path.
 ## Words
 
 - **Live**: what the stage plays. Shown in the theme's own colours.
-- **Blind**: an edit or a view that does not reach the stage. **Always
-  blue** (`ui/src/blindstyle.h`, one blue `#1565c0`, white words).
+- **Blind**: the Blind button is on (Design's mute or Operate's view).
+  **Always blue** (`ui/src/blindstyle.h`, one blue `#1565c0`, white words).
+- **Not on stage**: an edit the stage doesn't show, with Blind off.
+
+2026-12-25, Branson, with a cue open in Operate: "says editing in blind ..
+but not in blind mode?". The word had two meanings: the button, and any
+edit that waits for a GO. Now it is only the button. `OnView::blindOn()` is
+the one question; the badge, the header's line, the docked Workbench's band
+and line and the value picker's title ask it. In Operate with Blind off they
+say *not on stage* and *next GO*, in grey.
 
 ## Design: the latest action wins
 
@@ -34,9 +42,12 @@ show the edit"*; the Show Tree's line is blue.
 ## Operate: only the run is live
 
 - Only the Run (GO and its friends, VC cue lists, show control) reaches the
-  stage. Selecting and editing a cue in the Show Tree is blind; it plays as
-  edited on its next GO. The tree's line and the docked Workbench's say so,
-  in blue.
+  stage. Selecting and editing a cue in the Show Tree doesn't; it plays as
+  edited on its next GO. The tree's line and the docked Workbench's say so.
+- **Except a palette's own value**: scenes read a palette as they run, so
+  editing one the live cue plays changes the stage at once
+  (`showtreeview_test::whatAnEditInOperateReaches`). The tooltips and the
+  help say so. Whether it should wait for a GO is open.
 - The Run tab's click only picks the row (board Q441, 2026-12-05: a stray
   click used to move STANDBY and the next GO played it). **Load** or Enter,
   or a cue number typed and Enter, loads it (standby).
@@ -130,7 +141,7 @@ saying what is actually being visualized".
 - **A Run click in Design previews.** It was load-only; in Design it now
   also shows the cue (what you click is what you see; GO plays the same).
 - **Build's Workbench in Operate is unchanged**: what it loads plays live,
-  as before (a busking aid). Only the Show Tree's cues are blind. If "only
+  as before (a busking aid). Only the Show Tree's cues wait for a GO. If "only
   the run is live" should cover Build too, that is one line in
   `Workbench::startOperate()`.
 - **The Run tab's mode chip is a button** (2026-12-23): a click does what

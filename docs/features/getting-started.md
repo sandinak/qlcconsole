@@ -377,7 +377,7 @@ Operate**, or **-p**).
 | | Design | Operate |
 |---|---|---|
 | The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
-| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
+| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Off the stage, which keeps the show until a GO, or **Play Live** in the Workbench |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |

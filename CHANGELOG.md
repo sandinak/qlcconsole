@@ -14,6 +14,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.
+- **0.7: BLIND is said only while Blind is on** (the owner's report 2026-12-25: "says editing in blind .. but not in blind mode?"). The Show Tree's badge read EDITING · BLIND any time the console was in Operate. With Blind off it now says **NOT ON STAGE**, **SCREENS ONLY** or, for the live cue, **SHOWS ON NEXT GO**, in grey; the Workbench's line and band do the same, and its *Back to Blind* is **Take Off Stage**. The value picker's **Everywhere** says *changes the stage now* when the live cue plays that palette: it always did, without saying so. `ShowTreeView_Test::blindIsSaidOnlyWhileBlindIsOn`, `::whatAnEditInOperateReaches`.
 
 ### Added
 - **0.7: the Behringer X-Touch One runs the show** (owner's ask 2026-12-24): plug it in, in its MC Std mode, and it sets itself up. **PLAY** is GO, **◀◀** Back, **STOP** with **▶▶** the emergency stop (STOP alone only releases the cue lists), the motor fader the Grand Master, **MARKER** to **DROP** the cue's hits H1 to H4, **F1** to **F6** the console keys. Its little screen shows the number and name of the next cue, and its amber display the cue that is on. Every other key does nothing, and pressing **BANK**, **CHANNEL**, **MASTER** or **SELECT** by accident changes nothing. In its other mode the footer says so and how to change it. Drawn and tested from Behringer's documents on a simulated board; not tried on a real one yet. `XTouchOne_Test`.
@@ -255,6 +256,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+- **0.7: the cue page's top bar shows all of its text.** In a narrow window the summary (*CUE · List default · ↑2s ↓0s · hold GO*) was cut off top and bottom, and on a Mac the arrow of a lit **MIB** covered its last letter (2026-12-25). `ShowTreeView_Test::theContextBarNeverCutsItsText`.
 - **No crash when a web command presses an animation's knob as if it were a button.**
 - **No crash from a web cue list with nothing attached**, or from tapping a cue that has since been deleted.
 - **The web command getWidgetFunction answers for the show's first function** (ID 0), not "Undefined".

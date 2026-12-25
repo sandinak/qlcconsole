@@ -1404,6 +1404,8 @@ public:
     /** Where the words start in a numbered name ("1.2.0 Chorus" -> 6,
      *  "01-02.03-Chorus" -> 9); 0 when it has no leading number. */
     static int wordsStart(const QString &name);
+    /** Blind went on or off: the badge and the lines that name it follow. */
+    void blindChanged() { slotPreviewChanged(); }
 private slots:
     /** A cue the user picked (docs/design/LIVE_BLIND.md): the latest
      *  action wins over a run's hold. */
@@ -1577,6 +1579,9 @@ private:
     QString contextStageText(quint32 *stageCue = nullptr) const;
     QString contextInfoText() const;
     int contextEditingRole() const;
+    /** The badge beside the cue in edit: "EDITING", and where it shows.
+     *  BLIND only while Blind is on (OnView::blindOn()). */
+    QString contextEditingBadge() const;
     void pagePlayClicked();
     /** The page's Replay: the whole cue, on a layer's page too (his pick,
      *  2026-12-23: "replay should [be] cue level"). */
