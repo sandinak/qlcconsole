@@ -28,12 +28,17 @@ add_library(${module_name}
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
     appsettings.cpp appsettings.h
+    appsignals.cpp
+    signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
+    rigmenus.cpp rigmenus.h
+    menusections.cpp menusections.h
+    cuechooser.cpp cuechooser.h
     groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
@@ -77,6 +82,7 @@ add_library(${module_name}
     efxpreviewarea.cpp efxpreviewarea.h
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
+    groupundo.cpp groupundo.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h
@@ -136,6 +142,8 @@ add_library(${module_name}
     monitor/monitorfixturepropertieseditor.cpp monitor/monitorfixturepropertieseditor.h monitor/monitorfixturepropertieseditor.ui
     monitor/monitorgraphicsview.cpp monitor/monitorgraphicsview.h
     monitor/monitorlayerspanel.cpp monitor/monitorlayerspanel.h
+    monitor/plotstack.cpp monitor/plotstack.h
+    monitor/monitorgraphicsview_draworder.cpp
     monitor/monitorruler.cpp monitor/monitorruler.h
     monitor/monitorimageitem.cpp monitor/monitorimageitem.h
     monitor/monitorinventorypanel.cpp monitor/monitorinventorypanel.h
@@ -298,6 +306,7 @@ add_library(${module_name}
     readylight.cpp readylight.h
     valuenudge.cpp valuenudge.h
     stagepane.cpp stagepane.h
+    onview.cpp onview.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h

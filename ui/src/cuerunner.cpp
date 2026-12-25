@@ -47,6 +47,7 @@
 #include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QGuiApplication>
 #include <QApplication>
 #include <QTime>
 #include <QLocale>
@@ -1025,7 +1026,14 @@ void CueRunner::makeButtons()
         m_doc->showControl()->subGoRelease(m_size == Full ? ShowControl::RouteRunTab : ShowControl::RouteVcRunner);
     });
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
-    connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
+    connect(m_back, &QToolButton::clicked, this, [this]() {
+        if (QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier))
+            toStart();
+        else if (canBack(chaser()))
+            back();
+        else
+            emit said(tr("Nothing is playing to go back from. Shift + Back goes to the beginning."));
+    });
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);
     connect(m_stop, &QToolButton::clicked, this, &CueRunner::stopPressed);
     // Not a widget: it outlives a rebuild (setSize), so made once.
@@ -1861,6 +1869,8 @@ void CueRunner::buildFullLayout()
                 else if (m_doc->inputOutputMap()->blackout())
                     m_doc->inputOutputMap()->setBlackout(false);
             }
+            else if (m_recovery == RecoverStopDesign)
+                showStoppedCue();
             else if (!m_recoverCue.isEmpty())
                 load(m_recoverCue);
             clearRecovery();
@@ -1888,6 +1898,8 @@ void CueRunner::buildFullLayout()
             if (m_doc->mode() != Doc::Operate)
                 clearRecovery();
         });
+        // Design: stopped until a cue is clicked, shown or run.
+        connect(m_doc->showTree(), &ShowTreeController::stopHeldChanged, this, &CueRunner::onStopHeld);
     }
 
     /* R1: the Run tab at a glance. Two panes over the list, readable from
@@ -2025,15 +2037,37 @@ void CueRunner::buildFullLayout()
         capRow->addWidget(m_now, 1);
         onStageLay->insertLayout(0, capRow);
     }
-    // Under what plays: where the curtains and lifts are, which no cue's
-    // look says, and what Back would move. Nothing without one.
-    m_machines = new QLabel(this);
-    m_machines->setObjectName(QStringLiteral("crMachines"));
-    m_machines->setWordWrap(true);
-    m_machines->setToolTip(tr("Curtains, lifts and other machinery keep their place until a cue or a person "
-                              "moves them: where each one is, and the cue that put it there"));
-    m_machines->hide();
-    v->addWidget(m_machines);
+    /* On the stage pane: where the curtains and lifts are, which no cue's look
+       says; on Standby: what GO or Back would move. Each a line of its own,
+       there for good in a show with a machine (the list must not jump). */
+    {
+        auto line = [&](QFrame *pane, QVBoxLayout *in, const char *name) {
+            QLabel *l = new QLabel(pane);
+            l->setObjectName(QLatin1String(name));
+            l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            l->setMinimumWidth(1);
+            l->hide();
+            in->addWidget(l);
+            return l;
+        };
+        m_machines = line(m_onStage, onStageLay, "crMachines");
+        m_moves = line(m_standbyPane, standbyLay, "crMoves");
+        // The moves a person was asked for: Done, once each is made.
+        m_handDone = new QWidget(m_onStage);
+        m_handDone->setObjectName(QStringLiteral("crHandDone"));
+        QHBoxLayout *done = new QHBoxLayout(m_handDone);
+        done->setContentsMargins(0, 0, 0, 0);
+        done->addStretch(1);
+        m_handDone->setMinimumHeight(QToolButton().sizeHint().height());
+        m_handDone->hide();
+        onStageLay->addWidget(m_handDone);
+        // Queued: the button pressed is deleted as its row is redrawn.
+        connect(m_doc->stageMachines(), &StageMachines::handCallsChanged, m_handDone,
+                [this]() { refresh(); }, Qt::QueuedConnection);
+        QFont bold = m_moves->font();
+        bold.setBold(true);
+        m_moves->setFont(bold);
+    }
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -2878,6 +2912,10 @@ void CueRunner::setRunnerSize(Size size)
     m_tree = nullptr;
     m_now = nullptr;
     m_machines = nullptr;
+    m_moves = nullptr;
+    m_handDone = nullptr;
+    m_handCalls.clear();
+    m_handWords.clear();
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -3204,6 +3242,11 @@ void CueRunner::go()
 void CueRunner::back()
 {
     execute(ShowControl::Back);
+}
+
+void CueRunner::toStart()
+{
+    execute(ShowControl::ToStart);
 }
 
 void CueRunner::subGo()
@@ -3851,7 +3894,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext) const
     if (crew == nullptr || cue == nullptr)
         return QString();
     QStringList parts;
-    for (const ShowTree::CrewCall &c : cue->calls)
+    for (const ShowTree::CrewCall &c : crew->callsOf(cueId))
     {
         const QString name = crew->stationName(c.station);
         if (name.isEmpty())
@@ -3973,6 +4016,10 @@ void CueRunner::updateStates()
     const int standby = ch == nullptr ? -1 : sc->standbyStep(ch);
     const bool loaded = ch != nullptr && sc->loadedStep(ch->id()) >= 0;
     const int loadedSub = loaded ? sc->loadedSubCue(ch->id()) : -1;
+    // "GO brings it back" only while it does (another cue loaded, the beginning).
+    if (m_recovery == RecoverStop && !m_recoverCue.isEmpty() && standby >= 0
+        && (loaded || ch->stepCue(standby) != m_recoverCue))
+        clearRecovery();
     const int subNext = running && ch->isSubGoStep(cur) ? ch->nextSubCueIndex() : -1;
 
     // The fade of what plays: the sub-cue's own when it has sub-cues.
@@ -4106,12 +4153,15 @@ void CueRunner::updateStates()
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
         // A curtain on the move first: it is what must not be cut short.
         const QString moves = m_doc->stageMachines()->goMoves(ch);
+        const QString handCalls = m_doc->stageMachines()->goCalls(ch);
         if (!moves.isEmpty())
             t += tr(" — moves %1").arg(moves);
+        if (!handCalls.isEmpty())
+            t += tr(" — calls %1").arg(handCalls);
         if (toCue != invalidId())
         {
             const QString what = st->changeLine(nowCue, toCue);
-            if (moves.isEmpty())
+            if (moves.isEmpty() && handCalls.isEmpty())
                 t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
             else if (!what.isEmpty())
                 t += QStringLiteral(" · ") + what;
@@ -4212,7 +4262,8 @@ void CueRunner::updateStates()
             m_subBack->setVisible(showSubs);
         }
     }
-    m_back->setEnabled(canBack(ch));        // = running
+    // Stopped partway down: Shift + Back still has somewhere to go.
+    m_back->setEnabled(canBack(ch) || (standby >= 0 && standby != ch->firstPlayableStep()));
     refreshMachines(ch);
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
@@ -4225,7 +4276,7 @@ void CueRunner::updateStates()
         flags |= FlagGo;
     if (m_subGo->isEnabled())
         flags |= FlagSubGo;
-    if (m_back->isEnabled())
+    if (canBack(ch))
         flags |= FlagBack;
     if (m_subBack->isEnabled())
         flags |= FlagSubBack;
@@ -4246,25 +4297,89 @@ void CueRunner::updateStates()
 
 QString CueRunner::backTip()
 {
-    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)");
+    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped). Shift + click: back to the "
+              "beginning, the list's first cue is next and nothing plays until GO");
 }
 
 void CueRunner::refreshMachines(const Chaser *ch)
 {
-    const QString back = m_doc->stageMachines()->backMoves(ch);
-    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
+    // What a motor does and what a person is asked to do, said apart.
+    auto press = [](const QString &moves, const QString &calls, const QString &what, const QString &asks) {
+        QStringList said;
+        if (!moves.isEmpty())
+            said << what.arg(moves);
+        if (!calls.isEmpty())
+            said << asks.arg(calls);
+        return said.join(QStringLiteral(" · "));
+    };
+    const StageMachines *machines = m_doc->stageMachines();
+    const QString tip = press(machines->backMoves(ch), machines->backCalls(ch),
+                              tr("Back moves %1"), tr("Back calls %1"));
     const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
     if (m_back->toolTip() != full)
         m_back->setToolTip(full);
-    if (m_machines == nullptr)
+    if (m_machines == nullptr || m_moves == nullptr)
         return;
-    QStringList lines = m_doc->stageMachines()->held();
+    refreshHandDone();
+    const QString held = machines->held().join(QStringLiteral(" · "));
+    const QString go = press(machines->goMoves(ch), machines->goCalls(ch), tr("GO moves %1"), tr("GO calls %1"));
+    QStringList presses;
+    if (!go.isEmpty())
+        presses << go;
     if (!tip.isEmpty())
-        lines << tip;
-    const QString text = lines.join(QStringLiteral(" · "));
-    if (m_machines->text() != text)
-        m_machines->setText(text);
-    m_machines->setVisible(!text.isEmpty());
+        presses << tip;
+    const QString moves = presses.join(QStringLiteral(" · "));
+    for (const auto &line : { qMakePair(m_machines, held), qMakePair(m_moves, moves) })
+    {
+        if (line.first->text() != line.second)
+        {
+            line.first->setText(line.second);
+            line.first->setToolTip(line.second);
+        }
+        line.first->setVisible(!held.isEmpty() || !moves.isEmpty());
+    }
+}
+
+void CueRunner::refreshHandDone()
+{
+    if (m_handDone == nullptr)
+        return;
+    // The row keeps its height while the show has any: the list must not jump.
+    m_handDone->setVisible(m_doc->stageMachines()->hasHandMoved());
+    QList<QPair<quint32, quint32> > calls;      // fixture, serial
+    QStringList words;
+    for (const StageMachines::HandCall &c : m_doc->stageMachines()->handCalls())
+        if (!c.done)
+        {
+            calls << qMakePair(c.move.fixture, c.serial);
+            words << tr("Done: %1 %2").arg(c.move.name, c.move.to);
+        }
+    // Only a changed row is rebuilt: a button under the finger stays.
+    if (calls == m_handCalls && words == m_handWords)
+        return;
+    m_handCalls = calls;
+    m_handWords = words;
+    qDeleteAll(m_handDone->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly));
+    QHBoxLayout *row = static_cast<QHBoxLayout *>(m_handDone->layout());
+    for (int i = 0; i < calls.count(); ++i)
+    {
+        QToolButton *b = new QToolButton(m_handDone);
+        b->setObjectName(QStringLiteral("crHandDone%1").arg(calls.at(i).first));
+        b->setText(words.at(i));
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setToolTip(tr("Press when you see it there, or when the crew says so. Until then it is only "
+                         "\"called\". GO never waits for it. The crew station's phone has the same button."));
+        const QPair<quint32, quint32> call = calls.at(i);
+        connect(b, &QToolButton::clicked, this, [this, call]() {
+            m_doc->stageMachines()->confirmHandMove(call.first, call.second);
+        });
+        row->insertWidget(i, b);
+    }
+}
+
+QString CueRunner::movesText() const
+{
+    return m_moves == nullptr ? QString() : m_moves->text();
 }
 
 QString CueRunner::machinesText() const
@@ -4866,6 +4981,8 @@ void CueRunner::setRecovery(Recovery kind, const QString &text, const QString &a
     m_recoverAct->setVisible(!action.isEmpty());
     m_recoverAct->setToolTip(kind == RecoverBlackout
         ? tr("Let the blackout go: the lights come back to the cues running underneath")
+        : kind == RecoverStopDesign
+        ? tr("Put this cue back on stage to work on. It doesn't run the cue list or move it on.")
         : tr("LOAD it: it waits on standby, nothing plays and the stage stays as it is. GO plays it."));
     applyGlanceColours();
     setMessageShown(m_recoverBar, true);
@@ -4928,8 +5045,64 @@ void CueRunner::onListStopped(quint32 chaserId)
     else
         text = all ? tr("Stopped everything at %1 (%2).").arg(what, clockNow())
                    : tr("Stopped at %1 (%2).").arg(what, clockNow());
-    setRecovery(all ? RecoverStopAll : RecoverStop, text,
-                cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+    // Stop stops in place: its cue is next already. Stop All offers it.
+    if (!all && !cue.isEmpty())
+        setRecovery(RecoverStop, tr("%1 GO brings it back.").arg(text), QString(), cue);
+    else
+        setRecovery(all ? RecoverStopAll : RecoverStop, text,
+                    cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+}
+
+quint32 CueRunner::stoppedCue() const
+{
+    // The Show Tree's cue, if it has one in edit; else the last one run.
+    const ShowTreeController *st = m_doc->showTree();
+    if (st->previewedCue() != ShowTree::invalidId())
+        return st->previewedCue();
+    const CueList *list = st->cueList(listId());
+    const Chaser *ch = chaser();
+    if (list == nullptr || ch == nullptr || m_lastPlayingStep < 0 || m_lastPlayingStep >= ch->stepsCount())
+        return ShowTree::invalidId();
+    const QString number = ch->stepCue(m_lastPlayingStep);
+    for (int i = 0; i < list->cues.count(); ++i)
+        if (st->cueNumber(*list, i) == number)
+            return list->cues.at(i).id;
+    return ShowTree::invalidId();
+}
+
+void CueRunner::onStopHeld(bool on)
+{
+    if (!on)
+    {
+        if (m_recovery == RecoverStopDesign)
+            clearRecovery();
+        return;
+    }
+    // Operate and Rehearsal have onListStopped()'s line; a compact Run none.
+    if (m_doc->mode() != Doc::Design || m_recoverBar == nullptr)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    const CueList *list = cueId == ShowTree::invalidId() ? nullptr : st->listOfCue(cueId);
+    setRecovery(RecoverStopDesign,
+                // Short: a longer line folds behind "+1 More" in a narrow window.
+                tr("STOPPED. Click a Show Tree cue, or GO."),
+                list == nullptr ? QString() : tr("Show Cue %1").arg(st->cueNumber(*list, list->indexOf(cueId))),
+                QString());
+    m_recoverText->setToolTip(tr("Everything was stopped at %1. Click a cue in the Show Tree to show it on stage "
+                                 "and work on it, or press GO to run the cue list.").arg(clockNow()));
+}
+
+void CueRunner::showStoppedCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    if (cueId == ShowTree::invalidId() || m_doc->mode() != Doc::Design)
+        return;
+    // Its own pick leaves the stage with this tab; the Show Tree's is its own.
+    if (st->previewedCue() != cueId)
+        m_pickedCue = cueId;
+    st->pickCue(cueId);
 }
 
 void CueRunner::onBlackoutChanged(bool on)

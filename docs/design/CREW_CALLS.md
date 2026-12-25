@@ -104,6 +104,19 @@ Messages: `QLC+CREW|hello`, `pair|…`, `beat` (every 250 ms, answered
 for the crew PIN (below). An ack names the cue it stood by for, so an ack sent just as
 the standby moved never lands on the next cue.
 
+### Calls a hand-moved machine makes
+
+Machinery set to **Moved by: a person** (`Fixture::isMovedByPerson()`,
+`<MovedBy Station="1">Person</MovedBy>` in its `<Fixture>`) makes its own
+calls: `StageMachines::handMoves()` finds the cues that move it, and
+`CrewCalls::callsOf()` / `upcoming()` / `onNow()` add them to the typed ones.
+Nothing is written on the cue. A move called at its GO stays on the station's
+phone (`moves` in the state, each with its fixture and a serial) until
+`QLC+CREW|done|<fixture>|<serial>`, answered `CREW|doneack|ok|needpin|nocall`;
+the Run tab has the same Done. The serial is the call's own, so a late Done
+never lands on a newer call. Until then the curtain is "called open", never
+"open"; GO does not wait. Live only, like the acks.
+
 *Since 2026-12-24 (0.7)* it also lets a spotter's phone in: only one paired
 by that spotter's QR, with *Spotters use their phones* on, and that page
 alone (`WebAccessSpotter::crewPinOpens()`). A printed sheet carries it, and

@@ -100,6 +100,10 @@ private slots:
     // Where the curtains are, and what a press would move, in words.
     void theCurtainSaysSinceWhenItIsHeld();
     void aJumpSaysWhichCurtainItMoves();
+    /** Moved by a person: the cue calls it, and it is open only once
+     *  somebody says so */
+    void aCurtainPulledByHandIsCalledUntilDone();
+    void aSubCueCallsTheCurtainAtItsOwnNumber();
     // Solo, Stop, another pick, a Test: none closes an open curtain, on the
     // rig or on the plot.
     void noPreviewControlClosesTheCurtain_data();

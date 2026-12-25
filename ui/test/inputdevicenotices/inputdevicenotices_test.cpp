@@ -361,6 +361,46 @@ void InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid()
     QVERIFY(!footerEntry().key.isEmpty());
 }
 
+/* The owner, 2026-12-24 (the X-Touch on ender): the footer's not-connected
+   line offers Not Used on This Computer; said, the line goes, the show keeps
+   the device, and plugged in again it is said when it goes, as before. */
+void InputDeviceNotices_Test::aDeviceNotUsedHereIsNotSaid()
+{
+    auto cleanup = qScopeGuard([]() { SurfaceAutoPatch::setNotUsedHere(kPad, false); });
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+    const QStringList labels = ShowStatus::instance()->actionLabels(QStringLiteral("input.devices"));
+    const int at = labels.indexOf(QStringLiteral("Not Used on This Computer"));
+    QVERIFY2(at > 0, qPrintable(labels.join(", ")));
+    // No hazard key of this computer is on it: nothing modal to answer.
+    QVERIFY(InputDeviceNotices::hazardKeysOn(m_doc, { kPad }).isEmpty());
+
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QVERIFY(ShowStatus::instance()->runAction(QStringLiteral("input.devices"), nullptr, QVariantList() << 1u, at));
+    QVERIFY(SurfaceAutoPatch::notUsedHere(kPad));
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.at(0).at(0).toString().contains("not used on this computer"), qPrintable(said.at(0).at(0).toString()));
+    notices.settleNow();
+    QVERIFY(footerEntry().key.isEmpty());
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, 1));      // kept in the show, quiet here
+
+    // Plugged in again: used again by itself, and said when it goes.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(kPad));
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+}
+
 void InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped()
 {
     /* The Run tab's Remotes row: a controller here, gone (DROPPED), back,

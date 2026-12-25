@@ -75,8 +75,11 @@ private slots:
     void aBackInOperateOffersTheCueItLeft();
     void aBlackoutSaysSoUntilItIsLetGo();
     void designHasNoRecoveryStrip();
+    void stopAllInDesignSaysStoppedAndTheWayOut();
     // A curtain: where it is, and which press would move it.
     void aCurtainIsSaidHeldAndWarnedOf();
+    /** Moved by a person: GO calls it, and Done on the Run tab says it is made */
+    void aCurtainPulledByHandHasADoneButton();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
     void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,

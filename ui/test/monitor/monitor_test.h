@@ -549,6 +549,7 @@ private slots:
     void editingANetworkNodeRebuildsThePlot();
     void theNetworkReportOpensFromTheStudio();
     void aFixtureOnATowerIsListedUnderThatTower();
+    void aDraggedLayerGoesWhereItIsDropped();
     /** "pipes/booms still list their fixtures loose in Layers": a fixture on
      *  a pipe or boom is listed under it, as on a tower. */
     void aFixtureOnAPipeOrBoomIsListedUnderIt();
@@ -619,6 +620,7 @@ private slots:
     void keptLandingsFollowTheDecks();
     void aPoolOnADeckIsDrawn();
     void theGpuDrawsWhatTheCpuDraws();
+    void changingLightDoesNotMoveTheDepthRange();
     /** A test program never draws on the GPU unless its run asks with
      *  QLC_TEST_GPU=1, even when the test itself sets QLC_RIG_GPU=1: on
      *  macOS 27 each new peak of Metal test processes grew WindowServer
@@ -1166,6 +1168,10 @@ private slots:
     /** A Plot Layers drop onto a locked layer, or a vanished group, says why
      *  (wfaudit-silent-failures) */
     void aRefusedLayersDropSaysWhy();
+    void anAltClickOnTheArrowOpensTheWholeBranch();
+    void aLightDraggedOutOfAFixtureGroupLeavesIt();
+    void mountedLightsAreFiledInAGroup_data();
+    void mountedLightsAreFiledInAGroup();
 
     /** The pan turn (PanTurn): Fixture Properties' row and its three
      *  actions, each one undo step; Cancel puts it back; a 360 has none. */

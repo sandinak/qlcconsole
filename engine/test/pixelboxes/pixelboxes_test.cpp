@@ -23,6 +23,7 @@
 #include <QXmlStreamWriter>
 #include <QScopeGuard>
 #include <QtTest>
+#include <thread>
 #include <QFile>
 #include <QDir>
 
@@ -37,6 +38,7 @@
 #include "showcontrol.h"
 #include "showtreemodel.h"
 #include "qlcpalette.h"
+#include "spreadlayer.h"
 #include "effectruns.h"
 #include "effectscriptrunner.h"
 #include "effectinstance.h"
@@ -120,6 +122,9 @@ void PixelBoxes_Test::init()
 
 void PixelBoxes_Test::cleanup()
 {
+    if (m_byHand)                   // centreOutBreathe() took the frames over
+        m_doc->masterTimer()->start();
+    m_byHand = false;
     for (Function *f : m_doc->functions())
         f->stop(FunctionParent::master());
     run(40);
@@ -850,6 +855,8 @@ void PixelBoxes_Test::aPersistentOnceBreathesAgainOnTheNextRun()
         go();                                       // tracked through
         run(200);
         QVERIFY(m_doc->showControl()->execute({ ShowControl::Stop, QString(), QString() }));
+        // Stop keeps its place: back to the cue that sets it.
+        QVERIFY(m_doc->showControl()->execute({ ShowControl::ToStart, QString(), QString() }));
         run(200);
     }
 }
@@ -916,3 +923,431 @@ void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone()
 }
 
 QTEST_MAIN(PixelBoxes_Test)
+
+/****************************************************************************
+ * An early GO: the wave on its way finishes
+ ****************************************************************************/
+
+bool PixelBoxes_Test::centreOutBreathe(int runs, QLCPalette::EarlyGo early)
+{
+    m_doc->masterTimer()->stop();                   // frames by hand from here
+    m_byHand = true;
+    m_born.clear();
+    m_own.clear();
+    m_now = 0;
+    if (!breatheOnTheStepTops(1.0, runs))
+        return false;
+    QLCPalette *b = m_doc->palette(palette(QStringLiteral("Breathe")));
+    b->setEarlyGo(early);
+    b->setEffectParamValue(QStringLiteral("minDim"), 0.0);
+    b->setEffectParamValue(QStringLiteral("__spreadAmount"), 0.5);
+    b->setEffectParamValue(QStringLiteral("__spreadAxis"), int(SpreadLayer::FromTarget));
+    b->setEffectParamValue(QStringLiteral("__spreadDirection"), int(SpreadLayer::Reverse));
+    return true;
+}
+
+QList<int> PixelBoxes_Test::tops() const
+{
+    QList<int> out;
+    for (quint32 fid : m_doc->fixtureGroup(group(QStringLiteral("StepTops")))->fixtureList())
+        out << int(uchar(sends(m_doc->fixture(fid)->name(), kTopWhite, 1).at(0)));
+    return out;
+}
+
+QList<QList<int> > PixelBoxes_Test::play(int ms)
+{
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QList<QList<int> > out;
+    /* Off the main thread, as the app ticks: what a tick says of its
+       functions is queued, never handled while it holds the universes. */
+    const auto tick = [this]()
+    {
+        std::thread(&PixelBoxes_Test::frame, this).join();
+        QCoreApplication::sendPostedEvents();
+    };
+    for (int t = 0; t < ms; t += 20)
+    {
+        m_now += 20;
+        tick();                                     // the cues: scenes start and stop
+        for (EffectInstance *inst : std::as_const(runner->m_instances))
+        {
+            // Its own clock, to see it start its run over (restartRun())
+            inst->setOffStageClock(-1);
+            const qint64 own = inst->runMs();
+            if (!m_born.contains(inst) || own < m_own.value(inst))
+                m_born.insert(inst, m_now);
+            m_own.insert(inst, own);
+            inst->setOffStageClock(m_now - m_born.value(inst));
+            // ... and its fade's: by the wall, a fast machine never saw one end
+            inst->setDepthClock(inst->depthClockMs() + 20);
+        }
+        runner->slotTick();
+        tick();
+        for (auto it = m_born.begin(); it != m_born.end();)
+            it = runner->m_instances.contains(const_cast<EffectInstance *>(it.key())) ? std::next(it) : m_born.erase(it);
+        out << tops();
+    }
+    return out;
+}
+
+/* The most any one head moves from one frame to the next: a 1 s breath to
+   20% moves under 4 in 20 ms; a wave cut or started over, tens. */
+static int biggestStep(const QList<QList<int> > &frames)
+{
+    int most = 0;
+    for (int i = 1; i < frames.size(); ++i)
+        for (int h = 0; h < frames.at(i).size(); ++h)
+            most = qMax(most, qAbs(frames.at(i).at(h) - frames.at(i - 1).at(h)));
+    return most;
+}
+
+/* How many times head @p h rises past half of 20% in @p frames. */
+static int breaths(const QList<QList<int> > &frames, int h)
+{
+    int n = 0;
+    for (int i = 1; i < frames.size(); ++i)
+        if (frames.at(i).at(h) > kTwentyPercent / 2 && frames.at(i - 1).at(h) <= kTwentyPercent / 2)
+            ++n;
+    return n;
+}
+
+static int lastOf(const QList<QList<int> > &frames)
+{
+    int most = 0;
+    for (int v : frames.last())
+        most = qMax(most, v);
+    return most;
+}
+
+/* The heads the wave gets to first and last: which peaks when, in one run. */
+static QPair<int, int> firstAndLast(const QList<QList<int> > &frames)
+{
+    QPair<int, int> r(0, 0);
+    QList<int> peak;
+    for (int h = 0; h < frames.first().size(); ++h)
+    {
+        int at = 0;
+        for (int i = 0; i < frames.size(); ++i)
+            if (frames.at(i).at(h) > frames.at(at).at(h))
+                at = i;
+        peak << at;
+        if (at < peak.at(r.first))
+            r.first = h;
+        if (at > peak.at(r.second))
+            r.second = h;
+    }
+    return r;
+}
+
+void PixelBoxes_Test::anEarlyGoLetsTheWaveFinish_data()
+{
+    QTest::addColumn<int>("early");
+    QTest::addColumn<bool>("ownCopy");
+    QTest::addColumn<bool>("persist");
+    QTest::newRow("the cue copied") << int(QLCPalette::EarlyGoAuto) << false << false;
+    QTest::newRow("the cue copied, Persist") << int(QLCPalette::EarlyGoAuto) << false << true;
+    QTest::newRow("its own copy of the effect") << int(QLCPalette::EarlyGoAuto) << true << false;
+    QTest::newRow("starts over") << int(QLCPalette::EarlyGoStartOver) << false << false;
+}
+
+void PixelBoxes_Test::anEarlyGoLetsTheWaveFinish()
+{
+    QFETCH(int, early);
+    QFETCH(bool, ownCopy);
+    QFETCH(bool, persist);
+    QVERIFY(centreOutBreathe(1, QLCPalette::EarlyGo(early)));
+    QLCPalette *b = m_doc->palette(palette(QStringLiteral("Breathe")));
+    b->setPersistent(persist);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 two = st->duplicateCue(m_cue);
+    QVERIFY(two != 0);
+    if (ownCopy)
+    {
+        QLCPalette *own = b->createCopy();
+        own->setName(QStringLiteral("Own"));
+        QVERIFY(m_doc->addPalette(own));
+        QVERIFY(st->setLayerLook(two, st->cue(two)->layers.first().id, st->lookForPalette(own->id())));
+    }
+    go();
+    QList<QList<int> > before = play(900);          // the last head at 40% of its way down... still lit
+    go();
+    const QList<QList<int> > after = play(1800);
+    const QPair<int, int> ends = firstAndLast(before + after.mid(0, 1));
+    QVERIFY2(before.last().at(ends.second) > kTwentyPercent / 2, qPrintable(QString::number(before.last().at(ends.second))));
+    if (early == QLCPalette::EarlyGoStartOver)
+    {
+        QVERIFY(biggestStep(QList<QList<int> >() << before.last() << after) > 20);
+        return;
+    }
+    // Nothing jumps, at the GO or when the first wave is done
+    const int step = biggestStep(QList<QList<int> >() << before.last() << after);
+    QVERIFY2(step <= 5, qPrintable(QString::number(step)));
+    // The new wave starts at the GO: its first head at its top half a breath on
+    QVERIFY2(after.at(25).at(ends.first) >= kTwentyPercent - 4, qPrintable(QString::number(after.at(25).at(ends.first))));
+    // ...and gets to the last head, which breathes once more, then all is dark
+    QCOMPARE(breaths(after, ends.second), 1);
+    QVERIFY2(lastOf(after) <= 1, qPrintable(QString::number(lastOf(after))));
+    // One engine is left, the new wave's
+    QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 1);
+}
+
+void PixelBoxes_Test::anEarlyGoOnOtherLightsLeavesTheFirstWaveAlone()
+{
+    QVERIFY(centreOutBreathe(1, QLCPalette::EarlyGoAuto));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 two = st->addCue(st->listOfCue(m_cue)->id, 0, QStringLiteral("Two"));
+    const quint32 layer = st->addLayer(two, groupTarget(group("TrussW-RGB")));
+    for (const QString &l : { QStringLiteral("White"), QStringLiteral("20%"), QStringLiteral("Breathe") })
+        QVERIFY(st->setLayerLook(two, layer, st->lookForPalette(palette(l))));
+    go();
+    const QList<QList<int> > before = play(900);
+    go();
+    int box = 0;
+    QList<QList<int> > after;
+    for (int i = 0; i < 80; ++i)
+    {
+        after << play(20);
+        box = qMax(box, int(uchar(sends("SR Truss Wash 1", 0, 1).at(0))));
+    }
+    const int step = biggestStep(QList<QList<int> >() << before.last() << after);
+    QVERIFY2(step <= 5, qPrintable(QString::number(step)));
+    for (int h = 0; h < after.first().size(); ++h)
+        QCOMPARE(breaths(after, h), 0);             // none breathes again
+    QVERIFY2(lastOf(after) <= 1, qPrintable(QString::number(lastOf(after))));
+    QVERIFY2(box > kTwentyPercent - 4, qPrintable(QString::number(box)));   // the boxes did
+}
+
+void PixelBoxes_Test::aFinishingWaveGivesWayToAnotherLookAndToStop()
+{
+    QVERIFY(centreOutBreathe(1, QLCPalette::EarlyGoAuto));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->listOfCue(m_cue)->id;
+    QVERIFY(st->duplicateCue(m_cue) != 0);
+    const quint32 dark = st->addCue(list, 1, QStringLiteral("Dark"));
+    const quint32 layer = st->addLayer(dark, groupTarget(group("StepTops")));
+    QLCPalette *off = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    off->setName(QStringLiteral("Off"));
+    off->setValue(0);
+    m_doc->addPalette(off);
+    QVERIFY(st->setLayerLook(dark, layer, st->lookForPalette(off->id())));
+    Look none;
+    for (const Look &l : st->cue(m_cue)->layers.first().looks)
+        if (isEffectKey(l.key))
+            none.key = l.key;
+    none.none = true;
+    QVERIFY(st->setLayerLook(dark, layer, none));
+    go();
+    play(900);
+    go();                                           // two waves at once
+    play(200);
+    QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 2);
+    go();                                           // Dark, no fade: both gone
+    QVERIFY(lastOf(play(160)) <= 1);
+    QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 0);
+
+    // From the top again, two at once, then a Stop
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    play(100);
+    go();
+    play(900);
+    go();
+    play(200);
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    QVERIFY(lastOf(play(160)) <= 1);
+    QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 0);
+}
+
+void PixelBoxes_Test::aLoopSetToFinishRunsItsLastWaveOut_data()
+{
+    QTest::addColumn<int>("early");
+    QTest::newRow("finish") << int(QLCPalette::EarlyGoFinish);
+    QTest::newRow("a new effect's loop stops") << int(QLCPalette::EarlyGoAuto);
+}
+
+void PixelBoxes_Test::aLoopSetToFinishRunsItsLastWaveOut()
+{
+    QFETCH(int, early);
+    QVERIFY(centreOutBreathe(0, QLCPalette::EarlyGo(early)));
+    ShowTreeController *st = m_doc->showTree();
+    // The next cue lets the step tops go and lights the boxes
+    const quint32 two = st->addCue(st->listOfCue(m_cue)->id, 0, QStringLiteral("Two"));
+    QVERIFY(st->setCueMode(two, CueMode::Block));
+    const quint32 layer = st->addLayer(two, groupTarget(group("TrussW-RGB")));
+    QVERIFY(st->setLayerLook(two, layer, st->lookForPalette(palette("White"))));
+    go();
+    const QList<QList<int> > before = play(1300);
+    go();
+    const QList<QList<int> > after = play(1700);
+    if (early == QLCPalette::EarlyGoAuto)
+    {
+        QVERIFY(lastOf(after.mid(0, 8)) <= 1);
+        return;
+    }
+    const int step = biggestStep(QList<QList<int> >() << before.last() << after);
+    QVERIFY2(step <= 5, qPrintable(QString::number(step)));
+    for (int h = 0; h < after.first().size(); ++h)
+        QVERIFY(breaths(after, h) <= 1);
+    // Over within the breath on its way and the spread behind it
+    QVERIFY2(lastOf(after.mid(0, 78)) <= 1, qPrintable(QString::number(lastOf(after.mid(0, 78)))));
+    QCOMPARE(m_doc->effectScriptRunner()->m_instances.size(), 0);
+}
+
+/* Replay takes a cue off to play it from its start (Scene::setSnap()): the
+   wave it was on is cut, not run out over the replay -- nor kept, Persist. */
+void PixelBoxes_Test::aReplayLeavesNoWaveBehind_data()
+{
+    QTest::addColumn<bool>("persist");
+    QTest::newRow("a wave") << false;
+    QTest::newRow("Persist") << true;
+}
+
+void PixelBoxes_Test::aReplayLeavesNoWaveBehind()
+{
+    QFETCH(bool, persist);
+    QVERIFY(centreOutBreathe(1, QLCPalette::EarlyGoAuto));
+    m_doc->palette(palette(QStringLiteral("Breathe")))->setPersistent(persist);
+    QVERIFY(m_doc->showTree()->duplicateCue(m_cue) != 0);
+    go();
+    play(900);
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QCOMPARE(runner->m_instances.size(), 1);
+    QVERIFY(runner->m_instances.first()->hasTail());
+    Scene *scene = qobject_cast<Scene *>(m_doc->function(runner->m_instances.first()->sceneId()));
+    QVERIFY(scene != nullptr);
+    scene->setSnap(true);
+    scene->stop(FunctionParent::master(), true);
+    for (const FunctionParent &p : scene->sources())
+        scene->stop(p);
+    play(40);
+    QVERIFY(!scene->isRunning());
+    QCOMPARE(runner->m_instances.size(), 0);
+    QCOMPARE(runner->m_parked.size(), 0);
+    scene->setSnap(false);
+}
+
+void PixelBoxes_Test::anEarlyGoDropsTheWavesNotBegun()
+{
+    QVERIFY(centreOutBreathe(5, QLCPalette::EarlyGoAuto));
+    QVERIFY(m_doc->showTree()->duplicateCue(m_cue) != 0);
+    go();
+    play(1300);                                     // the first head in its second breath
+    go();
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    play(1100);                                     // 2 cycles + half: 2.5 s
+    QCOMPARE(runner->m_instances.size(), 2);
+    play(300);
+    QCOMPARE(runner->m_instances.size(), 1);
+}
+
+/* A head with a dimmer of its own: the wave plays the dimmer and the colour
+   is the look's, which goes with its cue. It stays under the wave till that
+   is over (it faded away on the cue's fade, and the wave ran out dark), and
+   nothing glows up again behind it. */
+void PixelBoxes_Test::aFinishingWaveKeepsItsColourToTheEnd()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = oneCue();
+    const quint32 washes = group("AT-W-ALL");
+    const quint32 layer = st->addLayer(cue, groupTarget(washes));
+    const quint32 fx = effect("dimmer-phaser.js", "Breathe");
+    QLCPalette *b = m_doc->palette(fx);
+    b->setEffectParamValue("waveform", 0);
+    b->setEffectParamValue("rate", 0.5);
+    b->setEffectParamValue("minDim", 0.0);
+    b->setEffectParamValue("spread", 0);
+    b->setEffectParamValue(EffectRuns::runsKey(), 1);
+    for (quint32 p : { palette("Red"), palette("Full"), fx })
+        QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(p)));
+    // The next cue leaves the washes alone
+    const quint32 two = st->addCue(st->listOfCue(cue)->id, 0, QStringLiteral("Two"));
+    QVERIFY(st->setCueMode(two, CueMode::Block));
+    const quint32 tops = st->addLayer(two, groupTarget(group("StepTops")));
+    QVERIFY(st->setLayerLook(two, tops, st->lookForPalette(palette("White"))));
+    for (quint32 c : { cue, two })
+    {
+        Cue q = *st->cue(c);
+        q.fadeIn = q.fadeOut = c == cue ? 200 : 300;
+        QVERIFY(st->setCue(q));
+    }
+
+    const Fixture *wash = fixture("SR AT Wash 1");
+    QVERIFY(wash != nullptr);
+    const int red = int(wash->channelNumber(QLCChannel::Red, QLCChannel::MSB));
+    const int dimmer = int(wash->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, 0));
+    QCOMPARE(wash->channel(quint32(dimmer))->colour(), QLCChannel::NoColour);
+    const auto at = [&](int c) { return int(uchar(sends(wash->name(), c, 1).at(0))); };
+    /* Frame by frame: on a loaded machine the main thread came to the GO
+       120 ms late, and the red had gone part way down the cue's fade. */
+    m_doc->masterTimer()->stop();
+    m_byHand = true;
+    m_born.clear();
+    m_own.clear();
+    m_now = 0;
+    go();
+    for (int ms = 0; at(dimmer) <= 150 && ms < 5000; ms += 20)
+        play(20);
+    QVERIFY(at(dimmer) > 150);
+    QCOMPARE(at(red), 255);
+    go();
+    // Out from there, on its own red, however long the cue's fade is over
+    int low = 255, seen = 0, ms = 0;
+    for (; ms < 8000 && !m_doc->effectScriptRunner()->m_instances.isEmpty(); ms += 20)
+    {
+        play(20);
+        const int d = at(dimmer);
+        if (d < 40)
+            low = qMin(low, d);
+        if (d > 40)
+        {
+            QVERIFY2(low == 255, qPrintable(QString("back up at %1 ms: %2").arg(ms).arg(d)));
+            QVERIFY2(at(red) > 250, qPrintable(QString("red %1 at %2 ms").arg(at(red)).arg(ms)));
+            seen += ms > 600 ? 1 : 0;
+        }
+    }
+    QVERIFY(ms < 8000);
+    QVERIFY(seen > 0);                              // it did outlive the fade
+    play(400);
+    QCOMPARE(at(dimmer), 0);
+    QCOMPARE(at(red), 0);
+}
+
+/* An effect that points its heads never outlives its cue, whatever it is set
+   to: they go from where they are to the next cue's position on its fade. */
+void PixelBoxes_Test::aMoverNeverFinishesPastItsCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = oneCue();
+    const quint32 washes = group("AT-W-ALL");
+    const quint32 fx = effect("pantilt-phaser.js", "Circle");
+    m_doc->palette(fx)->setEarlyGo(QLCPalette::EarlyGoFinish);
+    const quint32 layer = st->addLayer(cue, groupTarget(washes));
+    for (quint32 p : { palette("Red"), palette("Full"), palette("Aim Center"), fx })
+        QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(p)));
+    const quint32 two = st->addCue(st->listOfCue(cue)->id, 0, QStringLiteral("Two"));
+    QVERIFY(st->setCueMode(two, CueMode::Block));
+    const quint32 next = st->addLayer(two, groupTarget(washes));
+    for (quint32 p : { palette("Red"), palette("Full"), palette("Aim Soloist DS") })
+        QVERIFY(st->setLayerLook(two, next, st->lookForPalette(p)));
+    Cue q = *st->cue(two);
+    q.fadeIn = q.fadeOut = 600;
+    QVERIFY(st->setCue(q));
+
+    const Fixture *wash = fixture("SR AT Wash 1");
+    const int pan = int(wash->channelNumber(QLCChannel::Pan, QLCChannel::MSB));
+    const auto at = [&]() { return int(uchar(sends(wash->name(), pan, 1).at(0))); };
+    go();
+    run(900);
+    const int before = at();
+    go();
+    run(40);
+    QVERIFY2(qAbs(at() - before) < 25, qPrintable(QString("%1 -> %2").arg(before).arg(at())));    // no jump
+    for (const EffectInstance *inst : std::as_const(m_doc->effectScriptRunner()->m_instances))
+        QVERIFY(inst->leaving().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(m_doc->effectScriptRunner()->m_instances.isEmpty(), 3000);
+    run(200);
+    const int there = at();
+    run(300);
+    QCOMPARE(at(), there);                          // still, at the next cue's position
+}

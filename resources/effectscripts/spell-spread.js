@@ -44,9 +44,10 @@
     effect.requires    = ["spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar
     effect.floorPlace     = true;   // fixture.floorX / floorY, inputs._floorBox: From a side
+    effect.mirrorPairs    = "edgeMatch";   // fixture.mirrorOf, while Edge Match is on
     effect.cueTime        = true;   // inputs._cueTime, for Spread over: The cue's time
     effect.naturalDurationMs = 8000;
-    effect.notes = "The look's colour reaches each light in turn: out from the look's Aim target (centre stage without one), or in from a side of the stage (From Upstage runs downstage, down the steps). A light keeps what the cue under it gives until the spell reaches it, then holds the colour for as long as the look plays. Give the effect its own colour (or use the look's). Spread Time is how long it takes to reach the last light (or take the cue's time). Edge makes the front ragged, with a faint glow just before; Flash is a bright edge as it arrives. Needs the rig placed in the 2D plan.";
+    effect.notes = "The look's colour reaches each light in turn: out from the look's Aim target (centre stage without one), or in from a side of the stage (From Upstage runs downstage, down the steps). A light keeps what the cue under it gives until the spell reaches it, then holds the colour for as long as the look plays. Give the effect its own colour (or use the look's). Spread Time is how long it takes to reach the last light (or take the cue's time). Edge makes the front ragged, with a faint glow just before; Edge Match has lights that mirror each other left and right of the target reached together; Flash is a bright edge as it arrives. Needs the rig placed in the 2D plan.";
     effect.fixtureTypes = [
         "rgb", "rgbw", "rgba", "rgbwa", "rgbwauv",
         "wash", "color", "colorwheel",
@@ -66,6 +67,9 @@
           activeWhen: [{ param: "spreadOver", is: [0] }] },
         { name: "edge",      label: "Edge",      description: "How ragged the front is: 0 a hard line, 1 lights reached early and late at random, each glowing faintly just before",
           type: "float", min: 0, max: 1, defaultValue: 0.2 },
+        { name: "edgeMatch", label: "Edge Match", description: "Left and Right: lights that mirror each other either side of the target are reached together, however ragged the Edge, even when they aren't placed quite the same. Off: each light on its own",
+          defaultValue: 0, values: ["Off", "Left and Right"],
+          activeWhen: [{ param: "from", is: [0, 1, 2] }] },
         { name: "flash",     label: "Flash",     description: "How bright and white a light flashes as the spell reaches it",
           type: "float", min: 0, max: 1, defaultValue: 0.5 },
         { name: "seed",      label: "Seed",      description: "Random seed for a ragged edge (same seed, same front)", type: "float", min: 1, max: 999, defaultValue: 1 }
@@ -96,7 +100,8 @@
            light is reached, until the heads or the spread change; what each
            shows once it is reached, until they or the colour do. Once every
            light has it, every tick is that same frame. */
-        var A = SPREAD.arrivals(fixtures, inputs, from, seed, spread, edge, state);
+        var A = SPREAD.arrivals(fixtures, inputs, from, seed, spread, edge, state,
+                                num(params.edgeMatch, 0) >= 0.5);
         var held = state ? state._held : undefined;
         if (held === undefined || held.places !== A || held.r !== c.r || held.g !== c.g || held.b !== c.b) {
             var frame = new Array(n), relay = new Int8Array(n);

@@ -282,6 +282,15 @@ public:
      *  GO after it (noteGo()), a switch of mode or another show. It holds
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
+
+    /** Everything is being stopped (the emergency stop, FixtureRest::
+     *  stopAll()): a timeline this ends takes no look to hold. Counted, so
+     *  a run tells a stop during it from one before. Any thread. */
+    void noteStopAll();
+    quint32 stopAllCount() const;
+    /** The fixtures a stop holds where they are (holdStageMachinery()).
+     *  Any thread. */
+    QSet<quint32> stageMachineryHeldIds() const;
     /** A GO was carried out (ShowControl, a VC cue list, the Show tab).
      *  The first one after a stop lets the stage machinery it held go
      *  (holdStageMachinery()); an automatic GO (a StampScope) does not. */
@@ -1150,6 +1159,12 @@ public:
      *  input thread's own path (HazardFastPath); invalid universe: none. */
     void setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                            quint32 killUniverse, quint32 killChannel);
+    /** Why the Board operator's hazards may not be armed now, whatever arms
+     *  them (the desk's Arm, a phone of theirs): this computer's Hazard kill
+     *  is set but nobody can press it (DeskRecord). Empty: they may. Arming
+     *  with no way to kill at once is never offered. Any thread. */
+    void setArmRefusal(const QString &why);
+    QString armRefusal() const;
     /** Quiescence before the keeper goes (second review N4): the input
      *  threads' path detached (a feed in flight waited for), every list's
      *  signals let go, and the fire layers closed and cleared. Called by
@@ -1404,6 +1419,7 @@ private:
     void guessesChanged();
     void watchChaser(class Chaser *chaser);
     void emitMachineryChanged();
+    std::atomic<quint32> m_stopAllCount { 0 };
     mutable QMutex m_machineMutex;
     QVector<Machine> m_machines;
     /** What is held now: fixture -> its channels' values (guarded) */
@@ -1626,6 +1642,8 @@ private:
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
     std::atomic<bool> m_lockedOut { false };       ///< setHazardLockout()
+    QString m_armRefusal;                          ///< setArmRefusal(), under m_armRefusalMutex
+    mutable QMutex m_armRefusalMutex;
     /** No run fires, arms or calls anything now */
     bool nothingFires() const
     {

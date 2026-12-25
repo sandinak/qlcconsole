@@ -181,6 +181,8 @@ private:
     AudioDecoder *m_decoder;
     /** output interface to render audio data got from m_decoder */
     AudioRenderer *m_audio_out;
+    /** Its fade out at the natural end asked for, this play */
+    bool m_endFading = false;
     /** Audio device to use for rendering */
     QString m_audioDevice;
     /** Name of the source audio file */
