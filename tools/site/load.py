@@ -177,6 +177,20 @@ HEADER = ("""<style>
 body:not(.home) .wp-block-post-content>h2,body:not(.home) .qc-guide h2{position:relative;padding-left:16px}
 body:not(.home) .wp-block-post-content>h2::before,body:not(.home) .qc-guide h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:4px;border-radius:2px;background:#ff9f2e}
 body:not(.home) .wp-block-post-content th{background:#f4f4f2}
+/* the front page's first band sits right under the menu (its style tag, not the band, came first, so the theme spaced the band off) */
+.wp-block-post-content>.qx{margin-block-start:0}
+/* the reading area: long code and wide tables scroll in their own box, never the page */
+.wp-block-post-content pre{overflow-x:auto;max-width:100%}
+.wp-block-post-content img{max-width:100%;height:auto}
+/* and nothing in it can widen the page (Chrome lets a block table's rows do so) */
+.wp-block-post-content{overflow-x:clip}
+.wp-block-post-content :not(pre)>code{overflow-wrap:anywhere}
+.qc-roles-wrap{max-width:100%;contain:paint}
+@media(max-width:700px){.wp-block-post-content table:not(.qc-roles){display:block;overflow-x:auto;max-width:100%}}
+/* gallery captions under their picture, not over it (on a phone they covered it) */
+.wp-block-gallery.has-nested-images figure.wp-block-image{flex-direction:column;align-items:stretch}
+.wp-block-gallery.has-nested-images figure.wp-block-image figcaption{position:static;background:none;color:inherit;max-height:none;overflow:visible;text-shadow:none;padding:.35em 0 0;font-size:13px;line-height:1.35;text-align:left}
+.wp-block-gallery.has-nested-images figure.wp-block-image:has(figcaption):before{display:none}
 /* in the News list each post keeps the theme's linked title; its band is just its opening line */
 .wp-block-query .qband{background:none;color:inherit;margin:0 auto 1em!important;max-width:var(--wp--style--global--content-size,760px)!important;border:0}
 .wp-block-query .qband::after,.wp-block-query .qband h1,.wp-block-query .qband .crumbs{display:none}
