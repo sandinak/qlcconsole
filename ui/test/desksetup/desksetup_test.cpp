@@ -271,7 +271,7 @@ void DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared()
     QCOMPARE(desk->state(D::HazardHold), D::NotConnected);
     QCOMPARE(chip.colour(), DeskChip::Amber);
     QCOMPARE(chip.text(), QStringLiteral("Desk: Hazard hold on USB2.0-MIDI Port 1 not connected"));
-    QVERIFY2(chip.toolTip().contains(QStringLiteral("▸ Hazards.")), qPrintable(chip.toolTip()));
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("▸ GO, STOP and Hazards.")), qPrintable(chip.toolTip()));
     chip.click();
     QCOMPARE(setUp.count(), 1);
     QCOMPARE(setUp.last().first().toBool(), true);
