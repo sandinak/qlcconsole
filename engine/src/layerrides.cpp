@@ -225,10 +225,44 @@ int LayerRides::level(quint32 layerId) const
     Ride r;
     if (!seed(layerId, &r))
         return -1;
+    /* Under an effect the stage is wherever its flicker is this frame, and a
+       fader read again (a hit fired, any refresh) jumped there. The level the
+       effect works from stays put. */
+    int steady = -1;
     int top = 0;
-    for (uchar v : std::as_const(r.base))
-        top = qMax(top, int(v));
+    for (auto it = r.base.constBegin(); it != r.base.constEnd(); ++it)
+    {
+        int v = it.value();
+        const quint32 ch = r.channel.value(it.key());
+        const Fixture *f = m_doc->fixture(it.key());
+        Universe *u = ch == EditLive::VirtualDimmer || f == nullptr
+                      ? nullptr : m_doc->inputOutputMap()->universe(f->universe());
+        if (u != nullptr && u->isEffectOn(it.key(), ch))
+        {
+            if (steady < 0)
+                steady = effectBase(layerId);
+            v = steady;
+        }
+        top = qMax(top, v);
+    }
     return top;
+}
+
+int LayerRides::effectBase(quint32 layerId) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    ResolvedCue rc;
+    if (st != nullptr && st->resolvedCue(stageCue(), &rc))
+        for (const ResolvedLayer &rl : rc.layers)
+            if (rl.layerId == layerId)
+            {
+                const int dim = QLCPalette::lookDimmerValue(m_doc, ShowTreeController::scenePalettes(rl));
+                if (dim >= 0)
+                    return qBound(0, qRound(dim * masterOf(stageCue())), 255);
+                break;
+            }
+    // No Dimmer look: an effect works from full.
+    return qBound(0, qRound(255 * masterOf(stageCue())), 255);
 }
 
 QList<quint32> LayerRides::riddenLayers() const
@@ -304,8 +338,7 @@ bool LayerRides::ride(quint32 layerId, uchar value, quint32 universe, quint32 ch
     {
         int current = r.value;
         if (current < 0)
-            for (uchar v : std::as_const(r.base))
-                current = qMax(current, int(v));
+            current = level(layerId);       // where its motor was sent
         FaderPickup &pick = m_pickups[(quint64(universe) << 32) | channel];
         pick.setSource(universe, channel);
         pick.setFact(m_doc->inputOutputMap()->faderFact(universe, channel));

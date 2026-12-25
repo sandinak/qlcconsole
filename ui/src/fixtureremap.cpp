@@ -540,6 +540,7 @@ void FixtureRemap::slotCloneSourceFixture()
     tgtFix->setBehaviourSetting(srcFix->behaviourSetting());
     // And what it kept of a hazard type row it left (H3): its protections go with it.
     tgtFix->setHazardKeep(srcFix->hazardKeepLimitMs(), srcFix->hazardKeepLso());
+    tgtFix->setHazardWords(srcFix->hazardClearanceMm(), srcFix->hazardNotes());
     tgtFix->setOwner(srcFix->owner());
     tgtFix->setName(srcFix->name());
 
@@ -697,6 +698,9 @@ void FixtureRemap::connectFixtures(QTreeWidgetItem *sourceItem, QTreeWidgetItem 
             const uint keep = srcFxi->hazardKeepLimitMs(), had = tgtFxi->hazardKeepLimitMs();
             tgtFxi->setHazardKeep(keep == 0 ? had : had == 0 ? keep : qMin(keep, had),
                                   tgtFxi->hazardKeepLso() || srcFxi->hazardKeepLso());
+            // The farther distance; the target's own words, else the source's.
+            tgtFxi->setHazardWords(qMax(tgtFxi->hazardClearanceMm(), srcFxi->hazardClearanceMm()),
+                                   tgtFxi->hazardNotes().isEmpty() ? srcFxi->hazardNotes() : tgtFxi->hazardNotes());
         }
 
         if (oneToOneRemap == true)
