@@ -24,6 +24,7 @@
 
 #include "surfacekeyline.h"
 #include "surfacemap.h"
+#include "statecolours.h"
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "doc.h"
@@ -79,6 +80,7 @@ SurfaceKeyLine::SurfaceKeyLine(SurfaceMaps *maps, QWidget *parent)
         m_maps->undoLast();
         refresh();
     });
+    connect(StateColours::instance(), &StateColours::changed, this, &SurfaceKeyLine::refresh);
     // The views are made again with each change of the desk: the same board's new one.
     connect(m_maps, &SurfaceMaps::rebuilt, this, [this]() { setBoard(m_universe); });
     refresh();
@@ -128,7 +130,7 @@ void SurfaceKeyLine::refresh()
                            ? tr("Click a key to see its job, or press it on the board. Double-click it to change the job.")
                            : tr("Click a key to see its job, double-click it to change it. What you set here works "
                                 "when the board is plugged in."));
-        m_job->setStyleSheet(QStringLiteral("color: gray;"));
+        m_job->setStyleSheet(StateColours::textStyle(StateColours::Muted));
         return;
     }
     const SurfaceLayout::Control c = m_view->layout().controls().at(i);
@@ -144,7 +146,7 @@ void SurfaceKeyLine::refresh()
             said = job.isEmpty() || job.contains(gone)
                        ? tr("⚠ Nothing: what this key fired was deleted. Clear it, or give it another job.")
                        : tr("%1 (⚠ it also has a trigger for something you deleted)").arg(job);
-            m_job->setStyleSheet(QStringLiteral("color: #b9770e;"));
+            m_job->setStyleSheet(StateColours::textStyle(StateColours::Warn));
             break;
         }
     m_job->setText(said);

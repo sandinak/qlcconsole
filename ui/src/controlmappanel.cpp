@@ -39,6 +39,7 @@
 #include <functional>
 
 #include "showfeatures.h"
+#include "statecolours.h"
 #include "controlmappanel.h"
 #include "controllearndialog.h"
 #include "controlcollisionbox.h"
@@ -116,7 +117,12 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_deleted = new QLabel(this);
     m_deleted->setObjectName(QStringLiteral("controlMapDeleted"));
     m_deleted->setWordWrap(true);
-    m_deleted->setStyleSheet(QStringLiteral("color: #b9770e;"));
+    m_deleted->setStyleSheet(StateColours::textStyle(StateColours::Warn));
+    // A new theme has its own warning colour, here and in the list's rows.
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        m_deleted->setStyleSheet(StateColours::textStyle(StateColours::Warn));
+        refresh();
+    });
     m_removeDeleted = new QPushButton(this);
     m_removeDeleted->setObjectName(QStringLiteral("controlMapRemoveDeleted"));
     m_removeDeleted->setToolTip(tr("Take those triggers off their keys. Nothing else changes."));
@@ -415,7 +421,7 @@ void ControlMapPanel::refresh()
         {
             t->setText(tr("⚠ Nothing: it fired %1").arg(deletedText(b.target.type)));
             t->setToolTip(t->text());
-            t->setForeground(QColor(0xb9, 0x77, 0x0e));
+            t->setForeground(StateColours::text(StateColours::Warn));
         }
         m_table->setItem(r, TargetCol, t);
 
