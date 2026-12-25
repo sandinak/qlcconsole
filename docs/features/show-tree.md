@@ -1217,6 +1217,8 @@ Only how much the
 effect does fades: a dimmer pulse starts as a gentle wobble and grows to
 its full swing, while the layer's own level fades on the cue's time as
 usual. An effect that carries on into the next cue just keeps running. A
+wave such as Breathe can finish instead of fading
+([When the next cue comes early](effects.md#when-the-next-cue-comes-early)). A
 cue with no fade times starts and stops its effects at once. On the
 effect's row, **⋯ → Fade In / Out** chooses:
 

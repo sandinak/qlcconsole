@@ -151,6 +151,7 @@ brackets.
 | **Effect palette** | A palette that plays an effect: **+ Palette → Effect**, then the effect picked in the **effect browser** (search, click, **Save in This Show…**). [2.4] |
 | **Based on** | The grey line under an effect's name: the effect it was made from. The effect browser filters by origin: **Built-in** (with qlcconsole), **Mine** (saved on this computer), **This show** (its own effect palettes). [2.4] |
 | **Sparkle / wave** | Pixels flash and fade at random, like glitter / brightness that travels across the lights. [2.4] |
+| **Finish (a wave)** | What a wave does when GO comes early: the one already crossing the stage runs out to its last light while the next cue starts. A sparkle, a chase or fire has no end, so it fades out; heads go to the next cue's position. [2.4] |
 | **Its own colour** | A colour (or level) that belongs to an effect only, set with **⋯ → Its Own Colour / Dimmer** on its row: *Step Sparkle in White*. [2.4] |
 | **Eye candy** | Light that looks good on its own (moving scenery, sparkle) but doesn't light the people. It goes on the scenery, never at the cost of light on the performers. [2.4] |
 | **Speed master** | A tempo effects can run on, so one tap or fader moves them together; an effect's **Speed** in the Look Editor. Used ones show in the footer (*Main Speed 120*). [2.4] |
