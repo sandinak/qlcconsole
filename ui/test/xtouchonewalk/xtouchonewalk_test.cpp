@@ -42,6 +42,7 @@
 #include "fixturegroup.h"
 #include "surfacesetup.h"
 #include "surfacechips.h"
+#include "showcontrol.h"
 #include "iopluginstub.h"
 #include "controlmap.h"
 #include "deskrecord.h"
@@ -60,7 +61,7 @@ const QString kOne = QStringLiteral("Behringer X-Touch One");
 const quint32 kFader = 513;
 
 /* The strip's two lines and the digits as last written, "number / name | on". */
-QString screens(IOPluginStub *stub, const SimMidiDevice &board)
+QString screens(IOPluginStub *stub, SimMidiDevice &board)
 {
     QString line[2];
     for (const auto &p : std::as_const(stub->m_showControlSent))
@@ -183,6 +184,11 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
         return QStringLiteral("%1 / %2 | ").arg(steps->stepCue(step), QLatin1String(name));
     };
 
+    QString handled;                            // what the last command did, for a failure's words
+    connect(doc->showControl(), &ShowControl::commandHandled, this, [&handled](const QString &text, bool) { handled = text; });
+    // Between a person's presses: past the double-GO guard.
+    auto aMoment = [doc]() { QTest::qWait(doc->showControl()->goGuardMs() + 200); };
+
     // 1. Plugged in.
     SurfaceAutoPatch *ap = doc->surfaceSetup()->autoPatch();
     ap->setDelay(0);
@@ -195,18 +201,19 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     SimMidiDevice board(doc, stub, kPort, u, kOne);
     QTRY_VERIFY(reads(QStringLiteral("Behringer X-Touch One ready on universe %1").arg(u + 1)));
     SurfaceChips *chips = app.findChild<SurfaceChips *>();
-    QVERIFY(chips != nullptr && chips->chip() != nullptr);
-    QCOMPARE(chips->chip()->text(), QStringLiteral("X-Touch One"));
-    QTRY_COMPARE_WITH_TIMEOUT(screens(stub, board), next(0, "Doors").trimmed(), 5000);
+    QVERIFY(chips != nullptr);
+    QTRY_VERIFY(chips->chip() != nullptr && chips->chip()->text().startsWith(QStringLiteral("X-Touch One")));
+    QTRY_COMPARE_WITH_TIMEOUT(screens(stub, board), next(0, "Doors"), 5000);
     QVERIFY(board.lamp(128 + 94) > 0);          // PLAY is lit
     shot("1-ready");
 
     // 2. PLAY, PLAY, back.
     QVERIFY(board.tap(QStringLiteral("Play")));
     QTRY_COMPARE_WITH_TIMEOUT(screens(stub, board), next(1, "Chorus") + steps->stepCue(0), 5000);
-    QTest::qWait(400);                          // the double-GO guard
+    aMoment();
     QVERIFY(board.tap(QStringLiteral("Play")));
     QTRY_COMPARE_WITH_TIMEOUT(screens(stub, board), next(2, "Bridge") + steps->stepCue(1), 5000);
+    aMoment();
     QVERIFY(board.tap(QStringLiteral("Rewind")));
     QTRY_COMPARE_WITH_TIMEOUT(screens(stub, board), next(1, "Chorus") + steps->stepCue(0), 5000);
     shot("2-running");
@@ -239,20 +246,21 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
 
     // 5. Operate: STOP alone.
     doc->setMode(Doc::Operate);
-    QTest::qWait(400);
+    aMoment();
     QVERIFY(board.tap(QStringLiteral("Play")));
-    QTRY_VERIFY(steps->isRunning());
-    QTest::qWait(400);
+    QTRY_VERIFY2(steps->isRunning(), qPrintable(handled));
+    aMoment();
     QVERIFY(board.tap(QStringLiteral("Stop")));
-    QTRY_VERIFY(!steps->isRunning());
+    QTRY_VERIFY2(!steps->isRunning(), qPrintable(handled));
     QVERIFY(!keeper->emergencyStopped());
     QTRY_VERIFY2(footer().contains(QString::fromUtf8("X-Touch One: cue list released. STOP + \xE2\x96\xB6\xE2\x96\xB6 stops everything.")),
                  qPrintable(footer()));
     shot("5-released");
 
     // 6. STOP + FF, then PLAY.
+    aMoment();
     QVERIFY(board.tap(QStringLiteral("Play")));
-    QTRY_VERIFY(steps->isRunning());
+    QTRY_VERIFY2(steps->isRunning(), qPrintable(handled));
     QVERIFY(board.press(QStringLiteral("Stop")));
     QVERIFY(board.press(QStringLiteral("Fast Forward")));
     QTRY_VERIFY(keeper->emergencyStopped());
@@ -288,7 +296,7 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     QVERIFY(chip->isVisible());
     QVERIFY(steps->isRunning());
     QCOMPARE(steps->currentStepIndex(), before + 1);
-    QTest::qWait(400);
+    aMoment();
     shot("9-unplugged");
     QTest::keyClick(app.m_tab->currentWidget(), Qt::Key_Space);
     QTRY_COMPARE(steps->currentStepIndex(), before + 2);

@@ -11,7 +11,7 @@ published outside width, 196 mm.  Not yet checked with a rule on a real board.
 import json
 
 PATH = "resources/inputprofiles/layouts/Behringer-X-Touch-One.layout.json"
-UNIT = 20.0                     # mm in one grid unit
+UNIT = 19.0                     # mm in one grid unit (a 9 mm key over 0.45 units: its job is written on it)
 WIDE, DEEP = 196.0, 233.0       # the published outside size
 KEY = 9.0                       # a small square key
 NAME = 6.0                      # the printed name under a key
@@ -54,7 +54,7 @@ printed.append(dict(kind="panel", face="", **rect(133.1, 36.7, 86, 11)))
 
 # MASTER changes what the board's one strip shows; what it sends is not published.
 for x, ch, face in zip(COLUMNS[1:], (181, None, 152, 144, 136, 128),
-                       ("BPM/TIME", "MASTER", "SELECT", "MUTE", "SOLO", "REC")):
+                       ("BPM", "MASTER", "SELECT", "MUTE", "SOLO", "REC")):
     if ch is None:
         printed.append(dict(kind="key", face=face, local=True, **rect(x, 62.1, KEY, KEY)))
     else:
@@ -63,12 +63,12 @@ for i, x in enumerate(COLUMNS[1:]):
     key(182 + i, "F%d" % (i + 1), x, 85.0)
 for i, (x, face) in enumerate(zip(COLUMNS, ("MARKER", "NUDGE", "CYCLE", "DROP", "REPLACE", "CLICK", "SOLO"))):
     key(212 + i, face, x, 108.1)
-for x, ch, face, sign in ((67.0, 219, "REW", "\u25c0\u25c0"), (92.4, 220, "FF", "\u25b6\u25b6"),
+for x, ch, face, sign in ((67.0, 219, "\u25c0\u25c0", "\u25c0\u25c0"), (92.4, 220, "\u25b6\u25b6", "\u25b6\u25b6"),
                           (117.8, 221, "STOP", "\u25a0"), (143.2, 222, "PLAY", "\u25b6"), (168.5, 223, "REC", "\u25cf")):
     key(ch, face, x, 128.3, 20, 12, room=24, legend=sign)
 for y, left, right, what in ((147.3, 174, 175, "BANK"), (162.9, 176, 177, "CH")):
-    key(left, "\u25c0 " + what, 68.7, y, 9, 9, cap="left", room=15)
-    key(right, what + " \u25b6", 87.2, y, 9, 9, cap="right", room=15)
+    key(left, "\u25c0 " + what, 68.7, y, 9, 9, cap="left", room=15, name=5.5)
+    key(right, what + " \u25b6", 87.2, y, 9, 9, cap="right", room=15, name=5.5)
 for ch, face, x, y, cap in ((224, "\u25b2", 77.9, 180.8, "up"), (226, "\u25c0", 63.6, 195.0, "left"),
                             (228, "ZOOM", 77.9, 195.0, None), (227, "\u25b6", 92.4, 195.0, "right"),
                             (225, "\u25bc", 77.9, 209.2, "down")):

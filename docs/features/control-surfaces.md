@@ -206,7 +206,7 @@ line.
 | **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 + X9 together; GO releases it | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
 | **PMJ Black 1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
-| **Behringer X-Touch One** | **5**: big lit Play/Rew, the next cue on its screen | **4**: Stop + ▶▶ | **5**: 100 mm motor fader, touch | **0**: one fader, the Grand Master's | **4**: the next cue's number and name, F-keys for songs and the sub-cue GO | **0**: none | **0**: none: a run desk |
+| **Behringer X-Touch One** | **5**: big lit Play/Rew, the next cue on its screen | **4**: STOP + ▶▶ together; STOP alone only releases the cue lists | **5**: 100 mm motor fader, touch | **0**: one fader, the Grand Master's | **4**: the next cue's number and name, F-keys for songs and the sub-cue GO | **0**: none | **0**: it stores nothing: a run desk |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
 <!-- ratings:end -->
 
@@ -4243,7 +4243,9 @@ Unplug the board first if it is plugged in.
 ### Behringer X-Touch One
 
 **Start:** the X-Touch One in **MC Std** mode, unplugged; a show with a cue list
-of at least four cues open in the **Run** tab; **Design**.
+of at least four cues open in the **Run** tab; **Design**. Leave about two seconds
+between presses: a second press sooner than that is held on purpose (*Second GO
+held…*, *BACK held…*).
 
 1. Plug it in over USB. *Expect:* *Behringer X-Touch One ready on universe N*;
    its drawing in **Control ▸ Control Surfaces…**; PLAY lit; its screen shows the
