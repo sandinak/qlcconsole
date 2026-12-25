@@ -229,6 +229,12 @@ public:
      *      whatever the window, so it neither ends the list nor, ended,
      *      starts it again. A GO on its own there still ends the list.
      *
+     *  The last cue stays up (the owner's pick, 2026-12-24): a GO with no
+     *  cue to go to, on a list that is playing, is held from every source,
+     *  whatever the guard's setting, and said as a hold is. One GO too many
+     *  took the stage dark, and the next one played cue 1. Stop ends the
+     *  list; Back, a loaded cue, a named one, a Loop and a link go as ever.
+     *
      *  decided: a list following timecode GOs at its cues' times; those GOs
      *  (RouteTimecode) are never held and open no window (can change).
      *  decided: the Show tab's Play is not held: it is a timeline's play /
@@ -337,6 +343,8 @@ private:
     bool holds(const Request &request, Route route, QString *text, quint32 *chaserId);
     /** holds(), and said on every surface when it does. */
     bool holdIfGuarded(const Request &request, Route route);
+    /** A GO with no cue left to play: held, and said (run()'s last rule). */
+    bool holdAtLastCue(const Request &request, Route route);
     /** @a command was carried out on @a chaserId: its window opens. A GO
      *  names the @a step it started (-1: not known, a direct step), the
      *  step @a from it left (-1: none), its @a cue's name and whether it

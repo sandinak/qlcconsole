@@ -1638,7 +1638,8 @@ set, a cue you are not ready for in rehearsal. Put it back the same way.
 - **The edges.**
   - The first cue skipped: GO from stopped starts at the first cue that
     plays.
-  - The last cue skipped: GO on the cue before it ends the list.
+  - The last cue skipped: the cue before it is the last one, and GO there
+    [keeps it up](show-control.md#whats-next-and-go-from-anywhere).
   - Every cue skipped: GO does nothing (show control says *every cue is
     skipped*).
   - A skipped cue's **sub-cues** don't play from GO either. A sub-cue can
