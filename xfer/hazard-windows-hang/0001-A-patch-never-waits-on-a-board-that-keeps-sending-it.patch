@@ -1,0 +1,122 @@
+From b339501275d53ab1d056057ea7faa37a284cb437 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 14:54:02 +0000
+Subject: [PATCH] A patch never waits on a board that keeps sending; its test
+ says where it hangs
+
+HazardArming_Test::aPatchGoesWhileItsDeviceSends hung in 4 of about 32
+Windows CI runs (300 s, killed). Not reproduced on Linux and the cause not
+proven. No lock is taken in both orders between HazardInputTap and
+InputPatch::set(). What was left open: setPatch() waits, with every universe
+held, for a QMutex a device sending without a pause takes again at once, and
+a QMutex is not fair. The device now keeps off it while a patch changes; the
+value still comes by valueChanged().
+
+The test's device gives up after 30 s and fails the test if a patch waited
+for that; a patch still stuck at 90 s ends it with the patch's number.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ engine/src/hazardinputtap.cpp                 |  8 +++++++
+ engine/src/hazardinputtap.h                   |  4 ++++
+ .../test/hazardarming/hazardarming_test.cpp   | 22 +++++++++++++++++--
+ 3 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/engine/src/hazardinputtap.cpp b/engine/src/hazardinputtap.cpp
+index 892766f16..0c7f24ace 100644
+--- a/engine/src/hazardinputtap.cpp
++++ b/engine/src/hazardinputtap.cpp
+@@ -39,12 +39,20 @@ HazardInputTap *HazardInputTap::on(QObject *plugin)
+ 
+ void HazardInputTap::setPatch(InputPatch *patch)
+ {
++    /* Asked before the lock: a device sending without a pause takes the
++       mutex again the moment it lets go of it, and a QMutex is not fair, so
++       this thread could wait for as long as it goes on. */
++    m_changing.store(true, std::memory_order_seq_cst);
+     QMutexLocker locker(&m_mutex);
+     m_patch = patch;
++    m_changing.store(false, std::memory_order_seq_cst);
+ }
+ 
+ void HazardInputTap::slotInputReadAtOnce(quint32 input, quint32 channel, uchar value)
+ {
++    // Between patches: nobody to tell. valueChanged() brings it still.
++    if (m_changing.load(std::memory_order_seq_cst))
++        return;
+     QMutexLocker locker(&m_mutex);
+     if (m_patch != nullptr)
+         m_patch->hazardReadAtOnce(input, channel, value);
+diff --git a/engine/src/hazardinputtap.h b/engine/src/hazardinputtap.h
+index af683a828..d12d89dce 100644
+--- a/engine/src/hazardinputtap.h
++++ b/engine/src/hazardinputtap.h
+@@ -23,6 +23,8 @@
+ #include <QMutex>
+ #include <QObject>
+ 
++#include <atomic>
++
+ class InputPatch;
+ 
+ /**
+@@ -52,6 +54,8 @@ private:
+     explicit HazardInputTap(QObject *plugin);
+ 
+     QMutex m_mutex;
++    /** setPatch() waits for m_mutex: the device keeps off it */
++    std::atomic<bool> m_changing { false };
+     InputPatch *m_patch = nullptr;
+ };
+ 
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 32694facc..fcbf85962 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -6729,22 +6729,40 @@ void HazardArming_Test::aPatchGoesWhileItsDeviceSends()
+ {
+     QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+     const quint32 line = quint32(m_pmj->line()), ch = m_pmj->channelOf(QStringLiteral("3-Down"));
+-    std::atomic<bool> done { false };
++    /* No pause between messages, as no real board does: a patch must not wait
++       for one. It hung on Windows' CI (4 runs of about 32, 2026-12-25) and was
++       killed at 300 s with no word of where. So the device gives up after a
++       while -- a patch that waited for that fails below -- and a patch still
++       stuck then, which is a deadlock, ends the test saying so. */
++    std::atomic<bool> done { false }, gaveUp { false };
++    std::atomic<int> patching { 0 };
+     std::thread device([&]() {
+-        while (!done)
++        QElapsedTimer sending;
++        sending.start();
++        while (!done && !gaveUp)
+         {
+             emit m_stub->inputReadAtOnce(line, ch, 127);
+             emit m_stub->inputReadAtOnce(line, ch, 0);
++            if (sending.elapsed() > 30000)
++                gaveUp = true;
++        }
++        while (!done)
++        {
++            if (sending.elapsed() > 90000)
++                qFatal("patch %d is stuck with its device silent: a deadlock", patching.load());
++            QThread::msleep(10);
+         }
+     });
+     InputOutputMap *iom = m_doc->inputOutputMap();
+     for (int i = 0; i < 200; ++i)
+     {
++        patching = i;
+         iom->setInputPatch(kBoardUniverse, QString(), QString(), QLCIOPlugin::invalidLine());
+         iom->setInputPatch(kBoardUniverse, m_stub->name(), QString(), line);
+     }
+     done = true;
+     device.join();
++    QVERIFY2(!gaveUp, "a patch waited until its device stopped sending");
+     QCoreApplication::processEvents();
+     QVERIFY(iom->inputPatch(kBoardUniverse) != nullptr);
+     // One ear on the plugin, however often it was patched.
+-- 
+2.43.0
+
