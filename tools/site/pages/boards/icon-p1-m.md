@@ -10,6 +10,7 @@ back: **Rewind**
 stop: **STOP + RECORD** together
 gm: Fader 8, while **Master** is lit
 setup: Sets itself up on **Port 1**, with **Undo**. In iCON's **iMap**, give **DAW 1** a preset such as Cubase first
+buy: [iCON](https://iconproaudio.com/product/p1-m/) · [Thomann](https://www.thomannmusic.com/icon_p1_m_579523.htm)
 card: Eight motor faders for your group masters, a touchscreen for songs and the sub-cue GO, and the Timeline on a jog.
 ---
 Eight touch-sensitive motor faders, eight V-Pots with meters, a jog wheel

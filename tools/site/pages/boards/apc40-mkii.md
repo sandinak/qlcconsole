@@ -9,6 +9,7 @@ go: **Play**
 back: **Record**
 stop: **Shift + Stop All Clips**
 gm: The **Master** fader
+buy: No longer made: [Akai](https://www.akaipro.com/apc40-mk2/) lists it as a legacy product. Look for one on [Reverb](https://reverb.com/p/akai-apc40-mkii)
 card: The board for building looks. Sixteen knobs with light rings, nine faders and forty colour pads.
 ---
 The board for building looks: sixteen knobs with light rings, nine faders

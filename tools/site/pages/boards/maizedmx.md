@@ -10,6 +10,7 @@ back: **BACK**
 stop: **X10 + X9** together
 gm: The **GM** fader
 setup: Asks once when you plug it in (it shows up as **USB2.0-MIDI**, a name many boxes share); **Use It** sets it up, and after that it sets itself up
+buy: [MaizeDMX](https://www.maizedmx.com/), its maker (out of stock in December 2026)
 card: Built for running a show. Big GO and BACK, ten faders with flash keys and its own Grand Master.
 ---
 Built for running a show: big **GO** and **BACK** keys, ten faders with
