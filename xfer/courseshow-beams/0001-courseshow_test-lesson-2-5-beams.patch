@@ -1,0 +1,32 @@
+From d975dc8b252088932374f419c0235ff32f85b29a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 11:23:46 +0000
+Subject: [PATCH] courseshow_test: Lesson 2.5 waits for the beams to start
+ crossing
+
+Typing the Button's fade plays the cue again from the fan. The test looked
+once, 400 ms on, and on a coverage build the first step came at 600 ms:
+"the beams didn't move" (CI's coverage job, 2026-12-25).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hw4tJWz1cCxcFE6a8R
+---
+ ui/test/courseshow/courseshow_test.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/ui/test/courseshow/courseshow_test.cpp b/ui/test/courseshow/courseshow_test.cpp
+index 409fa8ed..002b7ce3 100644
+--- a/ui/test/courseshow/courseshow_test.cpp
++++ b/ui/test/courseshow/courseshow_test.cpp
+@@ -5368,6 +5368,8 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
+     }
+     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
+     settle(400);
++    // The typed fade plays from the fan: still there on a slow machine
++    waitUntil([&pans, fanPans]() { return pans() != fanPans; });
+     const QString crossPans = pans();
+     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
+     for (Fixture *fx : doc->fixtures())
+-- 
+2.43.0
+
