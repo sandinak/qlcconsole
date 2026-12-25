@@ -683,7 +683,8 @@ void KeyLabels_Test::theOtherBoardsHaveTheirStrips()
     QVERIFY(KL::placeLine(stripsOf(SurfaceLayout::forProfile(kXTouch), xTouchJob)).isEmpty());
     // The P1-M's touch-screen keys are known as such (they take no tape).
     int screens = 0;
-    for (const KL::Key &k : KL::pagesOf(SurfaceLayout::forProfile(kP1m), PageSet(), otherBoardJob(kP1m)).first().keys)
+    const QList<KL::Page> p1mPages = KL::pagesOf(SurfaceLayout::forProfile(kP1m), PageSet(), otherBoardJob(kP1m));
+    for (const KL::Key &k : p1mPages.first().keys)      // a named list: the loop would outlive a temporary's
         screens += k.screen ? 1 : 0;
     QCOMPARE(screens, 15);
 }
