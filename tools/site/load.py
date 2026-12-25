@@ -190,7 +190,7 @@ body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f
 .qc-tscroll{overflow-x:auto;max-width:var(--wp--style--global--content-size,760px);margin:1em auto;contain:paint;
  background:linear-gradient(90deg,#fff 30%,rgba(255,255,255,0)) left/40px 100% no-repeat local,linear-gradient(270deg,#fff 30%,rgba(255,255,255,0)) right/40px 100% no-repeat local,
  radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.32),transparent) left/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.32),transparent) right/16px 100% no-repeat scroll}
-.wp-block-post-content .qc-tscroll>table{margin:0!important;max-width:none!important}
+.wp-block-post-content .qc-tscroll>table{margin:0!important;max-width:none!important;display:table;overflow:visible}
 @media(max-width:700px){.qc-tscroll th,.qc-tscroll td{min-width:7.5em}.qc-tscroll td:first-child,.qc-tscroll th:first-child{min-width:6em}}
 .qc-feedback input,.qc-feedback textarea,.qc-feedback select{max-width:100%;box-sizing:border-box;font:inherit}
 .qc-feedback textarea{width:100%}
