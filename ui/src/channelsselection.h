@@ -21,6 +21,10 @@
 #define CHANNELSCONFIGURATION_H
 
 #include <QDialog>
+#include <QHash>
+#include <QSet>
+#include <QSize>
+#include <QTimer>
 
 #include "ui_channelsselection.h"
 #include "scenevalue.h"
@@ -82,7 +86,23 @@ private:
     ChannelSelectionType m_mode;
     QList<SceneValue> m_channelsList;
 
+    /** The channel rows on screen: the only ones that have a Behaviour combo
+     *  box and a Modifier button. What they show is kept in the row itself. */
+    QSet<QTreeWidgetItem *> m_widgetRows;
+    bool m_updatingRowWidgets = false;
+    QTimer m_expandedTimer;
+    QSize m_behaviourSize;
+    QHash<QString, QSize> m_modifierSizes;
+
+    void addRowWidgets(QTreeWidgetItem *item);
+
+    /** Set a channel row's behaviour (0 = HTP, 1 = LTP) or its modifier (empty
+     *  for none), and the widget showing it if the row is on screen */
+    void setRowBehaviour(QTreeWidgetItem *item, int idx);
+    void setRowModifier(QTreeWidgetItem *item, const QString &name);
+
 protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
     void updateFixturesTree();
     QList<QTreeWidgetItem *> getSameChannels(QTreeWidgetItem *item);
 
@@ -90,6 +110,13 @@ protected slots:
 
     void slotItemChecked(QTreeWidgetItem *item, int col);
     void slotItemExpanded();
+
+    /** Fit the columns to the rows now open */
+    void slotFitToRows();
+
+    /** Give the channel rows on screen their combo box and button, and take
+     *  them from the rows that have scrolled away */
+    void slotUpdateRowWidgets();
 
     /** Slot called when user picks a new behaviour from a channel
      *  combo box */

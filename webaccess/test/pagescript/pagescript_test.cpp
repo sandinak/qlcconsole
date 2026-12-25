@@ -176,7 +176,10 @@ void PageScript_Test::focusState(const QJsonObject &state)
 
 QStringList PageScript_Test::sent()
 {
-    return js(QStringLiteral("__take()")).toVariant().toStringList();
+    QStringList out = js(QStringLiteral("__take()")).toVariant().toStringList();
+    // The Run page's link check, twice a second: only the late GO test looks at it.
+    out.removeAll(QStringLiteral("QLC+RUN|beat"));
+    return out;
 }
 
 QString PageScript_Test::text(const QString &id)
@@ -294,6 +297,31 @@ void PageScript_Test::theCrewPageStandsByForItsCue()
     js(QStringLiteral("__advance(2000)"));
     QCOMPARE(js(QStringLiteral("document.getElementById('nolink').className")).toString(), QStringLiteral("show"));
     QVERIFY(!enabled(QStringLiteral("ack")));
+}
+
+void PageScript_Test::theCrewPageSaysAMoveIsDone()
+{
+    loadPage(WebAccessCrew::html(), 1);
+    js(QStringLiteral("__open()"));
+    QJsonObject state{ { "known", true }, { "beat", 250 }, { "mode", "LIVE" }, { "station", "Fly rail" },
+                       { "call", "" }, { "upcoming", QJsonArray() },
+                       { "moves", QJsonArray{ QJsonObject{ { "fixture", 182 }, { "serial", 3 }, { "cue", "1.0.1" },
+                                                           { "text", "Main drape: pull open" } } } } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("Main drape: pull open")));
+    QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("called in cue 1.0.1")));
+    sent();
+    const QString button = QStringLiteral("document.getElementById('moves').querySelectorAll('button')");
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
+    js(button + QStringLiteral("[0].onclick()"));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|done|182|3") });
+    // It stays until the console says it is done.
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
+    js(QStringLiteral("__advance(2000)"));
+    QVERIFY(js(button + QStringLiteral("[0].disabled")).toBool());
+    state.remove("moves");
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 0);
 }
 
 void PageScript_Test::theyReconnectAndGiveThePinAgain()
@@ -1279,6 +1307,15 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     QCOMPARE(text(QStringLiteral("word")), QStringLiteral("STANDBY"));
     QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Next: 12 Blast")));
     QVERIFY(enabled(QStringLiteral("hold")));
+    // Dry or Live, said for as long as it is so (a console before it sends neither).
+    QCOMPARE(text(QStringLiteral("real")), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "FIRES FOR REAL: CO2 jet" } })));
+    QCOMPARE(text(QStringLiteral("real")), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing show"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "" }, { "dry", "DRY RUN: CO2 jet. Nothing comes out." } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing"));
+    QCOMPARE(text(QStringLiteral("dry")), QStringLiteral("DRY RUN: CO2 jet. Nothing comes out."));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
     // Not touched: every beat says up.
     js(QStringLiteral("__advance(260)"));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|beat|0") });
@@ -1336,7 +1373,8 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|")
          + jsonText(spotterState(QJsonObject{ { "held", true }, { "mine", true }, { "call", "GO" },
                                               { "say", "CO2 jet firing — keep holding; lift to cut it" } })));
-    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("GO"));
+    // Every screen says ACTIVE for a hazard that is on, never GO (a button's word).
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("ACTIVE"));
     sent();
     // The console let go (the lease ran out): the page sends its up, says why.
     hear(QStringLiteral("SPOT|state|")
@@ -1395,6 +1433,23 @@ void PageScript_Test::theSpotterPageArmsAndKills()
     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
     QVERIFY(click(QStringLiteral("arm")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
+    // Nothing on their list to hold: the page is marked so, and HOLD is gone; ARM says what it saw.
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(), QString());
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", false }, { "holds", false },
+                                              { "seen", 7 }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(),
+             QStringLiteral("nohold"));
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1|7") });
+    // Must Hold: HOLD is offered, and asked for in words.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", true }, { "holds", true },
+                                              { "call", "HOLD" }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QString());
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("PRESS HOLD"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("standby"));
+    QVERIFY(enabled(QStringLiteral("hold")));
     // KILL: one tap, said on the page.
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
@@ -1455,7 +1510,7 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("inline"));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').parentNode.id")).toString(),
              QStringLiteral("unlockslot"));
-    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type the show PIN to hold or arm."));
+    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type your PIN to hold or arm."));
     sent();
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
@@ -1471,6 +1526,104 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QVERIFY(js(QStringLiteral("document.getElementById('lock').parentNode===document.body")).toBool());
     QVERIFY(!enabled(QStringLiteral("kill")));
     QVERIFY(!click(QStringLiteral("kill")));
+}
+
+/* Mid-show (the failure review, 2026-12-23): Wi-Fi gone without closing the
+   socket left the page on NO LINK until somebody reloaded it, and a right PIN
+   was forgotten when the console was locked by somebody else's tries. */
+void PageScript_Test::aGoAfterAStalledLinkIsNotSent()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("RUN|beat|1000"));
+    hear(QStringLiteral("RUN|state|{\"remote\":true,\"hasList\":true,\"mode\":\"LIVE\",\"running\":true}"));
+    sent();
+    auto click = [this](const char *id) { js(QStringLiteral("document.getElementById('%1').onclick()").arg(QLatin1String(id))); };
+    // Pressed on a live link: with the console's own clock.
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1000|go") });
+    js(QStringLiteral("__advance(500)"));
+    hear(QStringLiteral("RUN|beat|1500"));
+    click("back");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1500|back") });
+    // Quiet for over two seconds, the socket still open: said, and nothing goes.
+    for (int i = 0; i < 5; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY2(text(QStringLiteral("msg")).startsWith(QStringLiteral("NO LINK")), qPrintable(text(QStringLiteral("msg"))));
+    QVERIFY(js(QStringLiteral("document.getElementById('go').disabled")).toBool());
+    click("go");
+    QCOMPARE(sent(), QStringList());
+    // STOP is still tried: stopping late does no harm.
+    click("stop");
+    click("stop");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|stop") });
+    // Back: the words go and GO works.
+    hear(QStringLiteral("RUN|beat|4100"));
+    QCOMPARE(text(QStringLiteral("msg")), QString());
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|4100|go") });
+    hear(QStringLiteral("RUN|ack|go|late"));
+    QVERIFY(text(QStringLiteral("msg")).startsWith(QStringLiteral("Too late")));
+    // Four quiet seconds: a new link is made, by itself.
+    js(QStringLiteral("window.__first=__ws()"));
+    for (int i = 0; i < 12; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY(!js(QStringLiteral("window.__first===__ws()")).toBool());
+}
+
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
+{
+    QTest::addColumn<int>("which");
+    QTest::newRow("spotter") << 0;
+    QTest::newRow("crew") << 1;
+}
+
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
+{
+    QFETCH(int, which);
+    struct Page { QString html, hello, who, pin, pinKey, alive, locked, bad; };
+    const Page pages[] = {
+        { WebAccessSpotter::html(), "QLC+SPOT|hello", "QLC+SPOT|pair|show|1|tok", "QLC+SPOT|pin|4321", "pin",
+          "SPOT|alive", "RUN|pin|locked", "RUN|pin|bad" },
+        { WebAccessCrew::html(), "QLC+CREW|hello", "QLC+CREW|pair|show|1|tok", "QLC+CREW|pin|4321", "crewpin",
+          "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
+    };
+    const Page &p = pages[which];
+    js(QStringLiteral("sessionStorage.setItem('pair','show|1|tok');sessionStorage.setItem('crewpair','show|1|tok');"
+                      "sessionStorage.setItem('%1','4321')").arg(p.pinKey));
+    loadPage(p.html, 1);
+    js(QStringLiteral("__open()"));
+    auto greeting = [&]() {
+        QStringList said = sent();
+        said.removeAll(QStringLiteral("QLC+CREW|beat"));
+        return said;
+    };
+    // Who it is before its PIN.
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    hear(p.alive);
+    // Two and a half quiet seconds: the same link still. Three and more: a new one, by itself.
+    js(QStringLiteral("window.__first=__ws();__advance(2400)"));
+    QVERIFY(js(QStringLiteral("window.__first===__ws()")).toBool());
+    js(QStringLiteral("__advance(1000)"));
+    js(QStringLiteral("__advance(1000)"));
+    QVERIFY2(!js(QStringLiteral("window.__first===__ws()")).toBool(), qPrintable(p.hello));
+    sent();
+    js(QStringLiteral("__open()"));
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    // Locked by too many tries: the PIN is kept, and sent again half a minute later.
+    hear(p.locked);
+    const QString kept = QStringLiteral("sessionStorage.getItem('%1')").arg(p.pinKey);
+    QCOMPARE(js(kept).toString(), QStringLiteral("4321"));
+    for (int i = 0; i < 31; ++i)
+    {
+        hear(p.alive);
+        js(QStringLiteral("__advance(1000)"));
+    }
+    QVERIFY(sent().contains(p.pin));
+    // A wrong one is forgotten.
+    hear(p.bad);
+    QVERIFY(js(QStringLiteral("!%1").arg(kept)).toBool());
+    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair')"));
 }
 
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()

@@ -65,6 +65,7 @@
 #include "video.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
+#include "crewcalls.h"
 #include "doc.h"
 #include "movespeed.h"
 #include "stagetarget.h"
@@ -463,6 +464,22 @@ void ShowReview_Test::fix01()
     const ReviewFinding f = findings("FIX-01").first();
     QCOMPARE(f.severity, ReviewFinding::Blocker);
     QVERIFY(f.message.contains("Nobody Warmdance XL"));
+    QCOMPARE(f.targets, QStringList() << "fx:7");
+}
+
+void ShowReview_Test::fix30()
+{
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-30"));
+    QVERIFY(loadFixtureXml(m_doc,
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+        "<ID>7</ID><Name>LM70 #1</Name><Universe>0</Universe><Address>100</Address><Channels>3</Channels>"
+        "<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/></Fixture>"));
+    QVERIFY(fires("FIX-30"));
+    const ReviewFinding f = findings("FIX-30").first();
+    QCOMPARE(f.severity, ReviewFinding::Blocker);
+    QVERIFY2(f.message.contains("'LED-No Strobe'") && f.message.contains("LM70 #1 channel 3"),
+             qPrintable(f.message));
     QCOMPARE(f.targets, QStringList() << "fx:7");
 }
 
@@ -1304,6 +1321,29 @@ void ShowReview_Test::aLaserThatMayNotBeHeldOff()
     QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
 }
 
+void ShowReview_Test::fix31()
+{
+    Fixture *drape = dimmer("Main drape", 40);
+    drape->setBehaviourSetting(Fixture::MachineryBehaviour);
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "Main");
+    const quint32 cue = st->addCue(list, -1, "Curtain");
+    ShowTree::Target layer;
+    layer.function = open->id();
+    QVERIFY(st->addLayer(cue, layer) != ShowTree::invalidId());
+    QVERIFY(quiet("FIX-31"));               // a motor's
+    drape->setMovedByPerson(true);
+    QVERIFY(fires("FIX-31"));
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(quiet("FIX-31"));
+    QVERIFY(m_doc->crewCalls()->removeStation(rail));
+    QVERIFY(fires("FIX-31"));               // the station went
+}
+
 void ShowReview_Test::fix22fix23()
 {
     par("Par 1", 0);
@@ -1314,6 +1354,20 @@ void ShowReview_Test::fix22fix23()
     QVERIFY(fires("FIX-23"));
     QCOMPARE(findings("FIX-23").first().severity, ReviewFinding::Note);
     QVERIFY(findings("FIX-23").first().message.contains(QStringLiteral("Hazard — Burst")));
+
+    // FIX-29: a hazard type row an older show still has, gone once moved.
+    Fixture *sparks = mover("Spark box", 60);
+    QVERIFY(quiet("FIX-29"));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(sparks);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(fires("FIX-29"));
+    QCOMPARE(findings("FIX-29").first().severity, ReviewFinding::Warning);
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    QVERIFY(quiet("FIX-29"));
+    QVERIFY(FixtureRest::isHazard(sparks));
+    m_doc->deleteFixture(sparks->id());
+    k->rebuild();
     Scene *s = new Scene(m_doc);
     s->setName(QStringLiteral("Blast"));
     s->setValue(jet->id(), 0, 255);
@@ -1401,10 +1455,16 @@ void ShowReview_Test::fix22SpotterLists()
     // Nobody: it never fires.
     QVERIFY(k->setSpottersOf(jet->id(), {}));
     now = got();
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet, but it has no spotter: it never "
-                                                          "fires.*@hazards$"))).size() == 1,
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:NO SPOTTER on CO2 jet: it never fires.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
+    // No cue uses it: still an error. The Board operator ticked is a spotter: none.
+    QVERIFY(m_doc->deleteFunction(s->id()));
+    k->rebuild();
+    QVERIFY(k->hazardsCued().isEmpty());
+    QCOMPARE(got().filter(QStringLiteral("2:NO SPOTTER on CO2 jet")).size(), 1);
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator }));
+    QVERIFY(got().filter(QStringLiteral("NO SPOTTER")).isEmpty());
 }
 
 /****************************************************************************
@@ -2964,6 +3024,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
     QCOMPARE(ShowReview::footerCheckId("fixtures.clash"), QStringLiteral("PAT-01"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.unpatched"), QStringLiteral("PAT-03"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.nodefinition"), QStringLiteral("FIX-01"));
+    QCOMPARE(ShowReview::footerCheckId("fixtures.nomodifier"), QStringLiteral("FIX-30"));
     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
     // Runtime: the footer's only.

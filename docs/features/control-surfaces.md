@@ -866,14 +866,14 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
-| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. A tap shows for at least a fifth of a second, and an effect set to run once plays to its end ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit stays up while the key is held, whatever the hit's own Toggle, and always for its **Hold**; then it ends by itself: a look that stays on is a sub-cue's job. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
+| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
-| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
+| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED. |
 | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
 | **Record into Cue** | What the board's encoders turned on the layer open in the Show Tree is kept in that cue, as its own values (one undo step). Design only: in Operate it does nothing and the footer says why ([Record into a cue from a board](#record-into-a-cue-from-a-board)). | Ready while turns wait to be kept. |
 | **Update Cue (Shift+)** | The same turns kept where the cue's values come from: on a layer only carried into the cue, the cue it tracks from, so the change carries on from there. **Hold Shift and press the key.** Design only. | Ready while turns wait to be kept. |
@@ -972,7 +972,10 @@ They come on these keys the first time the board is plugged in here
 (this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
 FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
 mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
-its map. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
+its map. In Design the **Update Cue** key pressed **alone** is
+[Replay](show-tree.md): the cue you are editing plays again from the end of
+the cue before (the X-Touch's **REPLACE**), and the key is lit while there is
+one to replay. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
 before gets a new job once, and only on a key that neither this computer nor
 the show uses. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
@@ -1040,13 +1043,13 @@ colour alone. The words are the phone page's and the Run tab's:
 | State | Means | Colour | Blink |
 |---|---|---|---|
 | **NO PHONE** | no phone is paired and answering for them | dark | none -- **red, fast flash** when a call is out and they are not there to answer it |
-| **SAFE** | their phone is there; not holding, nothing called | blue | steady |
+| **SAFE** | their phone is there; not holding, nothing called | green | steady |
 | **STANDBY** | the call is out and they are not holding yet | amber | slow pulse |
-| **READY** | holding after the call: their part of the GO is in | green | steady |
+| **READY** | holding after the call: their part of the GO is in | yellow | steady |
 | **REFUSED** | they were holding before the call: let go, then press again | red and white | alternating |
-| **FIRING** | their hazard is out now | red | steady |
+| **ACTIVE** | their hazard is out now | red | steady |
 | **CUT** | they let go mid-cue, or the limit cut it | white | dim |
-| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | green | slow blink |
+| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | yellow | slow blink |
 
 **Which boards.** The job is offered only on a **colour pad** of a board the
 console has a colour table for, and the pad's menu says so elsewhere; it is
@@ -1057,7 +1060,7 @@ and the Launchpad MK2, Mini MK3 and Pro (the board pulses; every other
 blink is stepped by the console, four times a second). Two colours by turns
 (REFUSED) are always stepped by the console. **Fallback:** where a pad has no
 colour table (a job in a show file on a single-colour key), the console
-steps **on and off** only, never colour or a dim level: **FIRING is the only
+steps **on and off** only, never colour or a dim level: **ACTIVE is the only
 steady light**; NO PHONE is dark; every other state blinks, and some share
 a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
 Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
@@ -1068,7 +1071,7 @@ brings up: each panel says the spotter's **name** on its first line and the
 **state word** on its second (*SL pyro* / *READY*), and the panel's light is
 **off** (NO PHONE, SAFE, CUT: nothing needed), **flashing** (STANDBY,
 REFUSED, and NO PHONE when a call needs them: a hand is needed) or **on**
-(READY, FIRING, ARMED: holding or out). The words carry the state, so no
+(READY, ACTIVE, ARMED: holding or out). The words carry the state, so no
 colour is needed. See [The Spotters page](#the-spotters-page-the-p1-ms-green-layer).
 
 ### A stop is never one control
@@ -1523,7 +1526,9 @@ held).
   board stay there, and the Board Log names that board (its PLAY then says
   so in the footer).
 - **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
-  desk).
+  desk). **STOP** alone stops the list in place: **PLAY** brings the same cue
+  back. **SHIFT + REW** goes to the beginning: the first cue is next, and
+  nothing plays until **PLAY**.
 - **F1** to **F8**: **Sub GO** (on a cue with no sub-cues it fires that cue's hits: one hit as its own trigger would, a Flash while F1 is held; several in turn, the footer saying *Sub GO: hit Ooh (1 of 2)*), **Previous Song**, **Next Song**, **Blind**,
   **Edit Live: Store**, **F6** Blackout, and two that take **Shift**:
   **F7** Fade and Stop (5 s), **F8** Clear the Selection (alone they do
@@ -1735,7 +1740,8 @@ rings stay dark). What differs:
   a Timeline that follows live timecode is not paused from here, said), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
-  presses of it always get there; **FF** with no marker after the playhead
+  presses of it always get there; **SHIFT + REW** goes there in one press while
+  the Timeline isn't playing; **FF** with no marker after the playhead
   goes to the end of the show); each is lit (dim) while a press would move
   the playhead and dark when it would not (**REW** at the start, **FF** at
   the end). Every transport key follows that rule in the Timeline: lit dim
@@ -1790,7 +1796,8 @@ rings stay dark). What differs:
   is patched). **RECORD** is **Record into Cue** and **SHIFT + REPLACE** is
   **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
-  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **DROP** is
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **REPLACE**
+  alone, in Design, is **Replay**: the cue you are editing plays again. **DROP** is
   **Fire Hit**: hold it for the cue's H1, again for H2. **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the strips' groups (Cues; *--*
@@ -2899,6 +2906,26 @@ anywhere it is not plugged in. A renamed venue keeps its boards. The first
 time a venue's own board is plugged in, apply the venue first, or it counts
 as the computer's own.
 
+**Not used on this computer.** Which boards belong to a computer is that
+computer's to say, not the show's. A board this computer has had once but
+doesn't use any more (it went back to the other desk) can be said so where
+its warning is: **Not Used on This Computer** on its *not connected* line
+in the footer's details, on its surfaces chip's menu, or on its row in
+**Control ▸ Control Surfaces… ▸ Boards** (there, **Used on This Computer**
+takes it back). From then on nothing on this computer says it is missing,
+and the show keeps it, untouched, for the desk that uses it. Plug it in
+here again and it is this computer's board again by itself. A board that
+has not been plugged in here for 30 days is not missing either: the
+Boards row says *Not plugged in here for 41 days*.
+
+Hazard keys are the exception, because nobody can press them. When a board
+said not used holds this computer's **Hazard hold**, **arm** or **kill**,
+you are told once, with **Open Hazards…** to learn them on a control this
+computer has. They are not said again in the footer, but **Show Review**
+still names them, the Run tab's Hazards box still says they can't be
+pressed, and while this computer's **Hazard kill** can't be pressed the
+Board operator's hazards don't arm (the hazard log says *Arm refused*).
+
 **A board is known by its USB ID on another computer.** macOS, Linux and
 Windows name one board's port differently (*APC40 mkII*, *APC40 mkII MIDI
 1*, *2- APC40 mkII*). The show keeps each board's USB vendor and product ID
@@ -3420,8 +3447,8 @@ and **LSO**'s phone with their QRs.
    **Undo** under the map: both go. Press **Put the Spotters on This
    Board** again.
 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
+   (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
    SAFE*; the hazard chip in the footer still says DISARMED and the phone's
    HOLD button is unchanged.
@@ -3431,16 +3458,16 @@ and **LSO**'s phone with their QRs.
 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
    the page. *Expect:* the amber pulse again.
-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
    hold. Lift your finger. *Expect:* **dim white** (CUT).
 7. Press **Back** until the call is out again, press and hold **HOLD** on the
    phone **before** pressing **GO** to the call. *Expect:* **red and white
-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
    Lift your finger.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
-   blue steady.
+   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   green steady.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. If a pad does not pulse or blink where it should: **Controller Setup… ▸ Board Log…**, **Copy** the log and attach it to a bug report; the colours are still the state.
@@ -3461,8 +3488,8 @@ and **LSO**'s phone with their QRs.
    **Undo** under the map: both go. Press **Put the Spotters on This
    Board** again.
 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
+   (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
    SAFE*; the hazard chip in the footer still says DISARMED and the phone's
    HOLD button is unchanged.
@@ -3472,16 +3499,16 @@ and **LSO**'s phone with their QRs.
 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
    the page. *Expect:* the amber pulse again.
-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
    hold. Lift your finger. *Expect:* **dim white** (CUT).
 7. Press **Back** until the call is out again, press and hold **HOLD** on the
    phone **before** pressing **GO** to the call. *Expect:* **red and white
-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
    Lift your finger.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
-   blue steady.
+   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   green steady.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
@@ -3520,7 +3547,7 @@ their QRs.
    *Expect:* **SL pyro**'s panel says **STANDBY** and its light **flashes**.
 7. Press and hold **HOLD** on **SL pyro**'s phone. *Expect:* **READY**, the
    light **on**, and the bottom-left panel **1 of 2**. Press **GO** on the
-   console. *Expect:* **FIRING**, light on, while you hold. Lift your finger.
+   console. *Expect:* **ACTIVE**, light on, while you hold. Lift your finger.
    *Expect:* **CUT**, light off.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
    **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
@@ -3839,8 +3866,7 @@ Unplug the board first if it is plugged in.
     *Recorded 1 change into cue …*, the layer's Dimmer row shows the new
     level, **LOOP** goes dark; **Edit ▸ Undo** puts it back.
 13b. **Update needs LATCH.** Turn **V-Pot 1** a click, press **FF** alone.
-    *Expect:* nothing kept; the footer says *Update Cue takes two controls:
-    hold Shift and press FF*. Hold **LATCH** and press **FF**. *Expect:* the
+    *Expect:* nothing kept; the cue plays again (Replay). Hold **LATCH** and press **FF**. *Expect:* the
     footer says *Updated cue …*.
 13c. **Not in Operate.** Turn **V-Pot 1** a click, then switch to Operate.
     *Expect:* the stage goes back to the cue and the line (back in Design)
@@ -3977,8 +4003,8 @@ Unplug the board first if it is plugged in.
     Design, on the **Show Tree**, click a layer row under a cue. Turn **V-Pot
     1** two clicks. *Expect:* the layer brighter on stage, **RECORD** lit.
     Press **RECORD**. *Expect:* the footer says *Recorded 1 change into cue
-    …*. Turn a click again, press **REPLACE** alone. *Expect:* the footer says
-    it takes two controls. Hold **SHIFT** and press **REPLACE**. *Expect:*
+    …*. Turn a click again, press **REPLACE** alone. *Expect:* the cue plays
+    again from the end of the cue before (Replay). Hold **SHIFT** and press **REPLACE**. *Expect:*
     *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.

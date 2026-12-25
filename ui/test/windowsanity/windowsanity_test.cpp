@@ -60,6 +60,7 @@
 #include "app.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "outputrulekeeper.h"
@@ -88,6 +89,7 @@
 #include "venuefromshowdialog.h"
 #include "surfacesetupdialog.h"
 #include "preshowcheck.h"
+#include "cuechooser.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "rdmdevicesdialog.h"
@@ -305,9 +307,9 @@ QWidget *heldPlot(App *)
 quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
-/** Show Settings ▸ Hazards (modal, as in Design), then QR on the row of a
- *  spotter whose phone can pair: phones on, a PIN, an address. */
-void openSpotterQr(App *a)
+/** Show Settings ▸ Hazards (modal, as in Design), then @p button there, with
+ *  a spotter whose phone can pair: phones on, a PIN, an address. */
+void openFromHazards(App *a, const char *button)
 {
     Doc *doc = a->doc();
     OutputRuleKeeper *k = doc->outputRuleKeeper();
@@ -323,9 +325,9 @@ void openSpotterQr(App *a)
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setModal(true);
     d->show();
-    QPushButton *qr = d->findChild<QPushButton *>(QStringLiteral("hazardSpotterQr"));
-    if (qr != nullptr)
-        qr->click();
+    QPushButton *b = d->findChild<QPushButton *>(QLatin1String(button));
+    if (b != nullptr)
+        b->click();
     ShowWebAccess::setTestNetworks(QStringList(), QStringList());
 }
 
@@ -342,7 +344,23 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
          // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
-         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"), openSpotterQr)
+         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"),
+                [](App *a) { openFromHazards(a, "hazardSpotterQr"); })
+         // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
+         << row("HazardLimitsDialog", QStringLiteral("Hazard limits"), [](App *a) {
+                const QList<quint32> one = someFixtures(a->doc(), 1);
+                Fixture *fx = one.isEmpty() ? nullptr : a->doc()->fixture(one.first());
+                if (fx == nullptr)
+                    return;
+                const int was = fx->behaviourSetting();
+                fx->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+                HazardLimitsDialog d(a->doc(), one, a);
+                d.exec();
+                fx->setBehaviourSetting(was);
+            })
+         // Show Settings ▸ Hazards ▸ Print Sheets…: over Show Settings too.
+         << row("PhoneSheetDialog", QStringLiteral("Print Sheets"),
+                [](App *a) { openFromHazards(a, "hazardPrintQr"); })
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
@@ -429,6 +447,9 @@ QList<Row> windows()
                 })
          << row("NetworkTopologyDialog", QStringLiteral("Network Topology"),
                 [](App *a) { studio(a)->slotEditNetworkNode(0); })
+         << row("CueChooser", QStringLiteral("Choose a Cue"),
+                // Use in Cue ▸ Choose a Cue…, on any light's right-click.
+                [](App *a) { CueChooser::choose(a->m_doc, QStringLiteral("Front Wash"), a); })
          << row("PatchListDialog", QStringLiteral("Patch List"),
                 [](App *a) {
                     // The plot's More menu (a tool button's menu).

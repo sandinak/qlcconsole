@@ -31,6 +31,8 @@
 #include <QLabel>
 #include <functional>
 #include <QTimer>
+#include <QToolTip>
+#include <QCursor>
 #include <QMenu>
 #include <QMessageBox>
 #include <QDebug>
@@ -90,6 +92,7 @@
 #include "efx.h"
 #include "doc.h"
 #include "contextmenus.h"
+#include "programmingmanager.h"
 
 /* A sequence's editor, as the Functions window had it: its steps (the
    chaser editor) over its bound scene's channels (the scene editor); a click
@@ -277,11 +280,23 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         connect(m_doc->showTree(), &ShowTreeController::stageTakenForRun, this, &Workbench::holdForRun);
     // Any step on the shared history (here, in the Show Tree): the scene as
     // it now is becomes the baseline, and everything shows as it now is.
+    m_gestureTimer = new QTimer(this);
+    m_gestureTimer->setSingleShot(true);
+    m_gestureTimer->setInterval(250);
+    connect(m_gestureTimer, &QTimer::timeout, this, &Workbench::refreshAll);
     if (PaletteOps *ops = m_doc->paletteOps())
         connect(ops, &PaletteOps::changed, this, [this]() {
             recaptureBaseline();
             if (m_refreshQueued)
                 return;
+            // A fader or an encoder on a look's setting: the stage follows
+            // each move, the rows and the editor's panes once it rests.
+            if (!m_doc->paletteOps()->gestureParams().isEmpty())
+            {
+                refreshPreview();
+                m_gestureTimer->start();
+                return;
+            }
             m_refreshQueued = true;
             QTimer::singleShot(0, this, [this]() {
                 m_refreshQueued = false;
@@ -344,6 +359,22 @@ QList<quint32> Workbench::refineScenes() const
                 && qobject_cast<Scene *>(m_doc->function(l.functionId)) != nullptr)
             out << l.functionId;
     return out;
+}
+
+/* Queued: opening a function replaces the editor it was asked from, which
+   mustn't go while one of its own slots is still running. */
+void Workbench::openFrom(QWidget *editor, quint32 functionId)
+{
+    QPointer<Workbench> bench;
+    for (QWidget *p = editor != nullptr ? editor->parentWidget() : nullptr; p != nullptr && bench.isNull();
+         p = p->parentWidget())
+        bench = qobject_cast<Workbench *>(p);
+    QTimer::singleShot(0, qApp, [bench, functionId]() {
+        if (!bench.isNull())
+            bench->open(functionId);
+        else
+            ProgrammingManager::openFunction(functionId);
+    });
 }
 
 bool Workbench::openRefine(quint32 sceneId, quint32 groupId, quint32 fixtureId)
@@ -537,10 +568,23 @@ void Workbench::buildHeader(QWidget *column)
                 m_stack->releaseRunHold();
             m_heldByRun = false;
             startPreview();
+            // Rehearsal: loading a cue holds it, Play is what shows it.
+            if (m_doc->isRehearsalMode() && m_stack != nullptr && m_stack->ownPreviewHeld())
+            {
+                m_stack->releaseRunHold();
+                m_stack->startOwnPreview();
+            }
         }
         updateOnRig();
     });
     rigRow->addWidget(m_playBtn);
+    m_replayBtn = new QToolButton(head);
+    m_replayBtn->setObjectName(QStringLiteral("workbenchReplay"));
+    m_replayBtn->setText(tr("Replay"));
+    m_replayBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_replayBtn, &QToolButton::clicked, this, [this]() { replayPicked(); });
+    ShowTreeView::addReplayMenu(m_replayBtn, m_doc);
+    rigRow->addWidget(m_replayBtn);
     // W3: a cue plays in context (what tracks in too) or Solo.
     m_soloBtn = new QToolButton(head);
     m_soloBtn->setObjectName(QStringLiteral("workbenchSolo"));
@@ -1282,6 +1326,11 @@ void Workbench::updateOnRig()
     const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
                                 "stage on GO. Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
+    m_replayBtn->setVisible(canPlay);
+    m_replayBtn->setEnabled(design);
+    m_replayBtn->setToolTip(!design || (m_stack != nullptr && m_stack->playsItself())
+                                ? ShowTreeView::replayTip(design, m_stack != nullptr && m_stack->solo())
+                                : tr("Play what is loaded again from its start"));
     if (m_soloBtn != nullptr)
     {
         m_soloBtn->setVisible(m_stack != nullptr && m_stack->canSolo());
@@ -1298,7 +1347,9 @@ void Workbench::updateOnRig()
         onRigText(m_onRig, m_stack->ownPreviewText());
         onRigStyle(m_onRig, QString());
         m_playBtn->setText(tr("Play"));
-        m_playBtn->setToolTip(tr("Preview this instead of the running show (it runs on, unseen)"));
+        m_playBtn->setToolTip(m_doc->showTree() != nullptr && m_doc->showTree()->stopHeld()
+                                  ? tr("Everything was stopped: show this on the rig again")
+                                  : tr("Preview this instead of the running show (it runs on, unseen)"));
         m_playBtn->setVisible(true);
         return;
     }
@@ -2486,6 +2537,18 @@ int Workbench::currentLayer() const
     return m_stack->layers().size() == 1 ? 0 : -1;
 }
 
+QString Workbench::currentLayerName() const
+{
+    const int at = currentLayer();
+    if (at < 0 || at >= m_stack->layers().size())
+        return QString();
+    const WorkbenchStack::Layer layer = m_stack->layers().at(at);
+    if (!layer.label.isEmpty())
+        return layer.label;
+    const Function *f = m_doc->function(layer.functionId);
+    return f != nullptr ? f->name() : QString();
+}
+
 QString Workbench::newLayerBlocker(const QList<quint32> &fixtures) const
 {
     if (fixtures.isEmpty())
@@ -2948,13 +3011,45 @@ void Workbench::holdForRun(QStringList *held)
 
 void Workbench::playPicked()
 {
-    if (m_doc->isLocked() || !m_heldByRun)
+    // Held by a GO, or everything stopped (STOP ALL): a cue clicked shows.
+    const bool stopped = m_doc->showTree() != nullptr && m_doc->showTree()->stopHeld();
+    // Rehearsal: a click there stays off the stage, only Play shows.
+    if (m_doc->isLocked() || m_doc->isRehearsalMode() || (!m_heldByRun && !stopped))
         return;
     m_previewHeld = false;
     m_heldByRun = false;
     if (m_stack != nullptr)
         m_stack->releaseRunHold();
     startPreview();
+    updateOnRig();
+}
+
+void Workbench::replayPicked(bool layerOnly)
+{
+    if (m_doc->isLocked() || m_stack == nullptr)
+        return;
+    // As Play: it is asking for the stage.
+    m_previewHeld = false;
+    if (m_heldByRun || (m_ownPreview && m_stack->ownPreviewHeld()))
+        m_stack->releaseRunHold();
+    m_heldByRun = false;
+    const bool playing = m_previewFunction != Function::invalidId() || m_ownPreview;
+    if (!playing)
+        startPreview();
+    if (m_ownPreview)
+    {
+        QString why;
+        if (!m_stack->replayOwnPreview(layerOnly, &why))
+        {
+            m_stack->startOwnPreview();
+            if (!why.isEmpty())
+                QToolTip::showText(QCursor::pos(), why, this);
+        }
+    }
+    else if (playing)
+    {
+        restartPreview();
+    }
     updateOnRig();
 }
 

@@ -542,12 +542,20 @@ bool ShowTreeController::keepingStandby(quint32 cueId, const std::function<bool(
         return op();
     const quint32 listId = l->id;
     const quint32 chaser = l->chaser;
-    const int step = sc->loadedStep(chaser);
-    const quint32 loaded = step >= 0 && step < l->cues.count() ? l->cues.at(step).id : invalidId();
+    // The cue on standby and the ones it stopped on: the same cues after.
+    QList<quint32> held;
+    for (int step : sc->heldSteps(chaser))
+        held << cueOfStep(listId, step);       // a step is a place in tonight's running order
     const bool ok = op();
-    if (ok && loaded != invalidId())
+    if (ok)
         if (const CueList *now = cueList(listId))
-            sc->moveLoaded(chaser, now->indexOf(loaded));
+        {
+            const QList<int> order = playOrderOf(listId);
+            QList<int> steps;
+            for (quint32 id : std::as_const(held))
+                steps << (id != invalidId() ? int(order.indexOf(now->indexOf(id))) : -1);
+            sc->moveHeldSteps(chaser, steps);
+        }
     return ok;
 }
 

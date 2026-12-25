@@ -48,6 +48,7 @@ private slots:
     void aHitPlayingWhenAGoComesCompletes();
     /** A one-shot hit ends on its own time, not at the GO, then lets go by
      *  itself and the cue's levels return (Q239). */
+    void aHitStaysUpWhileRtIsHeld();
     void aOneShotHitEndsOnItsOwnTimeNotAtTheGo();
     /** Board Q250 with the hit rule: pad A (Run cues only) fires a
      *  one-shot, then pad B (Focus only) starts the venue focus. The

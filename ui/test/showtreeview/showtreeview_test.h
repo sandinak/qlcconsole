@@ -51,12 +51,11 @@ private slots:
     /** The level buttons sit clear of the flag columns on a hovered row. */
     void levelButtonsNeverCoverTheFlags();
     void shotsHoveredShowRowAndTooltip();
-    /** ⇧⌘N, New (here): nothing -- a production; a production -- a cue
-     *  list; a list -- a cue at its end; a cue -- the next cue after it
-     *  (D23 numbering; a sub-cue: the next main cue); groups in the
-     *  Library (focused) or a layer -- a layer on them; a layer with
-     *  nothing picked -- the cue and the Library's filter; a look -- a
-     *  look. Each one undo step, selected, renaming in place. */
+    /** ⌘N, New (here): nothing -- a production; a production -- a cue
+     *  list; a list -- a cue at its end; a cue, or a layer in it, wherever
+     *  the focus is -- the next cue after it (D23 numbering; a sub-cue: the
+     *  next main cue), a name being typed kept first; a look -- a look.
+     *  Each one undo step, selected, renaming in place. */
     void newHereMakesTheNextThing();
     void trackedLayersShowGreyWithWhereTheyCameFrom();
     void groupsDroppedOnACueBecomeLayers();
@@ -180,6 +179,7 @@ private slots:
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();
     void renameSelectsTheWords();
+    void renameLeavesAnUnnamedCuesNumber();
     void palettesInTheLibrary();
     void aPaletteDeletedFromTheLibraryComesBackWithUndo();
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();
@@ -315,6 +315,7 @@ private slots:
     /** Q104: each flag column names itself on hover; right-click the
      *  header hides one; in a narrow pane they fold before the names. */
     void theFlagColumnsNameThemselvesHideAndFold();
+    void theTimesHaveColumns();
     /** COURSE_PLAN §8 #18: + Palette → Effect, twice: the second starts as
      *  New Effect with the picker open, whatever the editor showed. */
     void aSecondNewEffectPaletteStartsAfresh();
@@ -333,6 +334,7 @@ private slots:
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
+    void theHitPageHasAHoldAndShowsItsLinesWhole();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();
     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of
@@ -353,6 +355,10 @@ private slots:
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
+    void aBoardsFaderMovesTheEffectRowsInPlace();
+    /** A board's fader on an effect that ends plays it again once, when the
+     *  fader stops. */
+    void aBoardsFaderReplaysItsEffectOnceItStops();
     void theBoardsJogSwapsALayersEffectForAnotherOfItsKind();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's

@@ -38,6 +38,7 @@ class QProgressBar;
 class QTreeWidget;
 class QToolButton;
 class QPushButton;
+class QMenu;
 class QAction;
 class QComboBox;
 class QLabel;
@@ -122,9 +123,10 @@ public:
     QString headerText() const;
     QString nowText() const;
     QString nextText() const;
-    /** Where the curtains and lifts are, and what Back would move (the Run
-     *  tab; empty: no machine) */
+    /** Where the curtains and lifts are (the Run tab; empty: no machine) */
     QString machinesText() const;
+    /** What GO and Back would move now (the Run tab) */
+    QString movesText() const;
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
@@ -227,8 +229,11 @@ public:
      *  as Standby), a Back ("Went back from 1.0.4 to 1.0.3." Load 1.0.4 as
      *  Standby), Stop All, or a Blackout (Blackout Off). Its buttons take no
      *  focus, so Space stays GO; nothing plays until GO. Gone on the next
-     *  GO, on Dismiss, or when the blackout is let go. */
-    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout };
+     *  GO, on Dismiss, or when the blackout is let go. In Design only STOP
+     *  ALL has a line (RecoverStopDesign): stopped, and its button shows the
+     *  cue again without running the list. */
+    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout,
+                    RecoverStopDesign };
     Recovery recovery() const { return m_recovery; }
     bool isRecoveryShown() const;
     QString recoveryText() const;
@@ -311,6 +316,8 @@ public:
 public slots:
     void go();
     void back();
+    /** Shift + Back: the list's first cue is next; nothing plays. */
+    void toStart();
     void subGo();
     void subBack();
     void pauseResume();
@@ -408,6 +415,8 @@ private:
     void tint(QLabel *label, quint32 cueId, bool dim);
     static QString backTip();
     void refreshMachines(const Chaser *ch);
+    /** A Done button per move a person was asked for and hasn't made */
+    void refreshHandDone();
 
     Doc *m_doc;
     Size m_size;
@@ -433,6 +442,10 @@ private:
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;
     QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
+    QLabel *m_moves = nullptr;              //!< the Run tab: movesText()
+    QWidget *m_handDone = nullptr;          //!< the Run tab: refreshHandDone()'s buttons
+    QList<QPair<quint32, quint32> > m_handCalls;    //!< each one's fixture and call
+    QStringList m_handWords;                //!< and its text
     QLabel *m_next = nullptr;
     QLabel *m_subNext = nullptr;
     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)
@@ -462,6 +475,13 @@ private:
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    /** FIRES FOR REAL / DRY RUN, steady while it lasts (OutputRuleKeeper::firingAlertText()) */
+    QLabel *m_hazardAlert = nullptr;
+    /** Each hazard's Dry or Live, for the moment (setFiringNow()) */
+    QPushButton *m_hazardFiring = nullptr;
+    void fillFiringMenu(QMenu *menu);
+    /** Asked once before a hazard is made Live; made dry at once */
+    void switchFiring(quint32 fixtureId, bool live);
     QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
@@ -625,6 +645,10 @@ private:
     void onCueTaken(int command, quint32 chaserId, int fromStep, int step);
     void onListStopped(quint32 chaserId);
     void onBlackoutChanged(bool on);
+    /** Design: everything was stopped (ShowTreeController::holdForStop()). */
+    void onStopHeld(bool on);
+    quint32 stoppedCue() const;
+    void showStoppedCue();
     /** S: the stage beside the list at Student level (Full only). */
     void syncStagePane();
     class QHBoxLayout *m_midRow = nullptr;

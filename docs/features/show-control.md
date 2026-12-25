@@ -30,7 +30,7 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - **Numbered lists.** Give a chase a **Cue list** number to drive it by
   name: MSC's cue-list field, or `/list/2/…` in OSC.
 - **Skipping a step.** Untick a step in the chaser editor's **Step** column
-  (or right-click → **Skip This Step**; several at once work too) to leave
+  (or right-click → **Skip This Step**; several at once work too; under it is the menu of the function the step plays, and **Remove Step**) to leave
   it out without deleting it: GO, Next, Back and the steps that run on by
   themselves pass over it. It shows greyed and struck through, in the
   editor and in the Virtual Console cue list. Asked for by number — GO cue
@@ -41,6 +41,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - The footer's **Next:** says what the main cue list's GO plays next — its
   cue number and name. It is status only: click it for the **Run** tab,
   where GO, Back, Stop and LOAD are.
+- In Design the footer's **Next:** is grey while the rig pictures show
+  another cue; point at it to see which. Never in Operate.
 - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
   **Control** → GO / Back (Main Cue List).
 - **Back** on the first cue a list plays (or the first one not skipped)
@@ -345,10 +347,12 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
   shows the same line under its ARMED banner while its controller is
   armed. With no hit to fire (none armed here, or Design) nothing is
   shown.
-- The voice says its name ("Breathe."). Press again and it lets go
-  ("Breathe off."). A one-shot (an effect that runs once) lets go by itself when
-  its run ends: the cue's own levels come back, the line reads **Hit ▸ Breathe**
-  again, and the next pull plays it afresh. Only a toggle hit reads **off**.
+- The voice says its name ("Breathe."). Keep RT pulled and the hit stays up;
+  let go and it waits out its [Hold](show-tree.md#hits-busking), then fades out
+  by itself (a one-shot, an effect that runs once, when its run ends): the cue's
+  own levels come back, the line reads **Hit ▸ Breathe** again, and the next
+  pull plays it afresh. Pull again while it is still up and it lets go early
+  ("Breathe off."): the line reads **off** then.
 - Two or more hits at the narrowest place take turns, one a press. The
   console's controller and the phone page's share the turn, so the hit
   each names is the one it fires.
@@ -862,13 +866,13 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 | Command | What happens |
 |---|---|
-| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped — the first, if the list isn't playing. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
+| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
 | **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
-| **STOP** | Stops the list. With a cue, only if that cue is the one playing. |
+| **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |
 | **PAUSE** / **RESUME** | Holds the list where it is, and carries on. |
-| **RESET** | Stops the list and forgets what's on standby. |
+| **RESET** | Stops the list and forgets what's on standby and where it stopped: GO starts at the first cue. |
 | **ALL OFF** | Stops everything that's running — the panic button. |
 
 ## After a crash
@@ -1147,11 +1151,8 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
-**Print QR Codes…** makes one sheet with every phone's QR in the show, the
-crew stations' and the spotters' (*Crew: House*, *Spotter: Alex*), each
-with the address in words and never its secret, through the system's
-print dialog (a PDF from there). With no network address a phone can
-reach it prints nothing and says so.
+**Print Sheets…** makes a page for each phone user: see [A sheet for each
+phone user](#a-sheet-for-each-phone-user).
 
 **The phones' network.** The **Phones' network** row at the top of the Crew
 tab says which network the crew's and spotters' phones are on. It lists
@@ -1161,7 +1162,7 @@ which is what a show has until you pick one: the show network when this
 computer is on it, else every network. Pick the crew network and **Apply**:
 
 - the crew and spotter pages answer on this computer's address there, and
-  every crew and spotter QR, its caption and Print QR Codes… use that address;
+  every crew and spotter QR, its caption and the printed sheets use that address;
 - a phone on the crew network gets the **crew and spotter pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
@@ -1254,6 +1255,10 @@ asks for the PIN once, then shows
   standby words and the cue, and a big **Standing by** button;
 - **GO** in green, with the GO words, for five seconds when that cue fires,
   then the next standby;
+- a move it was asked to make (**Main drape: pull open**) with a **Done**
+  button, which stays until it is pressed. A
+  [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand)
+  makes these calls itself;
 - **NO LINK** in red when it has not heard from the console for a moment.
 
 **On the Run tab** the **Calls** column (shown once the show has a station)
@@ -1300,6 +1305,44 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+
+### A sheet for each phone user
+
+**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+page to hand to each person with a phone, crew and spotters alike:
+
+- their **QR code** and the address it opens, and the **crew PIN**;
+- **what they do**, in your own words (type it in the window; it is kept
+  with the show), then the buttons their phone has. A spotter's page names
+  each hazard they watch, who else must clear it, and its clearance and
+  notes, and says how to work it: ARM once, ARM and HOLD (**Must Hold**), or
+  HOLD alone for a burst. It is always the show's list, not Rehearsal's;
+- **their cues, in the order GO plays them**: the cue, what happens (*ON:
+  SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
+  or by itself), the cue to get ready after, and what else is in it: other
+  hazards, scenery that moves, other stations' calls. Skipped cues are left
+  out. The cues run on to more pages when they need to.
+
+Untick anyone who doesn't need a page. Your own cue notes are never on it.
+
+**The PIN on the sheet is the crew PIN**, never the show's: the show's PIN
+also works GO from a phone and opens Design. The crew PIN lets a spotter's
+phone in too, once it has scanned that spotter's QR, and nothing else. The
+show keeps it scrambled, so type it here to print it, or leave it empty for
+a line to write it on. With none set, **Set Crew PIN…** is in the window.
+
+**Print on the computer that runs the show, on the show's network.** The QR
+codes open that computer's address, which the window shows. Print again if
+the address changes, or when the cues do: each page has its date.
+
+**A lost sheet** has both the code and the PIN on it. Press **New QR** for
+that person: the lost one then opens nothing, and a phone that used it is let
+go. Then print them another.
+
+**QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
+House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go
+through the system's print dialog (a PDF from there). With no network
+address a phone can reach, nothing is printed and the tab says so.
 
 ## See also
 

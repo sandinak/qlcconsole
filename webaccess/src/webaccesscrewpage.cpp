@@ -49,6 +49,12 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #cue{font-size:17px;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
 #call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
 #call.GO{background:#10301b;border-color:var(--go2)}#call.GO b{color:var(--go2)}
+#moves div{border-radius:16px;padding:12px 16px;margin:0 0 10px;background:#10301b;border:2px solid var(--go2)}
+#moves b{display:block;font-size:26px;overflow-wrap:anywhere}
+#moves span{color:var(--dim);font-size:15px}
+#moves button{display:block;width:100%;min-height:72px;margin-top:10px;border-radius:16px;border:3px solid var(--go2);background:var(--card);color:var(--go2);font:inherit;font-size:26px;font-weight:800}
+#moves button:disabled{border-style:dashed;border-color:var(--line);color:var(--dim)}
+#main.stale #moves{opacity:.35;filter:grayscale(1)}
 h2{font-size:14px;letter-spacing:.08em;color:var(--dim);margin:6px 0}
 ul{list-style:none;margin:0 0 10px;padding:0}
 li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
@@ -77,6 +83,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
 <div id="call"><b id="word">NO CALL</b><div id="text"></div><div id="cue"></div></div>
+<div id="moves"></div>
 <h2 id="uph">COMING UP</h2>
 <ul id="up"></ul>
 <div id="hint"></div>
@@ -108,7 +115,16 @@ function label(){var ok=linked();
  if(!ok){a.disabled=true;a.className='';a.textContent='NO LINK'}
  else if(st.call==='STANDBY'&&st.acked){a.disabled=true;a.className='done';a.textContent='STANDING BY ✓'}
  else if(st.call==='STANDBY'){a.disabled=false;a.className='';a.textContent='Standing by'}
- else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}}
+ else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}
+ [].forEach.call($('moves').querySelectorAll('button'),function(b){b.disabled=!ok})}
+/* What this station was asked to move by hand: each stays until its Done. Drawn again only when it changed, so a button under the finger stays. */
+var movesDrawn='';
+function drawMoves(){var m=st.moves||[],k=JSON.stringify(m);if(k===movesDrawn)return;movesDrawn=k;
+ var d=$('moves');clear(d);
+ m.forEach(function(x){var c=el('div');c.appendChild(el('b','',x.text));c.appendChild(el('span','','called in cue '+x.cue));
+  var b=el('button','','Done');b.type='button';
+  b.onclick=function(){send('QLC+CREW|done|'+x.fixture+'|'+x.serial);if(navigator.vibrate)navigator.vibrate(30)};
+  c.appendChild(b);d.appendChild(c)})}
 setInterval(label,250);
 function draw(){
  var locked=!!st.locked,open=!locked&&!!st.known;
@@ -126,6 +142,7 @@ function draw(){
  var l=$('up');clear(l);
  (st.upcoming||[]).forEach(function(u){var li=el('li');li.appendChild(el('span','n',u.standby||''));
   li.appendChild(el('span','c',cueWords(u)));l.appendChild(li)});
+ drawMoves();
  $('uph').style.display=(st.upcoming||[]).length?'':'none';
  label()}
 $('ack').onclick=function(){if(this.disabled||st.call!=='STANDBY'||!st.cue)return;send('QLC+CREW|ack|'+st.cue.id);if(navigator.vibrate)navigator.vibrate(30)};
@@ -133,10 +150,29 @@ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('crewpin',p);send(
 function beat(){send('QLC+CREW|beat')}
 /* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
 beatTimer=setInterval(beat,250);
+/* Too many tries, by anyone: the PIN kept here may well be right, so it is
+   kept and tried again; only a wrong one is forgotten. */
+var since=0,pinRetry=null;
+function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong crew PIN.';
+ clearTimeout(pinRetry);
+ if(w==='locked')pinRetry=setTimeout(function(){var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)},30000);
+ else if(w!=='ok')save('crewpin',null)}
+/* The Wi-Fi went without closing the socket: the browser may keep it for
+   minutes, saying nothing. After three quiet seconds it is given up and a
+   new one tried, with the page's own card and PIN. */
+var GONE=3000;
+function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
+ if(ws.readyState===1?t<GONE:t<2*GONE)return;
+ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
+ if(gone)gone()}
+setInterval(dropDead,500);
 function connect(){
+ since=performance.now();
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p);
-  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr)};
+ ws.onopen=function(){retry=500;send('QLC+CREW|hello');
+  // Who this is first, then its PIN: a phone the console knows is not one more stranger guessing.
+  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr);
+  var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)};
  ws.onclose=function(){ws=null;heard=-1;label();
   $('hint').textContent='Lost the console. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
  ws.onerror=function(){try{ws.close()}catch(e){}};
@@ -144,8 +180,9 @@ function connect(){
   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    $('hint').textContent='';
    draw()}
-  else if(p[0]==='CREW'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong crew PIN.';if(p[2]!=='ok')save('crewpin',null)}
+  else if(p[0]==='CREW'&&p[1]==='pin')pinSaid(p[2]);
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
+  else if(p[0]==='CREW'&&p[1]==='doneack'&&p[2]!=='ok'){$('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That move was called again: look at it once more.'}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){
    $('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That standby has moved on.'}};
 }

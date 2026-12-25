@@ -25,6 +25,8 @@
 #include <QSet>
 
 #include "qlcengine_export.h"
+#include "stagemachines.h"
+#include "showtreemodel.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -125,6 +127,12 @@ public:
     quint32 addStation(const QString &name);
     bool removeStation(quint32 id);
 
+    /** What a phone user does, in the operator's words: printed on their
+     *  sheet (PhoneSheet::key() says whose; a spotter's too). Its own, not
+     *  the plan's: a change lets no phone go. */
+    QString job(const QString &key) const { return m_jobs.value(key); }
+    void setJob(const QString &key, const QString &text);
+
     /** Whether the card's @p showId, @p id and @p token are a station's of
      *  this show now (constant time over the secrets) */
     bool pairMatches(const QString &showId, quint32 id, const QString &token) const;
@@ -144,6 +152,11 @@ public:
     QList<Upcoming> upcoming(quint32 id, int max) const;
     /** The call of station @p id on the cue on now, if it has one */
     bool onNow(quint32 id, Upcoming *call) const;
+    /** Cue @p cueId's calls: the ones typed on it, and those its machinery
+     *  moved by a person makes (StageMachines::handMoves(), joined to a
+     *  typed one of the same station that doesn't name the machine). For
+     *  the cue GO plays next, from where everything is now. */
+    QList<ShowTree::CrewCall> callsOf(quint32 cueId) const;
     /** The cue GO plays next in that list (invalid: none) */
     quint32 nextCue() const;
 
@@ -172,8 +185,13 @@ signals:
     void liveChanged();
 
 private:
+    /** @p typed with what @p moves ask for */
+    static QList<ShowTree::CrewCall> withMoves(QList<ShowTree::CrewCall> typed,
+                                               const StageMachines::HandMoves &moves);
+
     Doc *m_doc;
     Plan m_plan;
+    QHash<QString, QString> m_jobs;
     QSet<quint32> m_phones;
     /** Clear every acknowledgement if the next cue is not the one they
      *  were given for (says liveChanged) */

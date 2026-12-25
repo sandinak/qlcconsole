@@ -52,6 +52,27 @@ targets the cue on show uses (Live: what plays and Build's loaded scene;
 Blind: the cue in edit), all of them when nothing is on show or with
 **Show ▸ All targets** (item 10).
 
+## The camera tag
+
+2026-12-23, Branson: "misleading in design .. we have the cue at the first ..
+but the view is something else .. put a camera type bug on the rig view
+saying what is actually being visualized".
+
+- `OnView::now()` (`ui/src/onview.*`) is the one place that puts what the rig
+  pictures show in words, read from what runs, not from what is selected. The
+  Rig Overview's and the plot's corner tag, the Student stage's line (the
+  Timeline's rig too) and the footer's grey Next all ask it.
+- In order: Operate's Blind view; the Workbench's Solo; the Show Tree's
+  preview (its solo and muted layers, a hit over its cue, a replay); Build's
+  or a Test's preview; what runs (the Timeline, cue lists, then hits and
+  buttons). A list held off the picture under a preview is not named.
+- The word before it: PREVIEW, LIVE, or BLIND / HELD when the picture shows
+  it and the lights don't.
+- The footer's Next stays and is greyed in Design while
+  something else is on view, with why in its tooltip. Not when that cue is
+  the one on view, nor when its own list is what runs. Never in Operate or
+  Rehearsal: there it is what GO plays.
+
 ## Where it is
 
 - **View ▸ Blind**, moved from the Control menu (the menus keep their
@@ -89,9 +110,23 @@ Blind: the cue in edit), all of them when nothing is on show or with
   their faders write nothing (`Universe::setFunctionsHeld`), their effects
   draw nothing (`ShowTreeController::runHeldOffStage()`); every cue of the
   list, so an auto-follow never flashes through. The run keeps going and is
-  the stage again when the preview stops or the next GO takes it. A
-  selected hit plays alone, like a cue; to see it on top of a cue, fire it
-  from its button while the cue runs.
+  the stage again when the preview stops or the next GO takes it.
+- **A selected hit shows its cue, not itself** (2026-12-23, Branson: "this
+  should start with nothing cause the hit isn't fired right.. when I fire it
+  should go full and then fade out"; "a hit should have a lifetime .. that's
+  why it's a hit not a sub cue"). What shows is the cue it is fired over
+  (`ShowTreeController::cueUnderHit()`): the one it lives under, else the
+  last cue up, with all it tracks, the curtain too (his report the same day,
+  when a hit picked played alone). For one day it showed over that cue as if
+  fired. Its key, its HITS button and Replay fire it; Solo is the hit alone,
+  steadily, and an empty one then dark. Blind, where nothing is fired, draws
+  the hit over its cue.
+- **A hit ends by itself** (`ShowTreeController::lifeStep()`): fade in, its
+  Hold (`Cue::hold`; "waits for GO" reads as 0), a Runs Once effect's run, a
+  looping wave's one cycle, then its fade out. Held by what fired it, it
+  stays up past that. **Decided (can change):** hazards, lasers, fog,
+  machinery and switches are left to their own rules (`hitStopsAtRelease()`);
+  a hit a chaser or a timeline plays ends as its step says.
 - **A Run click in Design previews.** It was load-only; in Design it now
   also shows the cue (what you click is what you see; GO plays the same).
 - **Build's Workbench in Operate is unchanged**: what it loads plays live,
@@ -122,7 +157,8 @@ and makes blue mean blind only, in one shade.
 `showtreeview_test::theLatestActionWinsAndOperateIsBlind`,
 `inDesignTheEditShowsOverItsRunningList`;
 `showtree_test::anEditThatTakesLightAwayShowsOverARunningList`,
-`anEmptyHitShowsNothingAndSoloShowsOnlyIt`,
+`anEmptyHitShowsItsCueAndSoloShowsOnlyIt`,
+`aPickedHitShowsOverItsCue`,
 `anAutoFollowUnderThePreviewStaysOffStage`;
 `showtreeworkbench_test::theEditIsAllThatShowsOverARunningList`;
 `effectinstance_test::anEffectOfASceneHeldOffStageDrawsNothing`;

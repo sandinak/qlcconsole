@@ -40,6 +40,9 @@ private slots:
     void goPlaysTheCueAndThenTheNext();
     void loadPutsACueOnStandby();
     void pauseResumeStopAndAllOff();
+    void stopStopsInPlace_data();
+    void stopStopsInPlace();
+    void aShowNeverStartsAtTheCueLastWorkedOn();
     void aCueThatIsntThereDoesNothing();
     void mscIsDecoded();
     void mscIsOnlyForUs();

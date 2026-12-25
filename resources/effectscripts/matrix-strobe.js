@@ -15,6 +15,7 @@
     effect.author      = "qlcconsole";
     effect.requires    = ["matrix"];
     effect.fixtureTypes = ["matrix", "rgb", "dimmer"];
+    effect.runSteps    = MATRIX.runSteps();   // Once is one flash
     effect.notes = "A flash on every step: on the beat (Division: how often) or free at Speed flashes a second. Pattern: the whole canvas, alternate boxes, a random box, random blocks of pixels, the left half then the right, or a row at a time. Colour: white (the white pixels and white on the RGB ones), the look's colours (one a flash), or the look's colours with the white pixels hitting white over them. Flash length: how much of each step it stays on; Decay: a hard cut or a fade.";
 
     effect.parameters = [
@@ -46,7 +47,7 @@
         // The flash's level this moment: on for "length" of the step, the
         // last "decay" of that fading.
         var level = 0;
-        if (fr < length) {
+        if (fr < length && !clk.off) {
             var hold = length * (1 - decay);
             level = fr <= hold ? 1 : 1 - (fr - hold) / Math.max(0.0001, length - hold);
         }

@@ -49,6 +49,8 @@ private slots:
      *  STANDBY with its words, and its Standing by sends the ack for that
      *  cue; stood by, the button says so; no word for a while is NO LINK. */
     void theCrewPageStandsByForItsCue();
+    /** A move by hand: its Done sends that call, and no link greys it */
+    void theCrewPageSaysAMoveIsDone();
 
     /* The Run page */
     void runButtonsSendTheirWords();
@@ -118,6 +120,11 @@ private slots:
      *  NO LINK, letting go; the idle button is outlined on STANDBY;
      *  another phone's hold reads HELD ELSEWHERE; Change is refused while
      *  holding or firing. */
+    /** The Run page: a GO pressed on a dead link is never sent, one sent says
+     *  when it was pressed, and the page makes a new link by itself. */
+    void aGoAfterAStalledLinkIsNotSent();
+    void aDeadLinkIsTriedAgainAndARightPinIsKept_data();
+    void aDeadLinkIsTriedAgainAndARightPinIsKept();
     void theSpotterPageSaysNoLinkInWords();
 
 private:

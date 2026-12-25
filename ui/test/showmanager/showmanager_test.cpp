@@ -30,6 +30,7 @@
 #undef protected
 #undef private
 
+#include "contextmenus.h"
 #include "showmanager_test.h"
 #include "showfunction.h"
 #include "track.h"
@@ -45,6 +46,7 @@
 #include "doc.h"
 #include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
 #include "audio.h"
@@ -938,7 +940,10 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     const int restarts = starts.load() - 1;
     QVERIFY2(restarts >= 1 && restarts <= 6,
              qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
-    QVERIFY(m_show->isRunning());
+    /* Still playing. A seek stops the show and queues it again, so it reads
+       stopped until the timer's next tick: on a busy host the last seek can
+       have only just gone (CI, 2026-12-24). */
+    QTRY_VERIFY(m_show->isRunning());
     // Five seconds on from where it was, plus what it played meanwhile.
     auto landed = [&]() {
         const qint64 to = m_manager->m_showview->getTimeFromCursor();
@@ -1311,6 +1316,11 @@ void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
     const quint32 stoppedAt = view->getTimeFromCursor();
     QVERIFY(stoppedAt + 100 >= at);
     bt->m_timeline.stop();
+    ticks(3);
+    QCOMPARE(view->getTimeFromCursor(), stoppedAt);
+    // The screen's Stop too (the ▾ menu, its key): To Start is the way back.
+    m_manager->m_stopAction->trigger();
+    m_manager->m_stopAction->trigger();
     ticks(3);
     QCOMPARE(view->getTimeFromCursor(), stoppedAt);
 
@@ -2696,6 +2706,37 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     m_manager->slotUndo();
     QVERIFY(!m_show->markerStopHere(1000));
     m_manager->hide();
+}
+
+void ShowManager_Test::allOffEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    MasterTimer *timer = m_doc->masterTimer();
+    timer->start();
+    std::atomic<int> starts(0);
+    const QMetaObject::Connection counting =
+        connect(m_show, &Function::running, this, [&starts](quint32) { ++starts; }, Qt::DirectConnection);
+    const auto done = qScopeGuard([&]() {
+        disconnect(counting);
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        timer->stop();
+    });
+
+    // Left alone it rolls.
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QTRY_VERIFY_WITH_TIMEOUT(starts.load() == 1, 5000);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_show->isRunning(), 5000);
+
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
+    QTest::qWait(1500);
+    QCOMPARE(starts.load(), 1);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()
@@ -4406,6 +4447,105 @@ void ShowManager_Test::sidebarMenusOfferWhatCanAct()
     QCOMPARE(named(blank, "addAudio"), m_manager->m_addAudioAction);
 }
 
+/* A clip's menu acts on every clip picked with it and says how many; what
+   takes one clip is greyed; a sequence's cues are in the same menu; and a
+   locked show moves nothing. */
+void ShowManager_Test::aClipsMenuActsOnEveryClipPicked()
+{
+    MultiTrackView *v = m_manager->m_showview;
+    Track *track = m_show->tracks().first();
+    while (track->showFunctions().size() > 0)
+        track->removeShowFunction(track->showFunctions().first());
+    Track *other = new Track();
+    other->setName("Other");
+    m_show->addTrack(other);
+    Chaser *seq = new Chaser(m_doc);
+    seq->setName("Seq");
+    Scene *look = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(look));
+    for (int i = 0; i < 3; ++i)
+        seq->addStep(ChaserStep(look->id(), 0, 1000, 0));
+    QVERIFY(m_doc->addFunction(seq));
+    for (quint32 at : { 0u, 5000u })
+    {
+        ShowFunction *sf = track->createShowFunction(seq->id());
+        sf->setStartTime(at);
+        sf->setDuration(3000);
+    }
+    m_manager->updateMultiTrackView();
+    QCOMPARE(v->m_items.size(), 2);
+    v->scene()->clearSelection();
+    ShowItem *first = v->m_items.first();
+
+    {
+        first->setSelected(true);
+        SequenceItem *cues = qobject_cast<SequenceItem *>(first);
+        QVERIFY(cues != nullptr);
+        cues->selectCue(1, Qt::NoModifier);
+        QMenu menu;
+        first->buildContextMenu(&menu);
+        const QStringList bad = ContextMenu::checkCanon(&menu);
+        QVERIFY2(bad.isEmpty(), qPrintable(bad.join("; ")));
+        // The cue's own, and every clip's: it had only the first.
+        for (const char *n : { "scaleCues", "deleteCues", "alignToCursor", "lockItem", "moveToTrack",
+                               "duplicate", "rename", "showInFunctions" })
+            QVERIFY2(named(menu, n) && named(menu, n)->isEnabled(), n);
+        QCOMPARE(menu.actions().last(), m_manager->m_deleteAction);
+    }
+
+    v->m_items.last()->setSelected(true);
+    QMenu menu;
+    first->buildContextMenu(&menu);
+    const QStringList bad = ContextMenu::checkCanon(&menu);
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join("; ")));
+    QCOMPARE(named(menu, "duplicate")->text(), QString("Duplicate 2 Clips"));
+    QCOMPARE(menu.actions().last()->text(), QString("Delete 2 Clips…"));
+    QVERIFY(!named(menu, "scaleCues") && !named(menu, "deleteCues"));
+    for (const char *n : { "rename", "alignToCursor", "clipTimings", "showInFunctions" })
+    {
+        QVERIFY2(named(menu, n) && !named(menu, n)->isEnabled(), n);
+        QCOMPARE(named(menu, n)->toolTip(), QString("Select one clip"));
+    }
+    named(menu, "lockItem")->trigger();
+    QVERIFY(v->m_items.first()->isLocked() && v->m_items.last()->isLocked());
+    named(menu, "lockItem")->trigger();
+    QVERIFY(!v->m_items.first()->isLocked() && !v->m_items.last()->isLocked());
+
+    named(menu, "duplicate")->trigger();            // spaced as they are, after the last
+    QList<quint32> starts;
+    for (ShowFunction *sf : track->showFunctions())
+        starts << sf->startTime();
+    std::sort(starts.begin(), starts.end());
+    QCOMPARE(starts, QList<quint32>({ 0, 5000, 8000, 13000 }));
+    m_manager->slotUndo();                          // one step
+    QCOMPARE(m_show->tracks().first()->showFunctions().size(), 2);
+
+    // Both to the other track, in one step.
+    v->scene()->clearSelection();
+    for (ShowItem *it : v->m_items)
+        it->setSelected(true);
+    QMenu again;
+    v->m_items.first()->buildContextMenu(&again);
+    QMenu *to = again.findChild<QMenu *>("moveToTrack");
+    QVERIFY(to != nullptr);
+    QCOMPARE(to->title(), QString("Move 2 Clips to Track"));
+    for (QAction *a : to->actions())
+        if (a->text() == "Other")
+            a->trigger();
+    QCOMPARE(m_show->tracks().last()->showFunctions().size(), 2);
+
+    // Read-only: nothing here moves or locks a clip.
+    v->setEditable(false);
+    QMenu held;
+    v->m_items.first()->buildContextMenu(&held);
+    for (const char *n : { "alignToCursor", "lockItem" })
+    {
+        QVERIFY2(!named(held, n)->isEnabled(), n);
+        QCOMPARE(named(held, n)->toolTip(), QString("The show or its track is locked"));
+    }
+    QVERIFY(!named(held, "scaleCues") && !named(held, "deleteCues"));
+}
+
 void ShowManager_Test::everyRightClickOffersTheEditMenusAddActions()
 {
     MultiTrackView *v = m_manager->m_showview;
@@ -4751,7 +4891,7 @@ void ShowManager_Test::rightClickInTheFunctionsSidebarAdds()
     const QPoint onB = tree->visualItemRect(b).center();
     QString label;
     QStringList got = rightClick(tree->viewport(), onB, "addAtPlayhead", &label);
-    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "openInEditor" })
+    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "ctxOpenFunction", "ctxDeleteFunction" })
         QVERIFY2(got.contains(n), qPrintable(got.join(',')));
     QVERIFY2(label.contains("Lights"), qPrintable(label));
     QCOMPARE(m_show->tracks().count(), 1);

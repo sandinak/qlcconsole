@@ -389,6 +389,10 @@ private:
 
     /** A new output patch, its closing frame this universe's */
     OutputPatch *newOutputPatch();
+
+    /** What a new output patch's Blackout is (setNewPatchBlackout()) */
+    bool m_newPatchBlackout = false;
+
 private:
     // Connect to inputPatch's valueChanged signal
     void connectInputPatch();
@@ -564,11 +568,22 @@ public:
      *  This is used from the fadeAndStopAll functionality */
     void setFaderFadeOut(int fadeTime);
 
+    /** STOP ALL: no function's fader fades out any more, the ones already on
+     *  their way included (GenericFader::cutFadeOut()). Any thread. */
+    void cutFaderFadeOuts();
+
     /** The faders of functions @a functionIDs write nothing until let go
      *  of (an empty set): they keep running, unseen. The Show Tree holds a
      *  cue list running for real off stage this way while its Design
      *  preview has the stage (ShowTreeController::runHeldOffStage()). */
     void setFunctionsHeld(const QSet<quint32> &functionIDs);
+    /** Something other than @p but lights fixture @p fixtureID by one of
+     *  @p channels: a level above 0 it is at or coming up to, or an effect on
+     *  it, however low that is this frame. What is on its way out, held off
+     *  stage or asked for by no one is not. Any thread. */
+    bool isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but);
+    /** An effect is moving channel @p channel of @p fixtureID now. Any thread. */
+    bool isEffectOn(quint32 fixtureID, quint32 channel);
 
     /** Time from the timer's tick to this universe's frame having gone to its
      *  outputs, as counts per kSendLatencyBucketUs microseconds (the last
@@ -733,6 +748,12 @@ public:
      *  Show-only rules (review 13: before the first frame after a load).
      *  A closing frame still goes out. Safe from any thread. */
     void setLoadHold(bool hold) { m_loadHold.store(hold, std::memory_order_relaxed); }
+
+    /** Whether Blackout is on, for the output patches made from here on: an
+     *  output added, or a show opened, under Blackout starts dark. The
+     *  patches there already are told by InputOutputMap, whose
+     *  m_universeMutex the caller holds. */
+    void setNewPatchBlackout(bool on) { m_newPatchBlackout = on; }
     bool loadHold() const { return m_loadHold.load(std::memory_order_relaxed); }
 
     /** Whether a real run of the show may drive the Show-only channels:
