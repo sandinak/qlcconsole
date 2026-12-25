@@ -20,6 +20,7 @@
 #include <iterator>
 
 #include "crewcalls.h"
+#include "phonesheet.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
 #include "showtreecontroller.h"
@@ -166,6 +167,18 @@ void CrewCalls::setPlan(const Plan &plan)
     m_doc->setModified();
     emit stationsChanged();
     emit liveChanged();
+}
+
+void CrewCalls::setJob(const QString &key, const QString &text)
+{
+    const QString now = text.simplified();
+    if (key.isEmpty() || m_jobs.value(key) == now)
+        return;
+    if (now.isEmpty())
+        m_jobs.remove(key);
+    else
+        m_jobs.insert(key, now);
+    m_doc->setModified();
 }
 
 QString CrewCalls::stationName(quint32 id) const
@@ -352,6 +365,7 @@ void CrewCalls::reset()
 {
     const bool had = !m_plan.stations.isEmpty() || !m_acks.isEmpty() || !m_phones.isEmpty();
     m_plan = Plan();
+    m_jobs.clear();
     m_acks.clear();
     m_phones.clear();
     if (had)
@@ -363,8 +377,16 @@ void CrewCalls::reset()
 
 void CrewCalls::saveXML(QXmlStreamWriter *doc) const
 {
-    // Only a show with stations or a crew PIN: every other one saves as it always did.
-    if (m_plan.stations.isEmpty() && m_plan.pinHash.isEmpty())
+    // The jobs of people still in the show, in a fixed order.
+    QStringList jobs;
+    for (const Station &s : m_plan.stations)
+        jobs << PhoneSheet::key(PhoneSheet::Crew, s.id);
+    if (const OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        for (const OutputRuleKeeper::Spotter &s : k->spotterPeople())
+            jobs << PhoneSheet::key(PhoneSheet::Spotter, s.id);
+    jobs.removeIf([this](const QString &key) { return !m_jobs.contains(key); });
+    // Only a show with stations, a crew PIN or a job: every other one saves as it always did.
+    if (m_plan.stations.isEmpty() && m_plan.pinHash.isEmpty() && jobs.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCCrewStations);
     doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
@@ -381,6 +403,14 @@ void CrewCalls::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(QStringLiteral("Token"), s.token);
         doc->writeEndElement();
     }
+    // Their sheets' words (an older build skips the element).
+    for (const QString &key : std::as_const(jobs))
+    {
+        doc->writeStartElement(QStringLiteral("Job"));
+        doc->writeAttribute(QStringLiteral("For"), key);
+        doc->writeCharacters(m_jobs.value(key));
+        doc->writeEndElement();
+    }
     doc->writeEndElement();
 }
 
@@ -393,8 +423,17 @@ void CrewCalls::loadXML(QXmlStreamReader &root)
     if (OutputRuleKeeper::validToken(showId + showId))     // 16 hex digits
         plan.showId = showId;
     plan.pinHash = root.attributes().value(QStringLiteral("PinHash")).toString().trimmed();
+    QHash<QString, QString> jobs;
     while (root.readNextStartElement())
     {
+        if (root.name() == QLatin1String("Job"))
+        {
+            const QString key = root.attributes().value(QStringLiteral("For")).toString();
+            const QString text = root.readElementText(QXmlStreamReader::SkipChildElements).simplified();
+            if (!key.isEmpty() && !text.isEmpty())
+                jobs.insert(key, text);
+            continue;
+        }
         if (root.name() == QLatin1String("Station"))
         {
             const QXmlStreamAttributes a = root.attributes();
@@ -422,6 +461,7 @@ void CrewCalls::loadXML(QXmlStreamReader &root)
     if (plan.showId.isEmpty() && !plan.stations.isEmpty())
         plan.showId = OutputRuleKeeper::newSpotterToken().left(16);
     m_plan = plan;
+    m_jobs = jobs;
     m_acks.clear();
     m_phones.clear();
     emit stationsChanged();

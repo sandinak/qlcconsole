@@ -942,8 +942,14 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
     }
     f->start(m_doc->masterTimer(), FunctionParent::master());
     m_subGoStarted.insert(hit);
+    // It ends by itself: from then on it is no Sub GO's to let go of.
+    connect(f, qOverload<quint32>(&Function::stopped), this, [this, hit]() { m_subGoStarted.remove(hit); },
+            Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
     if (flash)
         m_subGoHeld.append(qMakePair(hit, route));
+    // Held, any hit stays up past its own time, until the control's release.
+    if (subGoReleases(route))
+        st->holdHit(hit, QStringLiteral("subgo:%1").arg(int(route)));
     // One hit: each press acts on it; several: the next press takes the next.
     if (hits.count() > 1)
         ++m_subGoTurn;
@@ -953,6 +959,8 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
 
 bool ShowControl::subGoRelease(Route route)
 {
+    if (m_doc != nullptr && m_doc->showTree() != nullptr)
+        m_doc->showTree()->letHits(QStringLiteral("subgo:%1").arg(int(route)));
     // The last Flash this route's control holds (each held one lets go on its own release).
     int at = -1;
     for (int i = m_subGoHeld.size() - 1; i >= 0 && at < 0; --i)
@@ -966,7 +974,9 @@ bool ShowControl::subGoRelease(Route route)
     m_subGoStarted.remove(hit);
     if (f == nullptr || !f->isRunning())
         return false;
-    f->stop(FunctionParent::master());
+    // It plays out (its Hold), then ends by itself; a hazard's stops now.
+    if (!st->hitPlaysOut(f->id()))
+        f->stop(FunctionParent::master());
     // A board key's release is said by the Control Map (ControlMap::fired).
     if (route != RouteControlMap)
         emit subGoSaid(tr("Sub GO: let go"));

@@ -41,14 +41,21 @@ private slots:
 
     void aRunsOnceHitPlaysAtEveryPress_data();
     void aRunsOnceHitPlaysAtEveryPress();
-    void aLoopingHitStaysOn_data();
-    void aLoopingHitStaysOn();
+    void aLoopingHitPlaysOneCycle_data();
+    void aLoopingHitPlaysOneCycle();
     void aLaterOverrideHitCoversTheFirstOnesEffect();
-    void theHitPickedInTheTreeStaysShown();
+    void aHitEndsByItself_data();
+    void aHitEndsByItself();
+    void subGoAndFlashPlayTheHitOut();
+    void theHitPickedInTheTreeIsNotOnUntilFired();
+    void aHitWithNoIntensityLeavesADarkLightDark_data();
+    void aHitWithNoIntensityLeavesADarkLightDark();
+    void aCueShownFromAnywhereArmsItsHits();
+    void aLayerUnderAFlickerKeepsItsFader();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:
-    struct Level { int red; int white; };
+    struct Level { int red; int white; qint64 at; };     // at: ms
     /** Every frame sent since the last call. */
     QList<Level> frames();
     /** Red's highest and lowest over @p ms. */

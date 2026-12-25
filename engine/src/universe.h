@@ -569,6 +569,13 @@ public:
      *  cue list running for real off stage this way while its Design
      *  preview has the stage (ShowTreeController::runHeldOffStage()). */
     void setFunctionsHeld(const QSet<quint32> &functionIDs);
+    /** Something other than @p but lights fixture @p fixtureID by one of
+     *  @p channels: a level above 0 it is at or coming up to, or an effect on
+     *  it, however low that is this frame. What is on its way out, held off
+     *  stage or asked for by no one is not. Any thread. */
+    bool isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but);
+    /** An effect is moving channel @p channel of @p fixtureID now. Any thread. */
+    bool isEffectOn(quint32 fixtureID, quint32 channel);
 
     /** Time from the timer's tick to this universe's frame having gone to its
      *  outputs, as counts per kSendLatencyBucketUs microseconds (the last

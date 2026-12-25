@@ -806,7 +806,8 @@ void WebAccess::crewPinTripped(qint64 untilMs)
     m_crewPinAlertEnd->start(int(qMax<qint64>(0, untilMs - now)));
 }
 
-QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin)
+QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin,
+                                bool crewPin)
 {
     bool ok = false;
     const quint32 who = peer.toIPv4Address(&ok);
@@ -815,8 +816,8 @@ QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pairing
     if (op == nullptr || !op->hasPin())
         return QStringLiteral("ok");
     bool tripped = false;
-    const CrewPinGate::Answer a = m_spotterPinGate.attempt(ok ? who : 0, pairing, crewPinNow(), [op, &pin]() {
-        return op->checkPin(pin);
+    const CrewPinGate::Answer a = m_spotterPinGate.attempt(ok ? who : 0, pairing, crewPinNow(), [op, &pin, crewPin]() {
+        return crewPin || op->checkPin(pin);
     }, &tripped);
     if (tripped)
         crewPinTripped(m_spotterPinGate.networkLockedUntil());
@@ -859,6 +860,33 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         return;
 
     const QString what = cmdList.at(1);
+    if (!m_runClock.isValid())
+        m_runClock.start();
+    if (what == QLatin1String("beat"))
+    {
+        // The page's link check, and the clock its next GO is stamped by.
+        conn->webSocketWrite(QStringLiteral("RUN|beat|%1").arg(m_runClock.elapsed()));
+        return;
+    }
+    if (what == QLatin1String("at"))
+    {
+        /* QLC+RUN|at|<stamp>|<command...>: pressed when the console's clock
+           (the last beat the page heard) read <stamp>. A Wi-Fi that stalled
+           delivers it seconds later, onto another moment of the show: not
+           played, and the page says so. Without a stamp (Companion, a wired
+           remote) a command goes as it always did. */
+        bool ok = false;
+        const qint64 age = m_runClock.elapsed() - cmdList.value(2).toLongLong(&ok);
+        if (cmdList.count() < 4)
+            return;
+        if (!ok || age < 0 || age > WebAccessRun::kLateMs)
+        {
+            conn->webSocketWrite(QStringLiteral("RUN|ack|%1|late").arg(cmdList.at(3)));
+            return;
+        }
+        handleRunCommand(conn, user, QStringList(cmdList.first()) + cmdList.mid(3));
+        return;
+    }
     if (what == QLatin1String("hello"))
     {
         m_runClients.insert(conn);
@@ -1112,15 +1140,26 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     {
         // QLC+SPOT|pin|<PIN>: the show's PIN, as the Run page's QLC+RUN|pin (answered RUN|pin|ok|bad|locked).
         const QString pin = cmdList.count() > 2 ? cmdList.at(2) : QString();
+        const bool crewPin = m_spotter->crewPinOpens(pin);
         if (!phoneOnlyPeer(conn->peerAddress()))
         {
+            /* The crew PIN, on a spotter's sheet: this page alone, never the Run page. A wrong one
+               counts as the show's does, and a lockout holds for both. */
+            if (crewPin && !m_run->pinLockedOut())
+            {
+                m_spotter->setCrewUnlocked(conn);
+                conn->webSocketWrite(QStringLiteral("RUN|pin|ok"));
+                return;
+            }
             handleRunCommand(conn, user, { QStringLiteral("QLC+RUN"), QStringLiteral("pin"), pin });
             return;
         }
         /* From the crew network: its own count of wrong tries, a phone's and the network's, so a crew
            phone can neither lock the console's PIN for the operator nor try more than a few. */
-        const QString answer = checkCrewPin(conn->peerAddress(), m_spotter->pairingKey(conn), pin);
-        if (answer == QLatin1String("ok"))
+        const QString answer = checkCrewPin(conn->peerAddress(), m_spotter->pairingKey(conn), pin, crewPin);
+        if (answer == QLatin1String("ok") && crewPin)
+            m_spotter->setCrewUnlocked(conn);
+        else if (answer == QLatin1String("ok"))
             m_spotter->setUnlocked(conn);
         conn->webSocketWrite(QStringLiteral("RUN|pin|") + answer);
         return;
@@ -1136,6 +1175,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         conn->webSocketWrite(QStringLiteral("SPOT|pairack|%1")
                                  .arg(paired == WebAccessSpotter::Done          ? QStringLiteral("ok")
                                       : paired == WebAccessSpotter::NeedsRelease ? QStringLiteral("release")
+                                      : paired == WebAccessSpotter::NotYet       ? QStringLiteral("wait")
                                                                                  : QStringLiteral("bad")));
         return;
     }
@@ -1160,7 +1200,12 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     if (what == QLatin1String("hold"))
         result = m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1"));
     else if (what == QLatin1String("arm"))
-        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"));
+    {
+        // QLC+SPOT|arm|1|<seen>: the last state this page drew (arm()).
+        bool seenOk = false;
+        const qint64 seen = cmdList.value(3).toLongLong(&seenOk);
+        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"), seenOk ? seen : -1);
+    }
     else if (what == QLatin1String("kill"))
         result = m_spotter->kill(conn);
     else
@@ -1175,6 +1220,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
         case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
+        case WebAccessSpotter::NotYet:        answer = QStringLiteral("wait"); break;
     }
     // The hold's answer as it always was; ARM's and KILL's their own.
     conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)

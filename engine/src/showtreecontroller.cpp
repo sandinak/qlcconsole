@@ -170,6 +170,7 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, stale);
     connect(m_doc, &Doc::functionChanged, this, stale);
     connect(this, &ShowTreeController::changed, this, stale);
+    connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkCueTimes);
     // Q198: views of the section starts (the timeline) hear when they move.
     connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkTimecodeAnchors);
     // What bake() planned for each cue stands on the rig: a change to it
@@ -236,6 +237,12 @@ ShowTreeController::ShowTreeController(Doc *doc)
     if (m_doc->showControl() != nullptr)
         connect(m_doc->showControl(), &ShowControl::mainCueListChanged,
                 this, &ShowTreeController::slotMainCueListChanged);
+    // A cue replayed: its hits from the first again (Fire Hit). A hit
+    // replayed leaves the turn where it is.
+    connect(this, &ShowTreeController::replayed, this, [this](quint32 cueId, quint32 layerId) {
+        if (layerId == invalidId() && !isLook(cueId))
+            restartHitTurn();
+    });
     // A production made current arms its hits (Q154).
     connect(this, &ShowTreeController::currentProductionChanged, this, &ShowTreeController::hitArmingChanged);
     // A Formation palette edited (or its edit undone) in Build or the Look
@@ -2710,8 +2717,16 @@ QList<Layer> ShowTreeController::recordLayers(quint32 cueId, RecordSource source
                                 functions.insert(layer.target.function);
                 }
             if (m_previewState == PreviewState::Playing)
+            {
+                // A hit: the cue under it is lit too.
+                const quint32 under = previewUnderCue();
+                if (const CueList *ul = listOfCue(under))
+                    cueStage(*ul, under);
+                // (The hit itself only once fired: it is among those running.)
                 if (const CueList *pl = listOfCue(m_previewCue))
-                    cueStage(*pl, m_previewCue);
+                    if (!previewsUnfiredHit())
+                        cueStage(*pl, m_previewCue);
+            }
             for (const Layer &l : out)
                 if (l.target.isOpaque())
                     functions.insert(l.target.function);
@@ -8374,6 +8389,7 @@ void ShowTreeController::reset()
     // the stopped MasterTimer just before Doc deleted them (crash
     // 2026-11-13, File > Open over a show previewing a cue).
     m_productions.clear();
+    m_upCue = invalidId();          // the next show gives its ids out again
     stopPreview();
     m_sweepTimer->stop();     // nothing of the old show is left to sweep
     m_groupBakeTimer->stop();
@@ -8462,12 +8478,48 @@ void ShowTreeController::previewCue(quint32 cueId)
     // Again for the same cue is fine: it brings back what something else
     // stopped (Stop all), and changes nothing otherwise.
     m_previewCue = cueId;
+    if (!isLook(cueId))
+        m_upCue = cueId;            // what a hit picked next is shown over
     setEditedCue(cueId);
     // Held by a run: selecting stays off stage while a list runs; with
     // none running any more, a cue selected plays again.
     if (m_previewHeld && listsRunning().isEmpty())
         m_previewHeld = false;
     syncPreview();
+}
+
+quint32 ShowTreeController::cueUnderHit(quint32 hitId) const
+{
+    if (!isLook(hitId))
+        return invalidId();
+    const CueList *up = listOfCue(m_upCue);
+    quint32 home = invalidId();
+    if (hitScope(hitId, &home) == HitScope::Cue && cue(home) != nullptr)
+        return up != nullptr && up->isSubCues() && up->subOf == home ? m_upCue : home;
+    if (up != nullptr)
+        return m_upCue;
+    // None picked since a GO took the stage: what a list plays.
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+            if (!l.looks && !l.isSubCues())
+            {
+                const quint32 running = runningCue(l.id);
+                if (running != invalidId())
+                    return running;
+            }
+    return invalidId();
+}
+
+quint32 ShowTreeController::previewUnderCue() const
+{
+    if (m_previewCue == invalidId() || m_soloCue == m_previewCue)
+        return invalidId();
+    return cueUnderHit(m_previewCue);
+}
+
+bool ShowTreeController::previewsUnfiredHit() const
+{
+    return isLook(m_previewCue) && m_soloCue != m_previewCue;
 }
 
 void ShowTreeController::pickCue(quint32 cueId)
@@ -8520,9 +8572,9 @@ static bool sceneReaches(Doc *doc, const Scene *scene, const QSet<quint32> &fixt
     return false;
 }
 
-static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
-                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
-                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
+static void addScenesLevels(Doc *doc, const QList<quint32> &functions, QHash<quint32, QByteArray> &levels, bool over,
+                            QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                            const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
 {
     // One scene's levels, as Scene::write() lays them at its start: its own
     // values, then its looks in order (effect looks and the colours that
@@ -8538,7 +8590,7 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         const uchar now = uchar(bytes.at(int(scv.channel)));
         bytes[int(scv.channel)] = char(htp ? qMax(now, scv.value) : scv.value);
     };
-    for (quint32 fid : coll->functions())
+    for (quint32 fid : functions)
     {
         Scene *scene = qobject_cast<Scene *>(doc->function(fid));
         if (scene == nullptr)
@@ -8606,6 +8658,22 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
             put(scv, !over && ch != nullptr && ch->group() == QLCChannel::Intensity);
         }
     }
+}
+
+static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
+                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
+{
+    addScenesLevels(doc, coll->functions(), levels, over, virtualDimmers, only, scenesWorked);
+}
+
+QHash<quint32, QByteArray> ShowTreeController::sceneLevels(const QList<quint32> &scenes,
+                                                          const QSet<quint32> &fixtures) const
+{
+    QHash<quint32, QByteArray> levels;
+    if (!fixtures.isEmpty())
+        addScenesLevels(m_doc, scenes, levels, false, nullptr, &fixtures, &m_sceneLevelsWorkedOut);
+    return levels;
 }
 
 QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
@@ -8680,7 +8748,12 @@ QHash<quint32, ShowTreeController::VirtualDimmer> ShowTreeController::cueVirtual
 
 QHash<quint32, QByteArray> ShowTreeController::blindLevels(quint32 cueId) const
 {
-    QHash<quint32, QByteArray> levels = cueLevels(cueId);
+    // A hit is drawn as it plays: over the cue under it.
+    const quint32 under = cueUnderHit(cueId);
+    QHash<quint32, QByteArray> levels = cueLevels(under != invalidId() ? under : cueId);
+    if (under != invalidId())
+        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(cueId)->collection)))
+            addCollectionLevels(m_doc, coll, levels, isOverrideHit(cueId));
     // decided (can change): an override hit live on stage is drawn over the
     // cue in edit -- it would win over that cue too; one not fired isn't.
     for (const Production &p : m_productions)
@@ -8699,6 +8772,7 @@ QStringList ShowTreeController::takeStageForRun()
     if (m_previewState == PreviewState::Playing)
         held << tr("the Show Tree preview");
     m_previewHeld = true;
+    m_upCue = invalidId();          // the run's cue is up now
     syncPreview();
     emit stageTakenForRun(&held);
     return held;
@@ -8716,7 +8790,8 @@ void ShowTreeController::setPreviewSolo(quint32 cueId, quint32 layerId)
 {
     if (cue(cueId) == nullptr)
         layerId = invalidId();
-    const quint32 soloCue = layerId == invalidId() ? invalidId() : cueId;
+    // A hit soloed with no layer of it picked: the hit alone, no cue under it.
+    const quint32 soloCue = layerId == invalidId() && !isLook(cueId) ? invalidId() : cueId;
     if (soloCue == m_soloCue && layerId == m_soloLayer)
         return;
     m_soloCue = soloCue;
@@ -8979,8 +9054,29 @@ void ShowTreeController::syncPreview()
                 for (quint32 fid : out)
                     want.removeAll(fid);
             }
+        /* A hit is not on until it is fired, as in the show (owner
+           2026-12-23: "this should start with nothing cause the hit isn't
+           fired"): its key, its HITS button or Replay plays it. What shows
+           is the cue it is fired over, all it tracks too (the owner's bug, the same
+           day: a hit picked dropped the tracked looks, and the curtain
+           closed). Solo shows the hit, or a layer of it, to work on. */
+        if (previewsUnfiredHit())
+        {
+            want.clear();
+            const quint32 underCue = previewUnderCue();
+            if (const Cue *uc = cue(underCue))
+            {
+                m_upCue = underCue;
+                if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(uc->collection)))
+                    for (quint32 fid : coll->functions())
+                        if (m_doc->function(fid) != nullptr && !want.contains(fid))
+                            want << fid;
+            }
+        }
         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
     }
+
+    replayWant(state, &want);
 
     // Start first, stop after: a scene both cues play is never let go of,
     // so it runs on (no re-fade, effects keep their phase). The preview's
@@ -9001,7 +9097,11 @@ void ShowTreeController::syncPreview()
        (BLOCKING.md), set before its scenes start so they aim there. */
     if (state == PreviewState::Playing && c != nullptr)
         if (MonitorProperties *mp = m_doc->monitorProperties())
-            mp->setLiveBlocking(cueBlocking(c->id));
+        {
+            // A hit has no blocking of its own: the cue under it says.
+            const quint32 underCue = previewUnderCue();
+            mp->setLiveBlocking(cueBlocking(underCue != invalidId() ? underCue : c->id));
+        }
     // Before the pick's scenes start: the curtains held where the last
     // frame left them, not a frame into the pick's fade.
     syncMachineryHold(state);
@@ -9011,8 +9111,7 @@ void ShowTreeController::syncPreview()
         // brings back one something else stopped (Stop all, a mode change).
         if (Function *f = m_doc->function(fid))
         {
-            setEditOverride(f, true);
-            f->start(timer, previewParent());
+            startPreviewed(f);
         }
     }
     bool stoppedAny = false;
@@ -9022,15 +9121,14 @@ void ShowTreeController::syncPreview()
             continue;
         if (Function *f = m_doc->function(fid))
         {
-            // Back to plain HTP/LTP first: if the real list holds it too, it
-            // plays on as the list's; if not, it fades into what's under it.
-            setEditOverride(f, false);
-            f->stop(previewParent());
+            stopPreviewed(f);
             stoppedAny = true;
         }
     }
     m_previewRunning = want;
     m_previewState = state;
+    if (m_timesCue != m_previewCue)
+        checkCueTimes();
 
     // A generated scene the preview let go of, that nothing plays any more,
     // goes at the next bake; it is still running for a tick, so sweep then.
@@ -9121,20 +9219,33 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
                                                                     const QList<quint32> &fixtureIds) const
 {
     QHash<quint32, QByteArray> found;
-    const CueList *list = listOfCue(cueId);
-    if (list == nullptr || fixtureIds.isEmpty())
-        return found;
-    int at = -1;
-    for (int i = 0; i < list->cues.count(); ++i)
-        if (list->cues.at(i).id == cueId)
-            at = i;
+    // The cues to look in, nearest first.
+    QList<quint32> back;
+    quint32 from = cueId;
+    while (const CueList *list = listOfCue(from))
+    {
+        if (list->looks)
+        {
+            // A hit never tracks from the hits before it: the cue under it.
+            // What it sets itself is not on until it is fired (Solo shows it).
+            if (m_soloCue == from)
+                back << from;
+            from = cueUnderHit(from);
+            continue;
+        }
+        for (int i = list->indexOf(from); i >= 0; --i)
+            back << list->cues.at(i).id;
+        if (!list->isSubCues())
+            break;
+        from = list->subOf;
+    }
     QSet<quint32> wanted(fixtureIds.constBegin(), fixtureIds.constEnd());
-    for (int i = at; i >= 0 && !wanted.isEmpty(); --i)
+    for (int i = 0; i < back.count() && !wanted.isEmpty(); ++i)
     {
         // Only the fixtures still wanted: a cue's other looks (every par
         // and mover of it) are never worked out -- each pick on CoupDeGras
         // spent ~20 ms there (2026-12-18).
-        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id, wanted);
+        const QHash<quint32, QByteArray> levels = cueLevels(back.at(i), wanted);
         for (auto w = wanted.begin(); w != wanted.end();)
         {
             const auto it = levels.constFind(*w);
@@ -9156,6 +9267,7 @@ void ShowTreeController::slotModeChanged()
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
+    m_hitHolds.clear();
     if (m_doc->mode() == Doc::Design)
     {
         for (quint32 fid : m_previewRunning)
@@ -9175,6 +9287,7 @@ void ShowTreeController::slotModeChanged()
 void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
 {
     noteListRuntime(fid);       // scoped hits (Q154): what is armed
+    hitStarted(fid);
     // Holding a run off stage: what it starts now (an opaque layer's next
     // step) is held too.
     if (!m_runMuted.isEmpty())
@@ -9212,6 +9325,7 @@ void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
 {
     noteListRuntime(fid);
     firedHitStopped(fid);
+    hitStopped(fid);
     // A list stopping changes what the header says; the hold stays until
     // the next cue selected or Play (a Stop all never brings a preview
     // back on stage by itself).
