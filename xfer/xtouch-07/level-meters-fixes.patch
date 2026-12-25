@@ -1,0 +1,237 @@
+From 0c1117eb515ae357c7cdcaf9c130a39521b5f004 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 06:11:09 +0000
+Subject: [PATCH 1/2] Level meters and target moves pass the units and help
+ link checks
+
+Taken from the board-scale branch's 9de2a840b (its TEST_MAP part only undid
+rows its own merge doubled, so it is left out here). Units_Test failed on
+the "Meters on/off ... ms" Board Log lines and the layout's "meters" key:
+level meters and milliseconds, no lengths, said with units-ok. The help's
+target moves line linked to design/BLOCKING.md, which the app doesn't
+carry: now the Show Tree guide's Target moves.
+
+units_test 13 and helpbrowser_test 12 pass here (Linux, Qt 6.12.1).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ docs/features/control-surfaces.md   | 2 +-
+ engine/src/boardtransportmeters.cpp | 3 ++-
+ engine/src/surfacelayout.cpp        | 1 +
+ 3 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index 873ed104f..7427df04c 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -1881,7 +1881,7 @@ As with layers these are edits: Design only, and nothing but **ENTER**'s
+ store is kept in the show. In Operate and Rehearsal the board says so.
+ 
+ **A cue's target moves (0.7).** After its layers and hits, each target the
+-cue moves (a person, a mark: [Moves in a cue](../design/BLOCKING.md#moves-in-a-cue-2026-12-24))
++cue moves (a person, a mark: [Target moves](show-tree.md#target-moves))
+ has a strip, cyan, the target's name on top and where it goes below
+ (*DSC*, as the Show Tree's row says it). A move tracked in from an earlier
+ cue is blue (*T 1.1.2*): it belongs to that cue, so only **REC** works on it.
+diff --git a/engine/src/boardtransportmeters.cpp b/engine/src/boardtransportmeters.cpp
+index a694935b1..6f7e1a106 100644
+--- a/engine/src/boardtransportmeters.cpp
++++ b/engine/src/boardtransportmeters.cpp
+@@ -244,7 +244,7 @@ void BoardTransport::meterSources(quint32 universe)
+         for (int s = 0; s < it->sent.size(); ++s)
+             if (it->sent.at(s) > 0 || it->levels.value(s) > 0)
+                 sendMeter(universe, s, 0);
+-        note(universe, tr("Meters off; the longest reading took %1 ms")
++        note(universe, tr("Meters off; the longest reading took %1 ms")   // units-ok: level meters, and milliseconds
+                            .arg(double(m_meterTickMaxNs) / 1e6, 0, 'f', 2));
+         m_meters.remove(universe);
+         emit metersChanged(universe);
+@@ -286,6 +286,7 @@ void BoardTransport::meterSources(quint32 universe)
+     if (fresh)
+     {
+         m_meterTickMaxNs = 0;
++        // units-ok: level meters, and milliseconds
+         note(universe, tr("Meters on: each strip's output now, read every %1 ms (not logged)").arg(kMeterTickMs));
+     }
+     updateMeterTimer();
+diff --git a/engine/src/surfacelayout.cpp b/engine/src/surfacelayout.cpp
+index 6aa222688..73c522574 100644
+--- a/engine/src/surfacelayout.cpp
++++ b/engine/src/surfacelayout.cpp
+@@ -513,6 +513,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
+     }
+     else
+         l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
++    // units-ok: the file's key for a board's level meters
+     l.m_strips.mcuMeters = strips.value(QStringLiteral("meters")).toString() == QLatin1String("mcu");
+     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
+     for (auto it = transport.begin(); it != transport.end(); ++it)
+-- 
+2.43.0
+
+
+From 0f4ee5ac846781103a87fead50f0b0a776161606 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 06:21:04 +0000
+Subject: [PATCH 2/2] Meters test: no stale cue list, and the meters' timer
+ held in tests
+
+The first Mac build (kronk, -Werror) aborted in
+SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow with QList::at out of
+range: the test kept a pointer into the run list, and adding the hit adds a
+list to the production, which can move it; the next line read through it.
+valgrind showed the same read here. The Dim layer's target is copied first.
+
+Under valgrind the test then failed another way: the meters' own 100 ms
+timer fired during a settle() and sent a meter before the test's tick, so
+the tick found nothing to send. On a busy gate host the same can happen.
+BoardTransport::holdMeterTimer() lets a test drive meterTick() alone, and
+SimMidiDevice keeps meter messages (channel pressure) apart from
+takeOutput() (takeMeters()), so no lamp test sees one a meter timer sent.
+
+surfacesim_test 244 and surfacemap_test 90 pass, run side by side with a
+valgrind run; the meter tests pass under valgrind with no invalid reads.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ engine/src/boardtransport.h                   |  4 ++++
+ engine/src/boardtransportmeters.cpp           |  2 +-
+ engine/test/common/surfacesim/simmididevice.h | 19 +++++++++++++++++++
+ engine/test/surfacesim/surfacesim_test.cpp    | 11 ++++++++---
+ 4 files changed, 32 insertions(+), 4 deletions(-)
+
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index 5b74013ec..06a448ba3 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -331,6 +331,9 @@ public:
+     bool jogActs(quint32 universe) const;
+     /** The clock the jog's speed is read from (ms; the tests set it). */
+     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
++    /** Tests: the meters read only when meterTick() is called, never on
++     *  their own timer (which a busy machine fires during a test's wait). */
++    void holdMeterTimer(bool held) { m_meterTimerHeld = held; updateMeterTimer(); }
+     /** Speed mode's Listen (REC on the main clock's strip): tests stand in
+      *  for the audio input (@p isOn, @p set); empty: the real beat
+      *  generator (InputOutputMap::Audio). */
+@@ -870,6 +873,7 @@ private:
+     /** The patch changed (Doc::fixtureChanged...): m_meterKeys and each board's strips again at refresh(). */
+     void meterPatchChanged();
+     bool m_meterRefreshQueued = false;
++    bool m_meterTimerHeld = false;  ///< holdMeterTimer()
+     void updateMeterTimer();
+     bool sendMeter(quint32 universe, int strip, uchar value);
+     bool m_refreshQueued = false;
+diff --git a/engine/src/boardtransportmeters.cpp b/engine/src/boardtransportmeters.cpp
+index 6f7e1a106..19d4778d5 100644
+--- a/engine/src/boardtransportmeters.cpp
++++ b/engine/src/boardtransportmeters.cpp
+@@ -314,7 +314,7 @@ void BoardTransport::meterPatchChanged()
+ 
+ void BoardTransport::updateMeterTimer()
+ {
+-    const bool want = !m_meters.isEmpty();
++    const bool want = !m_meters.isEmpty() && !m_meterTimerHeld;
+     if (want && m_meterTimer == nullptr)
+     {
+         m_meterTimer = new QTimer(this);
+diff --git a/engine/test/common/surfacesim/simmididevice.h b/engine/test/common/surfacesim/simmididevice.h
+index 8cd96b1bb..5a17fcc09 100644
+--- a/engine/test/common/surfacesim/simmididevice.h
++++ b/engine/test/common/surfacesim/simmididevice.h
+@@ -61,6 +61,8 @@ class SimMidiDevice final : public SimSurface
+ {
+ public:
+     static constexpr uchar kOmni = MAX_MIDI_CHANNELS;
++    /** Channel pressure in the MIDI plugin's channel numbering (a Mackie level meter). */
++    static constexpr quint32 kMeterChannel = 512;
+ 
+     /** One MIDI message the app sent the board. */
+     struct Out
+@@ -321,6 +323,14 @@ public:
+                     o.midi.append(char(d2));
+             }
+             boardReceives(o.midi);
++            /* A level meter (channel pressure: BoardTransport's meters, sent
++               on their own timer while a strip is lit) is kept apart, so a
++               test of lamps never sees one: takeMeters(). */
++            if (o.channel == kMeterChannel)
++            {
++                m_meterOut << o;
++                continue;
++            }
+             out << o;
+             m_lamps.insert(o.channel, o.midi.size() > 2 ? int(uchar(o.midi.at(2))) : -1);
+             m_lastMidi.insert(o.channel, o.midi);
+@@ -329,6 +339,14 @@ public:
+         m_seen = n;
+         return out;
+     }
++    /** The level meters' messages since the last take, in order. */
++    QList<Out> takeMeters()
++    {
++        takeOutput();
++        QList<Out> out;
++        out.swap(m_meterOut);
++        return out;
++    }
+     /** @p control's lamp as the board shows it: the velocity last sent
+      *  (0..127), -1 if the app never sent it one. */
+     int lamp(const QString &control)
+@@ -521,6 +539,7 @@ private:
+     QString m_profileName;
+     int m_nth = 0;
+     int m_seen = 0;
++    QList<Out> m_meterOut;      ///< takeMeters()
+     QList<QPair<quint32, uchar>> m_sent;
+     QMap<quint32, int> m_lamps;
+     QMap<quint32, int> m_lampCount;
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index 64e58ad4a..57ef3da0a 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -11711,6 +11711,9 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+     qint64 now = 100000;
+     bt->setClock([&now]() { return now; });
+     const auto realClock = qScopeGuard([bt]() { bt->setClock(nullptr); });
++    // The meters read here only when the test says (a busy machine fires their timer in a wait).
++    bt->holdMeterTimer(true);
++    const auto meterTimer = qScopeGuard([bt]() { bt->holdMeterTimer(false); });
+ 
+     // A wash (dimmer, red, green, blue) in red, and a hazer: each its own layer of cue 1, after runList()'s Dim.
+     QLCFixtureDef *def = new QLCFixtureDef();
+@@ -11760,6 +11763,8 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+     QVERIFY(list != nullptr && !list->cues.isEmpty());
+     const quint32 c1 = list->cues.at(0).id;
+     const quint32 dimLayer = list->cues.at(0).layers.first().id;
++    // Copied now: adding the hit below adds a list, which can move the one this points into.
++    const ShowTree::Target dimTarget = list->cues.at(0).layers.first().target;
+     quint32 layerOf[2] = { ShowTree::invalidId(), ShowTree::invalidId() };
+     int k = 0;
+     for (Fixture *f : { wash, haze })
+@@ -11779,7 +11784,7 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+     // A hit of cue 1 on what its first layer lights (Dim): its strip after the layers.
+     const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
+     QVERIFY(hit != ShowTree::invalidId());
+-    st->setLayerLook(hit, st->addLayer(hit, list->cues.at(0).layers.first().target), st->lookForPalette(full->id()));
++    st->setLayerLook(hit, st->addLayer(hit, dimTarget), st->lookForPalette(full->id()));
+     Function *hitFn = m_doc->function(st->lookFunction(hit));
+     QVERIFY(hitFn != nullptr);
+     BoardTransport::EditHandler h;
+@@ -11791,9 +11796,9 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
+        bytes on the wire (D0 on MIDI channel 1, strip << 4 | value). */
+     auto meters = [&xt]() {
+         QList<QPair<int, int>> out;
+-        for (const SimMidiDevice::Out &o : xt.takeOutput())
++        for (const SimMidiDevice::Out &o : xt.takeMeters())
+         {
+-            if (o.channel != 512)
++            if (o.channel != SimMidiDevice::kMeterChannel)
+                 continue;
+             if (o.midi.size() != 2 || uchar(o.midi.at(0)) != 0xD0)
+                 return QList<QPair<int, int>>() << qMakePair(-1, int(o.midi.size()));
+-- 
+2.43.0
+
