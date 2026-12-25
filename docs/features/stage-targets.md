@@ -352,14 +352,15 @@ wherever they are. Theatre calls the places *spike marks*.
 - **Each cue picks one** on its page in the Show Tree
   ([Blocking](show-tree.md#blocking)). It tracks: an unset cue keeps the
   one before.
-- **Moving targets in a blocking.** In the Lighting Studio, the toolbar's
-  **Blocking ▾** button says which blocking the plot shows: the cue in edit
-  (the default), Default, or a set. When it is not Default, a blue banner
-  over the plot reads **Moving targets in: Apron number**, and a drag moves
-  the selected targets (one, a pair, a whole line of performers) in that
-  blocking only. A dashed ring and line show where Default puts each moved
-  target. Dragging a line's handles reshapes it in the blocking. Undo puts
-  it back.
+- **Moving a target in a cue** is something you record
+  ([below](#moving-a-target-in-a-cue)). Without that, a drag moves its home,
+  whichever cue is open.
+- **Which places the plot shows.** The Lighting Studio toolbar's **Blocking
+  ▾** button says: those of the cue in edit, Default, or a set. A dashed ring
+  marked *(home)* and a line show where each moved target's home is. Pick a set
+  there to drag targets in that set: a blue bar over the plot reads **Moving
+  targets in: Apron number** and how many cues use it. It ends with **Done**,
+  another cue, another tab or Operate.
 - **Storing a formation.** **Save Positions as Blocking…** (in the
   Blocking menu, on the plot's right-click on empty space, and on the cue
   page) keeps where the targets stand now as a new blocking and switches
@@ -370,7 +371,9 @@ wherever they are. Theatre calls the places *spike marks*.
   Blind, the preview and the Studio use the cue in edit.
 - **The follow-spot stick** moves the subject in the blocking of the cue
   that is playing (in Default, the target itself), and the subject goes
-  back there when the cue ends. A wand a person holds goes with them.
+  back there when the cue ends. In Design, with an Aim look open in Build, the
+  stick moves the target's home, or records the move while **Record Moves in
+  Cue** is on. A wand a person holds goes with them.
 - **Venues.** A blocking stores *how far* each target moves from its
   Default place, not a stage position. A venue that moves a Default mark
   moves the blocked one with it.
@@ -379,28 +382,61 @@ wherever they are. Theatre calls the places *spike marks*.
   in it (**BLK-02**, [Off the stage](#off-the-stage-the-announcer-who-leaves)).
 
 Not yet: an area's size in a blocking is set by file or test only (no
-editor yet); the target's own dialog edits Default (it says so at the top,
-names the cue's blocking and has a **Move in …** button that switches the
-plot to it).
+editor yet). The target's own dialog always sets its home.
+
+### Moving a target in a cue
+
+Where a target stands without any cue's say is its **home**. Dragging it on
+the plot moves its home, and every cue that doesn't move it follows.
+
+To move it in a cue:
+
+1. Pick the cue in the Show Tree.
+2. In the Lighting Studio, turn on **Record Moves in Cue** (on the toolbar;
+   also **Record Its Move in …** on the target's right-click). An orange bar
+   names the cue and what will change: *RECORDING MOVES IN 1.1.2 Solo Start:
+   changes 16 cues, 1.1.2 to 6.0.1*.
+3. Drag the target to where it goes. That cue and the ones after it change,
+   until one that moves the target again. Cues before it never do.
+4. Click **Done**. Picking another cue, another tab, or going to Operate turns
+   it off too.
+
+Undo takes a move back, on the plot or in the Show Tree.
+
+Without the plot: type `target Announcer to DSC` on the Show Tree's command
+line, or pick the move's row there and drag the end of its track ([Target
+moves](show-tree.md#target-moves)). Both say what they change, so neither needs
+the switch.
+
+**If the open cue already moves the target** and you aren't recording, a drag
+changes nothing: the target goes back and a menu asks whether you meant **Move
+Its Home Here** or **Record the Move in** that cue. Moving a home leaves the
+places recorded in cues where they are.
+
+The Show Tree lists each move under its cue, where you can send the target home
+or delete the move ([Target moves](show-tree.md#target-moves)).
+
+A locked plot still records moves: the lock holds the homes.
 
 ### Placing a target in a blocking
 
 Right-click a target on the plot (or its row in the list):
 
-- The menu's first line says which blocking the plot is in
-  (**Blocking: Default**, or the set).
-- In **Default**: **Move in Blocking ▸** lists the sets and **New
-  Blocking…**; picking one switches the plot to it and selects the target,
-  so the next drag places it there. **Not on Stage in ▸** takes it off the
-  stage for one set without leaving Default.
-- In a set: **Not on Stage in** and the set's name, or **Back on Stage** when it is off.
+- With a cue open: **Record Its Move in** the cue, and **Not on Stage in** the
+  cue (or **Back on Stage in** it). They change that cue and the ones after it.
+- With no cue open, the menu's first line says which blocking the plot is in
+  (**Blocking: Default**, or the set). In **Default**: **Move in Blocking ▸**
+  lists the sets and **New Blocking…**; picking one switches the plot to it and
+  selects the target, so the next drag places it there. **Not on Stage in ▸**
+  takes it off the stage for one set without leaving Default. In a set: **Not
+  on Stage in** and the set's name, or **Back on Stage** when it is off.
 
 ### Off the stage: the announcer who leaves
 
 A target stays on stage in every cue unless a blocking says otherwise. A
 **Person** is the persisting kind: the witch stands where Default puts her
-in every cue, and in a blocking she can stand somewhere else (**Moving
-targets in a blocking**, above). To take someone away for a number, put
+in every cue, and in a cue she can stand somewhere else ([Moving a target in
+a cue](#moving-a-target-in-a-cue)). To take someone away for a number, put
 them **Not on Stage** in the blocking the number uses: the announcer who
 opens the show is on stage in Default and in the cue that opens it, and in
 the blocking for cue 1.1.2 he is **Not on Stage**. Choose the cue 1.1.2 in

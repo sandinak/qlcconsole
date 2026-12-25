@@ -46,6 +46,8 @@ private slots:
     void theShowFollowsAnUpdateModeByMode();
     void aChangedLayoutNeedsConfirming();
     void aMissingModeIsRefused();
+    void aChannelThatMeansSomethingElseIsSaidFirst();
+    void showReviewNamesAnOlderDefinitionInUse();
     void anOlderEmbeddedCopySwitchesAndUndoes();
     void anEmbeddedCopyWithAChangedLayoutNamesWhatItTouches();
     void aNewerEmbeddedCopyCanBeInstalled();

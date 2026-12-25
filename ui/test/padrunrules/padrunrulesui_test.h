@@ -83,6 +83,10 @@ private slots:
      *  rescan after) shows the chip at once. */
     void aConnectedPadShowsTheChipWithoutAPatch();
     void aPadThatAppearsIsSetUpWithNoClick();
+    /** The Run tab's GO, Back, Sub GO, Sub Back and STOP ALL say the pad's
+     *  keys under their word, in the words of the pad in hand, only while
+     *  those keys do it. QLC_SHOT_DIR: the Run tab with each pad. */
+    void theRunButtonsSayThePadsKeys();
 private:
     /** Two spots on the plot, a group, a target, one focus call; a
      *  Pre-show list (Focus, a venue focus cue, then House) the list is on

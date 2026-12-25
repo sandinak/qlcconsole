@@ -56,6 +56,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -402,6 +403,18 @@ RESTART = r"""
 no() { gl_done "$ID"; echo "@@fail $1"; exit; }
 got=$(gl_try "$ID" "$ID" | tail -n 1)
 [ "$got" = "@@ok" ] || { echo "@@busy ${got#@@busy }"; exit; }
+# A job on it says so with ~/qlcconsole-tools/busy.NAME holding when it will be done, in seconds since 1970 or as
+# "YYYY-MM-DD HH:MM", this Mac's time. One that says neither counts for 12 h from when it was written.
+for f in "$HOME"/qlcconsole-tools/busy.*; do
+  [ -f "$f" ] || continue
+  t=$(head -n 1 "$f" 2>/dev/null | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+  case "$t" in
+    ''|*[!0-9]*) u=$(date -j -f "%Y-%m-%d %H:%M:%S" "$(echo "$t" | sed -E 's/T/ /; s/^([0-9-]+ [0-9]+:[0-9]+)$/\1:00/')" +%s 2>/dev/null) ;;
+    *) [ "${#t}" -eq 10 ] && u=$t || u="" ;;
+  esac
+  [ -n "$u" ] || u=$(( $(stat -f %m "$f" 2>/dev/null || date +%s) + 43200 ))
+  [ "$u" -gt "$(date +%s)" ] && { gl_done "$ID"; echo "@@busy a job there says it is busy (${f##*/}) until $(date -r "$u" "+%a %H:%M")"; exit; }
+done
 [ "$(fdesetup isactive 2>/dev/null)" = false ] || no "its disk is locked with FileVault"
 defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1 || no "it does not log in by itself"
 pgrep -x qlcconsole >/dev/null && { gl_done "$ID"; echo "@@busy the app is open on it"; exit; }
@@ -963,6 +976,32 @@ def self_test():
             idle(60)
             ok(go() == (False, "someone is using it") and not s and not os.path.exists(lock), "nor with someone at it")
             idle(7200)
+            os.makedirs(d + "/qlcconsole-tools")
+            mark, hm = d + "/qlcconsole-tools/busy.take", lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+
+            def busy(text, path=mark, old=0):
+                with open(path, "w") as fh:
+                    fh.write(text)
+                os.utime(path, (time.time() - old,) * 2)
+                yes, why = go()
+                held = not yes and "(" + os.path.basename(path) + ")" in why and not s and not os.path.exists(lock) and calls() == ""
+                if not held:            # let through: undo it for the next one
+                    s.clear()
+                    for f in (lock + "/info", d + "/calls"):
+                        if os.path.exists(f):
+                            os.remove(f)
+                    if os.path.isdir(lock):
+                        os.rmdir(lock)
+                return held
+
+            soon, past = time.time() + 3600, time.time() - 120
+            ok(busy(f"{int(soon)}\n") and busy(hm(soon)) and busy(hm(soon) + ":30\n") and busy(hm(soon).replace(" ", "T")), "nor while a job's busy marker has time left, however it is written")
+            ok(not busy(f"{int(past)}\n") and not busy(hm(past)), "a marker whose time is over holds nothing up")
+            ok(busy("") and busy("until lunch") and busy("99") and not busy("until lunch", old=13 * 3600), "one that can't be read counts for 12 hours")
+            with open(mark, "w") as fh:
+                fh.write(f"{int(past)}")
+            ok(busy(f"{int(soon)}", d + "/qlcconsole-tools/busy.video take"), "one live marker among old ones is enough")
+            shutil.rmtree(d + "/qlcconsole-tools")
             os.makedirs(lock)
             with open(lock + "/info", "w") as fh:
                 fh.write(f"id=g1\nsha=abc\nsince={int(time.time())}\nfrom=x\n")

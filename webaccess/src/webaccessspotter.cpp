@@ -25,6 +25,7 @@
 
 #include "webaccessspotter.h"
 #include "outputrulekeeper.h"
+#include "readycheck.h"
 #include "showoperate.h"
 #include "crewcalls.h"
 #include "showcontrol.h"
@@ -97,6 +98,8 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
         m_last.clear();
         publishPresence();
     });
+    if (ReadyCheck *check = m_doc->readyCheck())
+        connect(check, &ReadyCheck::changed, this, &WebAccessSpotter::poll, Qt::QueuedConnection);
     /* The crew PIN changed: a page let in by the old one is locked again,
        and what it held or armed is let go. */
     if (CrewCalls *crew = m_doc->crewCalls())
@@ -642,6 +645,25 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on, qint
     return Done;
 }
 
+WebAccessSpotter::Result WebAccessSpotter::inPlace(const void *client, quint32 round)
+{
+    syncSpotters();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ReadyCheck *check = m_doc->readyCheck();
+    const quint32 id = spotterOf(client);
+    if (k == nullptr || check == nullptr || id == kNoSpotter || (k->spotterPhones() && !m_pairOf.contains(client)))
+        return NoSpotter;
+    if (locked(client))
+        return NeedPin;
+    // Its tap is word that it is there, whatever the last beat said.
+    heard(client);
+    publishPresence();
+    const bool taken = check->answer(ReadyCheck::Spotter, id, round);
+    m_last.remove(client);
+    poll();
+    return taken ? Done : NotAsked;
+}
+
 WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
 {
     syncSpotters();
@@ -747,6 +769,14 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     o[QStringLiteral("known")] = known;
     if (!known)
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
+
+    // A locked page is no phone yet (publishPresence()): it is not asked.
+    if (const ReadyCheck *check = m_doc->readyCheck(); check != nullptr && check->isOn() && !locked(client))
+    {
+        const ReadyCheck::State s = check->state(ReadyCheck::Spotter, id);
+        o[QStringLiteral("check")] = QJsonObject{ { QStringLiteral("round"), double(check->round()) },
+                                                  { QStringLiteral("in"), s == ReadyCheck::InPlace || s == ReadyCheck::ByHand } };
+    }
 
     const void *holder = m_holder.value(id, nullptr);
     o[QStringLiteral("held")] = k->isSpotterHeld(id);

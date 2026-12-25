@@ -45,6 +45,7 @@ private slots:
 
     /** Picking a view from the View menu switches to it even when an earlier
      *  tab has been detached and every index after it has shifted. */
+    void moveOnThePlotOpensTheStudioRecording();
     void jumpingToADockedViewSurvivesAnEarlierDetach();
 
     /** Picking a view that is ALREADY detached brings its own window forward
@@ -423,6 +424,13 @@ private slots:
     void aPmjOverlayHearsOnlyItsOwnBoard();
     void aPmjControlTheDeskHasIsNotAlsoThePmjs();
     void aPmjFaderOrEncoderInOperateEditsNothing();
+    /** 2026-12-23: an error line was lost while the X-Touch came back. The
+     *  key it refused, and the board that came back silent, stay through a
+     *  board's routine lines until seen; Recent messages lists them. */
+    void aProblemOutlivesABoardComingBack();
+    /** Words in the footer never squeeze the "Stage:" chip to its icon, and
+     *  every chip is as it was once they have gone. */
+    void aFooterMessageLeavesTheStageChipReadable();
     void masterMoveKeepsShowLamps();
     /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
      *  the double-GO guard), and leave a key the show learned to the show. */
@@ -443,6 +451,14 @@ private slots:
     void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
+
+    /** Every stage in File ▸ New from Template: no output, its lights the
+     *  app's own definitions at addresses of their own, all in groups, none a
+     *  hazard, movers that reach every target; and each group takes a colour
+     *  and a level in a first cue. Near the end: it loads the app's own fixture
+     *  definitions, which the tests before it run without. */
+    void everyTemplateOpensSafeAndComplete_data();
+    void everyTemplateOpensSafeAndComplete();
 
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)

@@ -1351,3 +1351,72 @@ void PixelBoxes_Test::aMoverNeverFinishesPastItsCue()
     run(300);
     QCOMPARE(at(), there);                          // still, at the next cue's position
 }
+
+void PixelBoxes_Test::aMoverGoesOnThePositionsOwnTime_data()
+{
+    QTest::addColumn<int>("own");           // the position's fade in; -2: the cue's
+    QTest::addColumn<int>("wait");
+    QTest::addColumn<int>("in");            // the cue's fades
+    QTest::addColumn<int>("out");
+    QTest::newRow("its own, longer than the cue's") << 1800 << 0 << 400 << 400;
+    QTest::newRow("its own, in a cue that snaps") << 1200 << 0 << 0 << 0;
+    QTest::newRow("it waits first") << 800 << 800 << 400 << 400;
+    QTest::newRow("the cue's fade in, not its fade out") << -2 << 0 << 1500 << 200;
+}
+
+/* A movement effect lets go as the next cue's position comes in: on that
+   look's own fade, wait and curve, else the cue's fade in. It let go on the
+   cue's fade alone, so the head swung back to where it hung from before the
+   slower position took it on. */
+void PixelBoxes_Test::aMoverGoesOnThePositionsOwnTime()
+{
+    QFETCH(int, own);
+    QFETCH(int, wait);
+    QFETCH(int, in);
+    QFETCH(int, out);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = oneCue();
+    const quint32 washes = group("AT-W-ALL");
+    const quint32 fx = effect("pantilt-phaser.js", "Circle");
+    const quint32 layer = st->addLayer(cue, groupTarget(washes));
+    for (quint32 p : { palette("Red"), palette("Full"), palette("Aim Center"), fx })
+        QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(p)));
+    const quint32 two = st->addCue(st->listOfCue(cue)->id, 0, QStringLiteral("Two"));
+    QVERIFY(st->setCueMode(two, CueMode::Block));
+    const quint32 next = st->addLayer(two, groupTarget(washes));
+    for (quint32 p : { palette("Red"), palette("Full") })
+        QVERIFY(st->setLayerLook(two, next, st->lookForPalette(p)));
+    Look aim = st->lookForPalette(palette("Aim Soloist DS"));
+    aim.fadeIn = own;
+    aim.delay = uint(wait);
+    QVERIFY(st->setLayerLook(two, next, aim));
+    Cue q = *st->cue(two);
+    q.fadeIn = uint(in);
+    q.fadeOut = uint(out);
+    QVERIFY(st->setCue(q));
+
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    const Fixture *wash = fixture("SR AT Wash 1");
+    const quint32 pan = wash->channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    go();
+    run(500);
+    QCOMPARE(runner->m_instances.size(), 1);
+    EffectInstance *inst = runner->m_instances.first();
+    // On its own clock, held: nothing here waits on this machine's time
+    const qint64 start = 1000000;
+    inst->setDepthClock(start);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(inst->isFadingOut(), 2000);
+    const int fade = own >= 0 ? own : in;
+    const auto depthAt = [&](qint64 ms) {
+        inst->setDepthClock(start + ms);
+        return double(inst->depthFor(wash->id(), pan));
+    };
+    if (wait > 0)
+        QCOMPARE(depthAt(wait - 1), 1.0);
+    QVERIFY(qAbs(depthAt(wait + fade / 2) - 0.5) < 0.01);
+    QVERIFY(!inst->fadeOutDone());
+    QCOMPARE(depthAt(wait + fade), 0.0);
+    QVERIFY(inst->fadeOutDone());
+    inst->setDepthClock(-1);
+}

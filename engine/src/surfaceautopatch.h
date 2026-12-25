@@ -241,6 +241,21 @@ public:
     bool removeFromShow(quint32 universe);
     bool undoRemove(quint32 universe);
     bool canUndoRemove(quint32 universe) const { return m_removed.contains(universe); }
+    /** removeFromShow(), of a board that is plugged in too: its patch is let
+     *  go as well, and it is not set up by itself again on this computer
+     *  until it is set up by hand (setDeclined()). undoRemove() puts it all
+     *  back, live. False: no board there, or the show is in Operate. */
+    bool takeOut(quint32 universe);
+
+    /** The board types that can be put in a show without the board: every
+     *  MIDI profile with a drawing. */
+    QStringList boardTypes() const;
+    /** Put a board of type @p profile in the show, not plugged in: kept as
+     *  an unplugged board's patch is, on a free universe, so it is drawn,
+     *  its keys can be given jobs, and it is this one when a board of the
+     *  type is plugged in (InputOutputMap::adoptSameBoards()). Returns the
+     *  universe, or UINT_MAX (@p why says why). */
+    quint32 addBoard(const QString &profile, QString *why = nullptr);
 
 signals:
     /** @p universe's unplugged board (@p name, "APC40 mkII") was removed from the show. */
@@ -330,6 +345,9 @@ private:
         EncoderBank::Device encoders;
         QString encoderPreset;
         QString deskId;
+        bool live = false;          ///< it was plugged in (takeOut())
+        QString device;             ///< its port's name
+        bool declined = false;      ///< Never for This Board, before
     };
     QHash<quint32, Removed> m_removed;           ///< removeFromShow(): what undoRemove() puts back
     QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set

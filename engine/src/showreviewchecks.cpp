@@ -49,6 +49,7 @@
 #include "venuecorrections.h"
 #include "teachingsettings.h"
 #include "powerdistribution.h"
+#include "fixturedefupdates.h"
 #include "showembedding.h"
 #include "channelmodifier.h"
 #include "fixturegroup.h"
@@ -312,6 +313,38 @@ static void fix01(ReviewContext &ctx, QList<ReviewFinding> &out)
                 it.value().count()).arg(it.key(), nameList(ctx, it.value())),
             fixtureKeys(it.value()), it.key().toUtf8() + ':' + idBytes(it.value()),
             QStringLiteral("status:fixtures.nodefinition"), variantIds(it.value()));
+}
+
+/** A fixture on an older definition than the one to hand: who, what changes
+ *  in plain words, and a modifier the new one makes needless. The cues are
+ *  named where it is updated (Review…), before anything changes. */
+static void fix03(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (const FixtureDefUpdates::OlderInUse &o : FixtureDefUpdates::olderInUse(ctx.doc()))
+    {
+        QList<quint32> ids;
+        for (const Fixture *fx : o.fixtures)
+            ids << fx->id();
+        QString text = trn("%n fixture(s) use an older definition of %1: %2.", int(ids.count()))
+                           .arg(o.name, nameList(ctx, ids));
+        QStringList changes = o.impact.refused;
+        changes << o.impact.channels;
+        // A channel that became another kind has no plain line of its own.
+        for (const QString &c : o.impact.confirm)
+            if (o.impact.channels.isEmpty())
+                changes << c;
+        text += QLatin1Char(' ') + (changes.isEmpty()
+            ? tr("Updating changes nothing the show uses.")
+            : tr("Updating changes: %1.").arg(changes.join(QStringLiteral("; "))));
+        if (!o.impact.modifiers.isEmpty())
+            text += QLatin1Char(' ') + tr("After that, these modifiers aren't needed to avoid the strobe: %1.")
+                                           .arg(o.impact.modifiers.join(QStringLiteral(", ")));
+        const bool embedded = !o.embeddedKey.isEmpty();
+        out << ReviewContext::make(QStringLiteral("FIX-03"), ReviewFinding::Warning, text, fixtureKeys(ids),
+            o.fingerprint, embedded ? QStringLiteral("status:embedded.differ")
+                                    : QStringLiteral("status:definitions.outofdate"),
+            QVariantList() << (embedded ? o.embeddedKey : o.path));
+    }
 }
 
 static void fix30(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -2217,11 +2250,17 @@ static void file03(ReviewContext &ctx, QList<ReviewFinding> &out)
                   QCryptographicHash::Sha1).toHex().left(8))) }, p.toUtf8(),
             QStringLiteral("status:embedded.problems"));
     for (const ShowEmbedding::Item &it : e->differences())
+    {
+        // An older definition its fixtures use is FIX-03's.
+        if (it.kind == ShowEmbedding::FixtureDefinition && e->newer(it) == ShowEmbedding::ComputerNewer
+            && !e->definitionImpact(it.key()).fixtures.isEmpty())
+            continue;
         out << ReviewContext::make(QStringLiteral("FILE-03"), ReviewFinding::Note,
             tr("%1: this computer's copy differs from the one the show carries; the show's is in use.")
                 .arg(it.displayName()),
             { QStringLiteral("embedded:%1").arg(it.key()) }, it.sha256.toUtf8() + it.computerSha.toUtf8(),
             QStringLiteral("status:embedded.differ"));
+    }
 }
 
 static void teach01(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -2476,6 +2515,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A fixture whose definition isn't on this computer stands in as a plain dimmer: its "
              "colours, gobos and moves can't be programmed or played. Install the definition, or "
              "save the show as .qlcc where it is so the show carries it."), fix01 },
+        { QStringLiteral("FIX-03"), tr("Older definition than this computer's"), S::Fixtures,
+          tr("A show keeps the definitions it was made with, so a corrected one never reaches it by "
+             "itself. Until it is updated a level can strobe, or a speed run backwards. Updating is "
+             "your choice: it lists the channels and cues it changes first, and can be undone."), fix03 },
         { QStringLiteral("FIX-30"), tr("Missing channel modifier"), S::Fixtures,
           tr("A channel modifier shapes or limits what a channel sends. One this computer has no "
              "file of, and the show no copy of, does nothing: the channel's values go out as they "

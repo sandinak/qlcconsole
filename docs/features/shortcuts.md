@@ -209,6 +209,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
+| **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
 | **⌘]** / **⌘[** (in the tree) | The selected cues become sub-cues of the first of them (one: of the cue before) / the selected sub-cues become main cues after their cue ([Sub-cue ↔ main cue](show-tree.md#sub-cue--main-cue)) |
 | **⌥↩** (Library) | A layer for each group selected |
 | **⌘D** (Library) | Duplicate the selected palettes (one: the copy opens to edit) or reusable cue; one ⌘Z undoes it |
@@ -307,4 +308,11 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⇧S / ⇧R / ⇧⌥S | Sunken / raised / no frame |
 | ⇧C / ⇧⌥C | Choose a button's icon / no icon |
 | ⇧↑ / ⇧↓ | Raise / lower |
+| ⌘F | To **Search this console…** in the tab's tools, in Operate too ([Finding a control by name](other-improvements.md#finding-a-control-by-name)) |
 | Drag a Cue Runner's dotted bars | Its buttons' height; GO's share of the row ([the Cue Runner widget](show-tree.md#the-cue-runner-vc-widget)) |
+
+## Control Surfaces window
+
+| Keys | Does |
+|---|---|
+| ⌘F | To **Search the boards' jobs…** at the top of the window ([Finding a job on a board](control-surfaces.md#finding-a-job-on-a-board)) |

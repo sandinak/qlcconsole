@@ -99,14 +99,7 @@ VCXYPadPreset &VCXYPadPreset::operator=(const VCXYPadPreset &vcpp)
         m_fxGroup = vcpp.m_fxGroup;
         m_keySequence = vcpp.m_keySequence;
 
-        if (vcpp.m_inputSource != NULL)
-        {
-            m_inputSource = QSharedPointer<QLCInputSource>(new QLCInputSource(vcpp.m_inputSource->universe(),
-                                                   vcpp.m_inputSource->channel()));
-
-            m_inputSource->setFeedbackValue(QLCInputFeedback::LowerValue, vcpp.m_inputSource->feedbackValue(QLCInputFeedback::LowerValue));
-            m_inputSource->setFeedbackValue(QLCInputFeedback::UpperValue, vcpp.m_inputSource->feedbackValue(QLCInputFeedback::UpperValue));
-        }
+        m_inputSource.reset(vcpp.m_inputSource.isNull() ? nullptr : vcpp.m_inputSource->createCopy());
     }
     return *this;
 }

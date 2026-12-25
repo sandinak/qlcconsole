@@ -220,6 +220,8 @@ problem can be fixed on the spot. It checks for:
 - **controllers and MIDI devices not connected** — a device a universe's
   input is patched to that is switched off, asleep or unplugged (see
   [Controllers and MIDI devices coming and going](connections.md#controllers-and-midi-devices-coming-and-going));
+- **boards that came back silent** — plugged in again, but nothing has
+  arrived from them since. It goes as soon as anything does;
 - **channels the Simple Desk is holding** — a channel touched on the desk
   overrides every look and scene until released, so a look that "doesn't
   change the fixture" is often this. Listed by universe and channel, with
@@ -255,6 +257,28 @@ repair view, which shows where the file breaks and why, offers repairs it
 has already tried, and closes again when you're done. Once it's saved, the
 definition loads without restarting.
 
+### Problems stay until you have seen them
+
+A press that was refused (*X-Touch: Lanterns is not a Show Tree cue's
+layer.*), a hazard's reason to stay dark, a device gone: these stand in
+**amber** in the footer. A message that comes after one is shown beside it,
+never in its place.
+
+- **×** dismisses it. A click on its words opens the list below.
+- Left alone for a minute (20 seconds in Operate, so the footer's chips are
+  back) it folds into a small **⚠ 1** at the right of the footer. That stays
+  until you click it: the number is how many problems you haven't seen.
+- The same problem again is one line with a count. An amber line above the
+  tabs that another line takes the place of is counted the same way.
+
+**Recent messages**, in the window a click on the status chip or on **⚠ 1**
+opens, lists what the footer and the line above the tabs said since the app
+started, with the times, newest first, problems marked. It holds the last
+300 and doesn't hold up the show: GO still works while it is open. They are
+also on disk, a file for each run named *messages-…* in the boards' log
+folder (**Board Log… ▸ Show in Finder** / **Open Folder**), unless **Keep
+board logs on disk** is off.
+
 ## Cloud storage
 
 Show files, fixture definitions and scripts often live in a synced folder
@@ -280,6 +304,32 @@ out of reach, that wait used to hang the whole startup.
   real fixture was gone for good.) Saving with such fixtures warns first,
   and **Fetch Definitions** in the footer restores each one once its
   definition is back.
+
+## Finding a control by name
+
+**Search this console…** is in the Virtual Console tab's tools, in Design
+and in Operate (⌘F goes to it). Type what you want and the matches are
+listed under it, best first: the control, what it does, and the frame and
+page it is on. ↑ ↓ move through them, **Return** or a click goes to one, Esc
+clears the search. It finds a control by:
+
+- **its name**, or a frame's page by the page's name;
+- **what it plays**: a cue list, scene, effect, hit or group, and what is
+  inside it (a cue in its list, a scene in its collection);
+- **its key** (`F7`) or the board control it is on (`Fader 3`);
+- **a fixture it moves** (`curtain`), from three letters;
+- **a DMX address it moves**: `3.45` is universe 3, channel 45 (`U3.045` and
+  `u3 45` too). The slider set on that very channel comes first, then
+  whatever plays it. An address is also found as a control's own input.
+
+Going to one opens the frames round it if they are folded, turns them to its
+page, scrolls to it and marks it with a yellow ring for a few seconds; in
+Design it is selected too. **The search only looks.** Nothing is pressed,
+played or changed, no page turns while you type, and the keys you type in it
+never reach a button or GO, Space included.
+
+The same search for a board's keys is in
+[the Control Surfaces window](control-surfaces.md#finding-a-job-on-a-board).
 
 ## Plot layers panel
 

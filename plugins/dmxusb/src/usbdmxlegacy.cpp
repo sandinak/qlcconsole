@@ -38,7 +38,7 @@ UsbdmxLegacy::UsbdmxLegacy(DMXInterface *iface, quint32 outputLine)
 
 UsbdmxLegacy::~UsbdmxLegacy()
 {
-    close();
+    close(m_outputBaseLine);
 }
 
 DMXUSBWidget::Type UsbdmxLegacy::type() const
@@ -52,10 +52,9 @@ DMXUSBWidget::Type UsbdmxLegacy::type() const
 
 bool UsbdmxLegacy::open(quint32 line, bool input)
 {
-    Q_UNUSED(line)
     Q_UNUSED(input)
 
-    if (DMXUSBWidget::open() == false)
+    if (DMXUSBWidget::open(line) == false)
         return false;
 
     // Ensure TX is off, set last channel, then enable TX.
@@ -66,11 +65,10 @@ bool UsbdmxLegacy::open(quint32 line, bool input)
 
 bool UsbdmxLegacy::close(quint32 line, bool input)
 {
-    Q_UNUSED(line)
     Q_UNUSED(input)
 
     cmdTxOff();
-    return DMXUSBWidget::close();
+    return DMXUSBWidget::close(line);
 }
 
 /*************************************************************************

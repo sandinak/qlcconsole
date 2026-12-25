@@ -360,34 +360,54 @@ QList<ShowTree::CrewCall> CrewCalls::withMoves(QList<ShowTree::CrewCall> typed,
     return typed;
 }
 
+/** The list cue @p cueId's hand moves are read from; null: it has none
+ *  (a sub-cue is in its cue's calls) */
+static const Chaser *handMovesList(const Doc *doc, quint32 cueId, quint32 *listId)
+{
+    const ShowTree::CueList *list = doc->stageMachines()->hasHandMoved() ? doc->showTree()->listOfCue(cueId) : nullptr;
+    if (list == nullptr || list->isSubCues())
+        return nullptr;
+    *listId = list->id;
+    return qobject_cast<Chaser *>(doc->function(list->chaser));
+}
+
+QList<ShowTree::CrewCall> CrewCalls::callsOnPaper(quint32 cueId) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::Cue *cue = st->cue(cueId);
+    if (cue == nullptr)
+        return QList<ShowTree::CrewCall>();
+    quint32 list = 0xFFFFFFFF;
+    if (const Chaser *ch = handMovesList(m_doc, cueId, &list))
+        for (int step = 0; step < ch->stepsCount(); ++step)
+            if (st->cueOfStep(list, step) == cueId)
+                return withMoves(cue->calls, m_doc->stageMachines()->handMoves(ch, step));
+    return cue->calls;
+}
+
 QList<ShowTree::CrewCall> CrewCalls::callsOf(quint32 cueId) const
 {
     ShowTreeController *st = m_doc->showTree();
     const ShowTree::Cue *cue = st->cue(cueId);
     if (cue == nullptr)
         return QList<ShowTree::CrewCall>();
-    const StageMachines *machines = m_doc->stageMachines();
-    const ShowTree::CueList *list = machines->hasHandMoved() ? st->listOfCue(cueId) : nullptr;
-    // (A sub-cue is in its cue's calls.)
-    const Chaser *ch = list != nullptr && !list->isSubCues() ? qobject_cast<Chaser *>(m_doc->function(list->chaser)) : nullptr;
+    quint32 list = 0xFFFFFFFF;
+    const Chaser *ch = handMovesList(m_doc, cueId, &list);
     if (ch == nullptr)
         return cue->calls;
-    if (ch->isRunning() && !ch->holdsRemovedStep() && st->cueOfStep(list->id, ch->currentStepIndex()) == cueId)
+    if (ch->isRunning() && !ch->holdsRemovedStep() && st->cueOfStep(list, ch->currentStepIndex()) == cueId)
         return withMoves(cue->calls, movesOnNow(m_doc, ch));
     quint32 lid = 0xFFFFFFFF;
     int from = 0;
     if (playedList(m_doc, &lid, &from) == ch && nextCue() == cueId)
     {
         const QList<int> ahead = ch->stepsAhead(qMax(0, from));
-        const QHash<int, StageMachines::HandMoves> moves = machines->handMovesAhead(ch, ahead);
+        const QHash<int, StageMachines::HandMoves> moves = m_doc->stageMachines()->handMovesAhead(ch, ahead);
         for (int step : ahead)
             if (st->cueOfStep(lid, step) == cueId)
                 return withMoves(cue->calls, moves.value(step));
     }
-    for (int step = 0; step < ch->stepsCount(); ++step)
-        if (st->cueOfStep(list->id, step) == cueId)
-            return withMoves(cue->calls, machines->handMoves(ch, step));
-    return cue->calls;
+    return callsOnPaper(cueId);
 }
 
 quint32 CrewCalls::nextCue() const

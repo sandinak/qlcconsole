@@ -1820,7 +1820,7 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     walk.shot("follows");
     iom->setGrandMasterValue(255);
 
-    /* This computer's desk: Control ▸ Control Surfaces… ▸ Desk Roles, the
+    /* This computer's desk: Control ▸ Control Surfaces… ▸ All Surfaces, the
        Grand Master row given the PMJ's Master (as its Learn sets it). */
     QString why;
     const bool assigned = desk->assignRole(DeskRecord::GrandMaster, 3, 32768, &why);
@@ -1830,7 +1830,7 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     {
         QTest::qWait(300);
         walk.shot("desk-roles", w);
-        NOTE(5, true, "Control ▸ Control Surfaces… ▸ Desk Roles", visibleTexts(w).join(" | "));
+        NOTE(5, true, "Control ▸ Control Surfaces… ▸ All Surfaces", visibleTexts(w).join(" | "));
         w->close();
     }
     QVERIFY(pmj->set(QStringLiteral("Master"), 127));

@@ -254,6 +254,8 @@ signals:
     /** A line for the app's footer: why a transport press did nothing
      *  (following timecode). */
     void said(const QString &text);
+    /** The said() that follows is a refusal: what was asked did not happen. */
+    void refused(const QString &text);
 
 protected:
     /** @reimp */

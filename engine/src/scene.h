@@ -418,6 +418,12 @@ public:
     int paletteFadeIn(quint32 paletteId) const;
     int paletteFadeOut(quint32 paletteId) const;
 
+    /** How each pan and tilt its looks set comes in when it starts on
+     *  @p fadeIn and @p shape: that look's own time, wait and curve where it
+     *  has them (EffectInstance::upKey(fixture, channel) -> as played, in
+     *  ms). @p beatMs: the scene's times are in beats of that; 0: in ms. */
+    QHash<quint64, PaletteFade> positionFades(uint fadeIn, int shape, int beatMs = 0) const;
+
     /** Snapshot of all per-palette fade overrides, keyed by palette id. Only
      *  palettes with an explicit override in either direction appear. */
     QHash<quint32, PaletteFade> paletteFades() const;

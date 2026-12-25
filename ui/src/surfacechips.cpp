@@ -284,7 +284,7 @@ QMenu *SurfaceChips::boardMenu(quint32 universe)
                 QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton,
                                 self.isNull() ? nullptr : self->window());
                 box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ "
-                                          "Hazards. Until then hazards on the Board operator's list can't be armed "
+                                          "All Surfaces. Until then hazards on the Board operator's list can't be armed "
                                           "from this computer."));
                 QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
                 box.addButton(tr("Later"), QMessageBox::RejectRole);
@@ -535,7 +535,7 @@ void SurfaceChips::rebuild()
         if (clashes > 0)
         {
             b.conflict = true;
-            b.problems << tr("%n control(s) on universe %1 have two jobs (Control ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Who has it now).", nullptr, clashes)
+            b.problems << tr("%n control(s) on universe %1 have two jobs (Control ▸ Control Surfaces… ▸ All Surfaces ▸ Options ▸ Who has it now).", nullptr, clashes)
                               .arg(u + 1);
         }
         m_boards << b;

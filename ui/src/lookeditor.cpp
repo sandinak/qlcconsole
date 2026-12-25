@@ -13,6 +13,7 @@
 #include <QCompleter>
 #include <QStackedWidget>
 #include <QColorDialog>
+#include "apputil.h"
 #include "stagecolourpicker.h"
 #include <QCheckBox>
 #include <QSignalBlocker>
@@ -418,19 +419,17 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Info line: "used by N scene(s)" — updated when a palette is selected
     m_title = new QLabel(tr("Look editor"), this);
     m_title->setObjectName("lookTitle");
-    /* Grey, not palette(mid): on a dark theme mid is all but the panel's
-       own colour, and the line read as hidden under the Name row. */
-    m_title->setStyleSheet("color: gray; font-size: small;");
+    AppUtil::setThemedText(m_title, QColor(), QStringLiteral("font-size: small;"));
     root->addWidget(m_title);
 
     m_warning = new QLabel(this);
-    m_warning->setStyleSheet("color: #b00; font-style: italic;");
+    AppUtil::setThemedText(m_warning, QColor("#bb0000"), QStringLiteral("font-style: italic;"));
     m_warning->setWordWrap(true);
     m_warning->hide();
     root->addWidget(m_warning);
 
     m_trialNote = new QLabel(this);
-    m_trialNote->setStyleSheet("color: #2a7ab8; font-style: italic;");
+    AppUtil::setThemedText(m_trialNote, QColor("#2a7ab8"), QStringLiteral("font-style: italic;"));
     m_trialNote->setWordWrap(true);
     m_trialNote->hide();
     root->addWidget(m_trialNote);
@@ -438,7 +437,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Several looks of one type selected: which ones a change sets.
     m_alsoNote = new QLabel(this);
     m_alsoNote->setObjectName(QStringLiteral("lookAlsoEditing"));
-    m_alsoNote->setStyleSheet("color: #2a7ab8; font-weight: bold;");
+    AppUtil::setThemedText(m_alsoNote, QColor("#2a7ab8"), QStringLiteral("font-weight: bold;"));
     m_alsoNote->setWordWrap(true);
     m_alsoNote->hide();
     root->addWidget(m_alsoNote);
@@ -682,7 +681,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
 
     m_colorWarning = new QLabel(colorPage);
     m_colorWarning->setWordWrap(true);
-    m_colorWarning->setStyleSheet(QStringLiteral("color: #e0a030;"));
+    AppUtil::setThemedText(m_colorWarning, QColor("#e0a030"));
     m_colorWarning->setVisible(false);
     cv->addWidget(m_colorWarning, 0);
 
@@ -705,7 +704,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     dv->addWidget(m_dimmerBar);
     // Capability name at the current value on a representative fixture.
     m_dimmerCap = new QLabel(dimmer);
-    m_dimmerCap->setStyleSheet("color: #555; font-style: italic;");
+    AppUtil::setThemedText(m_dimmerCap, QColor(), QStringLiteral("font-style: italic;"));
     dv->addWidget(m_dimmerCap);
     m_pageDimmer = m_stack->addWidget(dimmer);
     connect(m_dimmerBar, SIGNAL(valueChanged(int)),
@@ -834,7 +833,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     spreadLbl->setMinimumWidth(60);
     lg->addWidget(spreadLbl, 0, 0);
     QLabel *crossLbl = new QLabel(tr("cross"), m_lineBox);
-    crossLbl->setStyleSheet("color: palette(mid);");
+    AppUtil::setThemedText(crossLbl);
     lg->addWidget(crossLbl, 0, 1);
     m_lineSpreadSlider = new QSlider(Qt::Horizontal, m_lineBox);
     m_lineSpreadSlider->setObjectName(QStringLiteral("lineSpreadSlider"));
@@ -847,7 +846,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
                                       "fully crossed at -5. 0: all on the centre."));
     lg->addWidget(m_lineSpreadSlider, 0, 2);
     QLabel *outLbl = new QLabel(tr("spread"), m_lineBox);
-    outLbl->setStyleSheet("color: palette(mid);");
+    AppUtil::setThemedText(outLbl);
     lg->addWidget(outLbl, 0, 3);
     m_lineSpreadSpin = new QDoubleSpinBox(m_lineBox);
     m_lineSpreadSpin->setObjectName(QStringLiteral("lineSpread"));
@@ -1166,7 +1165,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     efv->addLayout(pickedRow);
     m_effectBasedOnLabel = new QLabel(effectPage);
     m_effectBasedOnLabel->setObjectName(QStringLiteral("effectBasedOn"));
-    m_effectBasedOnLabel->setStyleSheet(QStringLiteral("color: gray;"));
+    AppUtil::setThemedText(m_effectBasedOnLabel);
     m_effectBasedOnLabel->hide();
     efv->addWidget(m_effectBasedOnLabel);
     connect(this, &LookEditor::paletteValueChanged, this, [this](quint32) { updateBasedOn(); });
@@ -1224,7 +1223,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
         QLabel *hint = new QLabel(tr("Each one you pick plays now, with its own settings. "
                                      "Arrow keys step through them."), m_effectPicker);
         hint->setWordWrap(true);
-        hint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+        AppUtil::setThemedText(hint);
         pv->addWidget(hint);
         QDialogButtonBox *pb = new QDialogButtonBox(m_effectPicker);
         QPushButton *cancel = pb->addButton(QDialogButtonBox::Cancel);
@@ -1255,7 +1254,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Short description label (one line, shown below combo)
     m_effectDescLabel = new QLabel(effectPage);
     m_effectDescLabel->setWordWrap(true);
-    m_effectDescLabel->setStyleSheet("color: palette(mid); font-style: italic;");
+    AppUtil::setThemedText(m_effectDescLabel, QColor(), QStringLiteral("font-style: italic;"));
     m_effectDescLabel->hide();
     // Not in the settings column: what an effect IS shows in the picker and
     // behind the header's "?" (effectInfoHtml()), not over its settings.
@@ -4032,7 +4031,8 @@ void LookEditor::rebuildEffectDynWidget()
        tab kept is this session's, not the show's. */
     QTabWidget *effectTabs = new QTabWidget(m_effectDynWidget);
     effectTabs->setObjectName(QStringLiteral("effectTabs"));
-    effectTabs->setDocumentMode(true);
+    /* No document mode: macOS draws that kind of tab bar in its own colours,
+       with #111111 words whatever the theme (QMacStyle::polish()). */
     QWidget *shapePage = new QWidget(effectTabs);
     shapePage->setObjectName(QStringLiteral("effectShapePage"));
     QWidget *timingPage = new QWidget(effectTabs);
@@ -4067,7 +4067,7 @@ void LookEditor::rebuildEffectDynWidget()
                "colors are then distributed across fixtures automatically."),
             m_effectDynWidget);
         hintP->setWordWrap(true);
-        hintP->setStyleSheet("color: #999; font-size: 10px;");
+        AppUtil::setThemedText(hintP, QColor(), QStringLiteral("font-size: 10px;"));
         dv->addWidget(hintP);
 
         QFormLayout *pform = new QFormLayout();
@@ -4175,7 +4175,7 @@ void LookEditor::rebuildEffectDynWidget()
                             .arg(MeasurementUnits::lengthHelp(eye->unit())));
         QLabel *forWho = new QLabel(opRow);
         forWho->setObjectName(QStringLiteral("followSpotOperatorFor"));
-        forWho->setStyleSheet(QStringLiteral("color: gray;"));
+        AppUtil::setThemedText(forWho);
         /* A row each, the fields as narrow as the pane: the editor pane is
            a third of a 1024-wide window. The lists show the whole names. */
         for (QComboBox *cb : { where, facing })
@@ -4191,7 +4191,7 @@ void LookEditor::rebuildEffectDynWidget()
         QLabel *jobs = new QLabel(opRow);
         jobs->setObjectName(QStringLiteral("followSpotJobs"));
         jobs->setWordWrap(true);
-        jobs->setStyleSheet(QStringLiteral("color: gray;"));
+        AppUtil::setThemedText(jobs);
         opl->addRow(opLabel, where);
         opl->addRow(LookEditor::tr("Facing:"), facing);
         opl->addRow(LookEditor::tr("Eye:"), eye);
@@ -4219,7 +4219,11 @@ void LookEditor::rebuildEffectDynWidget()
                                                  "the controller \u25B8 Test Controller and Jobs\u2026");
             const QString note = pc->followSpotJobNote();
             jobs->setText(note.isEmpty() ? pointer : note + QLatin1Char(' ') + pointer);
-            jobs->setStyleSheet(note.isEmpty() ? QStringLiteral("color: gray;") : QString());
+            // No pad has it: a quiet pointer; one that has: in full.
+            if (note.isEmpty())
+                AppUtil::setThemedText(jobs);
+            else
+                AppUtil::setThemedSheet(jobs, QString());
         };
         fill();
         connect(pc, &ProgrammerController::followSpotOperatorChanged, opRow, fill);
@@ -4746,7 +4750,7 @@ void LookEditor::rebuildEffectDynWidget()
                     this, &LookEditor::slotLearnRangeClicked);
             ll->addWidget(m_learnRangeButton);
             m_learnRangeStatus = new QLabel(lrow);
-            m_learnRangeStatus->setStyleSheet("color: palette(mid); font-style: italic;");
+            AppUtil::setThemedText(m_learnRangeStatus, QColor(), QStringLiteral("font-style: italic;"));
             ll->addWidget(m_learnRangeStatus, 1);
             dv->addWidget(lrow);
         }
@@ -5045,7 +5049,7 @@ void LookEditor::rebuildEffectDynWidget()
                                          "Use Release, or connect it as Network (WLED)."), row);
         holdNote->setObjectName(QStringLiteral("effectAtEndNote"));
         holdNote->setWordWrap(true);
-        holdNote->setStyleSheet(QStringLiteral("color: palette(mid); font-style: italic;"));
+        AppUtil::setThemedText(holdNote, QColor(), QStringLiteral("font-style: italic;"));
         rl->addWidget(holdNote, 2, 1);
         const bool wledOverDmx = !p->wledEffect().isEmpty() && lookHasWledOverDmx();
         /* A wave has an end to get to: a GO before that lets the waves on

@@ -13,5 +13,9 @@
     {"name": "F1 to F8", "keys": [182, 183, 184, 185, 186, 187, 188, 189], "pitchMm": 15.71, "bandMm": 5},
     {"name": "MIDI to USER", "keys": [190, 191, 192, 193, 194, 195, 196, 197], "pitchMm": 15.71, "bandMm": 5},
     {"name": "CONTROL to ENTER", "keys": [200, 201, 205, 206, 207, 210, 211], "upper": [198, 199, 202, 203, 204, 208, 209], "pitchMm": 18.33, "tapeMm": 9},
-    {"name": "MARKER to SOLO", "keys": [212, 213, 214, 215, 216, 217, 218], "pitchMm": 18.33, "tapeMm": 9}]}
+    {"name": "MARKER to SOLO", "keys": [212, 213, 214, 215, 216, 217, 218], "pitchMm": 18.33, "tapeMm": 9}]},
+  "Behringer X-Touch One": {"surface": "prelabelled", "strips": [
+    {"name": "F1 to F6", "keys": [182, 183, 184, 185, 186, 187]},
+    {"name": "MARKER to SOLO", "keys": [212, 213, 214, 215, 216, 217, 218]},
+    {"name": "Transport keys", "keys": [219, 220, 221, 222, 223]}]}
 }

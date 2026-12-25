@@ -62,6 +62,7 @@
 #include "qlcphysical.h"
 #include "qlcchannel.h"
 #include "stagetarget.h"
+#include "stagepoints.h"
 #include "aimsolver.h"
 #include "showreview.h"
 #include "truss.h"
@@ -6769,6 +6770,9 @@ ShowTreeCommand::Context ShowTree_Test::completionShow()
 
     ShowTreeController *st = m_doc->showTree();
     ShowTreeCommand::Context ctx;
+    StageTarget *announcer = m_doc->monitorProperties()->addStageTarget();
+    announcer->setName("Announcer");
+    announcer->setKind(StageTarget::Kind::Person);
     ctx.production = st->addProduction("P");
     ctx.list = st->addCueList(ctx.production, "01-Opener", ListMode::NonTracking);
     st->addCueList(ctx.production, "02-Verse Two", ListMode::NonTracking);
@@ -6857,11 +6861,81 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     QTest::newRow("remove from") << "remove Towers from AT W F" << "remove Towers from AT W Floor " << "AT W Floor";
     QTest::newRow("fade number") << "fade 3 1.25" << "fade 3 1.25 " << "1.25";
     QTest::newRow("hold thru") << "hold 3 1.25 th" << "hold 3 1.25 thru " << "thru";
+    QTest::newRow("target name") << "target Ann" << "target Announcer " << "Announcer";
+    QTest::newRow("target to") << "target Announcer t" << "target Announcer to " << "to";
+    QTest::newRow("target place") << "target Announcer to DSC" << "target Announcer to DSC " << "DSC";
     QTest::newRow("needswork") << "needswork o" << "needswork off " << "off";
     QTest::newRow("called") << "called no" << "called none " << "none";
     // Nothing: a name that isn't, after a word that doesn't read.
     QTest::newRow("unknown") << "zzz" << "zzz" << "";
     QTest::newRow("after unknown") << "Nobody col" << "Nobody col" << "";
+}
+
+/* target <name> to <place>: the move the row reads as, recorded in the
+   selected cue; what it can't place it says, and changes nothing. */
+void ShowTree_Test::commandLineTargetMoves()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    auto add = [mp](const QString &name, StageTarget::Kind kind, float x) {
+        StageTarget *t = mp->addStageTarget();
+        t->setName(name);
+        t->setKind(kind);
+        t->setPosition(QVector3D(x, 1, 0));
+        return t;
+    };
+    StageTarget *ann = add("Announcer", StageTarget::Kind::Person, 1);
+    add("Back to Front", StageTarget::Kind::Person, 2);
+    StageTarget *podium = add("Podium", StageTarget::Kind::None, 3);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "Main", ListMode::Tracking);
+    const quint32 a = st->addCue(ctx.list, -1, "One");
+    const quint32 b = st->addCue(ctx.list, 0, "Two");
+    const quint32 c = st->addCue(ctx.list, 1, "Three");
+    ShowTreeCommand cmd(m_doc, st);
+    QVERIFY(!cmd.run("target Announcer to DSC", ctx).ok);       // no cue
+
+    ctx.cue = b;
+    ShowTreeCommand::Result r = cmd.run("target announcer to dsc", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.message.section(QLatin1Char(' '), 1), QString("Target Announcer to DSC in 2 Two: changes 2 cues, 2 to 3"));
+    QVERIFY(!st->isRecordingMoves());
+    QVERIFY(st->cueTargetMoves(a).isEmpty());
+    QCOMPARE(st->cueTargetMoves(b).size(), 1);
+    QCOMPARE(StagePoints::placeText(mp, mp->targetPosition(ann, st->cueBlocking(c))), QString("DSC"));
+    const int depth = st->undoDepth();
+    r = cmd.run("target Announcer to DSC", ctx);
+    QVERIFY2(r.ok && r.message.contains("nothing changed"), qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), depth);
+
+    QVERIFY(cmd.run("target \"Announcer\" to \"Podium\"", ctx).ok);
+    QCOMPARE(mp->targetPosition(ann, st->cueBlocking(b)).x(), podium->x());
+    QVERIFY(cmd.run("target Back to Front to USL", ctx).ok);    // a "to" of its own
+    QCOMPARE(st->cueTargetMoves(b).size(), 2);
+    ctx.cue = c;
+    r = cmd.run("target Announcer to off stage", ctx);
+    QCOMPARE(r.message.section(QLatin1Char(' '), 1), QString("Target Announcer to off stage in 3 Three: changes only this cue"));
+    r = cmd.run("target Announcer to home", ctx);
+    QCOMPARE(r.message.section(QLatin1Char(' '), 1), QString("Target Announcer to home in 3 Three: changes only this cue"));
+
+    // Refused, with what there is; nothing changes.
+    const int steps = st->undoDepth();
+    r = cmd.run("target Nobody to DSC", ctx);
+    QVERIFY2(!r.ok && r.message.contains("Announcer") && !r.unparsed, qPrintable(r.message));
+    r = cmd.run("target Announcer to Nowhere", ctx);
+    QVERIFY2(!r.ok && r.message.contains("Nowhere") && r.message.contains("Podium") && r.message.contains("DSL"),
+             qPrintable(r.message));
+    for (const char *line : { "target", "target Announcer", "target Announcer to" })
+        QVERIFY2(!cmd.run(line, ctx).ok, line);
+    // "Ann" to "Back to C", or "Ann to Back" to "C": it asks.
+    add("Ann", StageTarget::Kind::Person, 4);
+    add("Ann to Back", StageTarget::Kind::Person, 5);
+    add("Back to C", StageTarget::Kind::None, 6);
+    r = cmd.run("target Ann to Back to C", ctx);
+    QVERIFY2(!r.ok && r.needsQuotes && r.message.contains("target \"Ann\" to \"Back to C\""), qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), steps);
+    QVERIFY(cmd.run("target \"Ann\" to \"Back to C\"", ctx).ok);
 }
 
 void ShowTree_Test::commandLineCompletesEveryWord()
@@ -9646,6 +9720,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     StageTarget *edge = m_doc->monitorProperties()->addStageTarget();
     edge->setName("DS-Edge");
     edge->makeLine();
+    m_doc->monitorProperties()->addStageTarget()->setName("Announcer");
     Scene *haze = new Scene(m_doc);
     haze->setName("Haze");
     m_doc->addFunction(haze);
@@ -9665,7 +9740,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     ShowTreeCommand cmd(m_doc, st);
 
     // The words run() dispatches on, and the ones after a group.
-    const QStringList parsed = { "cue", "list", "track", "block", "cueonly", "default", "base", "release",
+    const QStringList parsed = { "target", "cue", "list", "track", "block", "cueonly", "default", "base", "release",
                                  "include", "function", "fn", "record", "dup", "undo", "redo", "set", "name", "rename",
                                  "layer", "copy", "paste", "help", "?", "in", "none", "off", "clear",
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",

@@ -31,6 +31,7 @@
 #include "inputpatch.h"
 #include "hazardfastpath.h"
 #include "hazardinputtap.h"
+#include "surfacelayout.h"
 #include "universe.h"
 #include "iodeferral.h"
 
@@ -112,9 +113,16 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
         IODeferral::run([old, line, universe]() { old->closeInput(line, universe); return true; });
     }
 
+    /* Another plugin, as OutputPatch::set(): what the old one was told means
+       nothing to it, and reconnect() would replay it (a board's MIDI channel,
+       an Art-Net universe) when the new device comes back. */
+    if (m_plugin != NULL && plugin != m_plugin)
+        m_parametersCache.clear();
+
     m_plugin = plugin;
     m_pluginLine = input;
     m_profile = profile;
+    readFolds();
     m_inputUID = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
                  ? m_plugin->inputs().value(int(m_pluginLine)) : QString();
     m_usbId = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
@@ -173,6 +181,7 @@ bool InputPatch::set(QLCInputProfile *profile)
         return false;
 
     m_profile = profile;
+    readFolds();
 
     if (m_profile != NULL)
         setProfilePageControls();
@@ -272,6 +281,34 @@ QVector<quint32> InputPatch::channelMap() const
     return m_channelMap;
 }
 
+void InputPatch::readFolds()
+{
+    const SurfaceLayout layout = m_profile != NULL ? SurfaceLayout::forProfile(m_profile->name()) : SurfaceLayout();
+    QMutexLocker inputBufferLocker(&m_inputBufferMutex);
+    m_folds.clear();
+    m_foldTwins.clear();
+    for (const SurfaceLayout::Fold &f : layout.folds())
+    {
+        for (quint32 other : f.others)
+            m_folds.insert(other, f.channel);
+        if (!f.lampFirst)
+            m_foldTwins.insert(f.channel, f.others);
+    }
+}
+
+quint32 InputPatch::heardAs(quint32 channel) const
+{
+    if (!m_folds.isEmpty())
+        channel = m_folds.value(channel, channel);
+    return channel < quint32(m_channelMap.size()) ? m_channelMap.at(int(channel)) : channel;
+}
+
+QList<quint32> InputPatch::feedbackTwins(quint32 channel) const
+{
+    QMutexLocker inputBufferLocker(const_cast<QMutex *>(&m_inputBufferMutex));
+    return m_foldTwins.isEmpty() ? QList<quint32>() : m_foldTwins.value(channel);
+}
+
 quint32 InputPatch::showChannel(quint32 channel) const
 {
     QMutexLocker inputBufferLocker(const_cast<QMutex *>(&m_inputBufferMutex));
@@ -336,8 +373,7 @@ void InputPatch::slotHazardValue(quint32 universe, quint32 input, quint32 channe
         return;
     {
         QMutexLocker locker(&m_inputBufferMutex);
-        if (channel < quint32(m_channelMap.size()))
-            channel = m_channelMap.at(int(channel));
+        channel = heardAs(channel);
         // Given already, as the device read it: one press, not two.
         auto it = m_hazardAtOnce.find(atOnceKey(channel, value));
         if (it != m_hazardAtOnce.end())
@@ -363,8 +399,7 @@ void InputPatch::hazardReadAtOnce(quint32 input, quint32 channel, uchar value)
         return;
     {
         QMutexLocker locker(&m_inputBufferMutex);
-        if (channel < quint32(m_channelMap.size()))
-            channel = m_channelMap.at(int(channel));
+        channel = heardAs(channel);
     }
     /* Its copy is queued only once we return (the plugin says this one
        first), so it never comes before it is counted here. */
@@ -401,8 +436,7 @@ void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 chann
     QList<InputFrame> due;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
-        if (channel < quint32(m_channelMap.size()))
-            channel = m_channelMap.at(int(channel));
+        channel = heardAs(channel);
         InputValue *was = m_inputBuffer.find(channel);
         if (was == nullptr)
         {

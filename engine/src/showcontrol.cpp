@@ -143,7 +143,9 @@ void ShowControl::go(Chaser *chaser, int step)
     ChaserAction action;
     action.m_action = step < 0 ? ChaserNextStep : ChaserSetStepIndex;
     action.m_stepIndex = qMax(step, 0);
-    action.m_masterIntensity = 1.0;
+    // A list turned down (its fader on the Virtual Console) stays there: at
+    // 1.0 a GO brought the next cue in at full
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     // The Run's own GO: the step it brings may fire a hazard (R1).
@@ -216,6 +218,23 @@ QString ShowControl::cueName(const Chaser *chaser, int step, int subCue)
     if (chaser == nullptr)
         return QString();
     return subCue < 0 ? chaser->stepCue(step) : chaser->subCue(step, subCue);
+}
+
+QString ShowControl::cueTitle(const Chaser *chaser, int step, int subCue)
+{
+    if (chaser == nullptr || chaser->doc() == nullptr || step < 0)
+        return QString();
+    const QList<ChaserStep> steps = subCue < 0 ? chaser->steps() : chaser->subCueSteps(step);
+    const int index = subCue < 0 ? step : subCue;
+    const Function *f = index < steps.count() ? chaser->doc()->function(steps.at(index).fid) : nullptr;
+    if (f == nullptr)
+        return QString();
+    const QString cue = cueName(chaser, step, subCue);
+    const QString name = f->name();
+    if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
+            && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
+        return name.mid(cue.length() + 1).trimmed();
+    return name;
 }
 
 int ShowControl::standbyStep(const Chaser *chaser) const
@@ -361,7 +380,7 @@ bool ShowControl::run(const Request &request, Route route)
     /* The double-GO guard (the rules are at run() in the header): before
        anything else, so a held command reaches no handler, no preview hold
        and no runner. */
-    if (holdIfGuarded(request, route))
+    if (holdIfGuarded(request, route) || holdAtLastCue(request, route))
         return false;
 
     /* The one way in (docs/design/RUN_COMMANDS.md). The handler is the UI's
@@ -419,6 +438,27 @@ bool ShowControl::holdIfGuarded(const Request &request, Route route)
     return true;
 }
 
+bool ShowControl::holdAtLastCue(const Request &request, Route route)
+{
+    if (request.command != Go || !request.cue.isEmpty() || m_doc == nullptr)
+        return false;
+    const Chaser *chaser = request.chaser != UINT_MAX ? qobject_cast<const Chaser *>(m_doc->function(request.chaser))
+                                                      : cueList(request.list);
+    // A cue to go to: a next one, a loaded one, or round again (Loop, a link).
+    if (chaser == nullptr || !chaser->isRunning() || standbyStep(chaser) >= 0)
+        return false;
+    const QString held = tr("GO held: this is the last cue");
+    {
+        QMutexLocker lock(&m_guardMutex);
+        m_heldText = held;
+        m_heldAt = guardNow();
+    }
+    emit commandHandled(held, false);
+    emit commandFrom(m_source, m_sourceUniverse, held, false);
+    emit commandHeld(held, chaser->id(), route);
+    return true;
+}
+
 bool ShowControl::admitDirect(quint32 chaserId, Command command, Route route)
 {
     Request r;
@@ -442,7 +482,10 @@ void ShowControl::setGoGuardMs(int ms)
     QMutexLocker lock(&m_guardMutex);
     m_goGuardMs = qBound(0, ms, maxGoGuardMs());
     if (m_goGuardMs == 0)
+    {
         m_guardMarks.clear();
+        m_goPresses.clear();
+    }
 }
 
 void ShowControl::setGuardClock(const GuardClock &clock)
@@ -450,6 +493,7 @@ void ShowControl::setGuardClock(const GuardClock &clock)
     QMutexLocker lock(&m_guardMutex);
     m_guardClock = clock;
     m_guardMarks.clear();
+    m_goPresses.clear();
     m_heldAt = -1;
     m_heldText.clear();
 }
@@ -510,7 +554,8 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
         return false;
     {
         QMutexLocker lock(&m_guardMutex);
-        if (m_goGuardMs <= 0 || m_guardMarks.isEmpty())
+        // A GO is counted even with no window open (rule 7).
+        if (m_goGuardMs <= 0 || (m_guardMarks.isEmpty() && request.command != Go))
             return false;
     }
     // Rule 4: the list it is for, as execute() finds it.
@@ -521,13 +566,45 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     // Rule 1: where the list stands, read before the guard's lock.
     const bool running = chaser->isRunning();
     const int playing = running ? chaser->currentStepIndex() : -1;
+    // Rule 7: a GO now has no cue to play, it would end the list.
+    const bool atEnd = running && request.command == Go && standbyStep(chaser) < 0;
 
     QMutexLocker lock(&m_guardMutex);
+    const qint64 now = guardNow();
+    /* Rule 7: the plain GOs pressed in a row on this list by this source. A
+       repeat too close to be a finger (a switch's bounce) is not a press. */
+    GoPresses *presses = nullptr;
+    bool pressed = false;
+    if (request.command == Go && request.cue.isEmpty())
+    {
+        presses = &m_goPresses[chaser->id()][int(route)];
+        const qint64 gap = now - presses->at;
+        if (presses->count == 0 || gap < 0 || gap > catchUpGapMs())
+            *presses = GoPresses();
+        pressed = presses->count == 0 || gap >= pressMs();
+        if (pressed)
+        {
+            presses->at = now;
+            ++presses->count;
+        }
+    }
     const auto it = m_guardMarks.constFind(chaser->id());
     if (it == m_guardMarks.constEnd())
         return false;
-    const qint64 now = guardNow();
     const qint64 ago = now - it->at;
+    /* Rule 7: pressing on never runs off the end of the list, however long
+       since the last cue's GO -- nor starts it again, when the GO before
+       (it played no cue) ended it. Fast lets the one GO after it by. */
+    if (presses != nullptr && it->command == Go
+            && presses->count >= (it->fast ? catchUpPresses() : 2)
+            && (atEnd || (!running && it->step < 0)))
+    {
+        m_heldText = atEnd ? tr("GO held: this is the last cue") : tr("GO held: the list has ended");
+        m_heldAt = now;
+        *text = m_heldText;
+        *chaserId = chaser->id();
+        return true;
+    }
     // Capped at the setting, whatever the pair (rules 1 and 3).
     if (ago < 0 || ago >= m_goGuardMs)
         return false;
@@ -546,6 +623,13 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
                            || (running && playing >= 0 && (playing == it->step || playing != it->from));
         if (begun && ago >= goBegunMs())
             return false;
+        /* Rule 7: one press was held and they pressed again: they mean it.
+           Not before the cue has begun: the runner has one GO waiting at a
+           time, so this one would take its place, not follow it. */
+        if (begun && pressed && presses->held && presses->count >= catchUpPresses())
+            return false;
+        if (pressed)
+            presses->held = true;
         if (it->step >= 0)
             starting = it->cue.isEmpty() ? QString::number(it->step + 1) : it->cue;
     }
@@ -566,10 +650,14 @@ void ShowControl::markTaken(quint32 chaserId, Command command, int step, int fro
     {
         // The emergency stop: whatever comes next is a fresh start.
         m_guardMarks.clear();
+        m_goPresses.clear();
         return;
     }
     if (!isGuarded(command) || route == RouteTimecode || m_goGuardMs <= 0 || chaserId == UINT_MAX)
         return;
+    // Rule 7: a Back or a Stop ends anyone's catching up.
+    if (command != Go)
+        m_goPresses.remove(chaserId);
     GuardMark mark;
     mark.at = guardNow();
     mark.route = route;
@@ -792,7 +880,7 @@ bool ShowControl::execute(const Request &request)
             ChaserAction action;
             action.m_action = ChaserPreviousStep;
             action.m_stepIndex = 0;
-            action.m_masterIntensity = 1.0;
+            action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
             action.m_stepIntensity = 1.0;
             action.m_fadeMode = Chaser::FromFunction;
             {

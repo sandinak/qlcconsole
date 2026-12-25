@@ -318,13 +318,14 @@ and the Workbench's (docked) layer row.
 
 **Cue / sub-cue / hit** — the tree's cue rows.
 - Open: Open in Workbench
-- Kind: Replay, Learn Trigger…, Skip Cue, Don't Move in Black into This Cue, Mode
-  ▸, Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…,
-  Ripple Timecode…; every cue of one song selected: Renumber Song… (in
+- Kind: Replay, Learn Trigger…, **Skip, Blocking & Mode ▸** (Skip Cue, Don't
+  Move in Black into This Cue, Blocking ▸, Mode ▸; a sub-cue has no Mode and
+  its submenu is Skip & Blocking ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
+  (on a list that follows timecode: Renumber or Ripple Timecode ▸); every cue of one song selected: Renumber Song… (in
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
   VC Page
 - Organise: Make Sub-cue(s) of … / Make Main Cue(s), Make Cue Reusable… /
-  Unlink Here, Move to Folder ▸ (a hit), Move Up, Move Down
+  Unlink Here, Move to Folder ▸ (a hit), Move Up or Down ▸ (⌘↑ / ⌘↓)
 - Edit: Copy, Paste After This Cue / Paste into This Cue, Duplicate
 - Remove: Delete Cue / Delete Sub-cue / Delete Hit
 
@@ -661,7 +662,8 @@ The Run tab's cue rows have no right-click menu, and get none: a click there
 is during a show. The Timeline's markers and track headers, and an old Library
 Set with others selected, keep menus of their own.
 
-A cue's menu in the Show Tree has up to 19 top-level items (found
-2026-12-24), over the 16 of §4: *Move Up / Down* and how it plays (*Skip Cue*,
-*Don't Move in Black into This Cue*, *Blocking ▸*, *Mode ▸*) are the ones to
-fold. No test opened it with every item before.
+A cue's menu in the Show Tree had 19 top-level items or more (found
+2026-12-24), over the 16 of §4: no test opened it with every item. Since
+2026-12-25 how it plays is **Skip, Blocking & Mode ▸** and its place
+**Move Up or Down ▸** (a hit's too); on a list that follows timecode,
+*Renumber This Level…* and *Ripple Timecode…* share a submenu. The most is 16.

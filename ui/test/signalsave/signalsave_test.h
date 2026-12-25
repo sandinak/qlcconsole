@@ -49,6 +49,8 @@ private slots:
     void aRunningShowIsNeverQuit();
     /** A save that fails keeps the app open, and says so */
     void aFailedSaveStaysOpen();
+    /** Another computer's version came in since: kept, and said as that */
+    void aShowChangedElsewhereIsNotSavedOver();
     /** No file name: the recovery copy the next start offers, then it quits */
     void aShowNeverSavedLeavesARecoveryCopy();
     /** Opened damaged: the original is not saved over */

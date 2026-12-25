@@ -23,3 +23,7 @@ target_link_libraries(${module_name} PRIVATE
     qlcplusengine
     qlcplusui
 )
+
+target_compile_definitions(${module_name} PRIVATE
+    TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/test/common/fixtures/"
+)

@@ -61,7 +61,21 @@ ChaserRunner::ChaserRunner(const Doc *doc, const Chaser *chaser, quint32 startTi
     m_pendingAction.m_stepIndex = -1;
     m_pendingSubAction = m_pendingAction;
 
-    if (startTime > 0)
+    if (startTime > 0 && chaser->isShowClocked())
+    {
+        /* On a timeline, from the middle: the cue the show's clock will keep
+           it on. Counted as below, a cue with no time of its own took none,
+           and the first cue flashed before the clock put it right. */
+        quint32 into = 0;
+        const int idx = chaser->stepIndexAtLocalMs(startTime, Chaser::UntimedCueMs, &into);
+        if (idx >= 0)
+        {
+            m_pendingAction.m_action = ChaserSetStepIndex;
+            m_pendingAction.m_stepIndex = idx;
+            m_startOffset = into;
+        }
+    }
+    else if (startTime > 0)
     {
         qDebug() << "[ChaserRunner] startTime:" << startTime;
         int idx = 0;
@@ -803,6 +817,16 @@ void ChaserRunner::adjustStepIntensity(qreal fraction, int requestedStepIndex, i
         stepIndex = m_lastRunStepIdx;
         // store the intensity to be applied at the next step startup
         m_pendingAction.m_masterIntensity = fraction;
+    }
+
+    // Part way through a crossfade by hand, the list's master reaches the
+    // scene coming in as well: it was left where it was.
+    if (requestedStepIndex == -1)
+    {
+        foreach (ChaserRunnerStep *step, m_runnerSteps)
+            if (step->m_index != stepIndex && step->m_index >= 0 && step->m_function != NULL
+                && step->m_function->type() == Function::SceneType)
+                step->m_function->adjustAttribute(fraction, step->m_pIntensityOverrideId);
     }
 
     foreach (ChaserRunnerStep *step, m_runnerSteps)

@@ -20,14 +20,17 @@
 #ifndef CONTROLMAPPANEL_H
 #define CONTROLMAPPANEL_H
 
+#include <QPointer>
 #include <QWidget>
 
 #include "controlowners.h"
 #include "encoderbank.h"
 #include "controlmap.h"
+#include "surfacemap.h"
 #include "qlcui_export.h"
 
 class ControlCollisionBox;
+class QLineEdit;
 class QTableWidget;
 class QVBoxLayout;
 class QGroupBox;
@@ -54,6 +57,20 @@ class QLC_UI_EXPORT ControlMapPanel final : public QWidget
 public:
     explicit ControlMapPanel(Doc *doc, QWidget *parent = nullptr);
 
+    /** Only what is on @p universe's board (its Key List in Control ▸ Control
+     *  Surfaces…): its triggers, then -- from @p view, its drawing, when it
+     *  has one -- every other key with what it does, read only here. The
+     *  emergency stop, the encoder bank and Remove All are the whole show's,
+     *  so they are hidden. ControlMap::KeyboardUniverse: the computer keyboard. */
+    void setBoard(quint32 universe, SurfaceMapView *view = nullptr);
+    quint32 board() const { return m_board; }
+    /** Rows not hidden by the board and the search box. */
+    int visibleRows() const;
+    /** "2 triggers fire something you deleted" and its Remove Them. */
+    QLabel *deletedLine() const { return m_deleted; }
+    QPushButton *removeDeletedButton() const { return m_removeDeleted; }
+    QLineEdit *searchBox() const { return m_search; }
+
     /** One line for the Devices row: "3 triggers", "None". */
     QString summary() const;
 
@@ -61,6 +78,9 @@ public:
     /** Selects the row of @a target's trigger and scrolls to it (the Show
      *  Tree's "Controls here" opens the table at it). False: no such row. */
     bool selectTarget(const ControlMap::Target &target);
+    /** Selects the row of @p universe's control @p channel and scrolls to it,
+     *  with the filter cleared. False: no such row. */
+    bool showKey(quint32 universe, quint32 channel);
 
     /** The Encoder bank section (the scheme of a MIDI controller's
      *  endless encoders; docs/features/encoder-banks.md): the device's
@@ -83,6 +103,8 @@ public slots:
 
 signals:
     void summaryChanged();
+    /** A row of the board's own list was picked: its control. */
+    void keyPicked(quint32 channel);
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -102,13 +124,21 @@ private slots:
 
 private:
     QString controlText(const ControlMap::Binding &b) const;
+    /** The other keys of the board's drawing, after the triggers. */
+    void addBoardRows();
+    /** Selects @p channel's row in a board's list, when it is shown. */
+    void pickKey(qint64 channel);
+    /** Hides the rows of other boards and those the search box leaves out. */
+    void applyFilter();
+    /** The triggers whose cue, hit or scene was deleted. */
+    QList<ControlMap::Target> deletedTargets() const;
     QString stopRowText(const ControlMap::Binding &b) const;
     /** What a binding's light says, in words ("Ready", "Running", "GO
      *  held", "Stopped", "Dark"), or why it has none (a computer key, a
      *  universe with no feedback line). */
     QString lampText(const ControlMap::Binding &b) const;
-    /** Whether the table shows the pad's RT default line (Q439): the pad
-     *  runs the show here (or a hit is on RT), and no hit is on RT everywhere. */
+    /** Whether the table shows the pad's hit buttons line: the pad runs the
+     *  show here. */
     bool showsPadDefault() const;
     /** What it fires and its light wrap, never cut (UX-36): the light's
      *  column is kept narrow, every row as tall as its words. */
@@ -126,6 +156,14 @@ private:
      *  take a colour in the velocity and not a brightness. */
     QCheckBox *m_dim = nullptr;
     QLabel *m_empty;
+    QLineEdit *m_search = nullptr;
+    QLabel *m_deleted = nullptr;
+    QPushButton *m_removeDeleted = nullptr;
+    /** The board listed alone, while m_oneBoard; else the whole table. */
+    quint32 m_board = 0xFFFFFFFF;
+    bool m_fitQueued = false;
+    bool m_oneBoard = false;
+    QPointer<SurfaceMapView> m_view;
     QLabel *m_last;
     /** "Control surfaces are off for this show": the triggers and the encoder
      *  bank put away (Q293); the emergency stop stays. */
