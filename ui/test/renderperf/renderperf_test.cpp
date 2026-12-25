@@ -853,8 +853,13 @@ void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
     // A value that changes now and then: full, no light run.
     v.m_lastValueAt.invalidate();
     v.m_valueFrame = true;
+    QElapsedTimer frame;
+    frame.start();
     v.repaint();
+    const qint64 sinceFrame = v.m_lastValueAt.nsecsElapsed();
     QVERIFY(!v.m_degraded);
+    // Timed from the frame's end: a computer slow over a frame starts a run too.
+    QVERIFY(sinceFrame < frame.nsecsElapsed() / 2);
 
     // The show runs: light from the second value frame on.
     v.m_valueFrame = true;
