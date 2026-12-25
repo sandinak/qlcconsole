@@ -282,6 +282,7 @@ private slots:
      *  colours from the one call (EffectInstance::sceneLookColours). */
     void theEditorAndTheInstanceShareTheLooksColours();
     void anEffectWaitsThenComesInOnItsCurve();
+    void aTailHoldsEachPixelsOwnColourOnce();
 
 private:
     Doc          *m_doc = nullptr;

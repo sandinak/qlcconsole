@@ -81,6 +81,11 @@ public:
                                  //      (FadeChannel::Mix); set by the runner
         bool    snap = false;    // a value that means nothing part way (a spin speed,
                                  // its stop): never mixed by depth, written whole
+        bool    waiting = false; // a wave that has not reached its head yet
+        bool    ended = false;   // ...or one that is done with it (the last wave out)
+        int     heldWith = -1;   // a tail's: not the wave's own, but its look's colour or level
+                                 // on that head, held while the wave written at this address
+                                 // runs out (the look itself went with its cue)
         bool    showOnly = false; // on a Show-only fixture (set by the runner)
         int     gateSet = -1;    // the runner's gates of the scenes it plays for
         quint32 stamp = 0;       // Show only: the latest stamp of those that are the show
@@ -103,7 +108,7 @@ public:
      *  reached — is deliberately left untouched: that continuity is the whole
      *  point of a persistent effect. Only the scene it draws its fixtures and
      *  base values from changes. */
-    void rebindToScene(quint32 sceneId) { m_sceneId = sceneId; m_alsoScenes.removeAll(sceneId); }
+    void rebindToScene(quint32 sceneId) { m_letGoAsTail = false; m_sceneId = sceneId; m_alsoScenes.removeAll(sceneId); }
 
     /** One look, one effect: another running scene that carries this effect
      *  palette (the same palette on two layers of a cue, or a cue-wide effect
@@ -138,6 +143,38 @@ public:
      *  (EffectScriptRunner::placeOverHits()). Main thread. */
     int overHit() const { return m_overHit; }
     void setOverHit(int place) { m_overHit = place; }
+
+    // --- An early GO (main thread; EffectScriptRunner) ------------------------
+    // A wave set to finish (QLCPalette::earlyGo()) outlives the scene that
+    // carried it: the scene is "leaving", and the waves already on their way
+    // run out to the last head, no new one behind them.
+    /** Let go of as a tail (destroyInstancesForScene()): its look went with
+     *  its cue, so it goes from where it is to what is there, not by way of
+     *  the look's own level. */
+    void setLetGoAsTail(bool on) { m_letGoAsTail = on; }
+    bool letGoAsTail() const { return m_letGoAsTail; }
+    /** Such a wave: its script names its cycle, and it is set to finish. */
+    bool finishesEarlyGo() const;
+    /** ...still running, and far enough in that starting over would show. */
+    bool hasTail() const;
+    const QString &scriptPath() const { return m_scriptPath; }
+    /** @p sceneId stopped or was started again by a newer engine: its heads
+     *  play on here. @p sure: a newer wave takes over from it. */
+    void setLeaving(quint32 sceneId, bool sure);
+    void clearLeaving(quint32 sceneId) { m_leaving.remove(sceneId); }
+    bool isLeaving(quint32 sceneId) const { return m_leaving.contains(sceneId); }
+    /** Leaving scenes: when each left (nowMs()), -1 once sure. */
+    const QHash<quint32, qint64> &leaving() const { return m_leaving; }
+    /** Nothing but a tail: every scene it plays is leaving. */
+    bool isTail() const { return !m_leaving.isEmpty() && m_leaving.size() >= 1 + m_alsoScenes.size(); }
+    /** Plays @p sceneId, and it is not leaving. */
+    bool playsLive(quint32 sceneId) const { return sceneIds().contains(sceneId) && !m_leaving.contains(sceneId); }
+    qint64 runMs() const { return nowMs(); }
+    /** Take over the depth of @p other, a wave it starts over the tail of. */
+    void takeDepthFrom(const EffectInstance *other);
+    /** The last frame, less the heads of scenes it no longer plays. */
+    void pruneResults();
+
     /** Every scene it plays: the one it is bound to first. */
     QList<quint32> sceneIds() const { return QList<quint32>() << m_sceneId << m_alsoScenes; }
     /** The scenes the last tick played: their fixtures have had a frame of
@@ -155,7 +192,7 @@ public:
      *  -- where letting the effect go raises the level -- go over @p upMs,
      *  the rest over @p downMs, each from where it is. Depth fades only. */
     void startFadeOut(uint downMs, uint upMs, const QSet<quint64> &upKeys);
-    void cancelFadeOut()       { m_fadingOut = false; m_splitRelease = false; }
+    void cancelFadeOut()       { m_letGoAsTail = false; m_fadingOut = false; m_splitRelease = false; }
     /** The key of a fixture's channel in startFadeOut()'s @p upKeys. */
     static quint64 upKey(quint32 fixtureId, quint32 channel)
         { return (quint64(fixtureId) << 32) | channel; }
@@ -387,6 +424,11 @@ public:
     QList<DmxWrite> wledDeviceWrites() const;
 
 private:
+    /** A tail of a loop (isTail()): the waves on their way run out, each
+     *  head to the end of the last one, no new wave behind them. Sets the
+     *  cells' phases (or _time, with no spread of the host's) and
+     *  m_cycleDone. False: not one. */
+    bool playLoopOut(QJSValue &inputs);
     QJSValue buildFixturesArray(const QList<EffectCell> &cells, int gridCols, int gridRows);
     struct FixtureFacts;
     void readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const;
@@ -433,10 +475,10 @@ public:
      *  value of each pattern it can be set to, in order: the "pattern"
      *  intent's index picks one. Empty: no pattern channel. */
     static QList<uchar> patternSlots(const QLCFixtureMode *mode, quint32 &channel);
-private:
     /** The fixtures and groups the look is on, before any type filter:
      *  what this scene writes (less any it leaves out for this effect). */
     QList<quint32> lookFixtureIds() const;
+private:
     /** What the effect lays out over: lookFixtureIds(), or ONE effect's
      *  fixtures across several scenes (Scene::layoutSpan()). */
     QList<quint32> layoutFixtureIds() const;
@@ -587,6 +629,18 @@ private:
     Doc    *m_doc;
     quint32 m_sceneId;
     QList<quint32> m_alsoScenes;    //!< addScene(): the other scenes it plays
+    QHash<quint32, qint64> m_leaving;   //!< setLeaving()
+    QString m_scriptPath;
+    bool m_letGoAsTail = false;     //!< setLetGoAsTail()
+    /** A tail's look on the heads its wave plays: @p writes gains what the
+     *  look set there and the wave does not (DmxWrite::heldWith). */
+    void holdLookUnderTail(QList<DmxWrite> &writes) const;
+    /* The last wave out, while it is only a tail (isTail()). */
+    int m_tailRuns = 0;             //!< N times: the cycles each head plays, the rest dropped; 0: not a tail
+    double m_tailCycle = -1.0;      //!< a loop: the cycle count each head stops at; < 0: not a tail
+    mutable double m_tickTime = 0.0;    //!< this tick's _time
+    enum CellStage : char { CellPlaying = 0, CellWaiting, CellEnded };
+    QVector<char> m_cellStage;      //!< each cell's, when heads start or end one by one; else empty
     quint32 m_effectPaletteId;
 
     EffectScript     m_script;

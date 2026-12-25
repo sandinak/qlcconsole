@@ -4067,6 +4067,42 @@ void EffectInstance_Test::aSharedDimmerTakesItsBrightestHead()
     }
 }
 
+/* A wave on its way out on a pixel strip plays each pixel's red: it holds
+   that pixel's green and blue at the look's, once, with that red. */
+void EffectInstance_Test::aTailHoldsEachPixelsOwnColourOnce()
+{
+    const int pixels = 170;
+    Fixture *strip = new Fixture(m_doc);
+    QLCFixtureDef *def = strip->genericRGBPanelDef(pixels, Fixture::RGB, false);
+    strip->setFixtureDefinition(def, strip->genericRGBPanelMode(def, Fixture::RGB, false, 1000, 100));
+    strip->setUniverse(3);
+    QVERIFY(m_doc->addFixture(strip));
+    QCOMPARE(strip->heads(), pixels);
+    QCOMPARE(strip->channels(), quint32(pixels * 3));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    inst.ensureSceneBaseValues();
+    inst.m_sceneBaseValues.clear();
+    for (quint32 c = 0; c < strip->channels(); ++c)
+        inst.m_sceneBaseValues.insert((quint64(strip->id()) << 32) | c, uchar(c % 251));
+
+    QList<EffectInstance::DmxWrite> writes;
+    for (int h = 0; h < pixels; ++h)
+        writes << EffectInstance::DmxWrite { 3, h * 3, 200, strip->id(), quint32(h * 3) };
+    inst.holdLookUnderTail(writes);
+    QCOMPARE(int(writes.size()), pixels * 3);
+    QSet<quint32> seen;
+    for (const EffectInstance::DmxWrite &w : std::as_const(writes))
+    {
+        QVERIFY(!seen.contains(w.channel));
+        seen << w.channel;
+        QCOMPARE(w.addr, int(w.channel));
+        QCOMPARE(w.heldWith, w.channel % 3 == 0 ? -1 : int(w.channel / 3 * 3));
+        QCOMPARE(int(w.value), w.channel % 3 == 0 ? 200 : int(w.channel % 251));
+    }
+}
+
 void EffectInstance_Test::anEffectsDepthRampsInAndOut()
 {
     Scene *scene = new Scene(m_doc);

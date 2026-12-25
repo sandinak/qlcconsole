@@ -18,6 +18,7 @@
 #include "fixturegroup.h"
 #include "collection.h"
 #include "qlcpalette.h"
+#include "qlcchannel.h"
 #include "mastertimer.h"
 #include "inputoutputmap.h"
 #include "universe.h"
@@ -221,7 +222,7 @@ void EffectScriptRunner::slotFunctionStopped(quint32 fid)
     // leaks a whole QJSEngine. destroyInstancesForScene() is keyed on the
     // instance's own sceneId, so it needs no Doc lookup and is a no-op for ids
     // that own no instances.
-    destroyInstancesForScene(fid);
+    destroyInstancesForScene(fid, true, m_doc->function(fid) != nullptr);
 }
 
 void EffectScriptRunner::slotFunctionStartedAgain(quint32 fid, quint32 sourceId)
@@ -231,15 +232,25 @@ void EffectScriptRunner::slotFunctionStartedAgain(quint32 fid, quint32 sourceId)
     Function *f = m_doc->function(fid);
     if (f == nullptr || f->type() != Function::SceneType || !f->isRunning())
         return;
+    bool early = false;
     for (EffectInstance *inst : m_instances)
     {
-        if (!inst->sceneIds().contains(fid) || inst->isFadingOut())
+        if (!inst->playsLive(fid) || inst->isFadingOut())
             continue;
         if (m_doc->showTree() != nullptr
             && m_doc->showTree()->effectOnlyTracked(fid, inst->effectPaletteId(), sourceId))
             continue;
-        inst->sceneStarted();
+        // Its wave still on its way: it runs out, and a new one starts.
+        if (inst->endsByRuns() && inst->hasTail())
+        {
+            inst->setLeaving(fid, true);
+            early = true;
+        }
+        else
+            inst->sceneStarted();
     }
+    if (early)
+        createInstancesForScene(fid, true);
 }
 
 static void sceneIdsOf(const Doc *doc, quint32 fid, QList<quint32> *out, int depth = 0)
@@ -264,7 +275,7 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
         if (inst->isFadingOut() || !inst->endsByRuns())
             continue;
         for (quint32 s : scenes)
-            if (inst->sceneIds().contains(s))
+            if (inst->playsLive(s))
             {
                 if (!inst->runDone())
                     return 0;
@@ -283,7 +294,7 @@ int EffectScriptRunner::cycleMs(quint32 fid) const
     for (const EffectInstance *inst : m_instances)
         if (!inst->isFadingOut())
             for (quint32 s : scenes)
-                if (inst->sceneIds().contains(s))
+                if (inst->playsLive(s))
                     longest = qMax(longest, inst->loopCycleMs());
     return longest;
 }
@@ -333,7 +344,7 @@ bool EffectScriptRunner::restartOneShots(quint32 fid)
         if (inst->isFadingOut() || !inst->endsByRuns() || !inst->runDone())
             continue;
         for (quint32 s : scenes)
-            if (inst->sceneIds().contains(s))
+            if (inst->playsLive(s))
             {
                 inst->sceneStarted();
                 any = true;
@@ -359,8 +370,9 @@ void EffectScriptRunner::slotDocCleared()
     {
         QMutexLocker locker(&m_instanceMutex);
         for (const EffectInstance *inst : m_instances)
-            if (!sceneIds.contains(inst->sceneId()))
-                sceneIds.append(inst->sceneId());
+            for (quint32 sid : inst->sceneIds())
+                if (!sceneIds.contains(sid))
+                    sceneIds.append(sid);
     }
     for (quint32 sid : sceneIds)
         destroyInstancesForScene(sid);
@@ -378,7 +390,7 @@ void EffectScriptRunner::slotPaletteRemoved(quint32 paletteId)
     discardParked(paletteId);
 }
 
-void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
+void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
 {
     Scene *scene = qobject_cast<Scene*>(m_doc->function(sceneId));
     if (!scene)
@@ -405,7 +417,52 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
         // running engine alone — one look means one effect. If it was releasing
         // (a Fade Out started on stop), the look is back: cancel the fade and
         // rebind so it resumes seamlessly instead of dying.
-        if (EffectInstance *existing = instanceForPalette(pid))
+        EffectInstance *existing = engineFor(pid, scene);
+        const EffectInstance *before = nullptr;     // the wave this one starts over the tail of
+        if (leftOnly)
+        {
+            // Started again while it runs: only for the waves that left.
+            for (const EffectInstance *i : m_instances)
+                if (i->effectPaletteId() == pid && i->isLeaving(sceneId))
+                    before = i;
+            if (before == nullptr || (existing != nullptr && existing->playsLive(sceneId)))
+                continue;
+            existing = nullptr;
+        }
+        const bool setHere = m_doc->showTree() == nullptr
+                             || !m_doc->showTree()->effectOnlyTracked(sceneId, pid, Function::invalidId());
+        if (existing != nullptr && !leftOnly && existing->finishesEarlyGo())
+        {
+            const QHash<quint32, qint64> gone = existing->leaving();
+            if (existing->endsByRuns() && setHere)
+            {
+                /* The next cue's wave while this one is still on its way, or
+                   done and holding for a layer that only tracks it: an
+                   engine of its own, from its start. */
+                bool holds = false;
+                for (quint32 sid : existing->sceneIds())
+                    holds = holds || (sid != sceneId && existing->playsLive(sid));
+                if (existing->isTail() || existing->hasTail() || (existing->runDone() && holds))
+                {
+                    if (existing->playsLive(sceneId))
+                        existing->setLeaving(sceneId, true);
+                    before = existing;
+                    existing = nullptr;
+                }
+            }
+            else if (!gone.isEmpty())
+            {
+                // Tracked on (or a loop): the same wave, in its new scene.
+                existing->addScene(sceneId);
+                existing->clearLeaving(sceneId);
+                for (auto it = gone.constBegin(); it != gone.constEnd(); ++it)
+                    if (it.key() != sceneId)
+                        existing->removeScene(it.key());
+                fresh << existing;
+                continue;
+            }
+        }
+        if (existing != nullptr)
         {
             if (existing->isFadingOut())
             {
@@ -427,8 +484,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
                it, a hit fired again): a run that ends plays again from its
                start; a loop runs on. A scene that keeps running (a layer
                tracking through) starts nothing, so a done run stays done. */
-            if (m_doc->showTree() == nullptr
-                || !m_doc->showTree()->effectOnlyTracked(sceneId, pid, Function::invalidId()))
+            if (setHere)
                 existing->sceneStarted();
             fresh << existing;
             continue;
@@ -447,8 +503,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
                one does (below, sceneStarted()). A done Once parked at a
                Stop held its last frame through the next run's cue that
                sets it (his show, 2026-12-03: no breathe on the second run). */
-            if (m_doc->showTree() == nullptr
-                || !m_doc->showTree()->effectOnlyTracked(sceneId, pid, Function::invalidId()))
+            if (setHere)
                 inst->sceneStarted();
             qDebug() << "[EffectScriptRunner] resumed persistent effect palette"
                      << pid << "in scene" << sceneId;
@@ -474,6 +529,34 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
 
         // Its fade in: its depth comes up from 0 with its scene's start.
         effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
+        /* Over the tail of another: in from the start -- the two are one
+           level on each head, and a depth coming up from 0 would show the
+           look at full under its floor. */
+        if (before == nullptr && inst->finishesEarlyGo())
+        {
+            const QList<quint32> ids = scene->writtenFixtures(pid);
+            const QSet<quint32> mine(ids.constBegin(), ids.constEnd());
+            for (const EffectInstance *i : m_instances)
+            {
+                if (i->leaving().isEmpty() || i->isFadingOut() || i->scriptPath() != inst->scriptPath())
+                    continue;
+                for (quint32 fid : i->lookFixtureIds())
+                    if (mine.contains(fid))
+                    {
+                        before = i;
+                        break;
+                    }
+            }
+        }
+        if (before != nullptr)
+        {
+            if (scene->paletteFade(pid).delayMs == 0)
+                inst->takeDepthFrom(before);
+            // The same look on a live control: the new wave has it too.
+            if (before->effectPaletteId() == pid)
+                for (auto it = before->overrides().constBegin(); it != before->overrides().constEnd(); ++it)
+                    inst->setOverride(it.key(), it.value());
+        }
 
         {
             QMutexLocker locker(&m_instanceMutex);
@@ -531,7 +614,211 @@ void EffectScriptRunner::syncScene(quint32 sceneId)
     createInstancesForScene(sceneId);
 }
 
-void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
+EffectInstance *EffectScriptRunner::engineFor(quint32 paletteId, const Scene *scene) const
+{
+    EffectInstance *newest = nullptr, *tail = nullptr;
+    int engines = 0;
+    for (EffectInstance *inst : m_instances)
+        if (inst->effectPaletteId() == paletteId)
+        {
+            if (inst->isTail())
+                tail = inst->isFadingOut() || inst->runDone() ? tail : inst;
+            else
+            {
+                newest = inst;
+                ++engines;
+            }
+        }
+    if (newest == nullptr)
+        return tail;
+    if (engines == 1)
+        return newest;
+    const QList<quint32> ids = scene->writtenFixtures(paletteId);
+    const QSet<quint32> mine(ids.constBegin(), ids.constEnd());
+    for (int i = int(m_instances.size()) - 1; i >= 0; --i)
+    {
+        EffectInstance *inst = m_instances.at(i);
+        if (inst->effectPaletteId() != paletteId || inst->isTail())
+            continue;
+        for (quint32 fid : inst->lookFixtureIds())
+            if (mine.contains(fid))
+                return inst;
+    }
+    return newest;
+}
+
+const EffectInstance *EffectScriptRunner::newerWave(const EffectInstance *inst, const QSet<quint32> &fixtures) const
+{
+    for (int i = int(m_instances.size()) - 1; i >= 0 && m_instances.at(i) != inst; --i)
+    {
+        const EffectInstance *other = m_instances.at(i);
+        if (other->isTail() || other->isFadingOut() || other->scriptPath() != inst->scriptPath())
+            continue;
+        for (quint32 fid : other->lookFixtureIds())
+            if (fixtures.contains(fid))
+                return other;
+    }
+    return nullptr;
+}
+
+bool EffectScriptRunner::mayFinishIn(const EffectInstance *inst, quint32 sceneId) const
+{
+    const Scene *gone = qobject_cast<const Scene *>(m_doc->function(sceneId));
+    if (gone == nullptr)
+        return false;
+    const QList<quint32> ids = gone->writtenFixtures(inst->effectPaletteId());
+    if (newerWave(inst, QSet<quint32>(ids.constBegin(), ids.constEnd())) != nullptr)
+        return true;
+    // Another look on its heads: that cue has them, on its own fade.
+    if (takingOver(m_doc, gone, inst, inst->dmxWrites()) != nullptr)
+        return false;
+    /* Its heads left alone by a cue that came after it. None: a Stop. (A hit
+       fired since is no cue: with a Show Tree, only a layer's scene is.) */
+    const ShowTreeController *tree = m_doc->showTree();
+    const bool ofTree = tree != nullptr && tree->isLayerScene(sceneId);
+    for (const Function *f : m_doc->functions())
+        if (f->type() == Function::SceneType && f != gone && f->isRunning() && f->startOrder() > gone->startOrder()
+            && (!ofTree || tree->isLayerScene(f->id())))
+            return true;
+    return false;
+}
+
+void EffectScriptRunner::settleTails()
+{
+    /* A scene's stop reaches us before the next one's start: that long to
+       see what took over. */
+    static constexpr qint64 kTakeOverMs = 60;
+    // A GO pressed over and over: the oldest waves are let go of.
+    static constexpr int kMaxTails = 4;
+    struct Drop
+    {
+        const EffectInstance *inst;
+        quint32 scene;
+    };
+    QList<Drop> drops;
+    int tails = 0;
+    for (int i = int(m_instances.size()) - 1; i >= 0; --i)
+    {
+        EffectInstance *inst = m_instances.at(i);
+        if (inst->leaving().isEmpty() || inst->isFadingOut())
+            continue;
+        const bool over = ++tails > kMaxTails;
+        const QHash<quint32, qint64> leaving = inst->leaving();
+        for (auto it = leaving.constBegin(); it != leaving.constEnd(); ++it)
+        {
+            if (inst->runDone() || over)
+                drops << Drop { inst, it.key() };
+            else if (mayFinishIn(inst, it.key()))
+                inst->setLeaving(it.key(), true);
+            else if (it.value() < 0 || inst->runMs() - it.value() >= kTakeOverMs)
+                drops << Drop { inst, it.key() };
+        }
+    }
+    for (const Drop &d : std::as_const(drops))
+        destroyInstancesForScene(d.scene, true, false, d.inst);
+}
+
+void EffectScriptRunner::joinTails(const QList<const EffectInstance *> &insts, const QList<int> &from,
+                                   QList<EffectInstance::DmxWrite> &writes, const Doc *doc)
+{
+    // Which come together: usually none, and then this is all it costs.
+    QSet<int> joined;
+    for (int a = 0; a < insts.size(); ++a)
+        for (int b = a + 1; b < insts.size(); ++b)
+            if (insts.at(a)->scriptPath() == insts.at(b)->scriptPath()
+                && (insts.at(a)->effectPaletteId() == insts.at(b)->effectPaletteId()
+                    || !insts.at(a)->leaving().isEmpty()))
+                joined << a << b;
+    if (joined.isEmpty())
+        return;
+
+    QHash<QString, QHash<qint64, int> > at;     // script -> (universe, address) -> index in writes
+    QVector<bool> drop(writes.size(), false);
+    QVector<int> of(writes.size(), 0);          // which instance's
+    /* The heads (universe, address) a tail shares with a newer wave: true
+       where that one has got there, and the tail's look lets go. */
+    QHash<qint64, bool> reached;
+    for (int n = 0; n < insts.size(); ++n)
+    {
+        if (!joined.contains(n))
+            continue;
+        QHash<qint64, int> &here = at[insts.at(n)->scriptPath()];
+        const int end = n + 1 < from.size() ? from.at(n + 1) : int(writes.size());
+        for (int i = from.at(n); i < end; ++i)
+        {
+            of[i] = n;
+            EffectInstance::DmxWrite &w = writes[i];
+            if (w.heldWith >= 0)
+                continue;                       // with its head's own, below
+            const qint64 key = (qint64(w.universeId) << 32) | quint32(w.addr);
+            const auto found = here.constFind(key);
+            if (found == here.constEnd())
+            {
+                here.insert(key, i);
+                continue;
+            }
+            const EffectInstance::DmxWrite was = writes.at(found.value());
+            const EffectInstance *older = insts.at(of.at(found.value()));
+            if (older->effectPaletteId() != insts.at(n)->effectPaletteId() && older->leaving().isEmpty())
+                continue;                       // two effects that both play: composeWrites()
+            drop[found.value()] = true;
+            here.insert(key, i);
+            reached.insert(key, !w.waiting || older->isFadingOut() || was.ended);
+            if (older->isFadingOut() || was.ended)
+                continue;
+            // A level: the brighter of the two. A colour, a zoom: the older's
+            // until the newer wave gets there.
+            bool level = was.scale >= 0.0f && w.scale >= 0.0f;
+            if (!level && was.scale < 0.0f && w.scale < 0.0f)
+            {
+                const Fixture *fxi = doc->fixture(w.fixtureId);
+                const QLCChannel *ch = fxi != nullptr ? fxi->channel(w.channel) : nullptr;
+                level = ch != nullptr && ch->group() == QLCChannel::Intensity
+                        && ch->colour() == QLCChannel::NoColour;
+            }
+            const bool brighter = w.multiply && was.multiply ? was.scale > w.scale : was.value > w.value;
+            if (level ? !brighter : !w.waiting)
+            {
+                w.depth = qMax(w.depth, was.depth);
+                continue;
+            }
+            // The older's value, for the scenes the newer plays for.
+            w.value = was.value;
+            w.scale = was.scale;
+            w.base = was.base;
+            w.multiply = was.multiply;
+            w.replace = was.replace;
+            w.htp = was.htp;
+            w.snap = was.snap;
+            w.depth = qMax(w.depth, was.depth);
+        }
+    }
+    for (int i = 0; i < writes.size(); ++i)
+    {
+        EffectInstance::DmxWrite &w = writes[i];
+        const auto there = w.heldWith < 0 ? reached.constEnd()
+                                          : reached.constFind((qint64(w.universeId) << 32) | quint32(w.heldWith));
+        if (there == reached.constEnd())
+            continue;
+        if (there.value())
+            drop[i] = true;
+        else
+        {
+            // Its colour until then, whatever the new look's own is.
+            w.replace = true;
+            w.htp = false;
+        }
+    }
+    QList<EffectInstance::DmxWrite> kept;
+    kept.reserve(writes.size());
+    for (int i = 0; i < writes.size(); ++i)
+        if (!drop.at(i))
+            kept << writes.at(i);
+    writes = kept;
+}
+
+void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release, bool mayFinish,
+                                                  const EffectInstance *only)
 {
     // Deadlock prevention: unregisterDMXSource acquires m_dmxSourceListMutex,
     // but the timer thread holds m_dmxSourceListMutex while calling writeDMX.
@@ -544,7 +831,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
     const Scene *snapped = qobject_cast<const Scene *>(m_doc->function(sceneId));
     const bool snap = snapped != nullptr && snapped->snap();
     if (snap)
-        release = false;
+        release = mayFinish = false;    // nor runs its wave out
 
     {
         QMutexLocker locker(&m_instanceMutex);
@@ -554,11 +841,34 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
             EffectInstance *inst = it.next();
             /* Another scene it plays stopped, or the one it is bound to
                while others still play it: the effect runs on there. */
+            if (only != nullptr && inst != only)
+                continue;
+            if (mayFinish && inst->sceneIds().contains(sceneId))
+            {
+                // Started again by a newer engine: that one's now.
+                if (inst->isLeaving(sceneId))
+                    continue;
+                /* A wave still on its way: what took over decides
+                   (settleTails()). A loop another scene still plays only
+                   leaves this one. */
+                bool others = false;
+                for (quint32 sid : inst->sceneIds())
+                    others = others || (sid != sceneId && inst->playsLive(sid));
+                if (inst->hasTail() && (inst->endsByRuns() || !others))
+                {
+                    inst->setLeaving(sceneId, false);
+                    continue;
+                }
+            }
             if (inst->sceneId() != sceneId || inst->hasOtherScenes())
             {
-                inst->removeScene(sceneId);
+                if (inst->removeScene(sceneId) && only != nullptr && inst->runDone())
+                    inst->pruneResults();       // its last frame is held for the rest
                 continue;
             }
+            const bool tail = inst->isLeaving(sceneId);
+            inst->clearLeaving(sceneId);
+            inst->setLetGoAsTail(tail);
 
             const QLCPalette *pal = m_doc->palette(inst->effectPaletteId());
 
@@ -576,7 +886,12 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
                 if (sc->transitionOut().isActive() && sc->tempoType() != Function::Beats)
                     fadeOutMs = qMax(fadeOutMs, int(sc->transitionOut().time));
             }
-            const bool persistent = (pal != nullptr && pal->persistent() && !snap);
+            bool persistent = (pal != nullptr && pal->persistent() && !snap);
+            // The look plays on in a newer engine: this one is not kept.
+            persistent = persistent && !(tail && inst->runDone());
+            for (const EffectInstance *other : std::as_const(m_instances))
+                if (other != inst && other->effectPaletteId() == inst->effectPaletteId())
+                    persistent = persistent && !tail;
             /* Following the cue's fades and a later cue taking over (it
                removed or replaced the effect): each channel goes like any
                level change, from where it is, on that cue's time -- its
@@ -604,6 +919,8 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
                         int without;
                         if (next->checkValue(SceneValue(w.fixtureId, w.channel)))
                             without = next->value(w.fixtureId, w.channel);
+                        else if (tail)
+                            without = 0;            // the look went with its cue
                         else if (w.scale >= 0.0f && !w.multiply)
                             without = w.base;
                         else if (sc->checkValue(SceneValue(w.fixtureId, w.channel)))
@@ -664,7 +981,8 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
         if (QLCPalette *pal = m_doc->palette(pid))
             pal->setFollowSizesBeamLive(-1);
     for (quint32 pid : stopped)
-        emit effectStopped(pid);
+        if (!isPlaying(pid))            // else a newer wave of it plays on
+            emit effectStopped(pid);
 
     // Republish immediately: the destroyed instances' writes are still sitting in
     // m_publishedWrites, and writeDMX() would keep asserting that dead frame until
@@ -895,6 +1213,7 @@ void EffectScriptRunner::slotTick()
         m_instances.at(m_gcCursor)->collectGarbage();
     }
     locker.unlock();
+    settleTails();
 
     // Nothing ticked and nothing reaped → the aggregate is unchanged; skip the
     // rebuild. A reap must republish so the removed effect's last frame is dropped.
@@ -995,9 +1314,10 @@ void EffectScriptRunner::placeOverHits()
 EffectInstance *EffectScriptRunner::instanceForPalette(quint32 paletteId) const
 {
     QMutexLocker locker(&m_instanceMutex);
-    for (EffectInstance *inst : m_instances)
-        if (inst->effectPaletteId() == paletteId)
-            return inst;
+    // The newest: a wave's tail before it plays by itself.
+    for (int i = int(m_instances.size()) - 1; i >= 0; --i)
+        if (m_instances.at(i)->effectPaletteId() == paletteId && !m_instances.at(i)->isTail())
+            return m_instances.at(i);
     return nullptr;
 }
 
@@ -1163,6 +1483,8 @@ static const quint64 kAnyScene = quint64(0xFFFFFFFFu) << 32;
 void EffectScriptRunner::publishWrites()
 {
     QList<EffectInstance::DmxWrite> combined;
+    QList<const EffectInstance *> published;
+    QList<int> publishedFrom;
     QVector<QVector<SceneGate> > gateSets;
     QSet<quint64> drawn;
     /* Show only: an effect on a Show-only fixture carries the gates of the
@@ -1196,6 +1518,8 @@ void EffectScriptRunner::publishWrites()
                     continue;
             }
             const int from = int(combined.size());
+            published << inst;
+            publishedFrom << from;
             combined += inst->dmxWrites();
             if (inst->overHit() > 0)
                 for (int i = from; i < int(combined.size()); ++i)
@@ -1223,6 +1547,10 @@ void EffectScriptRunner::publishWrites()
             }
             // Part way in or out: each write that far over what is under it.
             // The board's Effect size fader takes every effect down with it.
+            if (inst->letGoAsTail())
+                for (int i = from; i < int(combined.size()); ++i)
+                    if (!combined.at(i).multiply)
+                        combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
             if (inst->splitRelease())
             {
@@ -1239,6 +1567,12 @@ void EffectScriptRunner::publishWrites()
             for (quint32 sid : inst->tickedScenes())
                 drawn.insert((quint64(sid) << 32) | inst->effectPaletteId());
         }
+        if (published.size() > 1)
+            joinTails(published, publishedFrom, combined, m_doc);
+        // A wheel stays where it is by itself: held only against a new one.
+        combined.erase(std::remove_if(combined.begin(), combined.end(), [](const EffectInstance::DmxWrite &w) {
+            return w.heldWith >= 0 && w.snap && !w.replace;
+        }), combined.end());
     }
     for (auto it = m_failures.constBegin(); it != m_failures.constEnd(); ++it)
         drawn.insert(kAnyScene | it.key());
