@@ -5368,12 +5368,14 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     }
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
     settle(400);
+    // Until they turn, however late a busy machine sends it.
+    const bool turned = waitUntil([&pans, &fanPans]() { return pans() != fanPans; });
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
         if (fx->name() == QLatin1String("SR Truss Spot 1") || fx->name() == QLatin1String("UST 1"))
             qInfo().noquote() << "[2.5]" << fx->name() << "sends" << sends(doc, fx->name(), int(fx->channels())).toHex(' ');
-    LESSON_STEP(crossPans != fanPans, "the beams didn't move");
+    LESSON_STEP(turned, "the beams didn't move");
     // Red on the spots: their colour wheel and ring each take the slot
     // nearest; the beams mix it.
     LESSON_STEP(waitUntil([doc, ringWhite, wheelWhite]() {
