@@ -47,6 +47,21 @@ VideoProvider::VideoProvider(Doc *doc, QObject *parent)
             this, SLOT(slotFunctionAdded(quint32)));
     connect(m_doc, SIGNAL(functionRemoved(quint32)),
             this, SLOT(slotFunctionRemoved(quint32)));
+    connect(qApp, &QGuiApplication::screenAdded, this, &VideoProvider::queueScreensChanged);
+    connect(qApp, &QGuiApplication::screenRemoved, this, &VideoProvider::queueScreensChanged);
+}
+
+void VideoProvider::queueScreensChanged()
+{
+    if (m_screensQueued)
+        return;
+    m_screensQueued = true;
+    QTimer::singleShot(200, this, [this]()
+    {
+        m_screensQueued = false;
+        for (VideoWidget *vw : std::as_const(m_videoMap))
+            vw->screensChanged();
+    });
 }
 
 VideoProvider::~VideoProvider()
@@ -395,21 +410,49 @@ void VideoWidget::slotPlaybackVideo()
     emit outputChanged(m_video->id());
 }
 
+bool VideoWidget::screenMissing(const Video *video)
+{
+    return video != NULL && const_cast<Video *>(video)->screen() >= QGuiApplication::screens().count();
+}
+
+void VideoWidget::screensChanged()
+{
+    if (m_toScreen && m_videoWidget != NULL && m_videoWidget->isVisible()
+        && screenMissing(m_video) != m_standingIn)
+        showOnScreen();
+}
+
 void VideoWidget::showOnScreen()
 {
     if (m_videoWidget == NULL)
         return;
     int screen = m_video->screen();
     QList<QScreen*> screens = QGuiApplication::screens();
-    QScreen *scr = screens.count() > screen ? screens.at(screen) : screens.first();
+    if (screens.isEmpty())
+        return;
+    m_standingIn = screenMissing(m_video);
+    QScreen *scr = m_standingIn ? QGuiApplication::primaryScreen() : screens.at(screen);
     QRect rect = scr->availableGeometry();
 
     // The window that has the keyboard keeps it (the GO keys).
     QPointer<QWidget> active = QApplication::activeWindow();
 
-    m_videoWidget->setWindowFlags(m_videoWidget->windowFlags() | Qt::WindowStaysOnTopHint);
+    m_videoWidget->setWindowFlag(Qt::WindowStaysOnTopHint, !m_standingIn);
+    m_videoWidget->setWindowTitle(m_standingIn ? tr("%1 (Screen %2 isn't connected)")
+                                                     .arg(m_video->name()).arg(screen + 1)
+                                               : m_video->name());
 
-    if (m_video->fullscreen() == false)
+    if (m_standingIn)
+    {
+        /* The console's own screen: a full-screen picture would cover the
+           cue list and GO. Small, in the corner, behind the console once
+           that is clicked, so a rehearsal without the projector still
+           shows it. */
+        const QSize size = QSize(480, 270).boundedTo(rect.size());
+        m_videoWidget->setFullScreen(false);
+        m_videoWidget->setGeometry(QRect(rect.bottomRight() - QPoint(size.width() + 20, size.height() + 20), size));
+    }
+    else if (m_video->fullscreen() == false)
     {
         QSize resolution = m_video->resolution();
         m_videoWidget->setFullScreen(false);

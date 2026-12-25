@@ -44,7 +44,12 @@
 #include <memory>
 
 #include "mainbar_test.h"
+#include "showfunction.h"
 #include "showtreecontroller.h"
+#include "track.h"
+#include "structurestudioview.h"
+#include "onview.h"
+#include "monitor.h"
 #include "blindeffects.h"
 #include "functionparent.h"
 #include "showcontrol.h"
@@ -92,6 +97,7 @@
 #include "showsettingsdialog.h"
 #include "showoperate.h"
 #include "jumpsearch.h"
+#include "show.h"
 
 /* The mode button follows the mode: a click switches only when it is not
    there already (what the two halves did by their names). */
@@ -1737,6 +1743,124 @@ void MainBar_Test::theFooterNamesTheCurrentProduction()
     QVERIFY(plain != nullptr);
     m_app->slotUpdateStandby();
     QVERIFY2(footer->text().startsWith(QString("Next:")), qPrintable(footer->text()));
+}
+
+/* The owner, 2026-12-23: "misleading in design .. we have the cue at the
+   first .. but the view is something else". Read off the pixels: the
+   footer's Next greys and comes back, and the Rig Overview's corner has
+   the tag. */
+void MainBar_Test::theFootersNextIsGreyWhenAnotherCueIsOnView()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ShowControls *sc = m_app->m_showControls;
+    const quint32 prod = st->addProduction("Grey P");
+    auto tidy = qScopeGuard([this, doc, st, prod]() {
+        doc->showControl()->execute({ ShowControl::Stop, QString(), QString() });
+        st->stopPreview();
+        st->setCurrentProduction(ShowTree::invalidId());
+        st->removeProduction(prod);
+        removeAddedFunctionsAndFixtures();
+    });
+    const quint32 list = st->addCueList(prod, "Act 1", ShowTree::ListMode::Tracking);
+    const quint32 setup = st->addCue(list, -1, "Setup");
+    const quint32 solo = st->addCue(list, 0, "Solo Start");
+    QVERIFY(st->setCurrentProduction(prod));
+
+    QToolButton *footer = m_app->m_statusStandby;
+    auto words = [this, footer]() {     // how strongly its words read
+        m_app->slotUpdateStandby();
+        QCoreApplication::processEvents();
+        double best = 0;
+        background(footer->grab().toImage(), &best);
+        return best;
+    };
+    st->stopPreview();
+    const double plain = words();
+    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
+
+    st->pickCue(solo);
+    const double grey = words();
+    QVERIFY2(grey < plain * 0.6, qPrintable(QString("%1 %2").arg(grey).arg(plain)));
+    QVERIFY2(grey >= 4.4, qPrintable(QString::number(grey)));       // still readable
+    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
+    QVERIFY2(footer->toolTip().startsWith("Grey:") && footer->toolTip().contains("Solo Start"),
+             qPrintable(footer->toolTip()));
+
+    // The rig pictures' corners say the same cue, over the picture.
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    mon->showStageOverview();
+    QCoreApplication::processEvents();
+    StructureStudioView *rig = mon->stageOverviewView();
+    QVERIFY(rig != nullptr && rig->onViewTag() != nullptr);
+    OnViewTag *corner = rig->onViewTag();
+    QVERIFY(corner->isVisible());
+    QVERIFY2(corner->text().startsWith("PREVIEW") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
+    QVERIFY(rig->rect().contains(corner->geometry()));
+    QVERIFY(corner->geometry().right() < rig->width() / 2);
+    double read = 0;
+    background(rig->grab(corner->geometry()).toImage(), &read);
+    QVERIFY2(read >= 4.5, qPrintable(QString::number(read)));
+    OnViewTag *plot = mon->findChild<OnViewTag *>();
+    QVERIFY(plot != nullptr);
+    plot->refresh();
+    // Its Live turned off, the picture follows no cue: it says so.
+    rig->setLiveValues(false);
+    QVERIFY2(corner->text().startsWith("Live is off"), qPrintable(corner->text()));
+    rig->setLiveValues(true);
+    QVERIFY(corner->text().contains("Solo Start"));
+
+    // The cue GO plays next picked: plain again, and so with none picked.
+    st->pickCue(setup);
+    QVERIFY(words() > plain * 0.95);
+    QVERIFY(!footer->toolTip().startsWith("Grey:"));
+
+    // Operate: never grey, whatever is selected or seen blind.
+    st->pickCue(solo);
+    goMode(sc, Doc::Operate);
+    QCOMPARE(doc->mode(), Doc::Operate);
+    st->previewCue(solo);
+    QVERIFY(words() > plain * 0.95);
+    sc->blindButton()->click();
+    QVERIFY(m_app->blindView());
+    corner->refresh();
+    QVERIFY2(corner->text().startsWith("BLIND") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
+    words();
+    QVERIFY(!footer->toolTip().startsWith("Grey:"));
+    sc->blindButton()->click();
+    goMode(sc, Doc::Design);
+    rig->window()->close();
+
+    // The Timeline playing: its show, and where it is.
+    st->stopPreview();
+    Show *song = new Show(doc);
+    song->setName("Song 1");
+    doc->addFunction(song);
+    m_addedFunctions << song->id();
+    // A minute long: an empty show ends as it starts.
+    Scene *wash = new Scene(doc);
+    wash->setName("Wash");
+    doc->addFunction(wash);
+    m_addedFunctions << wash->id();
+    Track *track = new Track(wash->id(), song);
+    song->addTrack(track);
+    ShowFunction *item = track->createShowFunction(wash->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    song->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(OnView::now(doc).text().startsWith("LIVE \u00b7 Timeline Song 1 0:0"), 5000);
+    song->stop(FunctionParent::master());
+    QTRY_COMPARE_WITH_TIMEOUT(OnView::now(doc).text(), QString("Nothing playing"), 5000);
+
+    // Pictures of it, when asked for.
+    const QString dir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!dir.isEmpty())
+    {
+        st->pickCue(solo);
+        words();
+        m_app->grab().save(dir + "/footer-next-grey.png");
+    }
 }
 
 void MainBar_Test::theFooterGrandMasterDimsTheRig()

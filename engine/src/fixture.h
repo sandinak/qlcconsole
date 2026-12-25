@@ -71,6 +71,7 @@ class Doc;
 #define KXMLFixtureStageLook        QStringLiteral("StageLook")
 #define KXMLFixtureOutputRules      QStringLiteral("OutputRules")
 #define KXMLFixtureBehavesAs        QStringLiteral("BehavesAs")
+#define KXMLFixtureMovedBy          QStringLiteral("MovedBy")
 #define KXMLFixtureHazardKeep       QStringLiteral("HazardKeep")
 #define KXMLFixtureOwner            QStringLiteral("Owner")
 #define KXMLFixtureRdmUid           QStringLiteral("RdmUid")
@@ -463,6 +464,14 @@ public:
      *  Returns NULL if no modifier has been assigned */
     ChannelModifier *channelModifier(quint32 idx);
 
+    /** Every channel's modifier, by channel */
+    QMap<quint32, ChannelModifier *> channelModifiers() const { return m_channelModifiers; }
+
+    /** The channels whose modifier is only a name here: no file on this
+     *  computer and no copy in the show (ChannelModifier::isMissing()).
+     *  Until it is back their values go out unchanged. */
+    QList<quint32> missingModifierChannels() const;
+
     /** What full is on @p idx before its modifier: its definition's steady
      *  top (QLCChannel::dimmerCeiling()), or with a modifier the highest value
      *  it still keeps at or under that top. So a modifier that already does
@@ -753,6 +762,17 @@ public:
     void setBehaviourSetting(int behaviour);
     bool behaviourOverridden() const { return behaviourSetting() >= 0; }
 
+    /** Machinery a person moves (a curtain pulled by hand), not a motor:
+     *  its cue calls the move to crew station @a station (CrewCalls; 0:
+     *  nobody chosen yet), and it is where it was called to only once
+     *  somebody says so (StageMachines). Saved as
+     *  <MovedBy Station="1">Person</MovedBy>; an older build skips it and
+     *  takes it for a motor's. Main thread. */
+    bool isMovedByPerson() const { return m_movedByPerson; }
+    quint32 movedByStation() const { return m_movedByStation; }
+    /** Set it (by a motor: no station); emits changed() when it differs */
+    void setMovedByPerson(bool person, quint32 station = 0);
+
     /** Hazard workflow H3, the one pin: what this unit kept of a type row
      *  it left -- a Burst limit (ms, 0: none) and the need for a laser
      *  safety officer -- as its own. Saved in its <Fixture> element
@@ -816,6 +836,8 @@ public:
 protected:
     void invalidateGuess() { m_guessEpoch.store(0, std::memory_order_relaxed); }
     std::atomic<int> m_behaviour { -1 };
+    bool m_movedByPerson = false;
+    quint32 m_movedByStation = 0;
     uint m_keepLimitMs = 0;
     bool m_keepLso = false;
     double m_hazardClearanceMm = 0.0;

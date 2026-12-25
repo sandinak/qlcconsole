@@ -942,6 +942,22 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
              qPrintable(QStringLiteral("no pool split after %1 frames (%2 landings)")
                         .arg(framesUp).arg(overview->m_throws.size())));
     REPORT("still look: the cue up by hand, the pools split on the cloths after %d frame(s)", framesUp);
+    /* Then until the look is still: the heads have arrived and the view is
+       back at full quality. While heads travel it draws light (no
+       supersampling), and goes back 1.5 s after they stop: on a slow build
+       that landed inside the measured frames, and the full-size buffers,
+       8 MB, read as something kept (Debug gate, 2026-12-25). A few frames
+       in a row, as the first one after the cue still starts such a run. */
+    QElapsedTimer settling;
+    settling.start();
+    int framesSettling = 0;
+    for (int calm = 0; calm < 3 && settling.elapsed() < 60000; ++framesSettling)
+    {
+        frame();
+        calm = overview->m_degraded || overview->liveInputsChanged() ? 0 : calm + 1;
+    }
+    REPORT("still look: heads arrived, full quality after %d more frame(s)", framesSettling);
+    QVERIFY2(!overview->m_degraded, "the still look never went back to full quality");
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
                   double fpFrom = 0, fpTo = 0; };
@@ -978,6 +994,7 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     report("cloths under the trusses", look);
     REPORT("  (%.1f s)", took.elapsed() / 1000.0);
 
+    QVERIFY2(!overview->m_degraded, "the quality changed while it was measured");
     QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
     QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");
     QCOMPARE(look.throwsAfter, look.throws);    // and keeps no landing new
