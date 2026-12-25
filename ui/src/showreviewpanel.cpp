@@ -18,6 +18,7 @@
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QStyledItemDelegate>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -75,6 +76,28 @@ QPointer<ShowReviewPanel> ShowReviewPanel::s_shared;
 Doc *ShowReviewPanel::s_doc = nullptr;
 QPointer<QWidget> ShowReviewPanel::s_parent;
 
+namespace
+{
+/** A row as tall as its text wrapped to its column: a tree asks for the
+ *  height without a width, so a long finding lost its last lines ("How to
+ *  fix") to an ellipsis. */
+class WrappedRow final : public QStyledItemDelegate
+{
+public:
+    explicit WrappedRow(QTreeWidget *tree) : QStyledItemDelegate(tree), m_tree(tree) { }
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem o(option);
+        if (index.column() == 1)
+            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);     // no height: Qt takes it as no width
+        return QStyledItemDelegate::sizeHint(o, index);
+    }
+
+private:
+    QTreeWidget *m_tree;
+};
+}
+
 ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     : QDialog(parent)
     , m_doc(doc)
@@ -129,6 +152,13 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0, 110);
     m_tree->setColumnWidth(2, 96);
+    WrappedRow *wrapped = new WrappedRow(m_tree);
+    m_tree->setItemDelegate(wrapped);
+    // Another width wraps to other heights.
+    connect(m_tree->header(), &QHeaderView::sectionResized, wrapped, [wrapped](int column) {
+        if (column == 1)
+            emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
+    });
     lay->addWidget(m_tree, 1);
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *, int) { fixOrSay(); });
@@ -268,6 +298,14 @@ void ShowReviewPanel::rebuild()
     QSet<QString> wasSelected;
     for (const ReviewFinding &f : selectedFindings())
         wasSelected.insert(f.key());
+    // Rows opened to read what is inside them stay open through a re-check.
+    QSet<QString> wasOpen;
+    for (QTreeWidgetItemIterator open(m_tree); *open; ++open)
+    {
+        const int idx = (*open)->data(0, IndexRole).toInt();
+        if ((*open)->isExpanded() && idx >= 0 && idx < m_findings.count())
+            wasOpen.insert(m_findings.at(idx).key());
+    }
 
     const ShowReview::Result &r = m_doc->showReview()->lastResult();
     m_findings = r.findings;
@@ -379,6 +417,14 @@ void ShowReviewPanel::rebuild()
             text += QStringLiteral("\n") + tr("How to fix: %1").arg(f.howToFix);
         item->setText(1, text);
         item->setData(0, IndexRole, i);
+        // What it covers (the single lights, the cues): inside the row, one answer for all.
+        for (const QString &detail : f.details)
+        {
+            QTreeWidgetItem *inside = new QTreeWidgetItem(item);
+            inside->setText(1, detail);
+            inside->setData(0, IndexRole, -1);
+            inside->setFlags(inside->flags() & ~Qt::ItemIsSelectable);
+        }
         if (f.fixKind != ReviewFinding::Manual)
             rowItems << qMakePair(item, i);
         const ShowReview::Check *c = ShowReview::check(f.check);
@@ -512,6 +558,8 @@ void ShowReviewPanel::rebuild()
         const int idx = (*it)->data(0, IndexRole).toInt();
         if (idx >= 0 && idx < m_findings.count() && wasSelected.contains(m_findings.at(idx).key()))
             (*it)->setSelected(true);
+        if (idx >= 0 && idx < m_findings.count() && wasOpen.contains(m_findings.at(idx).key()))
+            (*it)->setExpanded(true);
         ++it;
     }
     m_tree->blockSignals(false);

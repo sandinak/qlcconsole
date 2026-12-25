@@ -48,6 +48,7 @@ private slots:
     void pat04();
     void pat06();
     void fix01();
+    void fix03();
     void fix30();
     void fix05();
     void fix07();
@@ -140,6 +141,8 @@ private slots:
     void mov08();
     void mov13();
     void mov14();
+    void mov15();
+    void mov15Held();
     /** The VcIndex reads the Virtual Console without it */
     void vcIndexReads();
     void vc03();

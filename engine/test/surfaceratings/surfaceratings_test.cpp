@@ -61,7 +61,7 @@ void SurfaceRatings_Test::everyBoardIsRatedForEveryJob()
     const QList<SurfaceRatings::Feature> features = SurfaceRatings::features();
     QCOMPARE(features.size(), 7);
     const QList<SurfaceRatings::Board> boards = SurfaceRatings::all();
-    QCOMPARE(boards.size(), 11);
+    QCOMPARE(boards.size(), 12);
     QSet<int> orders;
     QStringList rated;
     for (const SurfaceRatings::Board &b : boards)
@@ -115,6 +115,7 @@ void SurfaceRatings_Test::theRatingsMatchWhatIsBuilt()
     // The boards whose stop combinations exist now.
     for (const QString &p : { QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai APC64"),
                               QStringLiteral("PMJ Black 1"), QStringLiteral("iCON P1-M"), QStringLiteral("Behringer X-Touch"),
+                              QStringLiteral("Behringer X-Touch One"),
                               QStringLiteral("Akai APC40 mkII"), QStringLiteral("MaizeDMX Playback Controller") })
     {
         const SurfaceRatings::Board b = SurfaceRatings::forProfile(p);

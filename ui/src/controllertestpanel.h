@@ -58,7 +58,7 @@ class Doc;
  * reaches the show.
  *
  * It is a page of Control ▸ Control Surfaces… (board Q417 A): the controller's
- * row on the Boards tab shows its jobs and Test This Controller, which puts
+ * page in Control ▸ Control Surfaces… shows its jobs and Test This Controller, which puts
  * this under them (ControlSurfaceBoards::startTest()); leaving the row, the
  * tab or the window ends it. While it exists the pad is being tested
  * (PadRun::setTesting(): the runner is disarmed, as the Controller Test
@@ -78,7 +78,7 @@ public:
     /** The test shown now (in Control ▸ Control Surfaces…), or null. */
     static ControllerTestPanel *instance() { return s_instance.data(); }
 
-    /** A game controller as this test (and the Boards tab) knows one: an
+    /** A game controller as this test (and Control Surfaces' list) knows one: an
      *  input line its plugin says how it is connected (inputConnectionInfo()). */
     static bool isController(QLCIOPlugin *plugin, quint32 input);
 
@@ -115,7 +115,7 @@ public:
     FocusControlMap *picture() const { return m_picture; }
 
     /** The identity of the controller shown (ControllerJobs); empty when
-     *  none is shown. Its jobs are on its row of the Boards tab. */
+     *  none is shown. Its jobs are on its page in Control Surfaces. */
     QString shownIdentity() const { return m_shownIdentity; }
     /** The picker's text for each controller (its identity beside its
      *  name, so two of a model read apart), for tests. */
@@ -198,7 +198,7 @@ private:
     FocusControlMap *m_actions;       ///< never shown: what a control does in Focus mode
 
     // The picture
-    QComboBox *m_device;              ///< which controller: the picture's and the walk's (never shown: the Boards tab's row picks)
+    QComboBox *m_device;              ///< which controller: the picture's and the walk's (never shown: the list's line picks)
     FocusControlMap *m_picture;
     QLabel *m_lastRead;
     QPushButton *m_resetButton;

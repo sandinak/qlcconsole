@@ -132,7 +132,9 @@ public:
      *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
      *  Kinds: key, layer (its "colour" hex), panel, meter, strip (a touch
      *  strip's LED column). "local": a key
-     *  that works inside the board only, drawn dashed. */
+     *  that works inside the board only, drawn dashed. A meter's
+     *  "segments": its LEDs (the X-Touch's 8, the P1-M's 12, the default),
+     *  the top one red; the meters, left to right, are strips 1-8's. */
     struct Printed
     {
         QString kind;
@@ -144,6 +146,7 @@ public:
         /** "band": where its name is written, as a control's; none: on it. */
         QRectF band;
         bool local = false;
+        int segments = 12;
     };
 
     /** What the maker publishes about the board (its manual: "published":
@@ -205,7 +208,26 @@ public:
          *  strips have Behringer's backlight colours too (the strip state
          *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
         QString displayColour;
+        /** "meters": "mcu": a level meter per strip that Mackie Control
+         *  channel pressure lights (the X-Touch's eight LEDs, the P1-M's
+         *  twelve): each strip's live output there (boardtransportmeters.cpp). */
+        bool mcuMeters = false;
         int count() const { return int(faders.size()); }
+    };
+
+    /** A control the board sends as several ("folds": [{"ch": 513, "others":
+     *  [4609, ...], "lamp": "first"}]): the X-Touch One has one fader, but
+     *  speaks as whichever of a Mackie desk's eight strips (or its master)
+     *  its own CHANNEL, BANK, SELECT and MASTER keys last chose, and says
+     *  nothing of the choice. Heard on any of @a others it is @a channel
+     *  (InputPatch), and what @a channel is sent goes to all of them, so the
+     *  board has it right on every strip -- with @a lampFirst, to @a channel
+     *  only (a SELECT lit on all eight would choose for the board). */
+    struct Fold
+    {
+        quint32 channel = 0xFFFFFFFF;
+        QList<quint32> others;
+        bool lampFirst = false;
     };
 
     /** A named page of operating labels (the surface pages design: "Colour",
@@ -348,6 +370,21 @@ public:
     /** "timecodeDisplay": "mcu": a Mackie Control timecode display (CC 64-73)
      *  and two-letter assignment display (CC 74-75). */
     bool mcuTimecode() const { return m_mcuTimecode; }
+    /** The controls the board sends as several; empty: none (every board
+     *  but the X-Touch One). */
+    const QList<Fold> &folds() const { return m_folds; }
+    /** "cueDisplay": {"kind": "mcu", "colour": "xtouch", "redrawKeys": [...]}:
+     *  the board's one scribble strip and its time display say the next cue
+     *  and the one playing (CueScreen). The keys are the board's own, which
+     *  may write on that screen themselves: it is sent again after them. */
+    bool showsCues() const { return m_showsCues; }
+    bool cueScreenHasColour() const { return m_cueScreenColour; }
+    const QList<quint32> &cueScreenRedrawKeys() const { return m_cueScreenRedraw; }
+    /** "wrongMode": {"channels": [...], "say": "..."}: channels the board
+     *  sends only in a mode of its own this layout is not for, and what to
+     *  say when one is heard (DeskRecord). */
+    const QList<quint32> &wrongModeChannels() const { return m_wrongModeChannels; }
+    QString wrongModeWords() const { return m_wrongModeWords; }
     /** The Encoder bank preset (EncoderBank::presetKeys()) the board is set
      *  up with when the show has no Encoder bank yet; empty: none. */
     QString encoderPreset() const { return m_encoderPreset; }
@@ -513,6 +550,12 @@ private:
     QHash<QString, quint32> m_transport;
     QMap<quint32, QString> m_modeKeys;
     bool m_mcuTimecode = false;
+    QList<Fold> m_folds;
+    bool m_showsCues = false;
+    bool m_cueScreenColour = false;
+    QList<quint32> m_cueScreenRedraw;
+    QList<quint32> m_wrongModeChannels;
+    QString m_wrongModeWords;
     QString m_encoderPreset;
     QList<QColor> m_lampColours;
     LampLevels m_ledLevels;

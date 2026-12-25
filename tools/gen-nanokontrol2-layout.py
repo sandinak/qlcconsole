@@ -64,9 +64,9 @@ d = {
     "profile": "KORG nanoKONTROL2",
     "name": "KORG nanoKONTROL2",
     "short": "nanoKONTROL2",
-    "ratings": {"order": 11, "cells": {
+    "ratings": {"order": 12, "cells": {
         "go": [3, "small Play/Rew"],
-        "stop": [1, "none of its own: learn one in Desk Roles, its Stop key sits next to Play"],
+        "stop": [1, "none of its own: learn one in All Surfaces, its Stop key sits next to Play"],
         "gm": [3, "slider 8, short throw"],
         "groups": [3, "8 sliders, short throw"],
         "cues": [2, "small S, M and R keys"],

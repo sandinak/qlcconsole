@@ -15,7 +15,7 @@ brushed key.
 {{RATINGS}}
 
 Each role is built from the board's ratings for single jobs, the same
-ratings the app shows on a board's map in **Control ▸ Control
-Surfaces… ▸ Boards**. Open the table under the matrix for every number and its
+ratings the app shows on a board's **Keys** tab in **Control ▸ Control
+Surfaces…**. Open the table under the matrix for every number and its
 reason. Each board's keys and drawing are on
 [Control surfaces](/features/control-surfaces/).

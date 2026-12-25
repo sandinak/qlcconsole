@@ -108,10 +108,13 @@ docs/design/DEPTH_PLAN.md, on next):
 | DDP: the Patch dialog patches a DDP WLED on its own universes out as DDP | `claude/project-thread-k758a2` | built 12-23; pool `--strict` left |
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Behringer X-Touch One as the board that runs the show: GO, Back, STOP + ▶▶, Grand Master, H1 to H4, the next cue on its screen (owner's ask 2026-12-24; ROI: a small, cheap desk whose screen says what GO will do; a board type on the models we have, no menu item) | `claude/project-thread-tuwtt3`, on PR #188 and PR #180 | built 12-25; pool `--strict` and a real board left ([what only a real one can say](../features/control-surfaces.md#what-only-a-real-x-touch-one-can-say)) |
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Run tab organized: hazards, spotters, crew, remotes and Parked in a column of their own, the next cue's hazards under NEXT and in Calls, a stage picture on a big screen, and a Hazards widget for the Virtual Console (his ask 2026-12-23; ROI: the operator sees every spotter and hazard before GO; it moves what was there, adds no tab or menu bar item) | on PRs #147, #149, #150, #104, #105 | built 12-24; pool `--strict`, a Mac and real phones left. Later: Dry or Live badges, *sent in Setup*, the hand-pulled curtain's Done button |
+| Ready Check on Run: ask every crew and spotter phone *are you ready?* at once (his ask 2026-12-23; ROI: 5 minutes to test a whole show at a competition, and one press says who is missing; on the crew calls and spotters we have, one button, no menu item) | `claude/project-thread-keemu4` | built; pool `--strict` and real phones left |
 | Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
 | Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
@@ -195,7 +198,8 @@ a depth line before it is built.
    beat-quantized Swop in "Backlog — asked for" folds into it.
 4. **Flame, CO₂, confetti and cold spark drawn in the Rig View**: hazard
    bursts draw nothing today (the concert effects survey, 2026-12-20, item
-   3; deferred then because the rig has no SFX units).
+   3; deferred then because the rig has no SFX units). Agreed again by the
+   owner 2026-12-24, after the comparison with other visualizers (item 10).
 5. **MVR rig file import** (G6): bring in a rig (fixtures, positions,
    patch) from an MVR file made by another console or a CAD tool.
 6. **OLA nodes: Fix on Node and discovery** beyond today's read-only check
@@ -209,12 +213,6 @@ a depth line before it is built.
    is never drawn as a strobe, and a channel modifier that already does the
    limiting is not limited a second time. The Strobe effect that uses each
    light's own strobe is 0.7's. Left:
-   - **An out-of-date definition in the show.** A show keeps its own copy of
-     each definition, so a fix in the library never reaches it: his LM70s
-     are a plain 0-255 dimmer in the show, while Betopper's manual has them
-     strobing from 135. Notice when the library's definition says something
-     different about a channel in use, show what differs and what it would
-     change on stage, and offer it. Never change the show without a yes.
    - **The two parts shown apart.** Wherever a level is set (faders, the
      channel console, the Look Editor, Test), a channel with both reads as
      Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
@@ -233,6 +231,23 @@ a depth line before it is built.
    is one row there, its members take its spotters: one that joins gets
    them, one that leaves keeps what it had, and either change disarms it and
    shows in Show Review. It is never left with nobody without saying so.
+10. **A perspective camera in the Rig Overview** (owner, 2026-12-24, for
+    after the February show; ROI: every picture and clip of the rig reads as
+    a room, and a saved view can be a real seat; depth: Standard, one choice
+    in the View menu). Today the view is orthographic: near and far things
+    draw the same size. The projection, the depth buffer, picking and the
+    pointer's readout (`StructureStudioView::worldAt()`) all assume that, so
+    scope those first. From the comparison with other visualizers
+    (https://claude.ai/artifact/37ChPjz7vEdVacKGsNZYcb): Eos and grandMA3
+    have one.
+11. **Save a picture or a video of a cue or a song from the Rig Overview**
+    (owner, 2026-12-24, for after the February show; ROI: a director sees
+    the show before load-in, and it promotes the feature; depth: Standard).
+    The picture is the small half and can go first. Best after item 10, so
+    what is saved is in perspective.
+
+Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
+companion. The Rig Overview is good enough for what the app is for.
 
 ### Later (after 0.8, not scheduled)
 
@@ -283,6 +298,26 @@ a depth line before it is built.
   hundreds of ms behind, no idea who is who, and it falls apart with a
   cast, a full house's phones, 2.4 GHz wireless DMX and moving scenery.
   Start with a hobby UWB kit on the bench; wants an ROI line first.
+- **A safety spotter for motion** (owner, 2026-12-23): when big moving heads
+  stand on the floor near people, their movement can need a spotter, the way
+  a hazard does today: the same people, phones, KILL and record, with the
+  "Must hold" option planned for hazards. Proposed, not decided: letting go
+  stops the head where it is. It must not send pan and tilt to 0, which is
+  itself a move. To scope first: which units and which moves need it (a
+  Move in Black included), what the light does while the head is stopped,
+  and how the head rejoins its cue without a sudden swing. Wants an ROI
+  line first.
+- **Ask hazers and foggers over RDM if they're there and ready** (owner,
+  2026-12-23), without firing them. The first step uses what 0.7 has: the
+  fixture's stored RDM UID, and does it answer. "Ready" (warm, fluid,
+  faults) needs the status and sensor messages: `rdmprotocol.h` has their
+  ids, nothing reads the values, and each maker decides what to report. It
+  only works through an output that carries RDM both ways: nothing behind a
+  transmit-only node such as the CR041R can answer, so the check says it
+  can't tell, never Ready. Hazers already follow the hazard rules as
+  Running hazards; low ground fog and other machines should fit them too.
+  To scope first: which machines the rig has and what they answer. Wants an
+  ROI line first.
 
 Everything else below: the leftovers of shipped features, the work that
 needs the real rig, the asked-for backlog and the ideas. Nothing there is

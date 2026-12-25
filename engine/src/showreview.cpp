@@ -20,6 +20,7 @@
 #include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSettings>
 #include <algorithm>
 
@@ -36,6 +37,7 @@
 #include "rgbmatrix.h"
 #include "efxfixture.h"
 #include "fixture.h"
+#include "qlcfixturedef.h"
 #include "scene.h"
 #include "efx.h"
 #include "doc.h"
@@ -676,6 +678,41 @@ QString ReviewContext::fixtureName(quint32 id) const
 {
     Fixture *fx = m_doc->fixture(id);
     return fx != nullptr ? fx->name() : QCoreApplication::translate("ShowReview", "fixture %1").arg(id);
+}
+
+QString ReviewContext::kindKey(const Fixture *fx)
+{
+    const QLCFixtureDef *def = fx != nullptr ? fx->fixtureDef() : nullptr;
+    QString key = def != nullptr ? def->manufacturer() + QLatin1Char(' ') + def->model() : QStringLiteral("Generic");
+    // The characters an acceptance key is put together with.
+    static const QRegularExpression marks(QStringLiteral("[|,/:]"));
+    return key.replace(marks, QStringLiteral(" "));
+}
+
+QString ReviewContext::kindName(const Fixture *fx)
+{
+    const QLCFixtureDef *def = fx != nullptr ? fx->fixtureDef() : nullptr;
+    return def != nullptr && !def->model().isEmpty()
+        ? def->model() : QCoreApplication::translate("ShowReview", "generic light");
+}
+
+QString ReviewContext::kindsText(const QList<quint32> &ids) const
+{
+    QMap<QString, QPair<int, QString>> kinds;
+    for (quint32 id : ids)
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        QPair<int, QString> &k = kinds[kindKey(fx)];
+        k.first++;
+        k.second = kindName(fx);
+    }
+    QList<QPair<int, QString>> sorted = kinds.values();
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const QPair<int, QString> &a, const QPair<int, QString> &b) { return a.first > b.first; });
+    QStringList out;
+    for (const QPair<int, QString> &k : std::as_const(sorted))
+        out << QStringLiteral("%1 %2").arg(k.first).arg(k.second);
+    return out.join(QStringLiteral(", "));
 }
 
 QString ReviewContext::functionName(quint32 id) const

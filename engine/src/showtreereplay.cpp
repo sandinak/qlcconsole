@@ -552,14 +552,22 @@ void ShowTreeController::armRefire()
     {
         m_settleTimer = new QTimer(this);
         m_settleTimer->setSingleShot(true);
-        m_settleTimer->setInterval(kAutoReplayMs);
         connect(m_settleTimer, &QTimer::timeout, this, &ShowTreeController::slotSettled);
     }
-    m_settleTimer->start();     // again at every step of a drag: one refire
+    m_settleClock.start();
+    m_settleTimer->start(kAutoReplayMs);    // again at every step of a drag: one refire
 }
 
 void ShowTreeController::slotSettled()
 {
+    // The half second is the show's: a timer that came early waits the rest.
+    const qint64 left = kAutoReplayMs - m_settleClock.elapsed();
+    if (left > 0)
+    {
+        m_settleTimer->start(int(left));
+        return;
+    }
+    m_settleTimer->stop();
     const QSet<quint32> effects = m_settleEffects;
     const bool times = m_settleCue;
     m_settleEffects.clear();

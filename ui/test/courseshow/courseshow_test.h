@@ -188,6 +188,9 @@ private slots:
      *  Editor's Speed), shown in the footer. */
     void lessonTwoFourExtension();
     void lessonTwoFourStageChase();
+    /** ...and "GO comes early": one wave in two cues, the second called
+     *  early; it finishes, or on Start over it is cut off. */
+    void lessonTwoFourEarlyGo();
 
     /** Lesson 2.5's extension: the fan's Spread 0, and Grouping: Pairs. */
     void lessonTwoFiveExtension();

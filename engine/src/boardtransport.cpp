@@ -84,7 +84,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             if (m_doc->inputOutputMap()->isFeedbackHeld(u))
                 return;
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
-                if (isBoard(u))
+                if (isBoard(u) || speaksMackie(u))
                 {
                     mcuHello(u);
                     resend(u);
@@ -126,6 +126,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
        parked), not left holding a job to a group that is gone (a later group
        given that id would take it over unasked). */
     connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
+    // What a meter reads is each light's channels: the patch changing works them out again.
+    connect(m_doc, &Doc::fixtureAdded, this, &BoardTransport::meterPatchChanged);
+    connect(m_doc, &Doc::fixtureRemoved, this, &BoardTransport::meterPatchChanged);
+    connect(m_doc, &Doc::fixtureChanged, this, &BoardTransport::meterPatchChanged);
     // A strip's group muted or unmuted (its MUTE, the Run tab, a new show): MUTE's lamp follows.
     if (GroupMasters *gm = m_doc->groupMasters())
         connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
@@ -161,6 +165,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         connect(st, &ShowTreeController::previewChanged, this, follow);
         // A hit SOLO fired: the cue's layers back when it ends.
         connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
+        connect(st, &ShowTreeController::previewTargetMovesChanged, this, &BoardTransport::followMovePreview);
+        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followMovePreview);
         connect(st, &ShowTreeController::changed, this, follow);
         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
@@ -210,6 +216,14 @@ void BoardTransport::reset()
     m_flashing.clear();
     m_lamps.clear();
     m_lampsSwept.clear();
+    // A new show: the meters read again from its first refresh (the board's own fall to dark).
+    const QList<quint32> metered = m_meters.keys();
+    m_meters.clear();
+    m_meterFrames.clear();
+    m_meterKeys.clear();
+    updateMeterTimer();
+    for (quint32 u : metered)
+        emit metersChanged(u);
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -246,11 +260,10 @@ void BoardTransport::startAfresh(quint32 u)
         if (quint32(k >> 32) == u)
             m_sent.remove(k);
     m_lamps.forget(u);
+    mcuHello(u);
     if (isBoard(u))
-    {
-        mcuHello(u);
         refresh(u);
-    }
+    emit resent(u);
 }
 
 void BoardTransport::buskingChanged()
@@ -261,7 +274,7 @@ void BoardTransport::buskingChanged()
         return;
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
-        const bool busking = desk->isBusking(u);
+        const bool busking = iom->isInputHere(u) && desk->isBusking(u);
         if (busking == m_busking.contains(u))
             continue;
         if (busking)
@@ -300,18 +313,26 @@ void BoardTransport::resend(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_sent.remove(k);
     m_names.remove(universe);
+    if (m_meters.contains(universe))
+        m_meters[universe].sent.fill(-1);   // and every meter
     m_lamps.forget(universe);       // a board that came back: every lamp again
     m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
+    emit resent(universe);
 }
 
 void BoardTransport::resendAll()
 {
     m_sent.clear();
     m_names.clear();
+    for (Meters &m : m_meters)
+        m.sent.fill(-1);
     m_lamps.clear();
     m_lampsSwept.clear();
     refreshAll();
+    if (const InputOutputMap *iom = m_doc->inputOutputMap())
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            emit resent(u);
 }
 
 void BoardTransport::setTimeline(const TimelineHandler &handler)
@@ -400,11 +421,16 @@ void BoardTransport::watchTracks()
 SurfaceLayout BoardTransport::layoutOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    return SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    return SurfaceLayout::forProfile(iom != nullptr ? iom->boardProfileName(universe) : QString());
 }
 
 bool BoardTransport::isBoard(quint32 universe) const
+{
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    return iom != nullptr && iom->inputPatch(universe) != nullptr && isDrawnBoard(universe);
+}
+
+bool BoardTransport::isDrawnBoard(quint32 universe) const
 {
     // A board the show has set to Busking is the Virtual Console's and the map's, all of it.
     if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isBusking(universe))
@@ -657,7 +683,7 @@ int BoardTransport::assigningStrip(quint32 universe) const
 
 QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, bool brief) const
 {
-    if (!isBoard(universe))
+    if (!isDrawnBoard(universe))
         return QString();
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
@@ -793,7 +819,7 @@ QString BoardTransport::otherModesText(quint32 universe, quint32 channel) const
 
 bool BoardTransport::owns(quint32 universe, quint32 channel) const
 {
-    if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
+    if (universe == ControlMap::KeyboardUniverse || !isDrawnBoard(universe))
         return false;
     /* A hazard's key on this computer (Hazard hold, arm, kill) is never the
        board's, in any mode: a board default added later (a layout's new
@@ -802,7 +828,7 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     if (const DeskRecord *desk = m_doc->deskRecord())
     {
         DeskRecord::Role r;
-        if (desk->isDeskControl(universe, channel, &r)
+        if (desk->deskControlOn(universe, channel, &r)
             && (r == DeskRecord::HazardHold || r == DeskRecord::HazardArm || r == DeskRecord::HazardKill))
             return false;
     }
@@ -1255,7 +1281,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
         QString why;
         if (!setMode(universe, want, &why))
-            emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+            refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
         else
             emit said(chipText(universe));
         return;
@@ -1340,7 +1366,7 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
     QString why;
     if (!setMode(universe, want, &why))
     {
-        emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+        refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
         refresh(universe);      // the lit key stays the mode's
         return false;
     }
@@ -1495,7 +1521,7 @@ bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, 
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (m_doc->mode() != Doc::Operate || !playing || m_shift.contains(universe))
         return false;
-    emit said(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
+    refuse(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
     note(universe, tr("%1 refused: the Timeline runs in Operate and %2 is not held").arg(what, shiftFace(l)));
     return true;
 }
@@ -1527,8 +1553,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         {
             // Slaved to live timecode: the code is the transport, nothing pauses it here.
             note(universe, tr("STOP refused: the Timeline follows timecode"));
-            emit said(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
-                          .arg(l.shortName(), stopWords));
+            refuse(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
+                      .arg(l.shortName(), stopWords));
         }
         else if (playing)
         {
@@ -1544,8 +1570,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
             else
             {
                 note(universe, tr("STOP: the Timeline did not pause"));
-                emit said(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
-                              .arg(l.shortName(), stopWords));
+                refuse(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
+                          .arg(l.shortName(), stopWords));
             }
         }
         else
@@ -1556,7 +1582,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     }
     if (is("play") && operate && !playing && !paused && !m_shift.contains(universe))
     {
-        emit said(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
+        refuse(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
         note(universe, tr("PLAY refused: the Timeline is stopped in Operate and %1 is not held").arg(shiftFace(l)));
         return false;
     }
@@ -1570,7 +1596,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     // A show slaved to timecode is never moved from a board.
     if ((is("rewind") || is("ff")) && m_timeline.followsTimecode && m_timeline.followsTimecode())
     {
-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
         return false;
     }
     if (is("play") && m_timeline.playPause)
@@ -1731,6 +1757,8 @@ void BoardTransport::refresh(quint32 universe)
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);
+    // What each strip's meter reads (boardtransportmeters.cpp), worked out here so a tick only reads bytes.
+    meterSources(universe);
     const QString chip = chipText(universe);
     if (m_chipSent.value(universe) != chip)
     {
@@ -1795,7 +1823,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
     // A show slaved to timecode is never moved from a board.
     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
     {
-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
         return;
     }
     /* Running in Operate: the playhead is not moved under the show by a
@@ -2093,7 +2121,12 @@ void BoardTransport::displayTick()
    others, sends it). Every message both ways is in the Board Log. */
 bool BoardTransport::speaksMackie(quint32 universe) const
 {
-    return isBoard(universe) && layoutOf(universe).mcuTimecode();
+    // With strips or without (the X-Touch One): the protocol is the board's, not its size's.
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || iom->inputPatch(universe) == nullptr
+        || (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isBusking(universe)))
+        return false;
+    return layoutOf(universe).mcuTimecode();
 }
 
 void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent)
@@ -2164,6 +2197,7 @@ void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
     {
         note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
         resend(universe);
+        emit boardConfirmed(universe);
     }
     else if (what == 0x04)
         note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));

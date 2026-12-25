@@ -41,6 +41,7 @@ class QXmlStreamWriter;
 class EncoderBank;
 class BoardTransport;
 class P1mScreen;
+class CueScreen;
 class SurfacePages;
 class EditLive;
 class LayerRides;
@@ -397,6 +398,9 @@ public:
     /** hitKeyOn(), null where a trigger armed everywhere always has the key:
      *  what the board's map and its printed labels say. */
     const Binding *hitKeyShown(quint32 universe, quint32 channel) const;
+    /** The hit job (HitButtons) hitKeyShown() has there, or that the key has
+     *  once its board is plugged in; HitButtons::Nothing: none. */
+    int hitJobShown(quint32 universe, quint32 channel) const;
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
@@ -508,6 +512,9 @@ public:
      *  Spotters page written over its Port 4 while a Spotter status job is
      *  on the board. */
     P1mScreen *p1mScreen() const { return m_p1mScreen; }
+    /** The next cue on the screen of a board that runs the show (the
+     *  Behringer X-Touch One). */
+    CueScreen *cueScreen() const { return m_cueScreen; }
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
@@ -1338,6 +1345,7 @@ private:
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
     P1mScreen *m_p1mScreen = nullptr;
+    CueScreen *m_cueScreen = nullptr;
     EditLive *m_editLive = nullptr;
     LayerRides *m_layerRides = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;

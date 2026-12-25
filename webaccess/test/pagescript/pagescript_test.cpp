@@ -310,6 +310,8 @@ void PageScript_Test::theCrewPageSaysAMoveIsDone()
     hear(QStringLiteral("CREW|state|") + jsonText(state));
     QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("Main drape: pull open")));
     QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("called in cue 1.0.1")));
+    // Moves waiting for their Done never push Standing by off a small screen.
+    QVERIFY(WebAccessCrew::html().contains(QLatin1String("#ack{position:sticky;bottom:")));
     sent();
     const QString button = QStringLiteral("document.getElementById('moves').querySelectorAll('button')");
     QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
@@ -1321,6 +1323,86 @@ QJsonObject spotterState(const QJsonObject &extra = QJsonObject())
                                                                                  { "name", "Blast" } } } } } } },
     }, extra);
 }
+}
+
+void PageScript_Test::theCrewPageSaysItIsInPlace()
+{
+    loadPage(WebAccessCrew::html(), 1);
+    js(QStringLiteral("__open()"));
+    const QString askClass = QStringLiteral("document.getElementById('ask').className");
+    QJsonObject state{ { "known", true }, { "beat", 250 }, { "mode", "LIVE" }, { "station", "House" }, { "call", "" },
+                       { "upcoming", QJsonArray() } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QString());
+    // Asked.
+    const int buzzes = js(QStringLiteral("__vibrations.length")).toInt();
+    state["check"] = QJsonObject{ { "round", 3 }, { "in", false } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QStringLiteral("show"));
+    QCOMPARE(text(QStringLiteral("askq")), QStringLiteral("House: are you ready?"));
+    QCOMPARE(js(QStringLiteral("__vibrations.length")).toInt(), buzzes + 1);
+    sent();
+    QVERIFY(click(QStringLiteral("asky")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|place|3") });
+    // The console took it: the question goes, the header says so.
+    state["check"] = QJsonObject{ { "round", 3 }, { "in", true } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QString());
+    // The stylesheet hides it: only a display of its own shows it on a real page.
+    QCOMPARE(js(QStringLiteral("document.getElementById('in').style.display")).toString(), QStringLiteral("inline"));
+    // Asked again, and a standby comes: the call is what shows, its button is only ever its own.
+    state["check"] = QJsonObject{ { "round", 4 }, { "in", false } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QStringLiteral("show"));
+    QVERIFY(!shown(QStringLiteral("in")));
+    state["call"] = QStringLiteral("STANDBY");
+    state["cue"] = QJsonObject{ { "id", 7 }, { "num", "2" }, { "name", "Verse" } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QString());
+    sent();
+    QVERIFY(click(QStringLiteral("ack")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|ack|7") });
+    // No link: nobody is asked what cannot be answered.
+    state["call"] = QString();
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(askClass).toString(), QStringLiteral("show"));
+    js(QStringLiteral("__advance(2000)"));
+    QCOMPARE(js(askClass).toString(), QString());
+}
+
+void PageScript_Test::theSpotterPageSaysItIsInPlace()
+{
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    const QString askClass = QStringLiteral("document.getElementById('ask').className");
+    const QJsonObject check{ { "round", 5 }, { "in", false } };
+    // Never over a call.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check } })));
+    QCOMPARE(js(askClass).toString(), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", "" } })));
+    QCOMPARE(js(askClass).toString(), QStringLiteral("show"));
+    QCOMPARE(text(QStringLiteral("askq")), QStringLiteral("SL pyro: are you ready?"));
+    // A laser's spotter always reads a word: asked under these, never while there is something to do.
+    for (const char *still : { "SAFE", "ARMED", "WAITING", "LOCKED OUT" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", still } })));
+        QVERIFY2(js(askClass).toString() == QLatin1String("show"), still);
+    }
+    for (const char *busy : { "HOLD", "READY", "ON", "GO", "DRY RUN", "REFUSED", "CUT" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", busy } })));
+        QVERIFY2(js(askClass).toString().isEmpty(), busy);
+    }
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "check", check }, { "call", "" } })));
+    // Its answer is that alone: no hold, no arm.
+    sent();
+    QVERIFY(click(QStringLiteral("asky")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|place|5") });
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "check", QJsonObject{ { "round", 5 }, { "in", true } } }, { "call", "" } })));
+    QCOMPARE(js(askClass).toString(), QString());
+    // The stylesheet hides it: only a display of its own shows it on a real page.
+    QCOMPARE(js(QStringLiteral("document.getElementById('in').style.display")).toString(), QStringLiteral("inline"));
 }
 
 void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()

@@ -197,6 +197,12 @@ bool VCButton::copyFrom(const VCWidget* widget)
     enableStartupIntensity(button->isStartupIntensityEnabled());
     setStartupIntensity(button->startupIntensity());
     setStopAllFadeOutTime(button->stopAllFadeTime());
+    setSelectionFixtures(button->selectionFixtures());
+    setSelectionGroups(button->selectionGroups());
+    setSelectionMode(button->selectionMode());
+    m_padMode = button->padMode();
+    m_padRow = button->padRow();
+    m_padCol = button->padCol();
     setAction(button->action());
     m_state = button->m_state;
 

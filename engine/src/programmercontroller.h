@@ -44,6 +44,7 @@
 #include "scenevalue.h"
 #include "doc.h"
 #include "inputoutputmap.h"
+#include "stagetarget.h"
 
 class ProgrammerFlasher;
 class HighlightEffect;
@@ -1361,6 +1362,24 @@ private:
         int elapsedMs = 0;
     } m_glide;
     void startRestoreGlide();
+    /** Whether the stick may move Aim subject @p target now, and where: see
+     *  the .cpp. */
+    bool stickMayMove(const Scene *scene, StageTarget *target);
+    /** The stick's move, taken back and recorded in its cue (one step). */
+    void commitStickMove();
+    struct StickMove
+    {
+        quint32 cue = UINT_MAX;         ///< the cue it is recorded in
+        quint32 target = UINT_MAX;
+        quint32 set = 0;                ///< the blocking it moves in meanwhile
+        StageTarget::Blocked before;    ///< ... as it was there
+        QVector3D home;
+        bool toHome = false;            ///< it moves the home, not a cue
+        bool moved = false;
+        QElapsedTimer rest;             ///< since it last moved
+    };
+    StickMove m_stickMove;
+    bool m_stickRefused = false;
     void advanceRestoreGlide();
     /** The fade of the cue going on now (its chaser step's fade in), at
      *  least 500 ms, so no subject jumps. */

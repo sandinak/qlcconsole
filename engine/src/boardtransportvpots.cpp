@@ -35,8 +35,10 @@
  * the effect for the next or previous one of its kind, live on stage:
  * ENTER keeps it, UNDO or CANCEL put back the one it was (each swap undoes
  * the one before, so a spin through ten effects is one step to undo).
- * At the cue's layers the key goes into the open layer first, as ▼ does: the
- * keys are shortcuts into the drill, not a second way to edit. A turn is
+ * At the cue's layers (owner 12-24) each strip's V-Pot turns its whole
+ * layer the same way, every light by the same amount (layerVPotInput()),
+ * and the colour / beam keys set what they turn there; a hazard's layer
+ * and stage machinery are never turned. A turn is
  * pending as a fader's is (ENTER keeps it as the light's own, UNDO / CANCEL
  * let it go), and the strip's lower line shows the part and its value
  * ("P 42%", "G 100%"): always in Colour and Beam, for a moment after a turn
@@ -45,6 +47,7 @@
 
 #include <QDateTime>
 #include <QTimer>
+#include <algorithm>
 
 #include "boardtransport.h"
 #include "programmercontroller.h"
@@ -58,6 +61,7 @@
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "righeads.h"
+#include "fixturerest.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -103,8 +107,9 @@ quint32 partChannel(const Fixture *f, int part)
 
 BoardTransport::VPots BoardTransport::vpotFamily(quint32 universe) const
 {
+    // At the cue's layers its own (a layer's V-Pot turns the whole layer, owner 12-24).
     if (level(universe) == Level::Cue)
-        return VPots::Position;
+        return VPots(m_cueVPots.value(universe, 0));
     return VPots(m_open.value(universe).vpots);
 }
 
@@ -172,6 +177,15 @@ QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
 
 int BoardTransport::vpotPart(quint32 universe, int strip) const
 {
+    if (level(universe) == Level::Cue)
+    {
+        // A layer's: its lights' parts, any light's.
+        const QList<int> parts = layerVPotParts(universe, strip);
+        if (parts.isEmpty())
+            return -1;
+        const quint32 layer = stripLayer(universe, strip);
+        return parts.at(qMax(0, m_cueVPart.value(keyOf(universe, layer), 0)) % parts.size());
+    }
     const quint32 fid = stripFixture(universe, strip);
     const QList<int> parts = vpotParts(fid, vpotFamily(universe));
     if (parts.isEmpty())
@@ -180,10 +194,12 @@ int BoardTransport::vpotPart(quint32 universe, int strip) const
     return parts.at(qMax(0, m_open.value(universe).vpart.value(at, 0)) % parts.size());
 }
 
-int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part) const
+int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
 {
+    if (cue == kNone)
+        cue = m_open.value(universe).cue;
     if (part >= Part::Red && part <= Part::UV)
-        return lightColourValue(universe, fixtureId, part - Part::Red, true);
+        return lightColourValue(universe, fixtureId, part - Part::Red, true, cue);
     const Fixture *f = m_doc->fixture(fixtureId);
     const quint32 ch = partChannel(f, part);
     ShowTreeController *st = m_doc->showTree();
@@ -191,20 +207,20 @@ int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part)
         return -1;
     // Pending (what the edit sends now), else what the cue gives the light.
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
-    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == m_open.value(universe).cue)
+    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == cue)
     {
         const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
         const QPair<int, int> k(int(f->universe()), int(f->address() + ch));
         if (w.contains(k))
             return int(w.value(k));
     }
-    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fixtureId);
+    const QByteArray levels = st->cueLevels(cue).value(fixtureId);
     return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
 }
 
-QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int part) const
+QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
 {
-    const int v = vpotPartValue(universe, fixtureId, part);
+    const int v = vpotPartValue(universe, fixtureId, part, cue);
     if (v < 0)
         return QString();
     if (part == Part::Gobo)
@@ -222,15 +238,31 @@ QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int p
 
 QString BoardTransport::vpotPartText(quint32 universe, int strip) const
 {
-    const quint32 fid = stripFixture(universe, strip);
+    const bool cueLevel = level(universe) == Level::Cue;
+    quint32 fid = kNone, cue = kNone;
+    const int part = vpotPart(universe, strip);
+    if (cueLevel)
+    {
+        // A layer's: its first light with the part stands for it (a turn moves them all alike).
+        cue = stripCue(universe, strip);
+        for (quint32 id : layerVPotLights(universe, strip))
+            if (part >= 0 && vpotParts(id, vpotFamily(universe)).contains(part))
+            {
+                fid = id;
+                break;
+            }
+        if (part < 0)
+            return QStringLiteral("--");
+    }
+    else
+        fid = stripFixture(universe, strip);
     if (fid == kNone)
         return QString();
-    const int part = vpotPart(universe, strip);
     if (part < 0)
         return QStringLiteral("--");
     // Seven characters on a Mackie strip: a short name and the value.
     static const char *kShort[] = { "P", "Ti", "R", "G", "B", "W", "A", "UV", "Z", "F", "Go" };
-    const QString value = vpotValueText(universe, fid, part);
+    const QString value = vpotValueText(universe, fid, part, cue);
     const QString name = QString::fromLatin1(kShort[part]);
     // A gobo by its slot's own name alone ("Gobo 3", "Star"): six characters is all a strip has.
     if (part == Part::Gobo && !value.isEmpty())
@@ -240,6 +272,21 @@ QString BoardTransport::vpotPartText(quint32 universe, int strip) const
 
 bool BoardTransport::vpotPartShown(quint32 universe, int strip) const
 {
+    if (level(universe) == Level::Cue)
+    {
+        // A layer's V-Pot: as a light's, on a layer it may turn.
+        const quint32 layer = stripLayer(universe, strip);
+        if (layer == kNone)
+            return false;
+        if (vpotFamily(universe) == VPots::Position)
+        {
+            const quint64 k = keyOf(universe, layer);
+            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            if (!m_cueVPotShownAt.contains(k) || now - m_cueVPotShownAt.value(k) >= kVPotShowMs)
+                return false;
+        }
+        return !layerVPotLights(universe, strip).isEmpty();
+    }
     if (level(universe) != Level::Layer || stripFixture(universe, strip) == kNone)
         return false;
     if (vpotFamily(universe) != VPots::Position)
@@ -262,7 +309,16 @@ bool BoardTransport::ownsVPots(quint32 universe, const SurfaceLayout &l, quint32
         return true;
     // The V-Pots inside a layer (elsewhere they stay the Encoder bank's).
     const SurfaceLayout::Strips &s = l.strips();
-    return level(universe) == Level::Layer && (s.vpots.contains(channel) || s.vpush.contains(channel));
+    if (level(universe) == Level::Layer)
+        return s.vpots.contains(channel) || s.vpush.contains(channel);
+    /* At the cue's layers each layer's own V-Pot (owner 12-24), and a hit's
+       (it says how to reach its layers); a Build row that is no cue's
+       layer leaves it to the Encoder bank. */
+    if (level(universe) != Level::Cue || (mode(universe) != ShowTree && mode(universe) != Build))
+        return false;
+    const int v = int(s.vpots.indexOf(channel));
+    const int strip = v >= 0 ? v : int(s.vpush.indexOf(channel));
+    return strip >= 0 && (stripLayer(universe, strip) != kNone || stripHit(universe, strip) != kNone);
 }
 
 void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family)
@@ -272,14 +328,29 @@ void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VP
     const QString face = l.indexOf(ch) >= 0 ? l.controls().at(l.indexOf(ch)).face : vpotFamilyName(family);
     if (designOnly(universe, l, face))
         return;
-    // A shortcut into the drill: at the cue's layers into the open one, from below back up to its lights.
+    /* At the cue's layers: what each layer's V-Pot turns (owner 12-24: as
+       a light's inside it); from below back up to the lights. */
     if (level(universe) == Level::Cue)
     {
-        enterLayer(universe, l);
-        if (level(universe) == Level::Cue)
-            return;     // refused, said
+        const VPots to = vpotFamily(universe) == family ? VPots::Position : family;
+        m_cueVPots.insert(universe, int(to));
+        for (const quint64 k : m_cueVPart.keys())
+            if (quint32(k >> 32) == universe)
+                m_cueVPart.remove(k);
+        for (const quint64 k : m_cueVPotShownAt.keys())
+            if (quint32(k >> 32) == universe)
+                m_cueVPotShownAt.remove(k);
+        m_vpotNote.remove(universe);
+        note(universe, tr("%1: the V-Pots turn each layer's %2").arg(face, vpotFamilyName(to)));
+        if (to == VPots::Position)
+            emit said(tr("%1: the V-Pots turn each layer's position again (push: pan / tilt).").arg(l.shortName()));
+        else
+            emit said(tr("%1: the V-Pots turn each layer's %2 (push: the next part). %3 again: position.")
+                          .arg(l.shortName(), vpotFamilyName(to), face));
+        refresh(universe);
+        return;
     }
-    else if (level(universe) == Level::Effect)
+    if (level(universe) == Level::Effect)
         leaveEffect(universe, l);
     if (level(universe) == Level::Colour)
         leaveColour(universe, l);
@@ -336,6 +407,8 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
         return true;
     if (designOnly(universe, l, tr("V-Pot %1").arg(strip + 1)))
         return true;
+    if (level(universe) == Level::Cue)
+        return layerVPotInput(universe, l, strip, v < 0 ? 0 : steps);
     const quint32 fid = stripFixture(universe, strip);
     const Fixture *f = m_doc->fixture(fid);
     if (f == nullptr)
@@ -402,6 +475,171 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
     else
         emit said(tr("%1: %2 %3 %4.").arg(l.shortName(), f->name(), lightPartName(part).toLower(), after));
     // Once for the turn and the edit's own change, however many detents came in together.
+    queueRefresh();
+    return true;
+}
+
+/*****************************************************************************
+ * A layer's V-Pot at the cue's layers (owner 12-24)
+ *****************************************************************************/
+
+QList<quint32> BoardTransport::layerVPotLights(quint32 universe, int strip, QString *why) const
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return QList<quint32>();
+    };
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 layer = stripLayer(universe, strip);
+    const quint32 cue = stripCue(universe, strip);
+    ShowTree::ResolvedCue rc;
+    if (st == nullptr || layer == kNone || !st->resolvedCue(cue, &rc))
+        return refuse(QString());
+    for (const ShowTree::ResolvedLayer &rl : std::as_const(rc.layers))
+    {
+        if (rl.layerId != layer)
+            continue;
+        const QString name = layerName(layer, cue);
+        if (rl.target.isOpaque())
+            return refuse(tr("%1 has no lights to turn").arg(name));
+        QList<quint32> out;
+        bool machinery = false;
+        for (quint32 fid : st->targetFixtures(rl.target))
+        {
+            const Fixture *f = m_doc->fixture(fid);
+            if (f == nullptr)
+                continue;
+            // A hazard's layer: an edit never reaches it (its fader sets the level its cue uses).
+            if (FixtureRest::isHazard(f))
+                return refuse(tr("%1 is a hazard's layer: a V-Pot never turns it").arg(name));
+            // A curtain, a lift: moved only by a run (FixtureRest::freezesOnStop()).
+            if (FixtureRest::freezesOnStop(f))
+            {
+                machinery = true;
+                continue;
+            }
+            out << fid;
+        }
+        if (out.isEmpty())
+            return refuse(machinery ? tr("%1 is stage machinery: only a run moves it").arg(name)
+                                    : tr("%1 has no lights to turn").arg(name));
+        return out;
+    }
+    return refuse(QString());
+}
+
+QList<int> BoardTransport::layerVPotParts(quint32 universe, int strip) const
+{
+    QSet<int> have;
+    const VPots family = vpotFamily(universe);
+    for (quint32 fid : layerVPotLights(universe, strip))
+        for (int p : vpotParts(fid, family))
+            have.insert(p);
+    QList<int> out(have.begin(), have.end());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool BoardTransport::layerVPotInput(quint32 universe, const SurfaceLayout &l, int strip, int steps)
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 layer = stripLayer(universe, strip);
+    const quint32 cue = stripCue(universe, strip);
+    if (layer == kNone)
+    {
+        // A hit: its layers are reached by going into it.
+        const quint32 hit = stripHit(universe, strip);
+        if (hit != kNone && st != nullptr)
+            emit said(tr("%1: %2 is a hit: SEL it, then ▼, to turn its layers.").arg(l.shortName(), st->hitName(hit)));
+        return true;
+    }
+    QString why;
+    const QList<quint32> lights = layerVPotLights(universe, strip, &why);
+    const QString name = layerName(layer, cue);
+    if (lights.isEmpty())
+    {
+        if (!why.isEmpty())
+            emit said(tr("%1: %2.").arg(l.shortName(), why));
+        return true;
+    }
+    const VPots family = vpotFamily(universe);
+    const QList<int> parts = layerVPotParts(universe, strip);
+    if (parts.isEmpty())
+    {
+        emit said(tr("%1: %2 has no %3 to turn.").arg(l.shortName(), name, vpotFamilyName(family)));
+        return true;
+    }
+    const quint64 k = keyOf(universe, layer);
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    m_cueVPotShownAt.insert(k, now);
+    if (family == VPots::Position)
+        QTimer::singleShot(kVPotShowMs + 50, this, [this, universe]() { refresh(universe); });
+    if (steps == 0)
+    {
+        // A push: the next part.
+        const int next = (qMax(0, m_cueVPart.value(k, 0)) + 1) % int(parts.size());
+        m_cueVPart.insert(k, next);
+        const int part = parts.at(next);
+        note(universe, tr("V-Pot %1: %2 %3").arg(strip + 1).arg(name, lightPartName(part)));
+        emit said(tr("%1: V-Pot %2 turns %3's %4 (push: %5).")
+                      .arg(l.shortName()).arg(strip + 1)
+                      .arg(name, lightPartName(part).toLower(),
+                           lightPartName(parts.at((next + 1) % int(parts.size()))).toLower()));
+        refresh(universe);
+        return true;
+    }
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    ShowTree::ResolvedCue rc;
+    ShowTree::Target target;
+    if (st != nullptr && st->resolvedCue(cue, &rc))
+        for (const ShowTree::ResolvedLayer &rl : std::as_const(rc.layers))
+            if (rl.layerId == layer)
+                target = rl.target;
+    if (bce == nullptr || target.isEmpty())
+        return true;
+    const int part = vpotPart(universe, strip);
+    // Each light's colour as the board shows it: a turn moves each by the same amount.
+    QHash<quint32, QList<int>> shown;
+    if (part >= Part::Red && part <= Part::UV)
+        for (quint32 fid : lights)
+            if (vpotParts(fid, family).contains(part))
+            {
+                QList<int> six;
+                for (int i = 0; i < 6; ++i)
+                    six << qMax(0, lightColourValue(universe, fid, i, true, cue));
+                shown.insert(fid, six);
+            }
+    // The first light with the part stands for the layer on the strip and in what is said.
+    quint32 shownFid = kNone;
+    for (quint32 fid : lights)
+        if (vpotParts(fid, family).contains(part))
+        {
+            shownFid = fid;
+            break;
+        }
+    const int before = shownFid != kNone ? vpotPartValue(universe, shownFid, part, cue) : -1;
+    why.clear();
+    if (!bce->turnLayer(cue, target, BoardCueEdit::LightPart(part), steps, shown, &why))
+    {
+        if (!why.isEmpty())
+            emit said(tr("%1: %2").arg(l.shortName(), why));
+        refresh(universe);
+        return true;
+    }
+    const QString what = tr("V-Pot %1: %2 %3").arg(strip + 1).arg(name, lightPartName(part));
+    if (m_vpotNote.value(universe) != what)
+    {
+        m_vpotNote.insert(universe, what);
+        note(universe, what);
+    }
+    const QString after = shownFid != kNone ? vpotValueText(universe, shownFid, part, cue) : QString();
+    if ((part == Part::Zoom || part == Part::Focus) && shownFid != kNone
+            && vpotPartValue(universe, shownFid, part, cue) == before)
+        emit said(tr("%1: %2 %3 %4: as far as it goes that way.").arg(l.shortName(), name,
+                                                                       lightPartName(part).toLower(), after));
+    else
+        emit said(tr("%1: %2 %3 %4 (the whole layer).").arg(l.shortName(), name, lightPartName(part).toLower(), after));
     queueRefresh();
     return true;
 }

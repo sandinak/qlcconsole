@@ -100,7 +100,10 @@ QString WebAccessSimpleDesk::getChannelsMessage(Doc *doc, SimpleDesk *sd,
     quint32 universeAddr = (universe << 9);
     qDebug() << "Uni addr:" << universeAddr;
 
-    for (int i = startAddr; i < startAddr + chNumber; i++)
+    // This universe's channels only: a page can ask past its end
+    const int first = qBound(0, startAddr, 512);
+    const int end = first + qBound(0, chNumber, 512 - first);
+    for (int i = first; i < end; i++)
     {
         QString type = "";
         uchar value = sd->getAbsoluteChannelValue(universeAddr + i);

@@ -38,7 +38,7 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,
 /* The page is exactly the screen left between the browser's bars (--h, kept by
    fit()): only the hazard list scrolls, so ARM, KILL and HOLD are always whole
    and in reach, on a short screen or a wide one (the owner's Duo, 2026-12-23). */
-body{display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh);overflow:hidden;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+body{position:relative;display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh);overflow:hidden;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #who{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
@@ -116,9 +116,17 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #acts{grid-column:2;grid-row:1/3;margin-top:4px}#hint{grid-column:2;grid-row:3}#hold{grid-column:2;grid-row:4;height:auto;margin-top:0}
 #main.nohold #acts{grid-row:1/5}}
 /* ARMED and READY are yellow, as on the console; green would read as SAFE. */
+/* The ready check: laid over the page, so nothing under it moves (a finger may be on its way to ARM or KILL).
+   Blue: no state of a cue or a hazard is. ask() places it. */
+#ask{position:absolute;z-index:1;display:none;flex-direction:column;justify-content:center;gap:8px;padding:10px 14px 12px;border-radius:16px;background:#12304f;border:2px solid #7ab8ff}
+#ask.show{display:flex}
+#askq{font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+#asky{font:inherit;font-size:24px;font-weight:800;min-height:64px;border-radius:14px;border:0;background:#7ab8ff;color:#06182b}
+#in{display:none;font-size:14px;line-height:1.2;font-weight:700;padding:3px 9px;border-radius:99px;background:#12304f;color:#cfe5ff;white-space:nowrap}
 </style></head><body>
+<div id="ask"><div id="askq"></div><button id="asky" type="button">Yes, I’m in place</button></div>
 <div id="nolink">NO LINK — NOT HOLDING</div>
-<header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
+<header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span id="in">✓ In place</span><span class="chip" id="mode">&nbsp;</span></header>
 <div id="pick"><p id="which">Which spotter are you? Each hazard fires only while its own spotter holds.</p><p id="scan" style="display:none"></p><div id="names"></div></div>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
@@ -157,7 +165,7 @@ function label(){var h=$('hold'),ok=linked();
  /* With no link the call and the cues are only what was last heard: dimmed
     and said so, and the mode is what it was, not what the console sees. */
  $('main').className=(ok?'':'stale')+(st.holds===false?' nohold':'');
- $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
+ $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';ask(ok);
  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.nopin?'NO PIN SET':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
@@ -187,6 +195,22 @@ h.addEventListener('contextmenu',function(e){if(e&&e.preventDefault)e.preventDef
 document.addEventListener('visibilitychange',function(){if(document.hidden)lift()});
 window.addEventListener('pagehide',function(){lift()});
 window.addEventListener('blur',function(){lift()});
+/* The ready check (the Run tab's Ready Check): asked until answered, never while there is something to hold or
+   do. SAFE is what a laser's spotter reads with nothing to do. ARMED, WAITING and LOCKED OUT stay in view, and so
+   do FIRES FOR REAL and DRY RUN: the question then lies over the list of hazards. It ends above ARM, always. */
+var askedRound=-1;
+function ask(ok){var c=st.check,w=st.call||'',calm=w===''||w==='SAFE',still=calm||w==='ARMED'||w==='WAITING'||w==='LOCKED OUT';
+ var a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&still&&!down,e=$('ask');
+ $('in').style.display=c&&c.in&&ok?'inline':'none';
+ if(a)$('askq').textContent=(st.spotter||'')+': are you ready?';
+ e.className=a?'show':'';
+ if(!a)return;
+ var top=calm&&!st.real&&!st.dry,k=$(top?'call':'hz');
+ if(k.getBoundingClientRect){var r=k.getBoundingClientRect(),y=document.body.getBoundingClientRect().top;
+  e.style.left=(r.left-4)+'px';e.style.width=(r.width+8)+'px';e.style.minHeight=Math.max(0,Math.round(r.bottom-(top?y+6:r.top)))+'px';
+  e.style.top=Math.max(0,Math.round(r.bottom-y-e.getBoundingClientRect().height))+'px'}
+ if(c.round!==askedRound){askedRound=c.round;if(navigator.vibrate)navigator.vibrate([200,100,200])}}
+$('asky').onclick=function(){if(st.check)send('QLC+SPOT|place|'+st.check.round)};
 setInterval(label,250);
 function draw(){
  var picking=!st.known;

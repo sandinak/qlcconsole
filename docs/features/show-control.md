@@ -49,6 +49,13 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   leaves that cue on stage and the list playing: there is no cue before
   it, and the line says *cue 1 is the first: it stays*. A GO already
   waiting for the beat still plays.
+- **GO on the last cue** a list plays leaves that cue on stage and the list
+  playing (0.7): there is no cue after it, and every surface says *GO held:
+  this is the last cue*. So one GO too many never takes the stage dark, and
+  the next never plays cue 1 by surprise. **Stop** stops
+  the list there, as on any cue: the next GO brings that cue back. Back, a cue loaded or
+  asked for by number, a cue with **Then ▸ Go to cue** and a list that
+  loops go as ever.
 - Editing a list while it runs — a cue deleted, recorded or pasted before
   the one on stage — leaves the cue on stage where it is; the next GO
   plays the cue after it. A cue LOADed on standby stays the one loaded.
@@ -85,6 +92,16 @@ started has **begun** is **held**. The first plays; the second does nothing.
   a quarter of a second (0.25 s) has gone. It is never held longer than the
   setting (**1.0 s** by default, below). So a quick double press is held,
   but a GO called close behind a fast cue goes.
+- **Behind? Keep pressing GO.** A quick second GO is held, but if you press
+  a third time right after it, that GO goes, and so does every one after it:
+  one cue a press, until you stop pressing for half a second. So a nervous
+  double press never skips a cue, and nothing holds you back when you need
+  to catch up. The presses must come from one place: three people pressing
+  GO once each at the same moment still play one cue. Pressing on stops at
+  the last cue (*GO held: this is the last cue*): it never ends the list or
+  starts it again. If you are many cues
+  behind, **Load** the right cue and press GO instead, so the ones between
+  don't flash by.
 - **A cue with a wait before its fade** has begun when its wait starts,
   not when its fade does: a delayed cue never holds GO for its whole delay.
 - **Fast cues.** Tick **Fast: Next GO Never Held** on a cue's page in the
@@ -155,7 +172,7 @@ the show from it. The controller has two **roles**:
 Switch with the **Pad:** button in the **Run** tab's header (**Pad: Tools**
 / **Pad: Run**). The choice belongs to this computer and is kept for next
 time. Its tooltip shows the button map in the words of the pad you're
-holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **Control ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test This Controller** lists what each
+holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **Control ▸ Control Surfaces…**, the pad's page, **Test This Controller** lists what each
 button does in the Run role (**Run: GO (armed, LT held)**).
 
 **A controller is set up when it appears.** Plug in (or pair) an Xbox
@@ -210,7 +227,7 @@ them:
 5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
    either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
    on the laptop holding it. Only the controller test (Control ▸ Control
-   Surfaces… ▸ Boards, the pad's **Test This Controller**) stops it
+   Surfaces…, the pad's **Test This Controller**) stops it
    (nothing pressed there runs the show).
 
 | Does | Xbox | PlayStation |
@@ -335,7 +352,7 @@ Every hit in the Show Tree already has a button on the game controller and on
 the boards below. A button always plays the same hit of the cue you are in:
 it never moves when you add or delete another hit, and it never takes turns.
 
-| Hit | Game controller, armed, RT held | X-Touch | MaizeDMX | nanoKONTROL2 |
+| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | nanoKONTROL2 |
 |---|---|---|---|---|
 | The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | S 1 to 4 |
 | The cue's **H5** and up | none | none | keys 5 to 10 | S 5 to 8 |
@@ -627,7 +644,7 @@ PS4 DualShock 4 and a PS5 DualSense, one after the other in one sitting.
 
 Put the show in **Operate**, turn the voice on, and set the Run tab's
 button to **Pad: Run**. Connect one pad at a time, and check that
-**Control ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
+**Control ▸ Control Surfaces…** lists it under **Game Controllers** (a line named after it, its page saying
 *Game Controller, Connected*).
 
 **For each pad**, in this order (Xbox name first, PlayStation second):
@@ -769,7 +786,7 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 - **Xbox One / Series on a Mac:** no light bar, so steps 2, 3, 8 and 9 are
   checked on the Run tab's button and frame and by the buzz. Before step 1, open
-  its test (**Control ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test
+  its test (**Control ▸ Control Surfaces…**, the pad's page, **Test
   This Controller**): the pad is listed once (USB: "read via
   GameController framework" or "Xbox USB report (GIP)"). macOS also makes
   a copy of the pad called **GamePad-1** (Microsoft 045E:028E) for other
@@ -1262,6 +1279,46 @@ hazard interlock, only something you can see before you go.
 printed sheet ends with **Calls by station** — a table per station, in
 running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
 
+### Ready check: are you ready?
+
+As people get into position, one press on the **Run** tab asks all of them
+at once. **Ready Check** goes to every crew station's phone and every
+[hazard spotter's](fixture-manager.md#spotters). It shows on Run once the
+show has a crew station or a named spotter.
+
+**On the phone** a blue box asks *House: are you ready?* with one button,
+**Yes, I'm in place**. Android phones buzz too; iPhones don't. The box
+never covers a **STANDBY**, a **GO** or **ARMED**, and **ARM**,
+**KILL** and **HOLD** stay where they are. Once answered it goes, and the
+top of the page says **✓ In place**.
+
+**On the Run tab** one line sums it up: *3 of 5 in place. Missing: Fly
+rail, SL-SP2*, then *Everyone's in place (5)*. Under it each person has a
+button:
+
+| It says | It means |
+|---|---|
+| **✓ House** (blue) | They answered, and their phone is still there |
+| **✓ Fly rail (by hand)** (blue) | You ticked them |
+| **SL-SP2: no answer yet** | Asked on their phone, not answered |
+| **Fly rail: no phone** | No phone to ask, or its PIN isn't typed yet |
+| **House: phone gone** (amber) | They answered, then closed the page, lost the Wi-Fi or let the phone sleep |
+
+- **Somebody on a radio?** Click their button to tick them by hand. Click
+  again to take it back. A tick by hand stays, phone or no phone.
+- **A phone that goes** stops counting within about two seconds. Back
+  within three seconds, the answer stands. Later than that, the phone asks
+  again.
+- **A follow spot on a game controller** at the desk has no phone. Add a
+  station for its operator (**File ▸ Show Settings ▸ Crew**, *Follow
+  spot*) and tick it by hand, or let them scan its QR and answer on their
+  own phone.
+- **Ask Again** clears every answer and asks everyone. **End Check** stops
+  asking. Opening another show ends it too. Nothing is saved.
+
+**It only asks.** It never holds **GO**, and *in place* is not **ARMED**:
+spotters still arm on their own phones, as ever.
+
 ### Check it on two phones
 
 1. Open a show with a cue list of at least three cues. In **File ▸ Show
@@ -1293,6 +1350,13 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+10. Turn phone 1's Wi-Fi back on and type the PIN on phone 2. On the
+    **Run** tab press **Ready Check**. Expected: a blue *are you ready?* box
+    on both phones, and *0 of 2 in place. Missing: House, Fly rail* on Run.
+11. Tap **Yes, I'm in place** on both. Expected: *Everyone's in place (2)*.
+12. Lock phone 1's screen. Expected: within about two seconds Run says
+    **House: phone gone** in amber and *Missing: House*. Wait five seconds
+    and unlock it. Expected: the phone asks again.
 
 ### A sheet for each phone user
 
@@ -1308,8 +1372,9 @@ page to hand to each person with a phone, crew and spotters alike:
 - **their cues, in the order GO plays them**: the cue, what happens (*ON:
   SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
   or by itself), the cue to get ready after, and what else is in it: other
-  hazards, scenery that moves, other stations' calls. Skipped cues are left
-  out. The cues run on to more pages when they need to.
+  hazards, scenery that moves, other stations' calls. A curtain pulled by
+  hand is on its crew station's page as the calls its cues make. Skipped
+  cues are left out. The cues run on to more pages when they need to.
 
 Untick anyone who doesn't need a page. Your own cue notes are never on it.
 

@@ -35,6 +35,9 @@
 #include "qlcioplugin.h"
 #include "mastertimer.h"
 #include "qlcfile.h"
+#define protected public                // Universe::processFaders()
+#include "universe.h"
+#undef protected
 #undef private
 #include "inputoutputmap.h"
 #include "functionparent.h"
@@ -270,6 +273,51 @@ void ShowControl_Test::goPlaysTheCueAndThenTheNext()
     c->stop(FunctionParent::master());
     for (int i = 0; i < 3; ++i)
         timer->timerTick();
+}
+
+void ShowControl_Test::aListTurnedDownStaysThereThroughAGo()
+{
+    Chaser *list = makeList(3, "Main");
+    list->setCueListNumber("1");
+    QList<quint32> dims;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *fxi = new Fixture(m_doc);
+        fxi->setChannels(1);
+        fxi->setAddress(quint32(i));
+        m_doc->addFixture(fxi);
+        Scene *cue = qobject_cast<Scene *>(m_doc->function(list->stepAt(i)->fid));
+        cue->setValue(fxi->id(), 0, 200);
+    }
+    auto after = [this](int ticks) {
+        for (int i = 0; i < ticks; ++i)
+        {
+            m_doc->masterTimer()->timerTick();
+            QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+            ua.first()->processFaders();
+            m_doc->inputOutputMap()->releaseUniverses(false);
+        }
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const QByteArray v = ua.first()->preGMValues().left(3);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return QList<int> { uchar(v[0]), uchar(v[1]), uchar(v[2]) };
+    };
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Go, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 200, 0, 0 }));
+    const int fader = list->requestAttributeOverride(Function::Intensity, 0.5);
+    list->adjustAttribute(0.5, fader);
+    QCOMPARE(after(2), (QList<int> { 100, 0, 0 }));
+
+    QVERIFY(sc->execute({ ShowControl::Go, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 100, 0 }));
+    QVERIFY(sc->execute({ ShowControl::Go, "3", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 0, 100 }));
+    QVERIFY(sc->execute({ ShowControl::Back, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 100, 0 }));
+
+    list->stop(FunctionParent::master());
+    after(3);
 }
 
 void ShowControl_Test::loadPutsACueOnStandby()

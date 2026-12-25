@@ -782,6 +782,44 @@ int Scene::paletteFadeOut(quint32 paletteId) const
     return m_paletteFade.value(paletteId).fadeOutMs;
 }
 
+QHash<quint64, Scene::PaletteFade> Scene::positionFades(uint fadeIn, int shape, int beatMs) const
+{
+    QHash<quint64, PaletteFade> fades;
+    const QHash<quint32, PaletteFade> own = paletteFades();
+    const QList<quint32> pals = runtimePalettes();
+    const QHash<quint32, QList<quint32> > excluded = excludedFixtures();
+    for (quint32 id : pals)
+    {
+        QLCPalette *palette = doc()->palette(id);
+        if (palette == nullptr || palette->type() == QLCPalette::Effect
+            || QLCPalette::isEffectScoped(doc(), pals, id))
+            continue;
+        PaletteFade set = own.value(id);
+        if (beatMs > 0)
+        {
+            if (set.fadeInMs > 0)
+                set.fadeInMs = int(beatsToTime(set.fadeInMs, beatMs));
+            set.delayMs = beatsToTime(int(set.delayMs), beatMs);
+        }
+        const PaletteFade played = playedFadeIn(set, fadeIn, shape);
+        const QList<quint32> out = excluded.value(id);
+        // As write() stacks them: a channel is the last look's that sets it.
+        const auto take = [&](const QList<SceneValue> &values) {
+            for (const SceneValue &scv : values)
+            {
+                const Fixture *fxi = doc()->fixture(scv.fxi);
+                const QLCChannel *ch = fxi != nullptr ? fxi->channel(scv.channel) : nullptr;
+                if (ch != nullptr && (ch->group() == QLCChannel::Pan || ch->group() == QLCChannel::Tilt)
+                    && !out.contains(scv.fxi))
+                    fades.insert((quint64(scv.fxi) << 32) | scv.channel, played);
+            }
+        };
+        take(palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this));
+        take(palette->valuesFromFixtures(doc(), fixtures(), this));
+    }
+    return fades;
+}
+
 QHash<quint32, Scene::PaletteFade> Scene::paletteFades() const
 {
     QMutexLocker locker(&m_bindingsMutex);

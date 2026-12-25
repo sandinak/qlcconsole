@@ -30,6 +30,7 @@
 #include <QHBoxLayout>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QColor>
 #include <QTimer>
 #include <QToolTip>
@@ -38,6 +39,7 @@
 #include <functional>
 
 #include "showfeatures.h"
+#include "statecolours.h"
 #include "controlmappanel.h"
 #include "controllearndialog.h"
 #include "controlcollisionbox.h"
@@ -60,6 +62,27 @@ const int TypeRole = Qt::UserRole + 1;
 const int KeptType = -1;
 /** TypeRole of the pad's RT default line (Q439): read-only, never removed. */
 const int PadDefaultType = -2;
+/** TypeRole of a board's other key (setBoard()): TargetRole is its channel. */
+const int OtherKeyType = -3;
+/** The control's universe and channel, on every row that has one. */
+const int UniverseRole = Qt::UserRole + 2;
+const int ChannelRole = Qt::UserRole + 3;
+
+/** What a trigger fired before that was deleted: "a hit you deleted". */
+QString deletedText(ControlMap::TargetType type)
+{
+    switch (type)
+    {
+        case ControlMap::HitTarget: return ControlMapPanel::tr("a hit you deleted");
+        case ControlMap::CueTarget: return ControlMapPanel::tr("a cue you deleted");
+        case ControlMap::CueListTarget:
+        case ControlMap::CueListBackTarget: return ControlMapPanel::tr("a cue list you deleted");
+        case ControlMap::FlashGroupTarget:
+        case ControlMap::GroupLevelTarget: return ControlMapPanel::tr("a fixture group you deleted");
+        case ControlMap::FunctionTarget: return ControlMapPanel::tr("a scene or effect you deleted");
+        default: return ControlMapPanel::tr("something no longer in the show");
+    }
+}
 }
 
 ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
@@ -78,6 +101,7 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_empty->setObjectName(QStringLiteral("controlMapEmpty"));
     m_empty->setWordWrap(true);
     m_empty->setStyleSheet(QStringLiteral("color: gray;"));
+    m_empty->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     lay->addWidget(m_empty);
     m_featureOff = new QLabel(tr("Control surfaces are off for this show (View ▸ Workspace ▸ Tabs & "
                                  "Features…): the triggers and the encoder bank are put away, and a "
@@ -87,6 +111,36 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_featureOff->setStyleSheet(QStringLiteral("color: gray;"));
     m_featureOff->hide();
     lay->addWidget(m_featureOff);
+
+    // Triggers left when what they fired was deleted: said over the table, taken off in one click.
+    QHBoxLayout *gone = new QHBoxLayout();
+    m_deleted = new QLabel(this);
+    m_deleted->setObjectName(QStringLiteral("controlMapDeleted"));
+    m_deleted->setWordWrap(true);
+    m_deleted->setStyleSheet(StateColours::textStyle(StateColours::Warn));
+    // A new theme has its own warning colour, here and in the list's rows.
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        m_deleted->setStyleSheet(StateColours::textStyle(StateColours::Warn));
+        refresh();
+    });
+    m_removeDeleted = new QPushButton(this);
+    m_removeDeleted->setObjectName(QStringLiteral("controlMapRemoveDeleted"));
+    m_removeDeleted->setToolTip(tr("Take those triggers off their keys. Nothing else changes."));
+    gone->addWidget(m_deleted, 1);
+    gone->addWidget(m_removeDeleted);
+    lay->addLayout(gone);
+    connect(m_removeDeleted, &QPushButton::clicked, this, [this]() {
+        for (const ControlMap::Target &t : deletedTargets())
+            m_doc->controlMap()->removeBinding(t);
+    });
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("controlMapSearch"));
+    m_search->setPlaceholderText(tr("Filter this list (a key, or what it does)"));
+    m_search->setAccessibleName(tr("Filter this list"));
+    m_search->setClearButtonEnabled(true);
+    connect(m_search, &QLineEdit::textChanged, this, &ControlMapPanel::applyFilter);
+    lay->addWidget(m_search);
+    setTabOrder(m_search, m_removeDeleted);     // the search has the focus first, never a Remove
 
     m_table = new QTableWidget(0, 5, this);
     m_table->setObjectName(QStringLiteral("controlMapTable"));
@@ -107,13 +161,23 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_table->setWordWrap(true);
     m_table->setTextElideMode(Qt::ElideNone);
     connect(m_table->horizontalHeader(), &QHeaderView::sectionResized, this, [this](int section) {
-        if (section == TargetCol)
-            fitRowHeights();
+        if (section != TargetCol)
+            return;
+        fitRowHeights();
+        // Once more when every column has its width: a row measured half-way stayed far too tall.
+        if (!m_fitQueued)
+        {
+            m_fitQueued = true;
+            QTimer::singleShot(0, this, [this]() {
+                m_fitQueued = false;
+                fitRowHeights();
+            });
+        }
     });
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setMinimumHeight(140);
-    lay->addWidget(m_table);
+    lay->addWidget(m_table, 1);
 
     QHBoxLayout *row = new QHBoxLayout();
     m_remove = new QPushButton(tr("Remove"), this);
@@ -151,7 +215,13 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
         m_doc->controlMap()->setDimWhenReady(on);
     });
     connect(m_table, &QTableWidget::itemSelectionChanged, this, [this]() {
-        m_remove->setEnabled(!m_table->selectionModel()->selectedRows().isEmpty());
+        const QModelIndexList rows = m_table->selectionModel()->selectedRows();
+        bool can = false;
+        for (const QModelIndex &i : rows)
+            can = can || i.data(TypeRole).toInt() > PadDefaultType;
+        m_remove->setEnabled(can);
+        if (m_oneBoard && rows.size() == 1 && rows.first().data(ChannelRole).isValid())
+            emit keyPicked(rows.first().data(ChannelRole).toUInt());
     });
     ControlMap *cm = m_doc->controlMap();
     connect(cm, &ControlMap::bindingsChanged, this, &ControlMapPanel::refresh);
@@ -174,8 +244,135 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     refresh();
 }
 
+void ControlMapPanel::setBoard(quint32 universe, SurfaceMapView *view)
+{
+    if (m_view != nullptr && m_view != view)
+        disconnect(m_view, nullptr, this, nullptr);
+    const bool other = !m_oneBoard || m_board != universe;
+    m_oneBoard = true;
+    m_board = universe;
+    if (m_view != view)
+    {
+        m_view = view;
+        if (m_view != nullptr)
+        {
+            connect(m_view, &SurfaceMapView::refreshed, this, [this]() {
+                if (isVisible())
+                    refresh();
+            });
+            // A key pressed on the board, or clicked on its drawing: its row here too.
+            connect(m_view, &SurfaceMapView::selectionChanged, this, [this]() {
+                for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
+                    if (i.data(ChannelRole).toLongLong() == m_view->selected())
+                        return;
+                pickKey(m_view->selected());
+            });
+        }
+    }
+    if (other)
+        m_search->clear();
+    m_table->setHorizontalHeaderLabels({ tr("Key"), tr("Does"), tr("Works"), tr("When pressed"), tr("Its light") });
+    // Learned with a press, or the whole show's: on All Surfaces.
+    m_estop->hide();
+    m_removeAll->hide();
+    m_dim->hide();
+    m_encoderBox->hide();
+    // The list on the left has its own Remove, for the board: this one says what a key's Clear does.
+    m_remove->setText(tr("Clear Selected"));
+    m_remove->setToolTip(tr("Take the show's triggers off the selected keys."));
+    refresh();
+}
+
+int ControlMapPanel::visibleRows() const
+{
+    int n = 0;
+    for (int r = 0; r < m_table->rowCount(); ++r)
+        n += m_table->isRowHidden(r) ? 0 : 1;
+    return n;
+}
+
+QList<ControlMap::Target> ControlMapPanel::deletedTargets() const
+{
+    QList<ControlMap::Target> out;
+    ControlMap *cm = m_doc->controlMap();
+    for (const ControlMap::Binding &b : cm->bindings())
+        if (!cm->targetExists(b.target) && (!m_oneBoard || b.universe == m_board))
+            out << b.target;
+    return out;
+}
+
+void ControlMapPanel::applyFilter()
+{
+    const QString needle = m_search->text().trimmed();
+    for (int r = 0; r < m_table->rowCount(); ++r)
+    {
+        const QTableWidgetItem *c = m_table->item(r, ControlCol);
+        const QTableWidgetItem *t = m_table->item(r, TargetCol);
+        const bool here = !m_oneBoard || (c != nullptr && c->data(UniverseRole).isValid()
+                                          && c->data(UniverseRole).toUInt() == m_board);
+        const bool found = needle.isEmpty() || (c != nullptr && c->text().contains(needle, Qt::CaseInsensitive))
+                           || (t != nullptr && t->text().contains(needle, Qt::CaseInsensitive));
+        m_table->setRowHidden(r, !here || !found);
+    }
+}
+
+void ControlMapPanel::pickKey(qint64 channel)
+{
+    for (int r = 0; channel >= 0 && r < m_table->rowCount(); ++r)
+        if (!m_table->isRowHidden(r) && m_table->item(r, ControlCol)->data(ChannelRole).toLongLong() == channel)
+        {
+            m_table->selectRow(r);
+            return;
+        }
+}
+
+void ControlMapPanel::addBoardRows()
+{
+    if (!m_oneBoard || m_view == nullptr)
+        return;
+    ControlMap *cm = m_doc->controlMap();
+    QList<SurfaceMapView::Row> with, free;
+    for (const SurfaceMapView::Row &r : m_view->rows())
+    {
+        if (r.job.isEmpty())
+        {
+            free << r;
+            continue;
+        }
+        // The show's trigger has its own row, where its place and its mode are changed.
+        bool listed = false;
+        for (const ControlMap::Binding &b : cm->bindingsOn(m_board, r.channel))
+            listed = listed || r.job.contains(cm->targetName(b.target));
+        if (!listed)
+            with << r;
+    }
+    for (const SurfaceMapView::Row &r : with + free)
+    {
+        const int at = m_table->rowCount();
+        m_table->insertRow(at);
+        const bool isFree = r.job.isEmpty();
+        const QStringList cells = { m_view->keyName(r.channel), isFree ? tr("Free") : r.job,
+                                    isFree ? QString() : r.kept == SurfaceMapView::tr("this show") ? tr("This show")
+                                                       : r.kept.isEmpty() ? tr("This board") : tr("Every show"),
+                                    QString(), r.lamp };
+        for (int col = 0; col < cells.size(); ++col)
+        {
+            QTableWidgetItem *it = new QTableWidgetItem(cells.at(col));
+            if (isFree)
+                it->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+            it->setData(TypeRole, OtherKeyType);
+            it->setData(TargetRole, r.channel);
+            it->setData(UniverseRole, m_board);
+            it->setData(ChannelRole, r.channel);
+            m_table->setItem(at, col, it);
+        }
+    }
+}
+
 bool ControlMapPanel::showsPadDefault() const
 {
+    if (m_oneBoard)
+        return false;
     // The pad's hit buttons, while the pad runs the show here.
     return PadRun::padRunSupported() && m_doc->programmer() != nullptr && m_doc->programmer()->padRun()->isEnabled();
 }
@@ -196,6 +393,12 @@ void ControlMapPanel::refresh()
     const QList<ControlMap::Binding> bindings = cm->bindings();
     const QList<ControlMap::KeptTrigger> kept = cm->keptTriggers();
     const bool padDefault = showsPadDefault();
+    // The key picked stays picked while a board's list is read again: the drawing's, where there is one.
+    const QModelIndexList was = m_table->selectionModel()->selectedRows();
+    const qint64 keepKey = !m_oneBoard ? -1
+                           : m_view != nullptr ? m_view->selected()
+                           : was.size() == 1 ? was.first().data(ChannelRole).toLongLong() : -1;
+    const QSignalBlocker quiet(m_oneBoard ? m_table : nullptr);
     m_table->setRowCount(0);
     m_table->setRowCount(int(bindings.count() + kept.count()) + (padDefault ? 1 : 0));
     for (int r = 0; r < bindings.count(); ++r)
@@ -209,11 +412,17 @@ void ControlMapPanel::refresh()
         }
         c->setData(TargetRole, b.target.id);
         c->setData(TypeRole, int(b.target.type));
+        c->setData(UniverseRole, b.universe);
+        c->setData(ChannelRole, b.channel);
         m_table->setItem(r, ControlCol, c);
         QTableWidgetItem *t = new QTableWidgetItem(cm->targetName(b.target));
         t->setToolTip(cm->targetName(b.target));
         if (!cm->targetExists(b.target))
-            t->setForeground(Qt::gray);
+        {
+            t->setText(tr("⚠ Nothing: it fired %1").arg(deletedText(b.target.type)));
+            t->setToolTip(t->text());
+            t->setForeground(StateColours::text(StateColours::Warn));
+        }
         m_table->setItem(r, TargetCol, t);
 
         QComboBox *mode = new QComboBox(m_table);
@@ -292,6 +501,11 @@ void ControlMapPanel::refresh()
         QTableWidgetItem *c = new QTableWidgetItem(kt.control);
         c->setData(TargetRole, k);
         c->setData(TypeRole, KeptType);
+        if (kt.hasControl)
+        {
+            c->setData(UniverseRole, kt.universe);
+            c->setData(ChannelRole, kt.channel);
+        }
         m_table->setItem(r, ControlCol, c);
         const QString what = kt.why.isEmpty() ? tr("%1 · from a newer version: kept, not used here").arg(kt.target)
                                               : tr("%1 · %2").arg(kt.target, kt.why);
@@ -337,13 +551,50 @@ void ControlMapPanel::refresh()
             m_table->setItem(r, cols.at(i), x);
         }
     }
+    /* The rows' menus come after the table in the Tab order, not last in the
+       window: opened from another tab, the focus goes to the first in line, and
+       a menu that gets it picks its row (and so its key). */
+    QWidget *after = m_table;
+    for (int r = 0; r < bindings.count(); ++r)
+        for (int col : { int(PlaceCol), int(ModeCol) })
+            if (QWidget *menu = m_table->cellWidget(r, col))
+            {
+                QWidget::setTabOrder(after, menu);
+                after = menu;
+            }
+    addBoardRows();
+    applyFilter();
+    if (keepKey >= 0)
+        pickKey(keepKey);
     refreshStop();
     refreshLamps();
+    const int gone = int(deletedTargets().size());
+    m_deleted->setText(gone == 1 ? tr("⚠ 1 trigger fires something you deleted, so its key does nothing.")
+                                 : tr("⚠ %1 triggers fire something you deleted, so their keys do nothing.").arg(gone));
+    m_removeDeleted->setText(gone == 1 ? tr("Remove It") : tr("Remove Them"));
+    if (m_oneBoard)
+    {
+        const bool rows = visibleRows() > 0 || !m_search->text().isEmpty();
+        m_deleted->setVisible(gone > 0);
+        m_removeDeleted->setVisible(gone > 0);
+        m_search->setVisible(rows);
+        m_table->setVisible(rows);
+        m_empty->setVisible(!rows);
+        m_remove->setVisible(rows);
+        m_remove->setEnabled(false);
+        for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
+            m_remove->setEnabled(m_remove->isEnabled() || i.data(TypeRole).toInt() > PadDefaultType);
+        emit summaryChanged();
+        return;
+    }
     const bool any = !bindings.isEmpty() || !kept.isEmpty();
     /* Control surfaces off for the show (Q293): the triggers and the encoder
        bank are put away; the Emergency Stop button never is. */
     const bool surfaces = ShowFeatures::isOn(ShowFeatures::ControlSurfaces);
     m_empty->setVisible(surfaces && !any);
+    m_search->setVisible(surfaces && any);
+    m_deleted->setVisible(surfaces && gone > 0);
+    m_removeDeleted->setVisible(surfaces && gone > 0);
     m_table->setVisible(surfaces && (any || padDefault));
     m_remove->setVisible(surfaces);
     m_removeAll->setVisible(surfaces);
@@ -452,7 +703,9 @@ void ControlMapPanel::fitRowHeights()
 QString ControlMapPanel::controlText(const ControlMap::Binding &b) const
 {
     ControlMap *cm = m_doc->controlMap();
-    const QString name = cm->controlName(b.universe, b.channel);
+    // In a board's own list a key has the name its drawing has, and no universe.
+    const int drawn = m_oneBoard && m_view != nullptr && b.universe == m_board ? m_view->layout().indexOf(b.channel) : -1;
+    const QString name = drawn >= 0 ? m_view->keyName(b.channel) : cm->controlName(b.universe, b.channel);
     if (ControlMap::isKey(b) && m_doc->mode() == Doc::Design && cm->isArmed(b.target))
         return tr("%1 · Armed").arg(name);
     return name;
@@ -485,8 +738,8 @@ void ControlMapPanel::slotRemove()
         QTableWidgetItem *it = m_table->item(i.row(), ControlCol);
         if (it == nullptr)
             continue;
-        if (it->data(TypeRole).toInt() == PadDefaultType)
-            continue;       // the pad's RT default: nothing to remove
+        if (it->data(TypeRole).toInt() <= PadDefaultType)
+            continue;       // the pad's RT default, or a key with no trigger: nothing to remove
         if (it->data(TypeRole).toInt() == KeptType)
             kept << it->data(TargetRole).toInt();
         else
@@ -509,6 +762,23 @@ bool ControlMapPanel::selectTarget(const ControlMap::Target &target)
         if (it == nullptr || it->data(TypeRole).toInt() < 0
             || ControlMap::TargetType(it->data(TypeRole).toInt()) != target.type
             || it->data(TargetRole).toUInt() != target.id)
+            continue;
+        m_table->clearSelection();
+        m_table->selectRow(r);
+        m_table->scrollToItem(it);
+        return true;
+    }
+    return false;
+}
+
+bool ControlMapPanel::showKey(quint32 universe, quint32 channel)
+{
+    m_search->clear();
+    for (int r = 0; r < m_table->rowCount(); ++r)
+    {
+        QTableWidgetItem *it = m_table->item(r, ControlCol);
+        if (it == nullptr || m_table->isRowHidden(r) || !it->data(ChannelRole).isValid()
+            || it->data(UniverseRole).toUInt() != universe || it->data(ChannelRole).toUInt() != channel)
             continue;
         m_table->clearSelection();
         m_table->selectRow(r);
@@ -659,7 +929,9 @@ void ControlMapPanel::buildEncoderBox(QVBoxLayout *lay)
     m_encCollision = new ControlCollisionBox(m_encoderBox);
     m_encCollision->setObjectName(QStringLiteral("encoderCollision"));
     box->addWidget(m_encCollision);
+    m_encoderBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);      // the table has the spare room
     lay->addWidget(m_encoderBox);
+    lay->addStretch(0);     // with no trigger yet the lines stay at the top
     connect(m_encCollision, &ControlCollisionBox::moveRequested, this, [this]() {
         // Take the controls from there, then set them here.
         const int target = m_encPending;

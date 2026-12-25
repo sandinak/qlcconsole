@@ -64,6 +64,9 @@ struct QLC_ENGINE_EXPORT ReviewFinding
     QString check;              //!< "PAT-01"
     Severity severity = Warning;
     QString message;            //!< plain crew language, translated
+    /** What a finding about several things lists inside its row: the lights
+     *  of a kind, the cues. Only read, never part of the acceptance key. */
+    QStringList details;
     QStringList targets;        //!< stable keys, sorted: "fx:7", "list:3/cue:118"
     QByteArray fingerprint;     //!< what the check read (hashed for storage)
     /** Where Fix goes: a kind the UI maps ("cue", "function", "fixtures",

@@ -911,6 +911,8 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                breath at its floor), its fade out where it goes down. */
             int upMs = -1;
             QSet<quint64> upKeys;
+            QHash<quint64, PaletteFade> moves;
+            bool movesTake = false;
             if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->hasDepthFade()
                 && sc->paletteFadeOut(inst->effectPaletteId()) == Scene::FadeFollow
                 && !(sc->transitionOut().isActive() && sc->tempoType() != Function::Beats))
@@ -922,10 +924,35 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                     upMs = startedFade(next, true, m_doc);
                     // ... and its curve.
                     inst->setDepthShape(next->inheritedFadeShape());
+                    /* A head the next cue points goes there as that position
+                       comes in -- its own time, wait and curve, else the
+                       cue's fade in -- whichever way the channel goes, so
+                       the two are one move. */
+                    QHash<quint64, PaletteFade> positions;
+                    if (!inst->lastIntentDegrees().isEmpty())
+                    {
+                        const MasterTimer *timer = m_doc->masterTimer();
+                        const bool beats = next->overrideTempoType() == Function::Beats && timer != nullptr;
+                        positions = next->positionFades(uint(upMs), next->inheritedFadeShape(),
+                                                        beats ? timer->beatTimeDuration() : 0);
+                    }
                     for (const EffectInstance::DmxWrite &w : writes)
                     {
                         if (w.snap)
                             continue;
+                        const auto to = positions.constFind(EffectInstance::upKey(w.fixtureId, w.channel));
+                        if (to != positions.constEnd())
+                        {
+                            PaletteFade fade = to.value();
+                            // As Scene::processValue(), and Replay's own say.
+                            if (next->snap() || (next->editOverride() && !next->playWaits()))
+                                fade.delayMs = 0;
+                            if (next->snap())
+                                fade.fadeInMs = 0;
+                            movesTake = movesTake || fade.fadeInMs > 0 || fade.delayMs > 0;
+                            moves.insert(to.key(), fade);
+                            continue;
+                        }
                         // The level without it: the next cue's, else the
                         // look's own under it.
                         int without;
@@ -946,12 +973,13 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                         upMs = -1;
                 }
             }
-            if (!persistent && qMax(fadeOutMs, upMs) > 0 && !inst->isFadingOut())
+            if (!persistent && (qMax(fadeOutMs, upMs) > 0 || movesTake) && !inst->isFadingOut())
             {
                 if (upMs >= 0)
                     inst->startFadeOut(uint(qMax(0, fadeOutMs)), uint(upMs), upKeys);
                 else
-                    inst->startFadeOut(uint(fadeOutMs));
+                    inst->startFadeOut(uint(qMax(0, fadeOutMs)));
+                inst->letGoOn(moves);
                 stopped << inst->effectPaletteId();
                 continue;   // leave it in m_instances, ticking + fading
             }

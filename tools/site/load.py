@@ -36,7 +36,8 @@ NAV = [
         ("Build the show", "/features/cue-lists/", [
             ("The Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
             ("Build and the Workbench", "/features/cue-lists/#build-and-the-workbench"),
-            ("Songs on the Timeline", "/features/songs-on-the-timeline/")]),
+            ("Songs on the Timeline", "/features/songs-on-the-timeline/"),
+            ("When GO comes early", "/features/when-go-comes-early/")]),
         ("Run the show", "/features/running-the-show/", [
             ("Run and the Cue Runner", "/features/cue-lists/#run-and-the-cue-runner"),
             ("Safe to run", "/features/running-the-show/#safe-to-run"),

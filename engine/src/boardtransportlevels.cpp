@@ -493,7 +493,7 @@ bool BoardTransport::enterLayer(quint32 universe, const SurfaceLayout &l)
     if (!why.isEmpty())
     {
         note(universe, tr("▼ refused: %1").arg(why));
-        emit said(tr("%1: %2.").arg(l.shortName(), why));
+        refuse(tr("%1: %2.").arg(l.shortName(), why));
         return true;
     }
     if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
@@ -799,7 +799,7 @@ int BoardTransport::colourValue(quint32 universe, int part, bool withPending) co
     return -1;
 }
 
-int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending) const
+int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending, quint32 cue) const
 {
     static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
                                   QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
@@ -808,6 +808,12 @@ int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bo
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
     int pending = 0;
+    if (cue == kNone)
+        cue = m_open.value(universe).cue;
+    // A cue's layer turned before it is opened (its V-Pot): the edit's own, whichever layer is open.
+    else if (withPending && bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == cue
+             && bce->session()->pendingColourPart(fid, part, pending))
+        return pending;
     if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
         return pending;
     const Fixture *f = m_doc->fixture(fid);
@@ -820,12 +826,12 @@ int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bo
        mixed from the look's colour, jumping Red and Blue). */
     if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
     {
-        const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
+        const auto v = st->cueVirtualDimmers(cue);
         if (v.contains(fid))
             return int(v.value(fid).full.value(ch, 0));
     }
     // What the cue gives the light (its exception too).
-    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
+    const QByteArray levels = st->cueLevels(cue).value(fid);
     return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
 }
 

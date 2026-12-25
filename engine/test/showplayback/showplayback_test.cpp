@@ -64,13 +64,13 @@ void ShowPlayback_Test::init()
     dir.setFilter(QDir::Files);
     dir.setNameFilters(QStringList() << QString("*%1").arg(KExtFixture));
     QVERIFY(m_doc->fixtureDefCache()->loadMap(dir));
-    m_doc->masterTimer()->start();
+    m_show = std::make_unique<SteppedShow>(m_doc);
 }
 
 void ShowPlayback_Test::cleanup()
 {
     stopAll();
-    m_doc->masterTimer()->stop();
+    m_show.reset();
     delete m_doc;
     m_doc = nullptr;
 }
@@ -104,18 +104,7 @@ void ShowPlayback_Test::stopAll()
 
 void ShowPlayback_Test::tick(int n)
 {
-    /* The timer runs on its own thread, as in the app (the effect host's
-       stop slot claims the universes: on this thread, under a tick of our
-       own, it would wait for itself). Nothing is patched, so no universe
-       thread runs their faders: here, a frame per tick. */
-    for (int i = 0; i < n; ++i)
-    {
-        QTest::qWait(int(MasterTimer::tick()));
-        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
-        for (Universe *u : ua)
-            u->processFaders();
-        m_doc->inputOutputMap()->releaseUniverses(false);
-    }
+    m_show->step(n);
 }
 
 /* Every universe's output, 512 a universe. */
@@ -793,7 +782,7 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
             tick(6);
             LEVELS(255, b, c);
         }
-        QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 3000);
+        QVERIFY(m_show->until([&]() { return !st->isHitOn(hit); }, 3000));
         tick(3);
         LEVELS(255, 255, 52);
     }
@@ -841,7 +830,7 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
     replayed();
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 6000);
+    QVERIFY(m_show->until([&]() { return !st->isHitOn(hit); }, 6000));
     // Solo: the hit alone; let go, the cue comes back under it.
     st->setPreviewSolo(hit, layer);
     tick(10);
@@ -897,18 +886,18 @@ void ShowPlayback_Test::replayPlaysALooksWaitAndTheCuesCurve()
     tick(8);
     LEVELS(255, 255, 52);               // picked: where it ends up, no wait
     QVERIFY(st->replay(r.c2));
-    QElapsedTimer since;
+    qint64 since = -1;
     int waited = 0, half = 0;
     for (int i = 0; i < 300 && st->isReplaying(); ++i)
     {
         tick();
         const QByteArray f = frame();
-        if (!since.isValid() && uchar(f.at(0)) > 128)
-            since.start();
-        if (half == 0 && since.isValid() && uchar(f.at(0)) >= 192)
-            half = int(since.elapsed());
-        if (waited == 0 && since.isValid() && uchar(f.at(1)) > 0)
-            waited = int(since.elapsed());
+        if (since < 0 && uchar(f.at(0)) > 128)
+            since = m_show->now();
+        if (half == 0 && since >= 0 && uchar(f.at(0)) >= 192)
+            half = int(m_show->now() - since);
+        if (waited == 0 && since >= 0 && uchar(f.at(1)) > 0)
+            waited = int(m_show->now() - since);
     }
     QVERIFY(!st->isReplaying());
     LEVELS(255, 255, 52);
