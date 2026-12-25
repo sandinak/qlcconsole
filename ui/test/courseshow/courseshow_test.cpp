@@ -7790,6 +7790,7 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Solo\" block",
         "AT-Spots colour White dimmer Full aim \"Soloist DS\"",
         "TrussC-RGB colour Blue dimmer 25",
+        "target Soloist DS to DSC",
         "hit \"Red Stab\"",
         "Lanterns colour Red dimmer Full",
         "vcpage" } },

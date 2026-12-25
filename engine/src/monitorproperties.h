@@ -1139,6 +1139,8 @@ public:
     /** A new set named @p name (made unique); its id. */
     quint32 addBlockingSet(const QString &name);
     bool renameBlockingSet(quint32 id, const QString &name);
+    /** Put set @p id back with its name (an undo or redo). */
+    void restoreBlockingSet(quint32 id, const QString &name);
     /** Remove set @p id and every target's override in it. */
     void removeBlockingSet(quint32 id);
 

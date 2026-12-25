@@ -161,6 +161,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         connect(st, &ShowTreeController::previewChanged, this, follow);
         // A hit SOLO fired: the cue's layers back when it ends.
         connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
+        connect(st, &ShowTreeController::previewTargetMovesChanged, this, &BoardTransport::followMovePreview);
+        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followMovePreview);
         connect(st, &ShowTreeController::changed, this, follow);
         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {

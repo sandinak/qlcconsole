@@ -173,10 +173,16 @@ public:
     /** The cue's hit on strip @p strip (Show Tree mode, the cue's level,
      *  after its layers; invalid: none). */
     quint32 stripHit(quint32 universe, int strip) const;
+    /** Show Tree mode, the cue's level: the target strip @p strip moves, after
+     *  the cue's hits (none: kNone). */
+    quint32 stripMove(quint32 universe, int strip) const;
     /** A hit's level as its fader shows it: set and not stored yet, else
      *  the highest of its lights' (hazards left out); -1: none to set. */
     int hitLevel(quint32 hitId) const;
     bool hasHitRides() const { return !m_hitRides.isEmpty(); }
+    bool hasMoveRides() const { return !m_moveRides.isEmpty(); }
+    /** Where target @p targetId's fader stands (0-255): how far it goes in the cue in edit. */
+    int moveLevel(quint32 targetId) const;
 
     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
@@ -209,6 +215,12 @@ public:
     /** Strip @p strip's V-Pot part now (a BoardCueEdit::LightPart; -1: its
      *  light has none in the family). */
     int vpotPart(quint32 universe, int strip) const;
+    /** Light @p fixtureId's colour part @p part (0-5) in cue @p cue as the
+     *  board shows it, pending included (-1: none). */
+    int lightColourValueOf(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
+    {
+        return lightColourValue(universe, fixtureId, part, true, cue);
+    }
     /** How long a strip's lower line shows its V-Pot's part after a turn
      *  or push in the Position family (the other families show it always). */
     static constexpr int kVPotShowMs = 1500;
@@ -433,7 +445,8 @@ public:
         Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
         Muted,      ///< Cues: its group muted (MUTE): red, "MUTE"
         Hit,        ///< Show Tree: a hit of the cue, after its layers: yellow, "H1 Stab" over "80%"
-        Hazard      ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+        Hazard,     ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+        Move        ///< Show Tree: a target the cue moves, after its hits: cyan, its name over where it goes
     };
     /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
      *  value comes from. */
@@ -548,6 +561,19 @@ private:
     bool enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId);
     bool leaveHit(quint32 universe, const SurfaceLayout &l);
     void followHitSolo();
+    /** A cue's target moves on its strips, after its hits (boardtransportmoves.cpp). */
+    QList<quint32> editMoves() const;
+    QString moveName(quint32 targetId) const;
+    StripState moveState(quint32 universe, int strip, quint32 *fromCue) const;
+    QString moveMarker(quint32 universe, int strip) const;
+    /** @p key: 0 SEL, 1 MUTE, 2 SOLO, 3 REC. */
+    void pressMoveStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
+    SurfaceLamps::State moveKeyLamp(quint32 universe, int strip, int key) const;
+    void moveMoveFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    bool storeMoveRides(QStringList *notes, QStringList *refused);
+    void dropMoveRides();
+    void followMovePreview();
+    void endMoveSolo();
     void endHitSolo();
     /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
     QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
@@ -616,11 +642,22 @@ private:
     void pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family);
     /** The light's colour part @p part (0-5) as the cue gives it, or pending
      *  (-1: the light has none). */
-    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending) const;
-    /** Part @p part of light @p fixtureId now (0-255, -1 unknown). */
-    int vpotPartValue(quint32 universe, quint32 fixtureId, int part) const;
+    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending,
+                         quint32 cue = 0xFFFFFFFF) const;
+    /** Part @p part of light @p fixtureId now (0-255, -1 unknown), in @p cue
+     *  (none: the open layer's). */
+    int vpotPartValue(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
     /** "42%", "Star": part @p part's value as a person reads it. */
-    QString vpotValueText(quint32 universe, quint32 fixtureId, int part) const;
+    QString vpotValueText(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
+    /** At the cue's layers (owner 12-24): strip @p strip's V-Pot turns its
+     *  whole layer, as a light's turns the light inside it. */
+    bool layerVPotInput(quint32 universe, const SurfaceLayout &l, int strip, int steps);
+    /** The parts the lights of strip @p strip's layer have in the cue
+     *  level's family (any light's), in turn order. */
+    QList<int> layerVPotParts(quint32 universe, int strip) const;
+    /** The lights of strip @p strip's layer a V-Pot may turn, or why not
+     *  (a hazard's, a curtain's, no lights). */
+    QList<quint32> layerVPotLights(quint32 universe, int strip, QString *why = nullptr) const;
     /** "P 42%", "R 100%", "Go Star": the strip's lower line for its part. */
     QString vpotPartText(quint32 universe, int strip) const;
     /** The strip's lower line shows its V-Pot's part now. */
@@ -706,6 +743,15 @@ private:
         QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
     };
     HitSolo m_hitSolo;
+    QHash<quint32, qreal> m_moveRides;      ///< target -> how far its fader has it go, not stored yet (0-1)
+    QSet<quint32> m_moveMuted;              ///< targets MUTE leaves where they come from (the preview)
+    struct MoveSolo
+    {
+        quint32 cue = 0xFFFFFFFF, target = 0xFFFFFFFF;
+        QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
+    };
+    MoveSolo m_moveSolo;
+    quint32 m_moveCue = 0xFFFFFFFF;         ///< the cue m_moveRides / m_moveMuted are for
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
     QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
@@ -714,6 +760,9 @@ private:
     QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
     QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
     QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
+    QHash<quint32, int> m_cueVPots;        ///< at the cue's layers: what each layer's V-Pot turns (VPots)
+    QHash<quint64, int> m_cueVPart;        ///< (universe, layer) -> its V-Pot's part (an index in layerVPotParts())
+    QHash<quint64, qint64> m_cueVPotShownAt; ///< (universe, layer): its V-Pot last turned or pushed
     /** The Effect level's jog (pressEffectKey()): the Show Tree's undo depth
      *  before its first swap, the choice it started on and is on now, and
      *  the stamp of its swap step (anything else done since: not undone). */
