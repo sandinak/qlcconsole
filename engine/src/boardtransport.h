@@ -476,6 +476,40 @@ public:
      *  colour byte per strip (8), F7. */
     static QByteArray xtouchStripColours(const QList<uchar> &colours);
 
+    /** A board's level meters (boardtransportmeters.cpp; a layout's
+     *  "meters": "mcu", the X-Touch's and the P1-M's). In Show Tree and
+     *  Build mode each strip's meter is what its layer puts out NOW, the
+     *  brightest of its lights on the output, where the fader is the level
+     *  set: a chase moves the meter while the fader holds still. With the
+     *  colour V-Pots up (the X-Touch's AUX) a strip's colour part instead.
+     *  A hit's strip: its lights. Inside a layer each light's own, at the
+     *  Colour level each part's. A hazard's layer, a curtain's, a muted or
+     *  a released one, a target's move, the Effect level's faders and the
+     *  Cues and Timeline modes: nothing. Read every kMeterTickMs from the
+     *  last finished frame, never waiting for one being built (a key's
+     *  press waits behind the main thread); sent only on a change, and
+     *  again every kMeterKeepMs while lit (the board lets a meter fall by
+     *  itself, about 300 ms a step). Never in the Board Log. */
+    static constexpr int kMeterTickMs = 100;
+    static constexpr int kMeterKeepMs = 180;
+    /** @p universe's board shows its meters now. */
+    bool showsMeters(quint32 universe) const;
+    /** Each strip's meter now, as last read (0-255; -1: nothing on it);
+     *  empty: the board shows none. The drawing and the tests read it. */
+    QList<int> meterLevels(quint32 universe) const;
+    /** The Mackie meter value for @p level (0-255): 0 dark, else 1-13
+     *  (0xD the top LED under the red one; 0xE, overload, is never sent:
+     *  a light at full is no clip). */
+    static uchar mcuMeterValue(int level);
+    /** The channel pressure data byte for strip @p strip (0-7) at Mackie
+     *  value @p value: strip << 4 | value. */
+    static uchar mcuMeterByte(int strip, uchar value) { return uchar(((strip & 0x07) << 4) | (value & 0x0F)); }
+    /** How many meter messages went to the boards (tests). */
+    int meterMessages() const { return m_meterMessages; }
+    /** How long the last meterTick() took (ns), and the longest since the
+     *  meters started (the show's cost, said in the Board Log once). */
+    qint64 lastMeterTickNs() const { return m_meterTickNs; }
+
     /** The strip and transport keys of a board (those with a lamp). */
     static QList<quint32> lampKeysOf(const SurfaceLayout &l);
     /** How many lamp messages this object's keys were sent (tests). */
@@ -494,6 +528,10 @@ public slots:
     void buildChanged();
     /** One input value (InputOutputMap::inputValueChanged). */
     void handleInput(quint32 universe, quint32 channel, uchar value);
+    /** One reading of every board's meters (the meter timer's; the tests
+     *  call it): the frames read, each meter sent where it changed or is
+     *  due again. */
+    void meterTick();
 
 signals:
     void modeChanged(quint32 universe);
@@ -504,6 +542,8 @@ signals:
     void chipChanged(quint32 universe);
     /** A press that did nothing or something worth saying, in words (the footer). */
     void said(const QString &text);
+    /** A board's meters read differently (meterLevels()): the drawing follows. */
+    void metersChanged(quint32 universe);
 
 private:
     /** A fixture group deleted: the strips that were its master and flash
@@ -794,6 +834,44 @@ private:
     QHash<quint32, QPair<int, int>> m_assign;
     QHash<quint64, quint32> m_flashing;  ///< a SOLO held (Cues): the group it flashes
     QTimer *m_displayTimer = nullptr;
+    /** The level meters (boardtransportmeters.cpp): what each strip's
+     *  reads, worked out at refresh() so a tick only reads bytes. */
+    struct MeterSpec
+    {
+        QList<quint32> fixtures;        ///< the lights a strip reads
+        int part = -1;                  ///< their colour part (0-5: R G B W A UV), -1 their level
+        quint32 gate = 0xFFFFFFFF;      ///< a function that must be running for it to read (a hit's), else none
+        bool operator==(const MeterSpec &o) const { return fixtures == o.fixtures && part == o.part && gate == o.gate; }
+    };
+    struct Meters
+    {
+        QList<MeterSpec> specs;         ///< per strip: what it reads
+        QList<QList<quint64>> sources;  ///< per strip: (universe << 32 | address) of each channel it reads, sorted
+        QList<QList<quint32>> stripUniverses;   ///< per strip: the universes those are on
+        QSet<quint32> universes;        ///< all of them
+        bool stale = false;             ///< the patch changed: every strip worked out again at refresh()
+        QList<int> levels;              ///< per strip: as last read (0-255, -1 nothing)
+        QList<int> sent;                ///< per strip: the Mackie value last sent (-1 none)
+        QList<qint64> sentAt;           ///< per strip: when (ms)
+    };
+    QHash<quint32, Meters> m_meters;
+    QHash<quint32, QByteArray> m_meterFrames;   ///< universe -> its last finished frame read
+    QTimer *m_meterTimer = nullptr;
+    int m_meterMessages = 0;
+    qint64 m_meterTickNs = 0;
+    qint64 m_meterTickMaxNs = 0;
+    /** The board's meters worked out again (refresh()); off: zeroed. */
+    void meterSources(quint32 universe);
+    MeterSpec meterSpec(quint32 universe, int strip) const;
+    /** @p spec's channels, sorted, each once (each light's from m_meterKeys). */
+    QList<quint64> meterKeys(const MeterSpec &spec) const;
+    /** (light << 8 | colour part + 1) -> its channels; a patch change clears it. */
+    mutable QHash<quint64, QList<quint64>> m_meterKeys;
+    /** The patch changed (Doc::fixtureChanged...): m_meterKeys and each board's strips again at refresh(). */
+    void meterPatchChanged();
+    bool m_meterRefreshQueued = false;
+    void updateMeterTimer();
+    bool sendMeter(quint32 universe, int strip, uchar value);
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;

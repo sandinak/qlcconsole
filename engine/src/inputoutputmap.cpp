@@ -2420,6 +2420,20 @@ bool InputOutputMap::sendFeedBack(quint32 universe, quint32 channel, uchar value
     return sendFeedBackNow(universe, channel, value, params);
 }
 
+bool InputOutputMap::sendMeter(quint32 universe, quint32 channel, uchar value)
+{
+    if (universe >= universesCount() || isSetupHeld(universe) || isFeedbackGoing(universe))
+        return false;
+    // A returning board is spoken to with its lights first; the meters wait for the next tick.
+    if (m_holdCount.load() > 0 && isFeedbackHeld(universe))
+        return false;
+    OutputPatch *patch = m_universeArray.at(universe)->feedbackPatch();
+    if (patch == NULL || !patch->isPatched())
+        return false;
+    patch->plugin()->sendFeedBack(universe, patch->output(), channel, value, QVariant());
+    return true;
+}
+
 bool InputOutputMap::isFeedbackHeld(quint32 universe) const
 {
     QMutexLocker locker(&m_feedbackMutex);

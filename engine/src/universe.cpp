@@ -2117,6 +2117,20 @@ const QByteArray Universe::preGMValues() const
     return QByteArray(m_preGMValues->constData(), m_preGMValues->size());
 }
 
+bool Universe::tryPreGMValues(QByteArray *out) const
+{
+    if (out == nullptr || !m_frameMutex.tryLock())
+        return false;
+    // A copy of the bytes, as preGMValues(): the universe's buffer stays its own. Into
+    // @p out's own buffer, so a reader ten times a second allocates nothing.
+    const int n = int(m_preGMValues->size());
+    out->resize(n);
+    if (n > 0)
+        memcpy(out->data(), m_preGMValues->constData(), size_t(n));
+    m_frameMutex.unlock();
+    return true;
+}
+
 uchar Universe::preGMValue(int address) const
 {
     /* Below zero too: an inert channel (a fixture in the inventory, not
