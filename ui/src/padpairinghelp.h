@@ -25,6 +25,7 @@
 
 #include "qlcui_export.h"
 
+class QLCIOPlugin;
 class Doc;
 class QLabel;
 class QPushButton;
@@ -49,8 +50,9 @@ public:
     enum Platform { Mac, Windows, Linux };
     static Platform thisPlatform();
 
-    /** Opens it for the pad universe @p universe waits for; the one
-     *  already open is brought to the front for it. */
+    /** Opens it for the pad universe @p universe waits for (UINT_MAX: any
+     *  pad of @p kind, wanted by no universe); the one already open is
+     *  brought to the front for it. */
     static PadPairingHelp *open(Doc *doc, QWidget *parent, quint32 universe,
                                 const QString &device, const QString &kind);
 
@@ -61,6 +63,12 @@ public:
      *  that is away, from its line's name and its input profile's; empty
      *  when neither says (a MIDI board, a joystick). */
     static QString kindOf(const QString &device, const QString &profile);
+    /** The kind of the game controller on @p plugin's input @p line: as the
+     *  plugin says it, else by its name; empty when neither says, or it is
+     *  no game controller. */
+    static QString kindOfLine(QLCIOPlugin *plugin, quint32 line);
+    /** A game controller of @p kind is connected here now. */
+    static bool isKindHere(const Doc *doc, const QString &kind);
     /** "DualSense", "DualShock 4", "Xbox controller"; "controller" for no
      *  kind. */
     static QString shortName(const QString &kind);

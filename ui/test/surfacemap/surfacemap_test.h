@@ -132,6 +132,8 @@ private slots:
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
     void theXTouchIsDrawnToScale();
+    void aKeyWithAJobStandsOutFromOneWithout();
+    void gameControllersAreDrawnWithNoneHere();
     /** A board's level meters on its drawing (the owner 12-25): in Show
      *  Tree mode each printed meter is lit as the board lights its own,
      *  strip by strip from what its layer puts out (BoardTransport::

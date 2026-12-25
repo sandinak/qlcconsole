@@ -535,8 +535,18 @@ unplugged (*Not connected*). Two of one model are named apart by the end of thei
 Bluetooth address or their USB port. Everything a pad does is set here;
 Connections keeps only its patch (the universe and input slot it is on).
 
+You don't need a pad to see what one does. **DualSense (PS5)**, **DualShock 4
+(PS4)** and **Xbox** are always in the list: with none of that kind here, its
+line is grey (*Not connected*) and its page is the drawing of what every such
+pad does as soon as it is connected, and **How to Connect…**, the steps that
+pair it over Bluetooth. When you connect one, it takes that line's place.
+
 A controller's page holds:
 
+- **The picture**: the pad drawn, with what each of its controls does (*GO or
+  hit H1* on A or ✕) over the control's own name. A control with no job has no
+  label. It follows the **Jobs** ticked: untick **Run cues** and GO, Back and
+  the hits go from it.
 - **Jobs**: **Run cues**, **Follow spot** and **Focus**, ticked for what
   this controller is for on this computer (saved with the computer, not the
   show; all three until you change them). One pad can run cues while
@@ -803,15 +813,20 @@ a click opens its map.
   amber. A role this computer has on another board says so (*GO is on APC
   MINI*). A role it has nowhere says *No STOP on this computer yet.* with
   **Set Up STOP…**, which starts that role's **Learn…** above.
-- **Four looks.** **This computer's desk** (STOP, GM, GO, Back, the same in
-  every show); **the board's own** (what the PMJ's own controls do: *Level
-  1*, *Select 1*, *Blackout*; dashed: they come with the board); **this
-  show** (a trigger, a hit by its place, a Virtual Console input, the
+- **Used or free, at a glance.** A control that does something is a solid
+  cap in its colour with a bright edge and its job in white; one that is
+  **free** is hollow, a thin grey outline with only the name the board prints
+  on it. It is the same with the board plugged in or not.
+- **The colours say whose job it is.** **This computer's desk** (STOP, GM,
+  GO, Back, the same in every show); **this computer's keys** (Blackout,
+  Blind, green); **the board's own** (what the PMJ's own controls do: *Level
+  1*, *Select 1*, *Blackout*; blue-grey: they come with the board); **this
+  show** (teal: a trigger, a hit by its place, a Virtual Console input, the
   encoder bank, a speed master, the show's Grand Master or emergency stop:
-  the name on the control); **free**. A trigger or hit armed only at a
-  place that is not live now (another cue, another list) is drawn dimmer;
-  hover it for its place. Hover any control for what it does and where it
-  is set up.
+  the name on the control). A trigger or hit armed only at a place that is
+  not live now (another cue, another list) is outlined in its colour with a
+  dark middle; hover it for its place. Hover any control for what it does and
+  where it is set up.
 - **Live.** Press or move a control on the board: it lights on the map, a
   fader or a knob with where it is now. The GM shows **Pick up** while it
   waits for the fader (see [A fader is picked up before it follows](#a-fader-is-picked-up-before-it-follows)).

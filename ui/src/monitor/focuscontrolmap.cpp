@@ -554,7 +554,7 @@ void FocusControlMap::setPrompted(int role)
 /* A control's own name on the pad in hand, for the Controller Test: the
    family's ("Cross", "L1", "Create"), with a PlayStation face button's
    symbol, else the profile's. */
-QString FocusControlMap::nameLabel(int role) const
+QString FocusControlMap::ownName(int role) const
 {
     switch (role)
     {
@@ -574,6 +574,15 @@ QString FocusControlMap::nameLabel(int role) const
         n = controlName(role);
     if (PadNames::isPlayStation(m_family) && (role == R::A || role == R::B || role == R::X || role == R::Y))
         n += QStringLiteral(" ") + PadNames::name(GamepadRole::Role(role), m_family, PadNames::Glyph);
+    return n;
+}
+
+QString FocusControlMap::nameLabel(int role) const
+{
+    const QString n = ownName(role);
+    // The D-pad's label is all four arms': no one arm's hit on it.
+    if (role == R::DpadUp || role == R::DpadDown || role == R::DpadLeft || role == R::DpadRight)
+        return n;
     // What it does now (a hit button's hit), kept short: a long hit name never pushes the pad off.
     QString note = m_notes.value(role);
     if (note.size() > 28)
@@ -887,6 +896,13 @@ void FocusControlMap::paintController(QPainter &p)
             c.name = stateText(roles.first());
             return c;
         }
+        // Control Surfaces: what it does, over its name; nothing to do, no label.
+        if (m_labels == JobLabels)
+        {
+            c.action = m_notes.value(roles.first());
+            c.name = ownName(roles.first());
+            return c;
+        }
         c.name = name.isEmpty() ? controlName(roles.first()) : name;
         if (!c.mapped)
             c.name = tr("%1 (not on this controller)").arg(c.name);
@@ -994,8 +1010,9 @@ void FocusControlMap::paintController(QPainter &p)
             labelY[order.at(k)] = qMax(labelY.at(order.at(k)), labelY.at(order.at(k - 1)) + labelH);
     }
 
-    auto addHit = [this, &t, names](const QPainterPath &shape, int role, const QString &tip) {
-        if (!names)     // the Controller Test's picture only shows
+    const bool acts = m_labels == ActionLabels;
+    auto addHit = [this, &t, acts](const QPainterPath &shape, int role, const QString &tip) {
+        if (acts)       // the other pictures only show
             m_hits << Hit{ t.map(shape), role, tip };
     };
     const QString hoverTip = tr("Click to do it");
@@ -1280,7 +1297,7 @@ void FocusControlMap::paintController(QPainter &p)
             else if (m_prompted != R::None && m_prompted == clickRole)
                 drawPrompt(cap);
         }
-        else if (mapped)
+        else if (mapped && acts)
             m_hits << Hit{ t.map(well), -1, tr("%1: %2").arg(controlName(xRole), actionText(xRole)) };
     };
     drawStick(ls, R::LeftX, R::LeftY, R::LS, false);
@@ -1359,7 +1376,7 @@ void FocusControlMap::paintController(QPainter &p)
         p.setFont(nameFont);
         p.setPen(c.mapped ? nameCol : dim);
         p.drawText(nr, al, c.name);
-        if (c.mapped && c.roles.size() == 1 && !names)
+        if (c.mapped && c.roles.size() == 1 && acts)
         {
             QPainterPath hp;
             hp.addRect(ar.united(nr));

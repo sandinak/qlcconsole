@@ -245,6 +245,8 @@ private:
         qint64 movedAt = -1;
     };
     int cellIndex(quint32 channel) const { return m_layout.indexOf(channel); }
+    /** A STOP that asks for Shift or its chord: said in @p cell's job and @p lines. */
+    void sayStopGuard(const SurfaceLayout::Control &c, Cell &cell, QStringList &lines) const;
     /** Control @p i painted again, with what a fader draws past its travel. */
     void updateControl(int i);
     /** Whether cell @p i is a key held down now (its last value not 0). */

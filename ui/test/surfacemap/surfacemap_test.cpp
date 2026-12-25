@@ -62,6 +62,9 @@
 #include <QTableWidget>
 #include <QComboBox>
 #include "addboarddialog.h"
+#include "focuscontrolmap.h"
+#include "padpairinghelp.h"
+#include "gamepadrole.h"
 #include "controlmappanel.h"
 #include "surfacekeyline.h"
 #include "apputil.h"
@@ -115,6 +118,7 @@
 #include <QCollator>
 #include <QImage>
 #include <QFile>
+#include <cmath>
 #include <memory>
 #include <thread>
 #include <QContextMenuEvent>
@@ -4968,7 +4972,9 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
         rows << row;
         QCOMPARE(boards->itemOf(row), *it);
     }
-    QCOMPARE(boardLines, boards->rowCount());
+    // Then a line for each kind of game controller with none here.
+    QCOMPARE(boards->listedCount(), boards->rowCount() + 3);
+    QCOMPARE(boardLines, boards->listedCount());
     // The sections, in order, each with its boards.
     QTreeWidgetItem *in = boards->sectionItem(ControlSurfaceBoards::PluggedIn);
     QTreeWidgetItem *away = boards->sectionItem(ControlSurfaceBoards::NotHere);
@@ -5720,6 +5726,149 @@ void SurfaceMap_Test::theWindowShots()
         dlg.show();
         QCoreApplication::processEvents();
         QVERIFY(dlg.grab().save(QStringLiteral("%1/window-add%2.png").arg(dir, at)));
+    }
+}
+
+/* The owner's nit 2026-12-25 (the X-Touch's keys "you can't read it doesn't look like they're
+   used"): on every drawn board, plugged in or not, narrow or wide, a key with a job is a solid cap
+   that stands out from the board, one without is hollow. Read off the pixels: the colour most of
+   the key is, against the board's. */
+void SurfaceMap_Test::aKeyWithAJobStandsOutFromOneWithout()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    auto lum = [](const QColor &c) {
+        auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double x = lum(a), y = lum(b);
+        return (qMax(x, y) + 0.05) / (qMin(x, y) + 0.05);
+    };
+    const QColor boardColour(0x26, 0x28, 0x2b);
+    int boardsSeen = 0;
+    for (const QString &type : { QStringLiteral("Behringer X-Touch"), QStringLiteral("iCON P1-M"), QStringLiteral("Akai APC40 mkII"),
+                                 QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("KORG nanoKONTROL2") })
+    {
+        ControlSurfaceBoards boards(m_doc);
+        QVERIFY2(boards.addBoardOfType(type), qPrintable(type));    // not plugged in: drawn all the same
+        settle();
+        const quint32 universe = boards.board(boards.currentRow()).universe;
+        SurfaceMaps maps(m_doc);
+        settle();
+        SurfaceMapView *mv = maps.view(universe);
+        QVERIFY2(mv != nullptr, qPrintable(type));
+        // The desk's own keys in their own colours and words, as with the board here.
+        for (const SurfaceLayout::Role &r : mv->layout().roles())
+            if (r.seed && r.role == QLatin1String("go"))
+                QCOMPARE(mv->role(r.channel), QStringLiteral("go"));
+            else if (r.seed && r.role == QLatin1String("stop"))
+                QVERIFY2(mv->jobText(r.channel).endsWith(QStringLiteral("STOP")), qPrintable(type + mv->jobText(r.channel)));
+        for (const int width : { mv->minimumSizeHint().width(), 1300 })
+        {
+            mv->setFixedSize(width, mv->heightForWidth(width));     // its layout leaves it so
+            const QImage img = mv->grab().toImage();
+            const double dpr = img.devicePixelRatio();
+            int used = 0, unused = 0;
+            for (const SurfaceLayout::Control &c : mv->layout().controls())
+            {
+                if (c.isFader() || c.turns() || c.kind == SurfaceLayout::Indicator || c.shape == SurfaceLayout::Panel)
+                    continue;
+                QHash<QRgb, int> counts;
+                const QRect in = mv->cellRect(c.channel).adjusted(4, 4, -4, -4);
+                for (int y = in.top(); y <= in.bottom(); ++y)
+                    for (int x = in.left(); x <= in.right(); ++x)
+                        ++counts[img.pixel(int((x + 0.5) * dpr), int((y + 0.5) * dpr))];
+                if (counts.isEmpty())
+                    continue;
+                QRgb most = counts.constBegin().key();
+                for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
+                    if (it.value() > counts.value(most))
+                        most = it.key();
+                const double seen = contrast(QColor(most), boardColour);
+                const QString where = QStringLiteral("%1 at %2 px: %3 (%4) is %5, %6 to 1 on the board")
+                                          .arg(type).arg(width).arg(c.face, mv->jobText(c.channel), QColor(most).name()).arg(seen);
+                if (mv->group(c.channel) == SurfaceMapView::Free)
+                {
+                    ++unused;
+                    QVERIFY2(seen < 1.3, qPrintable(where));
+                }
+                else if (!mv->isDim(c.channel))
+                {
+                    ++used;
+                    QVERIFY2(seen >= 2.0, qPrintable(where));
+                }
+            }
+            QVERIFY2(used > 0 && unused > 0, qPrintable(QStringLiteral("%1: %2 used, %3 not").arg(type).arg(used).arg(unused)));
+        }
+        ++boardsSeen;
+    }
+    QCOMPARE(boardsSeen, 5);
+}
+
+/* The owner's nit 2026-12-25 ("doesn't show the controller unless connected? I see nothing dual
+   sense and ps4"): with no pad here each kind is listed, drawn with what its buttons do, and has
+   the steps that connect it. */
+void SurfaceMap_Test::gameControllersAreDrawnWithNoneHere()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);            // none is here, and none is counted
+    QCOMPARE(boards->listedCount(), 3);
+    QTreeWidgetItem *section = boards->sectionItem(ControlSurfaceBoards::Controllers);
+    QVERIFY(section != nullptr);
+    QCOMPARE(section->text(0), QStringLiteral("Game Controllers"));
+    QStringList names;
+    for (int i = 0; i < section->childCount(); ++i)
+        names << section->child(i)->text(0);
+    QCOMPARE(names, QStringList({ QStringLiteral("DualSense (PS5)"), QStringLiteral("DualShock 4 (PS4)"), QStringLiteral("Xbox") }));
+
+    const QStringList faces = { QStringLiteral("Cross"), QStringLiteral("Cross"), QStringLiteral("A") };
+    for (int row = 0; row < 3; ++row)
+    {
+        boards->setCurrentRow(row);
+        QCOMPARE(boards->currentRow(), row);
+        QCOMPARE(boards->board(row).state, QStringLiteral("Not connected"));
+        FocusControlMap *map = boards->padPicture(row);
+        QVERIFY(map != nullptr && map->isVisibleTo(w));
+        QCOMPARE(map->family(), row == 0 ? PadNames::DualSense : row == 1 ? PadNames::DualShock4 : PadNames::Xbox);
+        QCOMPARE(map->roleNote(GamepadRole::A), QStringLiteral("GO or hit H1"));
+        QCOMPARE(map->roleNote(GamepadRole::RightTrigger), QStringLiteral("Hold for hits"));
+        QVERIFY2(boards->hitsLabel(row)->text().contains(faces.at(row)), qPrintable(boards->hitsLabel(row)->text()));
+        QVERIFY(boards->testButton(row) == nullptr);        // nothing to test
+        QPushButton *how = boards->connectButton(row);
+        QVERIFY(how != nullptr && how->isVisibleTo(w));
+        QCOMPARE(how->text(), QString::fromUtf8("How to Connect…"));
+    }
+    // How to Connect… is that kind's steps, and says no such pad is here.
+    boards->setCurrentRow(1);
+    boards->connectButton(1)->click();
+    PadPairingHelp *help = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (help == nullptr)
+            help = qobject_cast<PadPairingHelp *>(top);
+    QVERIFY(help != nullptr && help->isVisible());
+    QVERIFY2(help->windowTitle().contains(QStringLiteral("DualShock 4")), qPrintable(help->windowTitle()));
+    help->close();
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        for (const QSize &sz : { QSize(1100, 760), QSize(924, 530) })
+        {
+            w->resize(sz);
+            for (int row = 0; row < 3; ++row)
+            {
+                boards->setCurrentRow(row);
+                QTest::qWait(60);
+                QVERIFY(w->grab().save(QStringLiteral("%1/pad-%2-%3x%4.png").arg(shots).arg(row).arg(sz.width()).arg(sz.height())));
+            }
+        }
     }
 }
 

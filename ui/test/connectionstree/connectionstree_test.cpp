@@ -55,6 +55,9 @@
 #include "controllertestpanel.h"
 #include "controlsurfaceswindow.h"
 #include "controlsurfaceboards.h"
+#include "focuscontrolmap.h"
+#include "gamepadrole.h"
+#include "padnames.h"
 #include <QListWidget>
 #include "patchlistdialog.h"
 
@@ -842,6 +845,72 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QVERIFY(!boards->jobSwitch(away, ControllerJobs::RunCues)->isChecked());
     boards->jobSwitch(away, ControllerJobs::RunCues)->click();
     QCOMPARE(jobs->jobsOf(second), ControllerJobs::Jobs(ControllerJobs::AllJobs));
+}
+
+/* Control ▸ Control Surfaces…: the DualSense line that says what one does
+   (none here) gives way to the pad when one is connected, and the pick goes
+   with it; its drawing follows the jobs it is given. */
+void ConnectionsTree_Test::aConnectedPadTakesItsKindsLine()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    ControllerJobs *jobs = m_doc->programmer()->controllerJobs();
+    QPointer<ControlSurfacesWindow> win;
+    auto restore = qScopeGuard([stub, jobs, &win]() {
+        stub->m_connectionInfo.clear();
+        stub->m_lineDeviceKind.clear();
+        jobs->resetAll();
+        if (win != nullptr)
+            win->close();
+        QApplication::processEvents();
+    });
+    jobs->resetAll();
+    stub->m_linesAreHardware = true;
+    stub->m_lineNames = QStringList() << QStringLiteral("DualSense Wireless Controller");
+    win = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    ControlSurfaceBoards *boards = win->boards();
+    int kinds = 0, sense = -1;
+    for (int i = 0; i < boards->listedCount(); ++i)
+        if (boards->board(i).kindOnly)
+        {
+            ++kinds;
+            if (boards->board(i).kind == QLatin1String("dualsense"))
+                sense = i;
+        }
+    QCOMPARE(kinds, 3);
+    QVERIFY(sense >= boards->rowCount());
+    boards->setCurrentRow(sense);
+    QVERIFY(boards->connectButton(sense) != nullptr);
+
+    // Connected: its own line, picked, and no line of its kind beside it.
+    stub->m_connectionInfo = { { 0, QStringLiteral("Bluetooth") } };
+    stub->m_lineDeviceKind = { { 0, QStringLiteral("dualsense") } };
+    boards->refresh();
+    const int row = boards->currentRow();
+    QVERIFY(row >= 0 && row < boards->rowCount());
+    QVERIFY(boards->board(row).pad && boards->board(row).plugged && !boards->board(row).kindOnly);
+    kinds = 0;
+    for (int i = 0; i < boards->listedCount(); ++i)
+        kinds += boards->board(i).kindOnly ? 1 : 0;
+    QCOMPARE(kinds, 2);
+    QCOMPARE(boards->sectionItem(ControlSurfaceBoards::Controllers)->text(0), QStringLiteral("Game Controllers (1)"));
+    QVERIFY(boards->connectButton(row) == nullptr);
+    QVERIFY(boards->testButton(row) != nullptr);
+
+    // Its drawing says what it does with the jobs it has.
+    FocusControlMap *map = boards->padPicture(row);
+    QVERIFY(map != nullptr && map->isVisibleTo(win));
+    QCOMPARE(map->family(), PadNames::DualSense);
+    QCOMPARE(map->roleNote(GamepadRole::A), QStringLiteral("GO or hit H1"));
+    QCOMPARE(map->roleNote(GamepadRole::LeftX), QStringLiteral("Follow spot"));
+    boards->jobSwitch(row, ControllerJobs::RunCues)->click();
+    QCOMPARE(map->roleNote(GamepadRole::A), QString());
+    QCOMPARE(map->roleNote(GamepadRole::LeftX), QStringLiteral("Follow spot"));
+    // One picture at a time: the test has its own.
+    boards->testButton(row)->click();
+    QVERIFY(win->controllerTest() != nullptr);
+    QVERIFY(!map->isVisibleTo(win));
+    boards->testButton(row)->click();
+    QVERIFY(map->isVisibleTo(win));
 }
 
 void ConnectionsTree_Test::targetAliasIsShownOnTheRow()
