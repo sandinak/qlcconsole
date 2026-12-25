@@ -89,7 +89,8 @@ The panel lists findings by severity:
 | **Note** | Tidy-up and paperwork. Never blocks anything. |
 
 Each row shows its check's id (PAT-01, CUE-07...) and what it found, in the
-show's own names. Hover a row for **why it matters**. Show **Open**,
+show's own names. A warning about many lights of one kind is one row: open it
+to see each light. Hover a row for **why it matters**. Show **Open**,
 **Not a Problem** or **All**, and type in **Search** to narrow the list.
 **Re-check** runs every check again.
 
@@ -189,6 +190,22 @@ in the design (docs/design/SHOW_REVIEW.md in the source).
   new one at once and its beam would land somewhere else until someone turned
   the head on its pipe, so the fix says which heads it left alone and does
   only their turn (and warns, as always, that a live beam moves).
+
+- **MOV-15** Colour ring left on in the dark: a head whose [colour
+  ring](show-tree.md#colour-rings) is still on in a cue where the light itself
+  is dark. The ring has no dimmer and keeps its last colour until something
+  changes it, so it glows through the dark cue, and move in black leaves the
+  head alone because it isn't dark. **One warning per kind of light** in a cue
+  list ("8 LED Movinghead+Circle"); open the row for the single lights, each
+  cue that turned the ring on and the dark cues after it. Turn the ring off in
+  the first dark cue. Or, where no look sets it, set only the ring's channel to
+  **HTP** with **Can fade** off (Channel Behaviour & Modifiers), and it goes
+  out whenever no look sets it. If it is meant to glow, or the dimmer dims the
+  ring on the real light, mark it Not a Problem: that covers every dark cue
+  after that same cue, and it comes back when a light or the ring's colour
+  changes, or another cue turns the ring on. A cue that sets the ring itself
+  while the light is dark is a ring look, and isn't listed. A light with a
+  master dimmer is taken to dim its ring.
 
 How long a move takes comes from the head's type: a moving head turns 180°
 in 0.4 s, a scanner in 0.1 s, pan and tilt together (the slower of the two).

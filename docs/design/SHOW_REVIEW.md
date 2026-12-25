@@ -345,6 +345,17 @@ jitter between cues and between identical heads. Data: `QLCChannel`
 `ControlByte` Fine. Says: *"Scene 03-02.01 sets Spot 2's pan but not its
 pan fine."* [scene]
 
+**MOV-15 Colour ring left on in the dark.** · W · moderate · built 0.7
+Asked for 2026-12-23: his 8 Circle spots kept their white ring from Setup
+through every dark cue, and move in black skipped them; "when this kinda
+thing comes up .. should be a warning that needs to be accepted in the
+check", and "by class of fixture .. not all 8". Dark is
+`CueOutput::lightChannels()`, the planner's own rule. The ring's value is
+carried cue to cue (LTP) unless its channel is forced to HTP. One finding per
+kind of fixture in a list; the fingerprint is the lights, their ring colours
+and the cues that turn the ring on, so another dark cue after the same one
+doesn't ask again. [list, kind]
+
 **MOV-13 An area left partly dark.** · N · moderate · v1 ✓
 Detects: a cue whose Aim look at an Area (with a size) leaves more than
 10% of it unlit (lit means at subject height and on the deck, riser or step

@@ -27,6 +27,7 @@
 #include "showtreemodel.h"
 
 class Doc;
+class Fixture;
 
 /**
  * What the checks of one Show Review run share (docs/design/SHOW_REVIEW.md
@@ -64,6 +65,13 @@ public:
     QList<quint32> targetFixtures(const ShowTree::Target &target) const;
 
     QString fixtureName(quint32 id) const;
+    /** @a ids by kind of fixture, most first: "8 LED Movinghead+Circle, 2
+     *  Junman" -- one line for a finding about many lights. */
+    QString kindsText(const QList<quint32> &ids) const;
+    /** The kind of fixture @a fx is, as a stable key and for people:
+     *  "Branson LED Movinghead+Circle" and "LED Movinghead+Circle". */
+    static QString kindKey(const Fixture *fx);
+    static QString kindName(const Fixture *fx);
     QString functionName(quint32 id) const;
     QString paletteName(quint32 id) const;
     /** "cue 2.5 Chorus (Act 1)" */
