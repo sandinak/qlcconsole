@@ -106,7 +106,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-tag{font-size:1.25em;font-style:italic;opacity:.85}
 .qc-cta{display:flex;flex-wrap:wrap;gap:.6em;margin:1.2em 0}
 .qc-btn{display:inline-block;padding:.55em 1.1em;border:1px solid currentColor;border-radius:6px;text-decoration:none}
-.qc-primary{background:#1f6feb;border-color:#1f6feb;color:#fff!important}
+.qc-primary{background:#ff9f2e;border-color:#ff9f2e;color:#1b1206!important}
 .qc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.5em;margin:1.5em 0}
 .qc-card{border:1px solid rgba(127,127,127,.3);border-radius:8px;overflow:hidden}
 .qc-card img{width:100%;height:170px;object-fit:cover;object-position:top left;display:block}
@@ -282,7 +282,13 @@ MDIT = (MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough
 
 
 def md_help(text, src_file):
+    # A wrapped line that starts "+ " (Shift\n+ Stop, a key chord) would
+    # start a list in CommonMark; in the help it never does.
+    text = re.sub(r"(?m)(?<=\S\n)([ \t]*)\+ ", r"\1\\+ ", text)
     h = MDIT.render(text)
+    # WordPress turns "--" into a dash outside <code>, so --web-bind in
+    # bold read "–web-bind"; as entities it stays two hyphens.
+    h = "".join(t if t.startswith("<") else t.replace("--", "&#45;&#45;") for t in re.split(r"(<[^>]+>)", h))
     h = re.sub(r"<p>\s*</p>", "", h)
     return rewrite(h, src_file)
 
@@ -1051,6 +1057,9 @@ def guide_body(p):
                 if text.strip():
                     chunks.append(md_help(text, path))
     h = "\n".join(chunks)
+    # The site's Keys switch shows each key the visitor's way, so the help's
+    # note that keys are written the Mac way would only contradict it.
+    h = re.sub(r"<blockquote>\s*<p>Shortcuts are written the Mac way\..*?</p>\s*</blockquote>\s*", "", h, flags=re.S)
     # The page's own title is WordPress's heading: a first heading that
     # says the same goes, its anchor stays.
     m = re.match(r'\s*<h([23]) id="([^"]+)">(.*?)</h\1>', h, re.S)
@@ -1099,14 +1108,30 @@ for i, p in enumerate(g_order):
     p.next = g_order[i + 1] if i + 1 < len(g_order) else None
     if p.parent and p.parent not in g_by_path:
         raise SystemExit(f"guide.txt: {p.path}: its parent {p.parent} is not a page before it")
+# Previous and Next walk a topic's own pages in order (the How do I… pages
+# sit in several sections of guide.txt, and Next used to leave the set after
+# one); past its last page they go on to what follows the topic.
+for t in g_order:
+    kids = [q for q in g_order if q.parent == t.path]
+    if not kids:
+        continue
+    run = [t] + kids
+    after = next((q for q in g_order[g_order.index(kids[-1]) + 1:] if q.parent != t.path), None)
+    for j, q in enumerate(run):
+        if j:
+            q.prev = run[j - 1]
+        q.next = run[j + 1] if j + 1 < len(run) else after
 
 guide_pages, find_list = [], []
 for i, p in enumerate(g_order):
     body = guide_body(p)
     body, has_keys = dual_keys(body)
-    crumbs = ['<a href="/guide/">Guide</a>', p.card["title"]]
-    if p.parent:
-        crumbs.append(f'<a href="{g_by_path[p.parent].url}">{g_by_path[p.parent].title}</a>')
+    # A topic's pages sit in its section (How do I… is under Get started on
+    # every one of them), and a name never shows twice in a row.
+    top = g_by_path[p.parent] if p.parent else p
+    crumbs = ['<a href="/guide/">Guide</a>', top.card["title"]]
+    if p.parent and top.title != top.card["title"]:
+        crumbs.append(f'<a href="{top.url}">{top.title}</a>')
     pn = '<nav class="qc-prevnext" aria-label="Previous and next">'
     if p.prev:
         pn += f'<a class="qc-prev" href="{p.prev.url}"><span>← Previous</span>{p.prev.title}</a>'
@@ -1124,7 +1149,7 @@ for i, p in enumerate(g_order):
         parts_html = (f'<nav class="qc-parts" aria-label="{topic.title}: its pages">'
                       f'<strong>{topic.title}, in {len(parts)} pages</strong><ol>{lis}</ol></nav>')
     src = guide_help_name(p)
-    foot = ('<p class="qc-gfoot">' + (f"In the app this is in the <em>{src}</em> guide: press F1 where you are, "
+    foot = ('<p class="qc-gfoot">' + (f"In the app this is in the <em>{src}</em>{'' if src.lower().endswith('guide') else ' guide'}: press F1 where you are, "
                                        "or open Help ▸ All Guides. " if src else "")
             + 'Something wrong or missing here? Tell us through <a href="/support/">Support</a>.</p>')
     content = (GUIDE_STYLE + f'<div class="qc-guide">'
@@ -1406,6 +1431,13 @@ def _band(p, trail, take_lede=True):
             + (f'<nav class="crumbs" aria-label="Breadcrumb">{crumbs}</nav>' if trail else "")
             + f'<h1>{htmlmod.escape(p["title"], quote=False)}</h1>{lede}</div></header>\n')
     p["content"] = head + "<!-- wp:html -->\n" + rest[:styles] + band + rest[styles:]
+# A table scrolls sideways in its own box on a narrow screen, never the
+# page, and its columns keep a readable width (they broke letter by letter).
+def _tables(c):
+    return re.sub(r'(?<!<div class="qc-roles-wrap">)(<table\b.*?</table>)', r'<div class="qc-tscroll">\1</div>', c, flags=re.S)
+for _p in pages + posts:
+    if _p.get("key", _p["slug"]) != "home":
+        _p["content"] = _tables(_p["content"])
 for _p in pages:
     key = _p.get("key", _p["slug"])
     if key in ("home", "news"):

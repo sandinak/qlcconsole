@@ -67,6 +67,8 @@ async function shot(pg, file, label, full) {
         } else {
             const tops = await pg.$$('.qh nav > ul > li.qh-sub');
             for (let i = 0; i < tops.length; i++) {
+                await pg.mouse.move(5, h - 5);
+                await pg.waitForTimeout(400);
                 const top = (await pg.$$('.qh nav > ul > li.qh-sub'))[i];
                 const label = (await top.$eval(':scope > a', a => a.textContent)).replace('▾', '').trim();
                 await top.hover();
@@ -82,6 +84,7 @@ async function shot(pg, file, label, full) {
                     await (await f.$('.qh-more')).click();
                 }
                 await pg.mouse.move(5, h - 5);
+                await pg.waitForTimeout(400);   // let the menu close before the next one opens
             }
         }
         // Labels a visitor sees twice in one menu.
@@ -130,8 +133,10 @@ async function shot(pg, file, label, full) {
                 res = await pg.goto(BASE + p, { waitUntil: 'load', timeout: 60000 }).catch(e => null);
             if (!res || res.status() >= 400) { notes.push(`${p}: answers ${res ? res.status() : 'nothing'}`); continue; }
             if (!pg.url().startsWith(BASE)) { notes.push(`${p}: sends the visitor on to ${pg.url()}`); continue; }
-            // Bring lazy pictures in before the whole-page picture.
+            // Bring lazy pictures in before the whole-page picture (a lazy
+            // picture not yet asked for counts as complete, so ask for all).
             await pg.evaluate(async () => {
+                for (const i of document.images) i.loading = 'eager';
                 for (let y = 0; y < document.body.scrollHeight; y += innerHeight) { scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); }
                 scrollTo(0, 0);
             });

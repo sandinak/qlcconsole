@@ -176,7 +176,7 @@ HEADER = ("""<style>
 .qband a:focus-visible{outline:3px solid #ff9f2e;outline-offset:2px;border-radius:4px}
 body:not(.home) .wp-block-post-content>h2,body:not(.home) .qc-guide h2{position:relative;padding-left:16px}
 body:not(.home) .wp-block-post-content>h2::before,body:not(.home) .qc-guide h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:4px;border-radius:2px;background:#ff9f2e}
-body:not(.home) .wp-block-post-content th{background:#f4f4f2}
+body:not(.home) .wp-block-post-content table:not(.qc-roles) th{background:#f4f4f2}
 /* the front page's first band sits right under the menu (its style tag, not the band, came first, so the theme spaced the band off) */
 .wp-block-post-content>.qx{margin-block-start:0}
 /* the reading area: long code and wide tables scroll in their own box, never the page */
@@ -184,9 +184,17 @@ body:not(.home) .wp-block-post-content th{background:#f4f4f2}
 .wp-block-post-content img{max-width:100%;height:auto}
 /* and nothing in it can widen the page (Chrome lets a block table's rows do so) */
 .wp-block-post-content{overflow-x:clip}
-.wp-block-post-content :not(pre)>code{overflow-wrap:anywhere}
+.wp-block-post-content p>code,.wp-block-post-content li>code{overflow-wrap:anywhere}
+.wp-block-post-content pre{background:#f4f4f2;border:1px solid #e4e4e0;border-radius:8px;padding:.8em 1em}
 .qc-roles-wrap{max-width:100%;contain:paint}
-@media(max-width:700px){.wp-block-post-content table:not(.qc-roles){display:block;overflow-x:auto;max-width:100%}}
+.qc-tscroll{overflow-x:auto;max-width:var(--wp--style--global--content-size,760px);margin:1em auto;contain:paint;
+ background:linear-gradient(90deg,#fff 30%,rgba(255,255,255,0)) left/40px 100% no-repeat local,linear-gradient(270deg,#fff 30%,rgba(255,255,255,0)) right/40px 100% no-repeat local,
+ radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.18),transparent) left/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.18),transparent) right/12px 100% no-repeat scroll}
+.wp-block-post-content .qc-tscroll>table{margin:0!important;max-width:none!important}
+@media(max-width:700px){.qc-tscroll th,.qc-tscroll td{min-width:7.5em}.qc-tscroll td:first-child,.qc-tscroll th:first-child{min-width:6em}}
+/* a guide's small headings read as headings */
+.qc-guide h4{font-size:1.12em;font-weight:700;margin:1.5em 0 .4em}
+.qc-guide h5,.qc-guide h6{font-size:1em;font-weight:700;margin:1.3em 0 .3em}
 /* gallery captions under their picture, not over it (on a phone they covered it) */
 .wp-block-gallery.has-nested-images figure.wp-block-image{flex-direction:column;align-items:stretch}
 .wp-block-gallery.has-nested-images figure.wp-block-image figcaption{position:static;background:none;color:inherit;max-height:none;overflow:visible;text-shadow:none;padding:.35em 0 0;font-size:13px;line-height:1.35;text-align:left}

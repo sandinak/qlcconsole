@@ -42,6 +42,10 @@ if [ ! -d site ]; then
     "${W[@]}" option update home "http://127.0.0.1:$PORT"
     "${W[@]}" option update siteurl "http://127.0.0.1:$PORT"
     "${W[@]}" rewrite structure '/%postname%/'
+    # WordPress's own sample Privacy page would take our page's address: rename it aside
+    for id in $("${W[@]}" post list --post_type=page --post_status=any --name=privacy-policy --field=ID); do
+        "${W[@]}" post update "$id" --post_name=wp-sample-privacy --post_status=draft
+    done
     [ "$WEBUSER" != "$(id -un)" ] && chown -R "$WEBUSER" site
 fi
 
@@ -49,6 +53,8 @@ OUT="$DIR/build"
 rm -rf "$OUT"
 python3 -I "$HERE/build.py" "$OUT"
 cp "$HERE"/mu-plugins/*.php "$OUT"/    # as publish.sh sends them
+# the course feedback form is installed by hand on the server (README)
+mkdir -p site/wp-content/mu-plugins && cp "$HERE"/wp/qlc-course-feedback.php site/wp-content/mu-plugins/
 # load.py runs WP-CLI as WP_USER through sudo, as on the server.
 WP_PATH="$DIR/site" WP_USER="$WEBUSER" WP_CLI="$DIR/wp-cli.phar" python3 "$HERE/load.py" "$OUT"
 [ "$WEBUSER" != "$(id -un)" ] && chown -R "$WEBUSER" site
