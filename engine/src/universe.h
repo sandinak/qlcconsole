@@ -648,6 +648,7 @@ protected:
     void processFaders();
     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`
     friend class PixelBoxes_Test;
+    friend class SteppedShow;         // the tests' hand-stepped clock
     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
     friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
     friend class SurfaceSim_Test;     // a board's layer ride on the output

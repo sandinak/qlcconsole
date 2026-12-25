@@ -186,6 +186,7 @@ class QLC_ENGINE_EXPORT PadRun final : public QObject
     // The rules' tests clear a notice and read the arm a focus put by.
     friend class PadRunRules_Test;
     friend class PadHit_Test;
+    friend class SteppedShow;       // the tests' hand-stepped clock
 
 public:
     PadRun(Doc *doc, ProgrammerController *pc, QObject *parent = nullptr);

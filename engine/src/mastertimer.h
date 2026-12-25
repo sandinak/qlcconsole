@@ -195,6 +195,7 @@ private:
 
     /** The tests drive ticks by hand; a friend instead of a test-side
      *  `#define private public`, which breaks standard headers. */
+    friend class SteppedShow;       // the tests' hand-stepped clock
     friend class PadRun_Test;
     friend class SystemTuning_Test;
     friend class ShowTree_Test;
