@@ -853,6 +853,16 @@ bool ControlSurfaceBoards::selectUniverse(quint32 universe)
     return false;
 }
 
+QString ControlSurfaceBoards::nameOf(quint32 universe) const
+{
+    if (universe == ControlMap::KeyboardUniverse)
+        return m_keyboardItem != nullptr ? m_keyboardItem->text(0) : QString();
+    for (const Row &r : m_rows)
+        if (!r.board.pad && (r.board.universe == universe || r.board.shared.contains(universe)))
+            return r.board.plugged ? r.board.name : tr("%1, not plugged in").arg(r.board.name);
+    return QString();
+}
+
 void ControlSurfaceBoards::setDetail(QWidget *detail)
 {
     m_detail = detail;

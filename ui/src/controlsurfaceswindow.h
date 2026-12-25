@@ -20,11 +20,14 @@
 
 #include <QDialog>
 
+#include "controlsearch.h"
 #include "qlcui_export.h"
 
 class ControlSurfaceBoards;
 class ControllerTestPanel;
 class ControlSurfacesPanel;
+class JumpSearch;
+class QLayout;
 class ControlMapPanel;
 class DeskSetupPanel;
 class QHideEvent;
@@ -44,6 +47,7 @@ class Doc;
  * if we need tabs per board they can be under there"): the one home of
  * everything a board does.
  *
+ * Over both, the search for a job on any board (JumpSearch, ControlSearch).
  * On the left, every surface (ControlSurfaceBoards): All Surfaces, the boards
  * plugged in and not configured, the show's boards plugged in or not, the
  * game controllers, the computer keyboard; Add…, Remove and Rescan under it.
@@ -92,6 +96,14 @@ public:
     void showTab(Tab tab);
     /** What is shown: BoardsTab, ControlMapTab, OptionsTab or DeskRolesTab. */
     Tab currentTab() const;
+    /** The search over the list and the surface picked: a job on any board,
+     *  plugged in or not, in any of its modes and pages ("Blind", "Hazard
+     *  hold"), by what it moves too ("curtain", "3.45"). A match picks its
+     *  board and rings its key on the drawing (one with no drawing: its row in
+     *  the list that has it), and foundLine() says what else the job takes (a
+     *  mode's key, Shift). It only looks. */
+    JumpSearch *searchBox() const { return m_search; }
+    QLabel *foundLine() const { return m_found; }
     /** Bring the Control Map tab forward with the part @p key in view (see openControlMap()). */
     void showControlMap(const QString &key);
 
@@ -126,8 +138,14 @@ private:
     void showPicked(quint32 universe, bool plugged);
     /** No button is drawn as the one Return presses: it presses none here. */
     void noDefaultButton();
+    /** The search box and what it found, in one row. */
+    QLayout *searchRow();
+    void goToControl(const ControlSearch::BoardMatch &match);
 
     Doc *m_doc;
+    JumpSearch *m_search;
+    QLabel *m_found;
+    QList<ControlSearch::BoardMatch> m_matches;
     QTabWidget *m_tabs;
     QTabWidget *m_boardTabs;
     ControlMapPanel *m_keyList;

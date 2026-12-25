@@ -204,6 +204,10 @@ public:
     int currentRow() const;
     /** Pick the board of @p universe; false when no row has it. */
     bool selectUniverse(quint32 universe);
+    /** What the list calls @p universe's board ("X-Touch", "FaderPort, not
+     *  plugged in"; ControlMap::KeyboardUniverse: "Computer Keyboard");
+     *  empty: it is not in the list. */
+    QString nameOf(quint32 universe) const;
     /** The widget under the board's own buttons (the window's map); shown
      *  only while the picked board is patched. */
     void setDetail(QWidget *detail);

@@ -26,6 +26,9 @@
 #include <QKeyEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
+#include <QTimer>
+#include <QHBoxLayout>
 #include <QSettings>
 #include <QTabBar>
 #include <QTableWidget>
@@ -42,6 +45,8 @@
 #include "surfacekeyline.h"
 #include "inputoutputmap.h"
 #include "controlmap.h"
+#include "deskrecord.h"
+#include "jumpsearch.h"
 #include <QLabel>
 #include <climits>
 #include "desksetuppanel.h"
@@ -214,8 +219,12 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
         QSettings().setValue(QStringLiteral("controlSurfacesWindow/allTab"), index);
     });
+    lay->addLayout(searchRow());
     lay->addWidget(m_panel);
     lay->addWidget(m_boards, 1);
+    // Tab goes from the search down; the window opens on the list, so ↑ ↓ pick a surface.
+    setTabOrder(m_search, m_boards->tree());
+    m_boards->tree()->setFocus(Qt::OtherFocusReason);
     QDialogButtonBox *close = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(close, &QDialogButtonBox::rejected, this, &QDialog::close);
     lay->addWidget(close);
@@ -224,6 +233,103 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
                                                                     : QRect(0, 0, 1024, 640);
     resize(sizeHint().expandedTo(QSize(1100, 760)).boundedTo(QSize(qMin(1100, avail.width() - 40),
                                                                     qMin(760, avail.height() - 110))));
+}
+
+QLayout *ControlSurfacesWindow::searchRow()
+{
+    QHBoxLayout *find = new QHBoxLayout();
+    m_search = new JumpSearch(this);
+    m_search->setObjectName(QStringLiteral("controlSurfacesSearch"));
+    m_search->setPlaceholderText(tr("Search the boards' jobs…"));
+    m_search->setAccessibleName(tr("Search the boards' jobs"));
+    m_search->setToolTip(tr("Find the control that does a job (Blind, Hazard hold), on any board, plugged in or not, "
+                            "and in any of its modes, or what moves a fixture or DMX address (3.45). ↑ ↓ move through "
+                            "the matches, Return shows one on its board, Esc clears it. It only looks: nothing is "
+                            "pressed."));
+    m_search->setMinimumWidth(220);
+    m_search->setMaximumWidth(320);
+    m_found = new QLabel(this);
+    m_found->setObjectName(QStringLiteral("controlSurfacesFound"));
+    m_found->setWordWrap(true);
+    m_found->setTextFormat(Qt::PlainText);
+    find->addWidget(m_search, 1);
+    find->addWidget(m_found, 2);
+    m_search->setFinder([this](const QString &text) {
+        ControlSearch search(m_doc, text);
+        m_matches = search.controls(m_panel->surfaceMaps()->views());
+        QList<JumpSearch::Row> rows;
+        for (ControlSearch::BoardMatch &m : m_matches)
+        {
+            // Where it is, as the list on the left calls it.
+            const QString listed = m_boards->nameOf(m.universe);
+            if (!listed.isEmpty())
+                m.where = listed;
+            rows << JumpSearch::Row{ m.name, m.needs.isEmpty() ? m.what : tr("%1 (%2)").arg(m.what, m.needs),
+                                     m.where };
+        }
+        return rows;
+    });
+    connect(m_search, &JumpSearch::picked, this, [this](int row) {
+        if (row >= 0 && row < m_matches.size())
+            goToControl(m_matches.at(row));
+    });
+    connect(m_search, &JumpSearch::finished, this, [this]() { m_boards->tree()->setFocus(Qt::OtherFocusReason); });
+    connect(m_search, &QLineEdit::textEdited, m_found, &QLabel::clear);
+    QShortcut *findKey = new QShortcut(QKeySequence::Find, this);
+    connect(findKey, &QShortcut::activated, this, [this]() {
+        m_search->setFocus(Qt::ShortcutFocusReason);
+        m_search->selectAll();
+    });
+    return find;
+}
+
+void ControlSurfacesWindow::goToControl(const ControlSearch::BoardMatch &match)
+{
+    const QString job = tr("%1 on %2: %3").arg(match.name, match.where, match.what);
+    m_found->setText(match.needs.isEmpty() ? job : tr("%1 (%2)").arg(job, match.needs));
+    const bool trigger = match.kind == ControlOwners::Trigger || match.kind == ControlOwners::EmergencyStop;
+    if (match.universe == ControlMap::KeyboardUniverse)
+    {
+        m_boards->pickPlace(ControlSurfaceBoards::ComputerKeyboard);
+        m_keyboard->showKey(match.universe, match.channel);
+        return;
+    }
+    if (!match.drawn)
+    {
+        // No drawing to ring it on: its row in its board's Key List, else where it is set up.
+        if (trigger && m_boards->selectUniverse(match.universe))
+        {
+            m_boardTabs->setCurrentWidget(m_keyList);
+            m_keyList->showKey(match.universe, match.channel);
+        }
+        else if (trigger)
+        {
+            showTab(ControlMapTab);
+            m_map->showKey(match.universe, match.channel);
+        }
+        else if (match.kind == ControlOwners::Desk && match.role >= 0)
+            showTab(match.role >= int(DeskRecord::HazardHold) ? HazardsTab : DeskRolesTab);
+        else
+            showTab(JobsTab);
+        return;
+    }
+    if (!m_boards->selectUniverse(match.universe))
+        return;
+    m_boardTabs->setCurrentIndex(0);        // Keys
+    SurfaceMapView *view = m_panel->surfaceMaps()->view(match.universe);
+    if (view == nullptr)
+        return;
+    view->setSelected(match.channel);
+    /* The board was hidden until now: its place is known once its page is
+       laid out. */
+    QTimer::singleShot(0, view, [this, view, channel = match.channel]() {
+        QScrollArea *scroll = findChild<QScrollArea *>(QStringLiteral("controlSurfacesBoardsScroll"));
+        if (scroll == nullptr || scroll->widget() == nullptr || !scroll->widget()->isAncestorOf(view))
+            return;
+        const QRect at = view->cellRect(channel);
+        const QPoint middle = view->mapTo(scroll->widget(), at.center());
+        scroll->ensureVisible(middle.x(), middle.y(), at.width() / 2 + 40, at.height() / 2 + 40);
+    });
 }
 
 void ControlSurfacesWindow::showEvent(QShowEvent *event)

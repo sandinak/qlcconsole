@@ -425,7 +425,7 @@ Boards are added and removed in Design, not in Operate.
   **Undo** brings it back. **Use as** is **Show console** (its usual keys) or
   **Busking** (every key is yours). **Lamp Test…** and **Print Key Labels…**
   are beside it.
-- **Key List**: the same keys as a list you can search by key or by job, with
+- **Key List**: the same keys as a list you can filter by key or by job, with
   the ones that do something first. A trigger has its **Works** place and its
   **When pressed** here. A key whose cue, hit or scene was deleted says *⚠
   Nothing: it fired a hit you deleted*, and **Remove It** at the top takes
@@ -498,6 +498,28 @@ on a board's universe. The **Control surfaces** page there is one line and
 one button, *Set up what this board does in Control ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
 Connections ▸ Devices has no Control Map row.
+
+### Finding a job on a board
+
+**Search the boards' jobs…** at the top of the window (⌘F) finds the control
+that does a job: type *Blind*, *Hazard hold* or a cue's name. Each match is
+the control, its job, the board, and what the job takes besides the key:
+*hold SHIFT*, or *Show Tree mode: press AUDIO TRACK first* when it is a job
+of another of the board's modes. A board that isn't plugged in is searched
+too, and its matches say so. A show's trigger on a key this computer has
+a job of its own for says so (*not on this computer: the key is Sub GO here*).
+A fixture's name (`curtain`) or a DMX
+address (`3.45`: universe 3, channel 45) finds the controls that move it.
+
+**Return** or a click shows it: the board is picked in the list, its **Keys**
+tab opens with the control picked on the drawing, and the line beside the
+search keeps saying what it needs. A computer key is picked in the **Computer
+Keyboard**'s list, and a trigger on a board with no drawing in that board's
+**Key List**. The search only looks; no job is done and nothing is sent to
+the board's motors or lights.
+
+The box over a **Key List** or the **Control Map** is another thing: it
+filters that one list.
 
 ### Game controllers
 
@@ -1564,7 +1586,9 @@ held).
   board stay there, and the Board Log names that board (its PLAY then says
   so in the footer).
 - **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
-  desk).
+  desk). **STOP** alone stops the list in place: **PLAY** brings the same cue
+  back. **SHIFT + REW** goes to the beginning: the first cue is next, and
+  nothing plays until **PLAY**.
 - **F1** to **F8**: **Sub GO** (on a cue with no sub-cues it fires that cue's hits: one hit as its own trigger would, a Flash while F1 is held; several in turn, the footer saying *Sub GO: hit Ooh (1 of 2)*), **Previous Song**, **Next Song**, **Blind**,
   **Edit Live: Store**, **F6** Blackout, and two that take **Shift**:
   **F7** Fade and Stop (5 s), **F8** Clear the Selection (alone they do
@@ -1776,7 +1800,8 @@ rings stay dark). What differs:
   a Timeline that follows live timecode is not paused from here, said), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
-  presses of it always get there; **FF** with no marker after the playhead
+  presses of it always get there; **SHIFT + REW** goes there in one press while
+  the Timeline isn't playing; **FF** with no marker after the playhead
   goes to the end of the show); each is lit (dim) while a press would move
   the playhead and dark when it would not (**REW** at the start, **FF** at
   the end). Every transport key follows that rule in the Timeline: lit dim

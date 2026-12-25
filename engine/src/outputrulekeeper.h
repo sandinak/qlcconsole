@@ -282,6 +282,15 @@ public:
      *  GO after it (noteGo()), a switch of mode or another show. It holds
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
+
+    /** Everything is being stopped (the emergency stop, FixtureRest::
+     *  stopAll()): a timeline this ends takes no look to hold. Counted, so
+     *  a run tells a stop during it from one before. Any thread. */
+    void noteStopAll();
+    quint32 stopAllCount() const;
+    /** The fixtures a stop holds where they are (holdStageMachinery()).
+     *  Any thread. */
+    QSet<quint32> stageMachineryHeldIds() const;
     /** A GO was carried out (ShowControl, a VC cue list, the Show tab).
      *  The first one after a stop lets the stage machinery it held go
      *  (holdStageMachinery()); an automatic GO (a StampScope) does not. */
@@ -1410,6 +1419,7 @@ private:
     void guessesChanged();
     void watchChaser(class Chaser *chaser);
     void emitMachineryChanged();
+    std::atomic<quint32> m_stopAllCount { 0 };
     mutable QMutex m_machineMutex;
     QVector<Machine> m_machines;
     /** What is held now: fixture -> its channels' values (guarded) */

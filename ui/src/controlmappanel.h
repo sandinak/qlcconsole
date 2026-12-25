@@ -78,6 +78,9 @@ public:
     /** Selects the row of @a target's trigger and scrolls to it (the Show
      *  Tree's "Controls here" opens the table at it). False: no such row. */
     bool selectTarget(const ControlMap::Target &target);
+    /** Selects the row of @p universe's control @p channel and scrolls to it,
+     *  with the filter cleared. False: no such row. */
+    bool showKey(quint32 universe, quint32 channel);
 
     /** The Encoder bank section (the scheme of a MIDI controller's
      *  endless encoders; docs/features/encoder-banks.md): the device's

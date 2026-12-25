@@ -603,10 +603,13 @@ jobs:
       # runner goes in SKIP below, with its reason, never silently.
       # (unittest.sh itself also works under MSYS2: ./unittest.sh ui build.)
       - name: Test
-        # Not a hang: the 335 test programs take 37-41 minutes here (the
+        # Not a hang: the 335 test programs took 37-41 minutes here (the
         # per-program seconds are printed), runner speed varies by a third,
         # and 45 left no margin once the train added tests (2026-12-07).
-        timeout-minutes: 60
+        # 60 ran out on 2026-12-24: next's last green runs took 54:50 and
+        # 54:35, and a branch with the hits train (363+ programs) was cut
+        # off at 60:00 with every finished program passing.
+        timeout-minutes: 90
         env:
           # The wall-clock asserts relax here as on the coverage leg: four
           # shared vCPUs whose speed swings ~2x within a day (showscale_test
@@ -928,6 +931,15 @@ jobs:
       - name: Test
         shell: bash
         run: cmake --build build --target check
+
+      # Which window is in front is macOS's own doing: off screen there is
+      # nothing to see, so this one test runs on the runner's real screen.
+      - name: Dialogs stay above the dialog they opened from (Cocoa)
+        shell: bash
+        run: |-
+          cd build/ui/test/windowspace
+          QLC_TEST_REAL_SCREEN=1 QT_QPA_PLATFORM=cocoa ./test.sh 2>&1 | tee windowspace.log
+          if grep -q "^SKIP" windowspace.log; then echo "it did not run on Cocoa"; exit 1; fi
 
       - name: Install
         shell: bash

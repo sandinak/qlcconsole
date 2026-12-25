@@ -1231,7 +1231,7 @@ void ShowTreeController::refireStep()
     }
     m_refireTimer->stop();
     m_refireHit = invalidId();
-    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+    const bool own = !m_doc->isLocked() && !m_previewHeld && !m_stopHeld && m_previewCue == hit;
     if (own && m_refireHeld)
         startFiredHit(hit);             // on while the key is held: its lamp, its row
     syncPreview();                      // and the preview's own hold on it, back
@@ -1468,8 +1468,15 @@ void ShowTreeController::playOutHit(quint32 hitId)
 {
     if (!m_pressClock.isValid())
         m_pressClock.start();
+    /* A trigger's own press started it, not pressHit(): pressed when it
+       started, not now, or a hit held for long stays on for a tap's time
+       after the key is up. */
     if (!m_pressedHits.contains(hitId))
-        m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    {
+        const Function *f = m_doc->function(lookFunction(hitId));
+        const qint64 on = f != nullptr && f->isRunning() ? qint64(f->elapsed()) : 0;
+        m_pressedHits.insert(hitId, m_pressClock.elapsed() - on);
+    }
     releaseHit(hitId);
 }
 
@@ -1723,11 +1730,11 @@ bool ShowTreeController::replayHit(quint32 hitId)
     if (f == nullptr || m_doc->masterTimer() == nullptr)
         return false;
     endReplay();
-    m_previewHeld = false;          // the latest action wins, as Play
     if (m_previewCue != hitId)
         previewCue(hitId);
-    else
-        syncPreview();
+    m_previewHeld = false;          // the latest action wins, as Play
+    releaseStopHold();
+    syncPreview();
     if (!isPreviewOnStage())
         return false;
     if (f->isRunning())

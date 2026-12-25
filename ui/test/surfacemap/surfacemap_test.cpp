@@ -2983,7 +2983,9 @@ void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
        let-go: the release is read from the board but still waits in the
        input patch when the hold's timer runs out. It must count as let go
        (not a hold): nothing blacks out. Forced here by running the timer's
-       end before the input is delivered. */
+       end before the input is delivered -- by hand, with a hold too long to
+       end by itself: 50 ms was over on a slow Mac before the key was seen to
+       arm (kronk, 2026-12-24). */
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
     SurfaceMaps maps(m_doc);
@@ -2996,7 +2998,7 @@ void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
     QVERIFY2(maps.applyJob(0, kBlackout, QStringLiteral("blackout"), &why), qPrintable(why));
     settle();
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(50);
+    guard->setHoldMs(60000);
     const auto back = qScopeGuard([this, guard]() {
         guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
         m_doc->setMode(Doc::Design);
@@ -3011,7 +3013,6 @@ void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
     // Read from the board, waiting in the input patch for the app's next frame.
     QVERIFY(apc.arrive(SimMidiDevice::bytesFor(kBlackout, 0)));
     QVERIFY(guard->isArming());
-    QThread::msleep(80);                // the hold's time passes while the app is busy
     QVERIFY(QMetaObject::invokeMethod(guard, "slotHeld", Qt::DirectConnection));
     QVERIFY2(!iom->blackout(), "a tap heard late made a blackout");
     QVERIFY(!guard->isArming());
@@ -3019,6 +3020,7 @@ void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
     settle();
     QVERIFY(!iom->blackout());
     // A real hold still works.
+    guard->setHoldMs(50);
     QVERIFY(apc.press(key));
     QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
     QVERIFY(apc.release(key));
