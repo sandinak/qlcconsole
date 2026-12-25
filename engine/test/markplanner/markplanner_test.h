@@ -50,6 +50,9 @@ private slots:
     void aHalfBuiltFrameIsNotDark();
     /** The "pre-positioning N heads" count follows the planner's pre-sets. */
     void thePresetCountFollowsThePlanner();
+    /** STOP ALL's rest lets go of the pre-sets itself: still held when it
+     *  wrote the rest, they wrote the next cue's colour back over it. */
+    void aStopLetsGoOfThePresets();
     /** Q38: a Show Tree list set On pre-positions with the show's setting
      *  off; a list set Off, or a cue flagged "Don't move in black into this
      *  cue", never does (and releases what was pre-set). */
