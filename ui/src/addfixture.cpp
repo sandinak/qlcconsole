@@ -760,9 +760,13 @@ void AddFixture::fillTree(const QString& selectManufacturer,
         {
             model = modit.next();
 
+            /* "Chauvet SlimPAR" finds Chauvet's SlimPAR, and the fixture
+               to select (one just fetched online) always shows. */
             if (filter.isEmpty() == false &&
                 manuf.toLower().contains(filter) == false &&
-                model.toLower().contains(filter) == false)
+                model.toLower().contains(filter) == false &&
+                QString(manuf + QLatin1Char(' ') + model).toLower().contains(filter) == false &&
+                (manuf != selectManufacturer || model != selectModel))
                     continue;
 
             if (manufAdded == false)

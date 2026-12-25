@@ -718,6 +718,35 @@ void AddFixture_Test::searchOnlineRefusesAFileThatIsNotTheListedOne()
     QVERIFY(QDir(QLCFixtureDefCache::userDefinitionDirectory()).entryList(QStringList() << QStringLiteral("*.qxf")).isEmpty());
 }
 
+/* Typed the way a person names a light ("Zzyzx Lights Beam 9"), the one
+   fetched online is selected once it is here, and a local fixture is found
+   by maker and model together too (found live 12-25: it was fetched and
+   installed, then hidden by the search box). */
+void AddFixture_Test::searchByMakerAndModelSelectsWhatItFetched()
+{
+    ScratchHome scratch;
+    QTemporaryDir site;
+    const QByteArray beam = onlineQxf(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 9"));
+    serveIndex(site, QStringLiteral("Beam 9"), beam, beam);
+
+    AddFixture af(NULL, m_doc);
+    af.onlineCheck()->setChecked(true);
+    af.m_searchEdit->setText(QStringLiteral("Zzyzx Lights Beam 9"));
+    QTreeWidgetItem *item = onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 9"));
+    QVERIFY(item != NULL);
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY2(af.fixtureDef() != NULL, qPrintable(af.m_fixturesCount->text()));
+    QCOMPARE(af.fixtureDef()->model(), QStringLiteral("Beam 9"));
+
+    // A fixture already here, typed as maker and model, is listed and kept.
+    AddFixture again(NULL, m_doc);
+    again.m_searchEdit->setText(QStringLiteral("zzyzx lights beam 9"));
+    QList<QTreeWidgetItem *> found = again.m_tree->findItems(QStringLiteral("Beam 9"),
+                                                             Qt::MatchExactly | Qt::MatchRecursive);
+    QCOMPARE(found.size(), 1);
+    QCOMPARE(found.first()->parent()->text(0), QStringLiteral("Zzyzx Lights"));
+}
+
 /* The real thing, by hand only (needs the network): with QLC_FIXTURE_LIVE=1,
    the published index (QLC_FIXTURE_INDEX_URL or the default) is read, an
    Open Fixture Library fixture this build doesn't ship is searched for,
@@ -756,7 +785,8 @@ void AddFixture_Test::searchOnlineLive()
     QVERIFY(item != NULL);
     QCOMPARE(item->text(1), QStringLiteral("Open Fixture Library"));
     af.m_tree->setCurrentItem(item);
-    QTRY_VERIFY_WITH_TIMEOUT(af.fixtureDef() != NULL || af.m_onlineError, 60000);
+    QTRY_VERIFY2_WITH_TIMEOUT(af.fixtureDef() != NULL || af.m_onlineError,
+                              qPrintable(af.m_fixturesCount->text()), 60000);
     QVERIFY2(af.fixtureDef() != NULL, qPrintable(af.m_fixturesCount->text()));
     QVERIFY(af.mode() != NULL);
 
