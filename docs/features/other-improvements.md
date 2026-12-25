@@ -44,7 +44,8 @@ When something holds the rig over the show, the footer says so in one
 amber chip: **Overrides: Park (3), Hold at end · Clear**. It lists Park,
 Highlight, Hold at end, Quick focus and Blind, and is hidden when none of
 them is on. Click it to let go of all of them at once (Quick focus asks
-first if it has unsaved offsets). If the rig looks wrong and you don't
+first if it has unsaved offsets). **Stop All** and **Fade and stop** let go
+of Highlight and Hold at end too, but never of Park. If the rig looks wrong and you don't
 know why, look there first.
 
 **Busking over cue 2.5** joins the list when a scene, chaser or effect you

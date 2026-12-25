@@ -128,6 +128,13 @@ private slots:
      *  look left standing under them; the run comes back on leaving. */
     void theEditIsAllThatShowsOverARunningList();
     void theCameraTagSaysWhatIsOnView();
+    void stopAllStaysStoppedUntilACueIsClicked_data();
+    void stopAllStaysStoppedUntilACueIsClicked();
+    void stopThenGoStaysOnTheCueInTheTree();
+    void stopAllStaysStoppedWithThePreviewOnAuto();
+    void stopAllStaysStoppedInSolo();
+    void inRehearsalAClickStaysOffTheStage_data();
+    void inRehearsalAClickStaysOffTheStage();
     /** UX-61 / F-04, bench D8: Build's Workbench has Record as a Cue only
      *  while a look worth recording is loaded, never on a cue; a click
      *  makes the cue and selects it in the Show Tree. WBP_SHOTS=<dir> also

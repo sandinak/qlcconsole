@@ -568,6 +568,10 @@ public:
      *  This is used from the fadeAndStopAll functionality */
     void setFaderFadeOut(int fadeTime);
 
+    /** STOP ALL: no function's fader fades out any more, the ones already on
+     *  their way included (GenericFader::cutFadeOut()). Any thread. */
+    void cutFaderFadeOuts();
+
     /** The faders of functions @a functionIDs write nothing until let go
      *  of (an empty set): they keep running, unseen. The Show Tree holds a
      *  cue list running for real off stage this way while its Design

@@ -855,6 +855,8 @@ void PixelBoxes_Test::aPersistentOnceBreathesAgainOnTheNextRun()
         go();                                       // tracked through
         run(200);
         QVERIFY(m_doc->showControl()->execute({ ShowControl::Stop, QString(), QString() }));
+        // Stop keeps its place: back to the cue that sets it.
+        QVERIFY(m_doc->showControl()->execute({ ShowControl::ToStart, QString(), QString() }));
         run(200);
     }
 }

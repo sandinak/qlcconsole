@@ -13485,7 +13485,7 @@ void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
     QVERIFY(view.contextInfoText().contains("In Main"));
 
     // GO plays the run: it holds the stage (amber), and STAGE names its cue.
-    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, st->cueNumber(*st->listOfCue(c1), 0), QString() }));
     settleDmx(m_doc);
     view.refreshLiveCues();
     QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Warn));

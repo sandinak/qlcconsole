@@ -47,6 +47,7 @@
 #include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QGuiApplication>
 #include <QApplication>
 #include <QTime>
 #include <QLocale>
@@ -1024,7 +1025,14 @@ void CueRunner::makeButtons()
         m_doc->showControl()->subGoRelease(m_size == Full ? ShowControl::RouteRunTab : ShowControl::RouteVcRunner);
     });
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
-    connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
+    connect(m_back, &QToolButton::clicked, this, [this]() {
+        if (QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier))
+            toStart();
+        else if (canBack(chaser()))
+            back();
+        else
+            emit said(tr("Nothing is playing to go back from. Shift + Back goes to the beginning."));
+    });
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);
     connect(m_stop, &QToolButton::clicked, this, &CueRunner::stopPressed);
     // Not a widget: it outlives a rebuild (setSize), so made once.
@@ -1860,6 +1868,8 @@ void CueRunner::buildFullLayout()
                 else if (m_doc->inputOutputMap()->blackout())
                     m_doc->inputOutputMap()->setBlackout(false);
             }
+            else if (m_recovery == RecoverStopDesign)
+                showStoppedCue();
             else if (!m_recoverCue.isEmpty())
                 load(m_recoverCue);
             clearRecovery();
@@ -1887,6 +1897,8 @@ void CueRunner::buildFullLayout()
             if (m_doc->mode() != Doc::Operate)
                 clearRecovery();
         });
+        // Design: stopped until a cue is clicked, shown or run.
+        connect(m_doc->showTree(), &ShowTreeController::stopHeldChanged, this, &CueRunner::onStopHeld);
     }
 
     /* R1: the Run tab at a glance. Two panes over the list, readable from
@@ -3229,6 +3241,11 @@ void CueRunner::back()
     execute(ShowControl::Back);
 }
 
+void CueRunner::toStart()
+{
+    execute(ShowControl::ToStart);
+}
+
 void CueRunner::subGo()
 {
     execute(ShowControl::SubGo);
@@ -3996,6 +4013,10 @@ void CueRunner::updateStates()
     const int standby = ch == nullptr ? -1 : sc->standbyStep(ch);
     const bool loaded = ch != nullptr && sc->loadedStep(ch->id()) >= 0;
     const int loadedSub = loaded ? sc->loadedSubCue(ch->id()) : -1;
+    // "GO brings it back" only while it does (another cue loaded, the beginning).
+    if (m_recovery == RecoverStop && !m_recoverCue.isEmpty() && standby >= 0
+        && (loaded || ch->stepCue(standby) != m_recoverCue))
+        clearRecovery();
     const int subNext = running && ch->isSubGoStep(cur) ? ch->nextSubCueIndex() : -1;
 
     // The fade of what plays: the sub-cue's own when it has sub-cues.
@@ -4238,7 +4259,8 @@ void CueRunner::updateStates()
             m_subBack->setVisible(showSubs);
         }
     }
-    m_back->setEnabled(canBack(ch));        // = running
+    // Stopped partway down: Shift + Back still has somewhere to go.
+    m_back->setEnabled(canBack(ch) || (standby >= 0 && standby != ch->firstPlayableStep()));
     refreshMachines(ch);
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
@@ -4251,7 +4273,7 @@ void CueRunner::updateStates()
         flags |= FlagGo;
     if (m_subGo->isEnabled())
         flags |= FlagSubGo;
-    if (m_back->isEnabled())
+    if (canBack(ch))
         flags |= FlagBack;
     if (m_subBack->isEnabled())
         flags |= FlagSubBack;
@@ -4272,7 +4294,8 @@ void CueRunner::updateStates()
 
 QString CueRunner::backTip()
 {
-    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)");
+    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped). Shift + click: back to the "
+              "beginning, the list's first cue is next and nothing plays until GO");
 }
 
 void CueRunner::refreshMachines(const Chaser *ch)
@@ -4955,6 +4978,8 @@ void CueRunner::setRecovery(Recovery kind, const QString &text, const QString &a
     m_recoverAct->setVisible(!action.isEmpty());
     m_recoverAct->setToolTip(kind == RecoverBlackout
         ? tr("Let the blackout go: the lights come back to the cues running underneath")
+        : kind == RecoverStopDesign
+        ? tr("Put this cue back on stage to work on. It doesn't run the cue list or move it on.")
         : tr("LOAD it: it waits on standby, nothing plays and the stage stays as it is. GO plays it."));
     applyGlanceColours();
     setMessageShown(m_recoverBar, true);
@@ -5017,8 +5042,64 @@ void CueRunner::onListStopped(quint32 chaserId)
     else
         text = all ? tr("Stopped everything at %1 (%2).").arg(what, clockNow())
                    : tr("Stopped at %1 (%2).").arg(what, clockNow());
-    setRecovery(all ? RecoverStopAll : RecoverStop, text,
-                cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+    // Stop stops in place: its cue is next already. Stop All offers it.
+    if (!all && !cue.isEmpty())
+        setRecovery(RecoverStop, tr("%1 GO brings it back.").arg(text), QString(), cue);
+    else
+        setRecovery(all ? RecoverStopAll : RecoverStop, text,
+                    cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+}
+
+quint32 CueRunner::stoppedCue() const
+{
+    // The Show Tree's cue, if it has one in edit; else the last one run.
+    const ShowTreeController *st = m_doc->showTree();
+    if (st->previewedCue() != ShowTree::invalidId())
+        return st->previewedCue();
+    const CueList *list = st->cueList(listId());
+    const Chaser *ch = chaser();
+    if (list == nullptr || ch == nullptr || m_lastPlayingStep < 0 || m_lastPlayingStep >= ch->stepsCount())
+        return ShowTree::invalidId();
+    const QString number = ch->stepCue(m_lastPlayingStep);
+    for (int i = 0; i < list->cues.count(); ++i)
+        if (st->cueNumber(*list, i) == number)
+            return list->cues.at(i).id;
+    return ShowTree::invalidId();
+}
+
+void CueRunner::onStopHeld(bool on)
+{
+    if (!on)
+    {
+        if (m_recovery == RecoverStopDesign)
+            clearRecovery();
+        return;
+    }
+    // Operate and Rehearsal have onListStopped()'s line; a compact Run none.
+    if (m_doc->mode() != Doc::Design || m_recoverBar == nullptr)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    const CueList *list = cueId == ShowTree::invalidId() ? nullptr : st->listOfCue(cueId);
+    setRecovery(RecoverStopDesign,
+                // Short: a longer line folds behind "+1 More" in a narrow window.
+                tr("STOPPED. Click a Show Tree cue, or GO."),
+                list == nullptr ? QString() : tr("Show Cue %1").arg(st->cueNumber(*list, list->indexOf(cueId))),
+                QString());
+    m_recoverText->setToolTip(tr("Everything was stopped at %1. Click a cue in the Show Tree to show it on stage "
+                                 "and work on it, or press GO to run the cue list.").arg(clockNow()));
+}
+
+void CueRunner::showStoppedCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    if (cueId == ShowTree::invalidId() || m_doc->mode() != Doc::Design)
+        return;
+    // Its own pick leaves the stage with this tab; the Show Tree's is its own.
+    if (st->previewedCue() != cueId)
+        m_pickedCue = cueId;
+    st->pickCue(cueId);
 }
 
 void CueRunner::onBlackoutChanged(bool on)

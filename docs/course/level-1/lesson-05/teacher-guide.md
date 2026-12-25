@@ -102,7 +102,7 @@ A cue that goes early or late is as wrong as the wrong colour.
 | You see | Likely cause | Say |
 |---|---|---|
 | GO pressed on "Standby" | Nerves | "Only on the word GO." |
-| GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, then GO starts again." |
+| GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, **⇧**-click **Back**, then GO starts again." |
 | "The wrong cue went" | A row was loaded (Load or Enter) by mistake | "Read NEXT / STANDBY before you GO." |
 | Clicked a cue, nothing on STANDBY | In Operate a click only picks | "Now press **Load** (or Enter)." |
 | File → Open is greyed | They're in Operate | "Stop (two presses), then click **Operate** at the top right: it goes back to Design." |

@@ -48,6 +48,8 @@ private slots:
     void aHitEndsByItself();
     void subGoAndFlashPlayTheHitOut();
     void theHitPickedInTheTreeIsNotOnUntilFired();
+    void stopAllHoldsReplayAndHitsBack();
+    void replayInRehearsalFiresAHit();
     void aHitWithNoIntensityLeavesADarkLightDark_data();
     void aHitWithNoIntensityLeavesADarkLightDark();
     void aCueShownFromAnywhereArmsItsHits();

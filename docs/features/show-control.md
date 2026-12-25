@@ -866,13 +866,13 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 | Command | What happens |
 |---|---|
-| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped — the first, if the list isn't playing. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
+| **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
 | **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
-| **STOP** | Stops the list. With a cue, only if that cue is the one playing. |
+| **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |
 | **PAUSE** / **RESUME** | Holds the list where it is, and carries on. |
-| **RESET** | Stops the list and forgets what's on standby. |
+| **RESET** | Stops the list and forgets what's on standby and where it stopped: GO starts at the first cue. |
 | **ALL OFF** | Stops everything that's running — the panic button. |
 
 ## After a crash

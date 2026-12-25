@@ -895,8 +895,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   clear them all.
 - **Control ▸ Hold at End** — when a show (the Shows timeline) stops or
   ends in Operate, its last look stays on the rig until the next cue
-  takes over, instead of going dark. Untick it to let a held look go (the
-  held channels go dark).
+  takes over, instead of going dark. Untick it, or press **Stop All** or
+  **Fade and stop**, to let a held look go (the held channels go dark; after
+  a stop, a curtain or kabuki it holds stays where it is).
 - **Control ▸ Exit Timeline Control** (Operate, while a show runs) hands
   the rig to the Virtual Console while the timeline's playhead keeps
   following timecode; untick it and the timeline takes over again from
@@ -906,8 +907,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   the list of changes to write into those scenes, and **Undo Last Store**
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
-  is the panic button. It stops everything and puts every fixture at
-  rest: fog and haze off, gobos, prisms and WLED effects out, each channel
+  is the panic button. The lights go dark at once, whatever fade out their
+  looks have; **Fade and stop** is the soft version. It stops everything and
+  puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that
   happens once the fade is over, unless something was started meanwhile.

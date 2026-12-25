@@ -568,6 +568,12 @@ void Workbench::buildHeader(QWidget *column)
                 m_stack->releaseRunHold();
             m_heldByRun = false;
             startPreview();
+            // Rehearsal: loading a cue holds it, Play is what shows it.
+            if (m_doc->isRehearsalMode() && m_stack != nullptr && m_stack->ownPreviewHeld())
+            {
+                m_stack->releaseRunHold();
+                m_stack->startOwnPreview();
+            }
         }
         updateOnRig();
     });
@@ -1341,7 +1347,9 @@ void Workbench::updateOnRig()
         onRigText(m_onRig, m_stack->ownPreviewText());
         onRigStyle(m_onRig, QString());
         m_playBtn->setText(tr("Play"));
-        m_playBtn->setToolTip(tr("Preview this instead of the running show (it runs on, unseen)"));
+        m_playBtn->setToolTip(m_doc->showTree() != nullptr && m_doc->showTree()->stopHeld()
+                                  ? tr("Everything was stopped: show this on the rig again")
+                                  : tr("Preview this instead of the running show (it runs on, unseen)"));
         m_playBtn->setVisible(true);
         return;
     }
@@ -3003,7 +3011,10 @@ void Workbench::holdForRun(QStringList *held)
 
 void Workbench::playPicked()
 {
-    if (m_doc->isLocked() || !m_heldByRun)
+    // Held by a GO, or everything stopped (STOP ALL): a cue clicked shows.
+    const bool stopped = m_doc->showTree() != nullptr && m_doc->showTree()->stopHeld();
+    // Rehearsal: a click there stays off the stage, only Play shows.
+    if (m_doc->isLocked() || m_doc->isRehearsalMode() || (!m_heldByRun && !stopped))
         return;
     m_previewHeld = false;
     m_heldByRun = false;

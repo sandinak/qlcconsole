@@ -1321,7 +1321,7 @@ QList<quint32> Doc::functionFunctions(quint32 fid) const
 }
 
 void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                          bool append) const
+                          bool append, const QSet<quint32> *only) const
 {
     if (m_lastLook == NULL)
         return;
@@ -1329,6 +1329,8 @@ void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
     QList<LastLookEffect::ChannelHold> holds;
     foreach (quint32 fxiId, functionFixtures(fid))
     {
+        if (only != NULL && !only->contains(fxiId))
+            continue;
         Fixture *fxi = fixture(fxiId);
         if (fxi == NULL)
             continue;

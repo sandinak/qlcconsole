@@ -6699,7 +6699,13 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
     }
     // The Show Tree's preview held back because GO took the stage (it was the old
     // toolbar's "Held" line): say so, and how to get it back.
-    if ((stage == Stage::Live || stage == Stage::NoList) && design && tree != nullptr
+    if (stage == Stage::NoList && design && tree != nullptr && tree->stopHeld())
+    {
+        text = tr("Stage: stopped");
+        tip = tr("STOP ALL stopped everything. Click a cue in the Show Tree to show it on the rig, or press GO "
+                 "to run the cue list. Click here for the Show Tree.");
+    }
+    else if ((stage == Stage::Live || stage == Stage::NoList) && design && tree != nullptr
         && tree->previewState() == ShowTreeController::PreviewState::Held)
         if (const ShowTree::CueList *hl = tree->listOfCue(tree->previewedCue()))
         {

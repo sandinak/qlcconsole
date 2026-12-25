@@ -265,7 +265,7 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Keys | Does |
 |---|---|
 | Space | Play / stop: the play chip (it says which); a Stop stops the songs too |
-| ⌘Space | Stop; on a stopped show, back to 0 |
+| ⌘Space | Stop; the playhead stays where it is (Return goes back to 0) |
 | Return (timeline focused) | The playhead to the start; a playing show plays on from there |
 | C (timeline focused) | Cycle (A-B repeat) on / off |
 | ⌥← / ⌥→ (timeline focused) | The playhead to the previous / next marker (Alt+Left / Alt+Right on Windows and Linux); just after a marker, ⌥← goes to the one before it |

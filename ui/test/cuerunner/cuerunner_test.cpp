@@ -1741,20 +1741,42 @@ void CueRunner_Test::aStopInOperateOffersTheCueBack()
     QTRY_VERIFY(runner.isRecoveryShown());
     QCOMPARE(runner.recovery(), CueRunner::RecoverStop);
     QVERIFY2(runner.recoveryText().startsWith("Stopped at 2 Two"), qPrintable(runner.recoveryText()));
-    QCOMPARE(runner.recoveryButton()->text(), QString("Load 2 as Standby"));
-    QCOMPARE(runner.recoveryButton()->focusPolicy(), Qt::NoFocus);
-
-    // LOAD, never play: the stage stays dark until GO.
-    runner.recoveryButton()->click();
+    // Stop stops in place: cue 2 is next already, nothing to load.
+    QVERIFY2(runner.recoveryText().endsWith("GO brings it back."), qPrintable(runner.recoveryText()));
+    QVERIFY(runner.recoveryButton()->isHidden());
     settle();
     runner.refresh();
-    QVERIFY(!runner.isRecoveryShown());
+    QVERIFY(runner.isRecoveryShown());
     QVERIFY(!runner.chaser()->isRunning());
     QVERIFY2(runner.standbyName().contains("2 Two"), qPrintable(runner.standbyName()));
     runner.goButton()->click();
     settle();
     runner.refresh();
     QVERIFY2(runner.onStageName().contains("2 Two"), qPrintable(runner.onStageName()));
+    QVERIFY(!runner.isRecoveryShown());
+
+    // Stopped again: Back alone does nothing, Shift + Back goes to the beginning.
+    runner.stop();
+    settle(3);
+    QTRY_VERIFY(runner.isRecoveryShown());
+    runner.refresh();
+    QToolButton *back = runner.findChild<QToolButton *>("crBack");
+    QVERIFY(back->isEnabled());
+    QSignalSpy said(&runner, &CueRunner::said);
+    back->click();
+    QCOMPARE(said.count(), 1);
+    QVERIFY(runner.standbyName().contains("2 Two"));
+    runner.show();
+    QTest::mouseClick(back, Qt::LeftButton, Qt::ShiftModifier);
+    QTest::mouseMove(runner.goButton());     // Qt keeps a test click's Shift until the next event
+    QTest::keyRelease(&runner, Qt::Key_Shift);
+    QCOMPARE(QGuiApplication::keyboardModifiers(), Qt::NoModifier);
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.standbyName().contains("1 One"), qPrintable(runner.standbyName()));
+    QVERIFY(!runner.isRecoveryShown());
+    QVERIFY(!runner.chaser()->isRunning());
+    QVERIFY(!back->isEnabled());
     m_doc->setMode(Doc::Design);
 }
 
@@ -1820,6 +1842,77 @@ void CueRunner_Test::designHasNoRecoveryStrip()
     QCoreApplication::processEvents();
     QVERIFY(!runner.isRecoveryShown());
     m_doc->inputOutputMap()->setBlackout(false);
+}
+
+/* STOP ALL in Design (thread 2026-12-23): the tab says it is stopped, and
+   its button shows the cue again without running the list. */
+void CueRunner_Test::stopAllInDesignSaysStoppedAndTheWayOut()
+{
+    show();
+    ShowTreeController *st = m_doc->showTree();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 700);
+    runner.show();
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    Chaser *ch = m_doc->showControl()->cueList(QString());
+    QVERIFY(ch != nullptr && ch->isRunning());
+    const QHash<quint32, uchar> one = settle(3);
+
+    runner.stopAllButton()->click();
+    const QHash<quint32, uchar> dark = settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(!ch->isRunning());
+    QVERIFY(dark != one);
+    QVERIFY(st->stopHeld());
+    QVERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverStopDesign);
+    QVERIFY2(runner.recoveryText().startsWith("STOPPED."), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Show Cue 1"));
+    // On the line itself in a small window, not behind "+1 More".
+    QTRY_VERIFY(runner.recoveryButton()->isVisible());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    runner.refresh();
+    if (!shots.isEmpty())
+        runner.grab().save(shots + QStringLiteral("/run-stopped-design-1024.png"));
+    QCOMPARE(runner.recoveryButton()->focusPolicy(), Qt::NoFocus);
+
+    // Shown to work on: the same light, no list started or moved on.
+    runner.recoveryButton()->click();
+    QCOMPARE(settle(12), one);
+    QCoreApplication::processEvents();
+    QVERIFY(!ch->isRunning());
+    QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), -1);
+    QVERIFY(!st->stopHeld());
+    QVERIFY(!runner.isRecoveryShown());
+
+    // Stopped again: a cue picked elsewhere clears it, and so does GO.
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    st->pickCue(st->previewedCue());
+    QVERIFY(!runner.isRecoveryShown());
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    runner.goButton()->click();
+    settle();
+    QTRY_VERIFY(!runner.isRecoveryShown());
+    QVERIFY(ch->isRunning());
+    QVERIFY(!st->stopHeld());
+
+    // Into Operate: the line was Design's.
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!runner.isRecoveryShown());
+    QVERIFY(!st->stopHeld());
+    m_doc->setMode(Doc::Design);
 }
 
 void CueRunner_Test::clickLoadsDoubleClickJumps()
@@ -2863,7 +2956,7 @@ void CueRunner_Test::vcActionsFromInputsAndKeys()
     emit io->inputValueChanged(0, 10, 200);
     emit io->inputValueChanged(0, 10, 220);
     settle();
-    QCOMPARE(ch->currentStepIndex(), 0);
+    QCOMPARE(ch->currentStepIndex(), 1);    // the cue it stopped on
     emit io->inputValueChanged(0, 10, 0);
     m_doc->setMode(Doc::Design);
 }
@@ -3176,6 +3269,7 @@ void CueRunner_Test::textColoursOnEveryLine()
     // The VC Cue Runner: NEXT and the upcoming lines.
     runner.stop();
     settle(3);
+    runner.toStart();
     QVERIFY(st->setListColour(ids[0], "Purple"));
     ScopedVc vc(m_doc);
     VirtualConsole *console = VirtualConsole::instance();

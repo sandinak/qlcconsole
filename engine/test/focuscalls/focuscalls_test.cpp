@@ -2558,6 +2558,7 @@ void FocusCalls_Test::aFocusCallCueArmsOnARealGo()
     // Skipped, the focus-call cue is passed over by GO: never armed.
     QVERIFY(st->setCuesSkipped({ focus }, true));
     QVERIFY(command(ShowControl::Stop));
+    QVERIFY(command(ShowControl::ToStart));     // Stop stays on its cue; from the top
     play(5);
     states.clear();
     QVERIFY(command(ShowControl::Go));

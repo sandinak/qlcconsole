@@ -362,6 +362,18 @@ void EffectScriptRunner::slotFunctionRemoved(quint32 fid)
     destroyInstancesForScene(fid);
 }
 
+void EffectScriptRunner::stopAtOnce()
+{
+    QSet<quint32> sceneIds;
+    {
+        QMutexLocker locker(&m_instanceMutex);
+        for (const EffectInstance *inst : std::as_const(m_instances))
+            sceneIds.insert(inst->sceneId());
+    }
+    for (quint32 sid : std::as_const(sceneIds))
+        destroyInstancesForScene(sid, false);
+}
+
 void EffectScriptRunner::slotDocCleared()
 {
     // File > New / Open: every scene is about to be deleted. Drop all

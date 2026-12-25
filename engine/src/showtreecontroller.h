@@ -303,6 +303,9 @@ public:
     /** The cue (or sub-cue) step @a step (and sub-cue @a subStep, -1:
      *  none) of a list's chaser plays (invalid: none). */
     quint32 cueOfStep(quint32 listId, int step, int subStep = -1) const;
+    /** Design: cue (or sub-cue) @a cueId was picked in the tree, so its
+     *  stopped list starts there on GO (ShowControl::pickPlace()). */
+    void startListAt(quint32 cueId);
     /** Cue @a cueId resolved as it plays (tracked, included, its own; a
      *  sub-cue from its cue). False: no such cue. */
     bool resolvedCue(quint32 cueId, ShowTree::ResolvedCue *out) const;
@@ -2250,6 +2253,29 @@ public:
     static constexpr int kReplayBackMs = 400;
     bool previewHeld() const { return m_previewHeld; }
 
+    /** Everything was just stopped (STOP ALL, ALL OFF, Fade and stop): the
+     *  preview goes with it and stays off. A refresh of the selection
+     *  (previewCue(): the Workbench's, the tab coming back, an edit baked)
+     *  brings nothing back; what lets go is asking for the stage -- a cue
+     *  picked (pickCue()), Play (resumePreview()), a GO -- or the mode
+     *  changing. Nothing in Operate, where nothing previews. Call it once
+     *  the functions were told to stop. UI thread. */
+    void holdForStop();
+    /** Rehearsal mode: the show has the stage, as in Operate, and a cue
+     *  clicked never takes it (his rule 2026-12-23, "in design only"). Play
+     *  (resumePreview()) still shows the cue in edit; the next cue clicked
+     *  ends that and the show is on stage again. */
+    bool picksStayOffStage() const;
+    /** Rehearsal: cue @a cueId selected, not the one shown by Play -- or
+     *  with a Solo playing -- the preview is held again. */
+    void holdPicksOffStage(quint32 cueId);
+    /** What is held stays held whatever is selected: until a pick, Play or
+     *  GO after STOP ALL; until Play in Rehearsal; while a list runs after
+     *  its GO. */
+    bool previewStaysHeld() const;
+    /** Stopped, and nothing asked for the stage since (holdForStop()). */
+    bool stopHeld() const { return m_stopHeld; }
+
     /** Live / blind (docs/design/LIVE_BLIND.md): the user picked cue
      *  @a cueId -- a click in the tree, the Workbench following it, a cue
      *  clicked in the Run in Design. The latest action wins: a hold by a
@@ -2402,6 +2428,8 @@ public:
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
+    /** holdForStop() (@a on, each time), or what lets it go. */
+    void stopHeldChanged(bool on);
     /** Replay pressed: cue (or hit) @a cueId, or its layer @a layerId
      *  (invalid: all of it), goes back and plays again. */
     void replayed(quint32 cueId, quint32 layerId);
@@ -2499,6 +2527,8 @@ private:
     void setEditedCue(quint32 cueId);
     /** A run took the stage: the preview stays off until Play. */
     bool m_previewHeld = false;
+    bool m_stopHeld = false;                //!< holdForStop()
+    void releaseStopHold();
     PreviewState m_previewState = PreviewState::Off;
     QList<quint32> m_previewRunning;
     /** replay(): the look before is up, then the cue plays. */

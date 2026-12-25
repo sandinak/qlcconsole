@@ -1318,6 +1318,11 @@ void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
     bt->m_timeline.stop();
     ticks(3);
     QCOMPARE(view->getTimeFromCursor(), stoppedAt);
+    // The screen's Stop too (the ▾ menu, its key): To Start is the way back.
+    m_manager->m_stopAction->trigger();
+    m_manager->m_stopAction->trigger();
+    ticks(3);
+    QCOMPARE(view->getTimeFromCursor(), stoppedAt);
 
     // REW: marker by marker, then the start; it never needs more presses than markers before it.
     m_show->setMarker(1000, 2000, QStringLiteral("One"));
