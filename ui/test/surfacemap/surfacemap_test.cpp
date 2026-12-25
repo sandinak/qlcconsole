@@ -63,6 +63,7 @@
 #include "addboarddialog.h"
 #include "controlmappanel.h"
 #include "surfacekeyline.h"
+#include "apputil.h"
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
 #include "track.h"
@@ -5398,6 +5399,8 @@ void SurfaceMap_Test::theWindowShots()
     if (dir.isEmpty())
         QSKIP("QLC_SHOT_DIR is not set");
     QDir().mkpath(dir);
+    if (!AppUtil::hasAppStyle())
+        AppUtil::installAppStyle();         // its tabs are centred, as App has them
     m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
     // One plugged in and set up, one plugged in that the show does not use, two of the show's not here.
     m_stub->m_hasFeedback = true;
