@@ -399,10 +399,15 @@ function(qlc_guard_test_programs dir)
             # again; a gate's 195 test apps in each of three legs, in a folder
             # that is new each time, cost 1.5 GB of memory only a restart gave
             # back, and 0.2 as plain programs (docs/dev/POOL_FAILURES.md).
-            # test.sh runs an .app first, so one from an older build goes.
+            # test.sh runs an .app first, so one from an older build goes,
+            # from where it was built: plugin tests build into build/plugins/
+            # (CMAKE_RUNTIME_OUTPUT_DIRECTORY), not their own directory.
             if(APPLE)
                 set_target_properties(${t} PROPERTIES MACOSX_BUNDLE FALSE)
-                get_target_property(bindir ${t} BINARY_DIR)
+                get_target_property(bindir ${t} RUNTIME_OUTPUT_DIRECTORY)
+                if(NOT bindir)
+                    get_target_property(bindir ${t} BINARY_DIR)
+                endif()
                 file(REMOVE_RECURSE "${bindir}/${t}.app")
             endif()
             get_target_property(srcs ${t} SOURCES)
