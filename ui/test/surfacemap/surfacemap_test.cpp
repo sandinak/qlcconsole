@@ -2721,12 +2721,14 @@ void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
     QVERIFY2(offered, "a board with no Shift has no Blackout to give");
     QVERIFY2(maps.applyJob(0, pad, QStringLiteral("blackout"), &why), qPrintable(why));
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(150);
+    guard->setHoldMs(60000);    // longer than a tap takes on a busy machine
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(mini.tap(QStringLiteral("#%1").arg(pad)));
-    QTest::qWait(250);
+    settle();
+    QVERIFY2(!guard->isArming(), "a tap left the Blackout key arming");
     QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of a no-Shift board's Blackout key blacked out a show in Operate");
+    guard->setHoldMs(150);
     QVERIFY(mini.press(QStringLiteral("#%1").arg(pad)));
     QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
     QVERIFY(mini.release(QStringLiteral("#%1").arg(pad)));

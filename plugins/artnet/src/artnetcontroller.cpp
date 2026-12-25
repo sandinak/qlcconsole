@@ -148,19 +148,24 @@ QHash<QHostAddress, ArtNetNodeInfo> ArtNetController::getNodesList()
 void ArtNetController::addUniverse(quint32 universe, ArtNetController::Type type)
 {
     qDebug() << "[ArtNet] addUniverse - universe" << universe << ", type" << type;
-    if (m_universeMap.contains(universe))
     {
-        m_universeMap[universe].type |= (int)type;
-    }
-    else
-    {
-        UniverseInfo info;
-        info.inputUniverse = universe;
-        info.outputAddress = m_broadcastAddr;
-        info.outputUniverse = universe;
-        info.outputTransmissionMode = Standard;
-        info.type = type;
-        m_universeMap[universe] = info;
+        // The other universes' threads read the map as they send (sendDmx()).
+        // Let go before slotPollTick(), which takes it too.
+        QMutexLocker locker(&m_dataMutex);
+        if (m_universeMap.contains(universe))
+        {
+            m_universeMap[universe].type |= (int)type;
+        }
+        else
+        {
+            UniverseInfo info;
+            info.inputUniverse = universe;
+            info.outputAddress = m_broadcastAddr;
+            info.outputUniverse = universe;
+            info.outputTransmissionMode = Standard;
+            info.type = type;
+            m_universeMap[universe] = info;
+        }
     }
 
     if (type == Output)
@@ -188,10 +193,13 @@ void ArtNetController::removeUniverse(quint32 universe, ArtNetController::Type t
 {
     if (m_universeMap.contains(universe))
     {
-        if (m_universeMap[universe].type == type)
-            m_universeMap.take(universe);
-        else
-            m_universeMap[universe].type &= ~type;
+        {
+            QMutexLocker locker(&m_dataMutex);
+            if (m_universeMap[universe].type == type)
+                m_universeMap.take(universe);
+            else
+                m_universeMap[universe].type &= ~type;
+        }
 
         if (type == Output && ((this->type() & Output) == 0))
         {

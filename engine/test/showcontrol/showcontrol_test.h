@@ -37,6 +37,9 @@ private slots:
     void cuesMatchAsNumbersOrAsText();
     void cueNumbersAndTheMainListAreSaved();
     void aCommandFindsItsList();
+    /** A list turned down (its Virtual Console fader, its frame's) stays
+     *  there through a GO, a GO to a cue and a Back */
+    void aListTurnedDownStaysThereThroughAGo();
     void goPlaysTheCueAndThenTheNext();
     void loadPutsACueOnStandby();
     void pauseResumeStopAndAllOff();

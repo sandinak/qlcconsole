@@ -1596,7 +1596,7 @@ void ProgrammerController::stepCurrentChaser(int direction)
     // whatever intensity was on the stack came out dark (found by the
     // Show only review's test, in Release).
     action.m_stepIndex = 0;
-    action.m_masterIntensity = 1.0;
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     chaser->setAction(action);
