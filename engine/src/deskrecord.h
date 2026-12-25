@@ -218,6 +218,10 @@ public:
     QList<Role> rolesOn(quint32 universe) const;
     /** Whether @p universe / @p channel is a live role here (and which). */
     bool isDeskControl(quint32 universe, quint32 channel, Role *role = nullptr) const;
+    /** As isDeskControl(), of a board that is not plugged in too: the role
+     *  this computer keeps on it. What a drawing says; a press is
+     *  isDeskControl()'s alone. */
+    bool deskControlOn(quint32 universe, quint32 channel, Role *role = nullptr) const;
     /** "APC MINI · Note 82 · on Universe 3", "not set", "off on this
      *  computer", "APC MINI is not patched in this show". */
     QString stateText(Role role) const;
@@ -278,6 +282,8 @@ public:
     /** Whether @p universe / @p channel is one of this computer's console
      *  jobs, live here now (and which: @p job its key). */
     bool isDeskJobControl(quint32 universe, quint32 channel, QString *job = nullptr) const;
+    /** As isDeskJobControl(), of a board that is not plugged in too. */
+    bool deskJobOn(quint32 universe, quint32 channel, QString *job = nullptr) const;
     /** Every live console job: (universe << 32 | channel) -> its key. */
     QHash<quint64, QString> liveJobs() const { return m_liveJobs; }
     /** Where @p job stands: live here, its board not connected, not
@@ -416,6 +422,21 @@ public:
 public:
     /** The desk's identity of the device on @p universe's input; empty: none. */
     QString identityOfUniverse(quint32 universe) const;
+    /** The same of the board there, plugged in or not (its kept input's
+     *  name): what is given to a key on its drawing is kept by this. */
+    QString boardIdentity(quint32 universe) const;
+    /** The device of @p universe's input is here now. */
+    bool isBoardHere(quint32 universe) const;
+    /** The board there is not plugged in and never was on this computer. */
+    bool isFirstTime(quint32 universe) const;
+    /** What such a board is given by itself when it is first plugged in
+     *  here, by control: its type's desk roles nothing has yet and its
+     *  console keys. Empty for a board this computer has had. */
+    QHash<quint32, QString> jobsWaiting(quint32 universe) const;
+    /** Give a board that is not plugged in its type's console keys now, as
+     *  the first plug-in would, so a key changed on its drawing stays
+     *  changed. True when any was given. */
+    bool giveDefaultJobs(quint32 universe);
     /** "Two devices are called APC MINI: …" for each set role whose
      *  device can't be told from another here; empty when none. */
     QString duplicateWarning() const;
@@ -719,6 +740,10 @@ private:
     /** @p universe's device went away or came back: what it held lets go. */
     void forgetHeld(quint32 universe);
     void forgetPatchUndo();
+    /** The plugin's and the device's names of the board there, here or not. */
+    void deviceOn(quint32 universe, QString *plugin, QString *device) const;
+    /** What is kept for the device @p from is @p to's: one board under two names. */
+    void moveIdentity(const QString &from, const QString &to);
     /** Lines of every input plugin with @p identity: (plugin, line). */
     QList<QPair<QLCIOPlugin *, quint32>> linesOf(const QString &identity) const;
 

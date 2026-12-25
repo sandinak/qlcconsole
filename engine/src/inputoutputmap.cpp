@@ -2990,6 +2990,53 @@ int InputOutputMap::lineForSameBoard(QLCIOPlugin *plugin, const Universe::Offlin
     return best;
 }
 
+bool InputOutputMap::isInputHere(quint32 universe) const
+{
+    const InputPatch *ip = universe < universesCount() ? inputPatch(universe) : NULL;
+    return ip != NULL && ip->plugin() != NULL;
+}
+
+bool InputOutputMap::keptInput(quint32 universe, Universe::OfflinePatch *kept) const
+{
+    if (universe >= universesCount() || isInputHere(universe))
+        return false;
+    const Universe *uni = m_universeArray.at(universe);
+    if (uni == NULL || uni->hasInputSlot())
+        return false;
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty())
+        {
+            if (kept != NULL)
+                *kept = op;
+            return true;
+        }
+    return false;
+}
+
+QString InputOutputMap::boardProfileName(quint32 universe) const
+{
+    if (universe >= universesCount())
+        return QString();
+    if (const InputPatch *ip = inputPatch(universe))
+        if (ip->plugin() != NULL || !ip->profileName().isEmpty())
+            return ip->profileName();
+    Universe::OfflinePatch kept;
+    return keptInput(universe, &kept) ? kept.profile : QString();
+}
+
+QLCInputProfile *InputOutputMap::boardProfile(quint32 universe) const
+{
+    if (universe >= universesCount())
+        return NULL;
+    if (const InputPatch *ip = inputPatch(universe))
+        if (ip->plugin() != NULL || ip->profile() != NULL)
+            return ip->profile();
+    Universe::OfflinePatch kept;
+    if (!keptInput(universe, &kept) || kept.profile.isEmpty())
+        return NULL;
+    return const_cast<InputOutputMap *>(this)->profile(kept.profile);
+}
+
 int InputOutputMap::adoptSameBoards()
 {
     IODeferral io;
@@ -3014,6 +3061,7 @@ int InputOutputMap::adoptSameBoards()
             Universe::OfflinePatch chosen = rec;
             chosen.uid = plugin->inputs().value(line);
             chosen.line = quint32(line);
+            emit keptInputAdopted(i, rec.plugin, rec.uid, quint32(line));
             uni->removeOfflinePatch(k);
             loadPatch(i, chosen);
             adopted++;

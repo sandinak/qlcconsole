@@ -335,6 +335,9 @@ public:
 
     /** Whether @p universe's board has strips or transport keys. */
     bool isBoard(quint32 universe) const;
+    /** The same, plugged in or not: what jobWords() and owns() say of a
+     *  board that is only drawn. Nothing is sent to one. */
+    bool isDrawnBoard(quint32 universe) const;
     /** Timeline only while the Timeline it was switched into is still the
      *  one open (a new show, another show or none: Cues). */
     Mode mode(quint32 universe) const;

@@ -84,10 +84,8 @@ bool ControlMap::blindIsOn() const
 quint32 ControlMap::shiftChannelOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return kNone;
-    return SurfaceLayout::forProfile(ip->profileName()).shiftChannel();
+    const QString profile = iom != nullptr && !isComputerControl(universe) ? iom->boardProfileName(universe) : QString();
+    return profile.isEmpty() ? kNone : SurfaceLayout::forProfile(profile).shiftChannel();
 }
 
 void ControlMap::noteShift(quint32 universe, quint32 channel, uchar value)
@@ -1291,13 +1289,12 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
     if (DeskRecord *desk = m_doc->deskRecord())
     {
         DeskRecord::Role role = DeskRecord::Go;
-        if (desk->isDeskControl(universe, channel, &role) && DeskRecord::isHazardRole(role))
+        if (desk->deskControlOn(universe, channel, &role) && DeskRecord::isHazardRole(role))
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
-    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+    if (iom != nullptr && universe != KeyboardUniverse && P1mScreen::isP1m(iom->boardProfileName(universe)) && P1mScreen::spotterPosition(channel) < 0)
         return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
                   "screen writes their name and state: use Put the Spotters on This Board.");
     if (const Binding *dj = deskJobAt(key(universe, channel)))
