@@ -58,6 +58,10 @@ private slots:
      *  Standby and Dismiss, each clicking the row's own button (same slot,
      *  same effect). Its buttons share one font size. */
     void foldedMessageKeepsItsButtons();
+    /** A DualSense gone: the amber line has How to Connect…; the click
+     *  opens the pairing steps and leaves the line up. Any other amber line
+     *  has no button. */
+    void aLostPadsLineHasHowToConnect();
 
 private:
     struct Message

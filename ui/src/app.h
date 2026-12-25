@@ -124,6 +124,7 @@ public:
 
 private:
     void init();
+    bool event(QEvent *event) override;
     void closeEvent(QCloseEvent*) override;
     void setActiveWindow(const QString& name);
     /** Open the assisted timecode-offset calibration dialog for the current show. */
@@ -289,6 +290,9 @@ public:
     /** A device input came or went (InputDeviceNotices): the notice line,
      *  amber while @p warning; a plain one puts itself away after a while. */
     void showInputDeviceNotice(const QString &text, bool warning);
+    /** Problem @p id (MessageLog) is the one on the line above the tabs
+     *  now; 0: none is. */
+    void setNoticeProblem(qint64 id);
     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
      *  offer (once per show) the qlcconsole view. True: offered. */
     bool offerConsoleViewAfterUpgrade();
@@ -458,6 +462,8 @@ private:
     bool m_classicAllowed = false;             ///< Back to Classic QLC+ chosen at Student, this show
     int m_levelSaveOverride = -1;              ///< Make Student Handout's level, while it writes
     QWidget *m_viewNotice = nullptr;
+    qint64 m_noticeProblem = 0;             //!< setNoticeProblem()
+    class QWidget *m_statusDetails = nullptr;   //!< showStatusDetails()'s window
     /** Board Q419 C: the show was read, or last saved, with the newer root
      *  (older builds refuse it); the first save that moves it there says so */
     bool m_showRootNew = false;

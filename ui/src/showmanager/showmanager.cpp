@@ -2219,6 +2219,7 @@ bool ShowManager::refuseWhileLocked()
         return false;
     const QString text = OperateLock::refusedText();
     setStatus(text);
+    emit refused(text);
     emit said(text);
     return true;
 }
@@ -4715,6 +4716,7 @@ void ShowManager::sayFollowingTimecode()
 {
     const QString why = followingTimecodeWhy();
     setStatus(why);
+    emit refused(why);
     emit said(why);
 }
 
@@ -6098,6 +6100,7 @@ void ShowManager::slotRehearse()
     if (!why.isEmpty())
     {
         setStatus(why);
+        emit refused(why);
         emit said(why);
         return;
     }
@@ -6130,6 +6133,7 @@ bool ShowManager::startRehearsal(const QString &student, const TeachingSettings:
     if (!why.isEmpty())
     {
         setStatus(why);
+        emit refused(why);
         emit said(why);
         return false;
     }

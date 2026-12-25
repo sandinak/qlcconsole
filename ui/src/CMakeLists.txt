@@ -105,6 +105,7 @@ add_library(${module_name}
     eosimportwizard.cpp eosimportwizard.h
     inputchanneleditor.cpp inputchanneleditor.h inputchanneleditor.ui
     inputdevicenotices.cpp inputdevicenotices.h
+    padpairinghelp.cpp padpairinghelp.h
     inputoutputmanager.cpp inputoutputmanager.h
     connectionstree.cpp connectionstree.h
     connectioneditor.cpp connectioneditor.h
@@ -264,6 +265,7 @@ add_library(${module_name}
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
+    messagelog.cpp messagelog.h
     boardlogdialog.cpp boardlogdialog.h
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h

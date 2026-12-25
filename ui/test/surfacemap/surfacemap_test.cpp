@@ -2431,8 +2431,10 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     settle();
     QVERIFY(xint.release(QStringLiteral("F1")));
     settle();
-    QVERIFY2(footerSays().startsWith(QStringLiteral("Sub GO: ")), qPrintable(footerSays()));
-    QVERIFY2(footerSays().contains(QStringLiteral("isn't playing")), qPrintable(footerSays()));
+    // A press that did nothing: in amber, where it stays (FooterBar::showProblem()).
+    const QString why = footer->problemLabel()->text();
+    QVERIFY2(footer->problemLabel()->isVisible() && why.contains(QStringLiteral("Sub GO: ")), qPrintable(why));
+    QVERIFY2(why.contains(QStringLiteral("isn't playing")), qPrintable(why));
     QVERIFY2(doc->surfaceSetup()->boardLog()->text(3).contains(QStringLiteral("Footer: Sub GO: ")),
              qPrintable(doc->surfaceSetup()->boardLog()->text(3).right(600)));
 
