@@ -191,6 +191,21 @@ public slots:
     void noteInput(quint32 universe, quint32 channel, uchar value);
     /** A value sent to the board's light (InputOutputMap::feedbackSent). */
     void noteLamp(quint32 universe, quint32 channel, uchar value);
+    /** A value sent to a motor fader (feedback, as sent): its cap is drawn there. */
+    void noteMotor(quint32 universe, quint32 channel, uchar value);
+    /** A mixer board's level meters now (BoardTransport::meterLevels():
+     *  strip by strip, 0-255, -1 nothing on it; empty: the board shows
+     *  none): lit on the board's printed meters, left to right, as the
+     *  board lights its own. */
+    void setMeterLevels(const QList<int> &levels);
+
+public:
+    /** How many of strip @p strip's meter LEDs are drawn lit now (0: dark).
+     *  Never the top, red one: a light at full is no overload. */
+    int meterLit(int strip) const;
+    /** The LEDs a meter of @p segments lights for @p level (0-255), as the
+     *  board does from the Mackie value (BoardTransport::mcuMeterValue()). */
+    static int litSegments(int level, int segments);
 
 signals:
     /** A control was clicked (its own channel), at @p globalPos. */
@@ -224,6 +239,8 @@ private:
         qint64 movedAt = -1;
     };
     int cellIndex(quint32 channel) const { return m_layout.indexOf(channel); }
+    /** Control @p i painted again, with what a fader draws past its travel. */
+    void updateControl(int i);
     /** Whether cell @p i is a key held down now (its last value not 0). */
     bool isHeld(int i) const;
     QRectF toWidget(const QRectF &grid) const;
@@ -249,6 +266,9 @@ private:
     mutable QHash<quint32, QString> m_subPainted;
     void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
     qint64 m_selected = -1;
+    QList<int> m_meterLevels;   ///< setMeterLevels()
+    /** The printed meters' indices in m_layout.printed(), left to right: strip 1's first. */
+    QList<int> meterOrder() const;
     QElapsedTimer m_clock;
     QTimer *m_fade;
 };

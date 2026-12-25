@@ -53,9 +53,13 @@ namespace HandProps
 
     /** The plot's right-click on targets @p targets (the one clicked first):
      *  Held By ▸ for hand props, Give Each a Prop ▸ for people, Lit By ▸ for
-     *  a candle. Edits are made in blocking @p blocking (the one the Studio
-     *  shows) through @p edit, which makes each one undo step. */
-    void fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &targets, quint32 blocking,
+     *  a candle. What they show is read in blocking @p shown (the one the
+     *  Studio shows). @p hold runs a change of who holds these props in the
+     *  blocking it picks (their home, the open cue, a set); a new prop is
+     *  given in blocking @p give; @p edit makes any other change one undo
+     *  step. */
+    void fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &targets, quint32 shown, quint32 give,
+                  const std::function<void(const QList<quint32> &, const std::function<void(quint32)> &)> &hold,
                   const std::function<void(const std::function<void()> &)> &edit);
 }
 

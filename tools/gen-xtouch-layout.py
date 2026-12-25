@@ -76,7 +76,7 @@ for i in range(8):
     key(152 + i, x, 0.0, 11, 9, (4.7, 10.7), 24)
     fader(513 + 4096 * i, 232 + i, x - 5.7)
     printed.append(dict(kind="panel", face="", **around(x - 5.3, -62.4, 20, 15)))
-    printed.append(dict(kind="meter", face="", **rect(x - 15.6, -45.5, 3.5, 50)))
+    printed.append(dict(kind="meter", face="", segments=8, **rect(x - 15.6, -45.5, 3.5, 50)))
     sections.append(dict(label=str(i + 1), **rect(x - 20.0, -107, 29.9, 264)))
 
 # Right of the strips, top to bottom.

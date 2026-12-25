@@ -99,6 +99,8 @@ class FixtureGroup;
  *   move 0.0.3 after 0.0.7       as a drag: numbered to fit its new place
  *   fade 3 0.0.3 thru 0.0.5      hold, track, block, cueonly, default too: the
  *                                cues named, not the selected one
+ *   target Announcer to DSC      the cue moves that stage target there: a mark
+ *                                of the show, a stage area, home or off stage
  *   note Wait for the bow · needswork [off] [0.0.3 …]
  *   timecode 00:01:23:10 [0.0.3] · called at 1:02.5 [0.0.3]
  *   add USTs [to Towers] · remove USTs [from Towers]   a layer's groups

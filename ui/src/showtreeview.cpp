@@ -98,6 +98,7 @@
 #include "linespreadpreview.h"
 #include "attributesections.h"
 #include "lineplanview.h"
+#include "targettracksview.h"
 #include "areacover.h"
 #include "lineformation.h"
 #include "monitorproperties.h"
@@ -2421,6 +2422,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             openSelectionInWorkbench();
             return;
         }
+        if (kind == MoveNode)
+        {
+            emit moveOnPlot(item->data(0, CueRole).toUInt(), item->data(0, TargetRole).toUInt());
+            return;
+        }
         if (item != nullptr && item->childCount() > 0)
             item->setExpanded(!item->isExpanded());
     });
@@ -3426,6 +3432,19 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(makeBoardEditBar(m_layerPage));
         // What it holds: each group a link (to it in the Library), with ✕ to
         // take it out of the layer (never its last).
+        m_layerTracksText = new QLabel(m_layerPage);
+        m_layerTracksText->setObjectName("stLayerTracksText");
+        m_layerTracksText->setWordWrap(true);
+        m_layerTracksText->setTextFormat(Qt::RichText);
+        connect(m_layerTracksText, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
+        m_layerTracks = new TargetTracksView(m_doc, m_layerPage);
+        m_layerTracks->setObjectName("stLayerTracks");
+        m_layerTracks->setFixedHeight(160);
+        connect(m_layerTracks, &TargetTracksView::pickRequested, this, [this](quint32 target) {
+            const quint32 cueId = m_layerTracks->cueId();
+            m_layerTracks->setMove(cueId, target);
+            m_layerTracksText->setText(moveText(cueId, target));
+        });
         m_layerContents = new QLabel(m_layerPage);
         m_layerContents->setObjectName("stLayerContents");
         m_layerContents->setWordWrap(true);
@@ -3485,6 +3504,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             }
         });
         v->addWidget(m_layerContents);
+        v->addWidget(m_layerTracksText);
+        v->addWidget(m_layerTracks);
         m_layerReuse = new QLabel(m_layerPage);
         m_layerReuse->setObjectName("stLayerReuse");
         m_layerReuse->setWordWrap(true);
@@ -3524,6 +3545,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(tip);
     }
     m_pages->addWidget(m_layerPage);
+    m_pages->addWidget(makeMovePage(m_pages));
     setupBoardEdit();
     vsplit->insertWidget(0, m_pages);
     vsplit->setStretchFactor(0, 3);
@@ -3793,6 +3815,19 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_targetSig = sig;
             m_libraryTimer->start();
         });
+        /* Where a cue moves a target is in its row: written again once the
+           change (a drag sends many) has settled, and only when a row says
+           something else. */
+        QTimer *moveTimer = new QTimer(this);
+        moveTimer->setSingleShot(true);
+        moveTimer->setInterval(150);
+        connect(moveTimer, &QTimer::timeout, this, [this]() {
+            const QString sig = movesSignature();
+            if (sig != m_movesSig)
+                buildTree();
+        });
+        connect(m_doc->monitorProperties(), &MonitorProperties::stageTargetsChanged, moveTimer,
+                [moveTimer]() { moveTimer->start(); });
     }
     /* A fixture's look or output rules changed (or one came or went): the
        Library's fixture and group icons, and the layers' -- the same icon as
@@ -4398,7 +4433,7 @@ QTreeWidgetItem *ShowTreeView::findItem(quint32 id, quint32 cueId) const
         const int kind = item->data(0, KindRole).toInt();
         if (kind == LayerNode && cueId != invalidId() && item->data(0, CueRole).toUInt() != cueId)
             continue;
-        if (kind == TrackedLayerNode || kind == LookFolderNode || kind == SectionNode)
+        if (kind == TrackedLayerNode || kind == LookFolderNode || kind == SectionNode || kind == MoveNode)
             continue;
         return item;
     }
@@ -4561,6 +4596,7 @@ void ShowTreeView::patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh)
 void ShowTreeView::buildTree()
 {
     ++m_buildCount;
+    m_movesSig = movesSignature();
     const ResolveScope resolveOnce(this);
     // A production added or removed shows or hides the switcher (Q75).
     updateProductionSwitcher();
@@ -4571,6 +4607,8 @@ void ShowTreeView::buildTree()
     // id of its own there); made the cue's own, by its layer there.
     const bool selTracked = currentKind() == TrackedLayerNode;
     const QString selTarget = selTracked ? m_tree->currentItem()->data(0, TargetRole).toString() : QString();
+    const bool selMove = currentKind() == MoveNode;
+    const quint32 selMoved = selMove ? m_tree->currentItem()->data(0, TargetRole).toUInt() : invalidId();
     const bool selFolder = currentKind() == LookFolderNode;
     const QString selFolderPath = selFolder ? m_tree->currentItem()->data(0, FolderRole).toString() : QString();
     const bool selSection = currentKind() == SectionNode;
@@ -4578,7 +4616,8 @@ void ShowTreeView::buildTree()
     // The rest of a multi-selection (own rows: a carried-in row has no id).
     QList<QPair<quint32, quint32>> alsoSelected;
     for (QTreeWidgetItem *item : m_tree->selectedItems())
-        if (item != m_tree->currentItem() && item->data(0, KindRole).toInt() != TrackedLayerNode)
+        if (item != m_tree->currentItem() && item->data(0, KindRole).toInt() != TrackedLayerNode
+            && item->data(0, KindRole).toInt() != MoveNode)
             alsoSelected << qMakePair(item->data(0, IdRole).toUInt(), item->data(0, CueRole).toUInt());
     const bool first = m_tree->topLevelItemCount() == 0;
     if (!first)
@@ -5274,6 +5313,10 @@ void ShowTreeView::buildTree()
                     }
                 }
 
+                // The targets it moves, and the moves that track in.
+                if (!list.looks)
+                    addMoveRows(ci, cue.id, grey);
+
                 // Its sub-cues (§3C): 4.1, 4.2... with Sub GO / auto badges.
                 if (!list.isSubCues() && !list.looks)
                     if (const CueList *subs = m_st->cueList(m_st->subCueList(cue.id)))
@@ -5454,6 +5497,14 @@ void ShowTreeView::buildTree()
                 break;
             }
     }
+    else if (selMove)
+    {
+        QTreeWidgetItem *found = findMove(selCue, selMoved);
+        if (found == nullptr)
+            found = findItem(selCue, invalidId());      // deleted: its cue
+        if (found != nullptr)
+            m_tree->setCurrentItem(found, 0, kSelectOnly);
+    }
     else if (selTracked)
     {
         QTreeWidgetItem *found = nullptr;
@@ -5521,7 +5572,7 @@ quint32 ShowTreeView::currentCueId() const
     const int kind = item->data(0, KindRole).toInt();
     if (kind == CueNode)
         return item->data(0, IdRole).toUInt();
-    if (kind == LayerNode || kind == TrackedLayerNode)
+    if (kind == LayerNode || kind == TrackedLayerNode || kind == MoveNode)
         return item->data(0, CueRole).toUInt();
     return invalidId();
 }
@@ -5559,7 +5610,7 @@ void ShowTreeView::slotTreeSelectionChanged()
                 songs << ControlMap::inSong(it->data(0, IdRole).toUInt(), it->data(0, SectionRole).toString());
             else if (kind == CueNode)
                 cueId = it->data(0, IdRole).toUInt();
-            else if (kind == LayerNode || kind == TrackedLayerNode)
+            else if (kind == LayerNode || kind == TrackedLayerNode || kind == MoveNode)
                 cueId = it->data(0, CueRole).toUInt();
             const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
             if (list != nullptr)
@@ -5825,12 +5876,13 @@ void ShowTreeView::updateButtons()
     m_newCue->setToolTip(looks ? tr("A new hit after the selected one, in its folder")
                                : tr("A new cue after the selected one, numbered for you (never renumbers)"));
     m_newCue->setEnabled(kind == ListNode || kind == CueNode || kind == LayerNode
-                         || kind == TrackedLayerNode || kind == LookFolderNode || kind == HitsNode);
+                         || kind == TrackedLayerNode || kind == MoveNode || kind == LookFolderNode || kind == HitsNode);
     m_addLayer->setEnabled(currentCueId() != invalidId());
     m_newSubCue->setEnabled(currentCueId() != invalidId() && !looks);
     m_newProductionAction->setVisible(m_st->productions().isEmpty());
     m_record->setEnabled(currentCueId() != invalidId() && !looks);
-    m_delete->setEnabled(kind != NoNode && kind != TrackedLayerNode);
+    m_delete->setEnabled(kind != NoNode && kind != TrackedLayerNode
+                         && (kind != MoveNode || m_tree->currentItem()->data(0, OwnMoveRole).toBool()));
     m_merge->setEnabled(selectedLayers().count() > 1);
     // One history: the tree's steps and the palette steps (P-D14).
     m_undo->setEnabled(m_st->canUndoShared());
@@ -6183,7 +6235,11 @@ void ShowTreeView::updateInspector()
     }
     const int index = list->indexOf(cueId);
 
-    if (kind == CueNode)
+    if (kind == MoveNode)
+    {
+        showMovePage(cueId, m_tree->currentItem()->data(0, TargetRole).toUInt());
+    }
+    else if (kind == CueNode)
     {
         showCuePage(*list, index);
     }
@@ -7443,6 +7499,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     // The board's encoders follow the layer open here (BoardCueEdit).
     setBoardOpenLayer(rl == nullptr ? invalidId() : cue.id,
                       own != nullptr ? own->target : rl != nullptr ? rl->target : Target());
+    showLayerTracks(cue.id, rl == nullptr ? invalidId() : rl->layerId);
     if (rl == nullptr)
     {
         m_layerContents->setVisible(false);
@@ -10290,24 +10347,34 @@ bool ShowTreeView::deleteSelected()
     // production is deleted only on its own, as it asks first.
     QList<quint32> cues;
     QList<QPair<quint32, quint32>> layers;
+    QMap<quint32, QList<quint32>> moves;        // cue -> its target moves
+    int moveCount = 0;
     for (QTreeWidgetItem *item : m_tree->selectedItems())
     {
         const int kind = item->data(0, KindRole).toInt();
         if (kind == CueNode)
             cues << item->data(0, IdRole).toUInt();
+        else if (kind == MoveNode && item->data(0, OwnMoveRole).toBool())
+        {
+            moves[item->data(0, CueRole).toUInt()] << item->data(0, TargetRole).toUInt();
+            ++moveCount;
+        }
         else if (kind == LayerNode)
             layers << qMakePair(item->data(0, CueRole).toUInt(), item->data(0, IdRole).toUInt());
         else if (kind == ProductionNode || kind == ListNode)
             return false;
     }
-    if (cues.count() + layers.count() < 2)
+    if (cues.count() + layers.count() + moveCount < 2)
         return false;
-    bool allHits = layers.isEmpty();
+    bool allHits = layers.isEmpty() && moveCount == 0;
     for (quint32 c : cues)
         allHits = allHits && m_st->isLook(c);
     m_st->beginBatch(allHits ? tr("Delete %1 hits").arg(cues.count())
-                             : tr("Delete %1 items").arg(cues.count() + layers.count()));
+                             : tr("Delete %1 items").arg(cues.count() + layers.count() + moveCount));
     bool ok = true;
+    for (auto it = moves.constBegin(); it != moves.constEnd(); ++it)
+        if (!cues.contains(it.key()))
+            ok &= m_st->deleteTargetMoves(it.key(), it.value());
     for (const QPair<quint32, quint32> &l : layers)
         if (!cues.contains(l.first))
             ok &= m_st->removeLayer(l.first, l.second);
@@ -10375,6 +10442,10 @@ void ShowTreeView::slotDelete()
         case LayerNode:
             m_st->removeLayer(currentCueId(), id);
             emit deletedByHand();
+        break;
+        case MoveNode:
+            if (m_st->deleteTargetMoves(currentCueId(), { m_tree->currentItem()->data(0, TargetRole).toUInt() }))
+                emit deletedByHand();
         break;
         default:
         break;
@@ -12437,6 +12508,11 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
 
     /* ---- This place: what can be made here ---- */
     /* On a cue or layer all four creators apply: one New submenu (UX-80). */
+    if (kind == MoveNode)
+    {
+        fillMoveMenu(menu, item);
+        return;
+    }
     const bool onCueOrLayer = (kind == CueNode || kind == LayerNode || kind == TrackedLayerNode) && !inLooks;
     QMenu *newMenu = onCueOrLayer ? menu.addMenu(ContextMenu::Place, tr("New"), QStringLiteral("stNewMenu")) : nullptr;
     auto addNew = [&](const QString &text, const std::function<void()> &fn, const QString &name = QString()) {
@@ -15197,6 +15273,7 @@ bool ShowTreeView::selectionInLooks() const
         case ListNode: return m_st->isLooks(item->data(0, IdRole).toUInt());
         case CueNode: return m_st->isLook(item->data(0, IdRole).toUInt());
         case LayerNode:
+        case MoveNode:
         case TrackedLayerNode: return m_st->isLook(item->data(0, CueRole).toUInt());
         default: break;
     }
@@ -15434,6 +15511,7 @@ bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *p
         break;
     case LayerNode:
     case TrackedLayerNode:
+    case MoveNode:
         cueId = item->data(0, CueRole).toUInt();
         break;
     default:

@@ -261,6 +261,49 @@ static void reattach(App *app, const QString &label)
     }
 }
 
+/* Move on the Plot… (a double-click on a target move's row): the Lighting
+   Studio comes forward recording in that cue, the target selected; back on
+   the Show Tree it no longer records. */
+void AppViews_Test::moveOnThePlotOpensTheStudioRecording()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = doc->monitorProperties()->addStageTarget();
+    t->setName("Announcer");
+    t->setPosition(QVector3D(2, 3, 0));
+    const quint32 prod = st->addProduction("Moves");
+    const quint32 list = st->addCueList(prod, "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    StageTarget::Blocked b;
+    b.hasOffset = true;
+    b.offset = QVector3D(3, 0, 0);
+    QVERIFY(st->recordTargetMoves(c1, { { t->id(), b } }));
+    const bool wasShown = m_app->isVisible();
+    m_app->show();
+    auto hide = qScopeGuard([&]() { m_app->setVisible(wasShown); });
+    m_app->showContext("Show Tree");
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    st->pickCue(c1);
+    emit view->moveOnPlot(c2, t->id());
+    QApplication::processEvents();
+    Monitor *plot = Monitor::instance();
+    QVERIFY(plot != nullptr && plot->isVisible());
+    QCOMPARE(st->movesCue(), c2);
+    TargetItem *item = nullptr;
+    for (QGraphicsItem *gi : plot->findChild<MonitorGraphicsView *>()->scene()->selectedItems())
+        if (item == nullptr)
+            item = dynamic_cast<TargetItem *>(gi);
+    QVERIFY(item != nullptr);
+    QCOMPARE(item->targetId(), t->id());
+    m_app->showContext("Show Tree");
+    QApplication::processEvents();
+    QVERIFY(!st->isRecordingMoves());
+    QVERIFY(st->removeProduction(prod));
+    doc->monitorProperties()->removeStageTarget(t->id());
+}
+
 void AppViews_Test::jumpingToADockedViewSurvivesAnEarlierDetach()
 {
     QTabWidget *tabs = m_app->m_tab;

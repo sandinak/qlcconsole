@@ -789,6 +789,14 @@ protected slots:
     /** Open the target edit dialog for the given target ID. */
     void slotEditTarget(quint32 tid);
 
+public:
+    /** The plot recording moves in the cue in edit, target @p targetId
+     *  selected. False when there is no cue to record in. */
+    bool recordTargetMove(quint32 targetId);
+
+protected:
+    void hideEvent(QHideEvent *event) override;
+
 private:
     /** The line at the top of Edit Target: it edits Default; this cue's
      *  blocking, and a button that switches the plot to it. A set picked
@@ -865,7 +873,13 @@ protected:
      *  plot that says so when it is not Default. */
     class QToolButton *m_blockingBtn = nullptr;
     void fillBlockingMenu(class QMenu *menu);
+    /** Over the plot while a drag changes something else than homes: what,
+     *  how many cues, and Done. */
+    QWidget   *m_blockingBar = nullptr;
     QLabel    *m_blockingBanner = nullptr;
+    class QToolButton *m_recordMovesBtn = nullptr;
+    void refreshBlockingBar();
+    void refreshRecordMoves();
     quint32    m_shownBlocking = 0;     ///< the blocking the plot last drew
     void fillBlockingCombo();
     void refreshBlocking();

@@ -132,7 +132,9 @@ public:
      *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
      *  Kinds: key, layer (its "colour" hex), panel, meter, strip (a touch
      *  strip's LED column). "local": a key
-     *  that works inside the board only, drawn dashed. */
+     *  that works inside the board only, drawn dashed. A meter's
+     *  "segments": its LEDs (the X-Touch's 8, the P1-M's 12, the default),
+     *  the top one red; the meters, left to right, are strips 1-8's. */
     struct Printed
     {
         QString kind;
@@ -144,6 +146,7 @@ public:
         /** "band": where its name is written, as a control's; none: on it. */
         QRectF band;
         bool local = false;
+        int segments = 12;
     };
 
     /** What the maker publishes about the board (its manual: "published":
@@ -211,6 +214,10 @@ public:
          *  strips have Behringer's backlight colours too (the strip state
          *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
         QString displayColour;
+        /** "meters": "mcu": a level meter per strip that Mackie Control
+         *  channel pressure lights (the X-Touch's eight LEDs, the P1-M's
+         *  twelve): each strip's live output there (boardtransportmeters.cpp). */
+        bool mcuMeters = false;
         int count() const { return int(faders.size()); }
     };
 

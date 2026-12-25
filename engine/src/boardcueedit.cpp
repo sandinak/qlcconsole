@@ -25,6 +25,8 @@
 #include "boardtransport.h"
 #include "controlmap.h"
 #include <QDateTime>
+#include <QScopeGuard>
+#include <algorithm>
 #include "doc.h"
 
 using namespace ShowTree;
@@ -375,6 +377,92 @@ bool BoardCueEdit::turnLight(quint32 fixtureId, LightPart part, int detents, con
     m_quiet = false;
     emit changed();
     return ok;
+}
+
+bool BoardCueEdit::turnLayer(quint32 cueId, const ShowTree::Target &target, LightPart part, int detents,
+                             const QHash<quint32, QList<int>> &shownColour, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (detents == 0 || target.isEmpty())
+        return false;
+    // The strip's layer for this turn; the one open from the tree again after it.
+    const quint32 wasCue = m_openCue;
+    const ShowTree::Target wasTarget = m_openTarget;
+    m_openCue = cueId;
+    m_openTarget = target;
+    const auto back = qScopeGuard([this, wasCue, wasTarget]() {
+        m_openCue = wasCue;
+        m_openTarget = wasTarget;
+        emit changed();
+    });
+    QString no;
+    if (part >= Red && part <= UV)
+    {
+        const int index = int(part) - int(Red);
+        // Each light's step from where it shows; the lights already at the end stay there.
+        QList<quint32> lights;
+        for (auto it = shownColour.constBegin(); it != shownColour.constEnd(); ++it)
+            if (it.value().value(index, -1) >= 0)
+                lights << it.key();
+        std::sort(lights.begin(), lights.end());
+        if (lights.isEmpty())
+            return refuse(tr("No colour mixing here."));
+        bool same = true;
+        for (quint32 fid : std::as_const(lights))
+            same = same && shownColour.value(fid) == shownColour.value(lights.first());
+        auto stepped = [&shownColour, index, detents](quint32 fid) {
+            return qBound(0, shownColour.value(fid).value(index) + detents * int(levelStep(false)), 255);
+        };
+        bool moves = false;
+        for (quint32 fid : std::as_const(lights))
+            moves = moves || stepped(fid) != shownColour.value(fid).value(index);
+        if (!moves)
+            return false;   // at the end already
+        if (!begin(&no))
+            return refuse(no);
+        if (same)
+            return m_session->setColourPart(index, stepped(lights.first()), shownColour.value(lights.first()));
+        // Mixed colours: each light's own, by the same amount.
+        bool ok = false;
+        for (quint32 fid : std::as_const(lights))
+        {
+            if (!pickQuietly(fid, why))
+                break;
+            ok = m_session->setColourPart(index, stepped(fid), shownColour.value(fid)) || ok;
+        }
+        m_quiet = true;
+        m_session->setScope(RefineSession::LayerScope);
+        m_quiet = false;
+        return ok;
+    }
+    if (!begin(&no))
+        return refuse(no);
+    if (part == Pan || part == Tilt)
+    {
+        const float step = float(detents) * degreeStep(false) * accelFor(1100 + int(part), false);
+        const bool ok = m_session->nudgePosition(part == Pan ? step : 0.0f, part == Tilt ? step : 0.0f);
+        // An aimed layer: the session says why (as a pad's stick).
+        if (ok)
+            emit aimedFromBoard();
+        return ok;
+    }
+    if (part == Zoom)
+        return m_session->nudgeZoom(float(detents) * degreeStep(false));
+    if (part == Focus)
+        return m_session->nudgeFocus(detents * focusStep(false));
+    if (part == Gobo)
+    {
+        m_session->setPage(RefineSession::GoboPage);
+        bool ok = false;
+        for (int i = 0; i < qMin(qAbs(detents), 8); ++i)
+            ok = m_session->stepPalette(detents > 0 ? 1 : -1) || ok;
+        return ok;
+    }
+    return false;
 }
 
 bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)

@@ -420,6 +420,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         if (band.size() == 4)
             pr.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         pr.local = o.value(QStringLiteral("local")).toBool();
+        pr.segments = qBound(2, o.value(QStringLiteral("segments")).toInt(12), 24);
         l.m_printed << pr;
     }
     const QJsonObject pub = root.value(QStringLiteral("published")).toObject();
@@ -523,6 +524,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     }
     else
         l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
+    l.m_strips.mcuMeters = strips.value(QStringLiteral("meters")).toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));

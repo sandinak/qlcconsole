@@ -53,7 +53,7 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h
@@ -113,6 +113,7 @@ add_library(${module_name} SHARED
     showtreepresses.cpp
     showtreehits.cpp
     showtreeblocking.cpp
+    showtreemoves.cpp
     showtreeproductions.cpp
     showtreesubcues.cpp
     showtreesubcueconvert.cpp
@@ -162,6 +163,7 @@ add_library(${module_name} SHARED
     stand.cpp stand.h
     tower.cpp tower.h
     performerfill.cpp performerfill.h
+    stagepoints.cpp stagepoints.h
     stagetarget.cpp stagetarget.h
     candleremote.cpp candleremote.h
     presses.cpp presses.h

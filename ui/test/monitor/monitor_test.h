@@ -570,6 +570,9 @@ private slots:
     void theTrussEditorsMenusOfferAddBar();
     void draggingATargetAnnouncesTheMove();
     void draggingATargetInABlockingLeavesDefault();
+    void aDragMovesTheHomeUnlessRecording();
+    void aMarkTakesItsMovesAlong();
+    void recordMovesInCueTurnsItselfOff();
     void aDropThatRedrawsThePlotMovesEveryTarget();
     void aMoverOnATopFaceStandsUpOrHangsDown();
     void aFixtureCanBeRaisedOntoATowersTopCap();

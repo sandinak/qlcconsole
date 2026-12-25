@@ -25,6 +25,7 @@
 #include "monitorproperties.h"
 #include "showtreecontroller.h"
 #include "../qlcui_export.h"
+#include <QPointer>
 #include <QGraphicsView>
 #include <QTimer>
 #include <QDragEnterEvent>
@@ -59,6 +60,7 @@ class NetworkReceiverItem;
 class NetworkRunItem;
 class QTimer;
 class TargetItem;
+class QMenu;
 class MonitorImageItem;
 class FreeStringHandles;
 struct StringAnchor;
@@ -577,6 +579,8 @@ public:
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
     void blockingChanged();
+    /** A move is tried part way (a board, the Show Tree): the targets only. */
+    void targetsPreviewed();
     /** Stack target readouts that would print over each other (screen px). */
     void stackTargetReadouts();
     /** The names of targets at one spot, one over the other. */
@@ -630,15 +634,50 @@ public:
     } m_lineDrag;
 
     /** Blocking (docs/design/BLOCKING.md): the targets in the blocking the
-     *  Studio shows (BlockingView), a dashed ghost at Default for each one
+     *  Studio shows (BlockingView), a dashed ghost at its home for each one
      *  moved in it, and a drag that writes the set, not Default. */
     QList<QGraphicsItem *> m_blockingGhosts;
     void updateBlockingGhosts();
-    /** Move @p moved to where their items were dropped, in set @p set. */
-    void moveTargetsInBlocking(const QList<class TargetItem *> &moved, quint32 set);
+    /** A drag of targets, by what it is for (docs/design/BLOCKING.md, "Moves
+     *  in a cue"): their homes; the open cue, while Record Moves in Cue is
+     *  on; a set picked by hand; or nothing until the person says which,
+     *  when the open cue already moves one of @p targets. */
+    enum class DragFor { Home, Cue, Set, Ask };
+    DragFor dragFor(const QList<quint32> &targets) const;
+    /** Where each target was dropped, metres, in the blocking shown. */
+    typedef QList<QPair<quint32, QVector3D>> TargetDrops;
+    TargetDrops targetDrops(const QList<class TargetItem *> &moved, quint32 set) const;
+    /** Move targets to where they were dropped: in set @p set, their homes
+     *  there, or in cue @p cue. One undo step each. */
+    void moveTargetsInBlocking(const TargetDrops &drops, quint32 set);
+    void moveTargetHomes(const TargetDrops &drops);
+    void recordTargetsInCue(const TargetDrops &drops, quint32 cue);
+    /** Run @p change on a set standing as the blocking shown does, and
+     *  record what it changed in @p cue: one step, on the plot's undo and
+     *  the Show Tree's. False when nothing changed. */
+    bool recordInCue(quint32 cue, const std::function<void(quint32 set)> &change, const QString &label = QString());
+    /** The Show Tree's last step, on the plot's undo too. */
+    void pushTreeUndo();
+    /** The cue in edit when the plot shows it (Design), else invalid. */
+    quint32 shownCue() const;
+    /** The open cue moves these: nothing is changed, and a menu at the drop
+     *  asks for the home or the cue. */
+    void askWhatDragIsFor(const TargetDrops &drops);
+    void askWhatChangeIsFor(const QList<quint32> &ids, const std::function<void()> &home,
+                            const std::function<void(quint32 cue)> &record);
+    /** Change who holds props @p ids, or put them down, where dragFor()
+     *  says: @p change is run on that blocking. */
+    void changeHold(const QList<quint32> &ids, const std::function<void(quint32 set)> &change);
+    QPointer<QMenu> m_moveAsk;
     /** Change line @p t's points in set @p set with @p edit; one undo step. */
     void editBlockedLine(StageTarget *t, quint32 set,
                          const std::function<QVector<QVector3D>(QVector<QVector3D>)> &edit);
+    /** Record line @p t with @p points in cue @p cue. */
+    void recordLineInCue(StageTarget *t, const QVector<QVector3D> &points, quint32 cue);
+    /** The open cue moves line @p t and nothing is recording: its points
+     *  stay, and a notice says why (once a drag). */
+    bool refuseLineEdit(const StageTarget *t);
+    quint32 m_lineRefused = 0xFFFFFFFF;
 
     /** Props someone holds (BLOCKING.md; monitorgraphicsview_heldprops.cpp):
      *  a staff or candle item drawn as itself, standing on the deck or in
@@ -656,6 +695,10 @@ public:
     void addOffStageItems(ContextMenu &cm, const QList<quint32> &targets);
     /** One undo step (TargetBlock): @p ids off stage in @p set, or back on. */
     bool setTargetsOffStage(const QList<quint32> &ids, quint32 set, bool off);
+public:
+    /** Record Moves in Cue on, with targets @p targets selected. False when
+     *  there is no cue to record in. */
+    bool startRecordingMoves(const QList<quint32> &targets);
     /** Switch the plot to blocking @p set and select target @p id there. */
     void moveTargetInBlocking(quint32 id, quint32 set);
     /** Whether any hand prop is held by someone (their items follow a move). */
@@ -671,7 +714,7 @@ public:
     void updateFollowSpotOverlay();
     /** The overlay's items (a ring, a label, a line a head): for tests. */
     QList<QGraphicsItem *> followSpotOverlayItems() const { return m_followItems; }
-    /** The blocking's "(Default)" rings, links and labels: for tests. */
+    /** The blocking's "(home)" rings, links and labels: for tests. */
     QList<QGraphicsItem *> blockingGhostItems() const { return m_blockingGhosts; }
     /** Keep @p item -- a label on a backing, its text a child of it -- upright
      *  as a whole while the view is turned (refreshLabelRotations()). */
@@ -1566,7 +1609,8 @@ signals:
 
 private:
     /** Aim targets may move: the plot is open, or they stay adjustable. */
-    bool targetsFreeOfPlotLock() const { return !m_layoutLocked || m_targetsAdjustableWhenLocked; }
+    bool targetsFreeOfPlotLock() const 
+    { return !m_layoutLocked || m_targetsAdjustableWhenLocked || m_recordingMoves; }
     /** A rubber band passes layer-locked objects by (they're click-through). */
     void dropLayerLockedFromRubberBand();
 
@@ -1845,6 +1889,8 @@ private:
         StructureDuplicate::Undo dupUndo;           ///< type == DuplicateSetup
         quint32 blockingSet = 0;                    ///< type == TargetBlock
         QHash<quint32, StageTarget::Blocked> targetBlocked; ///< type == TargetBlock
+        QHash<quint32, QHash<quint32, StageTarget::Blocked>> targetMoves; ///< TargetMove: where cues moved it
+        quint64 treeStep = 0;                       ///< a Callback that undoes this Show Tree step
     };
     bool m_patchWasLocked = false;
     std::function<void(const QByteArray &)> m_rigRestorer;
@@ -1872,6 +1918,7 @@ private:
      *  a multi-selection that was active when the user double-clicked. */
     QList<QGraphicsItem *> m_savedSelection;
     bool m_targetsAdjustableWhenLocked = false;
+    bool m_recordingMoves = false;      ///< Record Moves in Cue: the plot's lock holds homes, not a cue's moves
 
     /** Positions snapshot taken at move-start, committed to m_moveUndo on
      *  drop if anything actually moved. */

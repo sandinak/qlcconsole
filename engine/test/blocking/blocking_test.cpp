@@ -35,6 +35,7 @@
 #include "mastertimer.h"
 #include "qlcphysical.h"
 #include "stagetarget.h"
+#include "stagepoints.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "collection.h"
@@ -846,6 +847,455 @@ void Blocking_Test::showReviewSaysWhenABlockingIsOutOfReach()
         BlockingScope scope(up);
         QVERIFY(!reachable());
     }
+}
+
+namespace
+{
+    /* Cues 1 to 5, cue 3 with two sub-cues, and two people. */
+    struct Moves
+    {
+        Moves(Doc *doc)
+        {
+            st = doc->showTree();
+            mp = doc->monitorProperties();
+            list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+            for (int i = 0; i < 5; ++i)
+                c << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+            s1 = st->addSubCue(c[2], "Sub one");
+            s2 = st->addSubCue(c[2], "Sub two");
+            ann = mp->addStageTarget();
+            ann->setName("Ann");
+            ann->setPosition(QVector3D(2, 3, 0));
+            bob = mp->addStageTarget();
+            bob->setName("Bob");
+            bob->setPosition(QVector3D(6, 3, 0));
+        }
+        QVector3D at(const StageTarget *t, quint32 cue) const { return t->positionIn(st->cueBlocking(cue)); }
+        static StageTarget::Blocked by(float x, float y)
+        {
+            StageTarget::Blocked b;
+            b.hasOffset = true;
+            b.offset = QVector3D(x, y, 0);
+            return b;
+        }
+        /** Where Ann is, cue by cue, sub-cues too: her x. */
+        QList<int> annX() const
+        {
+            QList<int> out;
+            for (quint32 id : QList<quint32>{ c[0], c[1], c[2], s1, s2, c[3], c[4] })
+                out << qRound(at(ann, id).x());
+            return out;
+        }
+        ShowTreeController *st;
+        MonitorProperties *mp;
+        quint32 list, s1, s2;
+        QList<quint32> c;
+        StageTarget *ann, *bob;
+    };
+}
+
+void Blocking_Test::aRecordedMoveChangesThatCueAndTheOnesAfter()
+{
+    Moves m(m_doc);
+    QCOMPARE(m.annX(), (QList<int>{ 2, 2, 2, 2, 2, 2, 2 }));
+    QCOMPARE(m.st->targetMoveReach(m.c[1]).size(), 6);          // cue 2 on, with the sub-cues
+    QCOMPARE(m.st->targetMoveReachText(m.c[1]), QString("changes 6 cues, 2 to 5"));
+    QCOMPARE(m.st->targetMoveReachText(m.c[4]), QString("changes only this cue"));
+
+    const int steps = m.st->undoDepth();
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(3, 0) } }));
+    QCOMPARE(m.st->undoDepth(), steps + 1);
+    QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 5, 5 }));
+    QCOMPARE(m.ann->position(), QVector3D(2, 3, 0));
+
+    // Its own row in cue 2, a tracked one in the rest, none in cue 1.
+    QVERIFY(m.st->cueTargetMoves(m.c[0]).isEmpty());
+    auto rows = m.st->cueTargetMoves(m.c[1]);
+    QCOMPARE(rows.size(), 1);
+    QVERIFY(rows[0].own && !rows[0].home && rows[0].target == m.ann->id());
+    rows = m.st->cueTargetMoves(m.c[4]);
+    QCOMPARE(rows.size(), 1);
+    QVERIFY(!rows[0].own);
+    QCOMPARE(rows[0].fromCue, m.c[1]);
+    QCOMPARE(rows[0].cues, 3);
+    rows = m.st->cueTargetMoves(m.s1);
+    QVERIFY(rows.size() == 1 && !rows[0].own && rows[0].fromCue == m.c[1]);
+
+    // Again in cue 4: cues 2 and 3 stay, and the change stops being cue 2's.
+    QVERIFY(m.st->recordTargetMoves(m.c[3], { { m.ann->id(), Moves::by(5, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 7, 7 }));
+    QCOMPARE(m.st->targetMoveReach(m.c[1], m.ann->id()).size(), 4);
+    // Cue 2's changed: 4 and 5 keep their own.
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(1, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 3, 3, 3, 3, 7, 7 }));
+    // Bob, moved in cue 2 after that, tracks past Ann's cue 4.
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.bob->id(), Moves::by(0, 2) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 3, 3, 3, 3, 7, 7 }));
+    for (int i = 1; i < 5; ++i)
+        QCOMPARE(m.at(m.bob, m.c[i]).y(), 5.0f);
+    QCOMPARE(m.at(m.bob, m.c[0]).y(), 3.0f);
+    rows = m.st->cueTargetMoves(m.c[3]);
+    QCOMPARE(rows.size(), 2);
+    QVERIFY(rows[0].own && rows[0].target == m.ann->id());
+    QVERIFY(!rows[1].own && rows[1].target == m.bob->id() && rows[1].fromCue == m.c[1]);
+
+    // A sub-cue's move is that sub-cue's and the ones after it, not cue 4's.
+    QVERIFY(m.st->recordTargetMoves(m.s2, { { m.ann->id(), Moves::by(-1, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 3, 3, 3, 1, 7, 7 }));
+
+    // One step each, back to the start and forward again; saved and loaded.
+    const QList<int> last = m.annX();
+    const int sets = m.mp->blockingSets().size();
+    while (m.st->undoDepth() > steps)
+        QVERIFY(m.st->undo());
+    QCOMPARE(m.annX(), (QList<int>{ 2, 2, 2, 2, 2, 2, 2 }));
+    QVERIFY(m.mp->blockingSets().isEmpty());
+    while (m.st->canRedo())
+        QVERIFY(m.st->redo());
+    QCOMPARE(m.annX(), last);
+    QCOMPARE(m.mp->blockingSets().size(), sets);
+    // Nothing moved is nothing to undo.
+    const int depth = m.st->undoDepth();
+    QVERIFY(!m.st->recordTargetMoves(m.c[3], { { m.ann->id(), Moves::by(5, 0) } }));
+    QCOMPARE(m.st->undoDepth(), depth);
+}
+
+/* The show that asked for this: one set, "Post Announcer", named by a cue
+   and again by a later one. Recording in the later one must not reach back. */
+void Blocking_Test::aSharedSetIsCopiedForTheCueRecorded()
+{
+    Moves m(m_doc);
+    const quint32 post = m.mp->addBlockingSet("Post Announcer");
+    m.ann->setBlocked(post, Moves::by(-2, 0));
+    QVERIFY(m.st->setCuesBlocking({ m.c[0], m.c[2] }, post));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 0, 0, 0, 0, 0, 0 }));
+    // Cue 3 repeats what tracks in: not a move of its own.
+    QVERIFY(m.st->cueTargetMoves(m.c[0]).first().own);
+    QVERIFY(!m.st->cueTargetMoves(m.c[2]).first().own);
+    // ... so a change in cue 1 goes on through it.
+    QCOMPARE(m.st->targetMoveReach(m.c[0], m.ann->id()).size(), 7);
+
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { m.ann->id(), Moves::by(4, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 0, 6, 6, 6, 6, 6 }));
+    QCOMPARE(m.ann->positionIn(post).x(), 0.0f);
+    QCOMPARE(m.mp->blockingSets().size(), 2);
+    QVERIFY(m.st->undo());
+    QCOMPARE(m.annX(), (QList<int>{ 0, 0, 0, 0, 0, 0, 0 }));
+    QCOMPARE(m.mp->blockingSets().size(), 1);
+
+    // Every cue that plays it changes: the set itself, no copy.
+    QVERIFY(m.st->recordTargetMoves(m.c[0], { { m.ann->id(), Moves::by(1, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 3, 3, 3, 3, 3, 3, 3 }));
+    QCOMPARE(m.mp->blockingSets().size(), 1);
+    QVERIFY(m.st->undo());
+    QCOMPARE(m.ann->positionIn(post).x(), 0.0f);
+
+    // A cue set to Default on purpose sends everyone home: nothing goes past it.
+    QVERIFY(m.st->setCuesBlocking({ m.c[3] }, 0));
+    QCOMPARE(m.st->targetMoveReach(m.c[0], m.ann->id()).size(), 5);
+    QVERIFY(m.st->recordTargetMoves(m.c[0], { { m.ann->id(), Moves::by(1, 0) } }));
+    QCOMPARE(m.annX(), (QList<int>{ 3, 3, 3, 3, 3, 2, 2 }));
+}
+
+void Blocking_Test::sendingHomeAndDeletingAMove()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(3, 0) }, { m.bob->id(), Moves::by(0, 1) } }));
+    QVERIFY(m.st->sendTargetsHome(m.c[3], { m.ann->id() }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 2, 2 }));
+    QCOMPARE(m.at(m.bob, m.c[4]).y(), 4.0f);                    // Bob stays moved
+    auto rows = m.st->cueTargetMoves(m.c[3]);
+    QVERIFY(rows[0].own && rows[0].home && rows[0].target == m.ann->id());
+    // Deleted: it stays where the cue before has it, and cue 4 tracks again.
+    QVERIFY(m.st->deleteTargetMoves(m.c[3], { m.ann->id() }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 5, 5 }));
+    QCOMPARE(m.st->cue(m.c[3])->blocking, ShowTree::invalidId());
+    QCOMPARE(m.mp->blockingSets().size(), 1);
+    // The last moves deleted: the show is as it was, no set left behind.
+    QVERIFY(m.st->deleteTargetMoves(m.c[1], { m.ann->id(), m.bob->id() }));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 2, 2, 2, 2, 2, 2 }));
+    for (quint32 id : std::as_const(m.c))
+        QVERIFY(m.st->cueTargetMoves(id).isEmpty());
+    QVERIFY(m.st->undo() && m.st->undo());
+    QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 2, 2 }));
+}
+
+void Blocking_Test::movingTheHomeLeavesRecordedPlaces()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(3, 0) } }));
+    const quint32 set = m.st->cueBlocking(m.c[1]);
+    m.bob->setBlocked(set, Moves::by(0, 0));                    // named, never moved
+    m.ann->moveHome(QVector3D(1, 1, 0));
+    m.bob->moveHome(QVector3D(9, 1, 0));
+    QCOMPARE(m.at(m.ann, m.c[0]), QVector3D(1, 1, 0));
+    QCOMPARE(m.at(m.ann, m.c[1]), QVector3D(5, 3, 0));          // recorded: stays
+    QCOMPARE(m.at(m.bob, m.c[1]), QVector3D(9, 1, 0));          // not moved: at its home
+}
+
+void Blocking_Test::recordingEndsWithItsCueAndDesign()
+{
+    Moves m(m_doc);
+    QSignalSpy spy(m.st, &ShowTreeController::recordingMovesChanged);
+    QVERIFY(!m.st->setRecordingMoves(true));                    // no cue in edit
+    m.st->pickCue(m.c[1]);
+    QVERIFY(m.st->setRecordingMoves(true));
+    QCOMPARE(m.st->movesCue(), m.c[1]);
+    QCOMPARE(spy.count(), 1);
+    m.st->pickCue(m.c[2]);
+    QVERIFY(!m.st->isRecordingMoves());
+    QVERIFY(m.st->setRecordingMoves(true));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!m.st->isRecordingMoves());
+    QVERIFY(!m.st->setRecordingMoves(true));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(!m.st->isRecordingMoves());                         // not back by itself
+}
+
+/* The stick on an Aim look in Design, the cue in edit showing: the target's
+   home; nothing when the cue moves it; the cue, while Record Moves in Cue is
+   on, as one step once the stick rests. */
+void Blocking_Test::theStickInDesignMovesTheHomeUnlessRecording()
+{
+    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+    Moves m(m_doc);
+    ProgrammerController *pc = m_doc->programmer();
+    MasterTimer timer(m_doc);
+    auto run = [&](int stick, int ticks) {
+        pc->slotControllerInputChanged(9, 0, uchar(stick), QString());
+        for (int i = 0; i < ticks; ++i)
+        {
+            pc->applyDesignJoystick();
+            play(m_doc, timer, 1);
+        }
+    };
+    m.st->pickCue(m.c[1]);
+    pc->setFocusedScene(rig.scene->id());
+    rig.scene->start(&timer, FunctionParent::master());
+    pc->bindPanAxis();
+    pc->slotControllerInputChanged(9, 0, 128, QString());
+    pc->bindTiltAxis();
+    pc->slotControllerInputChanged(9, 1, 128, QString());
+    run(128, 3);
+    const QVector3D home = rig.rank->position();
+
+    // Not recording, not moved in the cue: its home.
+    run(230, 30);
+    run(128, 40);
+    QTest::qWait(450);
+    run(128, 2);
+    const QVector3D home2 = rig.rank->position();
+    QVERIFY2(home2.x() > home.x() + 0.3f, qPrintable(str(home2)));
+    QVERIFY(m.st->cueTargetMoves(m.c[1]).isEmpty());
+
+    // Recording: the cue, one step, the home where it was.
+    QVERIFY(m.st->setRecordingMoves(true));
+    const int depth = m.st->undoDepth();
+    run(230, 30);
+    run(128, 40);
+    QTest::qWait(450);
+    run(128, 2);
+    QCOMPARE(m.st->undoDepth(), depth + 1);
+    QVERIFY2(near3(rig.rank->position(), home2, 1e-3f), qPrintable(str(rig.rank->position())));
+    const quint32 set = m.st->cueBlocking(m.c[1]);
+    const QVector3D there = rig.rank->positionIn(set);
+    QVERIFY2(there.x() > home2.x() + 0.3f, qPrintable(str(there)));
+
+    // Recording off, the cue moves it: the stick leaves it, and says why.
+    m.st->setRecordingMoves(false);
+    m.mp->setLiveBlocking(set);
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    run(230, 20);
+    run(128, 5);
+    QVERIFY(near3(rig.rank->positionIn(set), there, 1e-3f));
+    QVERIFY(near3(rig.rank->position(), home2, 1e-3f));
+    bool told = false;
+    for (const QList<QVariant> &a : std::as_const(said))
+        told |= a.first().toString().contains("Record Moves in Cue");
+    QVERIFY(told);
+    pc->clearAxisBindings();
+    rig.scene->stop(FunctionParent::master());
+}
+
+void Blocking_Test::aMoveIsTriedPartWayInThePreviewOnly()
+{
+    Moves m(m_doc);
+    ShowTreeController *st = m.st;
+    const quint32 ann = m.ann->id();
+    QVERIFY(st->recordTargetMoves(m.c[1], { { ann, Moves::by(4, 0) } }));
+    QVERIFY(st->recordTargetMoves(m.c[3], { { ann, StageTarget::Blocked() } }));   // home again
+    const int depth = st->undoDepth();
+    auto x = [&](int cue) { return m.at(m.ann, m.c[cue]).x(); };
+
+    // Only the cue in preview, and only a move of its own.
+    QVERIFY(!st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    st->pickCue(m.c[2]);
+    QVERIFY(!st->setPreviewTargetMove(m.c[2], ann, 0.5));       // it tracks in
+    st->pickCue(m.c[1]);
+    QVERIFY(!st->setPreviewTargetMove(m.c[1], m.bob->id(), 0.5));
+
+    QSignalSpy views(m.mp, &MonitorProperties::stageTargetsChanged);
+    m_doc->resetModified();
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0.25));
+    QCOMPARE(x(1), 3.0f);
+    QCOMPARE(m.mp->targetPosition(m.ann, st->cueBlocking(m.c[1])).x(), 3.0f);
+    QCOMPARE(st->previewTargetMove(m.c[1], ann), 0.25);
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0));          // MUTE
+    QCOMPARE(x(1), 2.0f);
+    QTRY_COMPARE(views.count(), 1);                             // the views hear once
+    // The show doesn't know: its rows, its undo, a cue read on its own.
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(st->undoDepth(), depth);
+    QCOMPARE(st->cueTargetMoves(m.c[1]).size(), 1);
+    QCOMPARE(m.ann->blocked(st->cueBlocking(m.c[1])).offset.x(), 4.0f);
+    {
+        BlockingScope blind(st->cueBlocking(m.c[1]));
+        QCOMPARE(m.mp->targetPosition(m.ann).x(), 6.0f);
+    }
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 1));
+    QCOMPARE(x(1), 6.0f);
+    QVERIFY(!m.ann->isPreviewing());
+
+    // Another cue, Operate and a run taking the stage each let go of it.
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    st->pickCue(m.c[3]);
+    QCOMPARE(x(1), 6.0f);
+    QCOMPARE(st->previewTargetMove(m.c[1], ann), 1.0);
+    QVERIFY(st->setPreviewTargetMove(m.c[3], ann, 0));          // going home, tried: it stays
+    QCOMPARE(x(3), 6.0f);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(x(3), 2.0f);
+    m_doc->setMode(Doc::Design);
+    st->pickCue(m.c[1]);
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    st->takeStageForRun();
+    QCOMPARE(x(1), 6.0f);
+    st->resumePreview();
+
+    // Moved by hand while it shows part way: from there, for real.
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    m.mp->setTargetPositionIn(m.ann, st->cueBlocking(m.c[1]), QVector3D(6, 3, 0));
+    QCOMPARE(x(1), 6.0f);
+    QCOMPARE(st->previewTargetMove(m.c[1], ann), 1.0);
+
+    // ENTER: stored where it shows, one step; Undo puts the move back whole.
+    QVERIFY(st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    QVERIFY(st->recordTargetMoves(m.c[1], { { ann, st->targetMoveAt(m.c[1], ann, 0.5) } }));
+    QVERIFY(!m.ann->isPreviewing());
+    QCOMPARE(m.annX(), (QList<int>{ 2, 4, 4, 4, 4, 2, 2 }));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(st->undo());
+    QCOMPARE(m.annX(), (QList<int>{ 2, 6, 6, 6, 6, 2, 2 }));
+    // Stored at the bottom, it is no move any more.
+    QVERIFY(st->recordTargetMoves(m.c[1], { { ann, st->targetMoveAt(m.c[1], ann, 0) } }));
+    QVERIFY(st->cueTargetMoves(m.c[1]).isEmpty());
+}
+
+void Blocking_Test::theLayersAimedAtATarget()
+{
+    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+    Moves m(m_doc);
+    ShowTree::Target spots;
+    spots.groups << rig.group->id();
+    const quint32 aimed = m.st->addLayer(m.c[1], spots);
+    QVERIFY(m.st->setLayerLook(m.c[1], aimed, m.st->lookForPalette(rig.aim->id())));
+    QCOMPARE(m.st->layersAimedAt(m.c[1], rig.rank->id()), QList<quint32>() << aimed);
+    QVERIFY(m.st->layersAimedAt(m.c[1], m.ann->id()).isEmpty());
+    QVERIFY(m.st->layersAimedAt(m.c[0], rig.rank->id()).isEmpty());
+
+    // The lights go part way with the target.
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { rig.rank->id(), Moves::by(3, 0) } }));
+    m.st->pickCue(m.c[1]);
+    MasterTimer *timer = m_doc->masterTimer();
+    play(m_doc, *timer, 5);
+    const QVector3D moved = m.mp->targetAimPoint(rig.rank, false, m.st->cueBlocking(m.c[1]));
+    QVERIFY(missBy(m_doc, rig.spots[0], moved) < 0.1);
+    QVERIFY(m.st->setPreviewTargetMove(m.c[1], rig.rank->id(), 0));
+    play(m_doc, *timer, 5);
+    QVERIFY(missBy(m_doc, rig.spots[0], m.mp->targetAimPoint(rig.rank, false, 0)) < 0.1);
+    QVERIFY(missBy(m_doc, rig.spots[0], moved) > 1.0);
+    m.st->stopPreview();
+    QVERIFY(!rig.rank->isPreviewing());
+}
+
+void Blocking_Test::aMoveGoesToAPointByName()
+{
+    Moves m(m_doc);
+    for (StageTarget *t : { m.ann, m.bob })
+        t->setKind(StageTarget::Kind::Person);
+    m.mp->setGridUnits(MonitorProperties::Meters);
+    m.mp->setGridSize(QVector3D(12, 5, 9));
+    const QRectF stage(0, 0, 12, double(m.mp->downstageEdgeY()));
+    auto point = [&](const QString &name) {
+        for (const StagePoints::Point &p : StagePoints::all(m.mp))
+            if (p.name == name)
+                return p;
+        return StagePoints::Point();
+    };
+    // Nine areas, C on the centre line, SL to the audience's right; no people.
+    QCOMPARE(StagePoints::all(m.mp).size(), 9);
+    QCOMPARE(point("C").pos.x(), 6.0f);
+    QCOMPARE(point("DSL").pos.x(), 10.0f);
+    QCOMPARE(point("DSR").pos.x(), 2.0f);
+    QVERIFY(qAbs(point("DSC").pos.y() - float(stage.height() * 5 / 6)) < 0.001f);
+    QVERIFY(point("DSC").pos.y() > point("USC").pos.y());
+
+    // The show's own: first, and its DSC is the DSC.
+    StageTarget *podium = m.mp->addStageTarget();
+    podium->setName("Podium");
+    podium->setPosition(QVector3D(9, 2, 0));
+    StageTarget *dsc = m.mp->addStageTarget();
+    dsc->setName("dsc");
+    dsc->setPosition(QVector3D(5, 4, 0));
+    QCOMPARE(StagePoints::all(m.mp).size(), 10);
+    QCOMPARE(StagePoints::all(m.mp).first().name, QString("dsc"));
+    QVERIFY(point("DSC").name.isEmpty());
+    QCOMPARE(StagePoints::placeText(m.mp, QVector3D(9.1f, 2, 1)), QString("Podium"));
+    QCOMPARE(StagePoints::placeText(m.mp, QVector3D(9.3f, 2, 0)), m.mp->stagePositionText(QVector3D(9.3f, 2, 0)));
+
+    // Ann goes there from cue 2, to a stage area from cue 4.
+    const quint32 ann = m.ann->id();
+    QVERIFY(m.st->moveTargetTo(m.c[1], ann, podium->position()));
+    QVERIFY(m.st->moveTargetTo(m.c[3], ann, point("C").pos));
+    QCOMPARE(m.annX(), (QList<int>{ 2, 9, 9, 9, 9, 6, 6 }));
+    auto text = [&](int cue) {
+        return m.st->targetMoveText(ann, ShowTreeController::targetState(m.ann, m.st->cueBlocking(m.c[cue])));
+    };
+    QCOMPARE(text(0), QString("Target Ann to home"));
+    QCOMPARE(text(1), QString("Target Ann to Podium"));
+    QCOMPARE(text(3), QString("Target Ann to C"));
+    QCOMPARE(m.st->undoText(), QString("Target Ann to C"));
+    QVERIFY(m.st->sendTargetOffStage(m.c[4], ann));
+    QCOMPARE(text(4), QString("Target Ann to off stage"));
+    QVERIFY(m.st->moveTargetTo(m.c[4], ann, point("SL").pos));      // back on
+    QCOMPARE(text(4), QString("Target Ann to SL"));
+    QVERIFY(!m.st->moveTargetTo(m.c[4], ann, point("SL").pos));     // there already
+
+    // The mark goes: the move to it with it, and no other.
+    const StagePoints::Moves moves = StagePoints::movesTo(m.mp, podium->id());
+    QCOMPARE(m.st->cuesMoving(moves), QStringList{ "Ann in 2" });
+    podium->moveHome(QVector3D(8, 3, 0));
+    StagePoints::carry(m.mp, moves, QVector3D(-1, 1, 0));
+    QCOMPARE(m.annX().at(1), 8);
+    QCOMPARE(text(1), QString("Target Ann to Podium"));
+    QCOMPARE(text(3), QString("Target Ann to C"));
+    // Going home isn't going to the mark home is on.
+    podium->moveHome(m.ann->position());
+    QCOMPARE(StagePoints::movesTo(m.mp, podium->id()).size(), 0);
+
+    // A prop put down from a hand stands at the point.
+    StageTarget *cane = m.mp->addStageTarget();
+    cane->setName("Cane");
+    cane->setKind(StageTarget::Kind::Staff);
+    StageTarget::Blocked held;
+    held.hold = StageTarget::Hold::HeldBy;
+    held.holder = ann;
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { cane->id(), held } }));
+    QCOMPARE(m.st->undoText(), QString("Target Cane to Ann's hand"));
+    QVERIFY(m.st->moveTargetTo(m.c[2], cane->id(), point("C").pos));
+    QCOMPARE(m.st->undoText(), QString("Target Cane to C"));
+    QVERIFY(m.mp->targetHolder(cane, m.st->cueBlocking(m.c[2])) == nullptr);
+    QCOMPARE(m.mp->targetPosition(cane, m.st->cueBlocking(m.c[2])).x(), 6.0f);
 }
 
 QTEST_MAIN(Blocking_Test)

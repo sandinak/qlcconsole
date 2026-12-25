@@ -11862,7 +11862,7 @@ void Monitor_Test::theFollowSpotIsDrawnOnThePlot()
 }
 
 /* The plot turned ("this doesn't look right", 2026-11-08). One show at all
-   four quarter turns: two targets, one moved in a blocking (its "(Default)"
+   four quarter turns: two targets, one moved in a blocking (its "(home)"
    ghost), a follow spot on the other. Every label reads upright and in the
    targets' size, and the follow spot's ring, lines and label sit on its
    subject. QLC_SHOT_DIR set: a picture at each turn. */
@@ -11993,13 +11993,13 @@ void Monitor_Test::plotTextStaysUprightAtEveryTurn()
                 QVERIFY2(qAbs(screenTurn(view, nameLabel)) < 0.5,
                          qPrintable(QStringLiteral("%1: a target's name turned %2").arg(at).arg(screenTurn(view, nameLabel))));
 
-                // The blocking's "(Default)" ghost: upright, and as big as a target's name.
+                // The blocking's "(home)" ghost: upright, and as big as a target's name.
                 QGraphicsSimpleTextItem *ghost = nullptr;
                 for (QGraphicsItem *g : view.blockingGhostItems())
                     if (g->data(0).toString() == QLatin1String("ghostLabel"))
                         ghost = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(g);
                 QVERIFY2(ghost != nullptr, qPrintable(at));
-                QCOMPARE(ghost->text(), QString("Performers row 7 (Default)"));
+                QCOMPARE(ghost->text(), QString("Performers row 7 (home)"));
                 QCOMPARE(ghost->font(), TargetItem::labelFont());
                 QVERIFY2(qAbs(screenTurn(view, ghost)) < 0.5,
                          qPrintable(QStringLiteral("%1: the ghost label turned %2").arg(at).arg(screenTurn(view, ghost))));
@@ -18153,8 +18153,8 @@ void Monitor_Test::draggingATargetAnnouncesTheMove()
 /* Blocking (docs/design/BLOCKING.md): with a blocking set picked in the
    Studio, a drag moves the target in that set -- its Default place stays,
    drawn as a ghost -- and Undo puts the set back. With the cue in edit
-   picked, the drag goes into that cue's blocking; in Default, it moves
-   the target itself as it always did. */
+   shown the set is never what a drag moves (aDragMovesTheHomeUnlessRecording);
+   in Default, it moves the target itself as it always did. */
 void Monitor_Test::draggingATargetInABlockingLeavesDefault()
 {
     Doc *doc = new Doc(this);
@@ -18236,7 +18236,7 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
         QCOMPARE(BlockingView::saveActionText(), QString("Save Positions as Blocking\u2026"));
         u->clearBlocked(apron);
 
-        // The cue in edit: its blocking is what a drag moves.
+        // The cue in edit: its blocking is shown, and a drag never writes it.
         ShowTreeController *st = doc->showTree();
         const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
         const quint32 c1 = st->addCue(listId, -1, "One");
@@ -18248,12 +18248,19 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
         QVERIFY(!bv->editsSet());
         st->pickCue(c2);
         QCOMPARE(bv->blocking(), apron);
+        QVERIFY(!bv->editsSet());
         view.blockingChanged();
         ti = view.m_targetItems.value(t->id(), nullptr);
         ti->setPos(ti->pos() + QPointF(view.m_cellPixels, 0));
         view.slotTargetMoved(ti);
-        QVERIFY(t->isBlockedIn(apron));
-        QVERIFY(qAbs(t->x() - 2.0f) < 0.01f);
+        QVERIFY(!t->isBlockedIn(apron));
+        QVERIFY(qAbs(t->x() - 3.0f) < 0.05f);
+        // A set picked for a job goes with the next cue picked.
+        bv->setPick(apron);
+        QVERIFY(bv->editsSet());
+        QCOMPARE(bv->bannerText(), QString("Moving targets in: Apron number, for the cue that uses it"));
+        st->pickCue(c1);
+        QCOMPARE(bv->pick(), BlockingView::followCue());
 
         // Default: the drag moves the target itself.
         bv->setPick(MonitorProperties::defaultBlocking());
@@ -18268,6 +18275,223 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
     delete doc;
     // The views' blocking went with the Doc.
     QVERIFY(!BlockingScope::active());
+}
+
+/* A mark dragged on the plot: the moves that go to it go with it, in one
+   undo step, and the plot says in which cues. */
+void Monitor_Test::aMarkTakesItsMovesAlong()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    auto add = [props](const char *name, StageTarget::Kind kind, float x) {
+        StageTarget *t = props->addStageTarget();
+        t->setName(name);
+        t->setKind(kind);
+        t->setPosition(QVector3D(x, 2.0f, 0.0f));
+        return t;
+    };
+    StageTarget *ann = add("Announcer", StageTarget::Kind::Person, 1);
+    StageTarget *podium = add("Podium", StageTarget::Kind::None, 5);
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Speech");
+    const quint32 c3 = st->addCue(list, 1, "Bows");
+    QVERIFY(st->moveTargetTo(c2, ann->id(), podium->position()));
+    QVERIFY(st->moveTargetTo(c3, ann->id(), QVector3D(8, 2, 0)));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        view.updateTargets();
+        QSignalSpy told(&view, &MonitorGraphicsView::notice);
+        auto x = [&](quint32 cue) { return qRound(ann->positionIn(st->cueBlocking(cue)).x()); };
+        TargetItem *ti = view.m_targetItems.value(podium->id(), nullptr);
+        ti->setPos(ti->pos() + QPointF(view.m_cellPixels, 0));
+        view.slotTargetMoved(ti);
+        QCOMPARE(qRound(podium->x()), 6);
+        QCOMPARE(x(c1), 1);
+        QCOMPARE(x(c2), 6);
+        QCOMPARE(x(c3), 8);
+        QCOMPARE(told.count(), 1);
+        QVERIFY2(told.first().first().toString().contains("Announcer in 2."), qPrintable(told.first().first().toString()));
+        view.undoLastMove();
+        QCOMPARE(qRound(podium->x()), 5);
+        QCOMPARE(x(c2), 5);
+    }
+    delete doc;
+}
+
+/* The owner's case (2026-12-24): a target dragged while a cue showed was
+   recorded in the cue's blocking, for 22 cues, when it was its home they
+   meant to move. A drag moves the home whatever cue is open; one the cue
+   already moves does nothing until the person says which; Record Moves in
+   Cue records it, for that cue on, and says so over the plot. */
+void Monitor_Test::aDragMovesTheHomeUnlessRecording()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = props->addStageTarget();
+    t->setName("Announcer");
+    t->setPosition(QVector3D(2.0f, 2.0f, 0.0f));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Solo Start");
+    st->addCue(list, 1, "Bows");
+    BlockingView *bv = BlockingView::of(doc);
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        view.updateTargets();
+        connect(bv, &BlockingView::changed, &view, &MonitorGraphicsView::blockingChanged);
+        auto drag = [&](double across) {
+            TargetItem *ti = view.m_targetItems.value(t->id(), nullptr);
+            ti->setPos(ti->pos() + QPointF(view.m_cellPixels * across, 0));
+            view.slotTargetMoved(ti);
+        };
+        auto x = [&](quint32 cue) { return qRound(t->positionIn(st->cueBlocking(cue)).x()); };
+
+        // A cue is open: a drag is its home, and no cue knows of it.
+        st->pickCue(c2);
+        drag(1);
+        QCOMPARE(qRound(t->x()), 3);
+        QVERIFY(props->blockingSets().isEmpty() && !st->isRecordingMoves());
+        QVERIFY(bv->bannerText().isEmpty());
+
+        // Recording: the cue, not the home; the bar says which and how many.
+        view.setLayoutLocked(true);
+        QVERIFY(!view.itemDraggable(view.m_targetItems.value(t->id())));
+        QVERIFY(view.startRecordingMoves({ t->id() }));
+        QVERIFY(view.itemDraggable(view.m_targetItems.value(t->id())));     // the plot's lock is for homes
+        view.setLayoutLocked(false);
+        QCOMPARE(bv->bannerText(), QString("RECORDING MOVES IN 2 Solo Start: changes 2 cues, 2 to 3"));
+        drag(2);
+        QCOMPARE(qRound(t->x()), 3);
+        QCOMPARE(x(c1), 3);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(view.m_blockingGhosts.size(), 3);
+        // One step, the plot's and the tree's.
+        view.undoLastMove();
+        QCOMPARE(x(c2), 3);
+        QVERIFY(st->cueTargetMoves(c2).isEmpty());
+        view.redoLast();
+        QCOMPARE(x(c2), 5);
+        // Undone in the tree: the plot's step is gone, not a second undo.
+        QVERIFY(st->undo());
+        view.undoLastMove();                // the home's, before it
+        QCOMPARE(qRound(t->x()), 2);
+        drag(3);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(qRound(t->x()), 2);
+
+        // Done. The cue moves it: a drag changes nothing, and asks.
+        bv->done();
+        QVERIFY(!st->isRecordingMoves() && bv->bannerText().isEmpty());
+        const int steps = st->undoDepth();
+        drag(1);
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(st->undoDepth(), steps);
+        QVERIFY(view.m_moveAsk != nullptr);
+        auto pick = [&](const char *name) {
+            QAction *a = view.m_moveAsk->findChild<QAction *>(name);
+            QVERIFY2(a != nullptr, name);
+            a->trigger();
+        };
+        QVERIFY(view.m_moveAsk->findChild<QAction *>("targetMoveAskText")->text().contains("2 Solo Start"));
+        // Its home, where it was dropped; the cue keeps its own place.
+        pick("targetMoveHome");
+        QCOMPARE(qRound(t->x()), 6);
+        QCOMPARE(x(c1), 6);
+        QCOMPARE(x(c2), 5);
+        view.undoLastMove();
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 5);
+        // Or the cue.
+        drag(2);
+        pick("targetMoveRecord");
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 7);
+
+        // In a cue before the move it is at home: a drag is the home's again.
+        st->pickCue(c1);
+        view.updateTargets();
+        drag(1);
+        QCOMPARE(qRound(t->x()), 3);
+        QCOMPARE(x(c2), 7);
+
+        // A line's points, the same way.
+        StageTarget *l = props->addStageTarget();
+        l->setName("Front Row");
+        l->setKind(StageTarget::Kind::Line);
+        l->setPosition(QVector3D(4, 4, 0));
+        l->setLinePoints({ QVector3D(-1, 0, 0), QVector3D(1, 0, 0) });
+        st->pickCue(c2);
+        view.updateTargets();
+        auto pull = [&]() {
+            TargetItem *ti = view.m_targetItems.value(l->id(), nullptr);
+            view.slotLineHandleMoved(ti, 1, ti->mapToScene(ti->lineHandle(1)) + QPointF(view.m_cellPixels, 0),
+                                     Qt::NoModifier);
+            view.slotLineHandleReleased(ti, 1);
+        };
+        QVERIFY(st->setRecordingMoves(true));
+        pull();
+        const quint32 set = st->cueBlocking(c2);
+        QCOMPARE(qRound(l->linePointsIn(set).at(1).x()), 2);
+        QCOMPARE(l->linePoints().at(1), QVector3D(1, 0, 0));
+        st->setRecordingMoves(false);
+        QSignalSpy told(&view, &MonitorGraphicsView::notice);
+        pull();                             // moved in the cue, not recording: refused
+        QCOMPARE(told.count(), 1);
+        QCOMPARE(qRound(l->linePointsIn(set).at(1).x()), 2);
+        QCOMPARE(l->linePoints().at(1), QVector3D(1, 0, 0));
+    }
+    delete doc;
+}
+
+/* The switch itself: off with no cue to record in, on with one, and off
+   again with another cue, Done, another tab, or Operate. */
+void Monitor_Test::recordMovesInCueTurnsItselfOff()
+{
+    Doc *doc = new Doc(this);
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = doc->monitorProperties()->addStageTarget();
+    t->setName("Announcer");
+    Monitor *mon = new Monitor(nullptr, doc);
+    mon->show();
+    QToolButton *btn = mon->findChild<QToolButton *>("recordMovesButton");
+    QWidget *bar = mon->findChild<QWidget *>("blockingBar");
+    QVERIFY(btn != nullptr && bar != nullptr);
+    QVERIFY(!btn->isEnabled() && !btn->isChecked() && bar->isHidden());
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Solo");
+    st->pickCue(c1);
+    QVERIFY(btn->isEnabled());
+    auto on = [&]() { btn->click(); return st->isRecordingMoves() && btn->isChecked() && !bar->isHidden(); };
+    QVERIFY(on());
+    QCOMPARE(mon->findChild<QLabel *>("blockingBanner")->text(),
+             QString("RECORDING MOVES IN 1 Opening: changes 2 cues, 1 to 2"));
+    auto off = [&]() { return !st->isRecordingMoves() && !btn->isChecked() && bar->isHidden(); };
+    mon->findChild<QPushButton *>("blockingDone")->click();
+    QVERIFY(off());
+    QVERIFY(on());
+    st->pickCue(c2);
+    QVERIFY(off());
+    QVERIFY(on());
+    mon->hide();                            // another tab
+    QVERIFY(off());
+    mon->show();
+    QVERIFY(on());
+    doc->setMode(Doc::Operate);
+    QVERIFY(off() && !btn->isEnabled());
+    doc->setMode(Doc::Design);
+    delete mon;
+    delete doc;
 }
 
 /* A drop that sets off a redraw of the plot -- a listener of targetMoved,
