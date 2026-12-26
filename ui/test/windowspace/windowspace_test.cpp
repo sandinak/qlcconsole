@@ -26,10 +26,15 @@
 #include <QtTest>
 #include <QApplication>
 #include <QDialog>
+#include <QHBoxLayout>
+#include <QStyleOptionToolButton>
 #include <QMenu>
 #include <QTimer>
 #include <functional>
 
+#include "apputil.h"
+#include "doc.h"
+#include "moveinblackbutton.h"
 #include "windowspace.h"
 #include "windowspace_test.h"
 
@@ -133,6 +138,64 @@ void WindowSpace_Test::aWaitingDialogNeverCoversTheOneItOpened()
     QVERIFY(gone);
     QVERIFY(again);
     QVERIFY(keptOrphan);
+}
+
+/* Lit, MIB read "MIE" on his Mac: the arrow was drawn over the B
+   (2026-12-25). Only macOS's own style draws it so, hence here. The letters'
+   ink is what changes when the text is taken away. */
+void WindowSpace_Test::theMibArrowStaysOffItsLetters()
+{
+    AppUtil::installAppStyle();
+    Doc doc(nullptr);
+    QWidget top;
+    QHBoxLayout *row = new QHBoxLayout(&top);
+    MoveInBlackButton *mib = new MoveInBlackButton(&doc, &top);
+    row->addWidget(mib);
+    row->addStretch(1);
+    top.resize(240, 60);
+    top.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&top));
+    const QString text = mib->text();
+    mib->setFixedSize(mib->size());         // the same button without its letters
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+
+    for (bool lit : { false, true })
+    {
+        mib->setText(text);
+        mib->setChecked(lit);
+        QCOMPARE(mib->isChecked(), lit);
+        mib->setText(text);
+        QTest::qWait(300);
+        const QPixmap shown = mib->grab();
+        if (!shots.isEmpty())
+            QVERIFY(shown.save(QStringLiteral("%1/mib-%2.png").arg(shots, lit ? "lit" : "unlit")));
+        const QImage with = shown.toImage().convertToFormat(QImage::Format_ARGB32);
+        mib->setText(QString());
+        const QImage without = mib->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        QCOMPARE(with.size(), without.size());
+        int left = with.width(), right = -1;
+        for (int x = 0; x < with.width(); ++x)
+            for (int y = 0; y < with.height(); ++y)
+                if (qAbs(qGray(with.pixel(x, y)) - qGray(without.pixel(x, y))) > 40)
+                {
+                    left = qMin(left, x);
+                    right = qMax(right, x);
+                }
+        const qreal ink = (right - left + 1) / with.devicePixelRatio();
+        const int whole = mib->fontMetrics().tightBoundingRect(text).width();
+        QStyleOptionToolButton opt;
+        opt.initFrom(mib);
+        opt.subControls = QStyle::SC_ToolButton | QStyle::SC_ToolButtonMenu;
+        opt.features = QStyleOptionToolButton::MenuButtonPopup | QStyleOptionToolButton::HasMenu;
+        const QRect arrow = mib->style()->subControlRect(QStyle::CC_ToolButton, &opt,
+                                                         QStyle::SC_ToolButtonMenu, mib);
+        const QString how = QStringLiteral("%1: ink %2 of %3 px, ends at %4, the arrow from %5, %6 wide")
+                                .arg(lit ? "lit" : "unlit").arg(ink).arg(whole)
+                                .arg(right / with.devicePixelRatio()).arg(arrow.left()).arg(mib->width());
+        qInfo().noquote() << how;
+        QVERIFY2(ink >= whole - 3, qPrintable(how));                                // no letter covered
+        QVERIFY2(right / with.devicePixelRatio() <= arrow.left() + 1, qPrintable(how));
+    }
 }
 
 QTEST_MAIN(WindowSpace_Test)
