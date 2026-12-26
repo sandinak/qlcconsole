@@ -1240,14 +1240,20 @@ private:
         QVector<int> surf;
         QVector<bool> landed;
         QVector<PoolPoint> edge;    ///< layPoolEdges(): three to a triangle
+        /** Cells cut there though their corners all land on one surface, by
+         *  their first and last corner: not to be lit whole as well. */
+        QSet<QPair<int, int>> poked;
         quint32 frame = 0;
     };
     mutable QHash<BeamMeshKey, BeamMesh> m_beamMeshes;
     /** The cells of a split pool that straddle an edge -- a riser's front, a
      *  deck's end, a cyc's -- cut along that edge, each part on the surface
      *  it lies on, into @p mesh .edge. Left out whole, they gave a pool a
-     *  saw-toothed rim that crawled along the edge as the beam moved. */
-    void layPoolEdges(const QVector3D &apex, int rings, int sectors, const BeamField *field,
+     *  saw-toothed rim that crawled along the edge as the beam moved.
+     *  @p set: what stands in the beam, whose corners are looked for;
+     *  @p field: the same for its rays, or null to ask the whole stage. */
+    void layPoolEdges(const QVector3D &apex, int rings, int sectors, const BeamField &set,
+                      const BeamField *field,
                       BeamMesh &mesh) const;
     /** Where the light out of a box's top lands on the scenery
      *  (washOnScenery()), kept while the bar, the box and the scene stay

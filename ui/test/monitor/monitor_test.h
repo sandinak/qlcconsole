@@ -590,6 +590,7 @@ private slots:
     /** A pool across a riser's edges is lit right up to each of them, on the
      *  top, the face and the deck below, wherever the beam has moved to. */
     void aPoolRunsRightUpToARisersEdges();
+    void aPoolGoesRoundARisersCorner();
     void rotatingASelectionTurnsItAboutItsMiddle();
     void aTurnedDeckIsDrawnAndLitWhereItIs();
     void aSilkFlameRisesOnlyWhenItsRelayIsOn();

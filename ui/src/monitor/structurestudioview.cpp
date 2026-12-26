@@ -9,6 +9,7 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <deque>
 #include <algorithm>
 #include <limits>
 #include <QApplication>
@@ -6609,6 +6610,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         const BeamMesh *kept = nullptr;
         QVector<QVector3D> meshQ;           // where each ray landed, in the world
         QVector<PoolPoint> edge;            // the cells cut along an edge
+        QSet<QPair<int, int>> poked;        // and those a corner pokes into
         BeamMeshKey key;
         if (keep)
         {
@@ -6636,14 +6638,13 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                 pt[k] = fadeAt(double(k / SECTORS) / RINGS, 2.0 * M_PI * (k % SECTORS) / SECTORS);
             meshQ = kept->q;
             edge = kept->edge;
+            poked = kept->poked;
         }
         else
         {
             /* Its rays only meet what stands in the beam, and it is the mesh
                that is kept: a moving beam's rays are never thrown twice. */
-            BeamField field;
-            if (keep)
-                field = beamField(apex, d, halfA);
+            const BeamField field = beamField(apex, d, halfA);
             const BeamField *within = keep ? &field : nullptr;
             BeamMesh fresh;
             fresh.q.resize(N);
@@ -6670,8 +6671,9 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                 }
             fresh.surf = surf;
             fresh.landed = landed;
-            layPoolEdges(apex, RINGS, SECTORS, within, fresh);
+            layPoolEdges(apex, RINGS, SECTORS, field, within, fresh);
             edge = fresh.edge;
+            poked = fresh.poked;
             if (keep)
             {
                 fresh.frame = m_throwFrame;
@@ -6702,6 +6704,8 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                 return;
             if (surf[i] != surf[j] || surf[i] != surf[k])
                 return;                                   // cut along the edge, below
+            if (!poked.isEmpty() && poked.contains(qMakePair(i, k)))
+                return;                                   // so is this one
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
             emitLightTri(px[i], px[j], px[k], pz[i], pz[j], pz[k],
@@ -6860,11 +6864,13 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
 }
 
 void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sectors,
-                                       const BeamField *field, BeamMesh &mesh) const
+                                       const BeamField &set, const BeamField *field,
+                                       BeamMesh &mesh) const
 {
     static const int NOWHERE = std::numeric_limits<int>::min();
-    static const int HALVINGS = 7;      // an edge found to 1/128 of a cell
-    static const int DEPTH = 1;         // cells quartered once round a corner
+    static const double CLOSE = 1.0 / 128.0;    // of a cell: how near an edge is found
+    static const int GUESSES = 6;       // tries at an edge from the faces, then by halves
+    static const int DEPTH = 2;         // cells quartered twice round a corner
     static const int MOST_RUNS = 5;     // surfaces followed along one side
 
     // A corner: its ray (not of unit length between two others) and landing.
@@ -6872,7 +6878,9 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
     /* What a cell's side crosses, in order from its lower corner: one surface
        after another, each from its first point to its last. */
     struct Run { PoolPoint from, to; };
-    typedef QVarLengthArray<Run, 6> Side;
+    // A platform block's face that ends on the way, and at which of its ends.
+    struct End { int surf, end; };
+    struct Side { QVarLengthArray<Run, 6> runs; QVarLengthArray<End, 4> ends; };
 
     const int count = mesh.q.size();
     QVector<Node> nodes(count);
@@ -6886,6 +6894,19 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
         nodes[k].at.part[0] = 1.0f;
     }
 
+    // @p much of what makes @p from, added to @p at: three corners at most.
+    auto addShare = [](PoolPoint &at, const PoolPoint &from, float much) {
+        for (int k = 0; k < 3; ++k)
+        {
+            if (from.part[k] == 0.0f)
+                continue;
+            int to = 0;
+            while (to < 2 && at.part[to] != 0.0f && at.of[to] != from.of[k])
+                ++to;
+            at.of[to] = from.of[k];
+            at.part[to] += from.part[k] * much;
+        }
+    };
     auto between = [&](int i, int j, double t) {
         const PoolPoint &one = nodes.at(i).at, &other = nodes.at(j).at;
         const QVector3D dir = (nodes.at(i).ray * float(1.0 - t) + nodes.at(j).ray * float(t)).normalized();
@@ -6901,40 +6922,136 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
             at.of[k] = one.of[k];
             at.part[k] = one.part[k] * float(1.0 - t);
         }
-        for (int k = 0; k < 3; ++k)
-        {
-            if (other.part[k] == 0.0f)
-                continue;
-            int to = 0;
-            while (to < 2 && at.part[to] != 0.0f && at.of[to] != other.of[k])
-                ++to;
-            at.of[to] = other.of[k];
-            at.part[to] += other.part[k] * float(t);
-        }
+        addShare(at, other, float(t));
         return at;
     };
+    auto planeOff = [&](const PoolPoint &at) { return QVector3D::dotProduct(at.normal, at.q - apex); };
+    /* A platform block's face, as the rays from the apex see it: in the
+       platform's own plan frame its ends are straight. Few are asked for, over
+       and over. */
+    struct Face
+    {
+        int surf;
+        bool straight;                  // a platform's, without a rounded front
+        int flat;                       // the axis it faces along
+        double off;                     // from the apex, along that axis
+        double ends[3][2];              // from the apex too, low and high
+        double ux, uy, vx, vy;          // the plan frame's two axes
+    };
+    QVarLengthArray<Face, 16> faces;
+    auto faceOf = [&](int surface) -> const Face & {
+        for (const Face &f : std::as_const(faces))
+            if (f.surf == surface)
+                return f;
+        Face f{};
+        f.surf = surface;
+        StagePlatform *pl = nullptr;
+        StagePlatform::Block bk{ 0, 0, 0, 0, 0 };
+        double baseZ = 0.0;
+        int face = 0;
+        f.straight = surface != NOWHERE && deckBlock(surface, &pl, &bk, &baseZ, &face) && !pl->hasRoundedFront();
+        if (f.straight)
+        {
+            const QPointF o = pl->toLocal(QPointF(double(apex.x()), double(apex.y())));
+            const QPointF u = pl->toLocal(QPointF(double(apex.x()) + 1.0, double(apex.y()))) - o;
+            const QPointF v = pl->toLocal(QPointF(double(apex.x()), double(apex.y()) + 1.0)) - o;
+            f.ux = u.x();
+            f.uy = u.y();
+            f.vx = v.x();
+            f.vy = v.y();
+            f.ends[0][0] = double(bk.x0) - o.x();
+            f.ends[0][1] = double(bk.x1) - o.x();
+            f.ends[1][0] = double(bk.y0) - o.y();
+            f.ends[1][1] = double(bk.y1) - o.y();
+            f.ends[2][0] = baseZ - double(apex.z());
+            f.ends[2][1] = baseZ + double(bk.height) - double(apex.z());
+            // rayIntoBlock()'s faces: 0 top, 1 bottom, 2/3 the x sides, 4/5 the y ends.
+            f.flat = face < 2 ? 2 : (face < 4 ? 0 : 1);
+            f.off = f.ends[f.flat][face == 0 || face == 3 || face == 5 ? 1 : 0];
+        }
+        faces.append(f);
+        return faces.last();
+    };
+    /* Where, from corner i (0) to corner j (1), the rays run off the end of a
+       platform block's face: the place nearest @p want between @p lo and
+       @p hi, or -1. @p which: the axis of its plan frame times two, one more
+       for the far end. */
+    auto faceEnd = [&](int surface, int i, int j, double lo, double hi, double want, int *which) {
+        const Face &f = faceOf(surface);
+        if (!f.straight)
+            return -1.0;
+        const QVector3D &ri = nodes.at(i).ray, &rj = nodes.at(j).ray;
+        const double from[3] = { double(ri.x()) * f.ux + double(ri.y()) * f.vx,
+                                 double(ri.x()) * f.uy + double(ri.y()) * f.vy, double(ri.z()) };
+        const double last[3] = { double(rj.x()) * f.ux + double(rj.y()) * f.vx,
+                                 double(rj.x()) * f.uy + double(rj.y()) * f.vy, double(rj.z()) };
+        double best = -1.0;
+        for (int k = 0; k < 3; ++k)
+        {
+            if (k == f.flat)
+                continue;
+            for (int upperEnd = 0; upperEnd < 2; ++upperEnd)
+            {
+                const double end = f.ends[k][upperEnd];
+                const double g0 = from[k] * f.off - end * from[f.flat];
+                const double g1 = last[k] * f.off - end * last[f.flat];
+                if (qAbs(g0 - g1) < 1e-12)
+                    continue;
+                const double m = g0 / (g0 - g1);
+                if (m >= lo && m <= hi && (best < 0.0 || qAbs(m - want) < qAbs(best - want)))
+                {
+                    best = qMax(0.0, m);
+                    *which = k * 2 + upperEnd;
+                }
+            }
+        }
+        return best;
+    };
+    // Where the planes of two landings meet, from corner i to corner j, or -1.
+    auto planesMeet = [&](const PoolPoint &one, const PoolPoint &other, int i, int j, double lo, double hi) {
+        if (one.surf == NOWHERE || other.surf == NOWHERE)
+            return -1.0;
+        const QVector3D apart = other.normal * planeOff(one) - one.normal * planeOff(other);
+        const double f0 = QVector3D::dotProduct(nodes.at(i).ray, apart);
+        const double f1 = QVector3D::dotProduct(nodes.at(j).ray, apart);
+        const double m = qAbs(f0 - f1) > 1e-9 ? f0 / (f0 - f1) : -1.0;
+        return m >= lo && m <= hi ? qMax(0.0, m) : -1.0;
+    };
     // Two cells share a side, and quartered ones its middle: found once.
-    QHash<quint64, Side> sides;
+    std::deque<Side> found;             // never moved: sides points into it
+    QHash<quint64, const Side *> sides;
     QHash<quint64, int> middles;
     auto sideKey = [](int i, int j) { return (quint64(qMin(i, j)) << 32) | quint64(qMax(i, j)); };
-    auto side = [&](int i, int j) {                       // i < j
-        const quint64 key = sideKey(i, j);
-        auto it = sides.constFind(key);
-        if (it != sides.constEnd())
-            return it.value();
-        const PoolPoint end = nodes.at(j).at;
-        Side out;
-        PoolPoint at = nodes.at(i).at;
-        double t = 0.0;
-        while (at.surf != end.surf && out.size() < MOST_RUNS)
+    // From @p at, @p t of the way from corner i to j, on to @p end at @p until.
+    auto follow = [&](int i, int j, PoolPoint at, double t, const PoolPoint &end, double until, Side &out) {
+        while (at.surf != end.surf && out.runs.size() < MOST_RUNS)
         {
             // Where the surface it is on now gives way to the next.
             Run run{ at, at };
             PoolPoint past = end;
-            double lo = t, hi = 1.0;
-            for (int k = 0; k < HALVINGS; ++k)
+            double lo = t, hi = until;
+            for (int tries = 0; hi - lo > CLOSE * 1.001; ++tries)
             {
-                const double m = (lo + hi) / 2.0;
+                /* A face's own end, or the line where two surfaces meet, is
+                   most often where it is: a ray to each side of that place
+                   says so, where halving takes seven. */
+                double m = (lo + hi) / 2.0;
+                for (int k = 0; k < 3 && tries < GUESSES; ++k)
+                {
+                    int which = 0;
+                    const double guess = k == 0 ? faceEnd(at.surf, i, j, lo, hi, lo, &which)
+                                       : k == 1 ? faceEnd(past.surf, i, j, lo, hi, hi, &which)
+                                                : planesMeet(run.to, past, i, j, lo, hi);
+                    if (guess < 0.0)
+                        continue;
+                    if (guess - CLOSE / 2.0 > lo)
+                        m = guess - CLOSE / 2.0;
+                    else if (guess + CLOSE / 2.0 < hi)
+                        m = guess + CLOSE / 2.0;
+                    else
+                        continue;
+                    break;
+                }
                 const PoolPoint p = between(i, j, m);
                 if (p.surf == at.surf)
                 {
@@ -6947,13 +7064,48 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
                     past = p;
                 }
             }
-            out.append(run);
+            /* The last step, up to the edge itself: a hair short of it, single
+               pixels stayed dark, a dotted line along the edge. Either the
+               two surfaces meet there, as in a riser's inner corner, or one
+               of them ends. */
+            double edge = -1.0;
+            for (const PoolPoint *one : { &run.to, &past })
+            {
+                int which = 0;
+                const double m = faceEnd(one->surf, i, j, lo - 1e-3, hi + 1e-3, (lo + hi) / 2.0, &which);
+                if (m < 0.0)
+                    continue;
+                out.ends.append(End{ one->surf, which });
+                if (edge < 0.0)
+                    edge = m;
+            }
+            if (edge < 0.0)
+                edge = planesMeet(run.to, past, i, j, lo - 1e-3, hi + 1e-3);
+            if (edge >= 0.0)
+            {
+                const QVector3D ray = nodes.at(i).ray * float(1.0 - edge) + nodes.at(j).ray * float(edge);
+                for (PoolPoint *one : { &run.to, &past })
+                {
+                    const float toward = QVector3D::dotProduct(one->normal, ray);
+                    if (one->surf != NOWHERE && qAbs(toward) > 1e-6f)
+                        one->q = apex + ray * (planeOff(*one) / toward);
+                }
+            }
+            out.runs.append(run);
             at = past;
             t = hi;
         }
         if (at.surf == end.surf)
-            out.append(Run{ at, end });
-        sides.insert(key, out);
+            out.runs.append(Run{ at, end });
+    };
+    auto side = [&](int i, int j) -> const Side & {       // i < j
+        const quint64 key = sideKey(i, j);
+        auto it = sides.constFind(key);
+        if (it != sides.constEnd())
+            return *it.value();
+        Side &out = found.emplace_back();
+        follow(i, j, nodes.at(i).at, 0.0, nodes.at(j).at, 1.0, out);
+        sides.insert(key, &out);
         return out;
     };
     auto middle = [&](int i, int j) {
@@ -6969,23 +7121,175 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
         return int(nodes.size() - 1);
     };
 
+    /* A block's corner can poke through a side whose two ends land on the same
+       thing, and nothing above would look there. So each corner in the beam
+       is asked for: where its three edges cross the sides round it, and
+       whether something else is met between two of them. */
+    QSet<quint64> poked;
+    auto poke = [&](const QVector3D &corner, const QVector3D (&edges)[3], int i, int j) {
+        const quint64 key = sideKey(i, j);
+        if (i > j)
+            std::swap(i, j);
+        if (nodes.at(i).at.surf != nodes.at(j).at.surf || poked.contains(key))
+            return;
+        const QVector3D &ri = nodes.at(i).ray, &rj = nodes.at(j).ray;
+        const QVector3D flat = QVector3D::crossProduct(ri, rj);
+        const QVector3D ni = QVector3D::crossProduct(rj, flat), nj = QVector3D::crossProduct(ri, flat);
+        double at[3];
+        int n = 0;
+        for (const QVector3D &e : edges)
+        {
+            const double along = QVector3D::dotProduct(flat, e);
+            if (along == 0.0)
+                continue;
+            const double u = -double(QVector3D::dotProduct(flat, corner - apex)) / along;
+            if (u < 0.0 || u > 1.0)
+                continue;
+            const QVector3D w = corner + e * float(u) - apex;
+            const double wi = QVector3D::dotProduct(w, ni) / QVector3D::dotProduct(ri, ni);
+            const double wj = QVector3D::dotProduct(w, nj) / QVector3D::dotProduct(rj, nj);
+            if (wi > 0.0 && wj > 0.0)
+                at[n++] = wj / (wi + wj);
+        }
+        std::sort(at, at + n);
+        for (int k = 0; k + 1 < n; ++k)
+        {
+            if (at[k + 1] - at[k] < 1e-3)
+                continue;
+            const double m = (at[k] + at[k + 1]) / 2.0;
+            const PoolPoint mid = between(i, j, m);
+            if (mid.surf == nodes.at(i).at.surf)
+                continue;
+            Side out;
+            follow(i, j, nodes.at(i).at, 0.0, mid, m, out);
+            // The middle is no end of anything: on from there in one piece.
+            const PoolPoint from = out.runs.isEmpty() ? mid : out.runs.last().from;
+            Side rest;
+            follow(i, j, mid, m, nodes.at(j).at, 1.0, rest);
+            if (!out.runs.isEmpty() && !rest.runs.isEmpty())
+            {
+                out.runs.removeLast();
+                rest.runs.first().from = from;
+            }
+            for (const Run &run : rest.runs)
+                out.runs.append(run);
+            for (const End &e : rest.ends)
+                out.ends.append(e);
+            found.push_back(out);
+            sides.insert(key, &found.back());
+            poked.insert(key);
+            return;
+        }
+    };
+    const QVector3D axis = nodes.at(0).ray;
+    const QVector3D across = (nodes.at(rings * sectors).ray
+                              - axis * QVector3D::dotProduct(nodes.at(rings * sectors).ray, axis)).normalized();
+    const QVector3D up = QVector3D::crossProduct(axis, across);
+    const double wide = qAcos(qBound(-1.0, double(QVector3D::dotProduct(nodes.at(rings * sectors).ray, axis)), 1.0));
+    for (const BeamField::Block &b : set.blocks)
+    {
+        const StagePlatform *pl = b.deck->platform;
+        if (pl->hasRoundedFront())
+            continue;
+        QVector3D at[8];
+        for (int k = 0; k < 8; ++k)
+        {
+            const QPointF w = pl->toWorld(QPointF(double(k & 1 ? b.block->x1 : b.block->x0),
+                                                  double(k & 2 ? b.block->y1 : b.block->y0)));
+            at[k] = QVector3D(float(w.x()), float(w.y()),
+                              float(b.deck->baseZ) + (k & 4 ? b.block->height : 0.0f));
+        }
+        for (int k = 0; k < 8; ++k)
+        {
+            const QVector3D ray = (at[k] - apex).normalized();
+            const double r = qAcos(qBound(-1.0, double(QVector3D::dotProduct(ray, axis)), 1.0)) / wide;
+            if (!(r < 1.0))
+                continue;
+            double a = qAtan2(double(QVector3D::dotProduct(ray, up)), double(QVector3D::dotProduct(ray, across)));
+            if (a < 0.0)
+                a += 2.0 * M_PI;
+            const int ri = int(r * rings), si = int(a / (2.0 * M_PI) * sectors) % sectors, s1 = (si + 1) % sectors;
+            const QVector3D edges[3] = { at[k ^ 1] - at[k], at[k ^ 2] - at[k], at[k ^ 4] - at[k] };
+            const int i00 = ri * sectors + si, i01 = ri * sectors + s1;
+            const int i10 = (ri + 1) * sectors + si, i11 = (ri + 1) * sectors + s1;
+            if (ri > 0)
+                poke(at[k], edges, i00, i01);
+            poke(at[k], edges, i00, i10);
+            poke(at[k], edges, i01, i11);
+            poke(at[k], edges, i10, i11);
+            poke(at[k], edges, i01, i10);
+        }
+    }
+
+    /* The corner of a block's face in the cell between @p a, @p b and @p c:
+       one whose face ends two ways on the cell's sides. */
+    auto cornerIn = [&](int a, int b, int c, const QVarLengthArray<End, 12> &ends, PoolPoint &out) {
+        for (int x = 0; x < ends.size(); ++x)
+            for (int y = x + 1; y < ends.size(); ++y)
+            {
+                if (ends[x].surf != ends[y].surf || ends[x].end / 2 == ends[y].end / 2)
+                    continue;
+                StagePlatform *pl = nullptr;
+                StagePlatform::Block bk{ 0, 0, 0, 0, 0 };
+                double baseZ = 0.0;
+                int face = 0;
+                if (!deckBlock(ends[x].surf, &pl, &bk, &baseZ, &face))
+                    continue;
+                // The face's own side of the block, and the two ends.
+                const int own = face == 0 ? 5 : (face == 1 ? 4 : face - 2);
+                double at[3] = { 0.0, 0.0, 0.0 };
+                const double bounds[6] = { double(bk.x0), double(bk.x1), double(bk.y0), double(bk.y1),
+                                           baseZ, baseZ + double(bk.height) };
+                for (const int side : { own, ends[x].end, ends[y].end })
+                    at[side / 2] = bounds[side];
+                const QPointF w = pl->toWorld(QPointF(at[0], at[1]));
+                out.q = QVector3D(float(w.x()), float(w.y()), float(at[2]));
+                // Its share of the three corners' rays: all of them, or it lies outside.
+                const QVector3D &ra = nodes.at(a).ray, &rb = nodes.at(b).ray, &rc = nodes.at(c).ray;
+                const QVector3D ray = out.q - apex;
+                double pa = QVector3D::dotProduct(ray, QVector3D::crossProduct(rb, rc));
+                double pb = QVector3D::dotProduct(ray, QVector3D::crossProduct(rc, ra));
+                double pc = QVector3D::dotProduct(ray, QVector3D::crossProduct(ra, rb));
+                const double sum = pa + pb + pc;
+                if (qAbs(sum) < 1e-12)
+                    continue;
+                pa /= sum;
+                pb /= sum;
+                pc /= sum;
+                if (pa < 0.0 || pb < 0.0 || pc < 0.0)
+                    continue;
+                const int of[3] = { a, b, c };
+                const double part[3] = { pa, pb, pc };
+                for (int k = 0; k < 3; ++k)
+                    out.part[k] = 0.0f;
+                for (int k = 0; k < 3; ++k)
+                    addShare(out, nodes.at(of[k]).at, float(part[k]));
+                return true;
+            }
+        return false;
+    };
+
     auto cut = [&](auto &&self, int a, int b, int c, int depth) -> void {
         /* Once round the cell, what is crossed on the way. Edges are straight,
            so where a surface is met in one stretch, the points where it is
            come on and left are the corners of the part that lies on it. */
         QVarLengthArray<Run, 16> round;
+        QVarLengthArray<End, 12> ends;
         const int corner[4] = { a, b, c, a };
         for (int k = 0; k < 3; ++k)
         {
             const int i = corner[k], j = corner[k + 1];
-            if (nodes.at(i).at.surf == nodes.at(j).at.surf)
+            if (nodes.at(i).at.surf == nodes.at(j).at.surf && !poked.contains(sideKey(i, j)))
             {
                 round.append(Run{ nodes.at(i).at, nodes.at(j).at });
                 continue;
             }
-            const Side s = side(qMin(i, j), qMax(i, j));
-            for (int r = 0; r < s.size(); ++r)
-                round.append(i < j ? s.at(r) : Run{ s.at(s.size() - 1 - r).to, s.at(s.size() - 1 - r).from });
+            const Side &s = side(qMin(i, j), qMax(i, j));
+            const int m = s.runs.size();
+            for (int r = 0; r < m; ++r)
+                round.append(i < j ? s.runs.at(r) : Run{ s.runs.at(m - 1 - r).to, s.runs.at(m - 1 - r).from });
+            for (const End &e : s.ends)
+                ends.append(e);
         }
         // Begin where a surface begins, so each stretch is whole.
         const int n = round.size();
@@ -7004,11 +7308,15 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
             twice = twice || std::find(met.begin(), met.end(), sf) != met.end();
             met.append(sf);
         }
+        /* A block's corner in the cell: every part reaches in to it, or to
+           where its shadow falls, and is a fan round that point. */
+        PoolPoint pivot;
+        const bool pivoted = !twice && met.size() <= 3 && cornerIn(a, b, c, ends, pivot);
         /* Two surfaces share one edge, and a strip between two others has
            both its edges here: those are exact. Three that meet in a point (a
            riser's corner) leave a gap round it -- smaller cells there. */
         const bool meets = met.size() > 2 && !twice;
-        if ((meets || met.size() > 4) && depth > 0)
+        if (!pivoted && (meets || met.size() > 4) && depth > 0)
         {
             const int mab = middle(a, b), mbc = middle(b, c), mca = middle(c, a);
             const int quarter[4][3] = { { a, mab, mca }, { mab, b, mbc }, { mca, mbc, c }, { mab, mbc, mca } };
@@ -7031,24 +7339,64 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
             if (sf == NOWHERE || std::find(done.begin(), done.end(), sf) != done.end())
                 continue;
             done.append(sf);
+            /* Met twice with the same thing in front of it both times, it is
+               in two pieces, that thing's shadow between them. */
+            bool split = false;
+            for (int k = 0; k < n && std::count(met.begin(), met.end(), sf) > 1; ++k)
+            {
+                const PoolPoint &on = round[(first + k) % n].to, &next = round[(first + k + 1) % n].from;
+                if (on.surf == sf && next.surf != sf && next.surf != NOWHERE
+                    && std::count(met.begin(), met.end(), next.surf) > 1)
+                    split = split || (next.q - apex).length() < (on.q - apex).length() - 1e-3f;
+            }
             QVarLengthArray<PoolPoint, 16> part;
             for (int k = 0; k < n; ++k)
             {
                 const Run &r = round[(first + k) % n];
                 if (r.from.surf != sf)
+                {
+                    if (split)
+                    {
+                        for (int m = 1; m + 1 < part.size(); ++m)
+                            mesh.edge << part[0] << part[m] << part[m + 1];
+                        part.clear();
+                    }
                     continue;
+                }
                 if (part.isEmpty() || part.last().q != r.from.q)
                     part.append(r.from);
                 if (r.to.q != r.from.q)
                     part.append(r.to);
+            }
+            if (pivoted)
+            {
+                const QVector3D ray = pivot.q - apex;
+                const float toward = QVector3D::dotProduct(part[0].normal, ray);
+                if (qAbs(toward) > 1e-6f)
+                {
+                    PoolPoint hub = pivot;
+                    hub.q = apex + ray * (planeOff(part[0]) / toward);
+                    hub.normal = part[0].normal;
+                    hub.surf = sf;
+                    for (int k = 0; k + 1 < part.size(); ++k)
+                        mesh.edge << hub << part[k] << part[k + 1];
+                    // All round it, when the corner lies on this surface alone.
+                    if (met.size() == 1)
+                        mesh.edge << hub << part[part.size() - 1] << part[0];
+                    continue;
+                }
             }
             for (int k = 1; k + 1 < part.size(); ++k)
                 mesh.edge << part[0] << part[k] << part[k + 1];
         }
     };
     auto cell = [&](int a, int b, int c) {
-        const int sa = nodes.at(a).at.surf, sb = nodes.at(b).at.surf, sc = nodes.at(c).at.surf;
-        if (sa != sb || sb != sc)
+        const bool whole = nodes.at(a).at.surf == nodes.at(b).at.surf && nodes.at(b).at.surf == nodes.at(c).at.surf;
+        const bool in = !poked.isEmpty() && (poked.contains(sideKey(a, b)) || poked.contains(sideKey(b, c))
+                                             || poked.contains(sideKey(c, a)));
+        if (whole && in)
+            mesh.poked.insert(qMakePair(a, c));
+        if (!whole || in)
             cut(cut, a, b, c, DEPTH);
     };
     for (int ri = 0; ri < rings; ++ri)

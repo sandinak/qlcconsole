@@ -1377,6 +1377,88 @@ void RenderPerf_Test::keptGoboPoolsDrawTheSamePicture()
     QVERIFY2(kept > 20 && cut > 1000, qPrintable(QString("%1 meshes, %2 corners cut").arg(kept).arg(cut)));
 }
 
+/* Where a tall riser's side meets the lower top beside it, the light on the
+   two met but for a hair: single pixels between them stayed dark, a dotted
+   line down the corner. */
+void RenderPerf_Test::aPoolLeavesNoSeamInARisersCorner()
+{
+    Doc doc(nullptr, 2);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(8, 6, 6));
+    struct { float x, h; } decks[] = { { 1.0f, 1.0f }, { 4.0f, 0.4f } };
+    for (const auto &k : decks)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(k.x); p->setOriginY(1.0f);
+        p->setWidth(3.0f); p->setDepth(3.0f); p->setHeight(k.h);
+    }
+    // Over the low riser: a head for the corner and one for the back edge, in turn.
+    const QList<Fixture *> rig = featureRig(&doc, 2, featureValues(5, 15, 0, 0));
+    props->setFixturePosition(rig.at(0)->id(), 0, 0, QVector3D(4600.0f, 2400.0f, 5.0f));
+    props->setFixturePosition(rig.at(1)->id(), 0, 0, QVector3D(5400.0f, 1000.0f, 5.0f));
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1100, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(30.0, 40.0);            // the tall one's side faces the eye
+    v.setBeams(true);
+    v.setHaze(0.0);
+    v.m_gpuWanted = false;
+    v.m_supersample = 1;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);       // there at once
+    auto restore = qScopeGuard([moveSpeedWas]() { StructureStudioView::setMoveSpeed(moveSpeedWas); });
+
+    // The corner, and the back edge of the low riser with the lit floor behind.
+    const QPair<QVector3D, QVector3D> lines[] = {
+        { QVector3D(4.0f, 1.2f, 0.4f), QVector3D(4.0f, 3.8f, 0.4f) },
+        { QVector3D(4.2f, 1.0f, 0.4f), QVector3D(6.8f, 1.0f, 0.4f) } };
+    int asked[2] = { 0, 0 }, dark[2] = { 0, 0 };
+    for (int step = 0; step < 80; ++step)
+    {
+        QByteArray values = featureValues(5, 15, 0, 0);
+        values[0] = char(step * 3);
+        values[1] = char(124 + step / 2 % 8);
+        rig.at(step % 2)->setOwnChannelValues(values);
+        rig.at(1 - step % 2)->setOwnChannelValues(featureValues(5, 15, 0, 0, 0));
+        v.m_liveDirty = true;
+        const QImage img = v.grab().toImage();
+        const qreal dpr = img.devicePixelRatio();
+        for (int l = 0; l < 2; ++l)
+        {
+            const QPointF from = v.w2s(lines[l].first) * dpr, to = v.w2s(lines[l].second) * dpr;
+            const QPointF along = (to - from) / QLineF(from, to).length();
+            // Across the edge, by the screen's axis it runs less along.
+            const QPoint over = qAbs(along.x()) > qAbs(along.y()) ? QPoint(0, 1) : QPoint(1, 0);
+            const int n = int(QLineF(from, to).length()) * 2;
+            for (int i = 0; i <= n; ++i)
+            {
+                // Lit on either side: is it dark between?
+                const QPoint at = (from + (to - from) * i / n).toPoint();
+                const int least = qMin(qGreen(img.pixel(at - over * 4)), qGreen(img.pixel(at + over * 4)));
+                if (least < 90)
+                    continue;
+                ++asked[l];
+                int here = 255;
+                for (int k = -2; k <= 2; ++k)
+                    here = qMin(here, qGreen(img.pixel(at + over * k)));
+                dark[l] += here < least - 25;
+            }
+        }
+    }
+    v.setLiveValues(false);
+    const QString said = QString("%1 of %2 points in the corner and %3 of %4 on the back edge are darker than both sides")
+                         .arg(dark[0]).arg(asked[0]).arg(dark[1]).arg(asked[1]);
+    QVERIFY2(asked[0] > 1000 && asked[1] > 1000, qPrintable(said));
+    QVERIFY2(dark[0] == 0 && dark[1] == 0, qPrintable(said));
+}
+
 /* Nothing asserted (see the class comment). QLC_PERF_REPS scales the
    frames (default 1: a quick pass for the gate). */
 void RenderPerf_Test::cpuPerFrame()
