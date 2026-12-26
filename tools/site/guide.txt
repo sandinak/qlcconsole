@@ -146,6 +146,7 @@ teaching | Teaching mode | teaching.md
 
 = Troubleshooting | When the lights, a board or a file aren't doing what you expect. | troubleshooting/symptoms
 troubleshooting | Troubleshooting | troubleshooting.md
+troubleshooting/what-wins | What wins | what-wins.md
 troubleshooting/symptoms | Troubleshooting by symptom | @trouble-index
 ~ system-tuning
 ~ show-control/sub-cues

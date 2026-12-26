@@ -4746,6 +4746,7 @@ void App::initMenuBar()
         { tr("What's New"),         QStringLiteral("whats-new.md") },
         { tr("Keyboard and Mouse"), QStringLiteral("shortcuts.md") },
         { tr("Effects"),            QStringLiteral("effects.md") },
+        { tr("What Wins"),          QStringLiteral("what-wins.md") },
         { tr("Troubleshooting"),    QStringLiteral("troubleshooting.md") },
         { tr("All Guides"),         QStringLiteral("README.md") } };
     for (const auto &g : guides)

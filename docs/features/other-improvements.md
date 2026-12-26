@@ -45,8 +45,9 @@ amber chip: **Overrides: Park (3), Hold at end · Clear**. It lists Park,
 Highlight, Hold at end, Quick focus and Blind, and is hidden when none of
 them is on. Click it to let go of all of them at once (Quick focus asks
 first if it has unsaved offsets). **Stop All** and **Fade and stop** let go
-of Highlight and Hold at end too, but never of Park. If the rig looks wrong and you don't
-know why, look there first.
+of Highlight and Hold at end too, but never of Park. If the rig looks wrong
+and you don't know why, look there first. [What wins](what-wins.md) has the
+whole order.
 
 **Busking over cue 2.5** joins the list when a scene, chaser or effect you
 started from Build or a Virtual Console button is lighting fixtures the
@@ -82,7 +83,8 @@ From the top, what wins a channel:
 6. The show: cues, hits, effects, sliders and previews.
 
 The **Grand Master**, **Blackout** and **Blind** still work on what the
-Simple Desk holds: they are there to take the rig down.
+Simple Desk holds: they are there to take the rig down. Blackout doesn't move
+a curtain. [What wins](what-wins.md) has every step.
 
 **What it holds** is always in the footer: **Simple Desk Holds 3**. Click it
 for the list, each with its address, fixture and level. **Let Go of All**
@@ -441,7 +443,9 @@ programmer strip (Build's top bar, and a row under the Show Tree's toolbar):
 
 **Blackout** (top bar, Control menu) takes every light to zero whatever
 is running, except fixtures set to **Ignore Blackout**, which keep their
-live level.
+live level. Lasers, flames and cannons go off whatever channel fires them,
+and a curtain, drop or relay doesn't move
+([what wins](what-wins.md#over-it-all)).
 
 While Park, Highlight or Blind holds the rig, the footer's
 [Overrides chip](#overrides-chip) says so; one click on it lets go of

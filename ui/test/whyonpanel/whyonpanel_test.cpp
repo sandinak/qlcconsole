@@ -35,6 +35,7 @@
 #undef protected
 
 #include "whyonpanel_test.h"
+#include "helpbrowser.h"
 #include "simpledeskengine.h"
 #include "teachingsettings.h"
 #include "inputoutputmap.h"
@@ -247,6 +248,24 @@ void WhyOnPanel_Test::plainSentencesPerGroup()
 
 /* Shown, it asks again on a UI timer; hidden, the timer stops: nothing
    runs for it at all. */
+/* The order the lines are in is a page of the help, one click away. */
+void WhyOnPanel_Test::theOrderIsOneClickAway()
+{
+    WhyOnPanel *p = WhyOnPanel::showFor(m_doc, m_fixtures[0]);
+    QVERIFY(p != nullptr);
+    QLabel *rules = p->findChild<QLabel *>("whyOnRules");
+    QVERIFY(rules != nullptr && rules->isVisibleTo(p));
+    QVERIFY(rules->text().contains("href=\"what-wins.md\""));
+    emit rules->linkActivated(QStringLiteral("what-wins.md"));
+    HelpBrowser *help = nullptr;
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (HelpBrowser *h = qobject_cast<HelpBrowser *>(w))
+            help = h;
+    QVERIFY(help != nullptr && help->isVisible());
+    QCOMPARE(help->currentFile(), QString("what-wins.md"));
+    help->close();
+}
+
 void WhyOnPanel_Test::asksNothingWhileHidden()
 {
     WhyOnPanel *p = WhyOnPanel::showFor(m_doc, m_fixtures[0]);

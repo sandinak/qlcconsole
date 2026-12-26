@@ -45,6 +45,7 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | [Keyboard and mouse](shortcuts.md) | Every shortcut, by view |
 | [Before the house opens](dress-rehearsal.md) | One page before a show, offered as you go to Operate (Show Review's blockers, every universe reaching its node, Local Network, the controllers, the list Run plays, the pad's job, phone GO, power, the screen, autosave), the channel check from the pad, and the dress-rehearsal checklist for the room |
 | [Glossary](glossary.md) | The words this help uses, each in a line, with where to read more |
+| [What wins](what-wins.md) | When two things ask for one light: every step from the Simple Desk down to a held last look, what the Grand Master, Blackout and STOP ALL do to it, and what may reach a curtain, a laser or a flame |
 | [Troubleshooting](troubleshooting.md) | When lights, the Lighting Studio or Rig Overview, files or fixtures aren't doing what you expect |
 | [Software updates](updates.md) | Update checks from GitHub, the footer chip, installing at quit (never during a show), channels, and turning it off for a school |
 | [Running qlcconsole in a Windows lab](windows-lab.md) | For school IT: the per-user install (no admin), the MSI, where settings and files live on Windows, MIDI controllers |

@@ -34,6 +34,7 @@
 #include <QLabel>
 
 #include "whyonpanel.h"
+#include "helpbrowser.h"
 #include "previewkeep.h"
 #include "virtualconsole.h"
 #include "showtreecontroller.h"
@@ -340,6 +341,14 @@ WhyOnPanel::WhyOnPanel(Doc *doc, QWidget *parent)
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     m_list->setToolTip(tr("What sets this light now, top-down: the highest layer first. Click a line to go there."));
     root->addWidget(m_list, 1);
+
+    // The order the lines are in, on one page.
+    QLabel *rules = new QLabel(QStringLiteral("<a href=\"what-wins.md\">%1</a>")
+                                   .arg(tr("What wins over what?").toHtmlEscaped()), this);
+    rules->setObjectName(QStringLiteral("whyOnRules"));
+    rules->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(rules, &QLabel::linkActivated, this, [](const QString &topic) { HelpBrowser::open(topic); });
+    root->addWidget(rules);
 
     QHBoxLayout *bar = new QHBoxLayout;
     m_plain = new QCheckBox(tr("Plain words"), this);

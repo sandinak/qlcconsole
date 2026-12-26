@@ -574,23 +574,26 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        2026-12-18: View > Tips is one item more, the owner's pick (both View >
        Tips and Settings > General > Tips, docs/design/TIPS.md). 106 and 83 since 2026-12-24: six more stages in
        File > New from Template, the owner's ask ("we need more templates to
-       open"); one closed submenu, as before. */
-    const int kBefore = 106;
+       open"); one closed submenu, as before. 107 and 84:
+       Help > What Wins is one item more, asked for by the owner 2026-12-23
+       ("have off the help readily available"), at every level. */
+    const int kBefore = 107;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 83, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 84, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
 
     const int atStandard = menuCount(m_app, &standard);
     // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
-    QVERIFY2(atStandard <= 69, qPrintable(standard.join(QStringLiteral(", "))));
+    // 70 since 2026-12-23: Help > What Wins, as above.
+    QVERIFY2(atStandard <= 70, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
-    QVERIFY2(atStudent <= 52, qPrintable(student.join(QStringLiteral(", "))));
+    QVERIFY2(atStudent <= 53, qPrintable(student.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     // Advanced adds only inside Settings and Help ▸ Troubleshooting.
     QCOMPARE(menuCount(m_app, &advanced), atStandard);

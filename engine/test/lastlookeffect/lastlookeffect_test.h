@@ -34,6 +34,7 @@ private slots:
     void holdAssertsForceLTP();
     void holdIsABaseUnderTheShow();
     void aLaterCueTakesItsFixturesFromTheHold();
+    void aShowTreeCueTakesItsLightsFromTheHold();
     void holdSurvivesTheUniverseFrame();
     void clearReleases();
     void emptyHoldIsInactive();

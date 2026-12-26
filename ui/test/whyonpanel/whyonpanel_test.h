@@ -40,6 +40,7 @@ private slots:
     void aBareAddressAndTheChannelPicker();
     void plainWordsInATeachingShow();
     void plainSentencesPerGroup();
+    void theOrderIsOneClickAway();
     void asksNothingWhileHidden();
     void aDarkLightSaysWhyNotFirst();
     void unparkFromALine();

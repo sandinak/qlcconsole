@@ -79,6 +79,7 @@ Put the problem on the board with the clock: "7:20. The lanterns are dark in son
 
 - "Which of the faults was in the cue, which in the show, which in the room?" (*Block: the cue; the spare hit: the show; the group master: the rig*)
 - "Why did four CUE-01s go with one Block?" (*they were one carry-over seen four times*)
+- "The cue says 50 % and the light is parked at 20 %. What do you see?" (*20 %: Park takes the light, lower or not*)
 - "Does Solo change the show?" (*no, it is a preview: leaving the cue turns it off*)
 
 ## 5. Share (5 min)
@@ -103,8 +104,8 @@ The [Level 3 check](level-check.md) is here: the preshow check and a song on the
 
 ## Answer key
 
-- **Exit ticket:** 1 — Show Review reads the saved show, so it is true on any computer. Not ready is about now, on this computer: an output down, a controller asleep. 2 — Accept it with a note and your name. The note is saved with the show, so the next person reads the decision and not a new warning. 3 — "Why is this on?" on the light. Under *Why it isn't on* it names the reason that blocks first: Blind, Blackout, the Grand Master, a group master at 0, a closed shutter. 4 — Solo on one layer at a time: only that layer plays. Play puts the cue back whole.
+- **Exit ticket:** 1 — Show Review reads the saved show, so it is true on any computer. Not ready is about now, on this computer: an output down, a controller asleep. 2 — Accept it with a note and your name. The note is saved with the show, so the next person reads the decision and not a new warning. 3 — "Why is this on?" on the light. Under *Why it isn't on* it names the reason that blocks first: Blind, Blackout, the Grand Master, a group master at 0, a closed shutter. 4 — Solo on one layer at a time: only that layer plays. Play puts the cue back whole. 5 — Any two of: a parked light, Highlight, an override hit, an effect, the Grand Master or a group master turned down. Press ⌘I on the light: the top line names it.
 
 ## How this lesson was checked
 
-The course test (`ui/test/courseshow`, `levelThreeWithTheMouse` and `lessonThreeNineFindsTheFaults`) does the steps offscreen on the real app: Show Review on the start file finds CUE-02, CUE-01, VC-03 and the rest, **Block at section start** ticked, VC-03 marked Not a Problem with a note, the re-check with neither CUE-02 nor VC-03 open; "Why is this on?" on a lantern naming the group master at 0 %; the master restored and the lanterns lit; and Solo on the cyc layer (the lanterns go out) and off. It doesn't drive the Review panel's buttons, the Run tab's fader, or the ⌘I window. `levelThreePictures` (with `COURSE_SHOTS=docs/course/images`) takes this lesson's pictures, in `images/lesson-3-9/`: the Review panel, why the Lanterns aren't on, and Solo on a layer.
+The course test (`ui/test/courseshow`, `levelThreeWithTheMouse` and `lessonThreeNineFindsTheFaults`) does the steps offscreen on the real app: Show Review on the start file finds CUE-02, CUE-01, VC-03 and the rest, **Block at section start** ticked, VC-03 marked Not a Problem with a note, the re-check with neither CUE-02 nor VC-03 open; "Why is this on?" on a lantern naming the group master at 0 %; the master restored and the lanterns lit; and Solo on the cyc layer (the lanterns go out) and off. It doesn't drive the Review panel's buttons, the Run tab's fader, or the ⌘I window. *What wins?* is checked against the engine by `ui/test/precedence`. `levelThreePictures` (with `COURSE_SHOTS=docs/course/images`) takes this lesson's pictures, in `images/lesson-3-9/`: the Review panel, why the Lanterns aren't on, and Solo on a layer.
