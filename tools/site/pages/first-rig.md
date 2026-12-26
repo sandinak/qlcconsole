@@ -11,14 +11,16 @@ for about $230.
 
 ## What you need
 
-| Part | How many | Our suggestion | About |
-|---|---|---|---|
-| Computer | 1 | One you have: a Mac with macOS 12 or later, 64-bit Windows 10 or 11, or a 64-bit Linux PC. One free USB port | $0 |
-| USB DMX interface | 1 | DMXking ultraDMX MAX, 3-pin | $110 |
-| LED par lights | 4 | Chauvet DJ SlimPAR 56 ILS | $100 each |
-| DMX cable, 25 ft, 3-pin | 1 | Accu-Cable | $17 |
-| DMX cable, 10 ft, 3-pin | 3 | Accu-Cable | $14 each |
-| DMX terminator, 3-pin | 1 | Accu-Cable DMX T Pack | $13 |
+**A computer you have:** a Mac with macOS 12 or later, 64-bit Windows 10 or
+11, or a 64-bit Linux PC, with a free USB port.
+
+| Part | Our suggestion | About |
+|---|---|---|
+| USB DMX interface | DMXking ultraDMX MAX, 3-pin | $110 |
+| 4 LED par lights | Chauvet DJ SlimPAR 56 ILS | $400 |
+| 1 DMX cable, 25 ft | Accu-Cable, 3-pin | $17 |
+| 3 DMX cables, 10 ft | Accu-Cable, 3-pin | $42 |
+| 1 DMX terminator | Accu-Cable T Pack, 3-pin | $13 |
 
 US prices from December 2026, before tax and shipping. qlcconsole itself is
 [free](/download/). It doesn't run on tablets or most Chromebooks.
@@ -28,7 +30,7 @@ manuals, and checked every step in the app below without the lights
 connected. We haven't run this exact set. We have used the ultraDMX Micro,
 from the same maker, on several shows.
 
-### Spend less
+#### Spend less
 
 - **Start with one light.** Buy the interface, one par and the 25 ft cable.
   Everything below works the same, and you can add lights later.
@@ -38,7 +40,7 @@ from the same maker, on several shows.
   address, and power in and out. Then check that its model is in the app's
   list, which has almost 1,800.
 
-### Where to buy
+#### Where to buy
 
 - **Interface:** [DMX Pro Sales](https://dmxprosales.com/products/dmxking-ultradmx-max) ·
   [DMXking's list of shops](https://dmxking.com/buy)
