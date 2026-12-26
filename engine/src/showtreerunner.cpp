@@ -22,6 +22,8 @@
    resolved tracking, not from DMX, so it reads as the operator thinks:
    "Towers → Red, spread +5; BackStage in → Green, Intensity 45%". */
 
+#include "chaser.h"
+#include "showcontrol.h"
 #include "showtreecontroller.h"
 #include <QThread>
 #include <QLocale>
@@ -47,6 +49,27 @@ quint32 ShowTreeController::cueOfStep(quint32 listId, int step, int subStep) con
     if (subs == nullptr || subStep >= subs->cues.count())
         return invalidId();
     return subs->cues.at(subStep).id;
+}
+
+void ShowTreeController::startListAt(quint32 cueId)
+{
+    quint32 mainCue = cueId;
+    int sub = -1;
+    if (isSubCue(cueId, &mainCue))
+    {
+        const CueList *subs = listOfCue(cueId);
+        sub = subs != nullptr ? subs->indexOf(cueId) : -1;
+    }
+    const CueList *list = listOfCue(mainCue);
+    ShowControl *sc = m_doc->showControl();
+    if (list == nullptr || sc == nullptr || list->looks || list->isSubCues() || list->chaser == invalidId())
+        return;
+    const int step = int(playOrderOf(list->id).indexOf(list->indexOf(mainCue)));
+    // Only sub-cues on Sub GO start by themselves; a chase starts with its cue.
+    const Chaser *chaser = qobject_cast<const Chaser *>(m_doc->function(list->chaser));
+    if (chaser == nullptr || !chaser->isSubGoStep(step))
+        sub = -1;
+    sc->pickPlace(list->chaser, step, sub);
 }
 
 QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const

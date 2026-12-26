@@ -35,6 +35,11 @@ void HighlightEffect::setFixtures(const QList<quint32>& fixtureIds)
     m_layer.set(levels);
 }
 
+void HighlightEffect::fadeOut(uint fadeMs)
+{
+    m_layer.glideOut(fadeMs);
+}
+
 QList<HighlightEffect::FixEntry>
 HighlightEffect::buildEntries(const QList<quint32>& fixtureIds) const
 {

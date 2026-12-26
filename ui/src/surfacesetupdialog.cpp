@@ -254,7 +254,7 @@ void SurfaceSetupDialog::updateState()
     m_deviceLabel->setText(m_device->count() == 1 ? m_device->itemText(0) : QString());
     if (spec == nullptr)
     {
-        m_status->setText(tr("No controller this app sets up is patched. Patch a PMJ Black 1, an "
+        m_status->setText(tr("No controller this app sets up is patched. Patch a PMJ Blackout X1, an "
                              "Akai APC40 mkII or a Novation Launchpad Mini MK3 as an input with its "
                              "profile, and its output as the feedback line, then come back."));
         m_buttons->hide();

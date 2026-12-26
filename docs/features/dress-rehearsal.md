@@ -40,14 +40,16 @@ the lines also follow the footer as things change.
 | Line | What it reads | The fix |
 |---|---|---|
 | **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](connections.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
-| **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
+| **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network; **Check** when none is sending yet, because its network isn't here or it is held ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
 | **Controllers connected** | Every pad or MIDI surface the show is patched to | **Show in Connections** |
 | **The list Run plays** | The list the Run tab, a board's GO and the pad play, with its cue count (none, an empty list or a deleted one is **Not ready**) | **Change…** (a menu of the show's lists), when there is more than one |
 | **The game pad's job** | A game pad connected, and whether it runs the show or is on **Tools** (where it can't GO) | **Use for Running** |
 | **GO from the phone** | Whether the phone Run page may GO, and whether the show's PIN guards it (on with no PIN is a **Check**: any phone on the network can GO) | **Allow Phone GO** (in Operate, the show's PIN first); **Turn Phone GO Off** |
+| **Hazards** | The hazards the show fires: every spotter's phone here, the Board operator's **Hazard arm** or **Hazard hold** where they are ticked, a **Hazard kill** that can be pressed, nothing locked out, and the node each one is on answering: one that hasn't answered since the app opened is named (*SL-LASER: no answer yet from 172.18.2.7*). An output that never answers (sACN, USB, a broadcast no node has claimed) is a **Check**: look at the unit. What is missing is named. It never keeps you out of Operate: a hazard nobody has cleared stays off and the show goes on ([Hazards and arming](fixture-manager.md#hazards-and-arming)) | **Spotters…**, **Hazard Buttons…** or **Unlock Hazards** |
 | **Show Review** | Its blockers and warnings ([Show Review](show-review.md#the-review-chip-and-the-panel)) | **Open Show Review**, on the first blocker |
 | **The footer's readiness list** | Whatever else the footer lists as not ready ([Readiness footer](other-improvements.md#readiness-footer)) | **Show Details…** |
 | **Mains power** | On battery or plugged in, and how full | Plug it in |
+| **Video screens connected** | Only when a clip is set to Screen 2 or later: whether that screen is plugged in | Plug the projector in, or pick another screen on the clip |
 | **Screen stays awake** | Whether the screen sleeps or locks during the show | **Settings ▸ Performance…** |
 | **DMX off Wi-Fi** | Whether Art-Net or sACN goes out over Wi-Fi | **Settings ▸ Performance…** |
 | **This computer, for the show** | The rest of [Settings ▸ Performance](system-tuning.md#settings--performance) marked important: the timer, full speed, heat, backups | **Settings ▸ Performance…** |

@@ -34,6 +34,8 @@ private slots:
     /** An unchanged frame goes only once a keep-alive, so the device does
      *  not time out, and Wi-Fi is spared. */
     void anUnchangedFrameGoesOnlyAsAKeepAlive();
+    /** The computer's time set back never holds a keep-alive up */
+    void theKeepAliveDoesNotReadTheWallClock();
     /** A universe that does not come round does not hold the others up. */
     void aLateUniverseDoesNotHoldUpTheFrame();
     /** Two devices on one output: each its own frame. */

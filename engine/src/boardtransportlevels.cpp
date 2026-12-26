@@ -493,7 +493,7 @@ bool BoardTransport::enterLayer(quint32 universe, const SurfaceLayout &l)
     if (!why.isEmpty())
     {
         note(universe, tr("▼ refused: %1").arg(why));
-        emit said(tr("%1: %2.").arg(l.shortName(), why));
+        refuse(tr("%1: %2.").arg(l.shortName(), why));
         return true;
     }
     if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)

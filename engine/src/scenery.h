@@ -25,6 +25,7 @@
 #define SCENERY_H
 
 #include <QObject>
+#include <QVector>
 #include <QVector3D>
 #include <QPointF>
 #include <QColor>
@@ -293,6 +294,31 @@ public:
     bool rayHit(const QVector3D &origin, const QVector3D &dir, double &t,
                 double maxT = 1e9, int segments = 16, QVector3D *normal = nullptr,
                 const Pose *pose = nullptr) const;
+
+    /** What rayHit() asks of a piece of scenery, laid out once for many rays
+     *  (a wash is hundreds): laying the panels again for every ray cost a
+     *  second a hit with the Rig Overview open (dink, 2026-12-24). Stands
+     *  alone: it doesn't follow the scenery. */
+    class RayTarget
+    {
+    public:
+        explicit RayTarget(const Scenery &sc, int segments = 16, const Pose *pose = nullptr);
+        /** rayHit() */
+        bool hit(const QVector3D &origin, const QVector3D &dir, double &t, double maxT = 1e9,
+                 QVector3D *normal = nullptr) const;
+
+    private:
+        struct Panel { double x, y, ex, ey, len2; };
+        struct Part
+        {
+            double z0, z1;
+            QVector<Panel> sides;       ///< each face's
+            QVector<Panel> tops;        ///< along its middle, a wall's
+        };
+        double m_bottom, m_half;
+        double m_lo[3] = { 1e30, 1e30, 1e30 }, m_hi[3] = { -1e30, -1e30, -1e30 };
+        QVector<Part> m_parts;
+    };
 
     bool loadXML(QXmlStreamReader &root);
     bool saveXML(QXmlStreamWriter *doc) const;

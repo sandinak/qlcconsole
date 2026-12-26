@@ -45,6 +45,25 @@ private slots:
     void aProOnDmxOnlyFirmwareSaysRdmCannotWork();
     void aProOnDmxRdmFirmwareHasNothingAgainstRdm();
     void otherProStyleWidgetsAreNotJudgedByEnttecsNumbers();
+    /** The answer to a question comes after DMX input already queued. */
+    void aProsAnswerIsFoundBehindQueuedInput();
+
+    /** An unplugged Open DMX refuses the break before the data. */
+    void anUnpluggedOpenDmxIsAProblem();
+    /** The driver may take a while to open the device, in the thread. */
+    void openDmxClosedWhileItOpensStops();
+    void everyWidgetClosedRightAfterOpeningStops();
+    void aProClosedWhileItOpensStops();
+    void aProReopenedAtOnceSends();
+    /** Closing a line that was never open leaves the open one sending. */
+    void closingAnUnopenedInputKeepsAProsOutput();
+
+    /** A second dongle is not on output line 1 */
+    void everyWidgetSendsOnASecondLine();
+
+    /** What the wire carries: message header, port, data, end byte. */
+    void eachProPortSendsItsOwnMessage();
+    void twoProsKeepTheirInputApart();
 };
 
 #endif

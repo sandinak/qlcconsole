@@ -98,6 +98,8 @@ EnttecDMXUSBPro::~EnttecDMXUSBPro()
     qDebug() << Q_FUNC_INFO;
     close(m_inputBaseLine, true);
     close(m_outputBaseLine, false);
+    // A line of another port may still be open
+    stopThread();
 
     if (m_rdm)
         free(m_rdm);
@@ -144,7 +146,7 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
             return false;
 
         char labelRead = data[1];
-        int dataLen = (data[3] << 8) | data[2];
+        int dataLen = (uchar(data[3]) << 8) | uchar(data[2]);
 
         // data is not enough. Request more
         if (data.length() < dataLen + 5)
@@ -166,10 +168,10 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
         }
 
         payload = data.mid(4, dataLen);
-        break;
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 void EnttecDMXUSBPro::parsePortFlags(const QByteArray &inArray, QByteArray &outArray)
@@ -387,13 +389,37 @@ bool EnttecDMXUSBPro::open(quint32 line, bool input)
     cmd.action = OpenLine;
     cmd.param1 = line;
     cmd.param2 = input;
-    m_actionsQueue.append(cmd);
+    {
+        QMutexLocker locker(&m_actionsMutex);
+        if (m_wantedLines.contains(qMakePair(line, input)) == false)
+            m_wantedLines.append(qMakePair(line, input));
+        m_actionsQueue.append(cmd);
+    }
 
     // if needed, start the input/output thread
     if (m_isThreadRunning == false)
+    {
+        // one that gave up (the device would not open) may still be on its
+        // way out
+        if (QThread::currentThread() != this)
+            wait();
+        m_isThreadRunning = true;
         start();
+    }
 
     return true;
+}
+
+void EnttecDMXUSBPro::queueAction(const InterfaceAction &action)
+{
+    QMutexLocker locker(&m_actionsMutex);
+    m_actionsQueue.append(action);
+}
+
+bool EnttecDMXUSBPro::isWanted(quint32 line, bool input) const
+{
+    QMutexLocker locker(&m_actionsMutex);
+    return m_wantedLines.contains(qMakePair(line, input));
 }
 
 bool EnttecDMXUSBPro::close(quint32 line, bool input)
@@ -418,11 +444,18 @@ bool EnttecDMXUSBPro::close(quint32 line, bool input)
     cmd.action = CloseLine;
     cmd.param1 = line;
     cmd.param2 = input;
-    m_actionsQueue.append(cmd);
+    bool last = false;
+    {
+        QMutexLocker locker(&m_actionsMutex);
+        const bool wasWanted = m_wantedLines.removeAll(qMakePair(line, input)) > 0;
+        last = wasWanted && m_wantedLines.isEmpty();
+        m_actionsQueue.append(cmd);
+    }
 
     // if this is the last line to close,
-    // stop the input/output thread
-    if (openPortsCount() == 1)
+    // stop the input/output thread. Counted by the lines asked for, not the
+    // ports open: the thread may not have opened this one yet.
+    if (last)
     {
         stopThread();
         // The thread is gone: the last frames from here -- the ports left to
@@ -455,7 +488,8 @@ static bool completePacketBuffered(const QByteArray &buffer)
 
 int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 {
-    static QByteArray buffer;
+    // (Not a static: every Pro reads in its own thread.)
+    QByteArray &buffer = m_readBuffer;
     int attempt = 0;
 
     isMIDI = false;
@@ -784,8 +818,6 @@ void EnttecDMXUSBPro::run()
      *  should read input data as well */
     bool readInput = false;
 
-    m_isThreadRunning = true;
-
     while (m_isThreadRunning == true)
     {
         timer.restart();
@@ -793,10 +825,18 @@ void EnttecDMXUSBPro::run()
         /* **************************************************************
          *                       CHECK PENDING ACTIONS
          * ************************************************************ */
-        if (m_actionsQueue.length())
+        InterfaceAction cmd;
+        bool haveAction = false;
         {
-            InterfaceAction cmd = m_actionsQueue.takeFirst();
-
+            QMutexLocker locker(&m_actionsMutex);
+            if (m_actionsQueue.isEmpty() == false)
+            {
+                cmd = m_actionsQueue.takeFirst();
+                haveAction = true;
+            }
+        }
+        if (haveAction)
+        {
             switch (cmd.action)
             {
                 case OpenLine:
@@ -804,10 +844,21 @@ void EnttecDMXUSBPro::run()
                     quint32 line = cmd.param1.toUInt();
                     bool input = cmd.param2.toBool();
 
+                    // closed again before the thread got here
+                    if (isWanted(line, input) == false)
+                        break;
+
                     if (DMXUSBWidget::open(line, input) == false)
                     {
                         close(line, input);
                         m_isThreadRunning = false;
+                        break;
+                    }
+
+                    // closed while the device was opening
+                    if (isWanted(line, input) == false)
+                    {
+                        DMXUSBWidget::close(line, input);
                         break;
                     }
 
@@ -1198,8 +1249,15 @@ void EnttecDMXUSBPro::stopThread()
     if (m_isThreadRunning == true)
     {
         m_isThreadRunning = false;
-        wait();
+        if (QThread::currentThread() == this)
+            return;     // a failed open closes from inside run()
     }
+    if (QThread::currentThread() != this)
+        wait();
+
+    // Nothing left over for the next open() to act on
+    QMutexLocker locker(&m_actionsMutex);
+    m_actionsQueue.clear();
 }
 
 /********************************************************************
@@ -1220,7 +1278,7 @@ bool EnttecDMXUSBPro::sendRDMCommand(quint32 universe, quint32 line, uchar comma
     cmd.param1 = line;
     cmd.param2 = command;
     cmd.param3 = params;
-    m_actionsQueue.append(cmd);
+    queueAction(cmd);
 
     return true;
 }

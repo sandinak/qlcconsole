@@ -158,9 +158,14 @@ public:
      *
      * @param localMs Elapsed position within the chaser block (ms)
      * @param untimedCueMs Dwell to assume for an un-timed (0/infinite) cue
+     * @param intoCueMs Set to how far into that cue it is, if given
      * @return Live cue index, or -1 if empty
      */
-    int stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs) const;
+    int stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs, quint32 *intoCueMs = nullptr) const;
+
+    /** What a cue with no time of its own (0 or infinite) takes on a show's
+     *  timeline: as wide as the Timeline draws it */
+    static constexpr quint32 UntimedCueMs = 3000;
 
     /** @reimpl */
     void setTotalDuration(quint32 msec) override;
@@ -555,6 +560,12 @@ signals:
 
 private:
     QRecursiveMutex m_runnerMutex;
+
+private slots:
+    /** changed(): the runner told, under m_runnerMutex */
+    void slotRunnerChanged();
+
+private:
     ChaserRunner* m_runner;
     bool m_showClocked;     //! Steps driven by a ShowRunner's clock, not the MasterTimer
 

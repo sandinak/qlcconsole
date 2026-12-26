@@ -18,7 +18,6 @@
 #include <QMutexLocker>
 #include <QHostAddress>
 #include <QUdpSocket>
-#include <QDateTime>
 #include <QDebug>
 #include <cstring>
 
@@ -41,6 +40,7 @@ DdpPlugin::~DdpPlugin()
 
 void DdpPlugin::init()
 {
+    m_clock.start();
     /* Bound here, on the plugin's own thread, once: the universe threads
        only ever write datagrams to it (under m_mutex), as the Art-Net
        output does with its socket. */
@@ -340,7 +340,7 @@ QByteArray DdpPlugin::packet(const QByteArray &data, quint32 offset, int pixel,
 void DdpPlugin::sendLocked(const QString &ip, Device &d, int pixel, bool gateOpen)
 {
     d.written.clear();
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock.elapsed();     // never the wall clock: a time sync can set that back
     if (!d.changed && now - d.sentAt < m_keepAliveMs)
         return;
     if (!gateOpen || m_socket == nullptr || d.frame.isEmpty())

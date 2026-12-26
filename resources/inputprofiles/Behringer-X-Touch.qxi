@@ -484,23 +484,26 @@
  <Channel Number="212">
   <Name>Marker</Name>
   <Type>Button</Type>
+  <Role>Hit 1</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="213">
   <Name>Nudge</Name>
   <Type>Button</Type>
+  <Role>Hit 2</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="214">
   <Name>Cycle</Name>
   <Type>Button</Type>
+  <Role>Hit 3</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="215">
   <Name>Drop</Name>
   <Type>Button</Type>
+  <Role>Hit 4</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
-  <Role>FireHit</Role>
  </Channel>
  <Channel Number="216">
   <Name>Replace</Name>

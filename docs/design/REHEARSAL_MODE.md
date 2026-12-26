@@ -34,12 +34,12 @@ either.
 | Cue lists own the stage (GO, auto-follow, timecode, the clock's GOs) | no (Show Tree previews) | **yes** | yes |
 | Virtual Console, boards, pads, phone, MSC/OSC in | editing | **live** | live |
 | Last look kept on a stop | no | **yes** | yes |
-| Hazards: arm before firing, spotter calls | as now | **as Operate** | yes |
+| Hazards | never fire; drawn SAFE | **arm before firing, spotter calls, as Operate**; one its cue fired uncleared is drawn SKIPPED; a Burst starts as a **dry run** (nothing comes out), a Running one Live, each switchable on Run | arm before firing, spotter calls; going in disarms all |
 | Edit cues, looks, timing, notes (Show Tree, Workbench, cue sheet) | yes | **yes** (see "Edit scope") | no (Edit Live only) |
 | Patch, fixtures, universes, show settings | yes | **no** (as Operate) | no |
 | Stop | one press | **one press** | two presses (3 s) |
 | Run tab double-click | jumps | **jumps** | loads (STANDBY) |
-| Leaving it | — | **no PIN, no prompt**; to Design asks Keep Running / Stop the Show and Edit, as Operate does | the show's PIN |
+| Leaving it | — | **no PIN, no prompt**; to Design asks Keep Running / Stop the Show and Edit, as Operate does | the show's PIN, if Show Settings ask for it there (off by default since 2026-12-25) |
 | Before the House Opens offered on entering | — | **no** | yes |
 | Open the show in it | no | **yes** (Show Settings: Open in Design / Rehearsal / Operate) | yes |
 | Colour, word | theme | **amber, REHEARSAL** | green, LIVE |
@@ -189,9 +189,11 @@ Where the build differs from the proposal above, this wins.
   emitted after `modeChanged` when both change. `setMode()` (either way)
   clears it. The programmer's show lock and autosave follow `isLocked()`.
 - **What "editing open" means.** The Show Tree already edits in Operate
-  (blind, reaching the stage on GO). What Rehearsal adds: the Show Tree's
-  and the Workbench's preview work as in Design (picking a cue shows it,
-  a GO takes the stage back, Play shows it again):
+  (blind, reaching the stage on GO). What Rehearsal adds: **Play** in the
+  Show Tree and the Workbench shows the cue in edit until the next GO or
+  the next cue clicked. A click alone never puts a cue on stage: that is
+  Design only (his rule 2026-12-23; it used to preview as Design does),
+  `ShowTreeController::picksStayOffStage()`:
   `ShowTreeController`'s preview checks, `showtreeplay.cpp`,
   `ShowTreeView::previewCurrentCue`, `workbench.cpp` read `isLocked()`.
   Design-only structure (sub-cue conversion, AI plans) stays Design-only.

@@ -96,6 +96,22 @@ private slots:
     void aScrollingRowNeverGrowsTheWindow();
     void theDesignerControlsAreWhollyVisible_data();
     void theDesignerControlsAreWhollyVisible();
+    /** The designer's own words -- On the rig, the hint at the bottom,
+     *  "based on", the Shape and Timing tabs -- at 4.5:1 on all six themes,
+     *  a theme picked while it is open too, with what macOS's style does to a
+     *  document-mode tab bar (its #111111 words) in play. With QLC_SHOT_DIR,
+     *  a picture on each theme. */
+    void itsWordsReadOnEveryTheme();
+    /** No words in palette(mid) or palette(midlight) anywhere in ui/src:
+     *  the shades of a groove, on a dark theme the page's own colour. */
+    void noWordsInAGroovesColour();
+    /** Timing is boxed as a tab of its own beside Shape, on every theme. */
+    void timingLooksLikeASecondTab();
+    /** Every tab strip is centred over its page, so none is taken for a row
+     *  of buttons: the designer's two, the Show Tree's cue page, the Control
+     *  Surfaces window. Too long for its page, a strip takes the whole width
+     *  and scrolls. Pictures with QLC_SHOT_DIR. */
+    void tabStripsAreCentred();
     /** Pictures for the UX review (QLC_SHOT_DIR), at three window sizes:
      *  a cue's layer in the docked Workbench, its Effect row (the designer
      *  -- the Look Editor before board Q263), and the Library's

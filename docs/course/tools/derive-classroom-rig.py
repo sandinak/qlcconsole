@@ -106,6 +106,23 @@ def text(el, tag):
     return c.text if c is not None else None
 
 
+def ring_goes_out(f):
+    """The truss spots' colour ring (Circle Color) has no dimmer, so left LTP
+    it stays lit in every cue after the last look that coloured it. HTP with
+    Can fade off: it goes out when no look sets it, and never steps through
+    the other colours on the way."""
+    if text(f, 'Model') != 'LED Movinghead+Circle':
+        return
+    ring = {'12 Channel': '11', '10 Channel': '9'}[text(f, 'Mode')]
+    for tag in ['ExcludeFade', 'ForcedHTP']:
+        e = f.find(N + tag)
+        channels = e.text.split(',') if e is not None and e.text else []
+        if e is None:
+            e = ET.SubElement(f, N + tag)
+        if ring not in channels:
+            e.text = ','.join(channels + [ring])
+
+
 def main(src, dst):
     tree = ET.parse(src)
     root = tree.getroot()
@@ -135,6 +152,7 @@ def main(src, dst):
             for tag in ['Connection', 'IPAddress', 'Transport']:
                 for e in f.findall(N + tag):
                     f.remove(e)
+            ring_goes_out(f)
             kept.append(f)
         else:
             eng.remove(f)

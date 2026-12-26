@@ -105,7 +105,8 @@ before.
 | Control | Job |
 |---|---|
 | PLAY / REW | GO / Back (Shift + PLAY releases an emergency stop) |
-| STOP | nothing alone (footer: *Shift+Stop stops*); **Shift + STOP = emergency stop** |
+| STOP | alone: the running lists stop in place, PLAY brings the same cue back (footer: *Shift+Stop stops everything*); **Shift + STOP = emergency stop** |
+| Shift + REW | to the beginning: the list's first cue is next, nothing plays |
 | F1-F8 | this computer's console keys (Sub GO, Prev / Next Song, ...) |
 | RECORD / Shift + REPLACE | Record into Cue / Update Cue |
 | faders 1-8 | **the group masters you assign**; an empty strip does nothing, "--" on its scribble strip, motor parked at 0 |

@@ -141,7 +141,8 @@ public:
         AnimationWidget,
         ClockWidget,
         ShowControlWidget,
-        CueRunnerWidget     //!< the Show Tree's cue runner (P7)
+        CueRunnerWidget,    //!< the Show Tree's cue runner (P7)
+        HazardsWidget       //!< the hazards and their spotters (0.7)
     };
 
 public:

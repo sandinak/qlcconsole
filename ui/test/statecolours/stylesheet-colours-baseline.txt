@@ -16,12 +16,10 @@ ui/src/controllearndialog.cpp 3
 ui/src/controllertestpanel.cpp 2
 ui/src/controlmappanel.cpp 5
 ui/src/controlsurfacespanel.cpp 2
-ui/src/controlsurfaceswindow.cpp 1
 ui/src/crewsettingspage.cpp 4
-ui/src/cuerunner.cpp 13
+ui/src/cuerunner.cpp 12
 ui/src/desksetuppanel.cpp 3
 ui/src/editlivechip.cpp 2
-ui/src/effectdesigner.cpp 1
 ui/src/effectparamslider.cpp 4
 ui/src/effectscripteditor.cpp 1
 ui/src/fixtureconsole.cpp 6
@@ -31,7 +29,7 @@ ui/src/hazardsettingspage.cpp 9
 ui/src/helpbrowser.cpp 1
 ui/src/inputoutputmanager.cpp 2
 ui/src/ledlayouteditor.cpp 1
-ui/src/lookeditor.cpp 18
+ui/src/lookeditor.cpp 7
 ui/src/mainbar.cpp 4
 ui/src/measurementedit.cpp 1
 ui/src/monitor/fixturefields.cpp 11
@@ -63,7 +61,7 @@ ui/src/stagegroupdialog.cpp 1
 ui/src/surfacechips.cpp 4
 ui/src/surfacemap.cpp 5
 ui/src/surfacesetupdialog.cpp 2
-ui/src/timecodecalibrationdialog.cpp 10
+ui/src/timecodecalibrationdialog.cpp 6
 ui/src/universeoutputview.cpp 1
 ui/src/updatedialog.cpp 1
 ui/src/virtualconsole/vcaudiotriggers.cpp 4

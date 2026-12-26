@@ -43,7 +43,7 @@ class Doc;
  *    key set here can't be pressed (DeskRecord::deadHazardRoles()).
  * Its tooltip says each role and what GO plays now (the Run tab's list,
  * named). A click on green or amber opens Control ▸ Control Surfaces… on the
- * tab with the role it names: Desk Roles, or Hazards for a hazard role.
+ * tab with the role it names: All Surfaces ▸ GO, STOP and Hazards.
  */
 class QLC_UI_EXPORT DeskChip final : public QToolButton
 {
@@ -63,7 +63,7 @@ public slots:
     void refresh();
 
 signals:
-    /** Open Control ▸ Control Surfaces… ▸ Desk Roles, or its Hazards tab (@p hazards). */
+    /** Open Control ▸ Control Surfaces… ▸ All Surfaces, at the hazards (@p hazards). */
     void setUpRequested(bool hazards);
     /** What Patch It (or its Undo) did, for the status line. */
     void said(const QString &text);

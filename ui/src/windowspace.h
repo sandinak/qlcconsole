@@ -52,6 +52,26 @@ namespace WindowSpace
     /** The native part: @p w's NSWindow no longer moves to the active
      *  Space. False when there is none (not macOS, or not Cocoa). */
     QLC_UI_EXPORT bool keepOnParentSpace(QWidget *w);
+
+    /** The dialog @p w is opening over, asked while it is being shown: the
+     *  one that is waiting for it, whatever @p w's parent is. Null when @p w
+     *  is not modal or no dialog is open. */
+    QLC_UI_EXPORT QWidget *opensOver(const QWidget *w);
+
+    /** The native part: @p w's NSWindow becomes a child of @p under's, which
+     *  macOS keeps above it, whatever comes to the front. Qt only orders them
+     *  front one after the other, and a window that is slow to answer can be
+     *  put back on top: Channel Behaviour covered the modifier window it was
+     *  waiting for, and neither took a click. macOS unties it when it is
+     *  hidden. False when nothing was done (not macOS, or not Cocoa). */
+    QLC_UI_EXPORT bool keepAbove(QWidget *w, QWidget *under);
+
+    /** Whether @p w is in front of @p other on the screen (Cocoa only). */
+    QLC_UI_EXPORT bool isAbove(QWidget *w, QWidget *other);
+
+    /** How many dialogs were tied to the one they opened over (for the
+     *  tests: counted on every platform, native or not). */
+    QLC_UI_EXPORT int tiedCount();
 }
 
 #endif

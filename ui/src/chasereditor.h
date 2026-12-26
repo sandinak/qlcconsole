@@ -65,6 +65,10 @@ public:
      *  the speed modes, the cue-list number and testing stay. */
     void setLocked(QWidget *banner);
     bool isLocked() const { return m_locked; }
+    /** The right-click menu of the steps selected, @p clicked the row under
+     *  the pointer: skip them, take them out, and the menu of the functions
+     *  they play. Empty when the steps are the Show Tree's. */
+    void fillStepMenu(QMenu *menu, QTreeWidgetItem *clicked);
 
 protected:
     /** Intercept drag/drop events on the step tree's viewport so the

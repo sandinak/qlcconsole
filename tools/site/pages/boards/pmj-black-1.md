@@ -4,7 +4,7 @@ title: PMJ Black 1
 menu_order: 3
 layout: PMJ-Black-1
 drawing: docs/images/board-pmj-black-1.png
-guide: the-pmj-black-1
+guide: the-pmj-blackout-x1
 go: **Go**
 back: **Back**
 stop: **Seq + O** together

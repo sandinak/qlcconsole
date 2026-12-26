@@ -625,6 +625,22 @@ public:
     virtual QStringList outputProblems(quint32 output, quint32 universe) const
     { Q_UNUSED(output) Q_UNUSED(universe) return QStringList(); }
 
+    /** Whether where a patched output goes has answered since the app opened */
+    enum TargetAnswer
+    {
+        AnswerUnknown,  ///< it can't: a broadcast nobody has claimed, sACN, a USB widget
+        AnswerNone,     ///< it would, and hasn't yet
+        AnswerHeard     ///< it has (outputProblems() says when it stopped)
+    };
+    /**
+     * For what must be there before the show, a hazard above all. A device
+     * that never answered is not one of outputProblems(): nodes are off
+     * between calls, and an app that warns of each is ignored. @p target, when
+     * given, is where it goes ("172.18.2.50"), for AnswerNone.
+     */
+    virtual TargetAnswer targetAnswer(quint32 output, quint32 universe, QString *target = nullptr) const
+    { Q_UNUSED(output) Q_UNUSED(universe) Q_UNUSED(target) return AnswerUnknown; }
+
     /**
      * A device that runs its own looks (a WLED: the console sends "Chase, speed
      * 128", the device works out every LED) can say what it is SHOWING, LED by

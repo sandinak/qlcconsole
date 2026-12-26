@@ -33,6 +33,9 @@
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "inputpatch.h"
+#include "controllerjobs.h"
+#include "ioplugincache.h"
+#include "qlcioplugin.h"
 #include "doc.h"
 
 #define KXMLProfile QStringLiteral("Profile")
@@ -60,6 +63,32 @@ SurfacePages::SurfacePages(Doc *doc)
         connect(iom, &InputOutputMap::inputPatchChanged, this, &SurfacePages::rescan);
         connect(iom, &InputOutputMap::profileChanged, this, &SurfacePages::rescan);
         connect(iom, &InputOutputMap::universeRemoved, this, &SurfacePages::rescan);
+        connect(iom, &InputOutputMap::offlinePatchesChanged, this, &SurfacePages::rescan);
+        // A board set up here before it was ever plugged in: its page set and page keys go with it.
+        connect(iom, &InputOutputMap::keptInputAdopted, this,
+                [this](quint32 universe, const QString &pluginName, const QString &, quint32 line) {
+            const Board *b = board(universe);
+            QLCIOPlugin *plugin = m_doc->ioPluginCache() != nullptr ? m_doc->ioPluginCache()->plugin(pluginName) : nullptr;
+            if (b == nullptr || plugin == nullptr)
+                return;
+            Board to = *b;
+            to.identity = ControllerJobs::deskIdentityOf(plugin, line);
+            QSettings s;
+            if (to.identity == b->identity || s.contains(settingsKey(to)))
+                return;
+            if (s.contains(settingsKey(*b)))
+                s.setValue(settingsKey(to), s.value(settingsKey(*b)));
+            s.beginGroup(keysGroup(*b));
+            const QStringList keys = s.childKeys();
+            QHash<QString, QVariant> was;
+            for (const QString &k : keys)
+                was.insert(k, s.value(k));
+            s.endGroup();
+            s.beginGroup(keysGroup(to));
+            for (auto it = was.constBegin(); it != was.constEnd(); ++it)
+                s.setValue(it.key(), it.value());
+            s.endGroup();
+        });
         /* A setup's hold ended (Identify, 053m): the board's lamps were its;
            the page keys' lights are this one's again (the Control Map
            leaves a page control alone). */
@@ -101,15 +130,17 @@ void SurfacePages::rescan()
     DeskRecord *desk = m_doc->deskRecord();
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
-        InputPatch *ip = iom->inputPatch(u);
-        if (ip == nullptr || ip->profileName().isEmpty())
+        // One whose board is not plugged in has its pages too, to be set up on its drawing.
+        const QString profile = iom->boardProfileName(u);
+        if (profile.isEmpty())
             continue;
         Board b;
-        b.profile = ip->profileName();
+        b.profile = profile;
+        b.here = iom->inputPatch(u) != nullptr;
         b.layout = SurfaceLayout::forProfile(b.profile);
         if (!b.layout.isValid())
             continue;
-        b.identity = desk != nullptr ? desk->identityOfUniverse(u) : QString();
+        b.identity = desk != nullptr ? desk->boardIdentity(u) : QString();
         b.set = setFor(b);
         if (!b.set.isValid())
             continue;
@@ -143,7 +174,11 @@ const SurfacePages::Board *SurfacePages::board(quint32 universe) const
 
 QList<quint32> SurfacePages::universes() const
 {
-    return m_boards.keys();
+    QList<quint32> out;
+    for (auto it = m_boards.constBegin(); it != m_boards.constEnd(); ++it)
+        if (it->here)
+            out << it.key();
+    return out;
 }
 
 PageSet SurfacePages::pageSet(quint32 universe) const
@@ -321,7 +356,7 @@ void SurfacePages::applyStatic()
     QSet<quint64> controls;
     for (auto it = m_boards.constBegin(); it != m_boards.constEnd(); ++it)
     {
-        if (!isActive(it.key()) || m_overlaid.contains(it->profile))
+        if (!it->here || !isActive(it.key()) || m_overlaid.contains(it->profile))
             continue;
         const bool live = m_doc->mode() != Doc::Design;
         for (quint32 ch : it->set.controlsOn(it->page))
@@ -360,7 +395,7 @@ void SurfacePages::sendLamps(quint32 universe)
     Board *b = board(universe);
     InputOutputMap *iom = m_doc->inputOutputMap();
     // The PMJ's page keys are its overlay's to light.
-    if (b == nullptr || iom == nullptr || m_overlaid.contains(b->profile))
+    if (b == nullptr || !b->here || iom == nullptr || m_overlaid.contains(b->profile))
         return;
     /* A key this computer's console job has live is that job's light (the
        Control Map's): the page never lights it nor darkens it (Surfaces S3). */
@@ -895,6 +930,9 @@ bool SurfacePages::saveXML(QXmlStreamWriter *doc) const
     QHash<QString, QString> sets = m_showSets;
     for (const Board &b : m_boards)
     {
+        // One that is not plugged in: what the show says of it stays.
+        if (!b.here && (sets.contains(b.profile) || b.set.name() == PageSet::defaultFor(b.profile).name()))
+            continue;
         if (b.set.name() != PageSet::defaultFor(b.profile).name())
             sets.insert(b.profile, b.set.name());
         else

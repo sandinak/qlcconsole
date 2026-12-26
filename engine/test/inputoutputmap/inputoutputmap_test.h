@@ -188,6 +188,8 @@ private slots:
     void profileDirectories();
     void claimReleaseDumpReset();
     void blackout();
+    /** An output made while Blackout is on starts dark */
+    void blackoutHoldsForANewOutput();
     void grandMaster();
 
     /* Fork: operator-supplied labels, hand-declared targets, and the input

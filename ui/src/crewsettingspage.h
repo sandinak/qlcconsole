@@ -58,7 +58,10 @@ public:
      *  nothing is recorded. */
     using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
     void setStepSink(const StepSink &sink) { m_sink = sink; }
-    /** Print QR Codes…: what runs it (Show Settings, with both tabs' phones).
+    /** The crew PIN when it was set in this window (it is kept hashed, so
+     *  one set before is not known): the phone sheets print it */
+    QString pinSetHere() const { return m_pinHere; }
+    /** Print Sheets…: what runs it (Show Settings, with both tabs' phones).
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
@@ -139,6 +142,7 @@ private:
     QPushButton *m_print = nullptr;
     StepSink m_sink;
     std::function<QString()> m_printer;
+    QString m_pinHere;
     QLabel *m_status = nullptr;
     QLabel *m_qr = nullptr;
     QLabel *m_qrCaption = nullptr;

@@ -345,6 +345,17 @@ jitter between cues and between identical heads. Data: `QLCChannel`
 `ControlByte` Fine. Says: *"Scene 03-02.01 sets Spot 2's pan but not its
 pan fine."* [scene]
 
+**MOV-15 Colour ring left on in the dark.** · W · moderate · built 0.7
+Asked for 2026-12-23: his 8 Circle spots kept their white ring from Setup
+through every dark cue, and move in black skipped them; "when this kinda
+thing comes up .. should be a warning that needs to be accepted in the
+check", and "by class of fixture .. not all 8". Dark is
+`CueOutput::lightChannels()`, the planner's own rule. The ring's value is
+carried cue to cue (LTP) unless its channel is forced to HTP. One finding per
+kind of fixture in a list; the fingerprint is the lights, their ring colours
+and the cues that turn the ring on, so another dark cue after the same one
+doesn't ask again. [list, kind]
+
 **MOV-13 An area left partly dark.** · N · moderate · v1 ✓
 Detects: a cue whose Aim look at an Area (with a size) leaves more than
 10% of it unlit (lit means at subject height and on the deck, riser or step
@@ -775,13 +786,18 @@ the footer uses; `ShowEmbedding` says whether the show carries a copy.
 Says: *"No definition for 'Warmdance XL-450' (4 fixtures). Install it or
 embed it."* [Fixtures ▸ Definition Updates]
 
+**FIX-30 Missing channel modifier.** · B · cheap ✓
+Detects: a channel whose modifier is only a name
+(`Fixture::missingModifierChannels()`): no file here, no copy in the show.
+Its values go out unchanged. Footer: `fixtures.nomodifier`.
+
 **FIX-02 Definition problems.** · W · cheap · v1 ✓
 Detects: `FixtureDefCheck::check()` Issues on definitions the show uses —
 Error as W, Warning as N — and a definition that loads but loses parts of
 itself (`ParseProblem::loads`). Says: *"'Branson LED SPOT' mode 'Basic'
 names a channel that doesn't exist."* [Fixture editor]
 
-**FIX-03 Older definition than the library's.** · N · cheap
+**FIX-03 Older definition than the library's.** · W · cheap ✓
 Detects: what Definition Updates lists (`FixtureDefUpdates`) for the show:
 the show's or user folder's copy is older than the bundled or newer one.
 Says: *"3 fixtures use an older 'ColorSource Spot jr' definition."*
@@ -1589,6 +1605,7 @@ Branson's review), after the freeze lifts.
 | PAT-05 | Venue clashes, for every venue (overlap, not ours, slot) |
 | PAT-06 | A universe with fixtures and no output |
 | FIX-01 | Missing definitions |
+| FIX-30 | Missing channel modifiers |
 | FIX-02 | Definition problems (FixtureDefCheck) |
 | FIX-05 | Fixtures not on the plot (warning when focus, aim or power needs it) |
 | FIX-08 | Dead-marked lights still used |
@@ -1647,7 +1664,7 @@ star projectors).
 **v2 — geometry and the rest of the cheap ones (≈ 4–5 sessions).**
 MOV-03/04/05/06/09/10/11, the house zone (derived, then drawable);
 VEN-03/04/06/07/08/12/13; PAL-04/06/08/09/10; CUE-09/10/14/15/16;
-VC-02/07/09; PAT-07/08/09/10; FIX-03/04/06/07/09/10/11/12; PWR-04/07;
+VC-02/07/09; PAT-07/08/09/10; FIX-04/06/07/09/10/11/12; PWR-04/07;
 FILE-04; SC-01/02/03; live review; Hand In for the course; course lesson
 text and a lesson exercise ("review your show and hand in with no open
 warnings").

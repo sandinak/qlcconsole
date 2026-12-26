@@ -302,10 +302,10 @@ void MenuWords_Test::theReaderFindsLabels()
         addSource = addSource || l.text == QStringLiteral("Add Source");
     QVERIFY(addSource);
     // A QAction given its text through a name that says nothing of buttons
-    // (m_lockAction->setText(tr("Lock Item")) was read by nothing).
+    // (m_lockAction->setText(tr("Lock Clip")) was read by nothing).
     bool lock = false;
     for (const Label &l : buttonLabels())
-        lock = lock || l.text == QStringLiteral("Lock Item");
+        lock = lock || l.text == QStringLiteral("Lock Clip");
     QVERIFY(lock);
     // A ternary's both sides ("Pick an effect…" was one, and went unread).
     bool pick = false;

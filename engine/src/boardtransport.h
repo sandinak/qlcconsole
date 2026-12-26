@@ -90,6 +90,7 @@ class SurfaceLayout;
 class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 {
     Q_OBJECT
+    friend class CueScreen;            // mcuSysEx(): one way out to a Mackie board
     friend class ShowManager_Test;     // the jog on a real running show
 
 public:
@@ -350,6 +351,9 @@ public:
 
     /** Whether @p universe's board has strips or transport keys. */
     bool isBoard(quint32 universe) const;
+    /** The same, plugged in or not: what jobWords() and owns() say of a
+     *  board that is only drawn. Nothing is sent to one. */
+    bool isDrawnBoard(quint32 universe) const;
     /** Timeline only while the Timeline it was switched into is still the
      *  one open (a new show, another show or none: Cues). */
     Mode mode(quint32 universe) const;
@@ -547,6 +551,18 @@ signals:
     void said(const QString &text);
     /** A board's meters read differently (meterLevels()): the drawing follows. */
     void metersChanged(quint32 universe);
+    /** Everything of @p universe's board was sent again (it came back, a
+     *  lamp test gave it back): what others write on it follows. */
+    void resent(quint32 universe);
+    /** A Mackie Control board confirmed its connection: it hears now. */
+    void boardConfirmed(quint32 universe);
+    /** The said() that follows is a refusal: the press did nothing. The app
+     *  keeps it on screen until it is seen (FooterBar::showProblem()). */
+    void refused(const QString &text);
+
+private:
+    /** Say @p text as a refusal: refused(), then said(). */
+    void refuse(const QString &text) { emit refused(text); emit said(text); }
 
 private:
     /** A fixture group deleted: the strips that were its master and flash
@@ -705,6 +721,11 @@ private:
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
     void mcuHello(quint32 universe);
+    /** The board on @a universe back to Cues with nothing held, everything sent again. */
+    void startAfresh(quint32 universe);
+    /** A board set to Busking lets go of its lights and names; one that is a
+     *  Show console again starts afresh. */
+    void buskingChanged();
     /** @p msg to @p universe's board, in its turn while the board is held
      *  after a replug (InputOutputMap::isFeedbackHeld()); @p urgent (the
      *  reply to its connection query) at once. */
@@ -802,6 +823,7 @@ private:
     QHash<quint32, EffectPick> m_effectPick;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
+    QSet<quint32> m_busking;             ///< the boards buskingChanged() last saw set to Busking
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
     QSet<quint32> m_shift;              ///< universes whose Shift is held
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on

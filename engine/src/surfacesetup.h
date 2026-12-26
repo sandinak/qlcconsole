@@ -118,7 +118,7 @@ public:
     const Spec *specOf(quint32 universe) const;
     /** Universes whose input is a known surface, in order. */
     QList<quint32> universes() const;
-    /** "PMJ Black 1 (universe 3)". */
+    /** "PMJ Blackout X1 (universe 3)": the board's name on screen. */
     QString title(quint32 universe) const;
 
     /* ---- init ---- */

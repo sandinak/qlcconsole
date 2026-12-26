@@ -622,7 +622,9 @@ void ShowLevel::answerShortcut(QAction *a, bool hidden)
             static_cast<QShortcut *>(o.data())->setEnabled(hidden);
             have = true;
         }
-    if (have || !hidden || a->shortcuts().isEmpty())
+    // Only shown beside it (the app's ⌘N, App::newThing()): the key is
+    // someone else's and still works; a shadow would clash with it.
+    if (have || !hidden || a->shortcuts().isEmpty() || a->shortcutContext() == Qt::WidgetShortcut)
         return;
     QWidget *host = nullptr;
     for (QObject *o : a->associatedObjects())

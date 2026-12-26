@@ -56,6 +56,12 @@ private slots:
     /** On tape: 180 dpi, the tape's printable height, cut lines at the ends, a PDF page a strip
      *  the strip's length by the tape's width, a PNG a strip. */
     void aStripPrintsAtTheTapesSize();
+    /** The MaizeDMX, iCON P1-M and nanoKONTROL2: a strip beside each row whose names are on the keys,
+     *  the hits' names on it, at the spacing found and on tape that fits the gap; the MaizeDMX's
+     *  spacing is not measured, and says so. */
+    void theOtherBoardsHaveTheirStrips();
+    /** 6 mm tape: 4.5 mm of print, the words still at least 6 pt high. */
+    void aSixMillimetreTapeIsReadable();
     /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
     void samples();
 };

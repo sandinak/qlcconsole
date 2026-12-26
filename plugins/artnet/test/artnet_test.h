@@ -76,6 +76,7 @@ private slots:
     /* Node health from ArtPollReplies: ArtNetNodeWatch driven with
        fabricated replies and poll times. */
     void nodeWatchSilentAfterThreeMissedPolls();
+    void nodeWatchKnowsWhoNeverAnswered();
     void nodeWatchAnsweringAgainNeedsTwoIntervals();
     void nodeWatchNeverHeardIsNotFlagged();
     void nodeWatchPortShortIsDebouncedBothWays();
@@ -185,6 +186,9 @@ private slots:
     void rdmMoreRepliesParse();
     void rdmNackTimerAndSetRepliesAreNotData();
     void rdmLabelsAndIdentifyParse();
+
+    /** Patching while the other universes send. */
+    void patchingWhileSendingIsSafe();
 
 public slots:
     /* Not a test: connected to problemsChanged() by

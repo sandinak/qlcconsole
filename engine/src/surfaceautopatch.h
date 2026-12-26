@@ -136,6 +136,31 @@ public:
      *  another desk's. A device not expected is not missing when absent. */
     static bool expectedHere(const QString &device, const QString &venue);
     static bool expectedHere(const Doc *doc, const QString &device);
+    /** A person said @p device is not used on this computer (the missing
+     *  board's "Not Used on This Computer"): it is not expected here at any
+     *  venue, so not missing when absent. Kept in this computer's settings,
+     *  never the show; cleared by itself once it is live here again
+     *  (markSeenHere()). */
+    static bool notUsedHere(const QString &device);
+    static void setNotUsedHere(const QString &device, bool notUsed);
+    /** setNotUsedHere() for @p universe's unplugged board (its kept input),
+     *  said to everything that warns of it (devicesChanged(), the desk's
+     *  changed()). Returns the device's name; empty when the universe has
+     *  no unplugged input. */
+    QString setNotUsed(quint32 universe, bool notUsed);
+    /** The device @p universe's input is kept for while it is unplugged
+     *  (empty: live, or no input). */
+    static QString awayDevice(const Doc *doc, quint32 universe);
+    /** Days since @p device was last live here; -1 when not known (seen
+     *  before this was kept, or never seen). */
+    static int daysSinceLiveHere(const QString &device);
+    /** A board not live here for this many days is not expected here any
+     *  more: plugged in once, long ago, it is not this computer's board. */
+    static constexpr int kQuietAfterDays = 30;
+    /** Why @p device is not expected here, in words for its row ("Not used
+     *  on this computer", "Not plugged in here for 41 days"); empty when it
+     *  is expected, or was never here (another desk's). */
+    static QString notExpectedReason(const QString &device, const QString &venue);
     /** The venue applied in @p doc (empty: none). */
     static QString venueOf(const Doc *doc);
     /** @p universe's input is kept for a device not expected here
@@ -216,6 +241,21 @@ public:
     bool removeFromShow(quint32 universe);
     bool undoRemove(quint32 universe);
     bool canUndoRemove(quint32 universe) const { return m_removed.contains(universe); }
+    /** removeFromShow(), of a board that is plugged in too: its patch is let
+     *  go as well, and it is not set up by itself again on this computer
+     *  until it is set up by hand (setDeclined()). undoRemove() puts it all
+     *  back, live. False: no board there, or the show is in Operate. */
+    bool takeOut(quint32 universe);
+
+    /** The board types that can be put in a show without the board: every
+     *  MIDI profile with a drawing. */
+    QStringList boardTypes() const;
+    /** Put a board of type @p profile in the show, not plugged in: kept as
+     *  an unplugged board's patch is, on a free universe, so it is drawn,
+     *  its keys can be given jobs, and it is this one when a board of the
+     *  type is plugged in (InputOutputMap::adoptSameBoards()). Returns the
+     *  universe, or UINT_MAX (@p why says why). */
+    quint32 addBoard(const QString &profile, QString *why = nullptr);
 
 signals:
     /** @p universe's unplugged board (@p name, "APC40 mkII") was removed from the show. */
@@ -305,6 +345,9 @@ private:
         EncoderBank::Device encoders;
         QString encoderPreset;
         QString deskId;
+        bool live = false;          ///< it was plugged in (takeOut())
+        QString device;             ///< its port's name
+        bool declined = false;      ///< Never for This Board, before
     };
     QHash<quint32, Removed> m_removed;           ///< removeFromShow(): what undoRemove() puts back
     QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set

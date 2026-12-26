@@ -115,14 +115,11 @@ Two panes, left to right:
   stays selected, its folders stay open and it is scrolled to the middle.
   Right-click a row for the menu a fixture or group has
   everywhere ([one menu per kind](fixture-manager.md#right-click-menus)):
-  on a group **Edit Head Layout…**, **Locate**, [Output
-  Rules…](fixture-manager.md#output-rules), **Select All Similar** (the
-  [Fixture Manager's rule](fixture-manager.md#fixture-group-folders)),
-  **Move to Folder ▸** (a folder in use, or **New Folder…**), **Rename**
-  and **Delete Fixture Group…**; on a fixture **Fixture Properties…**,
-  **Locate**, **Why is this on?**, **Patch…**, **Output Rules…**, **Select
-  All Similar** and **New Fixture Group from Selection…** (filed in the
-  folder it was made in). The section you pick is the one the tab opens on next
+  on a group **Fixture Group “DS1” ▸** (its head layout and folder) and **Its
+  12 Fixtures ▸**, on a fixture **Fixture Properties…**, **Fixture ▸** and
+  **Group ▸**; then on both **Use in Cue ▸**, **Locate**, **Output Rules…**,
+  **Park Here**, **Select ▸** and **Rename**
+  ([what each does](fixture-manager.md#lights-and-groups)). The section you pick is the one the tab opens on next
   time.
 - **Right — [the Workbench](#the-workbench)**: what is loaded, its layers,
   and the editor pane for the selected row. It is the same in every
@@ -414,10 +411,10 @@ holds it; **Play** (or loading something) plays again. Leaving the tab stops
 it. A **GO** (the Run tab, ⌘↩, OSC, MSC, the Virtual Console) holds it too,
 so the show plays alone: the header says **■ Held — GO took the stage**,
 loading something else keeps it off while the show runs, and **Play**
-previews over the show. In Operate mode what is loaded is **Blind**: the
-header says so in blue and nothing you change reaches the stage, which keeps
+previews over the show. In Operate mode what is loaded stays **off the stage**: the
+header says *Not on stage: Play Live puts it there* and nothing you change reaches the stage, which keeps
 the show. **Play Live** (one click, in the header) plays it on the stage and
-the footer says *LIVE · Workbench: name*; **Back to Blind** (the same
+the footer says *LIVE · Workbench: name*; **Take Off Stage** (the same
 button), loading something else, leaving the Workbench or switching to Design
 takes it off again. Play Live is still a preview for Show-only fixtures
 (lasers, foggers): they stay held; only the show's GO drives them.
@@ -507,22 +504,22 @@ reads it.
   of the group's spacing) is outlined in blue and offered the same way.
   Click the chip or press **Tab** to take it; **Esc**, ✕ or simply picking
   something else leaves the selection exactly as it is.
-- **Selection ▸** is on every right-click menu where fixtures are picked
+- **Use in Cue ▸** is on every right-click menu where fixtures are picked
   (the plot, the Studio views, the Fixture Manager, Fixtures & Groups, the
-  Workbench's target rows). It names the selection, then:
-  - **New Layer from Selection** — a new scene layer in the collection
+  Library). At its top is the cue, or the look, that is open; then:
+  - **New Cue Layer** — a new scene layer in the collection
     loaded (in a Show Tree cue, a layer of the cue's own), selected and
     ready to edit. Whole groups get a layer each, on the group itself (so
     it follows the group and uses its head layout); the fixtures left over
     get one more. One Undo takes it back. A scene loaded on its own is one
     layer, so this is greyed with the reason.
-  - **Add to Current Layer** — the selection added to the layer selected
+  - **Add to Cue Layer “Towers”** — the selection added to the layer selected
     in the Workbench (whole groups as groups). One Undo.
-  - then the menu's own selection items, such as **New Fixture Group
-    from Selection…** on the plot and in Fixtures & Groups.
+  - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
+    found by number, name or song. You stay on the page you are on.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
-  *plot*, is now **New Map Layer from Selection…**.
+  *plot*, is now **Move to Plot Layer ▸ New Plot Layer from Selection…**.
 
 ## The outline
 
@@ -689,10 +686,10 @@ folder. Each loads in the Workbench, ready to name (F2) and fill.
 
 ### New here
 
-**⇧⌘N** makes the next thing for where you are in Build. The **Edit** menu
-names it first, for example *New Scene in Act 1 (⇧⌘N)*.
+**⌘N** makes the next thing for where you are in Build. The **Edit** menu
+names it first, for example *New Scene in Act 1 (⌘N)*.
 
-| Where | ⇧⌘N makes |
+| Where | ⌘N makes |
 |---|---|
 | Scenes: a folder, or a scene in one | A new scene in that folder (nothing selected: at the top level), loaded, its name open to type |
 | The Workbench, a collection loaded | A new empty scene as a layer, as **+ Scene ▸ New Empty Scene** |
@@ -1313,7 +1310,7 @@ It follows the app's global Design/Operate mode:
 - **Design mode**: what the Workbench has loaded plays live so you can see
   what you're building (**Stop** in its header holds it), and edits don't
   disturb a running show elsewhere.
-- **Operate mode**: what is loaded is Blind -- the stage keeps the show --
+- **Operate mode**: what is loaded stays off the stage, which keeps the show,
   until you click **Play Live**; the footer says *LIVE · Workbench* while it
   plays. Show-only fixtures (lasers, foggers) still wait for a GO.
 

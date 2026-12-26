@@ -59,11 +59,13 @@ private slots:
     void pickingDrawsOneRow();
     void aGelFiltersTheLight();
     void hoveringARunningShowKeepsTheRigStill();
+    void anEffectBesideTheValuesKeepsTheRigStill();
     /** The shows we run (Q360): the Rig Overview and the plot at that size */
     void theShowsWeRunDrawInBudget();
 
     void studioFeatureFrames();
     void anIdleRigWithFrostAndNoStrobeDrawsNothing();
+    void keptGoboPoolsDrawTheSamePicture();
     void cpuPerFrame();
 
 private:

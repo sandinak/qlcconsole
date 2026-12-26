@@ -329,6 +329,7 @@ gp_selftest() {
         awk -v h="$h" '$1 == h && $NF ~ /nice/ { f = 1 } END { exit !f }' "$cf" && ok "$h is nice in gate-hosts.conf" || no "$h is nice in gate-hosts.conf"
     done
     awk '$1 == "ender" || $1 == "newaudio" || $1 == "evoms" { if ($NF ~ /nice/) bad = 1 } END { exit bad }' "$cf" && ok "ender, newaudio, evoms are not" || no "ender, newaudio, evoms are not"
+    out=$(bash "$HERE/gate-mem.sh" --self-test) && ok "gate-mem.sh's own self-test" || no "gate-mem.sh's own self-test: $out"
     rm -rf "$tmp"
     if [ "$fails" -eq 0 ]; then echo "gate-pool.sh self-test: ok"; return 0; fi
     echo "gate-pool.sh self-test: $fails failed"; return 1

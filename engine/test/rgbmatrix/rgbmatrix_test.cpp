@@ -29,6 +29,8 @@
 #include "rgbscriptscache.h"
 #include "rgbmatrix_test.h"
 #include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
+#include "qlcchannel.h"
 #include "qlcfixturedef.h"
 #include "fixturegroup.h"
 #include "mastertimer.h"
@@ -665,6 +667,320 @@ void RGBMatrix_Test::aRunningMatrixTakesEditsAtOnce()
     const int d = mtx->m_stepHandler->currentStepIndex();
     tick(m_doc, 2);
     QCOMPARE(mtx->m_stepHandler->currentStepIndex(), d);
+}
+
+/* A show of its own for each of these: one group of one fixture, `cells`
+   heads wide, on universe 1 from address 1. */
+namespace
+{
+struct SmallRig
+{
+    explicit SmallRig(const QList<QPair<QLCChannel::Group, QLCChannel::PrimaryColour>> &channels,
+                      const QList<QList<quint32>> &heads = {})
+    {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer("Test");
+        def->setModel("Light");
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName("Mode");
+        def->addMode(mode);
+        for (int i = 0; i < channels.size(); i++)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QString("Channel %1").arg(i));
+            ch->setGroup(channels.at(i).first);
+            ch->setColour(channels.at(i).second);
+            def->addChannel(ch);
+            mode->insertChannel(ch, quint32(i));
+        }
+        for (int h = 0; h < heads.size(); h++)
+        {
+            QLCFixtureHead head;
+            for (quint32 c : heads.at(h))
+                head.addChannel(c);
+            mode->insertHead(h, head);
+        }
+        mode->cacheHeads();
+        doc.fixtureDefCache()->addFixtureDef(def);
+        Fixture *fxi = new Fixture(&doc);
+        fxi->setFixtureDefinition(def, mode);
+        doc.addFixture(fxi);
+        grp = new FixtureGroup(&doc);
+        grp->setSize(QSize(qMax(1, int(heads.size())), 1));
+        doc.addFixtureGroup(grp);
+        grp->assignFixture(fxi->id());
+        doc.rgbScriptsCache()->load(QDir(INTERNAL_SCRIPTDIR));
+        mtx = new RGBMatrix(&doc);
+        mtx->setFixtureGroup(grp->id());
+        doc.addFunction(mtx);
+    }
+    ~SmallRig()
+    {
+        mtx->stop(FunctionParent::master());
+        tick(&doc, 3);
+    }
+    /** The group this wide: its other places hold no light */
+    void wide(int w) { grp->setSize(QSize(w, 1)); }
+    void script(const QString &name) { mtx->setAlgorithm(RGBAlgorithm::algorithm(&doc, name)); }
+    void start() { mtx->start(doc.masterTimer(), FunctionParent::master()); }
+    /** What the universe's first channels are now, after n ticks */
+    QList<int> after(int n, int channels)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            tick(&doc, 1);
+            QList<Universe *> ua = doc.inputOutputMap()->claimUniverses();
+            ua.first()->processFaders();
+            doc.inputOutputMap()->releaseUniverses(false);
+        }
+        QList<Universe *> ua = doc.inputOutputMap()->claimUniverses();
+        QList<int> out;
+        for (int c = 0; c < channels; c++)
+            out << int(uchar(ua.first()->preGMValues().at(c)));
+        doc.inputOutputMap()->releaseUniverses(false);
+        return out;
+    }
+    Doc doc { nullptr };
+    FixtureGroup *grp = nullptr;
+    RGBMatrix *mtx = nullptr;
+};
+
+using Channels = QList<QPair<QLCChannel::Group, QLCChannel::PrimaryColour>>;
+const Channels kRgb { { QLCChannel::Intensity, QLCChannel::Red },
+                      { QLCChannel::Intensity, QLCChannel::Green },
+                      { QLCChannel::Intensity, QLCChannel::Blue } };
+}
+
+void RGBMatrix_Test::eachControlModeWritesItsOwnChannel_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::addColumn<QList<int>>("expected");
+    // Dimmer, red, green, blue, white, amber, UV, shutter
+    const int grey = 141;   // of 200, 100, 200: 0.299 R + 0.587 G + 0.114 B
+    QTest::newRow("RGB") << int(RGBMatrix::ControlModeRgb) << QList<int> { 0, 200, 100, 200, 0, 0, 0, 0 };
+    QTest::newRow("dimmer") << int(RGBMatrix::ControlModeDimmer) << QList<int> { grey, 0, 0, 0, 0, 0, 0, 0 };
+    QTest::newRow("white") << int(RGBMatrix::ControlModeWhite) << QList<int> { 0, 0, 0, 0, grey, 0, 0, 0 };
+    QTest::newRow("amber") << int(RGBMatrix::ControlModeAmber) << QList<int> { 0, 0, 0, 0, 0, grey, 0, 0 };
+    QTest::newRow("UV") << int(RGBMatrix::ControlModeUV) << QList<int> { 0, 0, 0, 0, 0, 0, grey, 0 };
+    QTest::newRow("shutter") << int(RGBMatrix::ControlModeShutter) << QList<int> { 0, 0, 0, 0, 0, 0, 0, grey };
+}
+
+void RGBMatrix_Test::eachControlModeWritesItsOwnChannel()
+{
+    QFETCH(int, mode);
+    QFETCH(QList<int>, expected);
+    Channels channels { { QLCChannel::Intensity, QLCChannel::NoColour } };
+    channels << kRgb;
+    channels << qMakePair(QLCChannel::Intensity, QLCChannel::White)
+             << qMakePair(QLCChannel::Intensity, QLCChannel::Amber)
+             << qMakePair(QLCChannel::Intensity, QLCChannel::UV)
+             << qMakePair(QLCChannel::Shutter, QLCChannel::NoColour);
+    SmallRig rig(channels);
+    rig.script("Plain Color");
+    rig.mtx->setColor(0, QColor(200, 100, 200));
+    rig.mtx->setControlMode(RGBMatrix::ControlMode(mode));
+    rig.start();
+    QCOMPARE(rig.after(4, 8), expected);
+}
+
+void RGBMatrix_Test::aCellOpensUnderTheMastersDimmer()
+{
+    // CMY: the colour turned round
+    SmallRig cmy({ { QLCChannel::Intensity, QLCChannel::Cyan },
+                   { QLCChannel::Intensity, QLCChannel::Magenta },
+                   { QLCChannel::Intensity, QLCChannel::Yellow } });
+    cmy.script("Plain Color");
+    cmy.mtx->setColor(0, QColor(255, 55, 0));
+    cmy.start();
+    QCOMPARE(cmy.after(4, 3), (QList<int> { 0, 200, 255 }));
+
+    // A master and two cells, each with a dimmer: the master carries the
+    // level, the cells are open
+    SmallRig bar({ { QLCChannel::Intensity, QLCChannel::NoColour },
+                   { QLCChannel::Intensity, QLCChannel::NoColour },
+                   { QLCChannel::Intensity, QLCChannel::NoColour } }, { { 1 }, { 2 } });
+    QCOMPARE(bar.doc.fixtures().first()->masterIntensityChannel(), quint32(0));
+    bar.script("Plain Color");
+    bar.mtx->setColor(0, QColor(90, 90, 90));
+    bar.mtx->setControlMode(RGBMatrix::ControlModeDimmer);
+    bar.start();
+    QCOMPARE(bar.after(4, 3), (QList<int> { 90, 255, 255 }));
+
+    // Two dimmers and no master: each carries its own level
+    SmallRig pair({ { QLCChannel::Intensity, QLCChannel::NoColour },
+                    { QLCChannel::Intensity, QLCChannel::NoColour } }, { { 0 }, { 1 } });
+    QCOMPARE(pair.doc.fixtures().first()->masterIntensityChannel(), QLCChannel::invalid());
+    pair.script("Plain Color");
+    pair.mtx->setColor(0, QColor(90, 90, 90));
+    pair.mtx->setControlMode(RGBMatrix::ControlModeDimmer);
+    pair.start();
+    QCOMPARE(pair.after(4, 2), (QList<int> { 90, 90 }));
+}
+
+void RGBMatrix_Test::theControlModeSurvivesASave()
+{
+    for (RGBMatrix::ControlMode mode : { RGBMatrix::ControlModeRgb, RGBMatrix::ControlModeDimmer,
+                                         RGBMatrix::ControlModeWhite, RGBMatrix::ControlModeAmber,
+                                         RGBMatrix::ControlModeUV, RGBMatrix::ControlModeShutter })
+    {
+        RGBMatrix mtx(m_doc);
+        mtx.setControlMode(mode);
+        mtx.setPersistent(true);
+        mtx.setTempoType(Function::Beats);
+        mtx.setDuration(2000);
+        mtx.setFadeInSpeed(1000);
+        QByteArray xml;
+        QXmlStreamWriter out(&xml);
+        QVERIFY(mtx.saveXML(&out));
+        QXmlStreamReader in(xml);
+        in.readNextStartElement();
+        RGBMatrix back(m_doc);
+        QVERIFY(back.loadXML(in));
+        QCOMPARE(int(back.controlMode()), int(mode));
+        QVERIFY(back.persistent());
+        QCOMPARE(int(back.tempoType()), int(Function::Beats));
+        QCOMPARE(back.duration(), uint(2000));
+        QCOMPARE(back.fadeInSpeed(), uint(1000));
+    }
+}
+
+void RGBMatrix_Test::pingPongTurnsAtBothEnds()
+{
+    SmallRig rig(kRgb);
+    rig.wide(4);
+    rig.script("Stripes");
+    rig.mtx->setRunOrder(Function::PingPong);
+    rig.mtx->setDuration(MasterTimer::tick());
+    QCOMPARE(rig.mtx->stepsCount(), 4);
+    rig.start();
+    QList<int> steps;
+    for (int i = 0; i < 9; i++)
+    {
+        tick(&rig.doc, 1);      // shown this frame, on to the next at its end
+        steps << rig.mtx->m_stepHandler->currentStepIndex();
+    }
+    QCOMPARE(steps, (QList<int> { 1, 2, 3, 2, 1, 0, 1, 2, 3 }));
+}
+
+/* An effect one step long (Stripes across a group one light wide) went to
+   steps -1 and 1 in Ping Pong, which it hasn't got: dark after the first. */
+void RGBMatrix_Test::pingPongOnOneStepStaysLit()
+{
+    for (Function::Direction way : { Function::Forward, Function::Backward })
+    {
+        SmallRig rig(kRgb);
+        rig.script("Stripes");
+        rig.mtx->setRunOrder(Function::PingPong);
+        rig.mtx->setDirection(way);
+        rig.mtx->setColor(0, QColor(255, 0, 0));
+        rig.mtx->setDuration(MasterTimer::tick() * 2);
+        QCOMPARE(rig.mtx->stepsCount(), 1);
+        rig.start();
+        tick(&rig.doc, 1);
+        for (int i = 0; i < 8; i++)
+            QCOMPARE(rig.after(1, 3), (QList<int> { 255, 0, 0 }));
+    }
+}
+
+void RGBMatrix_Test::aSingleShotStopsAfterItsLastStep_data()
+{
+    QTest::addColumn<bool>("backward");
+    QTest::newRow("forward") << false;
+    QTest::newRow("backward") << true;
+}
+
+void RGBMatrix_Test::aSingleShotStopsAfterItsLastStep()
+{
+    QFETCH(bool, backward);
+    SmallRig rig(kRgb);
+    rig.wide(3);
+    rig.script("Stripes");
+    rig.mtx->setRunOrder(Function::SingleShot);
+    rig.mtx->setDirection(backward ? Function::Backward : Function::Forward);
+    rig.mtx->setDuration(MasterTimer::tick() * 2);
+    rig.start();
+    QList<int> steps;
+    int ticks = 0;
+    while (ticks < 20)
+    {
+        tick(&rig.doc, 1);
+        if (!rig.mtx->isRunning())
+            break;
+        ticks++;
+        const int step = rig.mtx->m_stepHandler->currentStepIndex();
+        if (steps.isEmpty() || steps.last() != step)
+            steps << step;
+    }
+    QCOMPARE(steps, backward ? (QList<int> { 2, 1, 0 }) : (QList<int> { 0, 1, 2 }));
+    QVERIFY2(ticks >= 5 && ticks <= 7, qPrintable(QString("ran for %1 frames, not 6").arg(ticks)));
+}
+
+void RGBMatrix_Test::aPersistentMatrixPicksUpWhereItStopped()
+{
+    for (bool persistent : { true, false })
+    {
+        SmallRig rig(kRgb);
+        rig.wide(5);
+        rig.script("Stripes");
+        rig.mtx->setPersistent(persistent);
+        rig.mtx->setDuration(MasterTimer::tick() * 10);
+        rig.start();
+        tick(&rig.doc, 25);
+        const int at = rig.mtx->m_stepHandler->currentStepIndex();
+        QCOMPARE(at, 2);
+        rig.mtx->stop(FunctionParent::master());
+        tick(&rig.doc, 3);
+        QVERIFY(!rig.mtx->isRunning());
+        rig.start();
+        tick(&rig.doc, 2);
+        QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), persistent ? at : 0);
+    }
+}
+
+void RGBMatrix_Test::aStoppedMatrixFadesOut()
+{
+    SmallRig rig(kRgb);
+    rig.script("Plain Color");
+    rig.mtx->setColor(0, QColor(250, 0, 0));
+    rig.mtx->setFadeOutSpeed(MasterTimer::tick() * 10);
+    rig.start();
+    QCOMPARE(rig.after(3, 1), QList<int> { 250 });
+    rig.mtx->stop(FunctionParent::master());
+    QList<int> reds;
+    for (int i = 0; i < 14; i++)
+        reds << rig.after(1, 1);
+    for (int i = 1; i < reds.size(); i++)
+        QVERIFY2(reds.at(i) <= reds.at(i - 1), "it came back up while fading out");
+    QVERIFY2(reds.at(5) > 80 && reds.at(5) < 170, qPrintable(QString("half way: %1").arg(reds.at(5))));
+    QCOMPARE(reds.last(), 0);
+}
+
+void RGBMatrix_Test::onBeatsItStepsAndFadesInBeats()
+{
+    SmallRig rig(kRgb);
+    MasterTimer *timer = rig.doc.masterTimer();
+    timer->setBeatSourceType(MasterTimer::External);
+    timer->requestBpmNumber(120);               // a beat is 500 ms
+    rig.wide(4);
+    rig.script("Stripes");
+    rig.mtx->setColor(0, QColor(250, 0, 0));
+    rig.mtx->setTempoType(Function::Beats);
+    rig.mtx->setDuration(2000);                 // two beats a step
+    rig.mtx->setFadeInSpeed(1000);              // one beat
+    rig.start();
+    const int beat = 500 / MasterTimer::tick();
+    const QList<int> half = rig.after(beat / 2, 1);
+    QVERIFY2(half.first() > 90 && half.first() < 160,
+             qPrintable(QString("half a beat into a one-beat fade: %1").arg(half.first())));
+    QCOMPARE(rig.after(beat / 2 + 1, 1), QList<int> { 250 });
+
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 0);
+    timer->requestBeat();
+    tick(&rig.doc, 1);
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 0);
+    timer->requestBeat();
+    tick(&rig.doc, 1);
+    QCOMPARE(rig.mtx->m_stepHandler->currentStepIndex(), 1);
 }
 
 /* Building an RGB matrix makes and destroys a temporary RGBAudio

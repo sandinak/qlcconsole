@@ -393,6 +393,23 @@ function(qlc_guard_test_programs dir)
         if(srcdir MATCHES "/test(/|$)" OR libs MATCHES "Qt[0-9]*::Test")
             target_sources(${t} PRIVATE $<TARGET_OBJECTS:qlc_test_guard>)
             set_property(GLOBAL APPEND PROPERTY QLC_TEST_GUARDED ${t})
+            # A plain program on macOS, not an .app, whatever its own
+            # add_executable() says. macOS adds every .app it finds or runs to
+            # its app database (Launch Services) and saves the whole database
+            # again; a gate's 195 test apps in each of three legs, in a folder
+            # that is new each time, cost 1.5 GB of memory only a restart gave
+            # back, and 0.2 as plain programs (docs/dev/POOL_FAILURES.md).
+            # test.sh runs an .app first, so one from an older build goes,
+            # from where it was built: plugin tests build into build/plugins/
+            # (CMAKE_RUNTIME_OUTPUT_DIRECTORY), not their own directory.
+            if(APPLE)
+                set_target_properties(${t} PROPERTIES MACOSX_BUNDLE FALSE)
+                get_target_property(bindir ${t} RUNTIME_OUTPUT_DIRECTORY)
+                if(NOT bindir)
+                    get_target_property(bindir ${t} BINARY_DIR)
+                endif()
+                file(REMOVE_RECURSE "${bindir}/${t}.app")
+            endif()
             get_target_property(srcs ${t} SOURCES)
             if(NOT srcs MATCHES "testsettings\\.cpp")
                 target_sources(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui/test/common/testsettings.cpp)

@@ -19,11 +19,10 @@
 #define HITRUNS_TEST_H
 
 #include <QObject>
-#include <QElapsedTimer>
 #include <QMutex>
-#include <atomic>
 #include <memory>
-#include <thread>
+
+#include "../common/steppedshow.h"
 
 class Doc;
 class QLCPalette;
@@ -41,10 +40,21 @@ private slots:
 
     void aRunsOnceHitPlaysAtEveryPress_data();
     void aRunsOnceHitPlaysAtEveryPress();
-    void aLoopingHitStaysOn_data();
-    void aLoopingHitStaysOn();
+    void aLoopingHitPlaysOneCycle_data();
+    void aLoopingHitPlaysOneCycle();
     void aLaterOverrideHitCoversTheFirstOnesEffect();
-    void theHitPickedInTheTreeStaysShown();
+    void aHitEndsByItself_data();
+    void aHitEndsByItself();
+    void subGoAndFlashPlayTheHitOut();
+    void theHitPickedInTheTreeIsNotOnUntilFired();
+    void stopAllHoldsReplayAndHitsBack();
+    void replayInRehearsalFiresAHit();
+    void aHitWithNoIntensityLeavesADarkLightDark_data();
+    void aHitWithNoIntensityLeavesADarkLightDark();
+    void aHeldHitGoesAtItsRelease_data();
+    void aHeldHitGoesAtItsRelease();
+    void aCueShownFromAnywhereArmsItsHits();
+    void aLayerUnderAFlickerKeepsItsFader();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:
@@ -62,8 +72,7 @@ private:
     Doc *m_doc = nullptr;
     quint32 m_group = 0, m_list = 0, m_cue = 0, m_hit = 0;
     QLCPalette *m_red = nullptr, *m_blue = nullptr, *m_breathe = nullptr;
-    std::unique_ptr<std::thread> m_timer;
-    std::atomic<bool> m_stop{false};
+    std::unique_ptr<SteppedShow> m_show;
     QMutex m_framesMutex;
     QList<Level> m_frames;
 };

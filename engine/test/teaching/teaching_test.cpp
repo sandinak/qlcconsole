@@ -319,7 +319,9 @@ void Teaching_Test::thePinCanSkipTheDesignLock()
     ShowOperate *op = m_doc->operateSettings();
     QVERIFY(!op->locksDesign());
     QVERIFY(op->setPin("2468"));
-    QVERIFY(op->locksDesign());                 // as before: a PIN locks Design
+    QVERIFY(!op->locksDesign());                // a PIN alone locks nothing
+    op->setLockDesign(true);
+    QVERIFY(op->locksDesign());
     op->setLockDesign(false);
     QVERIFY(op->hasPin());
     QVERIFY(!op->locksDesign());
@@ -335,12 +337,13 @@ void Teaching_Test::thePinCanSkipTheDesignLock()
     const QString xml = QString::fromUtf8(buf.data());
     QVERIFY(xml.contains("LockDesign=\"0\""));
 
-    // A show from before the setting: a PIN locks Design
+    // A show from before 2026-12-25 wrote nothing for "on", its default: off
     Doc old(this);
     QXmlStreamReader r("<Operate PinHash=\"" + ShowPin::hash("1357") + "\"/>");
     r.readNextStartElement();
     old.operateSettings()->loadXML(r);
-    QVERIFY(old.operateSettings()->locksDesign());
+    QVERIFY(old.operateSettings()->hasPin());
+    QVERIFY(!old.operateSettings()->locksDesign());
 
     Doc nolock(this);
     QXmlStreamReader r2(xml);
@@ -349,6 +352,18 @@ void Teaching_Test::thePinCanSkipTheDesignLock()
     nolock.operateSettings()->loadXML(r2);
     QVERIFY(nolock.operateSettings()->hasPin());
     QVERIFY(!nolock.operateSettings()->locksDesign());
+
+    // Ticked by hand: saved, and read back
+    Doc lock(this);
+    QXmlStreamReader r3("<Operate PinHash=\"" + ShowPin::hash("1357") + "\" LockDesign=\"1\"/>");
+    r3.readNextStartElement();
+    lock.operateSettings()->loadXML(r3);
+    QVERIFY(lock.operateSettings()->locksDesign());
+    QBuffer buf2;
+    buf2.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w2(&buf2);
+    lock.operateSettings()->saveXML(&w2);
+    QVERIFY(buf2.data().contains("LockDesign=\"1\""));
 }
 
 void Teaching_Test::theHandoutStateIsKept()

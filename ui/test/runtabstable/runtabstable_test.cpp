@@ -44,8 +44,11 @@
 #define protected public
 #include "app.h"
 #include "cuerunner.h"
+#include "inputdevicenotices.h"
+#include "messagelog.h"
 #undef protected
 #undef private
+#include "padpairinghelp.h"
 #include "showtreecontroller.h"
 #include "outputrulekeeper.h"
 #include "groupmasterstrip.h"
@@ -58,6 +61,7 @@
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "fixture.h"
+#include "hazardviz.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -245,10 +249,10 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
                     },
                     [rt]() { rt->refreshFocusArmed(); },
                     [rt]() { return rt->m_focusArmed; } };
-    // What the pad's RT fires, armed.
+    // The pad's hit buttons, armed.
     out << Message{ QStringLiteral("pad-hit"),
                     [rt]() {
-                        rt->m_padHit->setText(QStringLiteral("Hit ▸ Thunder Crack (1 of 2)"));
+                        rt->m_padHit->setText(QStringLiteral("Hits ▸ hold RT: A H1 Thunder Crack"));
                         rt->m_padHit->show();
                     },
                     [rt]() { rt->refreshPadHit(); },
@@ -256,15 +260,18 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
     // A Burst hazard's standby call, after a GO into the cue before it.
     out << Message{ QStringLiteral("hazard-call"),
                     [rt]() {
-                        rt->m_hazardCall->setText(QStringLiteral("Standby CO2 Jet: cue 4 fires it"));
-                        rt->m_hazardCall->show();
-                        rt->m_hazardBadge->setText(QStringLiteral("STANDBY"));
-                        rt->m_hazardBadge->setStyleSheet(QStringLiteral("QLabel { background: #b26a00; color: #ffffff; "
-                                                                        "border-radius: 3px; padding: 2px 8px; }"));
-                        rt->m_hazardBadge->show();
+                        // The side column's own call line (HazardPanel).
+                        QLabel *call = rt->findChild<QLabel *>(QStringLiteral("crHazardCall"));
+                        QLabel *badge = rt->findChild<QLabel *>(QStringLiteral("crHazardCallState"));
+                        QVERIFY(call != nullptr && badge != nullptr);
+                        call->setText(QStringLiteral("Standby CO2 Jet: cue 4 fires it"));
+                        call->show();
+                        badge->setText(HazardViz::lookWord(HazardViz::LookStandby));
+                        badge->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(HazardViz::LookStandby)));
+                        badge->show();
                     },
                     [rt]() { rt->refreshHazards(); },
-                    [rt]() { return rt->m_hazardCall; } };
+                    [rt]() { return rt->findChild<QLabel *>(QStringLiteral("crHazardCall")); } };
     // The hits armed now, under GO.
     out << Message{ QStringLiteral("hit-strip"),
                     [rt]() {
@@ -322,8 +329,10 @@ QHash<QString, QWidget *> RunTabStable_Test::runControls()
         { QStringLiteral("follow box"), rt->m_followBox },
         { QStringLiteral("Phone GO"), rt->m_phoneGoBtn },
         { QStringLiteral("LIVE/DESIGN"), rt->m_mode },
-        { QStringLiteral("Spotters"), rt->m_hazardSpotters },
-        { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
+        { QStringLiteral("Lock Out Hazards"), rt->findChild<QWidget *>(QStringLiteral("crHazardLockout")) },
+        { QStringLiteral("Dry or Live"), rt->findChild<QWidget *>(QStringLiteral("crHazardFiring")) },
+        { QStringLiteral("Set Up"), rt->findChild<QWidget *>(QStringLiteral("crHazardSetUp")) },
+        { QStringLiteral("hazard rows"), rt->findChild<QWidget *>(QStringLiteral("crHazards")) },
     };
     // R1 (0.7): the sub pair is there only while the list has sub-cues.
     if (rt->listHasSubCues())
@@ -351,7 +360,11 @@ void RunTabStable_Test::noMessageMovesAControl()
     QVERIFY(masters != nullptr);
     QTRY_COMPARE(masters->faderCount(), 2);
     rt->refreshHazards();
-    QVERIFY(rt->m_hazardBox->isVisibleTo(rt));
+    QWidget *hazardBox = rt->findChild<QWidget *>(QStringLiteral("crHazardBox"));
+    QVERIFY(hazardBox != nullptr && hazardBox->isVisibleTo(rt));
+    // Found by name: a name that went would compare nothing with nothing.
+    for (const char *name : { "Lock Out Hazards", "Dry or Live", "Set Up", "hazard rows" })
+        QVERIFY2(runControls().value(QString::fromUtf8(name)) != nullptr, name);
 
     // The list playing its first cue (the guard's clock is the test's), the
     // Operate offer that GO made put away: quiet.
@@ -823,6 +836,58 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
     }
     doc->masterTimer()->stopAllFunctions();
     settle(m_app, 50);
+}
+
+void RunTabStable_Test::aLostPadsLineHasHowToConnect()
+{
+    m_app->hideViewNotice();
+    const QString text = QStringLiteral("Controller 'DualSense Wireless Controller' disconnected — universe 2. "
+                                        "Not working until it is back: GO of Main.");
+    m_app->m_inputNotices->m_noticePad = InputDeviceNotices::Device();
+    m_app->showInputDeviceNotice(text, true);
+    settle(m_app, 50);
+    QVERIFY(m_app->m_viewNoticeButton->isHidden());
+
+    InputDeviceNotices::Device pad;
+    pad.universe = 1;
+    pad.name = QStringLiteral("DualSense Wireless Controller");
+    pad.padKind = QStringLiteral("dualsense");
+    m_app->m_inputNotices->m_noticePad = pad;
+    m_app->showInputDeviceNotice(text, true);
+    settle(m_app, 50);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900) })
+    {
+        m_app->resize(size);
+        settle(m_app, 100);
+        QVERIFY(!m_app->m_viewNoticeButton->isHidden());
+        QCOMPARE(m_app->m_viewNoticeButton->text(), InputDeviceNotices::howToLabel());
+        if (!dir.isEmpty())
+        {
+            QDir().mkpath(dir);
+            QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("lost-dualsense-%1.png").arg(size.width()))));
+        }
+    }
+    QVERIFY(m_app->m_viewNoticeButton->isVisible());
+
+    const int problems = MessageLog::instance()->unseenProblems();
+    const int said = MessageLog::instance()->entries().last().count;
+    QTest::mouseClick(m_app->m_viewNoticeButton, Qt::LeftButton);
+    settle(m_app, 50);
+    // The button says nothing new and hides nothing.
+    QCOMPARE(MessageLog::instance()->unseenProblems(), problems);
+    QCOMPARE(MessageLog::instance()->entries().last().count, said);
+    PadPairingHelp *help = m_app->findChild<PadPairingHelp *>(QStringLiteral("padPairingHelp"));
+    QVERIFY(help != nullptr && help->isVisible());
+    QVERIFY(!help->isModal());
+    QCOMPARE(help->universe(), quint32(1));
+    // What stopped working is still said, in amber.
+    QVERIFY(m_app->m_viewNotice->property("wanted").toBool());
+    QCOMPARE(m_app->m_viewNoticeText->text(), text);
+    QVERIFY(m_app->m_viewNotice->styleSheet().contains(QStringLiteral("#f5a623")));
+    delete help;
+    m_app->m_inputNotices->m_noticePad = InputDeviceNotices::Device();
+    m_app->hideViewNotice();
 }
 
 int main(int argc, char **argv)

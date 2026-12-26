@@ -75,8 +75,13 @@ Design / Operate:
   Viewer like Build, and [Rehearse](#rehearse) calls the cue lists on
   Train tracks.
 - **Operate** -- the video goes to its audience screen, as set on the clip
-  (right-click the clip: **Screen N**, **Fullscreen**). The audience window
+  (right-click the clip ▸ **Screen ▸**: **Screen N**, **Fullscreen**). The audience window
   never takes the keyboard from the main window, so GO keys keep working.
+  If that screen isn't connected (the projector unplugged, or the show open
+  at home), the clip plays in a small window in the corner of the main
+  screen instead, never full screen over the console. Plugged back in, the
+  picture goes to it while the clip plays. **Before the House Opens** lists
+  clips whose screen is missing.
 
 Audio plays as it always has in every mode. A show saved before the modes
 existed opens with its tracks in Operate, so it plays as it did. The mode
@@ -109,11 +114,16 @@ Show Review lists it (**FILE-08**).
   nothing.
 - **Right-click the track column** — empty space: Add Track, Add Audio,
   Add Video, Add a function, New sequence (the Edit menu's add entries). A track: those, plus Duplicate, Mute, Solo,
-  Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. An
-  item: Duplicate, Rename, Move to Track, Snap to Grid, Show in
-  Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. F2 renames, Esc clears the selection
+  Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. A
+  clip: Align to Cursor, Lock Clip, Move to Track, Snap to Grid, Show in
+  Functions, Duplicate, Rename, Delete, plus the Edit menu's Copy, Paste,
+  Change Colour…, Start Time and Duration… and Undo. A sequence's clip has the same, with **Scale Cue
+  Timing…** on top and **Delete Cue in Clip** near the end for the cues
+  picked in it. With several clips picked it acts on all of them and says how
+  many (**Duplicate 2 Clips**, spaced as they are); what takes one clip is
+  greyed. F2 renames, Esc clears the selection
   while the timeline has the focus; ⌘D duplicates (below). A song's or a video's clip has its own
-  entries on top (the waveform, **Song Tempo…**, the screen) and **Delete
+  entries on top (**Waveform ▸**, **Song Tempo…**, **Screen ▸**) and **Delete
   Clip** last: it takes the clip off the timeline (the song's file and
   function stay; ⌘Z puts it back). **⌫** (or Delete) does the same to the
   selected clips.
@@ -123,7 +133,7 @@ Show Review lists it (**FILE-08**).
   (Scene, Chaser…): **New Scene**, **New Chaser**… of that kind; empty
   space: all of them, then the Edit menu's add entries (New sequence, audio, video, Add a track). A new one is selected in the list, ready to drag or
   add.
-- **New sequence on a track** — ⌘E; **Add a track** — ⌘N; **audio** and **video** — **Edit ▸ New audio** / **New video** (no keys: ⌘A is Select All and ⌘D Duplicate, as in every list). The keys work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). A text field keeps ⌘A for Select All.
+- **New sequence on a track** — ⌘E; **Add a track** — ⌘N; **audio** and **video** — **Edit ▸ New audio** / **New video** (no keys: ⌘A is Select All and ⌘D Duplicate, as in every list). The keys work anywhere on the Shows page (⌘N adds what each tab is for; New show is ⇧⌘N). A text field keeps ⌘A for Select All.
 - **Duplicate** — ⌘D (**Edit ▸ Duplicate**), anywhere on the Shows page: the selected clip again right after itself on its track (if there is room), else the selected track again, with its clips, as a new track. Greyed, and ⌘D does nothing, with neither selected. One ⌘Z takes it back.
 - **Select every clip** — ⌘A (**Edit ▸ Select All**), anywhere on the Timeline page, the Functions list beside it included: every clip on every track, ready to delete or move. A text field (a name being typed) keeps ⌘A for its own text.
 - **Several clips selected** (⌘A, Shift-click or a drag around them) — **⌫** (or Edit ▸ Delete) takes them all off the timeline after one question with the count ("Delete 3 clips from the timeline?"; one clip goes without asking); the tracks and the functions stay, and one ⌘Z brings them all back. **Copy** takes one clip: with several selected ⌘C copies nothing and the bar above the timeline says so; select one clip to copy it, then Paste.
@@ -266,7 +276,7 @@ narrowest window does it shorten to **TC 0…**.
 |---|---|
 | **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). Inside a song with its own tempo it counts the song's bars from its first downbeat (the beats before it read **0.3**, **0.4**). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
 | **To Start** (⏮) | The playhead to the start, on a stopped (or paused) show. While the show plays it is greyed and **Return** does nothing: stop first, as in Logic. **Return** while the timeline has the focus. |
-| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. **Rehearse…** in the same menu plays the show as a calling practice ([Rehearse](#rehearse)). A board's play/pause pauses the songs with the playhead. |
+| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop; on a stopped show it does nothing more (**To Start** goes back to 0). **Rehearse…** in the same menu plays the show as a calling practice ([Rehearse](#rehearse)). A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (**Control ▸ Control Surfaces…**), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **drag along the cycle strip**, the thin band at the top of the ruler (or Shift-drag anywhere on it): that sets both, on the Snap division (Shift frees it), and turns Cycle on. Drag an edge of the band to move just that end. |
 | **Count-in** | A menu button reading what is set (**Count-in: Off**, **Count-in: 1 bar**): Off, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
@@ -285,9 +295,9 @@ placed on the song itself. It is built from the same decoders that play the
 file (no separate player), once, in the background; the timeline stays
 usable meanwhile. The result is kept in your user cache, keyed by the file's
 path, size and date, so the next open is instant and an edited or replaced
-file is read again by itself. Right-click the clip: **Waveform** (both
-channels mixed, the default), **Left channel**, **Right channel**, **Both
-channels**, or **Hide waveform**. Zooming and scrolling draw only what is on
+file is read again by itself. Right-click the clip ▸ **Waveform ▸**: **Mixed** (both
+channels as one, the default), **Left Channel**, **Right Channel**, **Both
+Channels**, or **Hidden**. Zooming and scrolling draw only what is on
 screen, so a 5-minute song stays smooth.
 
 - **Sections (markers)** — right-click the markers lane: **Add Marker Here…**;
@@ -604,7 +614,7 @@ the source by itself (or you pick one), follows locates and seeks, and
 freezes the look when the timecode stops. "Timeline 0 = current timecode"
 lines the show's zero up with wherever the clock is now. The footer's
 **MTC** chip says what's being followed and how healthy it is (rate,
-jitter, latency); **Load**, if you turn it on (right-click the footer, **Engine Load**),
+jitter, latency); **Load**, if you turn it on (**View ▸ Footer ▸ Engine Load**),
 says how much of each DMX tick the show uses.
 **Connections → Devices → Show control &amp; sync** shows the same source and health
 with the other outside links, and can pick the source too. The source

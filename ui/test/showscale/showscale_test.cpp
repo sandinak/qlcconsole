@@ -476,6 +476,36 @@ void ShowScale_Test::theShowSavesAndLoadsInTime()
     BUDGET(loadMs < 2500 * f, qPrintable(QString("loading took %1 ms").arg(loadMs)));
 }
 
+/* Each universe's frames so far, counted with nothing stopped. A frame is
+   given to a universe's own thread as a queued tick, so one it has not sent
+   yet is waiting there, not lost. The timer's count is read either side of
+   each, since on a loaded machine whole frames go by between two reads. */
+struct UniverseFrames
+{
+    int sent = 0;       // out of the output
+    int queued = 0;     // given, not begun
+    int timer0 = 0;     // the timer's frames just before the two above
+    int timer1 = 0;     // ... and just after
+};
+static QVector<UniverseFrames> universeFrames(Doc *doc, const CountingOutput *output)
+{
+    QVector<UniverseFrames> all;
+    const QList<Universe *> universes = doc->inputOutputMap()->universes();
+    for (int u = 0; u < ScaleRig::kUniverses; ++u)
+    {
+        UniverseFrames f;
+        f.timer0 = int(doc->masterTimer()->frameTiming().frames);
+        do
+        {
+            f.sent = output->m_frames[u].load();
+            f.queued = universes.at(u)->m_semaphore.available();
+        } while (f.sent != output->m_frames[u].load());
+        f.timer1 = int(doc->masterTimer()->frameTiming().frames);
+        all << f;
+    }
+    return all;
+}
+
 /* The engine at the configured rate (MasterTimer::frequency(), 50 Hz) in
    Operate with everything running: a cue fading (a GO every second for 3 s, each
    cue 2-3 s, so always mid-crossfade), the RGB matrix over all 6,156
@@ -495,9 +525,7 @@ void ShowScale_Test::theEngineKeepsItsFrame()
 
     for (Universe *u : doc->inputOutputMap()->universes())
         u->resetSendLatency();
-    int before[CountingOutput::kMax];
-    for (int u = 0; u < ScaleRig::kUniverses; ++u)
-        before[u] = m_output->m_frames[u].load();
+    const QVector<UniverseFrames> before = universeFrames(doc, m_output);
     const MasterTimer::FrameTiming t0 = mt->frameTiming();
     QElapsedTimer window;
     window.start();
@@ -511,10 +539,24 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     const double windowMs = window.elapsed();
     const MasterTimer::FrameTiming t1 = mt->frameTiming();
     disconnect(c);
-    int fewest = INT_MAX, most = 0, fewestAt = -1;
+    const QVector<UniverseFrames> after = universeFrames(doc, m_output);
+    int fewest = INT_MAX, most = 0, fewestAt = -1, behind = 0, behindAt = 0;
+    QString lost;
     for (int u = 0; u < ScaleRig::kUniverses; ++u)
     {
-        const int sent = m_output->m_frames[u].load() - before[u];
+        const UniverseFrames &a = before.at(u), &b = after.at(u);
+        const int sent = b.sent - a.sent;
+        /* Sent, or still waiting to be: exactly the frames the timer gave it,
+           but for one in hand and one being given at each end. */
+        const int given = (b.sent + b.queued) - (a.sent + a.queued);
+        if (given < b.timer0 - a.timer1 - 2 || given > b.timer1 - a.timer0 + 2)
+            lost += QString(" U%1 has %2 of %3-%4;").arg(u + 1).arg(given)
+                        .arg(b.timer0 - a.timer1).arg(b.timer1 - a.timer0);
+        if (b.queued > behind)
+        {
+            behind = b.queued;
+            behindAt = u;
+        }
         if (sent < fewest)
         {
             fewest = sent;
@@ -551,8 +593,10 @@ void ShowScale_Test::theEngineKeepsItsFrame()
            quantile(walls, 1.0), quantile(cpus, 0.95), frames, late, dropped);
     REPORT("matrix maps ahead: %s; late maps so far %llu",
            RGBMatrix::mapsAhead() ? "on" : "off (QLC_MAPS_AHEAD=0)", (unsigned long long)RGBMatrix::mapsLate());
-    REPORT("universe frame tick-to-output p50 %.2f p95 %.2f p99 %.2f ms; sent per universe %d-%d (fewest: U%d)",
-           histQuantile(0.5), histQuantile(0.95), histQuantile(0.99), fewest, most, fewestAt + 1);
+    REPORT("universe frame tick-to-output p50 %.2f p95 %.2f p99 %.2f ms; sent per universe %d-%d (fewest: U%d); "
+           "furthest behind at the end: U%d, by %d",
+           histQuantile(0.5), histQuantile(0.95), histQuantile(0.99), fewest, most, fewestAt + 1,
+           behindAt + 1, behind);
 
     /* The timer ran every frame it had the chance to: a frame takes its
        period, or its own time when it overran it, so the window held
@@ -582,14 +626,14 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     BUDGET(double(walls.size()) * slowFactor() >= 0.8 * chance,
            qPrintable(QString("the timer ran %1 frames where its frames' pace allowed %2")
                       .arg(walls.size()).arg(chance)));
-    // Every universe, every frame: as many sends as the timer had frames
-    // (a frame or two either side at the window's edges).
-    /* A machine running behind (a coverage build on CI: half the frames
-       late) reads some universes a frame or more short at the window's end,
-       still catching up: one more frame of slack for each late frame. */
-    const int slack = 3 + int(late);
-    QVERIFY2(fewest >= int(frames) - slack && most <= int(frames) + slack,
-             qPrintable(QString("universes sent %1-%2 frames of %3").arg(fewest).arg(most).arg(frames)));
+    /* Every universe, every frame, on any machine: none lost, none sent twice.
+       The sends alone were counted against the timer's frames before, and a
+       universe behind at the end read as one that had dropped them: CI's
+       coverage build sent 57-89 of 88 (2026-12-23), the rest still queued. */
+    QVERIFY2(lost.isEmpty(), qPrintable(QString("frames lost or sent twice:") + lost));
+    // One universe behind is hidden in a p95 over all of them, so on its own
+    BUDGET(behind <= 3 + int(late),
+           qPrintable(QString("universe %1 ended %2 frames behind the timer").arg(behindAt + 1).arg(behind)));
 
     /* newaudio, Release, before maps ahead: tick p50 0.01 ms, p95 17.4 ms,
        max 17.8 ms wall, p95 1.8 ms of CPU -- the RGB matrix's script
@@ -942,6 +986,22 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
              qPrintable(QStringLiteral("no pool split after %1 frames (%2 landings)")
                         .arg(framesUp).arg(overview->m_throws.size())));
     REPORT("still look: the cue up by hand, the pools split on the cloths after %d frame(s)", framesUp);
+    /* Then until the look is still: the heads have arrived and the view is
+       back at full quality. While heads travel it draws light (no
+       supersampling), and goes back 1.5 s after they stop: on a slow build
+       that landed inside the measured frames, and the full-size buffers,
+       8 MB, read as something kept (Debug gate, 2026-12-25). A few frames
+       in a row, as the first one after the cue still starts such a run. */
+    QElapsedTimer settling;
+    settling.start();
+    int framesSettling = 0;
+    for (int calm = 0; calm < 3 && settling.elapsed() < 60000; ++framesSettling)
+    {
+        frame();
+        calm = overview->m_degraded || overview->liveInputsChanged() ? 0 : calm + 1;
+    }
+    REPORT("still look: heads arrived, full quality after %d more frame(s)", framesSettling);
+    QVERIFY2(!overview->m_degraded, "the still look never went back to full quality");
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
                   double fpFrom = 0, fpTo = 0; };
@@ -978,6 +1038,7 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     report("cloths under the trusses", look);
     REPORT("  (%.1f s)", took.elapsed() / 1000.0);
 
+    QVERIFY2(!overview->m_degraded, "the quality changed while it was measured");
     QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
     QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");
     QCOMPARE(look.throwsAfter, look.throws);    // and keeps no landing new

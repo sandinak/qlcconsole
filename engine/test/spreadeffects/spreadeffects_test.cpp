@@ -51,6 +51,7 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "monitorproperties.h"
+#include "righeads.h"
 #include "stagetarget.h"
 
 namespace
@@ -154,6 +155,14 @@ QLCPalette *aimAt(Doc *doc, const QVector3D &metres)
     aim->setStageTargetId(point->id());
     doc->addPalette(aim);
     return aim;
+}
+
+/* Where @p f's middle is on the floor: a target there has it on the point
+   (a free light is placed by its corner). */
+QVector3D middleOf(Doc *doc, Fixture *f)
+{
+    const QVector3D at = RigHeads::fixtureCentre(doc, f->id());
+    return QVector3D(at.x(), at.y(), 0);
 }
 
 QLCPalette *colourPalette(Doc *doc, const QColor &c)
@@ -656,7 +665,7 @@ void SpreadEffects_Test::fireSpreadOnTheShowsKinds()
     m_doc->addFunction(scene);
     for (Fixture *fx : { lantern, flame, step, bar })
         scene->addFixture(fx->id());
-    scene->addPalette(aimAt(m_doc, QVector3D(1.0f, 2.0f, 0))->id());
+    scene->addPalette(aimAt(m_doc, middleOf(m_doc, lantern))->id());
     scene->addPalette(fire->id());
     EffectInstance inst(m_doc, scene->id(), fire->id());
     QVERIFY2(inst.isValid(), qPrintable(inst.error()));
@@ -673,6 +682,7 @@ void SpreadEffects_Test::fireSpreadOnTheShowsKinds()
     const double farthest = inst.buildInputsObject().property("_fromTargetFar").toNumber();
     QVERIFY2(inst.buildInputsObject().property("_targetAimed").toBool(), "no Aim target found");
     QVERIFY2(farthest > 5.0 && farthest < 8.0, qPrintable(QString("farthest %1").arg(farthest)));
+    const double flameOut = (middleOf(m_doc, flame) - middleOf(m_doc, lantern)).length();
     auto catchMs = [&](double metres) { return qint64(metres / farthest * 10000.0); };
 
     // Tick by tick through the spread and on.
@@ -722,7 +732,7 @@ void SpreadEffects_Test::fireSpreadOnTheShowsKinds()
     }
     QVERIFY(lanternLit);
     QCOMPARE(relayFlips, 1);
-    QVERIFY2(qAbs(relayOn - catchMs(2.0)) <= 100, qPrintable(QString("relay on at %1, catches at %2").arg(relayOn).arg(catchMs(2.0))));
+    QVERIFY2(qAbs(relayOn - catchMs(flameOut)) <= 100, qPrintable(QString("relay on at %1, catches at %2").arg(relayOn).arg(catchMs(flameOut))));
     // Pixel by pixel, outward: the near end of the step bar first (the
     // bar stands from its place, 6 m, out to 8.134 m, as the rig view
     // draws it; the point is at 1), its far end last, every pixel caught.
@@ -933,7 +943,7 @@ void SpreadEffects_Test::fireSpreadCastsOverWhatIsThere()
     m_doc->addFunction(over);
     over->addFixture(nearWash->id());
     over->addFixture(farWash->id());
-    over->addPalette(aimAt(m_doc, QVector3D(1.0f, 2.0f, 0))->id());
+    over->addPalette(aimAt(m_doc, middleOf(m_doc, nearWash))->id());
     over->addPalette(fire->id());
 
     MasterTimer *timer = m_doc->masterTimer();
@@ -1574,7 +1584,7 @@ void SpreadEffects_Test::lightningSpreadOneBurstEndsAtRest()
     Fixture *nearWash = place(m_doc, rgbDef, "RGB", "Near", 0, 0, QVector3D(1000, 2000, 0));
     Fixture *farWash = place(m_doc, rgbDef, "RGB", "Far", 0, 3, QVector3D(9000, 2000, 0));
     QVERIFY(nearWash && farWash);
-    QLCPalette *aim = aimAt(m_doc, QVector3D(1.0f, 2.0f, 0));
+    QLCPalette *aim = aimAt(m_doc, middleOf(m_doc, nearWash));
     auto lit = [](const QHash<quint64, int> &f, Fixture *fx) {
         return f.value(key(fx->id(), 0), 0) + f.value(key(fx->id(), 1), 0) + f.value(key(fx->id(), 2), 0) > 0;
     };
@@ -1687,7 +1697,7 @@ void SpreadEffects_Test::lightningSpreadOnDimmersAndMovers()
     m_doc->addFunction(scene);
     for (Fixture *f : { dim, mover, flame })
         scene->addFixture(f->id());
-    scene->addPalette(aimAt(m_doc, QVector3D(1.0f, 2.0f, 0))->id());
+    scene->addPalette(aimAt(m_doc, middleOf(m_doc, dim))->id());
     scene->addPalette(fx->id());
     EffectInstance inst(m_doc, scene->id(), fx->id());
     QVERIFY2(inst.isValid(), qPrintable(inst.error()));
@@ -1730,7 +1740,7 @@ void SpreadEffects_Test::spellSpreadOnTheShowsKinds()
     m_doc->addFunction(scene);
     for (Fixture *fx : { lantern, flame, step, bar })
         scene->addFixture(fx->id());
-    scene->addPalette(aimAt(m_doc, QVector3D(1.0f, 2.0f, 0))->id());
+    scene->addPalette(aimAt(m_doc, middleOf(m_doc, lantern))->id());
     scene->addPalette(spell->id());
     scene->addPalette(colourPalette(m_doc, QColor(200, 0, 0))->id());     // the spell's own red
     EffectInstance inst(m_doc, scene->id(), spell->id());

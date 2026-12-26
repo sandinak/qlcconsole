@@ -47,14 +47,7 @@ VCMatrixControl &VCMatrixControl::operator=(const VCMatrixControl &vcmc)
         m_properties = vcmc.m_properties;
         m_keySequence = vcmc.m_keySequence;
 
-        if (vcmc.m_inputSource != NULL)
-        {
-            m_inputSource = QSharedPointer<QLCInputSource>(new QLCInputSource(vcmc.m_inputSource->universe(),
-                                                   vcmc.m_inputSource->channel()));
-
-            m_inputSource->setFeedbackValue(QLCInputFeedback::LowerValue, vcmc.m_inputSource->feedbackValue(QLCInputFeedback::LowerValue));
-            m_inputSource->setFeedbackValue(QLCInputFeedback::UpperValue, vcmc.m_inputSource->feedbackValue(QLCInputFeedback::UpperValue));
-        }
+        m_inputSource.reset(vcmc.m_inputSource.isNull() ? nullptr : vcmc.m_inputSource->createCopy());
     }
 
     return *this;

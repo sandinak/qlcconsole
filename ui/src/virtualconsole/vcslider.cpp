@@ -325,6 +325,10 @@ bool VCSlider::copyFrom(const VCWidget* widget)
     /* Copy flash enabling */
     setPlaybackFlashEnable(slider->playbackFlashEnable());
 
+    /* Copy the keys */
+    setOverrideResetKeySequence(slider->m_overrideResetKeySequence);
+    setPlaybackFlashKeySequence(slider->m_playbackFlashKeySequence);
+
     /* Copy common stuff */
     return VCWidget::copyFrom(widget);
 }
@@ -1734,6 +1738,11 @@ void VCSlider::setPlaybackFlashEnable(bool enable)
 
 void VCSlider::flashPlayback(bool on)
 {
+    // Once each way: a pad sends its pressure as it's held, and a release
+    // can come with nothing flashing. Neither is where to go back to.
+    if (on == m_playbackIsFlashing)
+        return;
+
     if (on)
         m_playbackFlashPreviousValue = m_playbackValue;
     m_playbackIsFlashing = on;
@@ -1850,7 +1859,6 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
         m_levelValueChanged = true;
     }
 
-    uchar modLevel = m_levelValue;
     int r = 0, g = 0, b = 0, c = 0, m = 0, y = 0;
 
     if (m_cngType == ClickAndGoWidget::RGB)
@@ -1941,6 +1949,9 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
             if (qlcch->group() != QLCChannel::Intensity && (fxi->outputRules() & Fixture::ShowOnly) == 0)
                 fc->addFlag(FadeChannel::AutoRemove);
 
+            // Each channel's own: a dimmer after the colours is at the
+            // slider's level, not at the last colour's
+            uchar modLevel = m_levelValue;
             if (chType & FadeChannel::Intensity)
             {
                 if (m_cngType == ClickAndGoWidget::RGB)

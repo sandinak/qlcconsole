@@ -67,6 +67,11 @@ private slots:
     void writeNoAutoStep();
 
     void adjustIntensity();
+    /** A cue list's side fader, crossfading by hand: the next cue comes in
+     *  as the one playing goes out, at the list's level; at the end that one
+     *  is let go and the list stands on the next; and back again */
+    void aCrossfadeByHandHandsOver_data();
+    void aCrossfadeByHandHandsOver();
     void randomSingleStep();
     void randomBackwardRound();
 

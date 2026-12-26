@@ -228,7 +228,12 @@ ProgrammingOutline::ProgrammingOutline(Doc *doc, QWidget *parent)
         });
         connect(m_doc, &Doc::cleared, this, [this]() { scheduleRebuild(); });
         if (m_doc->paletteOps() != nullptr)
-            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { scheduleRebuild(); });
+            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() {
+                // A board's fader on an effect's setting: nothing these rows
+                // say (the Workbench reads its own again when it rests).
+                if (m_doc->paletteOps()->gestureParams().isEmpty())
+                    scheduleRebuild();
+            });
         m_expanded = QSettings().value(settingsKey()).toMap();
     }
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ProgrammingOutline::trackSelectionOrder);
@@ -2156,10 +2161,12 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
 {
     const Row at = rowOf(clicked);
     const QList<Row> rows = selectedRows();
-    QList<quint32> scenes;
+    QList<quint32> scenes, palettes;
     QList<Row> parts;
     for (const Row &r : rows)
     {
+        if (r.kind == PaletteRow && !palettes.contains(r.id))
+            palettes << r.id;
         if (r.kind == SceneRow || r.kind == FunctionRow)
             scenes << r.id;
         else if (r.kind == GroupRow || r.kind == FixtureRow || r.kind == PaletteRow)
@@ -2265,8 +2272,9 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
         // A row here is the group in this scene: it is taken out of the
         // scene (below), not deleted from the show.
         place.offerDelete = false;
-        place.offerMoveToFolder = false;
-        place.offerCreateGroup = false;
+        if (!parts.isEmpty())
+            menu.addRemoval(ContextMenus::removeFromSceneText(parts.size()),
+                            [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
         ContextMenus::rig(menu, m_doc, groups, fixtures, place);
         // Focus this look (docs/design/FOCUS_REFINE_DESIGN.md 6B): this row from the stage.
         if (parts.size() == 1 && m_mode == Stack)
@@ -2287,11 +2295,14 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
         menu.add(ContextMenu::Place, tr("Move Up"), [this, at]() { shiftLook(at, -1); });
         menu.add(ContextMenu::Place, tr("Move Down"), [this, at]() { shiftLook(at, +1); });
     }
-    if (!parts.isEmpty())
-        menu.add(ContextMenu::Place, ContextMenus::removeFromSceneText(parts.size()),
-                 [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
-    if (parts.size() == 1 && at.kind == PaletteRow && m_doc != nullptr)
+    if (!parts.isEmpty() && at.kind != FixtureRow && at.kind != GroupRow)
+        menu.addRemoval(ContextMenus::removeFromSceneText(parts.size()),
+                        [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
+    if (at.kind == PaletteRow && m_doc != nullptr)
     {
+        // Every one selected, the one clicked first; read only: to look at.
+        palettes.removeAll(at.id);
+        palettes.prepend(at.id);
         ContextMenus::PalettePlace place;
         place.parent = this;
         place.editable = !readOnly;
@@ -2303,7 +2314,7 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
         };
         place.renameInPlace = [this, clicked](quint32) { editItem(clicked, NameCol); };
         place.changed = [this]() { scheduleRebuild(); };
-        ContextMenus::palette(menu, m_doc, { at.id }, place);
+        ContextMenus::palette(menu, m_doc, palettes, place);
     }
 
     // ---- A scene (or another function) ----

@@ -45,9 +45,9 @@ class Doc;
  *
  * Where it is shown (board Q417, refined by the user 2026-12-04: what a
  * board does is set up in Control ▸ Control Surfaces…, not in Connections):
- * Window is Control ▸ Control Surfaces…'s own copy, which puts its Board Options
- * and Triggers and Jobs pages into that window's tabs and hands its map page
- * to the Boards tab; Pointer is what Connections ▸ Devices ▸ Show control &
+ * Window is Control ▸ Control Surfaces…'s own copy, whose rows are on
+ * All Surfaces ▸ Options there (those a board's own page has are taken out,
+ * hideRow()) and whose map page is a board's Keys tab; Pointer is what Connections ▸ Devices ▸ Show control &
  * sync ▸ Control surfaces shows, a line and a button to the window, and the
  * two device rows (Game pads, Other connected devices); Full is every part
  * in one widget (the tabs Map, Board Options, Triggers and Jobs).
@@ -66,7 +66,7 @@ public:
 
     Layout layout() const { return m_layout; }
     /** The Map page's content (the boards' maps and the press-any line):
-     *  Window gives it to the Boards tab; null in Pointer. */
+     *  Window gives it to a board's Keys tab; null in Pointer. */
     QWidget *mapPage() const { return m_mapPage; }
     /** Stop reading the show: the window that owns this panel was closed and
      *  waits to be deleted (the show may be gone before it is). */
@@ -123,6 +123,16 @@ public slots:
     /** Look for controllers now; what came of it is said on the setup row. */
     void rescan();
 
+public:
+    /** Pair each board's lamps with its own output; with no single match,
+     *  patchFeedbackRequested(). */
+    void patchFeedbackFor(const QList<quint32> &universes);
+    /** Take @p key's row out of the page: the window has it elsewhere (a
+     *  board's own page, or the list). Its status is still read. */
+    void hideRow(const QString &key);
+    /** The "Press or move any control" line itself. */
+    QLabel *pressAnyLabel() const { return m_pressAny; }
+
 signals:
     /** A Set up… was pressed. */
     void setUpRequested(const QString &key);
@@ -143,8 +153,6 @@ private:
     void patchPmjFeedback();
     /** Universes with a profiled hardware board and no feedback line. */
     QList<quint32> noFeedbackUniverses() const;
-    /** Pair each one's own output; the first with no single match is asked for in Connections. */
-    void patchFeedbackFor(const QList<quint32> &universes);
     QString setupText() const;
     /** What the PMJ's lit lamps mean (the help's "What the lamps mean"). */
     static QString pmjLampsText();
@@ -168,7 +176,7 @@ public:
     };
     /** Every such device (not another port of a known board, nor one said
      *  not to be a control surface). @p withNetwork also lists a network
-     *  MIDI session (the Boards tab does: it can be set up by hand). */
+     *  MIDI session (Control Surfaces lists it: it can be set up by hand). */
     static QList<FreeDevice> freeDevices(Doc *doc, bool withNetwork = false);
 private:
     QString webText() const;
@@ -199,6 +207,8 @@ private:
     QMap<QString, QLabel *> m_status;
     QMap<QString, QLabel *> m_what;
     QMap<QString, QPushButton *> m_buttons;
+    QMap<QString, QWidget *> m_beside;      ///< what holds the row's button, when more than the button
+    QStringList m_hiddenRows;
     QPushButton *m_pmjLampLog = nullptr;
     QPushButton *m_pmjFeedback = nullptr;
     QString m_lastSummary;

@@ -157,6 +157,7 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
                 k.brief = briefText(c.channel);
             k.mm = QSizeF(c.rect.width() * unit, c.rect.height() * unit);
             k.at = c.rect.center();
+            k.screen = c.shape == SurfaceLayout::Panel;
             k.group = layout.keySizeIndex(c);
             if (k.group >= 0)
             {
@@ -216,6 +217,7 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
             st.pitchMm = st.measured ? ls.pitchMm : drawn * unit;
             st.bandMm = ls.bandMm;
             st.tapeMm = ls.tapeMm;
+            st.place = ls.place;
             const double mmPerUnit = st.pitchMm / drawn;
             const double x0 = row.at(first).at.x();
             for (int i = first; i <= last; ++i)
@@ -891,7 +893,8 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
     }
     // The words fit the printed names' band when it is known, else most of the tape.
     const double tapeH = printableMm(tapeMm);
-    const double textH = strip.bandMm > 0 ? qMin(strip.bandMm, tapeH) : tapeH - 2.6;
+    const double textH = strip.bandMm > 0 ? qMin(strip.bandMm, tapeH)
+                         : qMax(tapeH - 2.6, qMin(tapeH - 0.8, 3.4));    // a 6 mm tape: nearly all of it
     QFont f;
     f.setBold(true);
     f.setPixelSize(qMax(4, int(qMin(textH, 5.0) * pxMm)));
@@ -960,13 +963,13 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
 
 QList<int> SurfaceKeyLabels::tapeWidths()
 {
-    return { 9, 12, 18, 24 };
+    return { 6, 9, 12, 18, 24 };
 }
 
 double SurfaceKeyLabels::printableMm(int tapeMm)
 {
-    // The P-touch's print head on each tape: 9 mm 50 dots (7 mm), 12 mm 70 (a little under 10).
-    return tapeMm >= 24 ? 18.0 : tapeMm >= 18 ? 12.0 : tapeMm >= 12 ? 9.0 : 7.0;
+    // The P-touch's print head on each tape: 6 mm 32 dots (4.5 mm), 9 mm 50 (7 mm), 12 mm 70 (a little under 10).
+    return tapeMm >= 24 ? 18.0 : tapeMm >= 18 ? 12.0 : tapeMm >= 12 ? 9.0 : tapeMm >= 9 ? 7.0 : 4.5;
 }
 
 int SurfaceKeyLabels::tapeFor(const Strip &strip, int chosenMm)
@@ -1019,6 +1022,22 @@ QString SurfaceKeyLabels::loadLine(const QList<Strip> &strips, int chosenMm)
                      .arg(groups.at(i).first).arg(rows.join(QStringLiteral(", ")));
     }
     return parts.join(QLatin1Char(' '));
+}
+
+QString SurfaceKeyLabels::placeLine(const QList<Strip> &strips)
+{
+    QStringList above, below;
+    for (const Strip &st : strips)
+        if (st.place == QLatin1String("above"))
+            above << st.name;
+        else if (st.place == QLatin1String("below"))
+            below << st.name;
+    QStringList out;
+    if (!above.isEmpty())
+        out << QObject::tr("Stick these just above their keys: %1.").arg(above.join(QStringLiteral(", ")));
+    if (!below.isEmpty())
+        out << QObject::tr("Stick these just below their keys: %1.").arg(below.join(QStringLiteral(", ")));
+    return out.join(QLatin1Char(' '));
 }
 
 QHash<QString, QStringList> SurfaceKeyLabels::stripWords(const QList<Strip> &strips)
@@ -1453,9 +1472,14 @@ QString SurfaceKeyLabelsDialog::stockLine() const
             names << st.name;
         if (names.isEmpty())
             return tr("No row of this board's printed names needs a strip: each key there does what its name says, or nothing.");
-        return tr("A strip to stick over the names printed beside the keys, where the keys do other jobs here: %1. "
-                  "Cut at the lines at each end; the ticks mark where one key ends. %2")
-            .arg(names.join(QStringLiteral(", ")), loadLine());
+        const QString where = SurfaceKeyLabels::placeLine(strips());
+        return (where.isEmpty()
+                    ? tr("A strip to stick over the names printed beside the keys, where the keys do other jobs here: %1. "
+                         "Cut at the lines at each end; the ticks mark where one key ends. %2")
+                          .arg(names.join(QStringLiteral(", ")))
+                    : tr("A strip for each row of keys that do other jobs here than their names say. %1 "
+                         "Cut at the lines at each end; the ticks mark where one key ends. %2").arg(where))
+            .arg(loadLine());
     }
     if (tapeMm() > 0)
         return tr("One label a key on TZe tape. Use clear TZe tape on a pad or key that lights, so the light shows through.");
@@ -1481,8 +1505,21 @@ QList<SurfaceKeyLabels::Key> SurfaceKeyLabelsDialog::keys() const
     QList<SurfaceKeyLabels::Key> out;
     const int page = m_page->currentData().toInt();
     for (int i = 0; i < m_pages.size(); ++i)
-        if (page < 0 || page == i)
-            out << m_pages.at(i).keys;
+    {
+        if (page >= 0 && page != i)
+            continue;
+        const SurfaceKeyLabels::Page &pg = m_pages.at(i);
+        /* On tape, a board that comes with its keys named gets a label only
+           where the job is another, and none on a touch screen's keys. */
+        if (tapeMm() > 0 && pg.surface == SurfaceLayout::Prelabelled)
+        {
+            for (const SurfaceKeyLabels::Key &k : pg.keys)
+                if (!k.screen && SurfaceKeyLabels::needsLabel(k))
+                    out << k;
+        }
+        else
+            out << pg.keys;
+    }
     return out;
 }
 
@@ -1497,18 +1534,21 @@ QString SurfaceKeyLabelsDialog::sizeLine() const
         bool measured = true;
         for (const SurfaceKeyLabels::Strip &s : st)
         {
-            lengths << tr("%1 %2 long").arg(s.name, MeasurementUnits::formatLength(s.lengthMm));
+            lengths << tr("%1: %2 long").arg(s.name, MeasurementUnits::formatLength(s.lengthMm));
             measured = measured && s.measured;
         }
         QString line = tr("%n strip(s): %1, keys %2 apart, %3 high at %4 dpi.", "", int(st.size()))
                            .arg(lengths.join(QStringLiteral(", ")), MeasurementUnits::formatLength(st.first().pitchMm),
-                                MeasurementUnits::formatLength(SurfaceKeyLabels::printableMm(tapeMm())))
+                                MeasurementUnits::formatLength(
+                                    SurfaceKeyLabels::printableMm(SurfaceKeyLabels::tapeFor(st.first(), tapeMm()))))
                            .arg(SurfaceKeyLabels::kTapeDpi);
         if (!measured)
             line += QStringLiteral(" ") + tr("The spacing is the drawing's, not measured on the board: hold the first strip to the keys before printing the rest.");
         return line;
     }
     const QList<SurfaceKeyLabels::Key> k = keys();
+    if (k.isEmpty() && tapeMm() > 0)
+        return tr("No key of this board needs a label: each does what its name says, or nothing.");
     if (k.isEmpty() || k.first().mm.width() <= 0)
         return tr("This board's key sizes are not known.");
     QSizeF smallest = k.first().mm, largest = k.first().mm;
@@ -1898,8 +1938,8 @@ LabelStripOffer::LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout
                                        "Print new strips for %3?")
                                         .arg(board, m_changed.join(QStringLiteral("; ")),
                                              m_changedRows.join(QStringLiteral(", ")))
-                                  : tr("Some of the %1's keys do other jobs here than the names printed beside them (%2). "
-                                       "Print label strips on TZe tape to stick over those names?")
+                                  : tr("Some of the %1's keys do other jobs here than their printed names say (%2). "
+                                       "Print label strips on TZe tape for them?")
                                         .arg(board, rows.join(QStringLiteral(", "))), this);
     text->setObjectName(QStringLiteral("labelStripOfferText"));
     text->setWordWrap(true);
@@ -1920,7 +1960,11 @@ LabelStripOffer::LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout
 
 QList<SurfaceKeyLabels::Strip> LabelStripOffer::strips() const
 {
-    return SurfaceKeyLabels::stripsOf(SurfaceKeyLabels::pages(m_view));
+    QList<SurfaceKeyLabels::Strip> out;
+    for (const SurfaceKeyLabels::Strip &st : SurfaceKeyLabels::stripsOf(SurfaceKeyLabels::pages(m_view)))
+        if (st.measured)
+            out << st;
+    return out;
 }
 
 void LabelStripOffer::print()

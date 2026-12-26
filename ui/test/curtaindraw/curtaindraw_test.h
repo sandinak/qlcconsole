@@ -47,6 +47,8 @@ private slots:
     /** Board 053p review: Fixture Remap's clone keeps what a fixture
      *  behaves as (a hazard set by hand stays one). */
     void remapKeepsBehavesAs();
+    /** Fixture Properties: a curtain's Moved by, not a light's */
+    void movedByIsSetInFixtureProperties();
     void hisCurtain();
 
 private:

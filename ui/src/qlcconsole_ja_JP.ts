@@ -14960,7 +14960,7 @@ Move them to this computer? The show file changes only when you save it, and Und
     </message>
     <message>
         <location filename="controlsurfaceboards.cpp" line="1017"/>
-        <source>Use Its Desk Roles…</source>
+        <source>Use Its GO, Back and Grand Master…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

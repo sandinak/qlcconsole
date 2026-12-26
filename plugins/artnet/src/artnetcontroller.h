@@ -229,6 +229,11 @@ public:
      *  See SendHealth and ArtNetNodeWatch for when each is said. */
     QList<QPair<quint32, QString> > outputProblems(quint32 universe = UINT_MAX);
 
+    /** Whether where @a universe goes has answered since this line opened;
+     *  @a target, when given, is its address. A broadcast nobody has answered
+     *  for is not known: who would take it isn't said anywhere. */
+    QLCIOPlugin::TargetAnswer targetAnswer(quint32 universe, QString *target = nullptr);
+
     /** Is @a address one that every node on this line hears (the line's
      *  broadcast address, or the limited broadcast)? */
     bool isBroadcastTarget(const QHostAddress &address) const;

@@ -35,6 +35,9 @@ private slots:
     void aBowedCycIsHitFurtherBackInTheMiddle();
     void aUWallRunsRoundItsFront();
     void aWallIsMetOnItsFaceAndOnItsTop();
+    /** The Rig Overview lays a piece out once for the hundreds of rays of a
+     *  wash (dink, 2026-12-24: a second a hit when each ray did it again) */
+    void aPieceLaidOutOnceIsMetByEveryRay();
     void anOpenCurtainHangsOnlyAtItsEnds();
     void aProsceniumIsTwoPiersAndAHeader();
     void aDoorIsAnOpeningInAWall();

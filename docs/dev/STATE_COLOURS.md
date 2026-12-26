@@ -12,8 +12,8 @@ tab, the Show Tree, the footer and a board, in every theme.
 | **Standby** | what GO plays next | the standby row's outline, STANDBY pane |
 | **Warn** | can run, look at it | ▲ CHECK n, EDITING held by a GO, the stage pane's "not showing" strip |
 | **Risk** | the audience will see it | ✕ STAGE AT RISK, STOP ALL, Stop List's outline, the blackout recovery |
-| **Blind** | edits that don't reach the stage yet | EDITING in Operate / Screens only |
-| **Muted** | there but not acting | an Operate pick, tracked values |
+| **Blind** | Blind is on (`OnView::blindOn()`), nothing else | EDITING · BLIND, the camera tag, the docked Workbench's band while it is on |
+| **Muted** | there but not acting | EDITING · NOT ON STAGE / SCREENS ONLY, an Operate pick, tracked values |
 | **Rehearse** | the show runs for real, editing open | REHEARSAL on the Run tab and the mode button (Rehearsal mode) |
 | **Safe** | a hazard that can't fire | SAFE, KEPT OFF and LOCKED OUT on the Simple Desk, the hazard lockout |
 

@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QDateTime>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QRegularExpression>
@@ -31,6 +32,7 @@
 #include "encoderbank.h"
 #include "controlmap.h"
 #include "surfacesetup.h"
+#include "controllerjobs.h"
 #include "deskrecord.h"
 #include "fixturegroup.h"
 #include "inputoutputmap.h"
@@ -60,6 +62,11 @@ const QString kSeen = QStringLiteral("surfaces/seen/");
 const QString kSeenAt = QStringLiteral("surfaces/seenAt/");
 const QString kNoVenue = QStringLiteral("<no venue>");
 const QString kKeepPatch = QStringLiteral("surfaces/keepPatch/");
+/* "Not Used on This Computer" (a person's word on a missing board), and
+   when each device was last live here (UTC, ISO): a board not here for
+   kQuietAfterDays is not missing any more. */
+const QString kNotHere = QStringLiteral("surfaces/notHere/");
+const QString kLastLive = QStringLiteral("surfaces/lastLive/");
 /* A port a network MIDI session has (macOS "Network Session 1", a custom
    "Network RTP Session 1", rtpMIDI's): never a board's own feedback. */
 bool isNetworkSession(const QString &name)
@@ -96,6 +103,18 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
        live now is seen here at that venue (a touring rack's own boards are
        then seen at each venue; a venue's own board only at its venue). */
     connect(m_doc, &Doc::loaded, this, [this]() { markLiveHere(); });
+    /* When each board was last live here, kept while it stays plugged in
+       (the app open for weeks) and the moment it goes: a board unplugged
+       today is never taken for one gone a month. */
+    connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
+            [](quint32, const QString &, const QString &device) {
+        if (seenHere(device))
+            QSettings().setValue(kLastLive + keyOf(device), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    });
+    QTimer *liveStamp = new QTimer(this);
+    liveStamp->setInterval(60 * 60 * 1000);
+    connect(liveStamp, &QTimer::timeout, this, [this]() { markLiveHere(); });
+    liveStamp->start();
     if (ProgrammerController *pc = m_doc->programmer())
         if (VenueCorrections *vc = pc->venueCorrections())
         {
@@ -168,6 +187,10 @@ void SurfaceAutoPatch::markSeenHere(const QString &device, const QString &venue)
     QSettings s;
     if (!s.value(kSeen + keyOf(device), false).toBool())
         s.setValue(kSeen + keyOf(device), true);
+    // Live here: used here again, whatever was said of it when it was away.
+    if (s.contains(kNotHere + keyOf(device)))
+        s.remove(kNotHere + keyOf(device));
+    s.setValue(kLastLive + keyOf(device), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     QStringList at = s.value(kSeenAt + keyOf(device)).toStringList();
     const QString v = venue.isEmpty() ? kNoVenue : venue;
     if (!at.contains(v))
@@ -187,10 +210,95 @@ bool SurfaceAutoPatch::travelsHere(const QString &device)
     return at.isEmpty() || at.contains(kNoVenue) || at.count() > 1;
 }
 
+bool SurfaceAutoPatch::notUsedHere(const QString &device)
+{
+    return !device.trimmed().isEmpty() && QSettings().value(kNotHere + keyOf(device), false).toBool();
+}
+
+void SurfaceAutoPatch::setNotUsedHere(const QString &device, bool notUsed)
+{
+    if (device.trimmed().isEmpty())
+        return;
+    QSettings s;
+    if (notUsed)
+        s.setValue(kNotHere + keyOf(device), true);
+    else
+    {
+        s.remove(kNotHere + keyOf(device));
+        /* Used here again by hand: counted from now, or a board long away
+           would stay quiet by its age alone. */
+        if (seenHere(device))
+            s.setValue(kLastLive + keyOf(device), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    }
+}
+
+QString SurfaceAutoPatch::awayDevice(const Doc *doc, quint32 universe)
+{
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (uni == nullptr)
+        return QString();
+    if (const InputPatch *ip = uni->inputPatch())
+        if (ip->plugin() != nullptr)
+            return QString();
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty())
+            return op.uid;
+    return QString();
+}
+
+QString SurfaceAutoPatch::setNotUsed(quint32 universe, bool notUsed)
+{
+    const QString device = awayDevice(m_doc, universe);
+    if (device.isEmpty())
+        return QString();
+    setNotUsedHere(device, notUsed);
+    // The name a desk role keeps (Windows' "2- " unit off), when it differs.
+    const QString model = ControllerJobs::midiModelName(device);
+    if (model != device)
+        setNotUsedHere(model, notUsed);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        if (ss->boardLog() != nullptr)
+            ss->boardLog()->note(universe, notUsed ? tr("%1: not used on this computer (said on its warning)").arg(device)
+                                                   : tr("%1: used on this computer again").arg(device));
+    if (DeskRecord *desk = m_doc->deskRecord())
+        desk->awayChanged();
+    emit devicesChanged();
+    return device;
+}
+
+int SurfaceAutoPatch::daysSinceLiveHere(const QString &device)
+{
+    const QDateTime at = QDateTime::fromString(QSettings().value(kLastLive + keyOf(device)).toString(), Qt::ISODate);
+    if (!at.isValid())
+        return -1;
+    return int(qMax<qint64>(0, at.daysTo(QDateTime::currentDateTimeUtc())));
+}
+
+QString SurfaceAutoPatch::notExpectedReason(const QString &device, const QString &venue)
+{
+    if (!seenHere(device) || expectedHere(device, venue))
+        return QString();
+    if (notUsedHere(device))
+        return tr("Not used on this computer");
+    const int days = daysSinceLiveHere(device);
+    if (days >= kQuietAfterDays)
+        return tr("Not plugged in here for %1 days").arg(days);
+    return tr("Another venue's board");
+}
+
 bool SurfaceAutoPatch::expectedHere(const QString &device, const QString &venue)
 {
     if (!seenHere(device))
         return false;               // another desk's
+    if (notUsedHere(device))
+        return false;               // a person said so, on this computer
+    /* Plugged in once, long ago: not this computer's board. A device seen
+       before the time was kept has none, and counts from the first load
+       that has it (markLiveHere()). */
+    const int days = daysSinceLiveHere(device);
+    if (days >= kQuietAfterDays)
+        return false;
     if (travelsHere(device))
         return true;                // this computer's, at every venue
     // Only ever here at one venue: that venue's own board.
@@ -229,6 +337,19 @@ void SurfaceAutoPatch::markLiveHere(quint32 universe)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
     const QString venue = venueOf(m_doc);
+    if (universe == UINT_MAX)
+    {
+        /* Seen before the time each was last live was kept: counted from
+           now, so it is not quiet the day this build first runs. */
+        QSettings s;
+        s.beginGroup(kSeen.chopped(1));
+        const QStringList seen = s.childKeys();
+        s.endGroup();
+        const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+        for (const QString &k : seen)
+            if (!s.contains(kLastLive + k))
+                s.setValue(kLastLive + k, now);
+    }
     for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
     {
         if (universe != UINT_MAX && u != universe)
@@ -1070,9 +1191,141 @@ bool SurfaceAutoPatch::undoRemove(quint32 universe)
     if (!r.deskId.isEmpty())
         m_deskId.insert(universe, r.deskId);
     m_doc->setModified();
+    if (r.live)
+    {
+        // It is plugged in: opened again at once, not left waiting.
+        setDeclined(r.device, r.declined);
+        iom->retryOfflinePatches();
+    }
     emit iom->offlinePatchesChanged();
     emit devicesChanged();
     return true;
+}
+
+bool SurfaceAutoPatch::takeOut(quint32 universe)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (uni == nullptr || m_doc->mode() == Doc::Operate)
+        return false;
+    InputPatch *ip = iom->inputPatch(universe);
+    if (ip == nullptr || ip->plugin() == nullptr)
+        return removeFromShow(universe);
+    /* Plugged in: its patch is kept first as it would be if the board were
+       pulled out, then taken out as an unplugged board's is. */
+    Universe::OfflinePatch in;
+    in.tag = Universe::InputPatchTag;
+    in.plugin = ip->pluginName();
+    in.uid = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
+    in.line = ip->input();
+    in.profile = ip->profileName();
+    in.usbId = ip->plugin()->inputUsbId(ip->input());
+    in.params = ip->getPluginParameters();
+    const QString device = ip->inputName();
+    QList<Universe::OfflinePatch> keep;
+    keep << in;
+    OutputPatch *fb = iom->feedbackPatch(universe);
+    if (fb != nullptr && fb->isPatched())
+    {
+        Universe::OfflinePatch out;
+        out.tag = Universe::FeedbackPatchTag;
+        out.plugin = fb->pluginName();
+        out.uid = fb->outputName();
+        out.line = fb->output();
+        out.params = fb->getPluginParameters();
+        keep << out;
+    }
+    const bool declined = isDeclined(device);
+    if (fb != nullptr && fb->isPatched())
+        iom->setOutputPatch(universe, KOutputNone, QString(), 0, true);
+    iom->setInputPatch(universe, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    setDeclined(device, true);
+    for (const Universe::OfflinePatch &op : std::as_const(keep))
+        uni->addOfflinePatch(op);
+    if (!removeFromShow(universe))
+        return false;
+    Removed &r = m_removed[universe];
+    r.live = true;
+    r.device = device;
+    r.declined = declined;
+    return true;
+}
+
+QStringList SurfaceAutoPatch::boardTypes() const
+{
+    QStringList out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (const QString &name : iom->profileNames())
+        if (const QLCInputProfile *p = iom->profile(name))
+            if (p->type() == QLCInputProfile::MIDI && SurfaceLayout::forProfile(name).isValid())
+                out << name;
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+quint32 SurfaceAutoPatch::addBoard(const QString &profileName, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return UINT_MAX;
+    };
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (m_doc->mode() == Doc::Operate)
+        return refuse(tr("A board is added in Design."));
+    const QLCInputProfile *profile = iom->profile(profileName);
+    if (profile == nullptr || !SurfaceLayout::forProfile(profileName).isValid())
+        return refuse(tr("This computer has no drawing of %1.").arg(profileName));
+    /* The name it is kept under: as this computer has known a board of the
+       type, else the one its profile expects, else the type's own. A board
+       plugged in under another name is still this one, by its type. */
+    QString uid;
+    if (const DeskRecord *desk = m_doc->deskRecord())
+        for (const QString &id : desk->seededDevices())
+        {
+            const QString device = id.section(QLatin1Char(':'), 1).section(QLatin1Char('@'), 0, 0);
+            if (id.startsWith(QLatin1String("midi:"), Qt::CaseInsensitive) && iom->profileForDevice(device) == profileName)
+                uid = device;
+        }
+    if (uid.isEmpty())
+        for (const QString &match : profile->deviceMatches())
+            if (!match.contains(QRegularExpression(QStringLiteral("[*?\\[]"))))
+            {
+                uid = match;
+                break;
+            }
+    if (uid.isEmpty())
+        uid = SurfaceLayout::forProfile(profileName).name();
+    // A second board of the type: its own name, so the two are told apart.
+    auto taken = [iom](const QString &name) {
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            Universe::OfflinePatch kept;
+            const InputPatch *ip = iom->inputPatch(u);
+            if ((ip != nullptr && ip->plugin() != nullptr && (ip->inputName() == name || ip->inputUID() == name))
+                || (iom->keptInput(u, &kept) && kept.uid == name))
+                return true;
+        }
+        return false;
+    };
+    const QString first = uid;
+    for (int n = 2; taken(uid); ++n)
+        uid = QStringLiteral("%1 (%2)").arg(first).arg(n);
+    const quint32 u = freeUniverse(uid);
+    if (u == UINT_MAX)
+        return refuse(tr("There is no free universe for it."));
+    Universe::OfflinePatch op;
+    op.tag = Universe::InputPatchTag;
+    op.plugin = QStringLiteral("MIDI");
+    op.uid = uid;
+    op.line = QLCIOPlugin::invalidLine();
+    op.profile = profileName;
+    m_removed.remove(u);
+    iom->universe(u)->addOfflinePatch(op);
+    m_doc->setModified();
+    emit iom->offlinePatchesChanged();
+    emit devicesChanged();
+    return u;
 }
 
 quint32 SurfaceAutoPatch::useAs(QLCIOPlugin *plugin, const QString &device, const QString &profile)

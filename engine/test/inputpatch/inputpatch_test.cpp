@@ -35,6 +35,32 @@
 
 #define TESTPLUGINDIR "../iopluginstub"
 
+namespace
+{
+/** An input plugin that keeps each universe's parameters and can send
+ *  (not registered with any Doc) */
+class KeepingPlugin : public QLCIOPlugin
+{
+public:
+    explicit KeepingPlugin(const QString &name) : m_name(name) {}
+    void init() override {}
+    QString name() const override { return m_name; }
+    int capabilities() const override { return Input; }
+    QString pluginInfo() const override { return QString(); }
+    QStringList inputs() override { return { QStringLiteral("one"), QStringLiteral("two") }; }
+    bool openInput(quint32 line, quint32) override { m_open.insert(line); return true; }
+    void closeInput(quint32 line, quint32) override { m_open.remove(line); }
+    void setParameter(quint32 universe, quint32, Capability, QString name, QVariant value) override
+    { m_params[universe][name] = value; }
+    void send(quint32 universe, quint32 line, quint32 channel, uchar value)
+    { emit valueChanged(universe, line, channel, value, QString()); }
+    QMap<quint32, QMap<QString, QVariant> > m_params;
+    QSet<quint32> m_open;
+private:
+    QString m_name;
+};
+}
+
 static QDir testPluginDir()
 {
     QDir dir(TESTPLUGINDIR);
@@ -161,6 +187,68 @@ void InputPatch_Test::parameters()
     QVERIFY(ip->getPluginParameters().value("Foo") == 42);
 
     delete ip;
+}
+
+void InputPatch_Test::anotherPluginForgetsTheOldOnesParameters()
+{
+    KeepingPlugin artnet(QStringLiteral("ArtNet")), sacn(QStringLiteral("E1.31"));
+    {
+        InputPatch ip(0, nullptr);
+        QVERIFY(ip.set(&artnet, 0, nullptr));
+        ip.setPluginParameter(QStringLiteral("inputUni"), 7);
+        QVERIFY(ip.set(&sacn, 0, nullptr));
+        QVERIFY(ip.reconnect());
+        QVERIFY2(sacn.m_params.value(0).isEmpty(),
+                 qPrintable("reconnect() replayed Art-Net's onto E1.31: "
+                            + QStringList(sacn.m_params.value(0).keys()).join(", ")));
+    }
+    {
+        // Its own come back with the device, on whichever line it is now.
+        InputPatch ip(1, nullptr);
+        QVERIFY(ip.set(&artnet, 0, nullptr));
+        ip.setPluginParameter(QStringLiteral("inputUni"), 9);
+        artnet.m_params.clear();
+        QVERIFY(ip.set(&artnet, 1, nullptr));
+        QVERIFY(ip.reconnect());
+        QCOMPARE(artnet.m_params.value(1).value(QStringLiteral("inputUni")).toInt(), 9);
+        QVERIFY(artnet.m_open.contains(1));
+        QVERIFY(!artnet.m_open.contains(0));
+    }
+    QVERIFY(artnet.m_open.isEmpty());
+    QVERIFY(sacn.m_open.isEmpty());
+}
+
+void InputPatch_Test::onlyItsOwnLineReachesTheShow()
+{
+    KeepingPlugin board(QStringLiteral("MIDI")), other(QStringLiteral("OSC"));
+    InputPatch ip(3, nullptr);
+    QStringList got;
+    connect(&ip, &InputPatch::inputValueChanged, &ip,
+            [&got](quint32 universe, quint32 channel, uchar value, const QString &) {
+        got << QStringLiteral("%1/%2=%3").arg(universe).arg(channel).arg(value);
+    });
+    QVERIFY(ip.set(&board, 1, nullptr));
+    ip.setChannelMap({ 0, 5, 1 });
+
+    board.send(UINT_MAX, 0, 1, 10);     // the other line
+    board.send(2, 1, 1, 20);            // its line, another universe
+    board.send(UINT_MAX, 1, 1, 30);     // its line, any universe: 1 is 5 here
+    board.send(3, 1, 40, 50);           // past the map: itself
+    ip.flush(9);                        // another universe's flush
+    QVERIFY(got.isEmpty());
+    ip.flush(3);
+    QCOMPARE(got, QStringList({ "3/5=30", "3/40=50" }));
+
+    // Moved to another device: the board it left no longer drives the show.
+    got.clear();
+    QVERIFY(ip.set(&other, 0, nullptr));
+    board.send(UINT_MAX, 1, 1, 60);
+    board.send(UINT_MAX, 0, 1, 60);
+    ip.flush(UINT_MAX);
+    QCOMPARE(got, QStringList());
+    other.send(UINT_MAX, 0, 2, 70);
+    ip.flush(UINT_MAX);
+    QCOMPARE(got, QStringList({ "3/1=70" }));
 }
 
 namespace

@@ -146,6 +146,9 @@ public:
         int networkOutputs = 0;         ///< patched Art-Net / sACN outputs
         QStringList outputProblems;     ///< what those report as failing
         int failingOutputs = 0;
+        /** Patched, but sending nothing: their network isn't here, or they
+         *  are held (OutputPatch::isPending()) */
+        int waitingOutputs = 0;
 
         /* What the host is doing: probeHost() */
         int onBattery = -1;

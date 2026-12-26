@@ -96,21 +96,34 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
                    Every message it sends is an IN line; for 10 s they are
                    counted, and the count said, so "nothing" is written down too. */
                 note(universe, tr("Listening for 10 s: every message %1 sends now is an IN line below").arg(device));
-                m_listenUntil.insert(universe, QDateTime::currentMSecsSinceEpoch() + kListenMs);
+                const qint64 until = QDateTime::currentMSecsSinceEpoch() + m_listenMs;
+                m_listenUntil.insert(universe, until);
                 m_heardAfterReplug.insert(universe, 0);
-                QTimer::singleShot(kListenMs + 50, this, [this, universe, device]() {
+                QTimer::singleShot(m_listenMs + 50, this, [this, universe, device, until]() {
+                    // Gone, or gone and back, meanwhile: the last return's own wait says it.
+                    if (m_listenUntil.value(universe) != until)
+                        return;
                     const int n = m_heardAfterReplug.take(universe);
                     m_listenUntil.remove(universe);
                     note(universe, n > 0 ? tr("%n message(s) from %1 in the 10 s after it came back", "", n).arg(device)
                                          : tr("Nothing from %1 in the 10 s after it came back: no key, fader or "
                                               "SysEx of it reached this computer").arg(device));
+                    if (n == 0)
+                    {
+                        m_silent.insert(universe);
+                        emit silentAfterReturn(universe, device);
+                    }
                 });
             });
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
             [this](quint32 universe, const QString &, const QString &device) {
                 if (isOtherPort(device))
                     return;
+                m_listenUntil.remove(universe);
+                m_heardAfterReplug.remove(universe);
                 note(universe, tr("Gone (unplugged or asleep): %1").arg(device));
+                if (m_silent.remove(universe))
+                    emit heardAgain(universe, true);
             });
     for (quint32 u = 0; u < iom->universesCount(); ++u)
         if (InputPatch *ip = iom->inputPatch(u))
@@ -224,6 +237,8 @@ void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &byt
         auto until = m_listenUntil.constFind(universe);
         if (until != m_listenUntil.constEnd() && QDateTime::currentMSecsSinceEpoch() <= *until)
             m_heardAfterReplug[universe] += 1;
+        if (m_silent.remove(universe))
+            emit heardAgain(universe, false);
     }
     QList<Entry> &list = m_entries[universe];
     Entry e;
@@ -264,6 +279,16 @@ void SurfaceBoardLog::notePort(const QString &text)
     while (m_ports.size() > kPortsSize)
         m_ports.removeFirst();
     emit logged(kPorts);
+}
+
+void SurfaceBoardLog::logMessage(const QString &text, bool problem)
+{
+    if (m_writer == nullptr || !m_keepOnDisk)
+        return;
+    QString line = text;
+    line.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    emit fileLine(QStringLiteral("messages"), QDateTime::currentMSecsSinceEpoch(),
+                  (problem ? QStringLiteral("PROBLEM  ") : QStringLiteral("--       ")) + line);
 }
 
 void SurfaceBoardLog::clear(quint32 universe)

@@ -39,6 +39,7 @@
 #include <QLabel>
 #include <QTimer>
 
+#include "selectionmenu.h"
 #include "showtreeview.h"
 #include "showtreecontroller.h"
 #include "monitor/monitor.h"
@@ -262,6 +263,7 @@ bool ShowTreeView::openInWorkbench(quint32 cueId, quint32 layerId, const QString
         return false;
     if (!dockWorkbench())
         return false;
+    SelectionMenu::noteCue(m_doc, cueId);
 
     Workbench *bench = m_wb->bench;
     m_wb->syncing = true;

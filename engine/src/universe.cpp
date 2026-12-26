@@ -484,10 +484,54 @@ void Universe::setFaderFadeOut(int fadeTime)
     }
 }
 
+void Universe::cutFaderFadeOuts()
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+            fader->cutFadeOut();
+}
+
 void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
     m_heldFunctions = functionIDs;
+}
+
+/* The faders the effects write through (EffectScriptRunner names them). */
+static bool isEffectFader(const GenericFader &fader)
+{
+    return fader.name() == QLatin1String("EffectScript");
+}
+
+bool Universe::isEffectOn(quint32 fixtureID, quint32 channel)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && isEffectFader(*fader) && fader->targetOf(fixtureID, channel) >= 0)
+            return true;
+    return false;
+}
+
+bool Universe::isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+    {
+        if (fader.isNull() || fader->deleteRequested() || !fader->isEnabled())
+            continue;
+        const quint32 of = fader->parentFunctionID();
+        if (of != Function::invalidId() && (but.contains(of) || m_heldFunctions.contains(of)))
+            continue;
+        for (quint32 ch : channels)
+        {
+            const int to = fader->targetOf(fixtureID, ch);
+            // No function of its own: the effects' (EffectScriptRunner), a desk's, a slider's.
+            if (to > 0 || (to == 0 && isEffectFader(*fader)))
+                return true;
+        }
+    }
+    return false;
 }
 
 static qint64 sendClockNs()
@@ -814,7 +858,7 @@ void Universe::processFaders()
 
             // destroy a fader if it's been requested
             // and it's not fading out
-            if (fader->deleteRequested() && !fader->isFadingOut())
+            if (fader->isCutOut() || (fader->deleteRequested() && !fader->isFadingOut()))
             {
                 noteDeparted(fader);
                 fader->removeAll();
@@ -1460,6 +1504,7 @@ OutputPatch *Universe::newOutputPatch()
 {
     OutputPatch *patch = new OutputPatch(m_id, this);
     patch->setFrameLock(&m_frameMutex);
+    patch->setBlackout(m_newPatchBlackout);     // made while Blackout is on: dark too
     patch->setClosingFrame([this](QByteArray &frame, bool blackout) {
         return closingFrame(frame, blackout);
     });
@@ -1860,7 +1905,8 @@ void Universe::applyAutoOpen()
         {
             if (r.shutter >= m_usedChannels)
                 m_usedChannels = r.shutter + 1;
-            m_post[r.shutter] = char(r.open);
+            // Through its modifier, as the same value from a look goes out.
+            m_post[r.shutter] = char(applyModifiers(r.shutter, r.open));
         }
         else
         {

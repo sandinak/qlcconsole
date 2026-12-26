@@ -34,7 +34,7 @@ NanoDMX::~NanoDMX()
 
 #ifdef QTSERIAL
     if (isOpen())
-        DMXUSBWidget::close();
+        DMXUSBWidget::close(m_outputBaseLine);
 #else
     if (m_file.isOpen() == true)
         m_file.close();
@@ -145,7 +145,7 @@ bool NanoDMX::open(quint32 line, bool input)
     Q_UNUSED(input)
 
 #ifdef QTSERIAL
-    if (DMXUSBWidget::open() == false)
+    if (DMXUSBWidget::open(line) == false)
         return false;
 #else
     QString ttyName = getDeviceName();
@@ -194,6 +194,9 @@ bool NanoDMX::open(quint32 line, bool input)
     }
 
     // start the output thread
+    // Not set by the thread as it starts: a stop() in between would be
+    // overruled, and wait for good.
+    m_running = true;
     start();
 
     return true;
@@ -208,7 +211,7 @@ bool NanoDMX::close(quint32 line, bool input)
 
 #ifdef QTSERIAL
     if (isOpen())
-        return DMXUSBWidget::close();
+        return DMXUSBWidget::close(line);
 #else
     if (m_file.isOpen() == true)
         m_file.close();
@@ -357,7 +360,6 @@ void NanoDMX::run()
 
     QElapsedTimer timer;
 
-    m_running = true;
 
     if (m_portsInfo[0].m_compareData.size() == 0)
         m_portsInfo[0].m_compareData.fill(0, 512);

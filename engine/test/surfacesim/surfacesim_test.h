@@ -73,6 +73,7 @@ private slots:
      *  lacks, its roles on a control of the right kind. */
     void everyLayoutHoldsToItsProfile();
     void theBoardsAreDrawnToTheirMakersFigures();
+    void thePmjIsShownByItsMakersNameAndKeepsItsProfile();
     /** GO is the PMJ's bottom-left key, Back the one over it (bench 5368). */
     void thePmjsGoIsItsBottomLeftKey();
     void theBoardsDrawWhatTheyPrint();
@@ -115,6 +116,8 @@ private slots:
     void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
     void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
     void anyDevicePatchedHereIsSeenHere();
+    void aBoardNotUsedHereIsNotMissing();
+    void aBoardGoneForAMonthIsNotMissing();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:

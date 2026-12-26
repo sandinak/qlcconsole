@@ -45,6 +45,10 @@
 #include "systemprobe.h"
 #include "showstatus.h"
 #include "doc.h"
+#include "inputoutputmap.h"
+#include "ioplugincache.h"
+#include "iopluginstub.h"
+#include "outputpatch.h"
 
 namespace
 {
@@ -990,6 +994,41 @@ void SystemTuning_Test::localNetworkOnlyWhenEveryOutputFails()
     SystemTuning::Probe lin = linuxProbe();
     lin.networkOutputs = lin.failingOutputs = 4;
     QVERIFY(find(SystemTuning::check(lin), QStringLiteral("localnetwork")) == nullptr);
+}
+
+void SystemTuning_Test::anOutputWaitingForItsNetworkIsNotSending()
+{
+    m_doc->ioPluginCache()->load(QDir(TEST_STUB_DIR, "*iopluginstub*"));
+    IOPluginStub *stub = nullptr;
+    foreach (QLCIOPlugin *p, m_doc->ioPluginCache()->plugins())
+        if (p->inherits("IOPluginStub"))    // not qobject_cast: the stub's DLL doesn't export its metaobject
+            stub = static_cast<IOPluginStub *>(p);
+    QVERIFY(stub != nullptr);
+    stub->m_nameOverride = QStringLiteral("ArtNet");
+
+    InputOutputMap *io = m_doc->inputOutputMap();
+    if (io->universesCount() == 0)
+        QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(0, QStringLiteral("ArtNet"), QString(), 0));
+    SystemTuning::Probe p = SystemTuning::probeDoc(m_doc);
+    QCOMPARE(p.networkOutputs, 1);
+    QCOMPARE(p.waitingOutputs, 0);
+    p.os = SystemTuning::OsMac;
+    QCOMPARE(find(SystemTuning::check(p), QStringLiteral("localnetwork"))->status, SystemTuning::Good);
+
+    // The show's network isn't on this computer: kept, nothing opened.
+    io->outputPatch(0)->setPending(stub, QStringLiteral("172.18.2.1"));
+    p = SystemTuning::probeDoc(m_doc);
+    QCOMPARE(p.networkOutputs, 1);
+    QCOMPARE(p.waitingOutputs, 1);
+    QCOMPARE(p.failingOutputs, 0);
+    p.os = SystemTuning::OsMac;
+    const QList<SystemTuning::Item> items = SystemTuning::check(p);
+    const SystemTuning::Item *it = find(items, QStringLiteral("localnetwork"));
+    QVERIFY(it != nullptr);
+    QCOMPARE(it->status, SystemTuning::NotAvailable);
+    QVERIFY(!it->important);
+    QVERIFY(it->state.contains(QLatin1String("no network output is sending")));
 }
 
 void SystemTuning_Test::screenLockFollowsKeepDisplayAwake()

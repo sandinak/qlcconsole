@@ -11,7 +11,8 @@
   where the heads stand -- each pixel of a pixel bar by its own place) is
   how far through the Spread time it catches, so a head twice as far
   catches twice as late. Edge makes the front ragged: each head catches a
-  little early or late (a seeded hash, so it is repeatable) and kindles --
+  little early or late (a seeded hash, so it is repeatable; Edge Match, the
+  same for lights that mirror each other across the target) and kindles --
   a faint ember flicker -- just before. Catching is a flare, brighter and
   whiter, that settles into the steady fire within a second.
 
@@ -72,10 +73,11 @@
     effect.author      = "qlcconsole";
     effect.requires    = ["fire", "spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar
+    effect.mirrorPairs    = "edgeMatch";   // fixture.mirrorOf, while Edge Match is on
     effect.cueTime        = true;   // inputs._cueTime, for Spread over: The cue's time
     effect.naturalDurationMs = 8000;
     effect.endsWhenDone   = true;   // Runs: Once ends when every head burns (state.done)
-    effect.notes = "The head nearest the look's Aim target catches fire first and the fire spreads outward across the floor at an even speed until every head burns, then keeps flickering like Firelight for as long as the look plays. Add an Aim look for the point it starts from; without one it starts at centre stage. Spread Time is how long the fire takes to reach the farthest head (or take the cue's time). Edge makes the front ragged; Flare is the flash as a head catches. A light the fire hasn't reached keeps what is under it (dark over black); a relay (a silk flame) switches on as it catches. Colours: Front and Behind makes the look's first colour the front and its second the backfill a Front Width behind (one colour: fire behind the front). Intensity scales the fire's own light. Runs: Once, At the end: Hold keeps the fire as it stands once it has reached everything. Needs the rig placed in the 2D plan: heads all in one place catch together.";
+    effect.notes = "The head nearest the look's Aim target catches fire first and the fire spreads outward across the floor at an even speed until every head burns, then keeps flickering like Firelight for as long as the look plays. Add an Aim look for the point it starts from; without one it starts at centre stage. Spread Time is how long the fire takes to reach the farthest head (or take the cue's time). Edge makes the front ragged; Edge Match has lights that mirror each other left and right of the target catch together; Flare is the flash as a head catches. A light the fire hasn't reached keeps what is under it (dark over black); a relay (a silk flame) switches on as it catches. Colours: Front and Behind makes the look's first colour the front and its second the backfill a Front Width behind (one colour: fire behind the front). Intensity scales the fire's own light. Runs: Once, At the end: Hold keeps the fire as it stands once it has reached everything. Needs the rig placed in the 2D plan: heads all in one place catch together.";
     effect.fixtureTypes = [
         "rgb", "rgbw", "rgba", "rgbwa", "rgbwauv",
         "wash", "spot", "beam", "dimmer", "color", "colorwheel",
@@ -93,6 +95,8 @@
           activeWhen: [{ param: "spreadOver", is: [0] }] },
         { name: "edge",      label: "Edge",      description: "How ragged the fire's front is: 0 a hard line, 1 heads catching early and late at random",
           type: "float", min: 0, max: 1, defaultValue: 0.3 },
+        { name: "edgeMatch", label: "Edge Match", description: "Left and Right: lights that mirror each other either side of the target catch together, however ragged the Edge, even when they aren't placed quite the same. Off: each light on its own",
+          defaultValue: 0, values: ["Off", "Left and Right"] },
         { name: "flare",     label: "Flare",     description: "How bright and white a head flares as it catches",
           type: "float", min: 0, max: 1, defaultValue: 0.6 },
         { name: "colours",   label: "Colours",   description: "Fire: the fire's own colours. Front and Behind: the look's first colour (the effect's own Colour, else the look's) is the front, its second the backfill behind it (one colour: fire behind)",
@@ -202,14 +206,16 @@
        width at Edge 1; a seeded hash, so repeatable): never so early the
        front's colour doesn't show. Kept in state until the first front's
        arrivals or the width change: { at, last }, last the latest. */
-    function backfillArrivals(A, seed, edge, width, state) {
+    function backfillArrivals(A, fixtures, seed, edge, width, state) {
         var b = state ? state._behind : undefined;
         if (b !== undefined && b.places === A && b.width === width)
             return b;
         var n = A.at.length, at = new Float64Array(n), last = 0;
         var seed2 = seed + 0.5;         // its own hash: the user's seeds are whole
         for (var i = 0; i < n; i++) {
-            at[i] = A.at[i] + width * (1 + edge * BACK_JITTER * (2 * SPREAD.hash(i + 1, seed2) - 1));
+            var m = A.match ? SPREAD.mirrorOf(fixtures, i) : -1;
+            var k = m >= 0 ? Math.min(i, m) : i;    // Edge Match: its partner's nudge too
+            at[i] = A.at[i] + width * (1 + edge * BACK_JITTER * (2 * SPREAD.hash(k + 1, seed2) - 1));
             if (at[i] > last)
                 last = at[i];
         }
@@ -228,7 +234,7 @@
         var t = o.t, inten = o.inten, flareK = o.flareK, c1 = o.c1, c2 = o.c2;
         var width = Math.max(0.1, Math.min(20, num(params.frontWidth, 1.5)));
         var flicker = c2 === null || num(params.flickerBehind, 1) >= 0.5;
-        var B = backfillArrivals(A, o.seed, o.edge, width, state);
+        var B = backfillArrivals(A, fixtures, o.seed, o.edge, width, state);
         var at = A.at, at2 = B.at;
         // Done (a run of Once ends here) once the backfill has reached every head.
         if (state && t < B.last + BLEND_S)
@@ -340,7 +346,8 @@
            head each is, until the heads do; each head's flame phases, until
            the heads or the seed do. The loop below reads them, not the
            heads: it runs for every pixel of the rig, every tick. */
-        var A = SPREAD.arrivals(fixtures, inputs, 0, seed, spread, edge, state);
+        var A = SPREAD.arrivals(fixtures, inputs, 0, seed, spread, edge, state,
+                                num(params.edgeMatch, 0) >= 0.5);
         var at = A.at;
         var bank = state ? state._flames : undefined;
         if (bank === undefined || bank.n !== n || bank.fseed !== fseed || bank.places !== A) {

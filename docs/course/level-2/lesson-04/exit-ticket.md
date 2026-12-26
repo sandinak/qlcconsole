@@ -26,3 +26,8 @@ Name: ______________________
    job?
 
    ____________________________________________________________
+
+5. The singer comes in early and you press GO with a Breathe wave halfway
+   across the stage. What do you want the first wave to do, and why?
+
+   ____________________________________________________________

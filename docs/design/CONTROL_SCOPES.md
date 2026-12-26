@@ -89,7 +89,7 @@ First shipped types (static roles; everything else free):
 | X-Touch Mini / Compact | GM (main fader), GO / Back, STOP, encoder pages | the rest |
 | Launchpad (Mini MK3, Pro, MK2) | STOP, GO, Back, Blackout on the top row | the grid |
 | Generic MIDI fader box (BCF2000, nanoKONTROL, PMJ 9 Faders) | GM = last fader; nothing else | all others |
-| Game pad | the Pad Run and focus maps (already static: `ControllerScheme`, `PadRun`) | the RT hit = the show's hits, by place |
+| Game pad | the Pad Run and focus maps (already static: `ControllerScheme`, `PadRun`) | RT + a button = the show's hit buttons (HitButtons, saved with the show) |
 | Stream Deck (via Companion) | none in qlcconsole: Companion's pages are its layout (open Q-Q) | — |
 
 **An unknown device.** Connections ▸ Control surfaces ▸ **Make a Surface…**
@@ -329,6 +329,6 @@ From docs/design/CONTROL_SURFACES_EVAL.md:
 | Q321 | Fader rides drop at GO for every place (Q298 stands). |
 | Q322 | February: this computer's desk reaches the program through the show's own patch, by device identity, with a red chip and Patch It; the computer-owned line (Q305) after February if touring or the pro desk needs it. |
 | Q323 | ALL OFF and STOP from Companion or the phone skip the show PIN; everything else keeps it. |
-| Q324 | Single-press show triggers on pad buttons are refused until an arm+button chord is designed; RT hits by place stay the pad's show control. |
+| Q324 | Single-press show triggers on pad buttons are refused until an arm+button chord is designed; RT hits by place stay the pad's show control. *(2026-12-24: RT held + a button is each hit's own, `HitButtons`; nothing is put on RT.)* |
 
 Build order (EVALUATION §6): 0 (train 053j), F, D, A, R before February.

@@ -52,6 +52,7 @@ private slots:
     void labelFieldsRoundTripWithTheShow();
     void theLabelSaysTheChosenFieldsAroundTheIcon();
     void theLabelBreaksOnlyBetweenWords();
+    void aDimLaserIsDrawnInTheRigOverview();
 };
 
 #endif

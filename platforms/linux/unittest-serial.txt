@@ -129,5 +129,5 @@ ui/test/monitor
 
 # hitruns plays 0.4 s breaths in real time and reads each one's levels from
 # the DMX frames of its run; on GitHub's Mac next to other tests one run gave
-# a single frame ("from 164 to 164"). About 30 s.
+# a single frame ("from 164 to 164"). About 30 s, 60 with every hit's Hold.
 engine/test/hitruns

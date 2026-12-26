@@ -104,7 +104,8 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_setPin = new QPushButton(tr("Set Crew PIN…"), box);
     m_setPin->setObjectName(QStringLiteral("crewSetPin"));
     m_setPin->setToolTip(tr("The crew PIN: a crew phone shows nothing until it is given. It is the crew's own "
-                            "and unlocks nothing else (not the Run page, not a spotter's)."));
+                            "and never works GO or opens Design. It also lets a spotter's phone in, once it has "
+                            "scanned that spotter's QR."));
     m_removePin = new QPushButton(tr("Remove Crew PIN"), box);
     m_removePin->setObjectName(QStringLiteral("crewRemovePin"));
     m_removePin->setToolTip(tr("Take the crew PIN away: every crew phone then shows nothing."));
@@ -112,11 +113,10 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_startWeb->setObjectName(QStringLiteral("crewStartWeb"));
     m_startWeb->setToolTip(tr("Start web access, reachable from the show network, so the crew's phones can "
                               "open their page (the same switches as Connections ▸ Devices ▸ Web access)."));
-    m_print = new QPushButton(tr("Print QR Codes…"), box);
+    m_print = new QPushButton(tr("Print Sheets…"), box);
     m_print->setObjectName(QStringLiteral("crewPrintQr"));
-    m_print->setToolTip(tr("One sheet with every phone's QR in the show, the crew stations' and the spotters', "
-                           "each with its role, name and address. Through the print dialog (Save as PDF "
-                           "there)."));
+    m_print->setToolTip(tr("A page for each phone user, crew and spotters: their QR and PIN, what they do and the "
+                           "cues to watch for. Or every QR code on one sheet."));
     m_print->hide();
     webRow->addWidget(m_setPin);
     webRow->addWidget(m_removePin);
@@ -356,6 +356,7 @@ bool CrewSettingsPage::setCrewPin(const QString &pin)
         if (self)
             self->editLive([was](CrewCalls::Plan &p) { p.pinHash = was; });
     });
+    m_pinHere = pin;
     say(pin.isEmpty() ? tr("Crew PIN removed: crew phones show nothing until one is set.")
                       : tr("Crew PIN set: a crew phone asks for it once; phones already unlocked ask again."));
     return true;

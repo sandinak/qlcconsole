@@ -331,7 +331,7 @@ void ShowRunner::seekTo(quint32 targetMs)
 // occupies a visible, walkable span under the show clock instead of flashing
 // past. Matches the Show Manager's SequenceItem SEQ_NOMINAL_STEP_MS so the
 // engine advance and the timeline block widths agree.
-#define SHOW_NOMINAL_CUE_MS 3000
+#define SHOW_NOMINAL_CUE_MS Chaser::UntimedCueMs
 
 // On-timeline dwell (ms) of a cue: its dragged/Common duration, or a nominal
 // A show is pure timecode — every cue is time-positioned; there are no manual-GO
@@ -916,7 +916,8 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
             ChaserAction a;
             a.m_action = ChaserSetStepIndex;
             a.m_stepIndex = target;
-            a.m_masterIntensity = 1.0;
+            // The track's level: at 1.0 every cue but the first played at full
+            a.m_masterIntensity = c->getAttributeValue(Function::Intensity);
             a.m_stepIntensity = 1.0;
             a.m_fadeMode = Chaser::FromFunction;   // use the step's own fade times
             c->setAction(a);

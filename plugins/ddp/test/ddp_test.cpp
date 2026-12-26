@@ -13,9 +13,12 @@
 #include <QNetworkDatagram>
 #include <QHostAddress>
 #include <QtTest>
+#include "../../../engine/test/common/stdprelude.h"
 
 #include "ddp_test.h"
+#define private public
 #include "ddpplugin.h"
+#undef private
 
 namespace
 {
@@ -219,6 +222,23 @@ void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
     const QList<QByteArray> got = dev.take();
     QCOMPARE(got.size(), 1);                // a change goes at once
     QCOMPARE(got.first().at(10 + 5), char(0x7F));
+}
+
+void Ddp_Test::theKeepAliveDoesNotReadTheWallClock()
+{
+    /* A Mac back on Wi-Fi has its time set, back as well as forward. Timed
+       by the wall clock, a held look then went without its keep-alive for as
+       long as the step back, and WLED went to its own effect after 2.5 s. */
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    aim(p, 0, "127.0.0.1", 0, 30);
+    p.writeUniverse(0, 0, universeOf(512, 9), true);
+    QCOMPARE(dev.take().size(), 1);
+    // Counted from when the plugin started: seconds, not since 1970.
+    const qint64 at = p.m_devices.value(QStringLiteral("127.0.0.1")).sentAt;
+    QVERIFY2(at >= 0 && at < 3600 * 1000, qPrintable(QString::number(at)));
 }
 
 void Ddp_Test::aLateUniverseDoesNotHoldUpTheFrame()

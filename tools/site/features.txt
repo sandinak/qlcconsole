@@ -3,7 +3,7 @@
 #   Name | help file#heading | one line [| 0.6]
 # The help file is docs/features/<file>; the build stops if its heading
 # doesn't exist, so a line can't point at a section that moved. A last
-# field "0.6" marks the feature new in 0.6.0 (its CHANGELOG). Keep each
+# field "0.6" or "0.7" marks the feature new in that release (its CHANGELOG). Keep each
 # line short: the guide has the detail.
 
 ## The Show Tree and cue lists
@@ -42,6 +42,7 @@ Encoder banks | build.md#encoder-banks-a-midi-controller-turns-the-selection | A
 The effect browser | build.md#the-effect-browser | Find effects by what they do: "breathe", "circle". | 0.6
 The effect designer | effects.md#the-effect-designer | Shape and Timing tabs; set live for one cue or everywhere. | 0.6
 Colour, dimmer and position effects | effects.md#colour | Spell, Fire and Lightning spreads, Free Spin and more.
+Waves that finish when GO comes early | effects.md#when-the-next-cue-comes-early | The wave runs out to its last light while the next cue starts. | 0.7
 Pixels, grids and matrices | effects.md#pixels-and-grids | Effects across LED bars and matrices.
 Pictures and GIFs on a matrix | effects.md#pictures-and-gifs | Play an image or GIF across a pixel grid.
 On the beat | effects.md#on-the-beat | Effects that keep time with the music.
@@ -153,7 +154,7 @@ Following timecode | shows.md#following-timecode | Play the Timeline from incomi
 
 ## Hazards and spotters
 Behaves as | fixture-manager.md#behaves-as | Every fixture is a light, machinery or a hazard. | 0.6
-Burst and Running hazards | fixture-manager.md#hazard-types | Flame and CO₂ fire only while held; haze only once armed. | 0.6
+Burst and Running hazards | fixture-manager.md#what-a-hazards-fixture-carries | Flame and CO₂ fire only while held; haze only once armed. | 0.6
 Spotters on phones | fixture-manager.md#spotters-on-phones-one-tick | Each spotter holds a hazard from their phone, paired by a QR code. | 0.6
 Show only output rule | fixture-manager.md#output-rules | Lasers, foggers and relays fire only from a running show.
 Spotter status on a board | control-surfaces.md#spotter-status-on-a-board | Each spotter's state on a board's lamps. | 0.6

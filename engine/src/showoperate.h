@@ -54,10 +54,11 @@ namespace ShowPin
 
 /**
  * The show's Operate settings (File ▸ Show Settings): whether opening it
- * goes straight to Operate, and a PIN that going back to Design asks for.
+ * goes straight to Operate, and the show's PIN, which going back to Design
+ * asks for only when that is ticked.
  * Saved with the show as <Operate OpenIn="1" PinHash="..." LockDesign="0"
- * RemoteGo="1" PreshowFirst="0" LockPatch="1"/> (LockDesign and PreshowFirst
- * only when off, RemoteGo and LockPatch only when on) under the
+ * RemoteGo="1" PreshowFirst="0" LockPatch="1"/> (LockDesign always beside a
+ * PIN, PreshowFirst only when off, RemoteGo and LockPatch only when on) under the
  * Engine, only when either is set, so a show without them saves as before.
  * QLC+ 4 skips the element.
  */
@@ -72,7 +73,7 @@ public:
     bool openInOperate() const { return m_openInOperate; }
     void setOpenInOperate(bool on);
 
-    /** A PIN is set: leaving Operate asks for it. */
+    /** A PIN is set. Leaving Operate asks for it only with locksDesign(). */
     bool hasPin() const { return !m_pinHash.isEmpty(); }
     /** The stored hash (ShowPin::hash()); empty for none. */
     QString pinHash() const { return m_pinHash; }
@@ -83,8 +84,9 @@ public:
      *  on OK; empty removes it. */
     void setPinHash(const QString &hash);
     /** Going back to Design asks for the PIN: a PIN is set and "lock Design"
-     *  is on (the default; a Teaching handout may use the PIN for Teaching
-     *  only, so a student can still leave Operate). */
+     *  is ticked. Off by default (the owner, 2026-12-25): a PIN set for the
+     *  spotters' phones held the show in Operate. A file from before that
+     *  wrote nothing for "on", which nobody had chosen: it reads as off. */
     bool locksDesign() const { return hasPin() && m_lockDesign; }
     bool lockDesignSetting() const { return m_lockDesign; }
     void setLockDesign(bool on);
@@ -137,7 +139,7 @@ private:
 private:
     Doc *m_doc;
     bool m_openInOperate = false;
-    bool m_lockDesign = true;
+    bool m_lockDesign = false;
     bool m_remoteGo = false;
     bool m_preshowFirst = true;
     bool m_lockPatch = false;

@@ -1029,6 +1029,28 @@ static int colourSlotOf(const QLCChannel *ch)
     return 0;
 }
 
+/** A colour channel named for a ring round the head, not for the beam */
+static bool isRingName(const QString &name)
+{
+    return name.contains(QLatin1String("circle"), Qt::CaseInsensitive)
+           || name.contains(QLatin1String("ring"), Qt::CaseInsensitive)
+           || name.contains(QLatin1String("halo"), Qt::CaseInsensitive);
+}
+
+QColor lightThroughSlot(const QColor &light, const QColor &slot)
+{
+    if (!slot.isValid() || slot == Qt::black)
+        return light;
+    return QColor(light.red() * slot.red() / 255, light.green() * slot.green() / 255,
+                  light.blue() * slot.blue() / 255);
+}
+
+bool isColourSlotChannel(const QLCChannel *ch)
+{
+    return ch != nullptr && ch->group() == QLCChannel::Colour && ch->colour() == QLCChannel::NoColour
+           && ch->capabilities().size() > 1 && !isRingName(ch->name());
+}
+
 static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
                                 const QList<quint32> &chans,
                                 QColor &colour, uchar &dimmer,
@@ -1039,6 +1061,7 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
     int w = -1, am = -1, uv = -1, li = -1, ind = -1;
     int master = -1;                     // a plain (colourless) Intensity channel
     QColor wheel;                        // a colour-wheel capability, if one is set
+    QColor filter(Qt::white);            // every wheel's slot, one behind the other
     bool shutterClosed = false;          // a shut shutter emits nothing at all
 
     foreach (quint32 c, chans)
@@ -1110,13 +1133,20 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
                picture colour, else the colour its name says ("Blue"; a
                ring's "off" is black, so no colour). The first wheel lit
                wins: a mover's own wheel comes before its ring. */
-            if (ch->group() == QLCChannel::Colour && !wheel.isValid())
+            if (ch->group() == QLCChannel::Colour)
             {
                 if (QLCCapability *cap = ch->searchCapability(uchar(val)))
                 {
                     const QColor c1 = QLCPalette::capabilityColour(cap);
                     if (c1.isValid() && c1 != Qt::black)
-                        wheel = c1;
+                    {
+                        if (!wheel.isValid())
+                            wheel = c1;
+                        /* For a CMY head below. A look's unset wheel (0) is
+                           unknown, not that slot. */
+                        if (c1 != Qt::white && (valuesAreComplete || val > 0) && isColourSlotChannel(ch))
+                            filter = lightThroughSlot(filter, c1);
+                    }
                 }
             }
             break;
@@ -1136,6 +1166,9 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
     {
         /* Subtractive: DMX 0 on every flag is FULL WHITE light, not black. */
         mixed.setCmyk(qMax(0, cy), qMax(0, ma), qMax(0, ye), 0);
+        /* The flags and the wheel sit one behind the other in one white beam:
+           an open (white) slot takes nothing away, a red one leaves red. */
+        mixed = lightThroughSlot(mixed.toRgb(), filter);
         found = true;
     }
     if (w   >= 0) { if (w   > 0) mixed = blendColour(mixed, QColor(255, 255, 255), w   / 255.0); found = true; }
@@ -1813,9 +1846,7 @@ int findColourRing(const Fixture *fx, int *head)
         if (ch == nullptr || ch->group() != QLCChannel::Colour || ch->controlByte() != QLCChannel::MSB
             || ch->colour() != QLCChannel::NoColour)
             continue;
-        const QString name = ch->name().toLower();
-        if (name.contains(QLatin1String("circle")) || name.contains(QLatin1String("ring"))
-            || name.contains(QLatin1String("halo")))
+        if (isRingName(ch->name()))
             return int(c);
         if (first < 0)
         {

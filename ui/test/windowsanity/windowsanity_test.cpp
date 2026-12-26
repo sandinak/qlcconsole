@@ -60,6 +60,7 @@
 #include "app.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "outputrulekeeper.h"
@@ -88,16 +89,19 @@
 #include "venuefromshowdialog.h"
 #include "surfacesetupdialog.h"
 #include "preshowcheck.h"
+#include "cuechooser.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "padpairinghelp.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
 #include "cuecallsdialog.h"
@@ -305,9 +309,9 @@ QWidget *heldPlot(App *)
 quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
-/** Show Settings ▸ Hazards (modal, as in Design), then QR on the row of a
- *  spotter whose phone can pair: phones on, a PIN, an address. */
-void openSpotterQr(App *a)
+/** Show Settings ▸ Hazards (modal, as in Design), then @p button there, with
+ *  a spotter whose phone can pair: phones on, a PIN, an address. */
+void openFromHazards(App *a, const char *button)
 {
     Doc *doc = a->doc();
     OutputRuleKeeper *k = doc->outputRuleKeeper();
@@ -323,9 +327,9 @@ void openSpotterQr(App *a)
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setModal(true);
     d->show();
-    QPushButton *qr = d->findChild<QPushButton *>(QStringLiteral("hazardSpotterQr"));
-    if (qr != nullptr)
-        qr->click();
+    QPushButton *b = d->findChild<QPushButton *>(QLatin1String(button));
+    if (b != nullptr)
+        b->click();
     ShowWebAccess::setTestNetworks(QStringList(), QStringList());
 }
 
@@ -342,7 +346,23 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
          // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
-         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"), openSpotterQr)
+         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"),
+                [](App *a) { openFromHazards(a, "hazardSpotterQr"); })
+         // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
+         << row("HazardLimitsDialog", QStringLiteral("Hazard limits"), [](App *a) {
+                const QList<quint32> one = someFixtures(a->doc(), 1);
+                Fixture *fx = one.isEmpty() ? nullptr : a->doc()->fixture(one.first());
+                if (fx == nullptr)
+                    return;
+                const int was = fx->behaviourSetting();
+                fx->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+                HazardLimitsDialog d(a->doc(), one, a);
+                d.exec();
+                fx->setBehaviourSetting(was);
+            })
+         // Show Settings ▸ Hazards ▸ Print Sheets…: over Show Settings too.
+         << row("PhoneSheetDialog", QStringLiteral("Print Sheets"),
+                [](App *a) { openFromHazards(a, "hazardPrintQr"); })
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
@@ -429,6 +449,9 @@ QList<Row> windows()
                 })
          << row("NetworkTopologyDialog", QStringLiteral("Network Topology"),
                 [](App *a) { studio(a)->slotEditNetworkNode(0); })
+         << row("CueChooser", QStringLiteral("Choose a Cue"),
+                // Use in Cue ▸ Choose a Cue…, on any light's right-click.
+                [](App *a) { CueChooser::choose(a->m_doc, QStringLiteral("Front Wash"), a); })
          << row("PatchListDialog", QStringLiteral("Patch List"),
                 [](App *a) {
                     // The plot's More menu (a tool button's menu).
@@ -488,11 +511,26 @@ QList<Row> windows()
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::HazardsTab); })
          << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces, Boards"),
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab); })
+         // Control ▸ Control Surfaces… ▸ Add…, under the list: over that window.
+         << row("AddBoardDialog", QStringLiteral("Add a board"), [](App *a) {
+                ControlSurfacesWindow *w = ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab);
+                if (w != nullptr)
+                    w->boards()->addButton()->click();
+            })
          // A board this computer has not seen is plugged in: "Set up APC40 on this computer?" (board Q398 A).
          << row("NewBoardDialog", QStringLiteral("New board"), [](App *a) {
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A game pad not connected: How to Connect… on the amber line (App::showInputDeviceNotice()).
+         << row("PadPairingHelp", QStringLiteral("Connect a DualSense"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("DualSense Wireless Controller"),
+                                     QStringLiteral("dualsense"));
+            })
+         << row("PadPairingHelp", QStringLiteral("Connect an Xbox controller"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("Xbox Wireless Controller"),
+                                     QStringLiteral("xbox"));
             })
          // A board set up whose keys do other jobs than their printed names (the X-Touch's
          // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).

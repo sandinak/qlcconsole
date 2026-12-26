@@ -57,6 +57,7 @@ QLCInputSource::QLCInputSource(quint32 universe, quint32 channel, QThread *paren
     : QThread(parent)
     , m_universe(universe)
     , m_channel(channel)
+    , m_id(invalidID)
     , m_workingMode(Absolute)
     , m_relativeEncoding(TwosComplement)
     , m_relativeInvert(false)
@@ -81,6 +82,27 @@ QLCInputSource::~QLCInputSource()
         m_running = false;
         wait();
     }
+}
+
+QLCInputSource *QLCInputSource::createCopy() const
+{
+    QLCInputSource *copy = new QLCInputSource(m_universe, m_channel);
+    copy->m_id = m_id;
+
+    for (QLCInputFeedback::FeedbackType type : {QLCInputFeedback::LowerValue, QLCInputFeedback::UpperValue,
+                                                QLCInputFeedback::MonitorValue})
+    {
+        copy->setFeedbackValue(type, feedbackValue(type));
+        copy->setFeedbackExtraParams(type, feedbackExtraParams(type));
+    }
+
+    copy->setSensitivity(sensitivity());
+    copy->setRelativeEncoding(relativeEncoding());
+    copy->setRelativeInvert(relativeInvert());
+    copy->setSendExtraPressRelease(sendExtraPressRelease());
+    copy->setWorkingMode(workingMode());
+
+    return copy;
 }
 
 bool QLCInputSource::isValid() const

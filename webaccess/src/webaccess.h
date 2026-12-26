@@ -93,8 +93,9 @@ public:
      *  (WebAccessRun::checkPin()): the console's PIN stays usable on the
      *  show network throughout. @p pairing: the page's card
      *  (WebAccessSpotter::pairingKey()), what makes it known. With no show
-     *  PIN set: "ok", counted nowhere, nobody made known. */
-    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin);
+     *  PIN set: "ok", counted nowhere, nobody made known. @p crewPin: it is
+     *  the crew PIN (WebAccessSpotter::crewPinOpens()), right as well. */
+    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin, bool crewPin = false);
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;
@@ -174,6 +175,8 @@ protected:
      *  second (WebAccessRun::kNoteGapMs). */
     QHash<QHttpConnection *, qint64> m_runNoteAt;
     QElapsedTimer m_noteClock;
+    /** The clock a Run page's GO is stamped by (QLC+RUN|beat, |at) */
+    QElapsedTimer m_runClock;
     /** Wrong PINs from the crew network (checkCrewPin()), per phone and in all */
     CrewPinGate m_spotterPinGate;   ///< the show's PIN, from the crew network
     CrewPinGate m_crewPinGate;      ///< the crew PIN, from the crew network

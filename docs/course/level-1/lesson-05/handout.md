@@ -33,7 +33,7 @@ with the real tool.
 | **GO** | Plays the next cue. The op presses it **on the word "GO"**, never before. |
 | **Back** | Returns to the previous cue. |
 | **LOAD (STANDBY)** | Click a cue in the Run tab, then **Load** (or Enter): it becomes **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. In Operate the click alone only picks the row. |
-| **Stop** | Stops the cue list, and the stage goes dark. In Operate it takes two presses: the first turns it red and reads **Press Again**, so a stray click never ends the show. |
+| **Stop** | Stops the cue list, and the stage goes dark. In Operate it takes two presses: the first turns it red and reads **Press Again**, so a stray click never ends the show. The list stays on its cue: GO brings it back, and **⇧**-click **Back** goes to the beginning. |
 | **Design / Operate** | **Design** is for building the show: clicking a cue shows it on stage. **Operate** is for running it: the Run tab says **LIVE**, and only GO changes the stage. |
 | **Rehearsal** | In between, for a tech rehearsal (the mode button's **▾**): the show runs for real, as in Operate, but you can still fix cues, Stop takes one press, and **N** writes a note on the live cue. The Run tab says **REHEARSAL**. |
 | **Point cue** | A cue numbered between two others (1.0.2.5 between 1.0.2 and 1.0.3), so a late cue doesn't change anyone else's number. *(Extension.)* |
@@ -119,13 +119,16 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
      with the spots on the soloist.
 10. Press **Stop**, and again when it reads **Press Again**.
     - *You should see:* the stage go dark, the line read **Stopped**, and
-      NEXT return to *1.0.0 Pose*.
+      NEXT stay on *1.0.4 Solo*: Stop stops in place, so GO would bring
+      the Solo back.
 
 ### Show time
 
-11. Play the song and run the whole list from start to finish, called by
+11. Hold **⇧** and click **Back**: NEXT returns to *1.0.0 Pose*, the
+    beginning. Play the song and run the whole list from start to finish, called by
     the SM: Pose, Verse, Chorus and Scream, with the Solo following on its
-    own. Then press **Stop**, switch roles and run it again.
+    own. Then press **Stop**, **⇧**-click **Back**, switch roles and run it
+    again.
 12. When you've finished, press **Stop** twice and click the top right
     button, which now reads **Operate**. A box asks *Go back to Design?*:
     click **Go to Design** (Return or Esc stays in Operate, so a stray click
@@ -136,7 +139,7 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 
 | Problem | Try |
 |---|---|
-| GO does nothing | Check that the **Run** tab is showing and you aren't at the end of the list. **Stop**, and the next GO starts again from 1.0.0. |
+| GO does nothing | Check that the **Run** tab is showing and you aren't at the end of the list. Press **Stop**, then **⇧**-click **Back**: the next GO starts from 1.0.0. |
 | The wrong cue played | Someone pressed **Load** (or Enter) on a row. Read the **NEXT / STANDBY** line before every GO. |
 | **File → Open** is greyed out | You're in Operate. Press **Stop** (twice), then click **Operate** at the top right to go back to Design. |
 | A box says "The show is running. Going to Design stops every cue and the stage goes dark." | Cues are still running. Click **Stop the Show and Edit** (or **Keep Running**, and press **Stop** first). |

@@ -1,3 +1,4 @@
+FIX-03 warning fx:1,fx:2
 FIX-05 note fx:1,fx:185,fx:186,fx:187,...7total#0a11
 FIX-17 note fx:0,fx:189,fx:190,fx:191,...8total#0d26
 FIX-17 note fx:142,fx:4

@@ -161,6 +161,9 @@ private:
     void connectMaster();
     void push();
     QString layerName(quint32 layerId) const;
+    /** The level an effect on layer @a layerId works from: its Dimmer look,
+     *  else full; under the list master. */
+    int effectBase(quint32 layerId) const;
     bool seed(quint32 layerId, Ride *out) const;
     void treeChanged();
     /** In Design: each virtual dimmer's level under its ride read again

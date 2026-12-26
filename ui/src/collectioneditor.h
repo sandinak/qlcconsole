@@ -63,6 +63,13 @@ private slots:
     /** Right-click menu on the member list: Remove (the existing multi-remove). */
     void slotTreeContextMenu(const QPoint& pos);
 
+public:
+    /** The right-click menu of the members selected now: out of this
+     *  collection, and the functions' own menu. */
+    void fillMemberMenu(QMenu *menu);
+
+private slots:
+
 private:
     FunctionParent functionParent() const;
 

@@ -910,4 +910,55 @@ void StudioWins_Test::theLabelBreaksOnlyBetweenWords()
         QVERIFY2(fm.horizontalAdvance(line) <= labelW, qPrintable(line));
 }
 
+/* A star laser of 100 lm (his Starry lasers) went out of the picture below a
+   third of its dimmer: its share of the light was under the cut-off. */
+void StudioWins_Test::aDimLaserIsDrawnInTheRigOverview()
+{
+    for (const QLCPhysical::Emission emission : { QLCPhysical::StarEmission, QLCPhysical::LaserEmission })
+    {
+        Doc doc(nullptr);
+        Fixture *fx = makePar(&doc);
+        QVERIFY(fx != nullptr);
+        QLCPhysical ph = fx->fixtureMode()->physical();
+        ph.setEmission(emission);
+        ph.setBulbLumens(100);
+        ph.setLensDegreesMin(88);
+        ph.setLensDegreesMax(88);
+        fx->fixtureMode()->setPhysical(ph);
+        doc.monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(5000, 5000, 0.8f));
+
+        StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+        v.setLocked(true);
+        v.setLiveValues(true);
+        v.setBeams(true);
+        v.setAmbient(0.0);
+        v.setHaze(0.0);
+        v.setPlane(StructureStudioView::Angled);
+        v.resize(900, 600);
+        v.reload();
+
+        // What leaves it, clear of the unit in the middle.
+        const QRect unit(QPoint(v.width() / 2 - 60, v.height() / 2 - 60), QSize(120, 120));
+        auto shown = [&](int intensity) {
+            fx->setOwnChannelValues(vals(255, 0, 15));
+            const QImage off = frame(v, 0.0);
+            fx->setOwnChannelValues(vals(255, uchar(intensity), 15));
+            const QImage on = frame(v, 0.0);
+            int n = 0;
+            for (int y = 0; y < on.height(); ++y)
+                for (int x = 0; x < on.width(); ++x)
+                    n += !unit.contains(x, y) && qRed(on.pixel(x, y)) > qRed(off.pixel(x, y)) + 40;
+            return n;
+        };
+        const int full = shown(255);
+        QVERIFY2(full > 10, qPrintable(QString("at full %1 px").arg(full)));
+        for (int intensity : { 121, 89, 64, 13 })
+        {
+            const int lit = shown(intensity);
+            QVERIFY2(lit > full / 2, qPrintable(QString("at %1 it drew %2 px of %3").arg(intensity).arg(lit).arg(full)));
+        }
+        QCOMPARE(shown(0), 0);
+    }
+}
+
 QTEST_MAIN(StudioWins_Test)

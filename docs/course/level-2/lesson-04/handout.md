@@ -35,6 +35,7 @@ go on the scenery, never at the cost of light on the singers.
 | **Effect palette** | A palette that plays an effect. Made with **+ Palette → Effect**, which opens the **effect designer**: the effect is picked in the **effect browser** and kept with **Save in This Show…**. |
 | **Sparkle** | Pixels flash and fade at random, like glitter. |
 | **Wave** | Brightness that travels across the lights (here, *Rainbow* with one colour: it sweeps that colour across them). |
+| **Finish** | On an early GO, the wave already crossing the stage runs out to its last light while the next cue starts. |
 | **Its own colour** | A colour that belongs to the effect only: the sparkle glints white while the steps stay in the chorus colour. |
 | **Eye candy** | Light that looks good on its own (moving scenery, sparkle) but doesn't light the people. |
 
@@ -118,7 +119,9 @@ Switch roles after each part.
 The sparkle plays for as long as the cue does (**Runs: Loop**, on the **Timing** tab in the Look
 Editor); **Once** or **N times** stop it after that many runs. A wave such
 as Breathe runs whole breaths: on **Once** it rises, falls and stops on its
-floor, and its **Length** is that one breath.
+floor, and its **Length** is that one breath. If GO comes early, a wave
+finishes while the next cue starts; a sparkle has no end, so it fades out
+(try it in *Done early?*).
 
 ![The steps sparkle](../../images/lesson-2-4/rig-dance-sparkle.png)
 
@@ -213,3 +216,35 @@ usual.
    are in the effect row's **⋯ → Fade In / Out**.)
 4. When would a sparkle that snaps on be right, and when would it be
    wrong? Think about the cue's fade.
+
+**GO comes early.** The singer jumps in, and you press GO while a wave is
+still crossing the stage. See what the wave does, on a copy of your show.
+
+1. In the song's folder, **+ Palette → Effect**. **Try on**, pick
+   **Steps**, search `Breathe` and click it.
+2. On the **Shape** tab, under **Spread**, set the first box to **1** and
+   change **In look order** to **Stage left to right**. On the **Timing**
+   tab: **Runs** **Once**, **Length** **6**. **On the next GO** already says
+   **Finish the wave**. **Save in This Show…** and name it `Step Wave`.
+3. Click **1.0.6 Dance Break**, **+ Cue**, name it `Wave 1`, and set its
+   **Mode** to **Block**. Drop **Steps**, then **Blue**, **Full** and **Step
+   Wave** onto its row. Right-click the cue → **Duplicate**. It asks; choose
+   **Duplicate** again, because the copy has to start the wave, not track
+   it. Name the copy `Wave 2`.
+4. On the **Run** tab, click `Wave 1` and press **GO**. Count to four, then
+   press **GO** again.
+   - *You should see:* the first wave carries on across the steps to the
+     last light, while the second starts behind it on your GO.
+5. **Edit Effect** on **Step Wave**, **Timing** tab: set **On the next
+   GO** to **Start over**, then **Update “Step Wave”**. Play the two cues again.
+   - *You should see:* the first wave is cut off, and only the second plays.
+
+   ![The same two cues set each way](../../images/lesson-2-4/early-go-waves.png)
+
+   This picture is of a wave that goes out from the center. Each row is one
+   light. Find the GO. Which lights would the audience see go out?
+6. Which one would you want under a ballad? Is there a moment where the cut
+   is right?
+7. Now think of the other effects. A sparkle has no last step, so it fades
+   out. Heads that are sweeping go to where the next cue wants them. Why
+   would it look wrong if they finished their sweep first?

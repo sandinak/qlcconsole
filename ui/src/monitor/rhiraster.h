@@ -106,8 +106,18 @@ private:
     bool ensureRhi();
     bool ensureTargets(const QSize &pixels, int samples);
     void releaseTargets();
+    /**
+     * The depth range the next frame is mapped over, for one that spans
+     * @a zNear (the nearest) to @a zFar: the last frame's while it fits, in
+     * whole steps where it has to grow. It was each frame's own span, light
+     * included, and a changing light moved it from frame to frame: surfaces
+     * that touch (a bar's edge on its step, a clear riser's two faces) came
+     * out in a different order each time, a fine flicker over the whole rig.
+     */
+    void keepDepthRange(float zNear, float zFar);
 
 private:
+    float m_zNear = 0.0f, m_zFar = 0.0f;    ///< keepDepthRange(); equal: none yet
     QRhi *m_rhi = nullptr;
     QOffscreenSurface *m_surface = nullptr;
     QRhiBuffer *m_vbuf = nullptr;

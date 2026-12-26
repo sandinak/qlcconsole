@@ -75,6 +75,9 @@ public:
     QToolButton *menuButton() const { return m_menuButton; }
     /** Its words without the warning sign: the board's name, or "N Surfaces". */
     QString chipText() const;
+    /** Every board listed is unplugged with only its automatic set-up: the
+     *  chip is grey and says Not Connected, without a warning. */
+    bool isQuiet() const;
     State state() const { return m_state; }
     /** The sign ahead of the words while the state is not Normal. */
     static QString warningGlyph() { return QStringLiteral("\u26A0"); }
@@ -92,7 +95,7 @@ public:
     /** The chip is lit (about a second) after a page change, so a board
      *  with no lamps and no screen still shows it. */
     bool isFlashing(quint32 universe) const { return m_flash.contains(universe); }
-    /** The whole menu (the arrow, a right-click): each listed board a
+    /** The whole menu (the arrow; a right-click has it too, with Hide): each listed board a
      *  submenu, then Control Surfaces…. The caller owns it. */
     QMenu *menu();
     /** @p universe's submenu's content: Map, Send to Board Again, Profile,
@@ -109,9 +112,6 @@ public:
      *  red, blinking, for kStopWarnMs. */
     bool warnsStop(quint32 universe) const { return m_stopWarn.contains(universe); }
     static constexpr int kStopWarnMs = 10000;
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
 public slots:
     void rebuild();
@@ -136,6 +136,7 @@ private:
         QStringList problems;   ///< what is wrong, in words
         bool missing = false;
         bool conflict = false;
+        bool quiet = false;     ///< not connected, and the show has nothing of its own on it
     };
     void popupMenu();
     void fillPages(QMenu *into, quint32 universe);

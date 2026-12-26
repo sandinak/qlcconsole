@@ -147,6 +147,10 @@ private slots:
      *  and off, a show with no video included; no new menu bar item */
     void theViewMenuTurnsEachPartOnAndOff();
 
+    /** A clip set to a screen that isn't there (the projector unplugged)
+     *  plays in a small window, never full screen or on top of the console */
+    void aClipWhoseScreenIsMissingStaysOffTheConsole();
+
     /** Shots: the Shows tab at 1024x640, 1280x800, 1470x956 with a video
      *  under the playhead, docked and in its own window (QLC_SHOT_DIR) */
     void viewerShots();

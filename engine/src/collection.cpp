@@ -28,7 +28,10 @@
 
 #include "mastertimer.h"
 #include "collection.h"
+#include "showtreecontroller.h"
 #include "monitorproperties.h"
+#include "qlcpalette.h"
+#include "scene.h"
 #include "universe.h"
 #include "function.h"
 #include "doc.h"
@@ -296,6 +299,34 @@ FunctionParent Collection::functionParent() const
     return FunctionParent(FunctionParent::Function, id());
 }
 
+bool Collection::hasNoIntensity() const
+{
+    const QList<quint32> members = functions();
+    bool looks = false;
+    for (quint32 fid : members)
+    {
+        const Function *f = doc()->function(fid);
+        const Scene *s = qobject_cast<const Scene *>(f);
+        if (s == nullptr)
+        {
+            if (f != nullptr)
+                return false;       // a matrix, a chaser: its own levels
+            continue;
+        }
+        if (!s->values().isEmpty())
+            return false;
+        const QList<quint32> palettes = s->palettes();
+        for (quint32 pid : palettes)
+            if (const QLCPalette *p = doc()->palette(pid))
+            {
+                if (p->type() == QLCPalette::Dimmer || p->type() == QLCPalette::Effect)
+                    return false;
+                looks = looks || p->type() == QLCPalette::Color;
+            }
+    }
+    return looks;
+}
+
 void Collection::preRun(MasterTimer *timer)
 {
     Doc *doc = this->doc();
@@ -309,6 +340,7 @@ void Collection::preRun(MasterTimer *timer)
                           ? 0 : overrideFadeInSpeed();
         doc->monitorProperties()->setLiveBlocking(m_blocking, fade);
     }
+    const bool noIntensity = m_flashPlays && hasNoIntensity();
     {
         QMutexLocker locker(&m_functionListMutex);
         m_runningChildren.clear();
@@ -352,6 +384,8 @@ void Collection::preRun(MasterTimer *timer)
             // started it chose a priority).
             function->setFadePriority(m_hitOverride && fadePriority() == Universe::Auto
                                       ? int(Universe::HitOverride) : fadePriority());
+            if (Scene *scene = noIntensity ? qobject_cast<Scene *>(function) : nullptr)
+                scene->setColourOnly(true, QSet<quint32>(m_functions.constBegin(), m_functions.constEnd()));
             function->setInheritedSpeedMaster(effectiveSpeedMaster());
             // The curve of the fades it is started with: its cue's.
             function->setInheritedFadeShape(inheritedFadeShape() != 0 ? inheritedFadeShape() : hitFadeShape());
@@ -558,7 +592,10 @@ void Collection::unFlash(MasterTimer *timer)
     if (m_flashStarted && flashing())
     {
         m_flashStarted = false;
-        stop(FunctionParent::master());
+        // A hit plays out (its Hold) and ends by itself; a hazard's stops now.
+        ShowTreeController *st = doc() != nullptr ? doc()->showTree() : nullptr;
+        if (st == nullptr || !st->hitPlaysOut(id()))
+            stop(FunctionParent::master());
     }
     Function::unFlash(timer);
 }

@@ -39,6 +39,7 @@ private slots:
     void installWritesTheUserFolderAndLoads();
     void installNeverOverwritesADefinitionAlreadyHere();
     void fileNamesAreSafe();
+    void aListOverAWeekOldIsStale();
     void everyIndexedDefinitionLoads();
 
 private:

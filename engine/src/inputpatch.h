@@ -154,6 +154,12 @@ public:
     /** The device's channel for the show's @p channel (the inverse). */
     quint32 deviceChannel(quint32 channel) const;
 
+    /** The device channels beside @p channel that are the same control of
+     *  the board (SurfaceLayout::folds(): the X-Touch One's one fader is any
+     *  of a Mackie desk's nine): what it is sent, they are sent too. Empty
+     *  on every other board. */
+    QList<quint32> feedbackTwins(quint32 channel) const;
+
     /** Set a parameter specific to the patched plugin */
     void setPluginParameter(QString prop, QVariant value);
 
@@ -213,6 +219,15 @@ private:
     /** Device channel -> show channel (setChannelMap()); guarded by
      *  m_inputBufferMutex, which every value takes anyway */
     QVector<quint32> m_channelMap;
+    /** Reads the folds of the profile's layout: once, as it is given. */
+    void readFolds();
+    /** The channel the board means by device channel @p channel: folded,
+     *  then this show's (m_inputBufferMutex held). */
+    quint32 heardAs(quint32 channel) const;
+    /** Device channel -> the control it is one of, and each control's
+     *  others to send to; both guarded by m_inputBufferMutex. */
+    QHash<quint32, quint32> m_folds;
+    QHash<quint32, QList<quint32>> m_foldTwins;
     /** The plugin's values to HazardFastPath, on its own thread */
     QMetaObject::Connection m_hazardConnection;
     /** The device's, on the device's thread; the plugin's

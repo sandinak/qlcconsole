@@ -80,7 +80,9 @@ public:
     ChaserRunner(const Doc* doc, const Chaser* chaser, quint32 startTime = 0);
     ~ChaserRunner();
 
-private slots:
+public slots:
+    /** The chaser was edited. Its own runner is told by the chaser
+     *  (Chaser::slotRunnerChanged()), its runner lock held. */
     void slotChaserChanged();
 
 private:

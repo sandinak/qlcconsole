@@ -195,6 +195,7 @@ private:
 
     /** The tests drive ticks by hand; a friend instead of a test-side
      *  `#define private public`, which breaks standard headers. */
+    friend class SteppedShow;       // the tests' hand-stepped clock
     friend class PadRun_Test;
     friend class SystemTuning_Test;
     friend class ShowTree_Test;
@@ -202,6 +203,7 @@ private:
     friend class PixelBoxes_Test;
     friend class SurfaceSim_Test;   // the surface simulator's (docs/dev/SURFACE_TESTS.md)
     friend class SurfacePages_Test;
+    friend class XTouchOne_Test;
     friend class PadSim_Test;
     friend class PmjSim_Test;
     friend class UniverseSched_Test;  // the matrix share, ticked by hand

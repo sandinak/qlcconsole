@@ -166,7 +166,7 @@ public:
      *  space), parented to @a parent -- public for tests and pictures. */
     class QMenu *effectsContextMenu(QTreeWidgetItem *clicked, QWidget *parent);
 
-    /** ⇧⌘N (and Edit ▸ New …) here: in the Workbench, what is loaded takes
+    /** ⌘N (and Edit ▸ New …) here: in the Workbench, what is loaded takes
      *  it (a collection a new scene layer, a chaser a new step:
      *  Workbench::newHere()); else by the section -- Scenes: a new scene in
      *  the folder of the row selected (one undo step), selected, loaded and

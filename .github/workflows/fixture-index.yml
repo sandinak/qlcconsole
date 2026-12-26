@@ -15,7 +15,9 @@ name: Fixture index
 
 on:
   push:
-    branches: [next]
+    # next publishes; a claude/** branch that changes these files only
+    # builds and reports (a check of the job before it reaches next).
+    branches: [next, 'claude/**']
     paths: ['tools/fixture-index.py', '.github/workflows/fixture-index.yml']
   schedule:
     - cron: '17 4 * * *'
@@ -62,6 +64,9 @@ jobs:
         working-directory: upstream/ofl
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          # fixtures/register.json is generated, not committed (OFL's
+          # `npm run build:register`); the export reads it.
+          node cli/build-register.js
           node cli/export-fixture.js -p qlcplus_4.12.2 -a -o "$RUNNER_TEMP/ofl-qxf"
 
       - name: Install lxml
@@ -89,7 +94,11 @@ jobs:
           test "$n" -ge 1500
 
       - name: Publish to the fixture-library branch
-        if: github.event_name != 'workflow_dispatch' || inputs.publish
+        id: publish
+        if: >-
+          github.event_name == 'schedule'
+          || (github.event_name == 'push' && github.ref == 'refs/heads/next')
+          || (github.event_name == 'workflow_dispatch' && inputs.publish)
         run: |
           cd "$RUNNER_TEMP/site"
           cat > README.md <<'EOF'
@@ -106,3 +115,19 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Fixture index $(date -u +%F)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fixture-library
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # What the app reads, read back the way the app does (at the commit,
+      # so a CDN cache can't hide a bad publish).
+      - name: Check the published index
+        if: steps.publish.outcome == 'success'
+        run: |
+          url="https://raw.githubusercontent.com/${{ github.repository }}/${{ steps.publish.outputs.sha }}/fixture-index.json"
+          for i in 1 2 3 4 5 6; do curl -fsSL "$url" -o /tmp/published.json && break; sleep 10; done
+          python3 - /tmp/published.json <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          n = len(d['fixtures'])
+          print('published: %d fixtures, generated %s' % (n, d['generated']))
+          sys.exit(0 if d['format'] == 1 and n >= 1500 else 1)
+          PY

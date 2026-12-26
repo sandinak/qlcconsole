@@ -28,6 +28,10 @@
 #include "mastertimer.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showcontrol.h"
+#include "showtreecontroller.h"
+#include "programmercontroller.h"
+#include "lastlookeffect.h"
 
 bool FixtureRest::makesAtmosphere(const Fixture *fx)
 {
@@ -544,19 +548,35 @@ bool anyFadingOut(Doc *doc)
     return false;
 }
 
+/** Something started since the stop: a function running with a source. One the
+ *  stop asked to end has none, and is only waiting for the timer's next tick
+ *  (on a busy machine that can be a while). */
+bool anyStartedSince(Doc *doc)
+{
+    for (const Function *f : doc->functions())
+        if (f != nullptr && f->isRunning() && !f->sources().isEmpty())
+            return true;
+    return false;
+}
+
 /** At rest again once the last fade out is over -- a fading fader still
  *  writes the value it is leaving -- unless a cue started in the meantime:
  *  it owns the stage again. Gives up after @p triesLeft looks. */
 void restWhenFadedOut(Doc *doc, int triesLeft)
 {
     QTimer::singleShot(4 * int(MasterTimer::tick()), doc, [doc, triesLeft]() {
-        if (doc->masterTimer()->runningFunctions() > 0)
+        const bool running = doc->masterTimer()->runningFunctions() > 0;
+        if (running && anyStartedSince(doc))
             return;
-        if (anyFadingOut(doc) && triesLeft > 0)
+        if ((running || anyFadingOut(doc)) && triesLeft > 0)
         {
             restWhenFadedOut(doc, triesLeft - 1);
             return;
         }
+        // Move in black still holds the next cue's colours and gobos until it
+        // looks again: written after the rest, they stayed up.
+        if (doc->programmer() != nullptr)
+            doc->programmer()->letGoOfMoveInBlack();
         FixtureRest::putAllAtRest(doc);
     });
 }
@@ -583,6 +603,15 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
     // And every curtain where it is, mid-move too, before its cue lets go.
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
         rules->holdStageMachinery();
+    // A timeline this ends takes no look to hold.
+    if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
+        rules->noteStopAll();
+    // Design and Rehearsal: each cue list keeps its place, as with Stop.
+    if (doc->showControl() != nullptr)
+        doc->showControl()->keepPlaces();
+    // What holds lights up with nothing playing goes with the rest, over the
+    // same fade.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
     MasterTimer *mt = doc->masterTimer();
     // Both return once every function has stopped; their faders may still
     // be fading out (a scene's own fade out, or this one).
@@ -590,7 +619,24 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
         mt->stopAllFunctions();
     else
         mt->fadeAndStopAll(fadeMs);
+    // Again: a timeline that ended by itself in between.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
+    // The Show Tree's cue in edit stays off too, until it is asked for.
+    if (doc->showTree() != nullptr)
+        doc->showTree()->holdForStop();
     restAfterStop(doc);
+}
+
+void FixtureRest::letGoOfHolds(Doc *doc, uint fadeMs)
+{
+    if (doc == nullptr)
+        return;
+    if (doc->programmer() != nullptr)
+        doc->programmer()->setHighlightActive(false, fadeMs);
+    if (doc->lastLook() != nullptr)
+        doc->lastLook()->keepOnly(doc->outputRuleKeeper() != nullptr
+                                      ? doc->outputRuleKeeper()->stageMachineryHeldIds() : QSet<quint32>(),
+                                  fadeMs);
 }
 
 void FixtureRest::restAfterStop(Doc *doc)

@@ -55,6 +55,8 @@ private slots:
     void manualActivation();
     void keyboardNextPrevious();
     void submasterWorksAfterSliderModeRoundTrip();
+    void theSideFaderCrossfadesByHand();
+    void theSideFaderPicksCues();
 
     void input();
 

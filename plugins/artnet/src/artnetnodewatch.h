@@ -100,6 +100,11 @@ public:
     QList<Issue> issuesFor(const QHostAddress &target, bool broadcast,
                            quint16 portAddress) const;
 
+    /** Whether a node that takes what is sent to @a target on @a portAddress
+     *  has ever answered: that node, or for a @a broadcast any with an output
+     *  port there. A node since gone silent still has: issuesFor() says it. */
+    bool hasHeard(const QHostAddress &target, bool broadcast, quint16 portAddress) const;
+
     /** Every node heard so far (for tests and diagnostics) */
     int nodeCount() const { return m_nodes.count(); }
 

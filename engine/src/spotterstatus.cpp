@@ -28,7 +28,7 @@ namespace
 {
 /* The Akai and Novation 128-colour palettes share these entries (the layout
    files' lampColours table). */
-const uchar kOff = 0, kDimWhite = 2, kWhite = 3, kRed = 5, kAmber = 9, kGreen = 21, kBlue = 45;
+const uchar kOff = 0, kDimWhite = 2, kWhite = 3, kRed = 5, kAmber = 9, kYellow = 13, kGreen = 21;
 
 /* The MIDI channel offsets of a board's lamp behaviours (the profile's
    "MidiChannel" is this plus the line's): Akai's 100% brightness, pulse
@@ -112,13 +112,23 @@ SpotterStatus::State SpotterStatus::of(const OutputRuleKeeper *k, quint32 id, bo
     {
         if (!k->isBurstHazard(hz))
         {
+            // On is on, whatever its kind: armed is only the leave for it.
+            firing = firing || k->hazardLive(hz);
             armed = armed || k->isSpotterArmed(id);
+            // One they must hold as well: armed and holding is their part of the GO.
+            ready = ready || (k->mustHold(hz) && k->isSpotterArmed(id) && k->isSpotterHolding(id));
             continue;
         }
         called = called || k->hazardHoldCall(hz) != OutputRuleKeeper::NoCall;
         if (k->hazardLive(hz))
         {
             firing = true;
+            continue;
+        }
+        // A dry run: their part is in, and stays in while they hold; nothing is out.
+        if (k->hazardDryRunning(hz))
+        {
+            ready = true;
             continue;
         }
         switch (k->hazardHoldCallFor(hz, id))
@@ -163,7 +173,7 @@ QString SpotterStatus::word(State state)
         case Standby: return QObject::tr("STANDBY");
         case Ready: return QObject::tr("READY");
         case Refused: return QObject::tr("REFUSED");
-        case Firing: return QObject::tr("FIRING");
+        case Firing: return QObject::tr("ACTIVE");
         case Cut: return QObject::tr("CUT");
         case Armed: return QObject::tr("ARMED");
         case StateCount: break;
@@ -215,13 +225,13 @@ SpotterStatus::Look SpotterStatus::look(State state, bool urgent)
                 set(kOff, QObject::tr("off"), QColor(0x00, 0x00, 0x00), Dark, QObject::tr("dark"));
             break;
         case Safe:
-            set(kBlue, QObject::tr("blue"), QColor(0x00, 0x00, 0xff), Steady, QObject::tr("steady"));
+            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Steady, QObject::tr("steady"));
             break;
         case Standby:
             set(kAmber, QObject::tr("amber"), QColor(0xff, 0x54, 0x00), Pulse, QObject::tr("slow pulse"));
             break;
         case Ready:
-            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Steady, QObject::tr("steady"));
+            set(kYellow, QObject::tr("yellow"), QColor(0xff, 0xff, 0x00), Steady, QObject::tr("steady"));
             break;
         case Refused:
             set(kRed, QObject::tr("red and white"), QColor(0xff, 0x00, 0x00), Alternate, QObject::tr("alternating"));
@@ -235,7 +245,7 @@ SpotterStatus::Look SpotterStatus::look(State state, bool urgent)
             set(kDimWhite, QObject::tr("white"), QColor(0x7f, 0x7f, 0x7f), Dim, QObject::tr("dim"));
             break;
         case Armed:
-            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Blink, QObject::tr("slow blink"));
+            set(kYellow, QObject::tr("yellow"), QColor(0xff, 0xff, 0x00), Blink, QObject::tr("slow blink"));
             break;
         case StateCount:
             break;

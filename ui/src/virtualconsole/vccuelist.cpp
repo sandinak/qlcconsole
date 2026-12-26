@@ -428,6 +428,10 @@ bool VCCueList::copyFrom(const VCWidget *widget)
     /* Sliders mode */
     setSideFaderMode(cuelist->sideFaderMode());
 
+    /* What the buttons do */
+    setPlaybackLayout(cuelist->playbackLayout());
+    setNextPrevBehavior(cuelist->nextPrevBehavior());
+
     /* Common stuff */
     return VCWidget::copyFrom(widget);
 }

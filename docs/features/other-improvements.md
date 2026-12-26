@@ -44,7 +44,8 @@ When something holds the rig over the show, the footer says so in one
 amber chip: **Overrides: Park (3), Hold at end · Clear**. It lists Park,
 Highlight, Hold at end, Quick focus and Blind, and is hidden when none of
 them is on. Click it to let go of all of them at once (Quick focus asks
-first if it has unsaved offsets). If the rig looks wrong and you don't
+first if it has unsaved offsets). **Stop All** and **Fade and stop** let go
+of Highlight and Hold at end too, but never of Park. If the rig looks wrong and you don't
 know why, look there first.
 
 **Busking over cue 2.5** joins the list when a scene, chaser or effect you
@@ -137,8 +138,8 @@ In Operate use **Hazard kill**.
 
 The footer is the one place that says whether the show is safe to run and
 what is holding the rig. Each chip has an icon; hover any chip for what it
-says in full. **View ▸ Footer** puts away a chip you don't need on this
-computer; the chips that report a safety state are always shown (marked
+says in full. Right-click a chip and choose **Hide** to put away one you don't need on this
+computer, and bring it back in **View ▸ Footer**; the chips that report a safety state are always shown (marked
 *always* below).
 
 | Chip | What it tells you | More |
@@ -219,6 +220,8 @@ problem can be fixed on the spot. It checks for:
 - **controllers and MIDI devices not connected** — a device a universe's
   input is patched to that is switched off, asleep or unplugged (see
   [Controllers and MIDI devices coming and going](connections.md#controllers-and-midi-devices-coming-and-going));
+- **boards that came back silent** — plugged in again, but nothing has
+  arrived from them since. It goes as soon as anything does;
 - **channels the Simple Desk is holding** — a channel touched on the desk
   overrides every look and scene until released, so a look that "doesn't
   change the fixture" is often this. Listed by universe and channel, with
@@ -254,6 +257,28 @@ repair view, which shows where the file breaks and why, offers repairs it
 has already tried, and closes again when you're done. Once it's saved, the
 definition loads without restarting.
 
+### Problems stay until you have seen them
+
+A press that was refused (*X-Touch: Lanterns is not a Show Tree cue's
+layer.*), a hazard's reason to stay dark, a device gone: these stand in
+**amber** in the footer. A message that comes after one is shown beside it,
+never in its place.
+
+- **×** dismisses it. A click on its words opens the list below.
+- Left alone for a minute (20 seconds in Operate, so the footer's chips are
+  back) it folds into a small **⚠ 1** at the right of the footer. That stays
+  until you click it: the number is how many problems you haven't seen.
+- The same problem again is one line with a count. An amber line above the
+  tabs that another line takes the place of is counted the same way.
+
+**Recent messages**, in the window a click on the status chip or on **⚠ 1**
+opens, lists what the footer and the line above the tabs said since the app
+started, with the times, newest first, problems marked. It holds the last
+300 and doesn't hold up the show: GO still works while it is open. They are
+also on disk, a file for each run named *messages-…* in the boards' log
+folder (**Board Log… ▸ Show in Finder** / **Open Folder**), unless **Keep
+board logs on disk** is off.
+
 ## Cloud storage
 
 Show files, fixture definitions and scripts often live in a synced folder
@@ -280,11 +305,38 @@ out of reach, that wait used to hang the whole startup.
   and **Fetch Definitions** in the footer restores each one once its
   definition is back.
 
+## Finding a control by name
+
+**Search this console…** is in the Virtual Console tab's tools, in Design
+and in Operate (⌘F goes to it). Type what you want and the matches are
+listed under it, best first: the control, what it does, and the frame and
+page it is on. ↑ ↓ move through them, **Return** or a click goes to one, Esc
+clears the search. It finds a control by:
+
+- **its name**, or a frame's page by the page's name;
+- **what it plays**: a cue list, scene, effect, hit or group, and what is
+  inside it (a cue in its list, a scene in its collection);
+- **its key** (`F7`) or the board control it is on (`Fader 3`);
+- **a fixture it moves** (`curtain`), from three letters;
+- **a DMX address it moves**: `3.45` is universe 3, channel 45 (`U3.045` and
+  `u3 45` too). The slider set on that very channel comes first, then
+  whatever plays it. An address is also found as a control's own input.
+
+Going to one opens the frames round it if they are folded, turns them to its
+page, scrolls to it and marks it with a yellow ring for a few seconds; in
+Design it is selected too. **The search only looks.** Nothing is pressed,
+played or changed, no page turns while you type, and the keys you type in it
+never reach a button or GO, Space included.
+
+The same search for a board's keys is in
+[the Control Surfaces window](control-surfaces.md#finding-a-job-on-a-board).
+
 ## Plot layers panel
 
 A docked, tree-based organizer for everything on the 2D map — fixtures,
 trusses, platforms, targets, power sources, images — each layer with its own
-visibility, lock, and stacking order, plus a separate nested **group** tree
+visibility, lock, and place in the order
+([the top of the list draws on top](lighting-studio.md#what-draws-on-top)), plus a separate nested **group** tree
 for spatial select-together groupings underneath it. New items land on
 whichever layer is currently active.
 
@@ -297,7 +349,7 @@ visually-similar folder kinds.
 
 - **Two locks: the object's and the layer's.** An object's right-click menu
   has **Lock Position** (that object; it stays selectable and its row shows
-  a padlock) and **Lock Layer “Rig”** (everything on the layer). Everything
+  a padlock) and **Lock Plot Layer “Rig”** (everything on the layer). Everything
   locked is outlined in red. A Stage Group's **Lock** locks everything in
   it. See
   [Locks](lighting-studio.md#locks) -- including what happens to a 0.2
@@ -312,9 +364,9 @@ visually-similar folder kinds.
   "Fixture Groups" when they span layers. Right-click a group's row to move
   its fixtures to another layer, lay it out again from the stage, or remove
   it from a truss/tower.
-- **Select All Similar** on a fixture group's row selects the other groups
-  of the same fixtures laid out the same way (the four step fronts find each
-  other); on a fixture, every fixture of the same model and mode. Selecting
+- **Select ▸ All Similar Groups** on a fixture group's row selects the other groups
+  in the same folder made of the same fixtures (the four step fronts find each
+  other); **All with the Same Fixtures** adds those in other folders; on a fixture, every fixture of the same model and mode. Selecting
   plot items also selects their rows here.
 
 ## Edit a Stage Group in the Studio
@@ -497,12 +549,11 @@ there carry over.
   Studio, Tree, Console, Desk), then icons alone. It re-measures when you
   resize, switch the Workspace view, or put a tab in its own window, and
   Run always stays on the bar. A tab's tooltip always has its full name.
-- **Footer**: whether it shows **the engine load** (off unless you turn
-  it on), **the power estimate** (only for a show with its power set up in
-  the Lighting Studio), **the grand master** and **the speed masters**, and how the
-  speed masters show their beat (**Speed master beat**: Blink, Bar across
+- **Footer**: how the speed masters show their beat (**Speed master beat**: Blink, Bar across
   each beat or No beat; **Show the beat**: Always, or Only while something
-  on it plays). See [Speed masters](effects.md#speed-masters).
+  on it plays). See [Speed masters](effects.md#speed-masters). Which chips
+  the footer shows is chosen in **View ▸ Footer**
+  ([The footer, chip by chip](#the-footer-chip-by-chip)).
 - **Always show scroll bars**: draw every scroll bar all the time. macOS
   normally shows them only while you scroll (when **System Settings ▸
   Appearance ▸ Show scroll bars** is *Automatically* or *When scrolling*),
@@ -738,6 +789,12 @@ How it keeps the show safe:
 - **It is the same GO.** The page sends the command by the route every
   other GO takes (the console's keys, the Run tab, the pad, OSC), so cues
   hold the Design previews and play exactly as from the console.
+
+- **A late GO is not played.** A GO that a stalled Wi-Fi delivers more than
+  two seconds after the tap is refused, and the page says *Too late*. When
+  the console doesn't answer for two seconds, the page says **NO LINK** and
+  its GO is off until it is back; it reconnects by itself. STOP is always
+  tried.
 
 The page drives the cue list the console's Run tab plays (the one picked
 there, else the show's main list), the same list as the console's game

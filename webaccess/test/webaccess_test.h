@@ -164,6 +164,11 @@ private slots:
     void goFromThePageIsTheWebRoute();
     void remoteGoIsOffByDefault();
     void thePinIsAskedOncePerSession();
+    /** QLC+RUN|at|<stamp>|go: played when fresh, never when it is old. */
+    void aLateGoFromThePageIsNotPlayed();
+    /** Two lasers, two phones, the whole list by GO: armed once, on from
+     *  the setup cue through the next ones; armed late; one phone gone. */
+    void twoPhonesClearTwoLasersThroughTheShow();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
@@ -250,6 +255,9 @@ private slots:
      *  (main thread's path; logged with its station), hold and arm still
      *  want the PIN, a bad card or an unpaired name kills nothing */
     void aPairedPhoneKillsBeforeItsPin();
+    /** A spotter's phone says which of theirs are dry, and which one fires
+     *  for real though its kind starts dry */
+    void thePhoneSaysDryAndLive();
     /** Q443 A on the network thread's path, the main thread stalled; the
      *  others (bad card, a name without the PIN, a crew page) kill nothing */
     void aPairedPhonesKillTakesTheFastPathBeforeItsPin();
@@ -277,6 +285,10 @@ private slots:
      *  keeps it paired; a new QR (reissue) or a removal lets it go; and
      *  pairing is no PIN. */
     void aQrPairsAPhoneToItsSpotterAlone();
+    /** The crew PIN lets a paired spotter's phone hold, on the show network
+     *  and the crew's; it never works GO, an unpaired phone stays locked,
+     *  and a new crew PIN takes the hold away */
+    void theCrewPinLetsASpottersPhoneInAndNoFurther();
     void aPhoneIsThereOnlyWhileItBeats();
     void webAccessGoneTakesItsPhonesWithIt();
     void aPageWithoutThePinIsNoPhone();
@@ -292,7 +304,8 @@ private slots:
     /** Safety re-check SF-2, N-d: after a spotter change ARM says release
      *  (the page says how to go on) and goes again after one HOLD up; a
      *  pairing that waits in a phones-off show lets the page pick a name. */
-    void armAfterASpotterChangeNeedsOneLift();
+    void armAfterASpotterChangeIsOneTap();
+    void aRunningHazardsPhoneSaysWhatItIsDoing();
     void aWaitingPairingCanPickInAPhonesOffShow();
     /** Safety review S1: a page that picked a name in the show before is no
      *  spotter in a phones-on show that has the name, not even for ARM,
@@ -307,9 +320,21 @@ private slots:
      *  it, for the Run tab), then GO when the cue fires and the next
      *  standby after; its beats make it a phone that is there. */
     void aCrewStationGetsItsStandbyThenItsGo();
+    /** The ready check over real sockets: a station and a spotter asked at
+     *  once, each answers on its own page; a page gone is Left; the answer
+     *  arms nothing; a page without its PIN is not asked */
+    void theReadyCheckAsksCrewAndSpotters();
     /** Another show's card (its show id) or a token not the station's
      *  pairs nothing */
     void aCrewCardOfAnotherShowPairsNothing();
+    /** A curtain pulled by hand: its cue calls the station by itself, and
+     *  only that station's Done says the move is made */
+    void aCrewPhoneSaysTheCurtainIsDone();
+    /** The same cue fires a laser, during a ready check: the station gets
+     *  its move and no word of the laser, Done answers the move only and
+     *  "in place" the check only; the laser's spotter is asked too, and
+     *  neither answer arms it */
+    void aHandMoveAndAHazardInOneCueOnTheCrewPhone();
     /** A station's page without the show's PIN hears {locked:true} and
      *  nothing else (no station, mode, cue or call words); a wrong PIN
      *  changes nothing; a show with no PIN locks every page */

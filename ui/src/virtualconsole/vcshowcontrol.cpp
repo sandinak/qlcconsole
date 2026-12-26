@@ -787,6 +787,9 @@ bool VCShowControl::loadXML(QXmlStreamReader &root)
         return false;
     }
 
+    /* Widget commons: its ID, caption and page */
+    loadXMLCommon(root);
+
     QXmlStreamAttributes attrs = root.attributes();
     if (attrs.hasAttribute(KXMLQLCVCShowControlFunction))
         setShow(attrs.value(KXMLQLCVCShowControlFunction).toString().toUInt());

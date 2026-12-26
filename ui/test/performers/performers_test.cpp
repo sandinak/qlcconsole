@@ -958,7 +958,7 @@ void Performers_Test::performersDrawOnEveryFrame()
     for (int i = 0; i < 3; ++i)
     {
         v.m_timerTick = true;
-        v.m_lastFrameAt.start();
+        v.m_lastValueAt.start();
         v.m_valueFrame = true;
         v.m_figureFaces.clear();
         v.grab();

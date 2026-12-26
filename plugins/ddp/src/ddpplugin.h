@@ -19,6 +19,7 @@
 #define DDPPLUGIN_H
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMutex>
 #include <QSet>
@@ -138,7 +139,7 @@ private:
         QByteArray frame;
         QSet<quint32> written;      ///< universes that gave this frame
         bool changed = true;        ///< not sent since it changed
-        qint64 sentAt = 0;          ///< ms, QDateTime
+        qint64 sentAt = 0;          ///< ms on m_clock
         quint8 seq = 0;
         int frames = 0;
     };
@@ -160,6 +161,7 @@ private:
     QUdpSocket *m_socket = nullptr;
     quint16 m_port = defaultPort;
     int m_keepAliveMs = keepAliveMs;
+    QElapsedTimer m_clock;          ///< started once; only ever goes forward
 };
 
 #endif

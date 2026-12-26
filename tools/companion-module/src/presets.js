@@ -73,7 +73,7 @@ export function buildPresets(step = 5) {
 		add(`hit_${n}`, button(`Hit ${n}`, `$(qlcconsole:hit_${n}_name)`, [act('hit', { which: n })],
 			[fb('hit_on', { n }, { bgcolor: 0xcc0000 }), fb('hit_armed', { n }, { bgcolor: 0x004488 })], DARK, '14'), hits)
 	}
-	add('hit_armed', button('Fire the armed hit', 'HIT', [act('hit', { which: 0 })]), hits)
+	add('hit_armed', button('The cue\'s H1', 'H1', [act('hit', { which: 0 })]), hits)
 
 	const dials = []
 	for (let n = 1; n <= MASTER_SLOTS; n++) {
@@ -96,7 +96,7 @@ export function buildPresets(step = 5) {
 
 	const structure = [
 		{ id: 'run', name: 'Run the show', definitions: [{ id: 'run', type: 'simple', name: 'Run', presets: run }] },
-		{ id: 'hits', name: 'Hits', definitions: [{ id: 'hits', type: 'simple', name: 'Hits (32, then the armed one)', presets: hits }] },
+		{ id: 'hits', name: 'Hits', definitions: [{ id: 'hits', type: 'simple', name: 'Hits (32, then the cue\'s H1)', presets: hits }] },
 		{ id: 'dials', name: 'Dials (Stream Deck +)', definitions: [{ id: 'dials', type: 'simple', name: 'Masters, Grand Master, walk the cues', presets: dials }] },
 	]
 	return { structure, presets }

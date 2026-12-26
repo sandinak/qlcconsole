@@ -156,9 +156,15 @@ private:
     QComboBox *m_owner;         ///< who it belongs to (RigOwner, docs/design/VENUES.md)
     QComboBox *m_behaves;       ///< what it behaves as (Fixture::Behaviour; -1: guessed)
     QLabel *m_behavesWhy;       ///< why the rest of it is greyed, if it is
+    /** Machinery: a motor, or a person and the crew station their call goes to */
+    QComboBox *m_movedBy = nullptr;
     /** A hazard's spotters (H1), and Edit Spotters… to the show's Hazards tab */
     QWidget *m_spotters = nullptr;
     QLabel *m_spottersText = nullptr;
+    /** A hazard's own limits (HazardLimitsDialog::words()), and Edit Limits… */
+    QWidget *m_limits = nullptr;
+    QLabel *m_limitsText = nullptr;
+    class QPushButton *m_limitsEdit = nullptr;
     QLabel *m_mountOn;
     QComboBox *m_towerPos;
     ColourSwatchButton *m_colour;

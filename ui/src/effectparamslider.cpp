@@ -213,6 +213,15 @@ void EffectParamSlider::restore()
         m_doc->effectScriptRunner()->updateEffectParams(m_paletteId);
 }
 
+void EffectParamSlider::follow(double value)
+{
+    if (m_previewing || isSliderDown())
+        return;
+    const QSignalBlocker block(this);
+    setValue(positionOf(value));
+    m_value = value;
+}
+
 void EffectParamSlider::commitNow()
 {
     m_settle->stop();

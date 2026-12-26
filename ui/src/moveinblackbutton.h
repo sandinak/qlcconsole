@@ -52,6 +52,10 @@ public:
     QAction *autoAction() const { return m_autoAction; }
     QDoubleSpinBox *leadSpin() const { return m_leadSpin; }
 
+    /** Room for the text and the arrow side by side, lit or not. */
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
 private slots:
     /** Switch, lead time and indicator from the controller */
     void sync();

@@ -102,14 +102,15 @@ A cue that goes early or late is as wrong as the wrong colour.
 | You see | Likely cause | Say |
 |---|---|---|
 | GO pressed on "Standby" | Nerves | "Only on the word GO." |
-| GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, then GO starts again." |
+| GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, **⇧**-click **Back**, then GO starts again." |
 | "The wrong cue went" | A row was loaded (Load or Enter) by mistake | "Read NEXT / STANDBY before you GO." |
 | Clicked a cue, nothing on STANDBY | In Operate a click only picks | "Now press **Load** (or Enter)." |
 | File → Open is greyed | They're in Operate | "Stop (two presses), then click **Operate** at the top right: it goes back to Design." |
 | A box says "The show is running…" | Going to Design while cues still run | "**Stop the Show and Edit** is fine in class; Stop first next time." |
 | Stop reads **Press Again** | The first press of Stop in Operate | "Press it again: two presses, so a stray click can't end the show." |
 
-**For the real show:** a show with a PIN (**File → Show Settings**) stays
+**For the real show:** a show with a PIN and **Going back to Design asks for
+the PIN** ticked (**File → Show Settings**; before 0.7 a PIN ticks it) stays
 in Operate until someone types the PIN, and can open straight into
 Operate. That keeps a running performance safe from a curious click at the
 desk. Leave it off in class, so groups can go back to Design.

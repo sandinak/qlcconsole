@@ -28,13 +28,11 @@
 
 #include "stagepane.h"
 #include "structurestudioview.h"
-#include "showtreecontroller.h"
+#include "onview.h"
 #include "inputoutputmap.h"
 #include "statecolours.h"
 #include "showlevel.h"
 #include "doc.h"
-
-using namespace ShowTree;
 
 StagePane::StagePane(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -58,6 +56,7 @@ StagePane::StagePane(Doc *doc, QWidget *parent)
     m_view->setStandOnCentreStage(true);
     m_view->setLocked(true);
     m_view->setLiveValues(true);
+    m_view->setOnViewTagShown(false);       // the line above the picture says it
     m_view->setMinimumSize(160, 120);
     v->addWidget(m_view, 1);
 
@@ -155,12 +154,6 @@ bool StagePane::wantedAtThisLevel()
     return lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
 }
 
-void StagePane::setLiveSource(const std::function<QString(bool *)> &source)
-{
-    m_liveSource = source;
-    refresh();
-}
-
 void StagePane::setCloseable(bool closeable)
 {
     m_close->setVisible(closeable);
@@ -174,21 +167,7 @@ void StagePane::setPlaneFromMenu(int plane)
 
 QString StagePane::liveText() const
 {
-    ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr)
-        return QString();
-    for (const Production &p : st->productions())
-        for (const CueList &l : p.lists)
-        {
-            const quint32 c = st->runningCue(l.id);
-            if (c != invalidId())
-                return tr("LIVE · %1").arg(st->cueLabel(l, l.indexOf(c)));
-        }
-    const quint32 pv = st->previewedCue();
-    if (pv != invalidId())
-        if (const CueList *l = st->listOfCue(pv))
-            return tr("PREVIEW · %1").arg(st->cueLabel(*l, l->indexOf(pv)));
-    return tr("Nothing playing");
+    return OnView::now(m_doc).text();
 }
 
 QString StagePane::blockedText() const
@@ -200,17 +179,12 @@ QString StagePane::blockedText() const
 
 void StagePane::refresh()
 {
-    bool playing = false;
-    QString live = m_liveSource ? m_liveSource(&playing) : QString();
-    if (live.isEmpty())
-    {
-        live = liveText();
-        playing = live.startsWith(tr("LIVE")) || live.startsWith(tr("PREVIEW"));
-    }
+    const OnView::State s = OnView::now(m_doc);
+    const QString live = s.text();
     if (m_live->text() != live)
         m_live->setText(live);
     const QString chip = QStringLiteral("QLabel { %1 border-radius: 3px; padding: 1px 6px; }")
-                             .arg(playing ? StateColours::chipStyle(StateColours::Live)
+                             .arg(s.kind != OnView::Nothing ? StateColours::chipStyle(s.role)
                                           : StateColours::outlineStyle(StateColours::Muted)
                                                 + StateColours::textStyle(StateColours::Muted));
     if (m_live->styleSheet() != chip)

@@ -624,6 +624,19 @@ public:
      */
     InputPatch* inputPatch(quint32 universe) const;
 
+    /** The board on @p universe's input, plugged in or not: a universe whose
+     *  device is away keeps its input (Universe::OfflinePatch), which says
+     *  what board it is and by which profile. What is drawn, named and
+     *  programmed by hand asks these; what a press does asks inputPatch(). */
+    /** A device is on @p universe's input now. */
+    bool isInputHere(quint32 universe) const;
+    /** The input kept for @p universe's device that is not here; false: none. */
+    bool keptInput(quint32 universe, Universe::OfflinePatch *kept = NULL) const;
+    /** The profile's name of the board there, here or kept; empty: none. */
+    QString boardProfileName(quint32 universe) const;
+    /** That profile; NULL when there is none, or it is not loaded. */
+    QLCInputProfile *boardProfile(quint32 universe) const;
+
     /**
      * What the fader on @p universe's input @p channel is, as the input
      * profile patched there declares it (QLCInputChannel::faderFact()):
@@ -1409,6 +1422,11 @@ signals:
     /** Notifies (InputOutputManager) of plugin configuration changes */
     void pluginConfigurationChanged(const QString& pluginName, bool success);
 
+    /** @p universe's kept input @p was takes @p line of @p pluginName, the
+     *  same board under another name (adoptSameBoards()): said just before it
+     *  is patched, so what this computer keeps for the board can follow. */
+    void keptInputAdopted(quint32 universe, const QString &pluginName, const QString &was, quint32 line);
+
     /** Kept offline patches reconnected (or were forgotten). */
     void offlinePatchesChanged();
 
@@ -1493,8 +1511,9 @@ public:
     QList<ShadowedProfile> shadowedProfiles() const { return m_shadowed; }
     /** One line each for the Control surfaces panel: "Your copy of the
      *  Akai APC40 mkII profile (…/InputProfiles/…) is older than the
-     *  built-in one: the built-in one is used." Empty: none. */
-    QStringList shadowedProfileNotes() const;
+     *  built-in one: the built-in one is used." Empty: none.
+     *  @a patchedOnly: only for the boards on an input now. */
+    QStringList shadowedProfileNotes(bool patchedOnly = false) const;
 
     /** Get a list of available profile names */
     /**

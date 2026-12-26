@@ -541,6 +541,11 @@ int main(int argc, char** argv)
         }
     }
 
+    /* kill -USR1 saves, kill -USR2 saves and quits, from another computer.
+       Only now: until the show is open there is nothing to save, and a
+       signal ends the app as it always did. */
+    app.listenForSignals();
+
     const int rc = qapp.exec();
     /* Web access goes before the App and its Doc: its network thread
        answers a phone's beat, lift and KILL straight into the Doc's

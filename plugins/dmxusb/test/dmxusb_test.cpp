@@ -21,11 +21,18 @@
 #include "dmxinterface.h"
 #include "enttecdmxusbopen.h"
 #include "enttecdmxusbpro.h"
+#include "stageprofi.h"
+#include "usbdmxlegacy.h"
+#include "vinceusbdmx512.h"
 #include "dmxusb_test.h"
 
 #include <QMutex>
 #include <QElapsedTimer>
 #include <QThread>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <thread>
 
 /* A USB DMX interface that records every write (the widget's thread sends
    on its own). */
@@ -72,6 +79,8 @@ class FakeProInterface final : public DMXInterface
 public:
     FakeProInterface(const QString &name, const QString &vendor, quint16 firmware)
         : DMXInterface("EN000001", name, vendor, 0x0403, 0x6001), m_firmware(firmware) {}
+    /** What was already waiting to be read when the question was asked */
+    static QByteArray s_queuedBefore;
     Type type() const override { return libFTDI; }
     QString typeString() const override { return "fake"; }
     bool open() override { m_open = true; return true; }
@@ -91,7 +100,7 @@ public:
         QMutexLocker l(&m_mutex);
         if (data.size() > 1 && data.at(1) == char(3))
         {
-            m_pending = QByteArray::fromHex("7e030500");
+            m_pending = s_queuedBefore + QByteArray::fromHex("7e030500");
             m_pending.append(char(m_firmware & 0xFF)).append(char(m_firmware >> 8));
             m_pending.append(QByteArray::fromHex("090128e7"));
         }
@@ -106,6 +115,70 @@ private:
     QMutex m_mutex;
     QByteArray m_pending;
 };
+
+QByteArray FakeProInterface::s_queuedBefore;
+
+/* A widget whose device misbehaves as hardware does: slow to open, pulled
+   out mid-show, input arriving in pieces. What it reads is queued with
+   feed(), one read at a time. */
+class FakeUnrulyInterface final : public DMXInterface
+{
+public:
+    FakeUnrulyInterface(Type type = libFTDI) : DMXInterface("FAKE0002", "Fake", "Test", 0x0403, 0x6001), m_type(type) {}
+    Type type() const override { return m_type; }
+    QString typeString() const override { return "fake"; }
+    bool open() override { m_opening = true; QThread::msleep(m_openMs); m_open = true; return true; }
+    bool openByPID(const int) override { return open(); }
+    bool close() override { m_open = false; return true; }
+    bool isOpen() const override { return m_open; }
+    bool reset() override { return true; }
+    bool setLineProperties() override { return true; }
+    bool setBaudRate() override { return true; }
+    bool setFlowControl() override { return true; }
+    bool setLowLatency(bool) override { return true; }
+    bool clearRts() override { return true; }
+    bool purgeBuffers() override { return true; }
+    bool setBreak(bool) override { return !m_pulled; }
+    bool write(const QByteArray &data) override
+    {
+        if (m_pulled)
+            return false;
+        QMutexLocker l(&m_mutex);
+        m_writes << data;
+        return true;
+    }
+    QByteArray read(int) override
+    {
+        QMutexLocker l(&m_mutex);
+        return m_input.isEmpty() ? QByteArray() : m_input.takeFirst();
+    }
+    uchar readByte(bool *ok = NULL) override { if (ok) *ok = false; return 0; }
+
+    QList<QByteArray> writes() { QMutexLocker l(&m_mutex); return m_writes; }
+    void feed(const QByteArray &data) { QMutexLocker l(&m_mutex); m_input << data; }
+    bool allRead() { QMutexLocker l(&m_mutex); return m_input.isEmpty(); }
+
+    std::atomic<int> m_openMs { 0 };
+    std::atomic<bool> m_opening { false };
+    std::atomic<bool> m_pulled { false };
+
+private:
+    const Type m_type;
+    std::atomic<bool> m_open { false };
+    QMutex m_mutex;
+    QList<QByteArray> m_writes;
+    QList<QByteArray> m_input;
+};
+
+/* A received DMX frame as the Pro hands it over: 7E 05 <len LSB> <len MSB>
+   <status> <start code> <channels> E7. */
+static QByteArray receivedDmx(const QByteArray &channels)
+{
+    const int len = channels.size() + 2;
+    QByteArray p = QByteArray::fromHex("7e05");
+    p.append(char(len & 0xFF)).append(char(len >> 8)).append(char(0)).append(char(0));
+    return p.append(channels).append(char(0xE7));
+}
 
 static const int Laser = 14;
 
@@ -340,6 +413,236 @@ void DMXUSB_Test::otherProStyleWidgetsAreNotJudgedByEnttecsNumbers()
     EnttecDMXUSBPro silent(new FakeDMXInterface(), 0, 0);
     QCOMPARE(silent.firmwareVersion(), quint16(0));
     QVERIFY(silent.rdmProblem().isEmpty());
+}
+
+/* A Pro in use as an input has DMX packets waiting when it is asked for its
+   firmware. One of 128-255 bytes has a length byte over 0x7F. */
+void DMXUSB_Test::aProsAnswerIsFoundBehindQueuedInput()
+{
+    FakeProInterface::s_queuedBefore = receivedDmx(QByteArray(150, char(9)));
+    EnttecDMXUSBPro pro(new FakeProInterface("DMX USB PRO", "ENTTEC", 0x012C), 0, 0);
+    FakeProInterface::s_queuedBefore.clear();
+    QCOMPARE(EnttecDMXUSBPro::firmwareText(pro.firmwareVersion()), QString("1.44"));
+
+    // Only other packets, never the answer: that is no answer.
+    FakeUnrulyInterface iface;
+    for (int i = 0; i < 10; i++)
+        iface.feed(receivedDmx(QByteArray(24, char(9))));
+    QByteArray payload;
+    QVERIFY(!EnttecDMXUSBPro::readResponse(&iface, char(3), payload));
+}
+
+void DMXUSB_Test::anUnpluggedOpenDmxIsAProblem()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+    EnttecDMXUSBOpen widget(iface, 0);
+    std::atomic<int> told { 0 };
+    widget.setProblemNotifier([&told]() { told++; });
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return !iface->writes().isEmpty(); }));
+    QVERIFY(widget.writeProblem().isEmpty());
+
+    iface->m_pulled = true;
+    QVERIFY2(waitFor([&]() { return told.load() > 0; }, 4 * WriteHealth::FailAfterMs),
+             "an unplugged Open DMX never said it stopped sending");
+    QVERIFY(!widget.writeProblem().isEmpty());
+}
+
+/* Closes line 0 of @p widget from a thread of its own: a close() that never
+   returns fails the test instead of hanging it. Then @p widget is leaked:
+   deleting it would hang as well. */
+static bool closeReturns(DMXUSBWidget *widget)
+{
+    auto closed = std::make_shared<std::atomic<bool>>(false);
+    std::thread([widget, closed]() { widget->close(0, false); *closed = true; }).detach();
+    return waitFor([&]() { return closed->load(); }, 5000);
+}
+
+/* On the serial driver the Open DMX is opened by its own thread. A re-patch
+   or a rescan closing it meanwhile waited for good: the app hung. */
+void DMXUSB_Test::openDmxClosedWhileItOpensStops()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface(DMXInterface::QtSerial);
+    iface->m_openMs = 60;
+    EnttecDMXUSBOpen *widget = new EnttecDMXUSBOpen(iface, 0);
+    QVERIFY(widget->open(0, false));
+    QVERIFY(waitFor([&]() { return iface->m_opening.load(); }));
+    QVERIFY2(closeReturns(widget), "close() never returned");
+    QVERIFY(widget->isFinished());
+    QVERIFY(!widget->isOpen());
+    delete widget;
+}
+
+struct WidgetKind
+{
+    const char *name;
+    DMXInterface::Type driver;
+    std::function<DMXUSBWidget *(DMXInterface *, quint32)> make;
+};
+
+/* Every output widget that talks through a DMXInterface but the Pro. */
+static QList<WidgetKind> widgetKinds()
+{
+    return {
+        { "Open DMX", DMXInterface::libFTDI, [](DMXInterface *i, quint32 l) { return new EnttecDMXUSBOpen(i, l); } },
+        { "Open DMX, serial driver", DMXInterface::QtSerial, [](DMXInterface *i, quint32 l) { return new EnttecDMXUSBOpen(i, l); } },
+        { "Vince USB-DMX512", DMXInterface::libFTDI, [](DMXInterface *i, quint32 l) { return new VinceUSBDMX512(i, l); } },
+        { "DMX4ALL Stageprofi", DMXInterface::libFTDI, [](DMXInterface *i, quint32 l) { return new Stageprofi(i, l); } },
+        { "usbdmx.com", DMXInterface::libFTDI, [](DMXInterface *i, quint32 l) { return new UsbdmxLegacy(i, l); } }
+    };
+}
+
+void DMXUSB_Test::everyWidgetClosedRightAfterOpeningStops()
+{
+    for (const WidgetKind &kind : widgetKinds())
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            FakeUnrulyInterface *iface = new FakeUnrulyInterface(kind.driver);
+            DMXUSBWidget *widget = kind.make(iface, 0);
+            QVERIFY2(widget->open(0, false), kind.name);
+            QVERIFY2(closeReturns(widget), kind.name);
+            QVERIFY2(!widget->isOpen(), kind.name);
+            delete widget;
+        }
+    }
+}
+
+/* Two dongles: the second is on output line 2 (1 here). It opened line 0,
+   which isn't its own, and so never sent. */
+void DMXUSB_Test::everyWidgetSendsOnASecondLine()
+{
+    for (const WidgetKind &kind : widgetKinds())
+    {
+        FakeUnrulyInterface *iface = new FakeUnrulyInterface(kind.driver);
+        std::unique_ptr<DMXUSBWidget> widget(kind.make(iface, 1));
+        QVERIFY2(widget->open(1, false), kind.name);
+        QVERIFY2(waitFor([&]() { return widget->isOpen(); }), kind.name);
+        QByteArray on(512, char(0));
+        on[Laser] = char(0xC5);
+        QVERIFY2(widget->writeUniverse(1, 1, on, true), kind.name);
+        QVERIFY2(waitFor([&]() {
+            const QList<QByteArray> sent = iface->writes();
+            return std::any_of(sent.begin(), sent.end(), [](const QByteArray &w) { return w.contains(char(0xC5)); });
+        }), kind.name);
+        QVERIFY2(widget->close(1, false), kind.name);
+        QVERIFY2(!widget->isOpen(), kind.name);
+    }
+}
+
+/* The Pro opens its device in its thread too. Closed before the thread got
+   to it, the line was opened after all, and stayed so. */
+void DMXUSB_Test::aProClosedWhileItOpensStops()
+{
+    for (int openMs : { 0, 60 })
+    {
+        FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+        std::unique_ptr<EnttecDMXUSBPro> widget(new EnttecDMXUSBPro(iface, 0, 0));
+        iface->m_openMs = openMs;
+        iface->m_opening = false;
+        QVERIFY(widget->open(0, false));
+        if (openMs > 0)
+            QVERIFY(waitFor([&]() { return iface->m_opening.load(); }));
+        widget->close(0, false);
+        QVERIFY2(widget->isFinished(), qPrintable(QString("still running (open takes %1 ms)").arg(openMs)));
+        QVERIFY(!widget->isOpen());
+        QCOMPARE(widget->openPortsCount(), 0);
+    }
+}
+
+/* Closed and opened again at once (a re-patch to the same line): it sends. */
+void DMXUSB_Test::aProReopenedAtOnceSends()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    QVERIFY(widget.open(0, false));
+    widget.close(0, false);
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return widget.isOpen(); }));
+    QByteArray on(512, char(0));
+    on[Laser] = char(200);
+    widget.writeUniverse(0, 0, on, true);
+    QVERIFY(waitFor([&]() { return lastSent(iface->writes(), 5, char(6), Laser) == 200; }));
+}
+
+void DMXUSB_Test::closingAnUnopenedInputKeepsAProsOutput()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    widget.setPortsMapping(QList<int>() << (DMXUSBWidget::DMX | DMXUSBWidget::Output)
+                                        << (DMXUSBWidget::DMX | DMXUSBWidget::Input));
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return widget.isOpen(); }));
+    widget.close(0, true);
+
+    QByteArray on(512, char(0));
+    on[Laser] = char(77);
+    widget.writeUniverse(0, 0, on, true);
+    QVERIFY2(waitFor([&]() { return lastSent(iface->writes(), 5, char(6), Laser) == 77; }),
+             "the output stopped when an input that was never open was closed");
+}
+
+/* Enttec's API: 7E <label> <len LSB> <len MSB> <start code> <data> E7.
+   Label 6 is port 1, 0xA9 port 2; on a DMXKing 0x64 and 0x65. A short
+   universe is padded: every fixture past it goes to 0, not to noise. */
+void DMXUSB_Test::eachProPortSendsItsOwnMessage()
+{
+    for (bool king : { false, true })
+    {
+        FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+        EnttecDMXUSBPro widget(iface, 0, 0);
+        if (king)
+            widget.setDMXKingMode();
+        widget.setPortsMapping(QList<int>() << (DMXUSBWidget::DMX | DMXUSBWidget::Output)
+                                            << (DMXUSBWidget::DMX | DMXUSBWidget::Output));
+        QVERIFY(widget.open(0, false));
+        QVERIFY(widget.open(1, false));
+        QVERIFY(waitFor([&]() { return widget.isOpen() && widget.openPortsCount() == 2; }));
+        const QByteArray one("\x01\x7e\xe7", 3);
+        const QByteArray two(512, char(0x55));
+        widget.writeUniverse(0, 0, one, true);
+        widget.writeUniverse(1, 1, two, true);
+
+        const QByteArray head = QByteArray::fromHex("010200");      // 513 bytes, start code 0
+        const QByteArray end(1, char(0xE7));
+        const QByteArray want1 = QByteArray(1, char(0x7E)).append(char(king ? 0x64 : 0x06))
+                                 + head + one + QByteArray(509, char(0)) + end;
+        const QByteArray want2 = QByteArray(1, char(0x7E)).append(char(king ? 0x65 : 0xA9)) + head + two + end;
+        QVERIFY2(waitFor([&]() { return iface->writes().contains(want1); }), king ? "DMXKing port 1" : "Pro port 1");
+        QVERIFY2(waitFor([&]() { return iface->writes().contains(want2); }), king ? "DMXKing port 2" : "Pro port 2");
+    }
+}
+
+/* Two desks into two Pros. The bytes one is still receiving are its own:
+   they were kept in one buffer for every Pro there is. */
+void DMXUSB_Test::twoProsKeepTheirInputApart()
+{
+    struct Desk
+    {
+        Desk(quint32 line) : iface(new FakeUnrulyInterface()), pro(iface, line, line) {}
+        FakeUnrulyInterface *iface;
+        EnttecDMXUSBPro pro;
+        std::atomic<int> channel1 { -1 };
+    };
+    Desk a(0), b(1);
+    for (Desk *d : { &a, &b })
+    {
+        connect(&d->pro, &EnttecDMXUSBPro::valueChanged, &d->pro,
+                [d](quint32, quint32, quint32 channel, uchar value) { if (channel == 0) d->channel1 = value; },
+                Qt::DirectConnection);
+    }
+    QVERIFY(a.pro.open(0, true));
+    QVERIFY(b.pro.open(1, true));
+    QVERIFY(waitFor([&]() { return a.pro.isOpen() && b.pro.isOpen(); }));
+
+    const QByteArray fromA = receivedDmx(QByteArray(200, char(11)));
+    a.iface->feed(fromA.left(90));
+    QVERIFY(waitFor([&]() { return a.iface->allRead(); }));
+    b.iface->feed(receivedDmx(QByteArray(200, char(22))));
+    QVERIFY2(waitFor([&]() { return b.channel1.load() == 22; }), "the second Pro's input was lost");
+    a.iface->feed(fromA.mid(90));
+    QVERIFY2(waitFor([&]() { return a.channel1.load() == 11; }), "the first Pro's input was lost");
+    QCOMPARE(b.channel1.load(), 22);
 }
 
 QTEST_GUILESS_MAIN(DMXUSB_Test)

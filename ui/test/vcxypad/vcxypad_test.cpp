@@ -36,6 +36,7 @@
 #include "vcxypadarea.h"
 #include "vcwidget.h"
 #include "vcxypad.h"
+#include "ctkrangeslider.h"
 #include "vcframe.h"
 #include "qlcfile.h"
 #include "scene.h"
@@ -524,6 +525,70 @@ void VCXYPad_Test::aPresetFunctionDeleted()
 
     // A tick reads no freed scene.
     pad.writeDMX(m_doc->masterTimer(), QList<Universe *>());
+}
+
+void VCXYPad_Test::workedFromABoard()
+{
+    QWidget w;
+    VCXYPad pad(&w, m_doc);
+    Fixture *light = new Fixture(m_doc);
+    light->setChannels(1);
+    QVERIFY(m_doc->addFixture(light));
+    EFX *circle = new EFX(m_doc);       // one with no lights ends by itself
+    EFXFixture *ef = new EFXFixture(circle);
+    ef->setHead(GroupHead(light->id(), 0));
+    ef->setMode(EFXFixture::Dimmer);
+    QVERIFY(circle->addFixture(ef));
+    QVERIFY(m_doc->addFunction(circle));
+
+    auto from = [](quint32 channel) {
+        return QSharedPointer<QLCInputSource>(new QLCInputSource(0, channel));
+    };
+    pad.setInputSource(from(1), VCXYPad::panInputSourceId);
+    pad.setInputSource(from(2), VCXYPad::tiltInputSourceId);
+
+    VCXYPadPreset efx(16);
+    efx.m_type = VCXYPadPreset::EFX;
+    efx.m_name = "Circle";
+    efx.m_funcID = circle->id();
+    efx.m_inputSource = from(3);
+    pad.addPreset(efx);
+    VCXYPadPreset centre(17);
+    centre.m_type = VCXYPadPreset::Position;
+    centre.m_name = "Centre";
+    centre.m_dmxPos = QPointF(127, 64);
+    centre.m_inputSource = from(4);
+    pad.addPreset(centre);
+
+    m_doc->setMode(Doc::Operate);
+
+    pad.slotInputValueChanged(0, 1, 255);
+    pad.slotInputValueChanged(0, 2, 128);
+    QPointF at = pad.m_area->position();
+    QVERIFY2(at.x() > 254 && qAbs(at.y() - 128) < 1, qPrintable(QString("%1 %2").arg(at.x()).arg(at.y())));
+
+    pad.slotInputValueChanged(0, 4, 127);
+    QCOMPARE(pad.m_area->position(), QPointF(127, 64));
+
+    pad.slotInputValueChanged(0, 3, 127);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(circle->isRunning() && !circle->stopped());
+
+    // Its faders work the shape's window meanwhile, not the position
+    const QPointF still = pad.m_area->position();
+    pad.slotInputValueChanged(0, 1, 40);
+    QCOMPARE(pad.m_area->position(), still);
+
+    // Stop All: the faders place the heads again
+    circle->stop(pad.functionParent());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(circle->stopped());
+    pad.m_hRangeSlider->setPositions(0, 256);
+    pad.slotRangeValueChanged();
+    pad.slotInputValueChanged(0, 1, 255);
+    QVERIFY(pad.m_area->position().x() > 254);
+
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(VCXYPad_Test)

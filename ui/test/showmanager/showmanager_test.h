@@ -104,6 +104,8 @@ private slots:
     void theClickSoundsForABoardsClickAndTheSetting();
     /** For the UX review: the bar with its menu buttons, each menu open, and
      *  a Stop Here marker beside a plain one, at the three sizes */
+    /** ALL OFF during a count-in: the timeline never rolls */
+    void allOffEndsACountIn();
     void shootsTheMenusAndMarkersForReview();
     /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
      *  are on the row and the show's name is read. */
@@ -277,6 +279,7 @@ private slots:
     void anUnsupportedDropSaysWhy();
     /** The sidebar's right-click menus offer what can act on the row. */
     void sidebarMenusOfferWhatCanAct();
+    void aClipsMenuActsOnEveryClipPicked();
     void everyRightClickOffersTheEditMenusAddActions();
     void benchNewVideoIsOnAnEmptyTracksMenu();
     /** The Timeline embedded in Build takes the same drops. */

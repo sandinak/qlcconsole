@@ -37,10 +37,11 @@ write theirs: not a relative layer (STRATEGY's not-built list holds).
 
 `makePageRig()` builds it for the cue and layer pages: EDITING (role:
 Live when Design shows the edit on stage, Warn when a GO holds it, Blind
-otherwise), the cue label (wraps, UX-36), kind (*CUE · mode · ↑in ↓out ·
+only while Blind is on, else Muted with the reason in words), the cue label (wraps, UX-36), kind (*CUE · mode · ↑in ↓out ·
 hold GO*), Focus (cue page), ⓘ (list, production, layers, previewText,
 fired by), PREVIEW On stage | Screens only, Play, Solo. The right half
-moves under the left when the page is too narrow (`BarWrap`), so the page
+moves under the left when the name and kind don't fit on one line beside it
+(`BarWrap`, which also gives them the height they wrap to), so the page
 never scrolls sideways. A STAGE line under it only while another cue is
 live; a click selects it.
 

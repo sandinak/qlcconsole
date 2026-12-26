@@ -225,6 +225,9 @@ public:
         int shape = 0;          //!< its curve (FadeShape::Shape)
     };
     bool runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const;
+    /** Where channel @p channel of @p fixtureID is going, -1 when this fader
+     *  has no such channel. */
+    int targetOf(quint32 fixtureID, quint32 channel) const;
 
     /** The doc its channels' fixtures are in -- for an UNPATCHED fixture's
      *  channels, whose values go to the fixture for display (no address).
@@ -364,8 +367,15 @@ public:
     bool isEnabled() const;
     void setEnabled(bool enable);
 
-    /** Get the fade out status of this fader */
+    /** Get the fade out status of this fader (never, once cutFadeOut()) */
     bool isFadingOut() const;
+
+    /** STOP ALL: this fader has no fade out any more. One on its way out
+     *  goes at the next frame, one its function still drives goes when the
+     *  function lets go of it (isCutOut()), whatever its fade. Any thread. */
+    void cutFadeOut() { m_cutFadeOut.store(true, std::memory_order_relaxed); }
+    /** Let go of after cutFadeOut(): the Universe deletes it. */
+    bool isCutOut() const;
 
     /** Set this fader to fade out. If $fadeTime is non-zero,
       * all the intensity channels will be updated.
@@ -608,6 +618,7 @@ private:
     bool m_enabled;
     bool m_fadeOut;
     bool m_deleteRequest;
+    std::atomic<bool> m_cutFadeOut { false };
     Universe::BlendMode m_blendMode;
     bool m_monitoring;
     bool m_zeroAll = false;

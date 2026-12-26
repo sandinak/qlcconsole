@@ -151,6 +151,20 @@ public:
      *  and ends where its wave does (EffectInstance), and the Look Editor
      *  offers one cycle's Length for it. */
     QString     cycleParam()   const { return m_cycleParam; }
+    /** It plays in steps, each whole in itself (a zip, a flash): declared as
+     *  `effect.runSteps = { rate: "speed", timing: "timing",
+     *  division: "division", perBeat: [...] }`. Run Once or N times with its
+     *  Length on auto, it plays that many steps from its start and ends
+     *  (EffectInstance), whatever the cue's time is. */
+    struct RunSteps
+    {
+        QString rate;               ///< the param: steps a second (per beat on a speed master)
+        QString timing;             ///< the param that is 0 on the beat; empty: never on it
+        QString division;           ///< the param that picks from perBeat
+        QList<double> perBeat;      ///< steps a beat, by division
+        bool isValid() const { return !rate.isEmpty(); }
+    };
+    const RunSteps &runSteps() const { return m_runSteps; }
 
     /** It takes the host's spread (SpreadLayer): reads fixture.phase when
      *  inputs._spread is on. Declared as `effect.hostSpread = "spread,reverse"`,
@@ -171,6 +185,12 @@ public:
      *  out with the target distances, only when the heads or where they
      *  stand change. Declared as `effect.floorPlace = true`. */
     bool        wantsFloorPlace() const { return m_wantsFloorPlace; }
+    /** While the param it names is on, each head gets "mirrorOf": the index
+     *  of the head standing in its place across the target's line up- and
+     *  downstage (MirrorPairs), -1 without one. Worked out with the target
+     *  distances. Declared as `effect.mirrorPairs = "edgeMatch"`; empty when
+     *  it wants none. */
+    QString     mirrorPairsParam() const { return m_mirrorPairsParam; }
     /** It brings up the floor lights under the look's Aim target (the
      *  follow spot's subject, FloorFollow): lights that cannot point, in or
      *  on what people walk on, join it as the fixture type "floor", and
@@ -336,9 +356,11 @@ private:
     QString     m_onFinish  = QStringLiteral("hold");
     int         m_naturalDurationMs = 2000;
     QString     m_cycleParam;
+    RunSteps    m_runSteps;
     bool        m_takesHostSpread = false;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
+    QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;

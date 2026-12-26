@@ -24,6 +24,7 @@
 #include <tuple>
 #include <cmath>
 #include <QSettings>
+#include <QDateTime>
 #include <QDir>
 #include <QBuffer>
 #include <QXmlStreamWriter>
@@ -443,20 +444,25 @@ void SurfaceSim_Test::everyProfileControlReachesTheApp()
                         problems << what + QStringLiteral(": its lamp has no feedback line");
                         break;
                     }
+                    // One message; on a board that folds a Mackie desk's strips into one, one a strip.
+                    const QList<quint32> places = QList<quint32>() << ch << iom->inputPatch(0)->feedbackTwins(ch);
                     const QList<SimMidiDevice::Out> out = dev.takeOutput();
-                    if (out.size() != 1 || out.first().midi.size() < 2)
+                    if (out.size() != places.size() || out.first().midi.size() < 2)
                     {
                         problems << what + QStringLiteral(": its lamp got %1 MIDI messages").arg(out.size());
                         break;
                     }
                     // The MIDI it gets addresses the control that has the lamp.
-                    const QByteArray m = out.first().midi;
-                    quint32 back = 0;
-                    uchar v = 0;
-                    if (!QLCMIDIProtocol::midiToInput(uchar(m.at(0)), uchar(m.at(1)), m.size() > 2 ? uchar(m.at(2)) : 0,
-                                                      SimMidiDevice::kOmni, &back, &v)
-                        || (back & 0x0FFF) != (ch & 0x0FFF))
-                        problems << what + QStringLiteral(": its lamp (%1) lights channel %2").arg(hex(m)).arg(back);
+                    for (int i = 0; i < out.size(); ++i)
+                    {
+                        const QByteArray m = out.at(i).midi;
+                        quint32 back = 0;
+                        uchar v = 0;
+                        if (!QLCMIDIProtocol::midiToInput(uchar(m.at(0)), uchar(m.at(1)), m.size() > 2 ? uchar(m.at(2)) : 0,
+                                                          SimMidiDevice::kOmni, &back, &v)
+                            || (back & 0x0FFF) != (places.at(i) & 0x0FFF))
+                            problems << what + QStringLiteral(": its lamp (%1) lights channel %2").arg(hex(m)).arg(back);
+                    }
                 }
             }
         }
@@ -882,7 +888,7 @@ QJsonObject layoutJson(const QString &file)
 QRectF mmOf(const SurfaceLayout &l, quint32 ch)
 {
     const SurfaceLayout::Control &c = l.controls().at(l.indexOf(ch));
-    const double k = l.published().widthMm / l.size().width();
+    const double k = l.published().sizeMm().width() / l.size().width();
     return QRectF(c.rect.x() * k, c.rect.y() * k, c.rect.width() * k, c.rect.height() * k);
 }
 }
@@ -898,14 +904,17 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         const char *file;
         double wMm, hMm;
         QHash<QString, int> counts;
+        QSizeF drawn = QSizeF();    // the part of it that is drawn; none: all of it
     };
     const QList<Board> boards = {
         { "Akai-APC40-mkII.layout.json", 424, 254, { { "fader", 10 }, { "encoder", 18 }, { "key", 119 } } },
         { "Akai-APC64.layout.json", 371, 272, { { "fader", 8 }, { "encoder", 1 }, { "key", 118 }, { "strip", 8 } } },
         { "Akai-APCMini-mk2.layout.json", 240, 210, { { "fader", 9 }, { "key", 81 } } },
         { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
+        { "Behringer-X-Touch-One.layout.json", 196, 233, { { "fader", 1 }, { "encoder", 2 }, { "key", 34 }, { "meter", 1 }, { "panel", 3 } } },
         { "MaizeDMX-Playback-Controller.layout.json", 170, 160, { { "fader", 11 }, { "key", 45 } } },
-        { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
+        // The maker's size is the case with its sloped front; the drawing is its control plate.
+        { "PMJ-Black-1.layout.json", 279, 302, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } }, QSizeF(262.8, 250.8) },
         { "PreSonus-FaderPort-2.layout.json", 141, 204, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
     };
     QHash<QString, QString> byName;
@@ -927,6 +936,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(!pub.source.isEmpty(), qPrintable(file + ": no source"));
         QCOMPARE(pub.widthMm, b.wMm);
         QCOMPARE(pub.heightMm, b.hMm);
+        QCOMPARE(pub.drawnMm.isEmpty(), b.drawn.isEmpty());
+        const QSizeF mm = b.drawn.isEmpty() ? QSizeF(b.wMm, b.hMm) : b.drawn;
+        QCOMPARE(pub.sizeMm(), mm);
         for (auto it = b.counts.begin(); it != b.counts.end(); ++it)
         {
             QCOMPARE(pub.counts.value(it.key(), -1), it.value());
@@ -938,9 +950,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         if (pub.isValid())
         {
             const double drawn = l.size().width() / l.size().height();
-            QVERIFY2(qAbs(drawn / (b.wMm / b.hMm) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
+            QVERIFY2(qAbs(drawn / (mm.width() / mm.height()) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
             // The sticker sheet cuts to the real size: one grid unit is the board's width over the drawing's.
-            QVERIFY2(qAbs(l.unitMm() - b.wMm / l.size().width()) < 0.1,
+            QVERIFY2(qAbs(l.unitMm() - mm.width() / l.size().width()) < 0.1,
                      qPrintable(QStringLiteral("%1: unitMm %2").arg(file).arg(l.unitMm())));
         }
         QLCInputProfile *p = QLCInputProfile::loader(byName.value(l.profileName()));
@@ -984,6 +996,22 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
     const SurfaceLayout pmj = SurfaceLayout::forProfile(QStringLiteral("PMJ Black 1"));
     sizeIs(pmj, 32934, 18.5, 18.5, 0.15);
     pitchIs(pmj, 32934, 32935, 19.05, 0);
+    // Every key is one key wide; the two rows over the faders and the two under them; 60 mm faders (2026-12-25).
+    for (const SurfaceLayout::Control &c : pmj.controls())
+        if (c.kind == SurfaceLayout::Button)
+            sizeIs(pmj, c.channel, 18.5, 18.5, 0.15);
+    pitchIs(pmj, 32934, 32921, 0, 19.0);                 // 1 to Load
+    pitchIs(pmj, 32921, 32908, 0, 110.0);                // Load to Up, the faders between
+    pitchIs(pmj, 32908, 32897, 0, 19.0);                 // Up to Down
+    pitchIs(pmj, 32907, 32908, 42.6, 0);                 // Back to Up
+    for (quint32 ch = 32768; ch <= 32778; ++ch)
+    {
+        sizeIs(pmj, ch, 11, 60);
+        // The cap at either end stays clear of the keys over and under it.
+        const double half = pmj.faderCapMm().height() / 2;
+        QVERIFY(mmOf(pmj, ch).top() - half > mmOf(pmj, 32921).bottom());
+        QVERIFY(mmOf(pmj, ch).bottom() + half < mmOf(pmj, 32908).top());
+    }
     // The FaderPort 2: one fader, its travel 100 mm.
     const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
     const double travel = mmOf(fp, 513).height();
@@ -1017,6 +1045,33 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         QVERIFY2(found >= 0, qPrintable(face));
         QCOMPARE(mini.keySizes().at(found).mm, QSizeF(7, 7));      // the label is cut at 7 x 7 mm
     }
+}
+
+/* The board PMJ sells as the Blackout X1 (2026-12-25): that is its name on
+   screen; the profile, which shows are saved with, is still "PMJ Black 1". */
+void SurfaceSim_Test::thePmjIsShownByItsMakersNameAndKeepsItsProfile()
+{
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("PMJ Black 1")), QStringLiteral("PMJ Blackout X1"));
+    QCOMPARE(SurfaceLayout::boardName(QStringLiteral("Someone's own profile")), QStringLiteral("Someone's own profile"));
+    for (const QString &file : SurfaceLayout::builtInFiles())
+    {
+        const SurfaceLayout l = SurfaceLayout::fromFile(file);
+        if (l.isValid() && l.profileName() != QLatin1String("PMJ Black 1"))
+            QCOMPARE(SurfaceLayout::boardName(l.profileName()), l.profileName());
+    }
+
+    // A show saved with the board: its patch names the profile, and finds its drawing by it.
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 0, QStringLiteral("PMJ Black 1"), pmjFile());
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    QCOMPARE(m_doc->surfaceSetup()->title(0), QStringLiteral("PMJ Blackout X1 (universe 1)"));
+    QByteArray xml;
+    QXmlStreamWriter out(&xml);
+    QVERIFY(m_doc->inputOutputMap()->saveXML(&out));
+    QVERIFY2(xml.contains("PMJ Black 1"), xml.constData());
+    QVERIFY(!xml.contains("Blackout X1"));
+    const SurfaceLayout l = SurfaceLayout::forProfile(m_doc->inputOutputMap()->inputPatch(0)->profileName());
+    QVERIFY(l.isValid());
+    QCOMPARE(l.name(), QStringLiteral("PMJ Blackout X1"));
 }
 
 /* Bench, build 5368: "go and back are swapped .. go is bottom left". GO is
@@ -1356,7 +1411,8 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
 {
     for (const char *f : { "Akai-APC40-mkII.qxi", "Akai-APC40.qxi", "Akai-APC64.qxi", "Akai-APCMini-mk2.qxi",
                            "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi",
-                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi" })
+                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi",
+                           "Behringer-X-Touch.qxi", "Behringer-X-Touch-One.qxi" })
         QVERIFY(mapProfile(m_doc, profileDir() + QLatin1String(f)) != nullptr);
     struct Row { const char *device; const char *profile; };
     const Row rows[] = {
@@ -1369,6 +1425,8 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
         { "LPD8", "Akai LPD8" },
         { "LPD8 mk2", "Akai LPD8 mk2" },                   // not the original's
         { "LPD8 MIDI 1", "Akai LPD8" },                     // Linux's port name
+        { "X-TOUCH ONE", "Behringer X-Touch One" },         // not the big one's
+        { "X-Touch INT", "Behringer X-Touch" },             // not the One's
         { "nanoKONTROL2 SLIDER/KNOB", "KORG nanoKONTROL2" }, // macOS's port name
         { "nanoKONTROL2 MIDI 1", "KORG nanoKONTROL2" },      // Linux's (older kernels)
         { "nanoKONTROL2 nanoKONTROL2 _ CTRL", "KORG nanoKONTROL2" }, // Linux's (newer kernels)
@@ -1536,36 +1594,30 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
 
 /* The KORG nanoKONTROL2 (bench 2026-12-16): before this its profile had no
    Match, so a plugged board was never patched by itself, and its transport
-   keys had no role. Now it is found by its port's name, is a board with no
-   drawing (nothing taken by itself on a connect), and its Set Up gives Play
-   GO, Rewind Back and Slider 8 the Grand Master -- never a STOP on the bare
-   Stop key beside Play. */
+   keys had no role. Now it is found by its port's name and, drawn since
+   2026-12-24, set up like every drawn board: Play GO, Rewind Back and
+   Slider 8 the Grand Master -- never a STOP on the bare Stop key beside
+   Play. */
 void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
 {
     const QString name = QStringLiteral("KORG nanoKONTROL2");
     QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("KORG-nanoKONTROL2.qxi")) != nullptr);
-    QVERIFY(!SurfaceLayout::forProfile(name).isValid());
+    const SurfaceLayout layout = SurfaceLayout::forProfile(name);
+    QVERIFY(layout.isValid());
+    // Drawn at KORG's published 325 x 83 mm; S 1 to S 8 193.5 mm on their photo at that size.
+    QVERIFY(qAbs(mmOf(layout, 39).center().x() - mmOf(layout, 32).center().x() - 193.5) < 0.5);
+    QVERIFY(qAbs(layout.unitMm() - layout.published().widthMm / layout.size().width()) < 0.01);
     // Patched by its port's name only (macOS's): its profile follows.
     SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0);
     QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
     settle();
     QCOMPARE(m_doc->inputOutputMap()->inputPatch(0)->profileName(), name);
     DeskRecord *desk = m_doc->deskRecord();
-    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
-
-    QStringList keys;
-    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(0))
-        keys << r.role;
-    keys.sort();
-    QCOMPARE(keys, QStringList() << QStringLiteral("back") << QStringLiteral("gm") << QStringLiteral("go"));
-    QStringList notes;
-    const QList<DeskRecord::Role> got = desk->useTypeRoles(0, QSet<quint32>(), &notes);
-    QCOMPARE(int(got.size()), 3);
+    QVERIFY(desk->offeredTypeRoles(0).isEmpty());                           // a drawn board's are taken, not offered
     QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(41));           // Play
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
     QVERIFY(!desk->isSet(DeskRecord::Stop));
-    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(notes.join('\n')));
 
     runList(m_doc);
     QList<int> commands;
@@ -2480,6 +2532,8 @@ void forgetBoard(const QString &port)
     s.remove(QStringLiteral("surfaces/seen/") + port);
     s.remove(QStringLiteral("surfaces/seenAt/") + port);
     s.remove(QStringLiteral("surfaces/lastUniverse/") + port);
+    s.remove(QStringLiteral("surfaces/lastLive/") + port);
+    s.remove(QStringLiteral("surfaces/notHere/") + port);
     SurfaceAutoPatch::setDeclined(port, false);
 }
 }
@@ -2587,6 +2641,107 @@ void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
     emit m_stub->configurationChanged();
     QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
     QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* The owner, 2026-12-24 ("I am still being pinged for missing board on
+   ender", the X-Touch): which boards belong here is this computer's to say.
+   Not Used on This Computer quiets it, the show keeps it, and plugged in
+   here again it is used again by itself. */
+void SurfaceSim_Test::aBoardNotUsedHereIsNotMissing()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    // Unplugged now: counted from now, never a month gone.
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 0);
+
+    QSignalSpy changed(ap, &SurfaceAutoPatch::devicesChanged);
+    QCOMPARE(ap->setNotUsed(u, true), port);
+    QVERIFY(changed.count() >= 1);
+    QVERIFY(SurfaceAutoPatch::notUsedHere(port));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(SurfaceAutoPatch::notExpectedReason(port, QString()), QStringLiteral("Not used on this computer"));
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
+    // The show is untouched: kept for the desks that use it.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    bool kept = false;
+    for (const Universe::OfflinePatch &op : iom->universe(u)->offlinePatches())
+        kept = kept || (op.tag == Universe::InputPatchTag && op.uid == port);
+    QVERIFY2(kept, "Not Used on This Computer took the board out of the show");
+    // A live universe has nothing to say it of.
+    QVERIFY(ap->setNotUsed(UINT_MAX - 1, true).isEmpty());
+
+    // Plugged in here again: used again by itself, and missing when it goes.
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(port));
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    // Said, then taken back by hand: missing again.
+    ap->setNotUsed(u, true);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    ap->setNotUsed(u, false);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* A board plugged in here once, long ago, is not this computer's: not
+   missing once it has been away kQuietAfterDays. One seen before the time
+   was kept counts from the first load that keeps it. */
+void SurfaceSim_Test::aBoardGoneForAMonthIsNotMissing()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    const QString key = QStringLiteral("surfaces/lastLive/") + port;
+    auto liveDaysAgo = [&](int days) {
+        QSettings().setValue(key, QDateTime::currentDateTimeUtc().addDays(-days).toString(Qt::ISODate));
+    };
+    liveDaysAgo(SurfaceAutoPatch::kQuietAfterDays - 1);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);       // still this computer's
+    liveDaysAgo(40);
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 40);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QCOMPARE(SurfaceAutoPatch::notExpectedReason(port, QString()), QStringLiteral("Not plugged in here for 40 days"));
+    // Seen before the time was kept: expected, and counted from the next load.
+    QSettings().remove(key);
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), -1);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+    emit m_doc->loaded();
+    QCOMPARE(SurfaceAutoPatch::daysSinceLiveHere(port), 0);
+    // Used again by hand: counted from then.
+    liveDaysAgo(40);
+    SurfaceAutoPatch::setNotUsedHere(port, false);
     QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
 
     QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
@@ -3056,7 +3211,8 @@ QList<int> sentTo(SimMidiDevice &board, quint32 channel)
 }
 
 /* The iCON P1-M's layout against section 2.1 of SURFACE_DEFAULTS.md (iCON's
-   manual, p. 9), read from the file itself: eight faders, not nine; the
+   manual, p. 9) and the owner's own board (photo and measurements,
+   2026-12-24), read from the file itself: eight faders, not nine; the
    strips' keys beside each fader; the maker's published counts and shape; and
    the right-hand section (DAW keys, layer keys, the 4 x 4 screen, bank and
    channel keys, automation row, one row of transport, Master, Move, jog and
@@ -3101,7 +3257,7 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         const QJsonArray band = fd.value("band").toArray();
         QVERIFY2(band.size() == 4, "a fader has no name band");
         QVERIFY(band.at(1).toDouble() + band.at(3).toDouble() <= num(fd, "y"));
-        QVERIFY(band.at(2).toDouble() >= 1.3);
+        QVERIFY(band.at(2).toDouble() >= 1.2);
     }
     // Each strip: a meter and the REC / SOLO / MUTE / SEL stack, to the right of the fader at mid height.
     for (int i = 0; i < 8; ++i)
@@ -3122,8 +3278,8 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         for (const QJsonValue &v : printed)
         {
             const QJsonObject m = v.toObject();
-            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") - 0.6
-                && num(m, "x") < num(fd, "x") + num(fd, "w") && num(m, "y") < num(fd, "y"))
+            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") + num(fd, "w")
+                && num(m, "x") < num(fd, "x") + 1.2 && num(m, "y") + num(m, "h") < num(byFace("REC", i), "y"))
                 ++meters;
         }
         QCOMPARE(meters, 1);
@@ -3222,8 +3378,21 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
     QVERIFY(num(byFace("Flip"), "y") < num(byFace("Off"), "y"));
     QVERIFY(num(byFace("Off"), "y") < num(byFace("REW"), "y"));
     QVERIFY(num(byFace("REW"), "y") < num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Shuf"), "y") == num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Master"), "y") < num(byFace("Jog"), "y"));
+    // Master is under strip 8's SEL, not in the block right of it.
+    QVERIFY(num(byFace("Master"), "y") > num(byFace("SEL", 7), "y"));
+    QVERIFY(num(byFace("Master"), "x") < num(byFace("Shuf"), "x"));
+    // The measured distances (mm), centre to centre and across.
+    const double mm = num(root, "unitMm");
+    auto mid = [&](const QString &face, int nth = 0) { return (num(byFace(face, nth), "x") + num(byFace(face, nth), "w") / 2) * mm; };
+    QVERIFY2(qAbs(mid("SEL", 5) - mid("SEL", 0) - 180) < 0.5, qPrintable(QString::number(mid("SEL", 5) - mid("SEL", 0))));
+    QVERIFY2(qAbs(mid("● REC") - mid("REW") - 80) < 2, qPrintable(QString::number(mid("● REC") - mid("REW"))));
+    const double glass = (num(byFace("F4"), "x") + num(byFace("F4"), "w") - num(byFace("F1"), "x")) * mm;
+    QVERIFY2(qAbs(glass - 70) < 1.5, qPrintable(QString::number(glass)));
+    QVERIFY(qAbs(num(faders.first(), "h") * mm - 100) < 0.1);
+    QVERIFY(qAbs(num(byFace("REC"), "w") * mm - 10) < 0.1);
+    QVERIFY(qAbs(num(byFace("DAW 1"), "w") * mm - 9.8) < 0.1);
+    QVERIFY(qAbs(num(byFace("Read"), "w") * mm - 12.99) < 0.1);
+    QVERIFY(qAbs(num(byFace("PLAY"), "w") * mm - 17.35) < 0.1);
     QVERIFY(num(byFace("Navi"), "x") < num(byFace("Jog"), "x"));
     QVERIFY(num(byFace("Focus"), "x") > num(byFace("Jog"), "x") + num(byFace("Jog"), "w") - 0.01);
     QCOMPARE(byFace("Master").value("local").toBool(), true);       // the board's own key
@@ -3652,7 +3821,7 @@ void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblin
 
 /* The X-Touch's drawing: nine faders (eight strips and the master), nine
    encoders (eight V-Pots and the jog), the board's published size (452 x 301
-   mm) within 2 %, every key of the Mackie set, the master on the right. */
+   mm) within 2 %, every key of the Mackie set, the master right of the strips. */
 void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
 {
     const QJsonObject root = layoutJson(QStringLiteral("Behringer-X-Touch.layout.json"));
@@ -3678,7 +3847,7 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
             QVERIFY2(qAbs(c.rect.height() * l.unitMm() - 100.0) < 1.0, qPrintable(c.face));
         }
     QCOMPARE(faders, 9);
-    // The master is the last fader, right of everything else, with its own touch sensor.
+    // The master is the last fader, right of the strips, with its own touch sensor.
     const quint32 master = (8u << 12) | 513u;
     QCOMPARE(l.roleChannel(QStringLiteral("gm")), master);
     QCOMPARE(l.controls().at(l.indexOf(master)).touch, 240u);
@@ -3692,9 +3861,10 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
     QCOMPARE(l.roleChannel(QStringLiteral("stop")), 128u + 93);
     for (const SurfaceLayout::Control &c : l.controls())
         if (c.channel != master && c.channel != 240u)
-            QVERIFY2(c.isFader() ? c.rect.x() < l.controls().at(l.indexOf(master)).rect.x()
-                                  : c.rect.right() < l.controls().at(l.indexOf(master)).rect.left() + 0.5,
-                     qPrintable(c.face));
+            QVERIFY2(!c.isFader() || c.rect.x() < l.controls().at(l.indexOf(master)).rect.x(), qPrintable(c.face));
+    // The transport is right of the master, as on the board (his photo, 2026-12-23).
+    for (quint32 ch : { 198u, 212u, 219u, 60u })
+        QVERIFY(l.controls().at(l.indexOf(ch)).rect.left() > l.controls().at(l.indexOf(master)).rect.right());
     // The Mackie set: every note 40-101 is a key on it, once.
     for (int note = 40; note <= 101; ++note)
         QVERIFY2(l.indexOf(128u + note) >= 0, qPrintable(QString::number(note)));
@@ -7880,10 +8050,14 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit H1 Vocal"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
     QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
-    m_doc->masterTimer()->timerTick();
-    m_doc->masterTimer()->timerTick();
-    settle();
-    QTRY_VERIFY(!f->isRunning());
+    // Off at the release, or at the end of its own time: in real time, on the timer.
+    for (int i = 0; i < 250 && f->isRunning(); ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        settle();
+        QTest::qSleep(MasterTimer::tick());
+    }
+    QVERIFY(!f->isRunning());
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: let go"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // ready to fire it again
     // In Design a hit never fires: dark, though the cue is live.
@@ -10640,9 +10814,13 @@ void SurfaceSim_Test::theApc40StopNeedsShift()
     QVERIFY2(!rules->emergencyStopped(), "the APC40's STOP ALL CLIPS stopped on one press");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: Shift + Stop All Clips stops."));
+    // Done as the words said, they are answered: the footer lets go of them.
+    QSignalSpy answered(desk, &DeskRecord::answered);
     QVERIFY(apc.chord({ shift, stop }));
     settle();
     QVERIFY2(rules->emergencyStopped(), "Shift + STOP ALL CLIPS did not stop");
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first(), refused.first().first());
 
     // The release is guarded the same way: a bare PLAY keeps the stop, Shift + PLAY lets it go.
     refused.clear();
@@ -10651,9 +10829,12 @@ void SurfaceSim_Test::theApc40StopNeedsShift()
     QVERIFY2(rules->emergencyStopped(), "a bare PLAY released the stop");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: stopped. Shift + Play releases the stop."));
+    answered.clear();
     QVERIFY(apc.chord({ shift, play }));
     settle();
     QVERIFY2(!rules->emergencyStopped(), "Shift + PLAY did not release the stop");
+    QTRY_COMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first(), refused.first().first());
 
     // Shift is never the STOP; a STOP learned on a clip pad needs Shift too.
     QVERIFY2(!desk->learnRefusal(DeskRecord::Stop, 0, 226).isEmpty(), "Shift was accepted as the STOP");

@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QList>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include "qlcengine_export.h"
@@ -104,6 +105,17 @@ public:
     /** A message the app sent the board outside feedback (an init). */
     void logSysExOut(quint32 universe, const QByteArray &message, bool sent, const QString &why = QString());
 
+    /** One of the app's own messages (the footer, the line above the tabs)
+     *  for the file "messages", beside the boards': what was on screen and
+     *  when, after it has gone. @p problem: marked as one. Not on disk
+     *  unless the boards' logs are. */
+    void logMessage(const QString &text, bool problem);
+    /** @p universe's board is back but has sent nothing since, for
+     *  kListenMs or more (silentAfterReturn(); until heardAgain()). */
+    bool isSilent(quint32 universe) const { return m_silent.contains(universe); }
+    /** How long a board just found again is listened to (tests; kListenMs). */
+    void setListenMs(int ms) { m_listenMs = ms; }
+
     /** Clear @p universe's log. */
     void clear(quint32 universe);
 
@@ -132,6 +144,11 @@ public:
     void watchPlugin(QLCIOPlugin *plugin);
 
 signals:
+    /** @p universe's board (@p device) came back and has sent nothing for
+     *  the time it was listened to: it may not be answering. */
+    void silentAfterReturn(quint32 universe, const QString &device);
+    /** ... and has now sent something, or has gone again. */
+    void heardAgain(quint32 universe, bool gone);
     /** @p universe's log grew. */
     void logged(quint32 universe);
     /** One line for the files (queued to the writer's thread). */
@@ -157,6 +174,8 @@ private:
      *  it sends is counted, and how many came (bench R1.10). */
     QHash<quint32, qint64> m_listenUntil;
     QHash<quint32, int> m_heardAfterReplug;
+    int m_listenMs = kListenMs;
+    QSet<quint32> m_silent;
     QList<Entry> m_ports;
     QList<QPointer<QLCIOPlugin>> m_watched;
 };

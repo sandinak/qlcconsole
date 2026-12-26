@@ -100,6 +100,16 @@ public:
     QStringList outputProblems(quint32 output, quint32 universe) const override
     { Q_UNUSED(output) return m_outputProblems.value(universe); }
 
+    /** @reimp m_targetAnswer, from "10.0.0.7" */
+    TargetAnswer targetAnswer(quint32 output, quint32 universe, QString *target = nullptr) const override
+    {
+        Q_UNUSED(output) Q_UNUSED(universe)
+        if (target != nullptr)
+            *target = QStringLiteral("10.0.0.7");
+        return m_targetAnswer;
+    }
+    TargetAnswer m_targetAnswer = AnswerUnknown;
+
     /** Say the problems changed, as a real plugin would */
     void emitTargetProblemsChanged() { emit targetProblemsChanged(); }
 

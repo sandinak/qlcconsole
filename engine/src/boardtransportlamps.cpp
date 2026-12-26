@@ -320,7 +320,7 @@ void BoardTransport::lampKeys(quint32 universe, bool force)
         {
             if (c.lamp == SurfaceLayout::NoLamp || ours.contains(c.channel) || c.channel == l.shiftChannel())
                 continue;
-            const bool lit = (cm != nullptr && !cm->bindingsOn(universe, c.channel).isEmpty())
+            const bool lit = (cm != nullptr && cm->isBound(universe, c.channel))
                              || (desk != nullptr && (desk->isDeskControl(universe, c.channel)
                                                      || desk->hasJobOn(universe, c.channel)))
                              || (pages != nullptr && pages->owns(universe, c.channel));

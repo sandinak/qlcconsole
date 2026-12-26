@@ -9,6 +9,7 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <QVarLengthArray>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QtMath>
@@ -358,106 +359,161 @@ QList<QPointF> Scenery::baseLine(int segments) const
     return out;
 }
 
-bool Scenery::rayHit(const QVector3D &origin, const QVector3D &dir, double &t,
-                     double maxT, int segments, QVector3D *normal, const Pose *pose) const
+Scenery::RayTarget::RayTarget(const Scenery &sc, int segments, const Pose *pose)
+    : m_bottom(double(sc.m_bottom))
+    , m_half(double(sc.m_thickness) / 2.0)
 {
-    const int own = this->segments();
+    const int own = sc.segments();
     const int full = (own == 1) ? 1 : qMax(segments, own);
-    const double half = double(m_thickness) / 2.0;
-    QList<double> faces;
-    if (half > 0.0)
-        faces << -half << half;
-    else
-        faces << 0.0;
-
-    bool hit = false;
-    double best = maxT;
-    QVector3D bestN;
-    foreach (const Piece &pc, pose != nullptr ? pieces(*pose) : pieces())
+    QVarLengthArray<double, 2> faces;
+    if (m_half > 0.0)
     {
-        const double zLo = double(pc.z0), zHi = double(pc.z1);
-        const QPair<double, double> sp(pc.u0, pc.u1);
-        const int n = qMax(1, int(qCeil(full * (sp.second - sp.first) / 2.0)));
-        foreach (double off, faces)
-        {
+        faces.append(-m_half);
+        faces.append(m_half);
+    }
+    else
+        faces.append(0.0);
+
+    const QList<Piece> parts = pose != nullptr ? sc.pieces(*pose) : sc.pieces();
+    m_parts.reserve(parts.size());
+    for (const Piece &pc : parts)
+    {
+        Part part;
+        part.z0 = double(pc.z0);
+        part.z1 = double(pc.z1);
+        const int n = qMax(1, int(qCeil(full * (pc.u1 - pc.u0) / 2.0)));
+        const auto line = [&](double off, QVector<Panel> *out) {
+            out->reserve(out->size() + n);
+            QVector3D a = sc.pointAt(pc.u0, 0.0, off);
             for (int i = 0; i < n; ++i)
             {
                 // A vertical panel from one point on the line to the next.
-                const double ua = sp.first + (sp.second - sp.first) * i / n;
-                const double ub = sp.first + (sp.second - sp.first) * (i + 1) / n;
-                const QVector3D pa = pointAt(ua, 0.0, off), pb = pointAt(ub, 0.0, off);
-                const QPointF p0(double(pa.x()), double(pa.y())), p1(double(pb.x()), double(pb.y()));
-                const double ex = p1.x() - p0.x(), ey = p1.y() - p0.y();
-                // Its horizontal normal.
-                const double nx = -ey, ny = ex;
-                const double denom = nx * double(dir.x()) + ny * double(dir.y());
-                if (qAbs(denom) < 1e-12)
-                    continue;                         // running parallel to it
-                const double tt = (nx * (p0.x() - double(origin.x())) + ny * (p0.y() - double(origin.y()))) / denom;
-                if (tt <= 1e-6 || tt >= best)
-                    continue;
-                const double hx = double(origin.x()) + double(dir.x()) * tt;
-                const double hy = double(origin.y()) + double(dir.y()) * tt;
-                const double hz = double(origin.z()) + double(dir.z()) * tt;
-                if (hz < zLo || hz > zHi)
-                    continue;
-                // Within the panel's length?
-                const double len2 = ex * ex + ey * ey;
-                if (len2 < 1e-18)
-                    continue;
-                const double s = ((hx - p0.x()) * ex + (hy - p0.y()) * ey) / len2;
-                if (s < 0.0 || s > 1.0)
-                    continue;
-                best = tt;
-                hit = true;
-                // Facing back along the ray, whichever side of the cloth it came from.
-                bestN = QVector3D(float(nx), float(ny), 0.0f).normalized();
-                if (denom > 0.0)
-                    bestN = -bestN;
+                const QVector3D b = sc.pointAt(pc.u0 + (pc.u1 - pc.u0) * (i + 1) / n, 0.0, off);
+                Panel pl;
+                pl.x = double(a.x());
+                pl.y = double(a.y());
+                pl.ex = double(b.x()) - pl.x;
+                pl.ey = double(b.y()) - pl.y;
+                pl.len2 = pl.ex * pl.ex + pl.ey * pl.ey;
+                a = b;
+                if (pl.len2 >= 1e-18)
+                    out->append(pl);
             }
+        };
+        for (double off : faces)
+            line(off, &part.sides);
+        if (m_half > 0.0)
+            line(0.0, &part.tops);
+        m_parts.append(part);
 
-            /* A wall's top: light coming down on it lands there; and the
-               underside of a header, for light coming up. Between the faces
-               of each panel, a quad on that plane. */
-            if (half <= 0.0 || off > -half || qAbs(double(dir.z())) < 1e-9)
+        for (const Panel &pl : std::as_const(part.sides))
+            for (int end = 0; end < 2; ++end)
+            {
+                const double x = pl.x + end * pl.ex, y = pl.y + end * pl.ey;
+                m_lo[0] = qMin(m_lo[0], x - m_half - 1e-3);
+                m_hi[0] = qMax(m_hi[0], x + m_half + 1e-3);
+                m_lo[1] = qMin(m_lo[1], y - m_half - 1e-3);
+                m_hi[1] = qMax(m_hi[1], y + m_half + 1e-3);
+            }
+        m_lo[2] = qMin(m_lo[2], part.z0 - 1e-3);
+        m_hi[2] = qMax(m_hi[2], part.z1 + 1e-3);
+    }
+}
+
+bool Scenery::RayTarget::hit(const QVector3D &origin, const QVector3D &dir, double &t, double maxT,
+                             QVector3D *normal) const
+{
+    const double ox = double(origin.x()), oy = double(origin.y()), oz = double(origin.z());
+    const double dx = double(dir.x()), dy = double(dir.y()), dz = double(dir.z());
+    // Past the box it all stands in: most rays, and nothing more to ask.
+    {
+        const double o[3] = { ox, oy, oz }, d[3] = { dx, dy, dz };
+        double in = 0.0, out = maxT;
+        for (int k = 0; k < 3; ++k)
+        {
+            if (qAbs(d[k]) < 1e-12)
+            {
+                if (o[k] < m_lo[k] || o[k] > m_hi[k])
+                    return false;
                 continue;
-            const double capZ = (dir.z() < 0.0f) ? zHi : zLo;
-            if (dir.z() > 0.0f && capZ <= double(m_bottom) + 1e-4)
-                continue;                             // its foot is on the floor
-            const double tt = (capZ - double(origin.z())) / double(dir.z());
+            }
+            const double a = (m_lo[k] - o[k]) / d[k], b = (m_hi[k] - o[k]) / d[k];
+            in = qMax(in, qMin(a, b));
+            out = qMin(out, qMax(a, b));
+        }
+        if (in > out)
+            return false;
+    }
+
+    bool found = false;
+    double best = maxT;
+    QVector3D bestN;
+    for (const Part &pc : m_parts)
+    {
+        for (const Panel &pl : pc.sides)
+        {
+            // Its horizontal normal.
+            const double nx = -pl.ey, ny = pl.ex;
+            const double denom = nx * dx + ny * dy;
+            if (qAbs(denom) < 1e-12)
+                continue;                             // running parallel to it
+            const double tt = (nx * (pl.x - ox) + ny * (pl.y - oy)) / denom;
             if (tt <= 1e-6 || tt >= best)
                 continue;
-            const QPointF h(double(origin.x()) + double(dir.x()) * tt,
-                            double(origin.y()) + double(dir.y()) * tt);
-            for (int i = 0; i < n; ++i)
-            {
-                const double ua = sp.first + (sp.second - sp.first) * i / n;
-                const double ub = sp.first + (sp.second - sp.first) * (i + 1) / n;
-                const QVector3D a = pointAt(ua, 0.0), b = pointAt(ub, 0.0);
-                const double ex = double(b.x() - a.x()), ey = double(b.y() - a.y());
-                const double len2 = ex * ex + ey * ey;
-                if (len2 < 1e-18)
-                    continue;
-                const double s = ((h.x() - double(a.x())) * ex + (h.y() - double(a.y())) * ey) / len2;
-                if (s < 0.0 || s > 1.0)
-                    continue;
-                const double cx = double(a.x()) + ex * s - h.x(), cy = double(a.y()) + ey * s - h.y();
-                if (cx * cx + cy * cy > half * half)
-                    continue;
-                best = tt;
-                hit = true;
-                bestN = QVector3D(0.0f, 0.0f, dir.z() < 0.0f ? 1.0f : -1.0f);
-                break;
-            }
+            const double hz = oz + dz * tt;
+            if (hz < pc.z0 || hz > pc.z1)
+                continue;
+            // Within the panel's length?
+            const double s = ((ox + dx * tt - pl.x) * pl.ex + (oy + dy * tt - pl.y) * pl.ey) / pl.len2;
+            if (s < 0.0 || s > 1.0)
+                continue;
+            best = tt;
+            found = true;
+            // Facing back along the ray, whichever side of the cloth it came from.
+            bestN = QVector3D(float(nx), float(ny), 0.0f).normalized();
+            if (denom > 0.0)
+                bestN = -bestN;
+        }
+
+        /* A wall's top: light coming down on it lands there; and the
+           underside of a header, for light coming up. Between the faces
+           of each panel, a quad on that plane. */
+        if (m_half <= 0.0 || qAbs(dz) < 1e-9)
+            continue;
+        const double capZ = (dz < 0.0) ? pc.z1 : pc.z0;
+        if (dz > 0.0 && capZ <= m_bottom + 1e-4)
+            continue;                                 // its foot is on the floor
+        const double tt = (capZ - oz) / dz;
+        if (tt <= 1e-6 || tt >= best)
+            continue;
+        const double hx = ox + dx * tt, hy = oy + dy * tt;
+        for (const Panel &pl : pc.tops)
+        {
+            const double s = ((hx - pl.x) * pl.ex + (hy - pl.y) * pl.ey) / pl.len2;
+            if (s < 0.0 || s > 1.0)
+                continue;
+            const double cx = pl.x + pl.ex * s - hx, cy = pl.y + pl.ey * s - hy;
+            if (cx * cx + cy * cy > m_half * m_half)
+                continue;
+            best = tt;
+            found = true;
+            bestN = QVector3D(0.0f, 0.0f, dz < 0.0 ? 1.0f : -1.0f);
+            break;
         }
     }
-    if (hit)
+    if (found)
     {
         t = best;
         if (normal != nullptr)
             *normal = bestN;
     }
-    return hit;
+    return found;
+}
+
+bool Scenery::rayHit(const QVector3D &origin, const QVector3D &dir, double &t,
+                     double maxT, int segments, QVector3D *normal, const Pose *pose) const
+{
+    return RayTarget(*this, segments, pose).hit(origin, dir, t, maxT, normal);
 }
 
 bool Scenery::loadXML(QXmlStreamReader &root)

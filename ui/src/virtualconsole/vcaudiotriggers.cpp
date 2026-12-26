@@ -485,7 +485,17 @@ bool VCAudioTriggers::copyFrom(const VCWidget *widget)
     if (triggers == NULL)
         return false;
 
-    /* TODO: Copy triggers-specific stuff */
+    /* Copy what each bar works, and the key */
+    setSpectrumBarsNumber(triggers->m_spectrumBars.count());
+    delete m_volumeBar;
+    m_volumeBar = triggers->m_volumeBar->createCopy();
+    for (int i = 0; i < m_spectrumBars.count(); ++i)
+    {
+        delete m_spectrumBars.at(i);
+        m_spectrumBars[i] = triggers->m_spectrumBars.at(i)->createCopy();
+    }
+    syncBarParents();
+    setKeySequence(triggers->keySequence());
 
     /* Copy common stuff */
     return VCWidget::copyFrom(widget);

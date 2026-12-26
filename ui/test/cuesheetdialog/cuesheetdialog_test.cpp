@@ -248,8 +248,8 @@ void CueSheetDialog_Test::theShowTreeMoreMenuOpensIt()
     // One production in the show: it is the one the sheet is of.
     more->menu()->aboutToShow();
     QVERIFY(sheets->isEnabled());
-    // The three it had and the cue sheet: the calling script is in the sheet's dialog.
-    QCOMPARE(more->menu()->actions().count(), 4);
+    // + Production, + Sub-cue, + Hit, Merge and the cue sheet: the calling script is in the sheet's dialog.
+    QCOMPARE(more->menu()->actions().count(), 5);
 }
 
 QTEST_MAIN(CueSheetDialog_Test)
