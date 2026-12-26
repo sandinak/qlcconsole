@@ -39,6 +39,7 @@
 #include "qlcchannel.h"
 
 #include "inputselectionwidget.h"
+#include "sortmemory.h"
 #include "treefold.h"
 #include "vcsliderproperties.h"
 #include "functionselection.h"
@@ -200,7 +201,7 @@ VCSliderProperties::VCSliderProperties(VCSlider* slider, Doc* doc)
     levelUpdateFixtures();
     levelUpdateChannelSelections();
     m_levelList->setSortingEnabled(true);
-    m_levelList->sortByColumn(KColumnName, Qt::AscendingOrder);
+    SortMemory::remember(m_levelList, QStringLiteral("sliderLevels"), KColumnName);
     m_levelList->setUpdatesEnabled(true);
 
     connect(m_levelList, SIGNAL(expanded(QModelIndex)),

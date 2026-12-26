@@ -266,7 +266,7 @@ void FixtureRemap::slotImportFixtures()
 {
     QString fileName = createImportDialog();
 
-    QMessageBox msgBox;
+    QMessageBox msgBox(this);
     msgBox.setText(tr("Do you want to automatically connect fixtures with the same name?"));
     msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     msgBox.setDefaultButton(QMessageBox::Yes);
@@ -544,8 +544,10 @@ void FixtureRemap::slotCloneSourceFixture()
     tgtFix->setStageLook(srcFix->stageLook());
     // What it behaves as goes with it: a hazard stays a hazard (Q351).
     tgtFix->setBehaviourSetting(srcFix->behaviourSetting());
+    tgtFix->setMovedByPerson(srcFix->isMovedByPerson(), srcFix->movedByStation());
     // And what it kept of a hazard type row it left (H3): its protections go with it.
     tgtFix->setHazardKeep(srcFix->hazardKeepLimitMs(), srcFix->hazardKeepLso());
+    tgtFix->setHazardWords(srcFix->hazardClearanceMm(), srcFix->hazardNotes());
     tgtFix->setOwner(srcFix->owner());
     tgtFix->setName(srcFix->name());
 
@@ -698,11 +700,16 @@ void FixtureRemap::connectFixtures(QTreeWidgetItem *sourceItem, QTreeWidgetItem 
                 tgtFxi->setBehaviourSetting(src);
             else if (!tgtFxi->behaviourOverridden())
                 tgtFxi->setBehaviourSetting(tgt);
+            if (srcFxi->isMovedByPerson())
+                tgtFxi->setMovedByPerson(true, srcFxi->movedByStation());
         }
         {
             const uint keep = srcFxi->hazardKeepLimitMs(), had = tgtFxi->hazardKeepLimitMs();
             tgtFxi->setHazardKeep(keep == 0 ? had : had == 0 ? keep : qMin(keep, had),
                                   tgtFxi->hazardKeepLso() || srcFxi->hazardKeepLso());
+            // The farther distance; the target's own words, else the source's.
+            tgtFxi->setHazardWords(qMax(tgtFxi->hazardClearanceMm(), srcFxi->hazardClearanceMm()),
+                                   tgtFxi->hazardNotes().isEmpty() ? srcFxi->hazardNotes() : tgtFxi->hazardNotes());
         }
 
         if (oneToOneRemap == true)

@@ -217,16 +217,28 @@ var MATRIX = (function() {
      *  steps a beat on the shared beat clock (so it lands on the beat and
      *  on every other effect's); else @p rate a second -- or a beat, on a
      *  speed master, which hands its beats over as _time. Returns
-     *  { pos, beat: true|false }. */
+     *  { pos, beat: true|false, off: true|false }: off is outside the steps
+     *  a run of Once or N times plays (runSteps()) -- a staggered box whose
+     *  turn hasn't come, or one that is done -- when it shows nothing. */
+    function step(pos, beat, inputs) {
+        var runs = num(inputs._runs, 0);
+        return { pos: pos, beat: beat, off: runs > 0 && (pos < 0 || pos >= runs) };
+    }
     M.clock = function(inputs, rate, onBeat, perBeat) {
         var bpm = num(inputs._bpm, 0);
         if (onBeat && bpm > 0 && inputs._beatPos !== undefined)
-            return { pos: num(inputs._beatPos, 0) * num(perBeat, 1), beat: true };
-        return { pos: num(inputs._time, 0) * rate, beat: false };
+            return step(num(inputs._beatPos, 0) * num(perBeat, 1), true, inputs);
+        return step(num(inputs._time, 0) * rate, false, inputs);
     };
     M.TIMINGS = ["On the beat", "Free (speed)"];
     M.DIVISIONS = ["Every bar", "Every 2 beats", "Every beat", "Twice a beat", "4 a beat"];
     M.DIVISION_STEPS = [0.25, 0.5, 1, 2, 4];
+    /** effect.runSteps for an effect on clock() with the usual timing,
+     *  division and speed settings, whose every step is whole in itself:
+     *  Once plays one. It must show nothing while clock().off. */
+    M.runSteps = function() {
+        return { rate: "speed", timing: "timing", division: "division", perBeat: M.DIVISION_STEPS };
+    };
     /** Steps a beat for the "division" setting (index into DIVISIONS). */
     M.perBeat = function(division) {
         return M.DIVISION_STEPS[M.clamp(Math.round(num(division, 2)), 0, M.DIVISION_STEPS.length - 1)];
@@ -381,6 +393,7 @@ var MATRIX = (function() {
      *  effect's state, for what every place shares. */
     M.scoped = function(cv, fixtures, inputs, params, state, cyc, draw) {
         var off = M.clamp(num(params.stagger, 0.125), 0, 1);
+        state.__staggerLag = 0;     // the last box's, in cycles: a run ends that much later
         if (M.scope(params, 0) !== 2 || off === 0)
             return draw(fixtures, inputs, state, state);
         var ranks = M.staggerRanks(cv, Math.round(num(params.staggerOrder, 0)));
@@ -394,6 +407,7 @@ var MATRIX = (function() {
         if (keys.length < 2)
             return draw(fixtures, inputs, state, state);
         if (state.__staggered === undefined) state.__staggered = {};
+        state.__staggerLag = off * Math.max(0, Math.max.apply(null, keys));
         var out = new Array(fixtures.length);
         for (var g = 0; g < keys.length; g++) {
             var key = keys[g], idx = groups[key];

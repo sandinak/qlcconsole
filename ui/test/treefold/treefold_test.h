@@ -40,6 +40,7 @@ private slots:
     void theLibraryHasThem();
     void aLibraryHeadingClosedStaysClosed();
     void theShowTreeFoldsToItsSongs();
+    void aNarrowPaneTakesTwoLines();
     void everyTabsTreesHaveThem();
 
 private:

@@ -17,6 +17,7 @@
 #include "qlcengine_export.h"
 #include "qlcphysical.h"
 #include "fixture.h"
+#include "hazardmarks.h"
 
 class Fixture;
 class QLCChannel;
@@ -48,6 +49,11 @@ namespace FixtureRest
      *  change nothing on it and is not offered. */
     QLC_ENGINE_EXPORT bool hasLaserPatterns(const Fixture *fx);
 
+    /** Whether laser @p fx's definition says 0 on every channel is dark: a
+     *  dimmer, or a range at 0 named as off ("Laser off", "Blackout"). An
+     *  unarmed laser is held at 0, so one that doesn't may still fire. */
+    QLC_ENGINE_EXPORT bool laserDarkAtZero(const Fixture *fx);
+
     /** A channel that runs a fog or haze output on any fixture (a moving
      *  head or an effect light with a fog channel): named so. */
     QLC_ENGINE_EXPORT bool isAtmosphereChannel(const QLCChannel *ch);
@@ -63,7 +69,8 @@ namespace FixtureRest
 
     /** What @p fx behaves as (Fixture::Behaviour, board Q350/Q351): the
      *  LD's word for the unit (Fixture::behaviourSetting()), else
-     *  defaultBehaviour() -- its type's row in the show, else the guess.
+     *  defaultBehaviour() -- its type's row in the show, else the guess --
+     *  and never less than what its definition declares (declaredHazard()).
      *  Read when the rig changes, a stop comes or a cue is picked, never
      *  per frame (the OutputRuleKeeper keeps what it needs). */
     QLC_ENGINE_EXPORT Fixture::Behaviour behaviour(const Fixture *fx);
@@ -86,9 +93,13 @@ namespace FixtureRest
      *  lasers of class 1 to 2M or none said too, a Light. */
     QLC_ENGINE_EXPORT Fixture::Behaviour guessBehaviour(const Fixture *fx);
 
-    /** @p fx's laser class: the unit's own (Fixture Properties' Laser
-     *  class), else its definition's (its mode's physical, else the
-     *  definition's); none when neither says. */
+    /** @p fx's laser class: a hazardous one wins, wherever it is said -- the
+     *  unit's own label (Fixture Properties' Laser class), then its
+     *  definition's (its mode's physical, else the definition's) -- so the
+     *  unit can only ever raise it. A fixture of type Laser whose definition
+     *  gives no class is Unknown, whatever low class the unit says (owner,
+     *  2026-12-23): its definition is where a low class is said. None when
+     *  nothing says. */
     QLC_ENGINE_EXPORT QLCPhysical::LaserClass laserClass(const Fixture *fx);
 
     /** Which kind of Hazard @p fx is when nobody has said (board Q352,
@@ -98,10 +109,31 @@ namespace FixtureRest
      *  else Burst (out only while the Hold is held). */
     QLC_ENGINE_EXPORT Fixture::Behaviour guessHazardKind(const Fixture *fx);
 
-    /** A laser whose class is 3R, 3B, 4 or Unknown that the LD has said is
-     *  a Light: what Show Review lists, and what the properties ask a
-     *  typed yes for. */
-    QLC_ENGINE_EXPORT bool isHazardousLaserAsLight(const Fixture *fx);
+    /** What @p fx's definition declares dangerous (HazardMarks::declaredBy():
+     *  its marks, its laser class, the stricter of a show's copy and this
+     *  computer's), or a hazardous laser class set on the unit. Never a
+     *  guess from a name. behaviour() is at least this: nothing set on the
+     *  unit lowers it (owner, 2026-12-23: "FD is authoritative"). */
+    QLC_ENGINE_EXPORT HazardMarks declaredHazard(const Fixture *fx);
+
+    /** declaredHazard()'s kind as a behaviour; -1 when it declares none */
+    QLC_ENGINE_EXPORT int declaredBehaviour(const Fixture *fx);
+
+    /** Behaves as was set on the unit to something its definition doesn't
+     *  allow (a declared hazard as a Light): it is not followed, and Show
+     *  Review says so. */
+    QLC_ENGINE_EXPORT bool behaviourRefused(const Fixture *fx);
+
+    /** Whether channel @p channel of @p fx at @p value can cause output.
+     *  False for a fixture that is no hazard; true for a hazard's channel
+     *  nobody has reviewed, and for any channel of one only guessed or set
+     *  by hand. The one question Simple Desk, a hold and a test ask. */
+    QLC_ENGINE_EXPORT bool canCauseOutput(const Fixture *fx, quint32 channel, int value);
+
+    /** What to send channel @p channel of hazard @p fx to turn it off: 0, or
+     *  the lowest value its definition says is off when 0 is not. @p known
+     *  false (and 0) when its definition gives none. */
+    QLC_ENGINE_EXPORT uchar hazardOffValue(const Fixture *fx, quint32 channel, bool *known = nullptr);
 
     /** Behaves as a Hazard, either kind: never fired by an edit or a
      *  preview, and by a run only as the spotter lets it (Q352/Q353:
@@ -142,6 +174,14 @@ namespace FixtureRest
      *  thread (the fixture list's); it takes each universe's frame lock as a
      *  patch does and never waits for the MasterTimer. */
     QLC_ENGINE_EXPORT void restAfterStop(Doc *doc);
+
+    /** A stop of everything: what holds lights up with nothing playing goes
+     *  too, over @p fadeMs -- Highlight, and a timeline's look (Hold at
+     *  end). A curtain that look holds stays held: the stop's own hold
+     *  (OutputRuleKeeper::holdStageMachinery(), called first) goes at the
+     *  next GO, and one on a relay would drop there. Park stays: it is there
+     *  to outlast a stop. Main thread. */
+    QLC_ENGINE_EXPORT void letGoOfHolds(Doc *doc, uint fadeMs = 0);
 
     /** Q326, every stop (Stop ALL timed or not, the emergency stop): each
      *  Show-only pan and tilt channel (holdsPosition()) held at what went

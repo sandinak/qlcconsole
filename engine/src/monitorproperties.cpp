@@ -130,6 +130,8 @@
 #define KXMLQLCMonitorLayerVisible   QStringLiteral("Visible")
 #define KXMLQLCMonitorLayerLocked    QStringLiteral("Locked")
 #define KXMLQLCMonitorLayerOrder     QStringLiteral("Order")
+// Plot Layers' order draws the plot. Absent: a show from before 0.7.
+#define KXMLQLCMonitorDrawOrder      QStringLiteral("DrawOrder")
 #define KXMLQLCMonitorActiveLayer    QStringLiteral("ActiveLayer")
 
 #define KXMLQLCMonitorGroup          QStringLiteral("MonitorGroup")
@@ -1338,6 +1340,8 @@ void MonitorProperties::reset()
     HeadLayoutLibrary::bumpGeneration();        // caches of resolved layouts
     m_layers.clear();
     m_activeLayerId = defaultLayerId;
+    m_listOrderDraws = true;
+    m_drawOrder.clear();
     ensureDefaultLayer();
     m_groups.clear();
     m_images.clear();
@@ -2052,13 +2056,29 @@ quint32 MonitorProperties::addLayer(const QString &name)
     l.name    = name;
     l.visible = true;
     l.locked  = false;
-    // Stack the new layer on top of the current highest order.
+    // At the end of the list -- or, where the list's order draws, at the top:
+    // a new layer under the decks would hide what is put on it.
     int maxOrder = -1;
     foreach (const MonitorLayer &m, m_layers)
         maxOrder = qMax(maxOrder, m.order);
     l.order = maxOrder + 1;
     m_layers.insert(l.id, l);
+    if (m_listOrderDraws)
+        setLayersOrder(QList<quint32>() << l.id);
     return l.id;
+}
+
+void MonitorProperties::setLayersOrder(const QList<quint32> &ids)
+{
+    QList<quint32> all;
+    foreach (quint32 id, ids)
+        if (m_layers.contains(id) && !all.contains(id))
+            all << id;
+    foreach (const MonitorLayer &l, layers())
+        if (!all.contains(l.id))
+            all << l.id;
+    for (int i = 0; i < all.size(); i++)
+        m_layers[all.at(i)].order = i;
 }
 
 quint32 MonitorProperties::placementLayerId() const
@@ -3406,7 +3426,7 @@ QVector3D MonitorProperties::targetPosition(const StageTarget *t, quint32 blocki
         }
         /* A blocking moves a bound target off its structure by its offset:
            "on the step, a metre to the left" in that number. */
-        if (blocking != defaultBlocking() && t->isBlockedIn(blocking))
+        if (t->isPreviewing() || (blocking != defaultBlocking() && t->isBlockedIn(blocking)))
             p += t->positionIn(blocking) - t->position();
     }
     return p;
@@ -3416,6 +3436,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
 {
     if (t == nullptr)
         return;
+    t->clearPreview();          // moved for real now
     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
     {
         t->setPosition(p);
@@ -3597,6 +3618,14 @@ bool MonitorProperties::renameBlockingSet(quint32 id, const QString &name)
     m_blockingSets.insert(id, n);
     emit blockingSetsChanged();
     return true;
+}
+
+void MonitorProperties::restoreBlockingSet(quint32 id, const QString &name)
+{
+    if (id == defaultBlocking() || m_blockingSets.value(id) == name)
+        return;
+    m_blockingSets.insert(id, name);
+    emit blockingSetsChanged();
 }
 
 void MonitorProperties::removeBlockingSet(quint32 id)
@@ -4322,6 +4351,8 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
     }
     // The apron's deck is made once the platforms and the stage are in.
     QScopedValueRollback<bool> loading(m_loadingXml, true);
+    m_listOrderDraws = false;       // until it says so (DrawOrder)
+    m_drawOrder.clear();
     bool stagePiecesRead = false;
     quint32 stagePiecesLayer = defaultLayerId;     // a show from 0.6
 
@@ -4642,6 +4673,11 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                                                   : QStringLiteral("Layer %1").arg(l.id);
             m_layers.insert(l.id, l); // overwrites the pristine Default if id 0
             root.skipCurrentElement();
+        }
+        else if (root.name() == KXMLQLCMonitorDrawOrder)
+        {
+            m_listOrderDraws = true;
+            m_drawOrder = root.readElementText().split(QLatin1Char(' '), Qt::SkipEmptyParts);
         }
         else if (root.name() == KXMLQLCMonitorActiveLayer)
         {
@@ -5707,6 +5743,9 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
             }
         }
     }
+
+    if (m_listOrderDraws)
+        doc->writeTextElement(KXMLQLCMonitorDrawOrder, m_drawOrder.join(QLatin1Char(' ')));
 
     // Groups (structural — always written).
     foreach (const MonitorGroup &g, m_groups)

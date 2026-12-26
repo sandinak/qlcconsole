@@ -41,11 +41,15 @@
 #include <QLabel>
 #include <QMenu>
 #include <QFile>
+#include <QTimer>
+#include <QItemSelectionModel>
 
 #include <algorithm>
 
 #include "patchlabelsdialog.h"
 #include "patchlistdialog.h"
+#include "rigmenus.h"
+#include "contextmenus.h"
 #include "app.h"
 #include "doc.h"
 #include "treefold.h"
@@ -61,6 +65,7 @@ static QString showFileName()
 
 PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
     : QDialog(parent)
+    , m_doc(doc)
     , m_list(PatchList::build(doc))
 {
     const QString show = showFileName();
@@ -121,7 +126,7 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
 
     const QStringList cols = { tr("Patch"), tr("Fixture"), tr("Make / model"), tr("Mode"),
                                tr("Connection"), tr("Goes to"), tr("Mounted on"), tr("Owner"),
-                               tr("Gel") };
+                               tr("Gel"), tr("Groups") };
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("patchListTree"));
     m_tree->setColumnCount(cols.size());
@@ -171,6 +176,18 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
     });
     connect(m_kind, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PatchListDialog::slotRefill);
     connect(m_owner, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PatchListDialog::slotRefill);
+    // It stays open beside the app: it keeps up with the show.
+    QTimer *late = new QTimer(this);
+    late->setSingleShot(true);
+    late->setInterval(100);
+    connect(late, &QTimer::timeout, this, &PatchListDialog::reload);
+    connect(doc, &Doc::fixtureAdded, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureRemoved, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureChanged, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupAdded, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupRemoved, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupChanged, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::stageGroupsChanged, late, qOverload<>(&QTimer::start));
     connect(m_tree, &QWidget::customContextMenuRequested, this, &PatchListDialog::slotContextMenu);
     connect(btns, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(copyBtn, &QPushButton::clicked, this, &PatchListDialog::slotCopy);
@@ -281,6 +298,8 @@ void PatchListDialog::slotRefill()
         : tr("by %1, in address order within each").arg(PatchList::groupByName(by).toLower());
     m_summary->setText(QStringLiteral("%1, %2.").arg(counts, order));
 
+    // On screen only: how many groups each is in, their names on mouseover.
+    const GroupMembership in(m_doc);
     foreach (const PatchList::Section &s, list.sections(by))
     {
         QTreeWidgetItem *parent = nullptr;
@@ -316,6 +335,8 @@ void PatchListDialog::slotRefill()
                     r.host.isEmpty() ? tr("%1 to %2").arg(r.transport, ip)
                                      : tr("%1 to %2 (%3)").arg(r.transport, r.host, ip));
             }
+            item->setText(GroupsColumn, in.countText(r.id));
+            item->setToolTip(GroupsColumn, in.names(r.id));
             if (!r.output.isEmpty())
                 item->setToolTip(GoesToColumn, r.output);
             if (r.gel.isValid())
@@ -462,18 +483,35 @@ QList<PatchList::Row> PatchListDialog::selectedRows() const
 QMenu *PatchListDialog::contextMenu()
 {
     const int n = selectedRows().size();
+    QList<quint32> ids;
+    foreach (const PatchList::Row &r, selectedRows())
+        ids << r.id;
+    // The clicked (current) one first, as in every list.
+    if (QTreeWidgetItem *current = m_tree->currentItem(); current != nullptr && current->isSelected())
+    {
+        const int at = current->data(0, Qt::UserRole).toInt();
+        if (at >= 0 && at < m_shown.size())
+            ids.move(ids.indexOf(m_shown.at(at).id), 0);
+    }
     QMenu *menu = new QMenu(this);
-    QAction *print = menu->addAction(n == 1 ? tr("Print Label…") : tr("Print %1 Labels…").arg(n),
-                                     this, &PatchListDialog::slotPrintSelectedLabels);
-    print->setObjectName(QStringLiteral("patchListPrintLabels"));
-    print->setEnabled(n > 0);
-    QAction *all = menu->addAction(tr("Print Labels for the List Shown…"), this,
-                                   [this]() { openLabels(QList<PatchList::Row>()); });
-    all->setObjectName(QStringLiteral("patchListPrintAllLabels"));
-    all->setEnabled(!m_shown.isEmpty());
-    menu->addSeparator();
-    QAction *copy = menu->addAction(tr("Copy the List"), this, &PatchListDialog::slotCopy);
-    copy->setObjectName(QStringLiteral("patchListCopyAction"));
+    menu->setToolTipsVisible(true);
+    ContextMenu cm(menu);
+    cm.add(ContextMenu::Place, n == 1 ? tr("Print Label…") : tr("Print %1 Labels…").arg(n),
+           [this]() { slotPrintSelectedLabels(); }, QStringLiteral("patchListPrintLabels"))
+        ->setEnabled(n > 0);
+    cm.add(ContextMenu::Place, tr("Print Labels for the List Shown…"),
+           [this]() { openLabels(QList<PatchList::Row>()); }, QStringLiteral("patchListPrintAllLabels"))
+        ->setEnabled(!m_shown.isEmpty());
+    cm.add(ContextMenu::Place, tr("Copy the List"), [this]() { slotCopy(); },
+           QStringLiteral("patchListCopyAction"));
+    // Then the fixtures' own menu, as everywhere (docs/design/CONTEXT_MENUS.md).
+    ContextMenus::RigPlace place;
+    place.parent = this;
+    foreach (const PatchList::Row &r, m_shown)
+        place.selectable << r.id;
+    place.selectFixtures = [this](const QList<quint32> &fixtures) { selectFixtures(fixtures); };
+    ContextMenus::fixture(cm, m_doc, ids, place);
+    cm.finish();
     return menu;
 }
 
@@ -482,6 +520,42 @@ void PatchListDialog::slotContextMenu(const QPoint &pos)
     QMenu *menu = contextMenu();
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->popup(m_tree->viewport()->mapToGlobal(pos));
+}
+
+void PatchListDialog::selectFixtures(const QList<quint32> &ids)
+{
+    m_tree->clearSelection();
+    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
+    {
+        const int at = (*it)->data(0, Qt::UserRole).toInt();
+        if (at < 0 || at >= m_shown.size() || !ids.contains(m_shown.at(at).id))
+            continue;
+        if (m_shown.at(at).id == ids.first())
+            m_tree->setCurrentItem(*it, 0, QItemSelectionModel::NoUpdate);
+        (*it)->setSelected(true);
+    }
+}
+
+/* What the menu (or another tab) changed shows, with the same rows picked. */
+void PatchListDialog::reload()
+{
+    QList<quint32> picked;
+    foreach (const PatchList::Row &r, selectedRows())
+        picked << r.id;
+    m_list = PatchList::build(m_doc);
+    m_tree->setColumnHidden(OwnerColumn, !m_list.hasOwners());
+    m_tree->setColumnHidden(GelColumn, !m_list.hasGels());
+    slotRefill();
+    selectFixtures(picked);
+}
+
+void PatchListDialog::open(Doc *doc, QWidget *parent, int universe)
+{
+    PatchListDialog *dlg = new PatchListDialog(doc, parent);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    if (universe >= 0)
+        dlg->setUniverse(universe);
+    dlg->show();
 }
 
 void PatchListDialog::slotPrintSelectedLabels()

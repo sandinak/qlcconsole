@@ -15,6 +15,9 @@
   limitations under the License.
 */
 
+#include <QListWidget>
+#include <QScrollBar>
+#include <QStyle>
 #include <QDialogButtonBox>
 #include <QTreeWidget>
 #include <QPushButton>
@@ -25,6 +28,7 @@
 #include <QMap>
 
 #include "showstatusdialog.h"
+#include "messagelog.h"
 #include "showstatus.h"
 #include "showreview.h"
 #include "showreviewpanel.h"
@@ -59,10 +63,23 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
     lay->addWidget(m_tree);
     TreeFoldButtons::above(m_tree);
 
-    QLabel *hint = new QLabel(tr("Select rows (shift-click for a range) and fix them, "
-                                 "or double-click one."), this);
-    hint->setStyleSheet("QLabel { color: #909090; }");
-    lay->addWidget(hint);
+    m_hint = new QLabel(tr("Select rows (shift-click for a range) and fix them, "
+                              "or double-click one."), this);
+    m_hint->setStyleSheet("QLabel { color: #909090; }");
+    lay->addWidget(m_hint);
+
+    m_messagesBox = new QWidget(this);
+    QVBoxLayout *recent = new QVBoxLayout(m_messagesBox);
+    recent->setContentsMargins(0, 0, 0, 0);
+    recent->addWidget(new QLabel(tr("<b>Recent messages</b>, newest first"), m_messagesBox));
+    m_messages = new QListWidget(m_messagesBox);
+    m_messages->setObjectName(QStringLiteral("recentMessages"));
+    m_messages->setAccessibleName(tr("Recent messages, newest first"));
+    m_messages->setWordWrap(true);
+    m_messages->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_messages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    recent->addWidget(m_messages);
+    lay->addWidget(m_messagesBox, 1);
 
     m_box = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(m_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -92,8 +109,31 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
     // Fixing one thing changes the list: follow it.
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ShowStatusDialog::rebuild);
 
+    connect(MessageLog::instance(), &MessageLog::changed, this, &ShowStatusDialog::rebuildMessages);
+
+    rebuildMessages();
     rebuild();
-    resize(560, 400);
+    resize(560, m_messagesBox->isHidden() ? 400 : 560);
+}
+
+void ShowStatusDialog::rebuildMessages()
+{
+    const QList<MessageLog::Entry> entries = MessageLog::instance()->entries();
+    m_messagesBox->setVisible(!entries.isEmpty());
+    const QIcon warn = style()->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this);
+    const int at = m_messages->verticalScrollBar()->value();
+    m_messages->clear();
+    for (int i = entries.size() - 1; i >= 0; --i)
+    {
+        const MessageLog::Entry &e = entries.at(i);
+        QListWidgetItem *item = new QListWidgetItem(MessageLog::line(e), m_messages);
+        if (e.problem)
+        {
+            item->setIcon(warn);
+            item->setData(Qt::AccessibleTextRole, tr("Problem: %1").arg(MessageLog::line(e)));
+        }
+    }
+    m_messages->verticalScrollBar()->setValue(at);
 }
 
 void ShowStatusDialog::rebuild()
@@ -106,11 +146,14 @@ void ShowStatusDialog::rebuild()
                            + it->text(0));
 
     const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
-    if (entries.isEmpty() && isVisible())
+    if (entries.isEmpty() && isVisible() && m_messagesBox->isHidden())
     {
         accept();                   // nothing left to fix
         return;
     }
+    // Opened for the messages alone: no empty list above them.
+    m_tree->setVisible(!entries.isEmpty() || m_messagesBox->isHidden());
+    m_hint->setVisible(m_tree->isVisibleTo(this));
 
     m_tree->blockSignals(true);
     const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed

@@ -128,7 +128,7 @@ int BoardTransport::editCount(quint32 universe) const
         return int(effectSettings(universe).size());
     if (level(universe) != Level::Cue)
         return int(openFixtures(universe).size());
-    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size());
+    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size() + editHits().size() + editMoves().size());
 }
 
 quint32 BoardTransport::stripCue(quint32 universe, int strip) const
@@ -147,7 +147,16 @@ QString BoardTransport::stripName(quint32 universe, int strip) const
         return buildLayerOn(universe, strip, &b) ? b.name : QString();
     }
     const quint32 layer = stripLayer(universe, strip);
-    return layer != kNone ? layerName(layer) : QString();
+    if (layer == kNone)
+    {
+        // A hit of the cue, after its layers: its name (its number is on the lower line).
+        const quint32 hit = stripHit(universe, strip);
+        ShowTreeController *st = m_doc->showTree();
+        if (hit == kNone)
+            return moveName(stripMove(universe, strip));    // a target the cue moves, after its hits
+        return st != nullptr ? st->hitName(hit) : QString();
+    }
+    return layerName(layer);
 }
 
 void BoardTransport::queueRefresh()
@@ -193,8 +202,11 @@ QList<quint32> BoardTransport::editLayers() const
     if (st == nullptr || !st->resolvedCue(editCue(), &rc))
         return out;
     QList<quint32> resolved;
+    /* A child layer (a light's own value kept from inside its layer, §3.5)
+       stays inside its parent: ▼ reaches it there, it is no strip of its own
+       (bench walk XB16, 12-21: "Washes | Wash 1 | Fronts"). */
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId != kNone && !resolved.contains(rl.layerId))
+        if (rl.layerId != kNone && rl.depth == 0 && !resolved.contains(rl.layerId))
             resolved << rl.layerId;
     /* In the tree's order (bench, evoms 6711: "not in the same order as the
        layers under a cue"): the cue's own layers as the tree lists them,
@@ -244,7 +256,8 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
     {
         m_refusedAt.insert(universe, now);
         const QString name = mode(universe) == Build ? tr("Build mode") : tr("Show Tree mode");
-        emit said(tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name));
+        const QString text = tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name);
+        refuse(text);
         note(universe, tr("%1 refused: %2 edits in Design only").arg(what, name));
     }
     return true;
@@ -268,6 +281,16 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
         return;
     const quint32 layer = stripLayer(universe, strip);
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+    if (layer == kNone && stripHit(universe, strip) != kNone)
+    {
+        moveHitFader(universe, l, strip, value);    // a hit's level: set, never fired
+        return;
+    }
+    if (layer == kNone && stripMove(universe, strip) != kNone)
+    {
+        moveMoveFader(universe, l, strip, value);   // how far the target goes: the preview, until ENTER
+        return;
+    }
     if (layer == kNone && mode(universe) == Build && buildLayerOn(universe, strip, nullptr))
     {
         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
@@ -309,6 +332,14 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     const int rec = int(s.rec.indexOf(channel));
     const int strip = qMax(qMax(sel, mute), qMax(solo, rec));
     const QString key = sel >= 0 ? tr("SEL %1") : mute >= 0 ? tr("MUTE %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
+    // A target's strip: REC is Record Moves in Cue (boardtransportmoves.cpp).
+    if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone && stripHit(universe, strip) == kNone
+            && stripMove(universe, strip) != kNone)
+    {
+        if (!designOnly(universe, l, key.arg(strip + 1)))
+            pressMoveStrip(universe, l, strip, sel >= 0 ? 0 : mute >= 0 ? 1 : solo >= 0 ? 2 : 3);
+        return;
+    }
     if (rec >= 0)
     {
         // REC stores what the board changed, whichever strip's.
@@ -326,6 +357,11 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     ShowTreeController *st = m_doc->showTree();
     const quint32 cue = stripCue(universe, strip);
     const quint32 layer = stripLayer(universe, strip);
+    if (layer == kNone && stripHit(universe, strip) != kNone)
+    {
+        pressHitStrip(universe, l, strip, sel >= 0 ? 0 : mute >= 0 ? 1 : 2);
+        return;
+    }
     if (mode(universe) == Build)
     {
         if (!buildLayerOn(universe, strip, nullptr))
@@ -387,6 +423,7 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
                         pc->setProgrammerSelection(st->targetFixtures(rl.target));
                         break;
                     }
+        m_hitPick.remove(universe);
         if (m_edit.openLayer)
             m_edit.openLayer(cue, layer);
         note(universe, tr("SEL %1: layer %2 opened").arg(strip + 1).arg(name));
@@ -420,6 +457,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     LayerRides *rides = cm != nullptr ? cm->layerRides() : nullptr;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
+    // The jog's effect swap, not kept yet: ENTER keeps it, UNDO / CANCEL put it back.
+    if (effectPickKey(universe, l, channel))
+        return true;
     if (is("save"))
     {
         QString why;
@@ -433,7 +473,10 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     }
     if (is("cancel"))
     {
-        const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending());
+        const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
+                         || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
+        m_hitRides.clear();
+        dropMoveRides();
         if (rides != nullptr)
             rides->drop();
         if (bce != nullptr && bce->hasPending())
@@ -450,8 +493,10 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         /* A fader moved and not stored yet is the newest change: UNDO puts it
            back first, as CANCEL does (bench XB12, 12-18: a ride in Build mode
            was not undone). The next UNDO goes to the history. */
-        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()))
+        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty())
         {
+            m_hitRides.clear();
+            dropMoveRides();
             if (rides != nullptr)
                 rides->drop();
             if (bce != nullptr && bce->hasPending())
@@ -485,6 +530,8 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     if (designOnly(universe, l, tr("Store")))
         return true;
     QStringList notes, refused;
+    storeHitRides(&notes, &refused);
+    storeMoveRides(&notes, &refused);
     if (rides != nullptr && rides->hasPending())
     {
         QString why;
@@ -504,13 +551,32 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         else
             refused << why;
     }
+    // A refusal that gave no reason still says it was not stored (bench 12-21: "Store: " alone).
+    for (QString &why : refused)
+        if (why.trimmed().isEmpty())
+            why = tr("Not stored.");
     if (notes.isEmpty() && refused.isEmpty())
-        emit said(tr("%1: nothing to store.").arg(l.shortName()));
+    {
+        /* Nothing moved: said on the footer and in the Board Log, and ENTER's
+           lamp blinks once so the press is seen (bench XB18, 12-21). */
+        emit said(tr("%1: nothing to store: move a fader first.").arg(l.shortName()));
+        note(universe, tr("Store: nothing to store"));
+        flashEnter(universe);
+    }
     else
+    {
         emit said(tr("%1: %2").arg(l.shortName(), (notes + refused).join(QLatin1Char(' '))));
-    note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+        note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+    }
     refresh(universe);
     return true;
+}
+
+void BoardTransport::flashEnter(quint32 universe)
+{
+    m_enterFlashAt.insert(universe, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    lampKeys(universe);
+    QTimer::singleShot(kEnterFlashMs + 20, this, [this, universe]() { lampKeys(universe); });
 }
 
 void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps)
@@ -581,7 +647,17 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
            nothing to ride (nothingText()), blank spare. */
         quint32 from = kNone;
         const StripState state = stripState(universe, i, &from);
-        *levels << (state == StripState::Nothing ? nothingText(universe, i) : stripMarker(state, level, from));
+        if (layer == kNone && stripHit(universe, i) != kNone)
+            *levels << hitMarker(universe, i);
+        else if (layer == kNone && stripMove(universe, i) != kNone)
+            *levels << moveMarker(universe, i);
+        // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
+        else if (state != StripState::Nothing && state != StripState::Hazard && vpotPartShown(universe, i))
+            *levels << vpotPartText(universe, i);
+        else
+            *levels << (state == StripState::Nothing  ? nothingText(universe, i)
+                        : state == StripState::Hazard ? hazardText(universe, i)
+                                                      : stripMarker(state, level, from));
     }
     return names;
 }
@@ -603,7 +679,11 @@ void BoardTransport::layerMotors(quint32 universe)
         if (m_touched.contains(fk))
             continue;       // never driven under a hand
         const quint32 layer = stripLayer(universe, i);
-        const int level = layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
+        const quint32 hit = layer == kNone ? stripHit(universe, i) : kNone;
+        const quint32 move = layer == kNone && hit == kNone ? stripMove(universe, i) : kNone;
+        const int level = hit != kNone ? qMax(0, hitLevel(hit))
+                          : move != kNone ? moveLevel(move)
+                          : layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
             m_sent.insert(fk, level);
@@ -616,6 +696,9 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
 {
     const bool build = mode(universe) == Build;
     const SurfaceLayout::Strips &s = l.strips();
+    // Inside a layer each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+    if (ownsVPots(universe, l, channel))
+        return true;
     if (s.faders.contains(channel) || s.sel.contains(channel) || s.mute.contains(channel)
         || s.solo.contains(channel) || s.rec.contains(channel))
         return true;
@@ -627,6 +710,12 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
             return true;
     if (!build && l.transportKey(QStringLiteral("jog")) == channel)
         return true;
+    // SCRUB, beside the jog: its light says whether the wheel does something here (a press says what).
+    if (l.transportKey(QStringLiteral("scrub")) == channel)
+    {
+        const ControlMap *cm = m_doc->controlMap();
+        return cm == nullptr || cm->bindingsOn(universe, channel).isEmpty();
+    }
     // ▲ ▼ ◀ ▶ go in and out of a layer (boardtransportlevels.cpp); Build: of the Workbench row.
     for (const char *k : { "up", "down", "left", "right" })
             if (l.transportKey(QLatin1String(k)) == channel)
@@ -661,7 +750,8 @@ bool BoardTransport::pressBuildKey(quint32 universe, const SurfaceLayout &l, qui
             why = tr("the Workbench isn't open");
         // Said in the Board Log too (bench NX8: SHIFT + F1 left no line).
         note(universe, tr("%1 refused: %2").arg(what, why.isEmpty() ? tr("nothing added") : why));
-        emit said(tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why));
+        const QString text = tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why);
+        refuse(text);
     }
     refresh(universe);
     return true;
@@ -686,6 +776,12 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return say(tr("+ Scene"), tr("SHIFT: a new scene layer in the Workbench"));
     if (in == Build && is("addEfx"))
         return say(tr("+ EFX"), tr("SHIFT: a new EFX layer in the Workbench"));
+    if (is("attrColour"))
+        return say(tr("Colour"), tr("Inside a layer: each light's V-Pot turns its colour, part by part (again: position)"));
+    if (is("attrEffect"))
+        return say(tr("Effect"), tr("The open layer's effect on the faders; the jog swaps it for another (again: back)"));
+    if (is("attrBeam"))
+        return say(tr("Beam"), tr("Inside a layer: each light's V-Pot turns its zoom, focus and gobo (again: position)"));
     if (in == Build && is("jog"))
         return QString();
     if (is("jog"))
@@ -720,30 +816,49 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     ShowTreeController *st = m_doc->showTree();
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     const BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
-    const bool pending = (rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending());
+    const bool pending = (rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending())
+                         || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
     const bool build = mode(universe) == Build;
     if (is("jog"))
         return L::Dark;
+    if (is("scrub"))
+        return jogActs(universe) ? L::Live : L::Dark;
     if (build && (is("addScene") || is("addEfx")))
         return design && m_build.addNew && m_build.title && !m_build.title().isEmpty() ? L::Live : L::Dark;
     if (is("save"))
         return m_edit.save ? L::Live : L::Dark;
     if (is("cancel"))
-        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending()) ? L::Live : L::Dark;
-    // A fader change not stored yet: UNDO puts it back first.
-    if (is("undo") && design && pending)
+        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
+                       || effectPickPending(universe) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty()
+                   ? L::Live : L::Dark;
+    // A fader change not stored yet: UNDO puts it back first (the jog's effect swap too).
+    if (is("undo") && design && (pending || effectPickPending(universe)))
         return L::Live;
     if (is("undo") && build)
         return design && m_build.undoText && !m_build.undoText().isEmpty() ? L::Live : L::Dark;
     if (is("undo"))
         return design && st != nullptr && !st->undoSteps().isEmpty() ? L::Live : L::Dark;
     if (is("enter"))
-        return design && pending ? L::Engaged : L::Dark;
+    {
+        if (design && (pending || effectPickPending(universe)))
+            return L::Engaged;
+        // ENTER with nothing to store: lit for a moment (flashEnter()).
+        const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        return m_enterFlashAt.contains(universe) && t - m_enterFlashAt.value(universe) < kEnterFlashMs
+                   ? L::On : L::Dark;
+    }
     for (const char *k : { "up", "down", "left", "right" })
         if (is(k))
             return navLamp(universe, l, channel);
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
+    // The colour / beam keys: engaged while the V-Pots turn that (boardtransportvpots.cpp).
+    if (is("attrEffect"))
+        return level(universe) == Level::Effect ? L::Engaged : L::Live;
+    if (is("attrColour") || is("attrBeam"))
+        return (level(universe) == Level::Layer || level(universe) == Level::Cue)
+                       && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
+                   ? L::Engaged : L::Live;
     if (level(universe) != Level::Cue && !s.rec.contains(channel))
         return fixtureKeyLamp(universe, l, channel);
     for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
@@ -752,6 +867,10 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         if (strip < 0)
             continue;
         const quint32 layer = stripLayer(universe, strip);
+        if (layer == kNone && keys != &s.rec && stripHit(universe, strip) != kNone)
+            return hitKeyLamp(universe, strip, keys == &s.sel ? 0 : keys == &s.mute ? 1 : 2);
+        if (layer == kNone && stripHit(universe, strip) == kNone && stripMove(universe, strip) != kNone)
+            return moveKeyLamp(universe, strip, keys == &s.sel ? 0 : keys == &s.mute ? 1 : keys == &s.solo ? 2 : 3);
         if (build && keys == &s.sel)
         {
             if (!buildLayerOn(universe, strip, nullptr))

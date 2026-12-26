@@ -408,12 +408,6 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     QShortcut *redoSc = new QShortcut(QKeySequence::Redo, this);
     redoSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(redoSc, &QShortcut::activated, this, &ProgrammingManager::slotRedo);
-    // ⇧⌘N: the next thing where you are -- a scene in the selected folder, a
-    // step or a scene layer in the Workbench, an effect (newHere()).
-    QShortcut *newSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newSc->setObjectName(QStringLiteral("buildNewHere"));
-    newSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newSc, &QShortcut::activated, this, [this]() { newHere(); });
 
     // Delete / Backspace (⌫ on a Mac) on the palette list: delete what's
     // selected — asking first, with where it's used. (The outline and the
@@ -803,7 +797,8 @@ QWidget *ProgrammingManager::buildPalettesSection()
 {
     QTabWidget *tabs = new QTabWidget(this);
     tabs->setObjectName("programmingSources");
-    tabs->setDocumentMode(true);
+    /* No document mode: macOS draws that kind of tab bar in its own colours,
+       with #111111 words whatever the theme (QMacStyle::polish()). */
 
     QWidget *palTab = new QWidget(tabs);
     QVBoxLayout *palCol = new QVBoxLayout(palTab);
@@ -1469,7 +1464,7 @@ void ProgrammingManager::goToSearchResult(QTreeWidgetItem *item)
     }
 }
 
-/* ⇧⌘N: in the Workbench (Build's own, not lent), what is loaded there. */
+/* ⌘N: in the Workbench (Build's own, not lent), what is loaded there. */
 static bool inWorkbench(Workbench *bench)
 {
     QWidget *focus = QApplication::focusWidget();

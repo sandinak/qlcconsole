@@ -153,6 +153,8 @@ private:
     QPushButton *m_close;
     std::function<void()> m_goOperateFn;
     QTimer *m_later;
+    /** What the open page last saw of the hazards' nodes */
+    QStringList m_hazardPaths;
     QMap<QString, QLabel *> m_stateLabels;
     QMap<QString, QPushButton *> m_fixButtons;
 

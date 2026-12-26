@@ -21,6 +21,8 @@
 #include <QPushButton>
 #include <QComboBox>
 #include <QDebug>
+#include <QScopedValueRollback>
+#include <QScrollBar>
 #include <QSettings>
 
 #include "channelmodifiereditor.h"
@@ -39,6 +41,12 @@
 #define KColumnModifier     4
 #define KColumnChIdx        5
 #define KColumnID           6
+
+// KColumnBehaviour: 0 = HTP, 1 = LTP, and whether it was changed here
+#define PROP_BEHAVIOUR      Qt::UserRole
+#define PROP_CHANGED        (Qt::UserRole + 1)
+// KColumnModifier: the modifier's name, empty for none
+#define PROP_MODIFIER       Qt::UserRole
 
 #define SETTINGS_GEOMETRY "channelsselection/geometry"
 
@@ -69,6 +77,10 @@ ChannelsSelection::ChannelsSelection(Doc *doc, QWidget *parent, ChannelSelection
 
     m_channelsTree->setHeaderLabels(hdrLabels);
 
+    m_expandedTimer.setSingleShot(true);
+    m_expandedTimer.setInterval(0);
+    connect(&m_expandedTimer, SIGNAL(timeout()), this, SLOT(slotFitToRows()));
+
     updateFixturesTree();
 
     QSettings settings;
@@ -82,6 +94,13 @@ ChannelsSelection::ChannelsSelection(Doc *doc, QWidget *parent, ChannelSelection
             this, SLOT(slotItemExpanded()));
     connect(m_channelsTree, SIGNAL(collapsed(QModelIndex)),
             this, SLOT(slotItemExpanded()));
+    if (mode == ConfigurationMode)
+    {
+        connect(m_channelsTree->verticalScrollBar(), SIGNAL(valueChanged(int)),
+                this, SLOT(slotUpdateRowWidgets()));
+        m_channelsTree->viewport()->installEventFilter(this);
+        slotUpdateRowWidgets();
+    }
 }
 
 ChannelsSelection::~ChannelsSelection()
@@ -129,9 +148,17 @@ QList<SceneValue> ChannelsSelection::channelsList()
 
 void ChannelsSelection::updateFixturesTree()
 {
+    m_widgetRows.clear();
     m_channelsTree->clear();
     m_channelsTree->setIconSize(QSize(24, 24));
     m_channelsTree->setAllColumnsShowFocus(true);
+
+    /* A big rig has thousands of channels. The rows are built off the tree and
+       added in one go, and a channel's combo box and button exist only while
+       its row is on screen (slotUpdateRowWidgets()): one of each per channel
+       took seconds to open. */
+    QList<QTreeWidgetItem *> topItems;
+    QHash<const QLCChannel *, QIcon> icons;     // shared by fixtures of a type
 
     foreach (Fixture *fxi, m_doc->fixtures())
     {
@@ -139,9 +166,8 @@ void ChannelsSelection::updateFixturesTree()
             continue;           // no address, no channels to select
         QTreeWidgetItem *topItem = NULL;
         quint32 uni = fxi->universe();
-        for (int i = 0; i < m_channelsTree->topLevelItemCount(); i++)
+        foreach (QTreeWidgetItem *tItem, topItems)
         {
-            QTreeWidgetItem* tItem = m_channelsTree->topLevelItem(i);
             quint32 tUni = tItem->text(KColumnID).toUInt();
             if (tUni == uni)
             {
@@ -152,10 +178,10 @@ void ChannelsSelection::updateFixturesTree()
         // Haven't found this universe node ? Create it.
         if (topItem == NULL)
         {
-            topItem = new QTreeWidgetItem(m_channelsTree);
+            topItem = new QTreeWidgetItem();
+            topItems.append(topItem);
             topItem->setText(KColumnName, m_doc->inputOutputMap()->universes().at(uni)->name());
             topItem->setText(KColumnID, QString::number(uni));
-            topItem->setExpanded(true);
         }
 
         QTreeWidgetItem *fItem = new QTreeWidgetItem(topItem);
@@ -172,7 +198,10 @@ void ChannelsSelection::updateFixturesTree()
             QTreeWidgetItem *item = new QTreeWidgetItem(fItem);
             item->setText(KColumnName, QString("%1:%2").arg(c + 1)
                           .arg(channel->name()));
-            item->setIcon(KColumnName, channel->getIcon());
+            auto icon = icons.find(channel);
+            if (icon == icons.end())
+                icon = icons.insert(channel, channel->getIcon());
+            item->setIcon(KColumnName, icon.value());
             if (channel->group() == QLCChannel::Intensity &&
                 channel->colour() != QLCChannel::NoColour)
                 item->setText(KColumnType, QLCChannel::colourToString(channel->colour()));
@@ -187,12 +216,6 @@ void ChannelsSelection::updateFixturesTree()
                 else
                     item->setCheckState(KColumnSelection, Qt::Unchecked);
 
-                QComboBox *combo = new QComboBox();
-                combo->addItem("HTP", false);
-                combo->addItem("LTP", false);
-                combo->setProperty("treeItem", QVariant::fromValue((void *)item));
-                m_channelsTree->setItemWidget(item, KColumnBehaviour, combo);
-
                 int bIdx = 1;
 
                 if (forcedHTP.contains(int(c)))
@@ -202,23 +225,10 @@ void ChannelsSelection::updateFixturesTree()
                 else if (channel->group() == QLCChannel::Intensity)
                     bIdx = 0;
 
-                combo->setCurrentIndex(bIdx);
-                // set the other behaviour as true
-                combo->setItemData(bIdx == 0 ? 1 : 0, true, Qt::UserRole);
+                item->setData(KColumnBehaviour, PROP_BEHAVIOUR, bIdx);
 
-                QPushButton *button = new QPushButton();
                 ChannelModifier *mod = fxi->channelModifier(c);
-                if (mod == NULL)
-                    button->setText(QStringLiteral("…"));
-                else
-                    button->setText(mod->name());
-                button->setProperty("treeItem", QVariant::fromValue((void *)item));
-                m_channelsTree->setItemWidget(item, KColumnModifier, button);
-
-                connect(combo, SIGNAL(currentIndexChanged(int)),
-                        this, SLOT(slotComboChanged(int)));
-                connect(button, SIGNAL(clicked()),
-                        this, SLOT(slotModifierButtonClicked()));
+                setRowModifier(item, mod == NULL ? QString() : mod->name());
             }
             else
             {
@@ -232,7 +242,134 @@ void ChannelsSelection::updateFixturesTree()
             item->setText(KColumnChIdx, QString::number(c));
         }
     }
+
+    m_channelsTree->addTopLevelItems(topItems);
+    foreach (QTreeWidgetItem *topItem, topItems)
+        topItem->setExpanded(true);
     m_channelsTree->header()->resizeSections(QHeaderView::ResizeToContents);
+}
+
+void ChannelsSelection::setRowModifier(QTreeWidgetItem *item, const QString &name)
+{
+    /* The sizes the row's combo box and button will want, so the columns and
+       the row are right before they exist, and nothing moves when they do. */
+    if (!m_behaviourSize.isValid())
+    {
+        QComboBox combo(this);
+        combo.addItems(QStringList() << "HTP" << "LTP");
+        m_behaviourSize = combo.sizeHint();
+    }
+    auto size = m_modifierSizes.find(name);
+    if (size == m_modifierSizes.end())
+    {
+        QPushButton button(name.isEmpty() ? QStringLiteral("…") : name, this);
+        size = m_modifierSizes.insert(name, button.sizeHint());
+    }
+
+    item->setData(KColumnModifier, PROP_MODIFIER, name);
+    item->setSizeHint(KColumnBehaviour, m_behaviourSize);
+    item->setSizeHint(KColumnModifier, size.value());
+
+    if (!m_widgetRows.contains(item))
+        return;
+    QPushButton *button = qobject_cast<QPushButton *>(m_channelsTree->itemWidget(item, KColumnModifier));
+    if (button != NULL)
+        button->setText(name.isEmpty() ? QStringLiteral("…") : name);
+}
+
+void ChannelsSelection::setRowBehaviour(QTreeWidgetItem *item, int idx)
+{
+    item->setData(KColumnBehaviour, PROP_BEHAVIOUR, idx);
+    item->setData(KColumnBehaviour, PROP_CHANGED, true);
+
+    if (!m_widgetRows.contains(item))
+        return;
+    QComboBox *combo = qobject_cast<QComboBox *>(m_channelsTree->itemWidget(item, KColumnBehaviour));
+    if (combo != NULL)
+    {
+        const QSignalBlocker blocker(combo);
+        combo->setCurrentIndex(idx);
+        combo->setStyleSheet("QWidget {color:red}");
+    }
+}
+
+void ChannelsSelection::addRowWidgets(QTreeWidgetItem *item)
+{
+    QComboBox *combo = new QComboBox();
+    combo->addItem("HTP");
+    combo->addItem("LTP");
+    combo->setCurrentIndex(item->data(KColumnBehaviour, PROP_BEHAVIOUR).toInt());
+    if (item->data(KColumnBehaviour, PROP_CHANGED).toBool())
+        combo->setStyleSheet("QWidget {color:red}");
+    combo->setProperty("treeItem", QVariant::fromValue((void *)item));
+    m_channelsTree->setItemWidget(item, KColumnBehaviour, combo);
+
+    const QString name = item->data(KColumnModifier, PROP_MODIFIER).toString();
+    QPushButton *button = new QPushButton(name.isEmpty() ? QStringLiteral("…") : name);
+    button->setProperty("treeItem", QVariant::fromValue((void *)item));
+    m_channelsTree->setItemWidget(item, KColumnModifier, button);
+
+    connect(combo, SIGNAL(currentIndexChanged(int)),
+            this, SLOT(slotComboChanged(int)));
+    connect(button, SIGNAL(clicked()),
+            this, SLOT(slotModifierButtonClicked()));
+}
+
+void ChannelsSelection::slotUpdateRowWidgets()
+{
+    // Placing a widget can lay the tree out again, which comes back here
+    if (m_mode != ConfigurationMode || m_updatingRowWidgets)
+        return;
+    QScopedValueRollback<bool> updating(m_updatingRowWidgets, true);
+
+    /* Look first, place after: a widget placed can ask for a new layout, and
+       the next look would do it, once per row. */
+    QSet<QTreeWidgetItem *> shown;
+    const int bottom = m_channelsTree->viewport()->height();
+    for (QTreeWidgetItem *item = m_channelsTree->itemAt(0, 0);
+         item != NULL && m_channelsTree->visualItemRect(item).top() < bottom;
+         item = m_channelsTree->itemBelow(item))
+    {
+        if (item->text(KColumnChIdx).isEmpty() == false)    // not a universe or a fixture
+            shown.insert(item);
+    }
+
+    foreach (QTreeWidgetItem *item, shown)
+    {
+        if (!m_widgetRows.contains(item))
+            addRowWidgets(item);
+    }
+
+    foreach (QTreeWidgetItem *item, m_widgetRows)
+    {
+        if (shown.contains(item))
+            continue;
+        QWidget *combo = m_channelsTree->itemWidget(item, KColumnBehaviour);
+        QWidget *button = m_channelsTree->itemWidget(item, KColumnModifier);
+        if ((combo != NULL && combo->hasFocus()) || (button != NULL && button->hasFocus()))
+        {
+            shown.insert(item); // the keyboard is on it: it stays
+            continue;
+        }
+        // Gone at once: they are deleted a moment later
+        if (combo != NULL)
+            combo->hide();
+        if (button != NULL)
+            button->hide();
+        m_channelsTree->removeItemWidget(item, KColumnBehaviour);
+        m_channelsTree->removeItemWidget(item, KColumnModifier);
+    }
+    m_widgetRows = shown;
+}
+
+bool ChannelsSelection::eventFilter(QObject *obj, QEvent *event)
+{
+    const bool done = QDialog::eventFilter(obj, event);
+    // The tree has its new size once this event is through
+    if (obj == m_channelsTree->viewport()
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+        QTimer::singleShot(0, this, SLOT(slotUpdateRowWidgets()));
+    return done;
 }
 
 QList<QTreeWidgetItem *> ChannelsSelection::getSameChannels(QTreeWidgetItem *item)
@@ -299,33 +436,29 @@ void ChannelsSelection::slotItemChecked(QTreeWidgetItem *item, int col)
 
 void ChannelsSelection::slotItemExpanded()
 {
+    /* Expand All says this once per row, from inside the tree's own layout:
+       fit the columns once, when it is done. */
+    m_expandedTimer.start();
+}
+
+void ChannelsSelection::slotFitToRows()
+{
     m_channelsTree->header()->resizeSections(QHeaderView::ResizeToContents);
+    slotUpdateRowWidgets();
 }
 
 void ChannelsSelection::slotComboChanged(int idx)
 {
-    Q_UNUSED(idx)
-    QComboBox *combo = (QComboBox *)sender();
-    if (combo != NULL)
-    {
-        combo->setStyleSheet("QWidget {color:red}");
-        if (m_applyAllCheck->isChecked() == true)
-        {
-            QVariant var = combo->property("treeItem");
-            QTreeWidgetItem *item = (QTreeWidgetItem *) var.value<void *>();
+    QComboBox *combo = qobject_cast<QComboBox *>(sender());
+    if (combo == NULL)
+        return;
 
-            foreach (QTreeWidgetItem *chItem, getSameChannels(item))
-            {
-                QComboBox *chCombo = qobject_cast<QComboBox *>(m_channelsTree->itemWidget(chItem, KColumnBehaviour));
-                if (chCombo != NULL)
-                {
-                    chCombo->blockSignals(true);
-                    chCombo->setCurrentIndex(idx);
-                    chCombo->setStyleSheet("QWidget {color:red}");
-                    chCombo->blockSignals(false);
-                }
-            }
-        }
+    QTreeWidgetItem *item = (QTreeWidgetItem *) combo->property("treeItem").value<void *>();
+    setRowBehaviour(item, idx);
+    if (m_applyAllCheck->isChecked() == true)
+    {
+        foreach (QTreeWidgetItem *chItem, getSameChannels(item))
+            setRowBehaviour(chItem, idx);
     }
 }
 
@@ -339,23 +472,15 @@ void ChannelsSelection::slotModifierButtonClicked()
     if (cme.exec() == QDialog::Rejected)
         return; // User pressed cancel
 
-    QString displayName = QStringLiteral("…");
     ChannelModifier *modif = cme.selectedModifier();
-    if (modif != NULL)
-        displayName = modif->name();
+    const QString name = modif == NULL ? QString() : modif->name();
 
-    button->setText(displayName);
+    QTreeWidgetItem *item = (QTreeWidgetItem *) button->property("treeItem").value<void *>();
+    setRowModifier(item, name);
     if (m_applyAllCheck->isChecked() == true)
     {
-        QVariant var = button->property("treeItem");
-        QTreeWidgetItem *item = (QTreeWidgetItem *) var.value<void *>();
-
         foreach (QTreeWidgetItem *chItem, getSameChannels(item))
-        {
-            QPushButton *chButton = qobject_cast<QPushButton *>(m_channelsTree->itemWidget(chItem, KColumnModifier));
-            if (chButton != NULL)
-                chButton->setText(displayName);
-        }
+            setRowModifier(chItem, name);
     }
 }
 
@@ -389,28 +514,21 @@ void ChannelsSelection::accept()
                         if (chanItem->checkState(KColumnSelection) == Qt::Unchecked)
                             excludeList.append(c);
 
-                        QComboBox *combo = (QComboBox *)m_channelsTree->itemWidget(chanItem, KColumnBehaviour);
-                        if (combo != NULL)
+                        if (chanItem->data(KColumnBehaviour, PROP_BEHAVIOUR).toInt() == 0) // HTP
                         {
-                            if (combo->currentIndex() == 0) // HTP
-                            {
-                                // do not force a channel that is already HTP by nature
-                                if (channel->group() != QLCChannel::Intensity)
-                                    forcedHTPList.append(c);
-                            }
-                            else // LTP
-                            {
-                                // do not force a channel that is already LTP by nature
-                                if (channel->group() == QLCChannel::Intensity)
-                                    forcedLTPList.append(c);
-                            }
+                            // do not force a channel that is already HTP by nature
+                            if (channel->group() != QLCChannel::Intensity)
+                                forcedHTPList.append(c);
                         }
-                        QPushButton *button = (QPushButton *)m_channelsTree->itemWidget(chanItem, KColumnModifier);
-                        if (button != NULL)
+                        else // LTP
                         {
-                            ChannelModifier *mod = m_doc->modifiersCache()->modifier(button->text());
-                            fxi->setChannelModifier((quint32)c, mod);
+                            // do not force a channel that is already LTP by nature
+                            if (channel->group() == QLCChannel::Intensity)
+                                forcedLTPList.append(c);
                         }
+                        const QString name = chanItem->data(KColumnModifier, PROP_MODIFIER).toString();
+                        ChannelModifier *mod = name.isEmpty() ? NULL : m_doc->modifiersCache()->modifier(name);
+                        fxi->setChannelModifier((quint32)c, mod);
                     }
                     else
                     {

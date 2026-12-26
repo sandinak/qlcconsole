@@ -26,6 +26,7 @@
 
 #include "bundlebrowser.h"
 #include "connectionstree.h"
+#include "cuechooser.h"
 #include "doc.h"
 #include "effectspage.h"
 #include "fixture.h"
@@ -318,18 +319,54 @@ void TreeFold_Test::theShowTreeFoldsToItsSongs()
     QVERIFY(one->parent()->isExpanded());
 }
 
+void TreeFold_Test::aNarrowPaneTakesTwoLines()
+{
+    QWidget pane;
+    QVBoxLayout *col = new QVBoxLayout(&pane);
+    col->setContentsMargins(0, 0, 0, 0);
+    QTreeWidget *tree = new QTreeWidget(&pane);
+    QLineEdit *search = new QLineEdit(&pane);
+    QToolButton *last = new QToolButton(&pane);
+    last->setText(QStringLiteral("Needs Work"));
+    TreeFoldButtons *fold = new TreeFoldButtons(tree, &pane);
+    TreeSearchRow *row = new TreeSearchRow(search, fold, last, &pane);
+    col->addWidget(row);
+    col->addWidget(tree, 1);
+    pane.resize(500, 300);
+    pane.show();
+    QCoreApplication::processEvents();
+    QVERIFY(last->x() > fold->x() && last->y() < search->geometry().bottom());
+    const int wide = search->minimumSizeHint().width() + fold->minimumSizeHint().width()
+                     + last->minimumSizeHint().width();
+    QVERIFY(row->minimumSizeHint().width() < wide);
+
+    // Too narrow for all three: the button is under them, nothing is cut.
+    pane.resize(row->minimumSizeHint().width(), 300);
+    QTRY_VERIFY(last->y() >= search->geometry().bottom());
+    QVERIFY(fold->geometry().right() < row->width() && last->geometry().right() < row->width());
+    QTRY_VERIFY(row->height() >= last->geometry().bottom());
+
+    // And back.
+    pane.resize(500, 300);
+    QTRY_VERIFY(last->y() < search->geometry().bottom());
+}
+
 void TreeFold_Test::everyTabsTreesHaveThem()
 {
     addRig(m_doc);
     PowerSource src;
     src.name = "Wall";
     m_doc->powerDistribution()->sources() << src;
+    // A cue, so Choose a Cue has a production to open.
+    ShowTreeController *st = m_doc->showTree();
+    st->addCue(st->addCueList(st->addProduction("Show"), "Main"), -1, "Preset");
 
     QList<QWidget *> windows;
     windows << new ShowTreeView(nullptr, m_doc) << new ProgrammingManager(nullptr, m_doc)
             << new FixtureManager(nullptr, m_doc) << new FunctionManager(nullptr, m_doc)
             << new ConnectionsTree(m_doc) << new PowerDistributionWidget(m_doc)
-            << new ShowManager(nullptr, m_doc) << new EffectsPage(m_doc) << new ShowReviewPanel(m_doc);
+            << new ShowManager(nullptr, m_doc) << new EffectsPage(m_doc) << new ShowReviewPanel(m_doc)
+            << new CueChooser(m_doc, QStringLiteral("1 fixture"));
     QCoreApplication::processEvents();
     int seen = 0;
     for (QWidget *w : windows)
@@ -349,7 +386,7 @@ void TreeFold_Test::everyTabsTreesHaveThem()
                                                                          QString(w->metaObject()->className()))));
         }
     }
-    QVERIFY2(seen >= 7, qPrintable(QString::number(seen)));
+    QVERIFY2(seen >= 8, qPrintable(QString::number(seen)));
     qDeleteAll(windows);
 }
 

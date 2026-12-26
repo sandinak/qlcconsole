@@ -1029,6 +1029,28 @@ static int colourSlotOf(const QLCChannel *ch)
     return 0;
 }
 
+/** A colour channel named for a ring round the head, not for the beam */
+static bool isRingName(const QString &name)
+{
+    return name.contains(QLatin1String("circle"), Qt::CaseInsensitive)
+           || name.contains(QLatin1String("ring"), Qt::CaseInsensitive)
+           || name.contains(QLatin1String("halo"), Qt::CaseInsensitive);
+}
+
+QColor lightThroughSlot(const QColor &light, const QColor &slot)
+{
+    if (!slot.isValid() || slot == Qt::black)
+        return light;
+    return QColor(light.red() * slot.red() / 255, light.green() * slot.green() / 255,
+                  light.blue() * slot.blue() / 255);
+}
+
+bool isColourSlotChannel(const QLCChannel *ch)
+{
+    return ch != nullptr && ch->group() == QLCChannel::Colour && ch->colour() == QLCChannel::NoColour
+           && ch->capabilities().size() > 1 && !isRingName(ch->name());
+}
+
 static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
                                 const QList<quint32> &chans,
                                 QColor &colour, uchar &dimmer,
@@ -1039,6 +1061,7 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
     int w = -1, am = -1, uv = -1, li = -1, ind = -1;
     int master = -1;                     // a plain (colourless) Intensity channel
     QColor wheel;                        // a colour-wheel capability, if one is set
+    QColor filter(Qt::white);            // every wheel's slot, one behind the other
     bool shutterClosed = false;          // a shut shutter emits nothing at all
 
     foreach (quint32 c, chans)
@@ -1050,7 +1073,10 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
             continue;
         /* uchar cast matters: QByteArray::at() is signed, so anything over 127
            would go negative and darken the fixture past half. */
-        const int val = uchar(v.at(int(c)));
+        int val = uchar(v.at(int(c)));
+        // Full is the top of its steady range where a strobe shares the channel.
+        if (ch->group() == QLCChannel::Intensity)
+            val = ch->valueToLevel(uchar(val));
 
         if (ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::NoColour)
         {
@@ -1107,13 +1133,20 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
                picture colour, else the colour its name says ("Blue"; a
                ring's "off" is black, so no colour). The first wheel lit
                wins: a mover's own wheel comes before its ring. */
-            if (ch->group() == QLCChannel::Colour && !wheel.isValid())
+            if (ch->group() == QLCChannel::Colour)
             {
                 if (QLCCapability *cap = ch->searchCapability(uchar(val)))
                 {
                     const QColor c1 = QLCPalette::capabilityColour(cap);
                     if (c1.isValid() && c1 != Qt::black)
-                        wheel = c1;
+                    {
+                        if (!wheel.isValid())
+                            wheel = c1;
+                        /* For a CMY head below. A look's unset wheel (0) is
+                           unknown, not that slot. */
+                        if (c1 != Qt::white && (valuesAreComplete || val > 0) && isColourSlotChannel(ch))
+                            filter = lightThroughSlot(filter, c1);
+                    }
                 }
             }
             break;
@@ -1133,6 +1166,9 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
     {
         /* Subtractive: DMX 0 on every flag is FULL WHITE light, not black. */
         mixed.setCmyk(qMax(0, cy), qMax(0, ma), qMax(0, ye), 0);
+        /* The flags and the wheel sit one behind the other in one white beam:
+           an open (white) slot takes nothing away, a red one leaves red. */
+        mixed = lightThroughSlot(mixed.toRgb(), filter);
         found = true;
     }
     if (w   >= 0) { if (w   > 0) mixed = blendColour(mixed, QColor(255, 255, 255), w   / 255.0); found = true; }
@@ -1376,15 +1412,10 @@ BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
             if (complete && cap->preset() == QLCCapability::ShutterClose)
                 out.shutterClosed = true;
             const QLCCapability::Preset pr = cap->preset();
-            const bool strobe = pr == QLCCapability::StrobeSlowToFast
-                                || pr == QLCCapability::StrobeFastToSlow
-                                || pr == QLCCapability::StrobeRandom
-                                || pr == QLCCapability::StrobeRandomSlowToFast
-                                || pr == QLCCapability::StrobeRandomFastToSlow
-                                || pr == QLCCapability::StrobeFrequency
-                                || pr == QLCCapability::StrobeFreqRange
-                                || cap->name().contains(QLatin1String("strobe"), Qt::CaseInsensitive);
-            if (strobe)
+            /* "No strobe" is not one: the word alone blinked a star laser
+               about once a second whenever it was lit, with its Strobe
+               channel at 0 (his bug, 2026-12-23). */
+            if (cap->isStrobe())
             {
                 const double span = qMax(1, int(cap->max()) - int(cap->min()));
                 double at = (val - int(cap->min())) / span;     // 0 slow ... 1 fast
@@ -1545,7 +1576,7 @@ int fixtureMasterLevel(Fixture *fx, const QByteArray &v)
         QLCChannel *ch = mode->channel(quint32(c));
         if (ch != nullptr && ch->group() == QLCChannel::Intensity
             && ch->colour() == QLCChannel::NoColour)
-            master = qMax(master, int(uchar(v.at(c))));
+            master = qMax(master, int(mode->channel(quint32(c))->valueToLevel(uchar(v.at(c)))));
     }
     return master;
 }
@@ -1577,7 +1608,7 @@ bool fixtureHeadBeamState(Fixture *fx, const QByteArray &v, int head,
         if (mode->headForChannel(quint32(c)) != -1)
             continue;
         if (isMaster(quint32(c)))
-            master = qMax(master, int(uchar(v.at(c))));
+            master = qMax(master, int(mode->channel(quint32(c))->valueToLevel(uchar(v.at(c)))));
         else
             chans << quint32(c);        // shutter, wheel, shared colour
     }
@@ -1815,9 +1846,7 @@ int findColourRing(const Fixture *fx, int *head)
         if (ch == nullptr || ch->group() != QLCChannel::Colour || ch->controlByte() != QLCChannel::MSB
             || ch->colour() != QLCChannel::NoColour)
             continue;
-        const QString name = ch->name().toLower();
-        if (name.contains(QLatin1String("circle")) || name.contains(QLatin1String("ring"))
-            || name.contains(QLatin1String("halo")))
+        if (isRingName(ch->name()))
             return int(c);
         if (first < 0)
         {

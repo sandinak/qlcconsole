@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <functional>
 
+#include "apputil.h"
 #include "effectspage.h"
 #include "effectdesigner.h"
 #include "rgbmatrixeditor.h"
@@ -113,7 +114,7 @@ EffectsPage::EffectsPage(Doc *doc, QWidget *parent)
     m_editorNote = new QLabel(m_editorPage);
     m_editorNote->setObjectName(QStringLiteral("effectsEditorNote"));
     m_editorNote->setWordWrap(true);
-    m_editorNote->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(m_editorNote);
     ev->addWidget(m_editorNote);
     m_stack->addWidget(m_editorPage);
 

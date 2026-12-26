@@ -89,6 +89,10 @@ public:
     /** Layers of the cue's own on them (the tree's step: one batch). */
     int addSelectionLayers(const QList<quint32> &groups, const QList<quint32> &fixtures,
                            int after) override;
+    /** New layers in cue @a cueId, one for each of @a groups and one for the
+     *  @a fixtures: one step. The first one's id (invalid: none made). */
+    static quint32 addLayersOn(ShowTreeController *controller, quint32 cueId, const QList<quint32> &groups,
+                               const QList<quint32> &fixtures);
     bool canAddFixturesToLayer(int layer) const override;
     bool addSelectionToLayer(int layer, const QList<quint32> &groups,
                              const QList<quint32> &fixtures) override;
@@ -120,6 +124,7 @@ public:
     bool playsItself() const override { return true; }
     void startOwnPreview() override;
     void stopOwnPreview() override;
+    bool replayOwnPreview(bool layerOnly, QString *why) override;
     QString ownPreviewText() const override;
     bool ownPreviewHeld() const override;
     void releaseRunHold() override;
@@ -156,6 +161,8 @@ private:
     /** The selected layer's place now (-1: none). */
     int focusIndex() const;
     quint32 m_soloScene = 0xFFFFFFFF;
+    bool replaySolo(QString *why);
+    int m_soloReplay = 0;       //!< which press of Replay the timers belong to
     /** Solo told the tree it has the stage (setSoloPlaying()). */
     bool m_soloStage = false;
 };

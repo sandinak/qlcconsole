@@ -65,6 +65,7 @@
 #include "stagetarget.h"
 #include "qlcpoint.h"
 #include "cuerunner.h"
+#include "statecolours.h"
 #include "controlmap.h"
 #include "scene.h"
 
@@ -1385,6 +1386,137 @@ void PadRunRulesUi_Test::aPadThatAppearsIsSetUpWithNoClick()
     settle(50);
     QVERIFY(iom->universesWithInputOn(m_stub->name(), 1).isEmpty());
     QVERIFY(SurfaceAutoPatch::isDeclined(ds4));
+}
+
+void PadRunRulesUi_Test::theRunButtonsSayThePadsKeys()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    ProgrammerController *pc = doc->programmer();
+    PadRun *run = pc->padRun();
+    run->reset();
+    const QString kindWas = m_stub->m_deviceKind;
+    const auto kindBack = qScopeGuard([this, kindWas]() { m_stub->m_deviceKind = kindWas; });
+
+    // A list with sub-cues, so every button is there.
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction("Pad keys");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 one = st->addCue(list, -1, "One");
+    st->addCue(list, 0, "Two");
+    st->addSubCue(one, "Hit");
+    CueRunner runner(doc, CueRunner::Full);
+    runner.setFollow(list);
+    runner.resize(1210, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.refresh();
+
+    auto under = [&runner](const char *button) {
+        const QToolButton *b = runner.findChild<QToolButton *>(QLatin1String(button));
+        const QLabel *l = b != nullptr ? runner.padKeyLabel(b) : nullptr;
+        return l != nullptr ? l->text() : QStringLiteral("no label");
+    };
+    auto keys = [&]() {
+        settle();
+        return QStringList({ runner.goKeyLabel()->text(), under("crBack"), under("crSubGo"), under("crSubBack"),
+                             under("crStopAll") });
+    };
+    auto plug = [&](const QString &kind) {
+        iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+        m_stub->m_deviceKind = kind;
+        QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+        emit iom->pluginConfigurationChanged(m_stub->name(), true);
+        settle(50);
+    };
+    const QString xboxStop = "LB + RB + LT + RT";
+    const QStringList none({ "Space", "", "", "", "" });
+    const QStringList xbox({ QString::fromUtf8("Space  \u00B7  LT + A"), "LT + B", "LT + X", "LT + Y", xboxStop });
+    const QStringList stopOnly({ "Space", "", "", "", xboxStop });
+
+    // No controller: Space alone.
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        iom->setInputPatch(u, QString(), QString(), QLCIOPlugin::invalidLine());
+    emit iom->pluginConfigurationChanged(m_stub->name(), true);
+    run->setEnabled(true, false);
+    settle(50);
+    QCOMPARE(keys(), none);
+
+    // One connects: its keys, as printed on it.
+    plug(QStringLiteral("xbox"));
+    QCOMPARE(keys(), xbox);
+    // The buttons no pad key does have none.
+    for (const char *b : { "crPause", "crStop", "crBlackout" })
+        QCOMPARE(under(b), QString("no label"));
+
+    // In Tools the pad's buttons play nothing; the stop is every role's.
+    run->setEnabled(false, false);
+    QCOMPARE(keys(), stopOnly);
+    run->setEnabled(true, false);
+    QCOMPARE(keys(), xbox);
+    // A tool has the pad: the same.
+    run->setTesting(true);
+    QCOMPARE(keys(), stopOnly);
+    run->setTesting(false);
+    QCOMPARE(keys(), xbox);
+    QVERIFY(run->setArmed(true));
+    QCOMPARE(keys(), xbox);
+    QVERIFY(run->setArmed(false));
+    // A pad that runs no cues has no GO.
+    ControllerJobs *jobs = pc->controllerJobs();
+    const QString pad = jobs->identityOfUniverse(0);
+    jobs->setJob(pad, ControllerJobs::RunCues, false);
+    QCOMPARE(keys(), stopOnly);
+    jobs->setJob(pad, ControllerJobs::RunCues, true);
+    QCOMPARE(keys(), xbox);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    /* Drawn whole, inside the button and clear of its word, at the sizes a
+       Run tab has. */
+    auto fits = [&](const QString &padName) {
+        for (const QSize &sz : { QSize(700, 560), QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            runner.resize(sz);
+            settle(20);
+            if (!dir.isEmpty())
+            {
+                QDir().mkpath(dir);
+                QVERIFY(runner.grab().save(QDir(dir).filePath(
+                    QString("runtab-padkeys-%1-%2x%3.png").arg(padName).arg(sz.width()).arg(sz.height()))));
+            }
+            for (const char *name : { "crGo", "crBack", "crSubGo", "crSubBack", "crStopAll" })
+            {
+                const QToolButton *b = runner.findChild<QToolButton *>(QLatin1String(name));
+                const QLabel *l = b == runner.goButton() ? runner.goKeyLabel() : runner.padKeyLabel(b);
+                const QString at = QString("%1 %2 at %3: '%4' %5 px in %6").arg(padName, name).arg(sz.width())
+                                       .arg(l->text()).arg(l->sizeHint().width()).arg(b->width());
+                QVERIFY2(l->isVisible() && l->sizeHint().width() <= b->width(), qPrintable(at));
+                QVERIFY2(b->rect().contains(l->geometry()), qPrintable(at));
+                const int wordBottom = b->height() / 2 + b->fontMetrics().tightBoundingRect(b->text()).height() / 2;
+                QVERIFY2(l->geometry().top() >= wordBottom, qPrintable(at));
+                // On GO's green and STOP ALL's red, in the ink of their own word.
+                if (b == runner.goButton() || b == runner.stopAllButton())
+                    QCOMPARE(l->palette().color(l->foregroundRole()).name(),
+                             StateColours::onFill(b == runner.goButton() ? StateColours::Live
+                                                                         : StateColours::Risk).name());
+            }
+        }
+    };
+    fits(QStringLiteral("xbox"));
+
+    // Another pad: its own words.
+    plug(QStringLiteral("dualsense"));
+    QCOMPARE(keys(), QStringList({ QString::fromUtf8("Space  \u00B7  L2 + \u2715"), QString::fromUtf8("L2 + \u25CB"),
+                                   QString::fromUtf8("L2 + \u25A1"), QString::fromUtf8("L2 + \u25B3"),
+                                   QString("L1 + R1 + L2 + R2") }));
+    fits(QStringLiteral("dualsense"));
+
+    // Unplugged: gone.
+    iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    emit iom->pluginConfigurationChanged(m_stub->name(), true);
+    settle(50);
+    QCOMPARE(keys(), none);
+    run->setEnabled(false, false);
 }
 
 int main(int argc, char **argv)

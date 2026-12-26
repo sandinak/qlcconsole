@@ -4444,10 +4444,7 @@ void ConnectionsTree::openPatchList(quint32 universe)
 {
     /* The patch list, only this universe's fixtures: not modal, so the
        tree stays usable beside it. */
-    PatchListDialog *dlg = new PatchListDialog(m_doc, this);
-    dlg->setAttribute(Qt::WA_DeleteOnClose);
-    dlg->setUniverse(int(universe));
-    dlg->show();
+    PatchListDialog::open(m_doc, this, int(universe));
 }
 
 void ConnectionsTree::appendUniversalMenuActions(QMenu &menu, QTreeWidgetItem *item,

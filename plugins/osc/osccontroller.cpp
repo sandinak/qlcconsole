@@ -54,6 +54,8 @@ QHostAddress OSCController::getNetworkIP() const
 void OSCController::addUniverse(quint32 universe, OSCController::Type type)
 {
     qDebug() << "[OSC] addUniverse - universe" << universe << ", type" << type;
+    // The other universes' threads read the map as they send (sendDmx())
+    QMutexLocker locker(&m_dataMutex);
     if (m_universeMap.contains(universe))
     {
         m_universeMap[universe].type |= (int)type;
@@ -90,6 +92,7 @@ void OSCController::addUniverse(quint32 universe, OSCController::Type type)
 void OSCController::removeUniverse(quint32 universe, OSCController::Type type)
 {
     qDebug() << "[OSC] removeUniverse - universe" << universe << ", type" << type;
+    QMutexLocker locker(&m_dataMutex);
     if (m_universeMap.contains(universe))
     {
         UniverseInfo& info = m_universeMap[universe];

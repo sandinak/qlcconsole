@@ -18,6 +18,7 @@
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QStyledItemDelegate>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -76,6 +77,28 @@ QPointer<ShowReviewPanel> ShowReviewPanel::s_shared;
 Doc *ShowReviewPanel::s_doc = nullptr;
 QPointer<QWidget> ShowReviewPanel::s_parent;
 
+namespace
+{
+/** A row as tall as its text wrapped to its column: a tree asks for the
+ *  height without a width, so a long finding lost its last lines ("How to
+ *  fix") to an ellipsis. */
+class WrappedRow final : public QStyledItemDelegate
+{
+public:
+    explicit WrappedRow(QTreeWidget *tree) : QStyledItemDelegate(tree), m_tree(tree) { }
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem o(option);
+        if (index.column() == 1)
+            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);     // no height: Qt takes it as no width
+        return QStyledItemDelegate::sizeHint(o, index);
+    }
+
+private:
+    QTreeWidget *m_tree;
+};
+}
+
 ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     : QDialog(parent)
     , m_doc(doc)
@@ -130,6 +153,13 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0, 110);
     m_tree->setColumnWidth(2, 96);
+    WrappedRow *wrapped = new WrappedRow(m_tree);
+    m_tree->setItemDelegate(wrapped);
+    // Another width wraps to other heights.
+    connect(m_tree->header(), &QHeaderView::sectionResized, wrapped, [wrapped](int column) {
+        if (column == 1)
+            emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
+    });
     lay->addWidget(m_tree, 1);
     filters->addWidget(new TreeFoldButtons(m_tree, this));
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
@@ -270,6 +300,14 @@ void ShowReviewPanel::rebuild()
     QSet<QString> wasSelected;
     for (const ReviewFinding &f : selectedFindings())
         wasSelected.insert(f.key());
+    // Rows opened to read what is inside them stay open through a re-check.
+    QSet<QString> wasOpen;
+    for (QTreeWidgetItemIterator open(m_tree); *open; ++open)
+    {
+        const int idx = (*open)->data(0, IndexRole).toInt();
+        if ((*open)->isExpanded() && idx >= 0 && idx < m_findings.count())
+            wasOpen.insert(m_findings.at(idx).key());
+    }
 
     const ShowReview::Result &r = m_doc->showReview()->lastResult();
     m_findings = r.findings;
@@ -382,6 +420,14 @@ void ShowReviewPanel::rebuild()
             text += QStringLiteral("\n") + tr("How to fix: %1").arg(f.howToFix);
         item->setText(1, text);
         item->setData(0, IndexRole, i);
+        // What it covers (the single lights, the cues): inside the row, one answer for all.
+        for (const QString &detail : f.details)
+        {
+            QTreeWidgetItem *inside = new QTreeWidgetItem(item);
+            inside->setText(1, detail);
+            inside->setData(0, IndexRole, -1);
+            inside->setFlags(inside->flags() & ~Qt::ItemIsSelectable);
+        }
         if (f.fixKind != ReviewFinding::Manual)
             rowItems << qMakePair(item, i);
         const ShowReview::Check *c = ShowReview::check(f.check);
@@ -515,6 +561,8 @@ void ShowReviewPanel::rebuild()
         const int idx = (*it)->data(0, IndexRole).toInt();
         if (idx >= 0 && idx < m_findings.count() && wasSelected.contains(m_findings.at(idx).key()))
             (*it)->setSelected(true);
+        if (idx >= 0 && idx < m_findings.count() && wasOpen.contains(m_findings.at(idx).key()))
+            (*it)->setExpanded(true);
         ++it;
     }
     TreeFold::closeAgain(m_tree, shut);
@@ -1033,9 +1081,6 @@ bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVar
         ShowLevel::instance()->offer(levelKey);
         return true;
     }
-    // FIX-23's Confirm mark: as a place, the fixture.
-    if (jump == QLatin1String("hazardtype"))
-        jump = QStringLiteral("fixtures");
     if (jump.startsWith(QStringLiteral("status:")))
     {
         // The footer's own fix for it (Patch…, Re-patch…, Open Connections).
@@ -1370,39 +1415,34 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
     return r;
 }
 
-/* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
-   type gets its row in the show, made from what its units are now; undone,
-   that row alone is taken back (nothing pinned), unless it was edited since. */
-OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
+/* FIX-29: an old show's hazard type row moved onto its fixtures. Undone,
+   the row is back beside them; what they were given they keep (only ever
+   tighter). */
+OneFix movedType(Doc *doc, const ReviewFinding &f)
 {
     OneFix r;
     OutputRuleKeeper *k = doc->outputRuleKeeper();
-    const Fixture *fx = f.jumpData.size() == 1 ? doc->fixture(f.jumpData.first().toUInt()) : nullptr;
-    const QString key = OutputRuleKeeper::typeKeyOf(fx);
-    if (k == nullptr || key.isEmpty())
+    const QString key = f.jumpData.isEmpty() ? QString() : f.jumpData.first().toString();
+    if (k == nullptr)
         return r;
-    if (done->contains(key) || k->hazardTypeOf(fx))
-        return r;           // another unit of the type confirmed it already
-    QString said;
-    if (!k->confirmHazardType(fx, &said))
-    {
-        r.said = said;
+    OutputRuleKeeper::HazardType row;
+    for (const OutputRuleKeeper::HazardType &t : k->hazardTypes())
+        if (t.key() == key)
+            row = t;
+    if (!k->moveTypeToFixtures(key, &r.said))
         return r;
-    }
-    done->insert(key);
     r.ok = true;
-    r.said = said;
+    r.said = ShowReviewPanel::tr("%1's hazard type is now on its fixtures. Every hazard was disarmed.")
+                 .arg(OutputRuleKeeper::typeName(row));
     QPointer<Doc> d(doc);
-    /* Only this row, only as Confirm made it (refused and said when edited
-       since), and at most once: the panel's undo and the Monitor's stack
-       share this one step. */
-    const quint64 rowGen = k->hazardTypeRowGeneration(key);
-    auto spent = std::make_shared<bool>(false);
-    r.undo = [d, key, rowGen, spent]() {
-        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr)
+    auto spent = std::make_shared<bool>(false);     // the panel's undo and the Monitor's share this step
+    r.undo = [d, row, spent]() {
+        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr || d->mode() == Doc::Operate)
             return;
         *spent = true;
-        d->outputRuleKeeper()->undoConfirmedType(key, rowGen);
+        QList<OutputRuleKeeper::HazardType> rows = d->outputRuleKeeper()->hazardTypes();
+        rows << row;
+        d->outputRuleKeeper()->setHazardTypes(rows, d->outputRuleKeeper()->hazardTypesGeneration());
     };
     return r;
 }
@@ -1417,16 +1457,6 @@ bool ShowReviewPanel::undoLast()
     m_undoLast = nullptr;
     undo();
     recheck();
-    // A Confirm undo refused (its row edited since, the show in Operate): said here.
-    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
-    {
-        const QString refused = m_doc->outputRuleKeeper()->takeUndoRefusal();
-        if (!refused.isEmpty())
-        {
-            m_said = refused;
-            m_summary->setText(refused);
-        }
-    }
     return true;
 }
 
@@ -1435,17 +1465,17 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     if (m_doc == nullptr)
         return 0;
     /* Q358: a fix that edits the patch follows the Operate lock -- the
-       Design button (the PIN, if the show has one), never done from here. */
+       Design button (and its questions), never done from here. */
     if (m_doc->mode() == Doc::Operate)
     {
-        m_said = tr("The show is in Operate and its patch is locked: press Design (the PIN, if the "
-                    "show has one), then Fix.");
+        m_said = tr("The show is in Operate and its patch is locked: press Design, "
+                    "then Fix.");
         m_summary->setText(m_said);
         return 0;
     }
     const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
         return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
-               || f.check == QLatin1String("FIX-23");
+               || f.check == QLatin1String("FIX-29");
     });
     if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Fix the patch")))
         return 0;
@@ -1453,14 +1483,13 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     QList<std::function<void()>> undos;
     int fixed = 0;
     QSet<quint32> movedIds;
-    QSet<QString> confirmedTypes;
     for (const ReviewFinding &f : findings)
     {
         OneFix r;
         if (f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02"))
             r = movedToFree(m_doc, f, &movedIds);
-        else if (f.check == QLatin1String("FIX-23"))
-            r = confirmedType(m_doc, f, &confirmedTypes);
+        else if (f.check == QLatin1String("FIX-29"))
+            r = movedType(m_doc, f);
         if (!r.said.isEmpty())
             said << r.said;
         if (!r.ok)

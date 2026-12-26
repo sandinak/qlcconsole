@@ -63,6 +63,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | G4 cue Link and Loop in the Show Tree | PR #59 | engine tests green in cloud; pool `--strict` not run |
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
+| A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 
@@ -107,10 +108,15 @@ docs/design/DEPTH_PLAN.md, on next):
 | DDP: the Patch dialog patches a DDP WLED on its own universes out as DDP | `claude/project-thread-k758a2` | built 12-23; pool `--strict` left |
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Behringer X-Touch One as the board that runs the show: GO, Back, STOP + ▶▶, Grand Master, H1 to H4, the next cue on its screen (owner's ask 2026-12-24; ROI: a small, cheap desk whose screen says what GO will do; a board type on the models we have, no menu item) | `claude/project-thread-tuwtt3`, on PR #188 and PR #180 | built 12-25; pool `--strict` and a real board left ([what only a real one can say](../features/control-surfaces.md#what-only-a-real-x-touch-one-can-say)) |
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Run tab organized: hazards, spotters, crew, remotes and Parked in a column of their own, the next cue's hazards under NEXT and in Calls, a stage picture on a big screen, and a Hazards widget for the Virtual Console (his ask 2026-12-23; ROI: the operator sees every spotter and hazard before GO; it moves what was there, adds no tab or menu bar item) | on PRs #147, #149, #150, #104, #105 | built 12-24; pool `--strict`, a Mac and real phones left. Later: Dry or Live badges, *sent in Setup*, the hand-pulled curtain's Done button |
+| Ready Check on Run: ask every crew and spotter phone *are you ready?* at once (his ask 2026-12-23; ROI: 5 minutes to test a whole show at a competition, and one press says who is missing; on the crew calls and spotters we have, one button, no menu item) | `claude/project-thread-keemu4` | built; pool `--strict` and real phones left |
+| Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
+| Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
@@ -146,6 +152,10 @@ an ROI line and a depth line first, STRATEGY.md guardrails 2 and 9):
 - **Effects run across** (was "Grid follows the plot"; his picks 2026-12-22):
   one setting on a fixture group, *The stage, from the front* / *The stage,
   from above* / *This group's own grid*. Built with PR #79.
+- **Hit buttons for 0.7** (built 2026-12-24, `HitButtons`): RT held + a
+  button. Course lesson 3.5 (student, handout, teacher guide), the glossary's
+  Pad Run and the site's Control Surfaces page still say RT fires the armed
+  hit; change them with the 0.7 release, not before.
 - **Lesson 2.3 for 0.7**: Make Set… becomes a fixture group; change the
   lesson, its show files and the course glossary with the 0.7 release, not
   before (students are on 0.6). Then empty `EXPECTED_STALE` in
@@ -188,15 +198,106 @@ a depth line before it is built.
    beat-quantized Swop in "Backlog — asked for" folds into it.
 4. **Flame, CO₂, confetti and cold spark drawn in the Rig View**: hazard
    bursts draw nothing today (the concert effects survey, 2026-12-20, item
-   3; deferred then because the rig has no SFX units).
+   3; deferred then because the rig has no SFX units). Agreed again by the
+   owner 2026-12-24, after the comparison with other visualizers (item 10).
 5. **MVR rig file import** (G6): bring in a rig (fixtures, positions,
    patch) from an MVR file made by another console or a CAD tool.
 6. **OLA nodes: Fix on Node and discovery** beyond today's read-only check
    (the leftovers in "OLA nodes" under 0.7 below).
 7. **Sharing fixtures with the Open Fixture Library** (web fixture library
    phase 2), if it misses 0.7.
+8. **Strobe ranges handled by the app, the rest of it** (owner, 2026-12-23:
+   "if a range is documented as part of strobe it should be treated that
+   way"). Built for 0.6.x (PR #119): where a fixture's definition says a
+   range strobes, an intensity level never lands in it, a "No strobe" range
+   is never drawn as a strobe, and a channel modifier that already does the
+   limiting is not limited a second time. The Strobe effect that uses each
+   light's own strobe is 0.7's. Left:
+   - **The two parts shown apart.** Wherever a level is set (faders, the
+     channel console, the Look Editor, Test), a channel with both reads as
+     Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
+     know about a modifier such as "LED-No Strobe" to dim a light.
+   - **The light's own strobe when it shares the dimmer's channel.** The 0.7
+     Strobe effect (PR #125) uses a light's own strobe only on a Shutter
+     channel; one like the LM70 is flashed by level. Use its strobe range.
+   - **Nine stock definitions too unclear to fix from the file alone**, listed
+     in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
+     maker's manual.
+9. **Assign Spotter on a fixture or a Fixture Group** (owner, 2026-12-23,
+   for after the February show; ROI: a hazard gets its spotters where the
+   light is patched, on the lists Show Settings ▸ Hazards already keeps, one
+   right-click row; depth: Standard). Right-click ▸ Assign Spotter ▸ ticks
+   the show's spotters; the people themselves stay in Show Settings. A group
+   is one row there, its members take its spotters: one that joins gets
+   them, one that leaves keeps what it had, and either change disarms it and
+   shows in Show Review. It is never left with nobody without saying so.
+10. **A perspective camera in the Rig Overview** (owner, 2026-12-24, for
+    after the February show; ROI: every picture and clip of the rig reads as
+    a room, and a saved view can be a real seat; depth: Standard, one choice
+    in the View menu). Today the view is orthographic: near and far things
+    draw the same size. The projection, the depth buffer, picking and the
+    pointer's readout (`StructureStudioView::worldAt()`) all assume that, so
+    scope those first. From the comparison with other visualizers
+    (https://claude.ai/artifact/37ChPjz7vEdVacKGsNZYcb): Eos and grandMA3
+    have one.
+11. **Save a picture or a video of a cue or a song from the Rig Overview**
+    (owner, 2026-12-24, for after the February show; ROI: a director sees
+    the show before load-in, and it promotes the feature; depth: Standard).
+    The picture is the small half and can go first. Best after item 10, so
+    what is saved is in perspective.
+
+Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
+companion. The Rig Overview is good enough for what the app is for.
 
 ### Later (after 0.8, not scheduled)
+
+- **To consider: a run-only lock for a fixed show** (owner, 2026-12-25: "that
+  should all go in future state for consideration"). A prebuilt show handed
+  to operators at a stock facility, a ship or a theme park, that they run and
+  cannot edit. Not tied to a release, and the use case isn't settled. It
+  would be for running only, unlike today's **Going back to Design asks for
+  the PIN**, which is off unless ticked. Open questions:
+  - What stays allowed while locked (GO, Back, STOP ALL and the masters;
+    trims, parking a dead light, re-patching a swapped fixture?).
+  - How support unlocks it remotely, and what happens when the network is out.
+  - Whether anybody needs it.
+- **Scrub a cue: scroll through its time, forward and back** (owner,
+  2026-12-23: a future feature; the next step after Replay, PR #135).
+  Stop anywhere in a cue and see its fades, delays and effects at that
+  moment, then roll on or back. ROI: check one moment of a long fade or a
+  wave without replaying the whole cue each time. Depth: extra, never
+  needed to build or run a cue. Design only, greyed in Operate like Replay.
+  - **Two ways in, he may mean either:** the X-Touch jog wheel, and a mouse
+    wheel or trackpad scroll. Ask him which comes first. The jog already
+    picks the next or previous cue in the Show Tree, so scrubbing needs a
+    mode or a held key there (check his own key map first). A scroll needs
+    a place of its own, such as a time bar on the cue page, so scrolling
+    the page never moves the lights.
+  - **The hard part:** Replay only restarts. Going backwards needs the look
+    at any given time: the levels the cue started from, each fade worked
+    out at time t, and each effect's state at time t. Effects run forward
+    from their own clock, and one that builds on its last step or on chance
+    can't simply be asked for an earlier moment. To scope first: which
+    effects can be worked out from the time alone, and whether the rest are
+    re-run from the cue's start or kept as snapshots.
+  - **Machinery and hazards never move from scrubbing**, in either
+    direction, and lists don't step: the same holds as Replay, with a test
+    for each.
+- **Channels held from the Virtual Console, second only to the Simple Desk**
+  (owner, 2026-12-23): channels mapped to pages on a board through the
+  Virtual Console, held over cues, effects, previews and Park, and under the
+  Simple Desk. The place is kept in the order (`Universe::FaderPriority`,
+  between Park and Desk). Today's sliders keep mixing with cues as they do;
+  what a "held" control is, and how it lets go, is to be agreed first.
+- **Hazards marked by channel and range** (owner, 2026-12-23): a definition
+  says which values of which channel are safe, arm or fire; a laser of class
+  3R and up is dangerous at any intensity, so every channel that can make it
+  emit is held at its safe value. Until then the app holds 0 on every
+  channel, which a few lasers' manuals do not promise is dark.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
@@ -207,6 +308,26 @@ a depth line before it is built.
   hundreds of ms behind, no idea who is who, and it falls apart with a
   cast, a full house's phones, 2.4 GHz wireless DMX and moving scenery.
   Start with a hobby UWB kit on the bench; wants an ROI line first.
+- **A safety spotter for motion** (owner, 2026-12-23): when big moving heads
+  stand on the floor near people, their movement can need a spotter, the way
+  a hazard does today: the same people, phones, KILL and record, with the
+  "Must hold" option planned for hazards. Proposed, not decided: letting go
+  stops the head where it is. It must not send pan and tilt to 0, which is
+  itself a move. To scope first: which units and which moves need it (a
+  Move in Black included), what the light does while the head is stopped,
+  and how the head rejoins its cue without a sudden swing. Wants an ROI
+  line first.
+- **Ask hazers and foggers over RDM if they're there and ready** (owner,
+  2026-12-23), without firing them. The first step uses what 0.7 has: the
+  fixture's stored RDM UID, and does it answer. "Ready" (warm, fluid,
+  faults) needs the status and sensor messages: `rdmprotocol.h` has their
+  ids, nothing reads the values, and each maker decides what to report. It
+  only works through an output that carries RDM both ways: nothing behind a
+  transmit-only node such as the CR041R can answer, so the check says it
+  can't tell, never Ready. Hazers already follow the hazard rules as
+  Running hazards; low ground fog and other machines should fit them too.
+  To scope first: which machines the rig has and what they answer. Wants an
+  ROI line first.
 
 Everything else below: the leftovers of shipped features, the work that
 needs the real rig, the asked-for backlog and the ideas. Nothing there is
@@ -785,7 +906,7 @@ preview or a Solo has the stage (`ShowTreeController::runHeldOffStage()`),
 back when the preview stops or on GO. Edits with nothing running already reached the rig in one
 frame (measured on DanceHysteria-0.6). Tests: showtree_test
 (anEditThatTakesLightAwayShowsOverARunningList,
-anEmptyHitShowsNothingAndSoloShowsOnlyIt,
+anEmptyHitShowsItsCueAndSoloShowsOnlyIt,
 anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
 (theEditIsAllThatShowsOverARunningList), effectinstance_test
 (anEffectOfASceneHeldOffStageDrawsNothing). Leftovers:
@@ -944,8 +1065,6 @@ feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
   16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
 - Free-fly still beats against the effect runner's own 20 ms timer (JS
   ticks on the main thread), as every effect does.
-- An effect inside an override hit is still under the hit's own
-  (HitOverride) faders.
 - A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done
@@ -1279,9 +1398,9 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
-Open: build it in
-CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Internal since 2026-12-23 (owner): `make pi` builds and checks it with each
+release; it is not published. Open: build it in
+CI (an arm64 runner), so nobody has to start it; a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)
@@ -1295,7 +1414,8 @@ Run tab's **Pad: Tools / Run / ARMED** button; docs/features/show-control.md
   through `armedTier()`, started like a VC button, Operate only, name
   spoken); hold View + Menu 1 s switches Tools / Run (a short press in
   Tools is Focus mode, on release; a third button cancels). decided: RB is
-  the hit button, several at one place take turns (can change). Open: the
+  the hit button, several at one place take turns (changed 2026-12-24: RT held
+  + a button, each hit its own, `HitButtons`). Open: the
   focus confirm (the rest of "the full role"); not verified on a real pad.
 - Q192's walk is built (MVP, below): Menu in the Run role.
 - Q230: "Still at <venue>?" answered from the pad: hold A (1 s) = yes; no is
@@ -1898,13 +2018,9 @@ Five fixed; the rest, by the doc's numbers:
   to stay editable). Leftover: like every group edit, not on the ⌘Z
   history.
 
-- **⇧⌘N New here (2026-10-22, feat/new-next-thing): leftovers.** Built in
-  the Show Tree, Build (+ Workbench) and Fixtures, Edit ▸ New … names it.
-  Open: making a group in Fixtures isn't an undo step (New Group… never
-  was); a layer with nothing picked in the Library goes to the filter
-  rather than asking; the Palettes section and the Lighting Studio have
-  none yet; the Edit item shows the key in its text, not as a bound
-  shortcut (a binding there would clash with the VC's ⇧⌘N).
+- **⌘N New here (2026-10-22; ⌘N on every tab and ⇧⌘N New show since
+  2026-12-23): leftovers.** Run and Simple Desk have nothing to add yet;
+  making a group in Fixtures has no key (New Group…).
 
 - **W4 effect designer: follow-ons (2026-10-22)** (feat/w4-effect-designer,
   docs/design/WORKFLOW_DESIGN.md §3.3/§3.4):

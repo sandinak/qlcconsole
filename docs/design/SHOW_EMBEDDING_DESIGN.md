@@ -33,11 +33,19 @@ app**:
 | Fixture definition (`.qxf`) | a fixture uses it and it didn't come from the app's own library (user folder, legacy QLC+ folder, show cache, the show's folder) | manufacturer + model |
 | Effect script (`.js`) | a look uses it and it isn't one the app ships | script file name |
 | RGB script (`.js`) | an RGB matrix uses it and it isn't shipped | script name |
+| Channel modifier (`.qxmt`) | a channel uses it and it isn't one the app ships | its name |
 | Head layout | already stored in the show (MonitorProperties) — unchanged, but part of the comparison below | layout key |
 
 Shipped items stay out, so the file grows only by what's yours (a few KB per
 definition). `.qxw` is written as before, without the section, so QLC+ can
 still open it.
+
+**Channel modifiers** (0.7, 2026-12-23) differ from the rest in two ways:
+they are compared by curve, not by bytes (saving one again changes only who
+saved it), and one that neither the show nor this computer has gets a
+stand-in in the cache (`QLCModifiersCache::modifierOrMissing()`) that keeps
+the name and passes every value unchanged. 0.6 skips the element: it opens
+the show, and drops the copies when it saves it.
 
 ## 2. Format
 
@@ -50,6 +58,7 @@ One section in the workspace XML, before `<Engine>` so it's read first:
       Embedded="2026-10-16T09:12:00"><![CDATA[<?xml …the .qxf, byte for byte…]]></FixtureDefinition>
   <EffectScript File="stage-shape.js" SHA256="…" …><![CDATA[…]]></EffectScript>
   <RGBScript File="…" …><![CDATA[…]]></RGBScript>
+  <ChannelModifier Name="LED-No Strobe" File="LED-No Strobe.qxmt" …><![CDATA[…]]></ChannelModifier>
 </Embedded>
 ```
 
@@ -116,6 +125,7 @@ DanceHysteria/
   Fixtures/*.qxf
   EffectScripts/*.js
   RGBScripts/*.js
+  ChannelModifiers/*.qxmt
   HeadLayouts/*.json
 ```
 

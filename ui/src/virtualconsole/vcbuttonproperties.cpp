@@ -343,7 +343,7 @@ void VCButtonProperties::populateSelectionTree()
     groupsRoot->setExpanded(true);
     groupsRoot->setFlags(groupsRoot->flags() & ~Qt::ItemIsUserCheckable);
 
-    for (FixtureGroup* grp : m_doc->fixtureGroups())
+    for (FixtureGroup* grp : m_doc->fixtureGroupsByName())
     {
         QTreeWidgetItem* g = new QTreeWidgetItem(groupsRoot);
         g->setText(0, grp->name());

@@ -3113,7 +3113,7 @@ void VirtualBench_Test::walk31TheModeKeysAreNamedAsTheirKeycaps()
     {
         const quint32 ch = quint32(128 + note);
         const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
-        const QString job = note == kWAudioTrack ? QStringLiteral("Show") : QStringLiteral("Build");
+        const QString job = note == kWAudioTrack ? QStringLiteral("Show Tree") : QStringLiteral("Build");
         const QString words = QStringLiteral("painted \"%1\", drawn \"%2\", tip \"%3\"")
                                   .arg(view.paintedLabel(ch), view.drawnWords(ch), view.toolTipFor(ch).left(200));
         walkCheck(S, view.paintedLabel(ch) == job && view.toolTipFor(ch).contains(cap),

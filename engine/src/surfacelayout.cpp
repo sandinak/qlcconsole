@@ -238,7 +238,8 @@ bool SurfaceLayout::isConsoleRole(const QString &profileRole)
                                        QStringLiteral("ClearSelection"), QStringLiteral("EditLiveStore"),
                                        QStringLiteral("EffectSize"), QStringLiteral("TimelineCycle"),
                                        QStringLiteral("SpeedTap"), QStringLiteral("SpeedRate"),
-                                       QStringLiteral("RecordCue"), QStringLiteral("UpdateCue") };
+                                       QStringLiteral("RecordCue"), QStringLiteral("UpdateCue"),
+                                       QStringLiteral("FireHit") };
     return QLCInputChannel::isValidRole(profileRole) && kinds.contains(profileRole.section(QLatin1Char(' '), 0, 0));
 }
 
@@ -334,6 +335,9 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     for (const QJsonValue &v : display.value(QStringLiteral("shows")).toArray())
         l.m_displayShows << v.toString();
     l.m_unitMm = root.value(QStringLiteral("unitMm")).toDouble();
+    const QJsonArray faderCap = root.value(QStringLiteral("faderCapMm")).toArray();
+    if (faderCap.size() == 2)
+        l.m_faderCapMm = QSizeF(faderCap.at(0).toDouble(), faderCap.at(1).toDouble());
     // "keys": what the labels are stuck on, and the real size of each kind of key.
     {
         auto surfaceOf = [](const QString &s) {
@@ -384,6 +388,12 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
                 st.channels << quint32(c.toInt());
             st.pitchMm = o.value(QStringLiteral("pitchMm")).toDouble();
             st.bandMm = o.value(QStringLiteral("bandMm")).toDouble();
+            st.tapeMm = o.value(QStringLiteral("tapeMm")).toInt();
+            st.place = o.value(QStringLiteral("place")).toString();
+            for (const QJsonValue &c : o.value(QStringLiteral("upper")).toArray())
+                st.upper << quint32(c.toInt());
+            if (!st.upper.isEmpty() && st.upper.size() != st.channels.size())
+                st.upper.clear();       // key over key, or not at all
             if (st.channels.size() >= 2)
                 l.m_labelStrips << st;
         }
@@ -406,13 +416,21 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         pr.face = o.value(QStringLiteral("face")).toString();
         pr.rect = rectOf(o);
         pr.colour = QColor(o.value(QStringLiteral("colour")).toString());
+        pr.round = o.value(QStringLiteral("shape")).toString() == QLatin1String("round");
+        const QJsonArray band = o.value(QStringLiteral("band")).toArray();
+        if (band.size() == 4)
+            pr.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         pr.local = o.value(QStringLiteral("local")).toBool();
+        pr.segments = qBound(2, o.value(QStringLiteral("segments")).toInt(12), 24);
         l.m_printed << pr;
     }
     const QJsonObject pub = root.value(QStringLiteral("published")).toObject();
     l.m_published.source = pub.value(QStringLiteral("source")).toString();
     l.m_published.widthMm = pub.value(QStringLiteral("widthMm")).toDouble();
     l.m_published.heightMm = pub.value(QStringLiteral("heightMm")).toDouble();
+    const QJsonArray drawnMm = pub.value(QStringLiteral("drawnMm")).toArray();
+    if (drawnMm.size() == 2)
+        l.m_published.drawnMm = QSizeF(drawnMm.at(0).toDouble(), drawnMm.at(1).toDouble());
     const QJsonObject pubCounts = pub.value(QStringLiteral("counts")).toObject();
     for (auto it = pubCounts.begin(); it != pubCounts.end(); ++it)
         l.m_published.counts.insert(it.key(), it.value().toInt());
@@ -446,6 +464,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QJsonArray band = o.value(QStringLiteral("band")).toArray();
         if (band.size() == 4)
             c.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
+        c.cap = o.value(QStringLiteral("cap")).toString();
         c.legend = o.value(QStringLiteral("legend")).toString();
         c.sub = o.value(QStringLiteral("sub")).toString();
         c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
@@ -506,6 +525,8 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     }
     else
         l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
+    // units-ok: the file's key for a board's level meters
+    l.m_strips.mcuMeters = strips.value(QStringLiteral("meters")).toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
@@ -518,6 +539,28 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
             l.m_modeKeys.insert(ch, it.value().toString());
     }
     l.m_mcuTimecode = root.value(QStringLiteral("timecodeDisplay")).toString() == QLatin1String("mcu");
+    auto channelsOf = [](const QJsonValue &v) {
+        QList<quint32> out;
+        for (const QJsonValue &c : v.toArray())
+            out << quint32(c.toInt(-1));
+        return out;
+    };
+    for (const QJsonValue &v : root.value(QStringLiteral("folds")).toArray())
+    {
+        const QJsonObject o = v.toObject();
+        Fold f;
+        f.channel = quint32(o.value(QStringLiteral("ch")).toInt(-1));
+        f.others = channelsOf(o.value(QStringLiteral("others")));
+        f.lampFirst = o.value(QStringLiteral("lamp")).toString() == QLatin1String("first");
+        l.m_folds << f;
+    }
+    const QJsonObject cueDisplay = root.value(QStringLiteral("cueDisplay")).toObject();
+    l.m_showsCues = cueDisplay.value(QStringLiteral("kind")).toString() == QLatin1String("mcu");
+    l.m_cueScreenColour = cueDisplay.value(QStringLiteral("colour")).toString() == QLatin1String("xtouch");
+    l.m_cueScreenRedraw = channelsOf(cueDisplay.value(QStringLiteral("redrawKeys")));
+    const QJsonObject wrongMode = root.value(QStringLiteral("wrongMode")).toObject();
+    l.m_wrongModeChannels = channelsOf(wrongMode.value(QStringLiteral("channels")));
+    l.m_wrongModeWords = wrongMode.value(QStringLiteral("say")).toString();
     for (const QJsonValue &v : root.value(QStringLiteral("pages")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -569,6 +612,23 @@ QString SurfaceLayout::builtInTypePath(const QString &fileName)
 {
     initLayoutResources();
     return QStringLiteral(":/surfacetypes/") + fileName;
+}
+
+QStringList SurfaceLayout::builtInTypes()
+{
+    QStringList out;
+    QDirIterator it(builtInTypePath(QString()), QStringList() << QStringLiteral("*.qxi"), QDir::Files);
+    while (it.hasNext())
+        out << it.next();
+    out.sort();
+    return out;
+}
+
+QString SurfaceLayout::boardName(const QString &profileName)
+{
+    const SurfaceLayout l = forProfile(profileName);
+    // "APC40 mkII" is the Akai APC40 mkII: the profile's fuller name.
+    return l.isValid() && !profileName.contains(l.name(), Qt::CaseInsensitive) ? l.name() : profileName;
 }
 
 SurfaceLayout SurfaceLayout::forProfile(const QString &profileName)
@@ -634,6 +694,12 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
             for (const Control &o : m_controls)
                 if (&o != &a && a.band.intersected(o.rect).width() > 1e-6 && a.band.intersected(o.rect).height() > 1e-6)
                     out << QStringLiteral("channel %1's name band overlaps channel %2").arg(a.channel).arg(o.channel);
+            for (int j = i + 1; j < m_controls.size(); ++j)
+            {
+                const QRectF both = a.band.intersected(m_controls.at(j).band);
+                if (both.width() > 1e-6 && both.height() > 1e-6)
+                    out << QStringLiteral("the name bands of channels %1 and %2 overlap").arg(a.channel).arg(m_controls.at(j).channel);
+            }
             for (const Printed &pr : m_printed)
                 if (a.band.intersected(pr.rect).width() > 1e-6 && a.band.intersected(pr.rect).height() > 1e-6)
                     out << QStringLiteral("channel %1's name band overlaps '%2'").arg(a.channel).arg(pr.face);
@@ -668,9 +734,10 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     if (m_published.isValid())
     {
         const double drawn = m_size.width() / m_size.height();
-        const double real = m_published.widthMm / m_published.heightMm;
+        const QSizeF mm = m_published.sizeMm();
+        const double real = mm.width() / mm.height();
         if (qAbs(drawn / real - 1.0) > 0.02)
-            out << QStringLiteral("drawn %1 : 1, the maker publishes %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
+            out << QStringLiteral("drawn %1 : 1, the board is %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
     }
     if (m_shift != 0xFFFFFFFF && indexOf(m_shift) < 0)
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
@@ -688,6 +755,28 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     for (const quint32 ch : m_stopChord)
         if (indexOf(ch) < 0)
             out << QStringLiteral("stopChord is on channel %1, which no control has").arg(ch);
+    QSet<quint32> folded;
+    for (const Fold &f : m_folds)
+    {
+        if (indexOf(f.channel) < 0)
+            out << QStringLiteral("folds: channel %1, which no control has").arg(f.channel);
+        for (quint32 other : f.others)
+        {
+            if (indexOf(other) >= 0)
+                out << QStringLiteral("folds: channel %1 has a control of its own").arg(other);
+            if (folded.contains(other))
+                out << QStringLiteral("folds: channel %1 is folded twice").arg(other);
+            folded.insert(other);
+        }
+    }
+    if (m_showsCues && !m_mcuTimecode)
+        out << QStringLiteral("cueDisplay needs the Mackie timecodeDisplay");
+    for (quint32 ch : m_cueScreenRedraw)
+        if (indexOf(ch) < 0)
+            out << QStringLiteral("cueDisplay redraws on channel %1, which no control has").arg(ch);
+    for (quint32 ch : m_wrongModeChannels)
+        if (indexOf(ch) >= 0)
+            out << QStringLiteral("wrongMode: channel %1 is a control's").arg(ch);
     for (const Control &c : m_controls)
     {
         if (c.touch == 0xFFFFFFFF)

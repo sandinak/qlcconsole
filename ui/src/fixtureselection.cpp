@@ -29,6 +29,7 @@
 #include <QLineEdit>
 #include <QKeyEvent>
 #include <QTreeWidgetItemIterator>
+#include "sortmemory.h"
 #include "fixtureselection.h"
 #include "doc.h"
 #include "treefold.h"
@@ -79,6 +80,7 @@ FixtureSelection::FixtureSelection(QWidget* parent, Doc* doc)
     m_tree = new FixtureTreeWidget(m_doc, m_treeFlags, this);
     m_mainLayout->addWidget(m_tree);
     searchRow->addWidget(new TreeFoldButtons(m_tree, this));
+    SortMemory::remember(m_tree, QStringLiteral("fixtureSelection"));
 
     QSettings settings;
     QVariant geometrySettings = settings.value(SETTINGS_GEOMETRY);

@@ -25,6 +25,8 @@
 #include <functional>
 
 class QToolButton;
+class QBoxLayout;
+class QHBoxLayout;
 class QTreeView;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -68,6 +70,29 @@ private:
     QWidget *m_holder = nullptr;    //!< above(): what holds the tree and this
     QToolButton *m_expand;
     QToolButton *m_collapse;
+};
+
+/** The row over a list: its search with the ⊞ ⊟, then one more button. In
+ *  a pane too narrow for all of it that button goes on a line of its own, so
+ *  the ⊞ ⊟ never hold the pane wider. */
+class TreeSearchRow final : public QWidget
+{
+public:
+    TreeSearchRow(QWidget *search, TreeFoldButtons *fold, QWidget *last, QWidget *parent);
+
+    QSize minimumSizeHint() const override;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    bool event(QEvent *event) override;
+
+private:
+    /** On one line, or two. */
+    void arrange();
+
+    QBoxLayout *m_row;
+    QHBoxLayout *m_find;
+    QWidget *m_last;
 };
 
 /** What a tree that is built again on a change needs so that a row closed by

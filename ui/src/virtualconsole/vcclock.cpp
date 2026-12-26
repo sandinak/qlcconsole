@@ -47,7 +47,6 @@ const quint8 VCClock::resetInputSourceId = 1;
 VCClock::VCClock(QWidget* parent, Doc* doc)
     : VCWidget(parent, doc)
     , m_clocktype(Clock)
-    , m_scheduleIndex(-1)
     , m_hh(0)
     , m_mm(0)
     , m_ss(0)
@@ -81,28 +80,8 @@ void VCClock::slotModeChanged(Doc::Mode mode)
 
     if (mode == Doc::Operate)
     {
-        m_scheduleIndex = -1;
-
-        if (m_scheduleList.count() > 0)
-        {
-            QTime currTime = QDateTime::currentDateTime().time();
-
-            // find the index of the next scheduled event to run
-            for (int i = 0; i < m_scheduleList.count(); i++)
-            {
-                VCClockSchedule sch = m_scheduleList.at(i);
-                if (sch.time().time() >= currTime)
-                {
-                    m_scheduleIndex = i;
-                    qDebug() << "VC Clock set to play index:" << i;
-                    break;
-                }
-            }
-            // if no event is found after the current time, it means the next schedule 
-            // will happen the day after so it's the first in the list
-            if (m_scheduleIndex == -1)
-                m_scheduleIndex = 0;
-        }
+        // What is due from now on is ours; earlier today is not
+        m_scheduledTo = QDateTime::currentDateTime();
     }
     VCWidget::slotModeChanged(mode);
 }
@@ -148,12 +127,12 @@ void VCClock::addSchedule(VCClockSchedule schedule)
     qDebug() << Q_FUNC_INFO << "--- ID:" << schedule.function() << ", time:" << schedule.time().time().toString();
     if (schedule.function() != Function::invalidId())
         m_scheduleList.append(schedule);
-    std::sort(m_scheduleList.begin(), m_scheduleList.end());
+    std::stable_sort(m_scheduleList.begin(), m_scheduleList.end());
 }
 
 void VCClock::removeSchedule(int index)
 {
-    if (index < 0 || index > m_scheduleList.count())
+    if (index < 0 || index >= m_scheduleList.count())
         return;
 
     m_scheduleList.removeAt(index);
@@ -181,6 +160,32 @@ void VCClock::setCountdown(int h, int m, int s)
     m_ss = s;
     m_targetTime = (m_hh * 3600) + (m_mm * 60) + m_ss;
     m_currentTime = m_targetTime;
+}
+
+void VCClock::runSchedules(const QDateTime &from, const QDateTime &to)
+{
+    // The longest a tick can be late and still catch up, in ms
+    static const qint64 late = 10000;
+
+    if (!from.isValid() || to <= from || from.msecsTo(to) > late)
+        return;
+
+    for (const VCClockSchedule &sch : std::as_const(m_scheduleList))
+    {
+        const QTime at = sch.time().time();
+        // On the day of either end: midnight can be between them
+        const QDateTime first(from.date(), at);
+        const QDateTime last(to.date(), at);
+        if (!(first > from && first <= to) && !(last > from && last <= to))
+            continue;
+
+        Function *func = m_doc->function(sch.function());
+        if (func != NULL)
+        {
+            func->start(m_doc->masterTimer(), functionParent());
+            qDebug() << "VC Clock starting function:" << func->name();
+        }
+    }
 }
 
 void VCClock::slotUpdateTime()
@@ -219,25 +224,9 @@ void VCClock::slotUpdateTime()
         {
             if (m_clocktype == Clock)
             {
-                if (m_scheduleIndex != -1 && m_scheduleIndex < m_scheduleList.count())
-                {
-                    QTime currTime = QDateTime::currentDateTime().time();
-                    VCClockSchedule sch = m_scheduleList.at(m_scheduleIndex);
-                    //qDebug() << "--- > currTime:" << currTime.toString() << ", schTime:" << sch.time().time().toString();
-                    if (sch.time().time().toString() == currTime.toString())
-                    {
-                        quint32 fid = sch.function();
-                        Function *func = m_doc->function(fid);
-                        if (func != NULL)
-                        {
-                            func->start(m_doc->masterTimer(), functionParent());
-                            qDebug() << "VC Clock starting function:" << func->name();
-                        }
-                        m_scheduleIndex++;
-                        if (m_scheduleIndex == m_scheduleList.count())
-                            m_scheduleIndex = 0;
-                    }
-                }
+                const QDateTime now = QDateTime::currentDateTime();
+                runSchedules(m_scheduledTo, now);
+                m_scheduledTo = now;
             }
         }
     }
@@ -408,10 +397,13 @@ bool VCClock::copyFrom(const VCWidget* widget)
     if (clock == NULL)
         return false;
 
-    // TODO: copy schedules
-
-    /* Clock type */
+    /* Clock type, its countdown and its schedules */
     setClockType(clock->clockType());
+    setCountdown(clock->getHours(), clock->getMinutes(), clock->getSeconds());
+    removeAllSchedule();
+    const QList<VCClockSchedule> copied = clock->schedules();
+    for (const VCClockSchedule &sch : copied)
+        addSchedule(sch);
 
     /* Key sequence */
     setPlayKeySequence(clock->playKeySequence());
@@ -621,9 +613,8 @@ void VCClock::mousePressEvent(QMouseEvent *e)
 
 bool VCClockSchedule::operator <(const VCClockSchedule &sch) const
 {
-    if (sch.time() < time())
-        return false;
-    return true;
+    // Not the QDateTimes: they have no date, and compare as equal
+    return time().time() < sch.time().time();
 }
 
 bool VCClockSchedule::loadXML(QXmlStreamReader &root)

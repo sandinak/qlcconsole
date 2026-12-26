@@ -146,6 +146,55 @@ bool TreeFoldButtons::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+TreeSearchRow::TreeSearchRow(QWidget *search, TreeFoldButtons *fold, QWidget *last, QWidget *parent)
+    : QWidget(parent)
+    , m_row(new QBoxLayout(QBoxLayout::LeftToRight, this))
+    , m_find(new QHBoxLayout)
+    , m_last(last)
+{
+    m_row->setContentsMargins(0, 0, 0, 0);
+    m_row->setSpacing(2);
+    m_find->setContentsMargins(0, 0, 0, 0);
+    m_find->setSpacing(2);
+    m_find->addWidget(search, 1);
+    m_find->addWidget(fold);
+    m_row->addLayout(m_find, 1);
+    m_row->addWidget(last);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QSize TreeSearchRow::minimumSizeHint() const
+{
+    // As narrow as its two lines go, whichever way it is now.
+    return QSize(qMax(m_find->minimumSize().width(), m_last->minimumSizeHint().width()),
+                 QWidget::minimumSizeHint().height());
+}
+
+void TreeSearchRow::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    arrange();
+}
+
+bool TreeSearchRow::event(QEvent *event)
+{
+    const bool done = QWidget::event(event);
+    if (event->type() == QEvent::LayoutRequest)     // the button's words changed
+        arrange();
+    return done;
+}
+
+void TreeSearchRow::arrange()
+{
+    const int line = m_find->minimumSize().width() + m_row->spacing() + m_last->minimumSizeHint().width();
+    const QBoxLayout::Direction way = width() < line ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_row->direction() == way)
+        return;
+    m_row->setDirection(way);
+    m_row->setAlignment(m_last, way == QBoxLayout::TopToBottom ? Qt::AlignLeft : Qt::Alignment());
+    updateGeometry();
+}
+
 namespace
 {
     QString rowPath(const QTreeWidgetItem *item)

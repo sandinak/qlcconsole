@@ -117,6 +117,9 @@ public:
     /** @reimp The same, for one patched universe. */
     QStringList outputProblems(quint32 output, quint32 universe) const override;
 
+    /** @reimp Whether its node has answered an ArtPoll. */
+    TargetAnswer targetAnswer(quint32 output, quint32 universe, QString *target = nullptr) const override;
+
     /** @reimp Unicast an ArtPoll at one address. */
     bool probeTarget(const QString &address) override;
 

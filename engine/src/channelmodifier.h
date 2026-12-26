@@ -24,6 +24,9 @@
 #include <QPair>
 #include <QFile>
 
+class QXmlStreamReader;
+class QIODevice;
+
 /** @addtogroup engine Engine
  * @{
  */
@@ -61,6 +64,19 @@ public:
 
     uchar getValue(uchar dmxValue) const;
 
+    /** Whether @p other turns every value into the same one this does. */
+    bool sameCurve(const ChannelModifier &other) const { return m_values == other.m_values; }
+
+    /** Standing in for a template this computer has no file of and the show
+     *  no copy of (QLCModifiersCache::modifierOrMissing()): only its name is
+     *  known, and every value goes through unchanged. */
+    bool isMissing() const { return m_missing; }
+    void setMissing(bool missing) { m_missing = missing; }
+
+    /** The file it came from; empty for one that has none (a show's copy). */
+    QString sourceFile() const { return m_sourceFile; }
+    void setSourceFile(const QString &path) { m_sourceFile = path; }
+
     /*********************************************************************
      * Load & Save
      *********************************************************************/
@@ -71,9 +87,21 @@ public:
     /** Load this modifier's content from the given file */
     QFile::FileError loadXML(const QString& fileName, Type type);
 
+    /** The same, to and from a file's bytes (a show carries them). False
+     *  when they are not a modifier with a curve. */
+    QByteArray toXML() const;
+    bool fromXML(const QByteArray &bytes, Type type);
+
+private:
+    void write(QIODevice *device) const;
+    /** Read the elements, the reader past the DTD. */
+    QFile::FileError read(QXmlStreamReader *doc, Type type);
+
 private:
     QString m_name;
     Type m_type;
+    bool m_missing = false;
+    QString m_sourceFile;
     QList< QPair<uchar, uchar> > m_map;
     QByteArray m_values;
 };

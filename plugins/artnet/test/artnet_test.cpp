@@ -912,6 +912,27 @@ void ArtNet_Test::nodeWatchSilentAfterThreeMissedPolls()
     QCOMPARE(d.changes, 1);
 }
 
+/* A hazard's node that never answered is said before the show; no other is. */
+void ArtNet_Test::nodeWatchKnowsWhoNeverAnswered()
+{
+    NodeDriver d;
+    const QHostAddress all("172.18.2.255");
+    for (int i = 0; i < 10; i++)
+        d.interval(false);
+    QVERIFY(!d.watch.hasHeard(d.addr, false, 0));
+    QVERIFY(!d.watch.hasHeard(all, true, 0));
+    QVERIFY(d.watch.issuesFor(d.addr, false, 0).isEmpty());     // still no error of the footer's
+    d.interval(true);
+    QVERIFY(d.watch.hasHeard(d.addr, false, 0));
+    QVERIFY(!d.watch.hasHeard(QHostAddress("172.18.2.11"), false, 0));
+    QVERIFY(d.watch.hasHeard(all, true, 3));
+    QVERIFY(!d.watch.hasHeard(all, true, 4));                   // no port of its there
+    for (int i = 0; i < 6; i++)
+        d.interval(false);
+    QVERIFY(d.watch.hasHeard(d.addr, false, 0));                // it has: issuesFor() says it went
+    QVERIFY(d.silent());
+}
+
 void ArtNet_Test::nodeWatchAnsweringAgainNeedsTwoIntervals()
 {
     NodeDriver d;
@@ -4079,4 +4100,34 @@ void ArtNet_Test::rdmLabelsAndIdentifyParse()
                                         PID_DEVICE_LABEL, QByteArray()), v));
     QVERIFY(v.contains("DEVICE_LABEL"));
     QVERIFY(v.value("DEVICE_LABEL").toString().isEmpty());
+}
+
+/* sendDmx() reads the controller's one map of universes on its universe's
+   own thread, holding m_dataMutex. Patching another universe on the same line
+   waits its turn: it changed the map under a universe being sent. */
+void ArtNet_Test::patchingWhileSendingIsSafe()
+{
+    QObject owner;
+    ArtNetController *ctrl = testController(&owner, QHostAddress::LocalHost, { 0 });
+
+    for (bool patch : { true, false })
+    {
+        std::thread patching;
+        bool waited = false;
+        {
+            QMutexLocker sending(&ctrl->m_dataMutex);
+            // An input: an output would start this thread's poll timer
+            patching = std::thread([ctrl, patch]() {
+                if (patch)
+                    ctrl->addUniverse(1, ArtNetController::Input);
+                else
+                    ctrl->removeUniverse(1, ArtNetController::Input);
+            });
+            QTest::qSleep(50);
+            waited = ctrl->m_universeMap.contains(1) != patch;
+        }
+        patching.join();
+        QVERIFY2(waited, patch ? "a universe was added during a send" : "a universe was removed during a send");
+        QCOMPARE(ctrl->m_universeMap.contains(1), patch);
+    }
 }
