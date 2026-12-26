@@ -40,8 +40,23 @@ come up on the cue that brought them up.
 
 ![The import's Special circuits page: each channel's Eos label and the role it gets, Relay, House, Work or Backstage](../../../docs/course/images/lesson-3-10/special-circuits.png)
 
-Bump buttons, LTP and exclusive subs, effects and links don't come
-across; the import report lists everything that didn't.
+| Comes across | Doesn't |
+|---|---|
+| The patch, groups, palettes and presets | Effects |
+| Every cue list, with its cue numbers and times | Cue links |
+| Subs, with their up and down times | Bump buttons, LTP and exclusive subs |
+| Magic sheets: their channels, on the plot | Magic sheet backgrounds |
+
+A cue in parts becomes one cue with one set of times. The import report
+lists everything that didn't come across.
+
+### Older ETC and Strand desks
+
+ETC says its Eos software reads USITT ASCII files from the **Express**,
+**Expression**, **Emphasis** and **Obsession**, and from **Strand** desks. So
+save the old show as ASCII, open it in Eos, export it from there as above,
+and import that here. We haven't tried this route with a real older show, so
+check every cue, and [tell us how it went](/support/).
 
 ## What's new to you
 

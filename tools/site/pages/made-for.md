@@ -53,7 +53,8 @@ the app today, with a link to where it is described.
 
 ## Corporate and events
 
-- QLab fires cues by number over **OSC or MIDI Show Control**.
+- QLab fires cues by number over **OSC or MIDI Show Control**
+  ([Coming from QLab](/getting-started/coming-from-qlab/)).
   [Patch and connect](/features/patching/)
 - The **patch list** exports to CSV, Excel and PDF, and prints tape labels.
 - **Before the House Opens** checks every universe, controller and output
