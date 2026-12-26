@@ -163,6 +163,8 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     connect(m_table->horizontalHeader(), &QHeaderView::sectionResized, this, [this](int section) {
         if (section != TargetCol)
             return;
+        if (m_table->viewport()->width() != m_lightFitAt || m_table->columnWidth(TargetCol) < widestWord(TargetCol))
+            fitLight();
         fitRowHeights();
         // Once more when every column has its width: a row measured half-way stayed far too tall.
         if (!m_fitQueued)
@@ -686,7 +688,35 @@ void ControlMapPanel::fitRows()
     m_table->resizeColumnToContents(LampCol);
     if (m_table->columnWidth(LampCol) > cap)
         m_table->setColumnWidth(LampCol, cap);
+    m_lightWidth = m_table->columnWidth(LampCol);
+    fitLight();
     fitRowHeights();
+}
+
+int ControlMapPanel::widestWord(int column) const
+{
+    const QFontMetrics fm(m_table->font());
+    int widest = 0;
+    for (int r = 0; r < m_table->rowCount(); ++r)
+        if (const QTableWidgetItem *item = m_table->item(r, column))
+            for (const QString &word : item->text().split(QLatin1Char(' '), Qt::SkipEmptyParts))
+                widest = qMax(widest, fm.horizontalAdvance(word));
+    return widest + 12;         // the cell's margins
+}
+
+void ControlMapPanel::fitLight()
+{
+    /* A board list with long names leaves the table little room (a game
+       controller that is not connected, 2026-12-25): the light's words wrap
+       more before a name in Fires is cut. */
+    m_lightFitAt = m_table->viewport()->width();
+    int room = m_lightFitAt - widestWord(TargetCol);
+    for (int c : { int(ControlCol), int(PlaceCol), int(ModeCol) })
+        room -= m_table->columnWidth(c);
+    const int least = qMax(widestWord(LampCol), m_table->horizontalHeader()->sectionSizeHint(LampCol));
+    const int width = qMax(qMin(least, m_lightWidth), qMin(m_lightWidth, room));
+    if (m_lightWidth > 0 && width != m_table->columnWidth(LampCol))
+        m_table->setColumnWidth(LampCol, width);
 }
 
 void ControlMapPanel::fitRowHeights()
