@@ -138,8 +138,14 @@ public:
         /* One row only when both read on one line there. Judged by their
            one-word minimum, the pair was squeezed to a word a line and cut
            off top and bottom (his Mac, 2026-12-25). */
-        const int headWidth = m_head->minimumSizeHint().width() - m_name->minimumSizeHint().width()
-                              - m_kind->minimumSizeHint().width() + nameWidth + kindWidth;
+        int others = 0;     // the badge, the info button and the gaps
+        for (int i = 0; i < line->count(); ++i)
+        {
+            const QWidget *w = line->itemAt(i)->widget();
+            if (w != nullptr && w != m_name && w != m_kind && !w->isHidden())
+                others += w->sizeHint().width() + line->spacing();
+        }
+        const int headWidth = others + nameWidth + line->spacing() + kindWidth;
         const int need = headWidth + tailWidth + m_grid->horizontalSpacing();
         const bool wrap = m_bar->width() < need;
         /* Under the name and still too wide (a narrow window on macOS, whose
@@ -152,9 +158,26 @@ public:
         // However many lines they take in the width left, all of them show.
         const int room = !wrap ? m_bar->width() - tailWidth - m_grid->horizontalSpacing()
                          : beside ? m_bar->width() - previewWidth : m_bar->width();
-        // Short of room, the name keeps its line and what it is wraps.
-        line->setStretchFactor(m_name, qMax(1, room < headWidth ? 3 * nameWidth : nameWidth));
-        line->setStretchFactor(m_kind, qMax(1, kindWidth));
+        /* Short of room even so: what it is goes on a row of its own, the
+           whole bar wide. Beside the name it took four lines in a font a
+           little wider (buildhost, 2026-12-25). */
+        const bool below = room < headWidth;
+        if (below != m_below)
+        {
+            m_below = below;
+            (below ? static_cast<QLayout *>(line) : m_grid)->removeWidget(m_kind);
+            if (below)
+                m_grid->addWidget(m_kind, 1, 0, 1, 2);
+            else
+                line->insertWidget(line->indexOf(m_name) + 1, m_kind);
+            m_placed = false;       // the rows under it move
+        }
+        line->setStretchFactor(m_name, qMax(1, nameWidth));
+        if (!below)
+            line->setStretchFactor(m_kind, qMax(1, kindWidth));
+        const int kindTall = below ? m_kind->heightForWidth(m_bar->width()) : 0;
+        if (kindTall != m_kind->minimumHeight())
+            m_kind->setMinimumHeight(kindTall);
         const int tall = line->heightForWidth(qMax(room, m_head->minimumSizeHint().width()));
         if (tall != m_head->minimumHeight())
             m_head->setMinimumHeight(tall);
@@ -163,20 +186,21 @@ public:
         m_placed = true;
         m_wrapped = wrap;
         m_grid->removeWidget(m_tail);
-        if (split != m_split || beside != m_beside)
+        const int row1 = below ? 2 : 1;
+        if (split != m_split || beside != m_beside || split)
         {
             (m_split ? static_cast<QLayout *>(m_grid) : row)->removeWidget(m_preview);
             if (beside)
                 m_grid->addWidget(m_preview, 0, 1, Qt::AlignRight);
             else if (split)
-                m_grid->addWidget(m_preview, 1, 0, 1, 2, Qt::AlignRight);
+                m_grid->addWidget(m_preview, row1, 0, 1, 2, Qt::AlignRight);
             else
                 row->insertWidget(row->indexOf(m_after), m_preview);
             m_split = split;
             m_beside = beside;
         }
         if (wrap)
-            m_grid->addWidget(m_tail, split && !beside ? 2 : 1, 0, 1, 2, Qt::AlignRight);
+            m_grid->addWidget(m_tail, split && !beside ? row1 + 1 : row1, 0, 1, 2, Qt::AlignRight);
         else
             m_grid->addWidget(m_tail, 0, 1);
     }
@@ -199,6 +223,7 @@ private:
     QPointer<QWidget> m_after;
     bool m_wrapped = false;
     bool m_split = false;       //!< PREVIEW out of the tail...
+    bool m_below = false;       //!< what it is, on a row under the name
     bool m_beside = false;      //!< ...and beside the name
     bool m_placed = false;
     bool m_pending = false;
