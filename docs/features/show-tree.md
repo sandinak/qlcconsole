@@ -222,7 +222,10 @@ BPM, Speed Masters…), **Tap**, **Save Positions** and **More ▾**
 same widget, so the two tabs agree: both act on the programmer selection
 (fixtures picked in the Lighting Studio's 2D plot, the Library or the
 Workbench) and on the same state: park, highlight, move in black and the
-beat.
+beat. In Design, picking a layer in the tree selects its lights, so
+Highlight, Flash and Park work on the layer you have open; picking a cue
+leaves the selection as it was. A Highlight left on moves to the next layer
+you pick, and goes off rather than light a hazard or stage machinery.
 
 **Snapshot** works when a scene is open in the Workbench docked here;
 otherwise it says that **Record** makes a cue of what is on stage. The
@@ -233,10 +236,15 @@ shows.
 
 - **Looks column.** Beside the flag columns, each layer row shows what it
   sets: a swatch and the colour's name, the level (*Full*, *Out*, *50%*) and
-  the position (*◎ Centre*). A tracked row shows what it carries in, grey
-  and italic. A cue row shows its colours as swatches (six, then *+N*).
-  On a narrow tree the position goes first, then the level; the swatches
-  stay. Right-click the header to hide the column.
+  the position (*◎ Centre*), and an effect by name (*fx Color Chase*). A layer with a colour and no level in the cue
+  says *no level*: its lights stay dark until a Dimmer is set, here or on
+  another layer (click it to set one; the layer page's Dimmer row says the
+  same). A hit's colour isn't marked, as it plays over a lit cue. A tracked
+  row shows what it carries in, grey
+  and italic. A cue row shows its colours as swatches (six, then *+N*) and
+  the effect running in it (*fx ×2* for two; hover for the names).
+  On a narrow tree an effect shortens to *fx*, then the position goes, then
+  the effect and the level; the swatches stay. Right-click the header to hide the column.
 - **The live cue.** The cue playing now on any list has a green bar at its
   left edge and **▶** before its name. The tree scrolls it into view, never
   selects it, and leaves the scroll alone for 10 s after you touch the tree.
@@ -2621,9 +2629,11 @@ doing it:
 - **BLIND · stage holds 1.2 Verse** (white on the blue footer): Blind view.
   What you edit shows on the screens and does not reach the lights; the
   stage keeps the cue. **BLIND · rig muted** is Design's Blind.
+- **Stage: 1.2 Verse (Show Tree)**: the cue you picked in the Show Tree is
+  what is on: in Design, and in Rehearsal once you put it on stage.
 - **Stage: Build look**: the Workbench preview or the programmer is what is
   on, over any list that runs underneath.
-- **Stage: no cue list**: nothing runs, nothing is being built.
+- **Stage: nothing on**: nothing runs, nothing is being built.
 - **BLACKOUT · stage dark** (red) and **HELD · no output** (amber, Teaching
   holding real output): nothing reaches the lights whatever plays.
 

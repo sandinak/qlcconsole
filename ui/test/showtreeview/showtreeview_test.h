@@ -109,6 +109,7 @@ private slots:
     void theCommandLine();
     // P2 answers (2026-10-17)
     void recordAsksWhenTheChoicesDiffer();
+    void theEmptyPagesSayWhatCanBeDone();
     void severalGroupsOneLayerOrEach();
     void aPickedValueReusesAPalette();
     void pictureOfARealShow();
@@ -267,6 +268,9 @@ private slots:
     void pickersDockInTheWindow();
     void pickersOpenAtTheLayersValueShowLiveAndCancelReverts();
     // A: the Looks column and the live bar; B: the scoped value popover.
+    void highlightFollowsTheLayerPicked();
+    void aColourWithNoLevelSaysItStaysDark();
+    void theLooksColumnShowsEffects();
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();

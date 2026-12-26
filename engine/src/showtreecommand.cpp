@@ -367,7 +367,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
         add("timeline", "tracking", "timeline play [\"<show>\"] [from <marker | song | time>] | timeline stop | "
             "timeline jump <marker | song | time> | timeline none | timeline follow [off]",
             "What the selected cue does to the Show timeline as it goes on: play it (from a marker, a song or "
-            "a time; the Shows tab's count-in when one is set), stop it, or jump its playhead to a marker and "
+            "a time; the Timeline tab's count-in when one is set), stop it, or jump its playhead to a marker and "
             "play on (a stopped timeline plays from there). none takes it away. timeline follow: the selected "
             "list follows the Show timeline -- its cues with a time go on as the playhead reaches them, the "
             "others wait for GO; follow off: it stops following.",

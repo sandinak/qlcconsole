@@ -658,7 +658,7 @@ WhyOn::Answer WhyOn::explain(Doc *doc, quint32 fixtureId, quint32 channel, Wordi
         Line l;
         l.kind = Kind::NotPatched;
         l.verdict = Verdict::Blocks;
-        l.text = tr("It isn't patched: give it an address first (Fixture Manager)");
+        l.text = tr("It isn't patched: give it an address first (Fixtures tab)");
         a.whyNot << l;
         return a;
     }

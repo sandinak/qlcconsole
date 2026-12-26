@@ -258,6 +258,16 @@ void VenueMenu::fill(QMenu *menu, Doc *doc, QWidget *parent)
     const QString active = vc->activeVenue();
     const QString blocked = FocusMenu::venuesBlocked(doc);
 
+    // Nearly all of it greyed: why, in the menu itself, not only in tooltips.
+    if (!blocked.isEmpty())
+    {
+        QAction *why = menu->addAction(tr("Save the show first to use venues"));
+        why->setEnabled(false);
+        why->setObjectName(QStringLiteral("venueBlocked"));
+        why->setToolTip(blocked);
+        menu->addSeparator();
+    }
+
     // The question asked on opening, until it is answered.
     if (vc->needsConfirm())
     {

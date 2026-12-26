@@ -1584,7 +1584,19 @@ void EffectDesigner_Test::tabStripsAreCentred()
     for (QTabBar *b : browser->findChildren<QTabBar *>())
         cats = b;
     QVERIFY(cats != nullptr);
-    QVERIFY(cats->sizeHint().width() < browser->width());
+    // Centred is for tabs that fit; they scroll when they don't (below). How
+    // much room they want is the font's, so the window grows until they fit.
+    for (int w = 1600; cats->sizeHint().width() >= browser->width() && w <= 2600; w += 100)
+    {
+        t.window.resize(w, 860);
+        QTest::qWait(50);
+    }
+    QStringList named;
+    for (int i = 0; i < cats->count(); ++i)
+        named << QStringLiteral("%1 %2").arg(cats->tabText(i)).arg(cats->tabRect(i).width());
+    QVERIFY2(cats->sizeHint().width() < browser->width(),
+             qPrintable(QStringLiteral("the tabs want %1 of the panel's %2 (%3)").arg(cats->sizeHint().width())
+                        .arg(browser->width()).arg(named.join(QStringLiteral(", ")))));
     QVERIFY2(offCentre(cats, browser) <= 3, qPrintable(QString::number(offCentre(cats, browser))));
     QVERIFY(shot(&t.window, "centred-designer.png"));
 

@@ -214,7 +214,7 @@ void PatchListDialog::markUnpatched(QTreeWidgetItem *item)
     item->setBackground(PatchColumn, QColor(0xf5, 0xa6, 0x23));
     item->setForeground(PatchColumn, QColor(Qt::black));
     item->setToolTip(PatchColumn, tr("Not patched: this fixture has no DMX address yet, so it sends "
-                                     "nothing. Patch it in the Fixture Manager. Its label prints "
+                                     "nothing. Patch it on the Fixtures tab. Its label prints "
                                      "\"—\" for the address."));
     item->setData(PatchColumn, UnpatchedRole, true);
 }

@@ -23,6 +23,8 @@
 #include <QLineEdit>
 #include <QToolButton>
 #include <QLabel>
+#include <QJSEngine>
+#include <QTabBar>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -556,6 +558,59 @@ void EffectFit_Test::shots()
                 ed.closeEffectPicker(true);
             }
     }
+}
+
+void EffectFit_Test::everyEffectSaysItsWholeDescription()
+{
+    // What JavaScript makes of each string is what the lists must show.
+    EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+    QJSEngine js;
+    int checked = 0;
+    const QRegularExpression line(QStringLiteral("^\\s*effect\\.(name|description|notes)\\s*=\\s*([^;]*(?:;(?!\\s*$)[^;]*)*);\\s*$"),
+                                  QRegularExpression::MultilineOption);
+    const QFileInfoList files = QDir(kRoot + "effectscripts").entryInfoList({ "*.js" }, QDir::Files);
+    for (const QFileInfo &fi : files)
+    {
+        QFile f(fi.filePath());
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString src = QString::fromUtf8(f.readAll());
+        QHash<QString, QString> said;
+        QRegularExpressionMatchIterator it = line.globalMatch(src);
+        while (it.hasNext())
+        {
+            const QRegularExpressionMatch m = it.next();
+            const QJSValue v = js.evaluate(m.captured(2));
+            if (!v.isError() && v.isString() && !said.contains(m.captured(1)))
+                said[m.captured(1)] = v.toString();
+        }
+        const EffectScriptCache::ScriptMeta meta = cache->scriptMeta(said.value("name"));
+        if (QFileInfo(meta.path).fileName() != fi.fileName())
+            continue;                   // two of one name: the other one's
+        QCOMPARE(meta.description, said.value("description"));
+        QCOMPARE(meta.notes, said.value("notes"));
+        ++checked;
+    }
+    QVERIFY2(checked > 200, qPrintable(QString::number(checked)));
+    QVERIFY(cache->scriptMeta("Palette Steps").description.contains("the look's colour palettes"));
+}
+
+void EffectFit_Test::aTabNamedWithAnAmpersandShowsIt()
+{
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    look->setName("Look");
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const int tab = browser->tabNames().indexOf("Sound & MIDI");
+    QVERIFY2(tab > 0, qPrintable(browser->tabNames().join(" | ")));
+    // One & in the text is a shortcut's underline; two are the character.
+    QCOMPARE(browser->tabs()->tabText(tab), QString("Sound && MIDI"));
+    browser->tabs()->setCurrentIndex(tab);
+    QVERIFY(browser->list()->count() > 0);
+    browser->reload();
+    QCOMPARE(browser->tabs()->currentIndex(), tab);         // still open there
 }
 
 QTEST_MAIN(EffectFit_Test)

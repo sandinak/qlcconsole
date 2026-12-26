@@ -4049,6 +4049,39 @@ static QTreeWidgetItem *rowOf(QTreeWidget *tree, int kind, quint32 id, quint32 c
     return nullptr;
 }
 
+/* + Layer with a Library folder highlighted said to select a group, as if
+   nothing was; an empty show was sent to Upgrade This Show… with no chaser
+   to upgrade and no such button. */
+void ShowTreeView_Test::theEmptyPagesSayWhatCanBeDone()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(st->productions().isEmpty());
+    view.updateInspector();
+    QVERIFY2(view.m_emptyPage->text().contains("+ Production"), qPrintable(view.m_emptyPage->text()));
+    QVERIFY2(!view.m_emptyPage->text().contains("Upgrade"), qPrintable(view.m_emptyPage->text()));
+
+    FixtureGroup *towers = group("Towers", 0, 2);
+    towers->setPath("Rig");
+    const quint32 cue = st->addCue(st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking), -1, "One");
+    QVERIFY(view.selectNode(cue));
+    QTreeWidgetItem *row = nullptr;
+    QTRY_VERIFY((row = rowOf(view.library(), ShowTreeView::LibGroup, towers->id())) != nullptr
+                && row->parent()->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibFolder);
+    view.library()->clearSelection();
+    view.library()->setCurrentItem(row->parent());
+    QString said;
+    QTimer::singleShot(0, this, [&said]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            said = box->text();
+            box->close();
+        }
+    });
+    QVERIFY(!view.addLayersFromLibrary(false));
+    QVERIFY2(said.contains("is a folder"), qPrintable(said));
+}
+
 /* A click on a tree row as the mouse does it, with @a mods (⌘ is Control
    to Qt). */
 static void clickRow(QTreeWidget *tree, QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier)
@@ -13421,6 +13454,178 @@ void ShowTreeView_Test::theTimesHaveColumns()
    (not white / 100%), show each change on the layer at once as one undo step,
    Cancel puts it back, and Apply keeps it without filing a second palette
    for the same value. */
+/* Highlight, Flash and Park work on the layer picked in the tree, own or
+   tracked, as the page beside it says; they stayed on whatever was picked
+   last on the plot or in the Workbench. */
+void ShowTreeView_Test::highlightFollowsTheLayerPicked()
+{
+    FixtureGroup *a = group("Towers", 0, 2);
+    FixtureGroup *b = group("Wash", 2, 2);
+    FixtureGroup *haze = group("Haze", 4, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 blue = colour(Qt::blue, "Blue");
+    const quint32 la = st->addLayer(c1, groupTarget(a->id()));
+    QVERIFY(st->setLayerLook(c1, la, st->lookForPalette(blue)));
+    const quint32 lb = st->addLayer(c2, groupTarget(b->id()));
+    QVERIFY(st->setLayerLook(c2, lb, st->lookForPalette(blue)));
+    const quint32 lh = st->addLayer(c2, groupTarget(haze->id()));
+    ProgrammerController *pc = m_doc->programmer();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.tree()->expandAll();
+    pc->setProgrammerSelection(b->fixtureList());   // picked on the plot
+    QVERIFY(view.selectNode(la, c1));
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // Highlight left on moves with it.
+    pc->setHighlightActive(true);
+    QVERIFY(view.selectNode(lb, c2));
+    QCOMPARE(pc->programmerSelection(), b->fixtureList());
+    QVERIFY(pc->isHighlightActive());
+
+    // A tracked row is its layer's lights too.
+    QTreeWidgetItem *carried = nullptr;
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode)
+            carried = *it;
+    QVERIFY(carried != nullptr);
+    view.tree()->setCurrentItem(carried);
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // A cue leaves the selection alone, and so does a rebuild of the tree
+    // after lights were picked by hand.
+    QVERIFY(view.selectNode(c1));
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+    QVERIFY(view.selectNode(lb, c2));
+    pc->setProgrammerSelection(a->fixtureList());
+    QVERIFY(st->renameNode(c1, "Renamed"));
+    QCoreApplication::processEvents();
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // Never into a hazard: Highlight goes off.
+    for (quint32 fid : haze->fixtureList())
+        m_doc->fixture(fid)->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    QVERIFY(pc->isHighlightActive());
+    QVERIFY(view.selectNode(lh, c2));
+    QVERIFY(!pc->isHighlightActive());
+    QCOMPARE(pc->programmerSelection(), haze->fixtureList());
+
+    // In a run the selection belongs to whoever steers the lights.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.selectNode(la, c1));
+    QCOMPARE(pc->programmerSelection(), haze->fixtureList());
+    m_doc->setMode(Doc::Design);
+}
+
+/* A Colour and no Dimmer: the lights stay dark, and nothing said so. */
+void ShowTreeView_Test::aColourWithNoLevelSaysItStaysDark()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *all = group("All", 0, 4);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 l1 = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(colour(Qt::blue, "Blue"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto darkChip = [&view](int kind, quint32 cue) {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind
+                && (*it)->data(0, ShowTreeView::CueRole).toUInt() == cue)
+                for (const QVariant &v : (*it)->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList())
+                    if (v.toMap().value("kind").toString() == QLatin1String("dark"))
+                        return true;
+        return false;
+    };
+    // Its row, the cue it tracks into, and the page's Dimmer row.
+    QVERIFY(darkChip(ShowTreeView::LayerNode, c1));
+    QVERIFY(darkChip(ShowTreeView::TrackedLayerNode, c2));
+    QVERIFY(view.selectNode(l1, c1));
+    auto dimmerRow = [&view]() {
+        QLabel *l = view.findChild<QLabel *>("stRow:Dimmer");
+        return l != nullptr ? l->text() : QString();
+    };
+    QVERIFY2(dimmerRow().contains("no level"), qPrintable(dimmerRow()));
+
+    // The chip opens the level strip, ready to light it.
+    QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l1, c1), KeyDimmer));
+
+    // Another layer of the cue lights them: nothing to say.
+    const quint32 l2 = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, l2, st->lookForPalette(dimmer(128, "Half"))));
+    QTRY_VERIFY(!darkChip(ShowTreeView::LayerNode, c1));
+    QVERIFY(!darkChip(ShowTreeView::TrackedLayerNode, c2));
+    QVERIFY(st->removeLayer(c1, l2));
+    QTRY_VERIFY(darkChip(ShowTreeView::LayerNode, c1));
+
+    // A level of its own, and Out is one: somebody chose it.
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(0, "Out"))));
+    QTRY_VERIFY(!darkChip(ShowTreeView::LayerNode, c1));
+}
+
+/* An effect showed nowhere in the Looks column, so a cue whose only change
+   was one read as the cue before it. */
+void ShowTreeView_Test::theLooksColumnShowsEffects()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
+    fx->setName(QString::fromUtf8("Confetti · 1.0.2 Two"));     // a one-off's name
+    m_doc->addPalette(fx);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 l1 = st->addLayer(c1, tgt);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(colour(Qt::blue, "Blue"))));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    const quint32 l2 = st->addLayer(c2, tgt);
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(fx->id())));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto effectOn = [&view](int kind, quint32 cue) {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        {
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() != kind
+                || (*it)->data(0, kind == ShowTreeView::CueNode ? ShowTreeView::IdRole
+                                                               : ShowTreeView::CueRole).toUInt() != cue)
+                continue;
+            for (const QVariant &v : (*it)->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList())
+                if (v.toMap().value("kind").toString() == QLatin1String("effect"))
+                    return v.toMap().value("text").toString();
+        }
+        return QString();
+    };
+    QCOMPARE(effectOn(ShowTreeView::LayerNode, c2), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::TrackedLayerNode, c3), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::CueNode, c2), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::CueNode, c1), QString());
+    QVERIFY(rowOf(view.tree(), ShowTreeView::CueNode, c2)->toolTip(ShowTreeView::LooksCol).contains("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::LayerNode, c1), QString());
+
+    // Narrow: it shortens to "fx" before the colour's name or the level goes.
+    const QFontMetrics fm{QFont()};
+    const QVariantList chips = rowOf(view.tree(), ShowTreeView::LayerNode, l2, c2)
+                                   ->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList();
+    const int narrow = 60 + fm.horizontalAdvance("Blue") + fm.horizontalAdvance("Full") + fm.horizontalAdvance("fx");
+    QStringList drawn;
+    for (const auto &c : ShowTreeView::layoutLookChips(QRect(0, 0, narrow, 20), chips, fm))
+        drawn << c.second.value("drawn").toString();
+    QCOMPARE(drawn, QStringList({ "Blue", "Full", "fx" }));
+}
+
 /* A (docs/design/CUE_AT_A_GLANCE.md): the Looks column says what each
    layer sets -- a swatch and name, the level, the position -- and what a
    tracked row carries in, greyed. */

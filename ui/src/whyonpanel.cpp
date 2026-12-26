@@ -350,8 +350,8 @@ WhyOnPanel::WhyOnPanel(Doc *doc, QWidget *parent)
     bar->addWidget(m_plain);
     m_follow = new QCheckBox(tr("Follow selection"), this);
     m_follow->setObjectName(QStringLiteral("whyOnFollow"));
-    m_follow->setToolTip(tr("Move to the light selected in the plot, the Rig Overview, the Fixture "
-                            "Manager or the Workbench as you select it"));
+    m_follow->setToolTip(tr("Move to the light selected in the plot, the Rig Overview, the Fixtures "
+                            "tab or the Workbench as you select it"));
     m_follow->setChecked(followSelection());
     bar->addWidget(m_follow);
     bar->addStretch(1);
@@ -454,7 +454,7 @@ void WhyOnPanel::refresh()
     if (m_fixtureId == Fixture::invalidId() && m_address < 0)
     {
         m_subject->setText(actionText());
-        m_headline->setText(tr("Select a light (in the plot, the Rig Overview, the Fixture Manager or "
+        m_headline->setText(tr("Select a light (in the plot, the Rig Overview, the Fixtures tab or "
                                "the Workbench), then press %1.")
                             .arg(shortcut().toString(QKeySequence::NativeText)));
     }

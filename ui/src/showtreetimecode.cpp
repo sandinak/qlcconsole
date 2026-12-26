@@ -502,7 +502,7 @@ void ShowTreeView::buildTimelineRows()
         m_cueTlAction->addItem(tr("Play timeline"), int(TimelineAction::Play));
         m_cueTlAction->addItem(tr("Stop timeline"), int(TimelineAction::Stop));
         m_cueTlAction->addItem(tr("Jump to marker"), int(TimelineAction::Jump));
-        m_cueTlAction->setToolTip(tr("What this cue does to the Show timeline as it goes on: play it (the Shows "
+        m_cueTlAction->setToolTip(tr("What this cue does to the Show timeline as it goes on: play it (the Timeline "
                                      "tab's count-in when one is set), stop it, or move its playhead to a marker "
                                      "and play on. One undo step."));
         v->addWidget(m_cueTlAction);

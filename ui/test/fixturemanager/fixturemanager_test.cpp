@@ -3044,6 +3044,24 @@ void FixtureManager_Test::operateLocksTheFixturesTab()
     QTest::mouseClick(lock->designButton(), Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
 
+    // Rehearsal holds the patch too, and says Rehearsal, on the bar and the
+    // greyed buttons; Operate again says Operate.
+    QLabel *text = lock->bar()->findChild<QLabel *>("patchLockText");
+    const QString rehearsal("Rehearsal: the patch is locked. Design to change it");
+    m_doc->setRehearsalMode(true);
+    QVERIFY(lock->bar()->isVisibleTo(&mgr));
+    QVERIFY2(text->text().contains(rehearsal), qPrintable(text->text()));
+    QVERIFY(!mgr.m_addAction->isEnabled());
+    QCOMPARE(mgr.m_addAction->toolTip(), rehearsal);
+    m_doc->setRehearsalMode(false);
+    QVERIFY(text->text().contains(tip));
+    QCOMPARE(mgr.m_addAction->toolTip(), tip);
+
+    // The bar's text is light on its brown under a style sheet too (the app
+    // has one): it was the light theme's black.
+    mgr.setStyleSheet("QTreeWidget { padding: 0; }");
+    QVERIFY(text->palette().color(QPalette::WindowText).lightness() > 200);
+
     m_doc->setMode(Doc::Design);
     QVERIFY(!lock->bar()->isVisibleTo(&mgr));
     QVERIFY(mgr.m_addAction->isEnabled());

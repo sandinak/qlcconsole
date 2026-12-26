@@ -1044,7 +1044,9 @@ void ChaserEditor::slotPasteClicked()
                 {
                     if (scene->checkValue(scv) == false)
                     {
-                        QMessageBox::warning(this, tr("Paste error"), tr("Trying to paste on an incompatible Scene. Operation canceled."));
+                        QMessageBox::warning(this, tr("Can't paste here"),
+                            tr("These steps set channels that this sequence's scene doesn't have. Add "
+                               "those channels to the scene, then paste again."));
                         return;
                     }
                 }

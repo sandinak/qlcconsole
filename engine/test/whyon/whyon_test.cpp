@@ -675,7 +675,7 @@ void WhyOn_Test::whyNotNothingSetsItAndNotPatched()
     loose->setPatched(false);               // in the inventory
     m_doc->addFixture(loose);
     w = WhyOn::explain(m_doc, loose->id());
-    QCOMPARE(w.whyNotTexts(), QStringList() << "It isn't patched: give it an address first (Fixture Manager)");
+    QCOMPARE(w.whyNotTexts(), QStringList() << "It isn't patched: give it an address first (Fixtures tab)");
     QCOMPARE(w.whyNot.first().kind, WhyOn::Kind::NotPatched);
 }
 

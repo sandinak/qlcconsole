@@ -298,10 +298,10 @@ QString InputDeviceNotices::goneText(const Device &d, bool disconnected)
     if (d.spareHere)
         return disconnected
             ? tr("%1 '%2' disconnected — universe %3 waits for its own device. Another '%2' is connected: "
-                 "to use it here, unplug it and plug it back in, or patch it in Inputs/Outputs.")
+                 "to use it here, unplug it and plug it back in, or patch it in Connections.")
                   .arg(kindName(d.plugin), d.name).arg(d.universe + 1)
             : tr("%1 '%2' not connected — universe %3 waits for its own device. Another '%2' is connected: "
-                 "to use it here, unplug it and plug it back in, or patch it in Inputs/Outputs.")
+                 "to use it here, unplug it and plug it back in, or patch it in Connections.")
                   .arg(kindName(d.plugin), d.name).arg(d.universe + 1);
     if (d.sameNameHere)
         return disconnected

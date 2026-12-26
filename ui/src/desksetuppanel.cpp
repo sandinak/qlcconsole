@@ -166,7 +166,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
             g->addWidget(m_hazardHead, row++, 0, 1, 5);
             /* Always there, so the buttons can be set up before the show
                has a hazard; this line says so when it has none. */
-            m_noHazards = new QLabel(tr("This show has no hazard fixtures yet (Fixture Manager ▸ Output "
+            m_noHazards = new QLabel(tr("This show has no hazard fixtures yet (Fixtures tab ▸ Output "
                                         "rules ▸ Behaves as Hazard). The buttons can be set up now."),
                                      host);
             m_noHazards->setObjectName(QStringLiteral("deskNoHazards"));

@@ -666,6 +666,110 @@ namespace
     };
 }
 
+/* The models listed under makers that are open, "Maker/Model". */
+static QStringList openModels(const QTreeWidget *tree)
+{
+    QStringList out;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    {
+        const QTreeWidgetItem *maker = tree->topLevelItem(i);
+        if (!maker->isExpanded() || maker->text(0) == KXMLFixtureGeneric)
+            continue;
+        for (int j = 0; j < maker->childCount(); ++j)
+            out << maker->text(0) + QLatin1Char('/') + maker->child(j)->text(0);
+    }
+    return out;
+}
+
+void AddFixture_Test::searchMatchesEveryWordAndCountsThem()
+{
+    AddFixture af(NULL, m_doc);
+    const QString all = af.m_fixturesCount->text();
+
+    // Words of the maker and of the model, in any order.
+    af.m_searchEdit->setText(QStringLiteral("dj mega american"));
+    const QStringList found = openModels(af.m_tree);
+    QVERIFY2(found.contains(QStringLiteral("American DJ/Mega TriPar Profile Plus")),
+             qPrintable(found.join(QStringLiteral(", "))));
+    for (const QString &name : found)
+        QVERIFY2(name.contains(QStringLiteral("mega"), Qt::CaseInsensitive), qPrintable(name));
+    QCOMPARE(af.m_fixturesCount->text(), QStringLiteral("Fixtures found: %1").arg(found.size()));
+
+    af.m_searchEdit->setText(QStringLiteral("zzzz"));
+    QVERIFY(openModels(af.m_tree).isEmpty());
+    QCOMPARE(af.m_fixturesCount->text(), QStringLiteral("Fixtures found: 0"));
+
+    af.m_searchEdit->clear();
+    QCOMPARE(af.m_fixturesCount->text(), all);
+}
+
+void AddFixture_Test::searchNeverAddsAModelNobodyPicked()
+{
+    AddFixture af(NULL, m_doc);
+    af.show();
+    QSignalSpy done(&af, &QDialog::finished);
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);     // the generic dimmer
+
+    // No match: the dimmer isn't picked any more, and Return closes nothing.
+    af.m_searchEdit->setFocus();
+    QTest::keyClicks(af.m_searchEdit, QStringLiteral("zzzz"));
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) == NULL);
+    QTest::keyClick(af.m_searchEdit, Qt::Key_Return);
+    QCOMPARE(done.count(), 0);
+
+    // A match: Return picks it, and adds nothing yet.
+    af.m_searchEdit->clear();
+    QTest::keyClicks(af.m_searchEdit, QStringLiteral("mega tripar profile"));
+    QVERIFY(af.fixtureDef() == NULL);
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) == NULL);
+    QTest::keyClick(af.m_searchEdit, Qt::Key_Return);
+    QCOMPARE(done.count(), 0);
+    QVERIFY(af.fixtureDef() != NULL);
+    QVERIFY2(af.fixtureDef()->model().startsWith(QStringLiteral("Mega TriPar Profile")),
+             qPrintable(af.fixtureDef()->model()));
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);
+}
+
+void AddFixture_Test::searchKeepsThePickedModelAndTheOpenFolders()
+{
+    QSettings settings;
+    const QVariant was = settings.value(SETTINGS_EXPANDED);
+    settings.setValue(SETTINGS_EXPANDED, QVariantList() << QStringLiteral("Martin"));
+    {
+        AddFixture af(NULL, m_doc);
+        af.show();
+        QTreeWidgetItem *pick = NULL;
+        const QList<QTreeWidgetItem *> named =
+            af.m_tree->findItems(QStringLiteral("MAC250+"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!named.isEmpty());
+        pick = named.first();
+        af.m_tree->setCurrentItem(pick);
+        QLCFixtureDef *def = af.fixtureDef();
+        QVERIFY(def != NULL);
+        QVERIFY(af.m_modeCombo->count() > 1);
+        af.m_modeCombo->setCurrentIndex(1);
+        af.slotModeActivated(1);
+        const QString mode = af.mode()->name();
+
+        // Still listed: still picked, mode and all.
+        af.m_searchEdit->setText(QStringLiteral("martin mac"));
+        QCOMPARE(af.fixtureDef(), def);
+        QCOMPARE(af.mode()->name(), mode);
+        // Hidden by the search, then back.
+        af.m_searchEdit->setText(QStringLiteral("zzzz"));
+        QVERIFY(af.fixtureDef() == NULL);
+        af.m_searchEdit->clear();
+        QCOMPARE(af.fixtureDef(), def);
+        QCOMPARE(af.mode()->name(), mode);
+        QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);
+
+        af.m_searchEdit->setText(QStringLiteral("american"));
+    }
+    // The makers a search opened aren't the ones open next time.
+    QCOMPARE(settings.value(SETTINGS_EXPANDED).toList(), QVariantList() << QStringLiteral("Martin"));
+    settings.setValue(SETTINGS_EXPANDED, was);
+}
+
 void AddFixture_Test::searchOnlineFindsInstallsAndSelectsAFixture()
 {
     ScratchHome scratch;

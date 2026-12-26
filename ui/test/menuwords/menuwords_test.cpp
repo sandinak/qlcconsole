@@ -411,6 +411,45 @@ void MenuWords_Test::theTabsHaveTheirNames()
     QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("\nthe old tab name:\n  ") + bad.join(QStringLiteral("\n  "))));
 }
 
+void MenuWords_Test::noTextNamesATabThatWasRenamed()
+{
+    /* The tabs read Fixtures, Timeline and Connections; the class names and
+       QLC+'s words got into messages ("Patch it in the Fixture Manager").
+       Whole tr() texts, their lines joined: half of these broke there. */
+    static const QRegularExpression call(QStringLiteral("\\btrn?\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)"));
+    static const QRegularExpression piece(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
+    static const QRegularExpression old(QStringLiteral("Fixture Manager|\\bShows tab|\\bin Inputs/Outputs"));
+    QStringList bad;
+    int read = 0;
+    for (const QString &root : { QStringLiteral(UI_SRC_DIR), QStringLiteral(UI_SRC_DIR "/../../engine/src") })
+    {
+        QDirIterator it(root, { QStringLiteral("*.cpp") }, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext())
+        {
+            QFile f(it.next());
+            // The tour of what changed from QLC+ says the old names on purpose.
+            if (QFileInfo(f).fileName() == QLatin1String("conversiontour.cpp") || !f.open(QIODevice::ReadOnly))
+                continue;
+            const QString src = QString::fromUtf8(f.readAll());
+            QRegularExpressionMatchIterator t = call.globalMatch(src);
+            while (t.hasNext())
+            {
+                const QRegularExpressionMatch m = t.next();
+                QString text;
+                QRegularExpressionMatchIterator p = piece.globalMatch(m.captured(1));
+                while (p.hasNext())
+                    text += unescape(p.next().captured(1));
+                ++read;
+                if (old.match(text).hasMatch())
+                    bad << QStringLiteral("%1:%2  \"%3\"").arg(QFileInfo(f).fileName())
+                               .arg(src.left(m.capturedStart()).count(QLatin1Char('\n')) + 1).arg(text);
+            }
+        }
+    }
+    QVERIFY2(read > 10000, qPrintable(QString::number(read)));
+    QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("\na tab's old name:\n  ") + bad.join(QStringLiteral("\n  "))));
+}
+
 void MenuWords_Test::noTextSendsYouToAHiddenBuild()
 {
     /* Board Q228: Build is not a tab of the qlcconsole view (it is in

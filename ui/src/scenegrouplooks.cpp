@@ -916,9 +916,9 @@ void SceneGroupLooks::reload()
     if (unpatched > 0)
         m_unpatchedNote->setText(unpatched == allFixtures.count()
             ? tr("⚠ None of these fixtures is patched: they send no DMX. The look shows in the "
-                 "Lighting Studio only. Patch them in the Fixture Manager.")
+                 "Lighting Studio only. Patch them on the Fixtures tab.")
             : tr("⚠ %1 of these %2 fixtures are not patched: they send no DMX. They show in "
-                 "the Lighting Studio only. Patch them in the Fixture Manager.")
+                 "the Lighting Studio only. Patch them on the Fixtures tab.")
                   .arg(unpatched).arg(allFixtures.count()));
 
     // Declared scope: (re)populate from every group in the doc (not just this

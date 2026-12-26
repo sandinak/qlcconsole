@@ -1218,7 +1218,7 @@ FixtureGroup *findMasteredGroup(Doc *doc, const QString &name, QString *why)
     if (hits.count() > 1)
         *why = OperationRegistry::tr("Several groups called \"%1\" have a master").arg(key);
     else if (plain != nullptr)
-        *why = OperationRegistry::tr("\"%1\" has no master (Fixture Manager > the group > Group master)").arg(key);
+        *why = OperationRegistry::tr("\"%1\" has no master (Fixtures tab > the group > Group master)").arg(key);
     else
         *why = OperationRegistry::tr("No group called \"%1\"").arg(key);
     return nullptr;
