@@ -67,6 +67,13 @@ struct QLC_ENGINE_EXPORT ReviewFinding
     /** What a finding about several things lists inside its row: the lights
      *  of a kind, the cues. Only read, never part of the acceptance key. */
     QStringList details;
+    /** What it says under its cue's own heading, where the cue needn't be
+     *  named again (empty: the message). */
+    QString brief;
+    /** The acceptances this finding was made of before one line said it
+     *  all (CUE-01 was one finding an attribute): sorted targets and saved
+     *  hash. All of them accepted: this one is. */
+    QList<QPair<QString, QString>> formerly;
     QStringList targets;        //!< stable keys, sorted: "fx:7", "list:3/cue:118"
     QByteArray fingerprint;     //!< what the check read (hashed for storage)
     /** Where Fix goes: a kind the UI maps ("cue", "function", "fixtures",
@@ -144,6 +151,27 @@ public:
      *  (palette id -> why). The footer adds what failed while running. */
     static QHash<quint32, QString> designEffectProblems(Doc *doc);
 
+    /** How this show's songs run, which decides what a look carried from one
+     *  into the next means (CUE-01, CUE-02): WorkItOut reads it from the show
+     *  (guessSongs()); SongsFlow: looks carry on, only one that played right
+     *  through a song nobody touched it in is listed; SongsStartClean: every
+     *  look carried over a song's top is. Saved with the show. */
+    enum SongFlow { WorkItOut, SongsFlow, SongsStartClean };
+    /** What the show itself says of its songs. */
+    struct SongGuess
+    {
+        bool any = false;   //!< a list has more than one song
+        int tops = 0;       //!< songs after the first of their list, with something in them
+        int clean = 0;      //!< of them, the ones nothing is carried into
+        bool flow = false;  //!< the answer in use (the setting's, or the show's own)
+        /** Fewer songs than this say nothing: each starts clean. */
+        static constexpr int kEnough = 3;
+        bool enough() const { return tops >= kEnough; }
+    };
+    SongFlow songFlow() const { return m_songFlow; }
+    /** Set it: the show is modified; a run reads it. */
+    void setSongFlow(SongFlow flow);
+
     /** What a run looks at. */
     struct Options
     {
@@ -172,6 +200,7 @@ public:
         QMap<QString, qint64> checkMs;
         QDateTime when;
         bool ran = false;
+        SongGuess songs;                    //!< how the songs run, as this run read them
     };
 
     explicit ShowReview(Doc *doc);
@@ -282,8 +311,9 @@ public:
      *  landing in and the cues it tracks on into while it still lands. */
     static QList<quint32> findingCues(const ReviewFinding &finding);
 
-    /** The "This computer" section: this computer's desk (DeskRecord), one
-     *  line per role and whether it reaches the program now. Not a check:
+    /** This computer's desk (DeskRecord) in full, one line per role and
+     *  whether it reaches the program now; the Review panel lists only what
+     *  needs something done (DeskRecord::reviewIssues()). Not a check:
      *  the roles are this computer's, never the file's, so no acceptance
      *  is kept for them and the command line (no I/O) has none. */
     static QStringList thisComputer(Doc *doc);
@@ -306,6 +336,7 @@ private:
     QList<Acceptance> m_accepted;
     QList<TurnedOff> m_off;
     QXmlStreamAttributes m_unknown;
+    SongFlow m_songFlow = WorkItOut;
     Result m_last;
     std::function<QByteArray()> m_vcSource;
     VcIndex m_vcFixed;

@@ -59,6 +59,7 @@ private slots:
     void grandMasterPicksUpAfterLoadReplugWake();
     void aMotorGrandMasterIsSentWhereTheMasterIs();
     void reviewLinesSayWhatIsReachable();
+    void reviewIssuesAreOnlyWhatNeedsDoing();
     void removingThePatchedUniverseUnbinds();
     void learnNeverTakesAFaderPulledToZero();
     void anOpenLearnEndsAndTheDeskStillWorks();

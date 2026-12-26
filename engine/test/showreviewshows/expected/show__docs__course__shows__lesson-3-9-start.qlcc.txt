@@ -1,7 +1,5 @@
-CUE-01 warning key:Colour,layer:g:8|f:,list:2/cue:32
-CUE-01 warning key:Dimmer,layer:g:8|f:,list:2/cue:29
-CUE-01 warning key:Position,layer:g:8|f:,list:2/cue:29
-CUE-01 warning key:Position.Spread,layer:g:8|f:,list:2/cue:32
+CUE-01 warning layer:g:8|f:,list:2/cue:29
+CUE-01 warning layer:g:8|f:,list:2/cue:32
 CUE-02 warning list:2/cue:46
 CUE-08 note list:2
 CUE-15 note list:2/cue:7

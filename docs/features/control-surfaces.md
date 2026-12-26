@@ -399,6 +399,13 @@ computer?** window. It is not modal: the Run tab stays usable.
 - **In This Show, Not Plugged In**: the show's boards that are not here, as
   when a show is opened on another computer. Nothing is wrong; you can still
   change what their keys do.
+- **This Computer's, Not Plugged In**: a board that is neither here nor in
+  this show, listed because this computer keeps
+  [console keys](#console-keys-this-computers-in-every-show) for it. Its page
+  names them (*F1: Blackout*). They work again when it is plugged in; **Forget
+  This Board…** takes them off this computer (the show's PIN where the desk is
+  locked). A board of the show that is not here has the same button on its
+  **Options**.
 - **Game Controllers**: see [Game controllers](#game-controllers).
 - **Computer Keyboard**: the keys of this computer that fire something.
 
@@ -694,11 +701,11 @@ TRIM and **Hazard kill** on GROUP, with an unused key either side of the
 hold. Learn each in **All Surfaces ▸ GO, STOP and Hazards**. The page says when they share GO's board:
 that works, but a spotter who is not the operator is safer with a small board of their own.
 
-**Show Review** has a **This computer** section: each role, and whether
-it reaches the program now, and one line per board with console keys
-(*iCON P1-M: 10 console jobs, all live*, or which are not and why). It is
-not a check of the file -- the roles are this computer's -- so nothing
-there is accepted or saved with the show.
+**Show Review** has a **This computer** section when something here needs
+doing: a role whose board is unplugged or not in the show, or a board whose
+console keys do nothing. Double-click it to go to **GO, STOP and Hazards** or to
+that board's page. It is not a check of the file -- the roles are
+this computer's -- so nothing there is accepted or saved with the show.
 
 ### Console keys: this computer's, in every show
 

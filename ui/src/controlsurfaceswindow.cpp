@@ -475,6 +475,11 @@ ControlSurfacesWindow *ControlSurfacesWindow::openBoard(Doc *doc, QWidget *paren
     return w;
 }
 
+bool ControlSurfacesWindow::openBoardOf(Doc *doc, QWidget *parent, const QString &identity)
+{
+    return open(doc, parent, BoardsTab)->boards()->selectIdentity(identity);
+}
+
 ControlSurfacesWindow *ControlSurfacesWindow::openController(Doc *doc, QWidget *parent,
                                                              const QString &plugin, const QString &device)
 {
