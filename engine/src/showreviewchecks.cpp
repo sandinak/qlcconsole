@@ -2664,7 +2664,7 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("The app's audio library didn't load, so no sound in the show can play: not WAV, "
              "not MP3. Reinstall the app; if it persists, report it."), file07 },
         { QStringLiteral("FILE-08"), tr("Video kept off the audience screen"), S::Files,
-          tr("A video track in Build or Train plays its picture only in the Shows tab's Viewer, "
+          tr("A video track in Build or Train plays its picture only in the Timeline tab's Viewer, "
              "for building and rehearsing. In the show nothing reaches the audience screen. Set the "
              "track to Operate before the show, or accept it if the video is only for you."), file08 },
         { QStringLiteral("NAME-01"), tr("Names off the folder's pattern"), S::Naming,

@@ -355,6 +355,8 @@ protected:
 
 private:
     bool checkOverlapping(quint32 startTime, quint32 duration);
+    /** An item doesn't fit where the playhead is: says what to do about it */
+    void sayNoRoom(quint32 duration);
 
     /** The earliest start at or after @p start where a clip of @p duration
      *  fits on @p track without overlapping one already there (touching is

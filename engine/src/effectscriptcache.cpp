@@ -279,16 +279,54 @@ QString EffectScriptCache::scriptPathForWled(const QString &wledName) const
     return QString();
 }
 
+/* What a JavaScript string's inside stands for: \" \' \\ \n and \uXXXX. */
+static QString unescaped(const QString &raw)
+{
+    QString out;
+    out.reserve(raw.size());
+    for (int i = 0; i < raw.size(); ++i)
+    {
+        if (raw.at(i) != QLatin1Char('\\') || i + 1 >= raw.size())
+        {
+            out += raw.at(i);
+            continue;
+        }
+        const QChar c = raw.at(++i);
+        bool hex = false;
+        const ushort code = c == QLatin1Char('u') ? raw.mid(i + 1, 4).toUShort(&hex, 16) : ushort(0);
+        if (hex)
+        {
+            out += QChar(code);
+            i += 4;
+        }
+        else
+            out += c == QLatin1Char('n') ? QChar(QLatin1Char('\n')) : c;
+    }
+    return out;
+}
+
+/* The string assigned by @p assignment (a pattern, "effect\.name"), in double
+   or single quotes: it ends at the quote it began with, so the apostrophe in
+   "the look's palette" stays in it, and pieces joined by + are one string. */
+static QString stringAssigned(const QString &src, const QString &assignment)
+{
+    static const QString literal = QStringLiteral(
+        "(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|'((?:[^'\\\\\\n]|\\\\.)*)')");
+    static const QRegularExpression more(QStringLiteral("\\s*\\+\\s*") + literal);
+    QRegularExpressionMatch m = QRegularExpression(assignment + QStringLiteral("\\s*=\\s*") + literal).match(src);
+    QString out;
+    while (m.hasMatch())
+    {
+        out += unescaped(m.captured(1) + m.captured(2));    // one of the two
+        m = more.match(src, m.capturedEnd(), QRegularExpression::NormalMatch,
+                       QRegularExpression::AnchorAtOffsetMatchOption);
+    }
+    return out;
+}
+
 QString EffectScriptCache::extractField(const QString &src, const QString &field)
 {
-    // Match:  effect.fieldName  = "value"  or  = 'value'
-    QRegularExpression re(
-        QString("effect\\.%1\\s*=\\s*[\"']([^\"']*)[\"']").arg(
-            QRegularExpression::escape(field)));
-    const QRegularExpressionMatch m = re.match(src);
-    if (m.hasMatch())
-        return m.captured(1);
-    return QString();
+    return stringAssigned(src, QStringLiteral("effect\\.") + QRegularExpression::escape(field));
 }
 
 EffectScriptCache::ScriptMeta EffectScriptCache::parseMeta(const QString &path)
@@ -315,11 +353,7 @@ EffectScriptCache::ScriptMeta EffectScriptCache::parseMeta(const QString &path)
         src.contains(QStringLiteral("rgbMap")) &&
         !src.contains(QStringLiteral("effect.tick")))
     {
-        QRegularExpression nameRe(
-            QStringLiteral("\\balgo\\.name\\s*=\\s*[\"']([^\"']*)[\"']"));
-        const QRegularExpressionMatch nm = nameRe.match(src);
-        if (nm.hasMatch())
-            meta.displayName = nm.captured(1);
+        meta.displayName = stringAssigned(src, QStringLiteral("\\balgo\\.name"));
         meta.fixtureTypes = QStringList() << QStringLiteral("rgb") << QStringLiteral("dimmer");
         if (meta.description.isEmpty())
             meta.description = QObject::tr("From the RGB Matrix library");

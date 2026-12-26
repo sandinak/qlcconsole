@@ -43,6 +43,9 @@ private slots:
     void everyButtonLabelIsTitleCase();
     void noLengthIsMetresOnly();
     void theTabsHaveTheirNames();
+    /** The Fixtures, Timeline and Connections tabs are not sent to by the
+     *  names they had, in ui/src or engine/src. */
+    void noTextNamesATabThatWasRenamed();
     void noTextSendsYouToAHiddenBuild();
     /** The Student level's own words (the Teaching glossary, the Teaching
      *  tips, the Run tab) name no place that is hidden or greyed at Student

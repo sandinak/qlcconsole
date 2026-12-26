@@ -802,7 +802,7 @@ void FunctionManager::slotAddVideo()
         Video *video = qobject_cast<Video*> (f);
         if (video->setSourceUrl(fn) == false)
         {
-            QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file cannot be played with QLC+. Sorry."));
+            QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file can't be played here. Convert it to MP4 (H.264), then add it again."));
             return;
         }
 

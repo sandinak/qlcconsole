@@ -24,6 +24,7 @@
 #include <QComboBox>
 #include <QPointer>
 #include <QTimer>
+#include <QMenu>
 #include <QLabel>
 #include <QGroupBox>
 #include <QMessageBox>
@@ -368,6 +369,23 @@ void VenueRigUi_Test::aClashingVenueAsksBeforeItIsApplied()
 /****************************************************************************
  * New Venue from a Show (docs/design/VENUE_FROM_SHOW.md)
  ****************************************************************************/
+
+void VenueRigUi_Test::anUnsavedShowSaysWhyVenuesAreGreyed()
+{
+    // Never saved, so there's no file for a venue to sit beside.
+    Doc fresh(this);
+    QMenu menu;
+    VenueMenu::fill(&menu, &fresh, &menu);
+    QVERIFY(!menu.actions().isEmpty());
+    QAction *why = menu.actions().first();
+    QCOMPARE(why->text(), QString("Save the show first to use venues"));
+    QVERIFY(!why->isEnabled());
+
+    // Saved: the line is gone.
+    menu.clear();
+    VenueMenu::fill(&menu, m_doc, &menu);
+    QVERIFY(menu.findChild<QAction *>("venueBlocked") == nullptr);
+}
 
 void VenueRigUi_Test::aVenueFromAShowEndToEnd()
 {

@@ -2385,6 +2385,28 @@ void ShowManager_Test::aClickInOperateDoesNotJumpARunningShow()
     m_manager->hide();
 }
 
+/* A paste where something is already: it said "Overlapping paste not allowed.
+   Operation canceled." and nothing about what to do. */
+void ShowManager_Test::aPasteWithNoRoomSaysWhatToDo()
+{
+    m_doc->clipboard()->copyContent(m_show->id(), m_doc->function(m_sceneA));
+    Track *t = m_show->tracks().first();
+    m_manager->m_currentTrack = t;
+    m_manager->m_showview->moveCursor(1500);     // in the middle of A's clip
+    QString said;
+    QTimer::singleShot(0, this, [&said]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            said = box->text();
+            box->close();
+        }
+    });
+    m_manager->slotPaste();
+    QVERIFY2(said.contains("Move the playhead"), qPrintable(said));
+    QVERIFY2(said.contains("another track"), qPrintable(said));
+    QCOMPARE(t->showFunctions().count(), 1);
+}
+
 /* Bench R2.10 (build 6432): with no show the timeline said "Click the
    “New Show” button (top-left)", a button that is not there: it is the Show
    button's New show. */

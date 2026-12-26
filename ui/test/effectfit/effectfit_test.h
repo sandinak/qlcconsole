@@ -55,6 +55,11 @@ private slots:
     /** Stage Shape's size is a length in centimetres (shown in Settings >
      *  Units); the old Candlelight preset is Candle Glow (slow). */
     void stageShapeSizeIsALengthAndCandlelightIsRenamed();
+    /** An apostrophe in an effect's description or notes ("the look's
+     *  palette") doesn't end it. */
+    void everyEffectSaysItsWholeDescription();
+    /** The Sound & MIDI tab reads so, not "Sound _MIDI", and lists its own. */
+    void aTabNamedWithAnAmpersandShowsIt();
 
     /** Pictures of the picker on three kinds of group, QLC_SHOT_DIR set
      *  (skipped otherwise): "all" = Show All Effects, i.e. what it listed

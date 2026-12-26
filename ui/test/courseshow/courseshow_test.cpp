@@ -133,6 +133,7 @@
 #include "effectscriptcache.h"
 #include "effectscriptrunner.h"
 #include "speedmasters.h"
+#include "showclock.h"
 #include "doc.h"
 #include "teachingsettings.h"
 #include "showoperate.h"
@@ -486,6 +487,53 @@ QByteArray sends(Doc *doc, const QString &fixture, int n = 3)
         }
     return QByteArray();
 }
+
+/* The effects' time by hand while the app itself runs on: GitHub's coverage
+   run left so long between two looks that a wave dimming as it should had
+   fallen as far as one cut off (2026-12-25). */
+class HeldShowClock final
+{
+public:
+    explicit HeldShowClock(Doc *doc)
+        : m_doc(doc)
+        , m_now(ShowClock::nowMs())
+    {
+        ShowClock::setTestMs(m_now);
+    }
+    ~HeldShowClock()
+    {
+        // The real one again, once it is past what the show has seen.
+        ShowClock::setTestMs(-1);
+        while (ShowClock::nowMs() < m_now)
+            QTest::qWait(20);
+    }
+    /** One frame of the effects on. */
+    void step()
+    {
+        m_now += int(MasterTimer::tick());
+        ShowClock::setTestMs(m_now);
+        settle();
+        QMetaObject::invokeMethod(m_doc->effectScriptRunner(), "slotTick", Qt::DirectConnection);
+    }
+    /** Until what the effects show now has gone out: the tick and the frame
+     *  under way may still have the one before. */
+    bool sent()
+    {
+        QHash<const Universe *, quint32> from;
+        for (const Universe *u : m_doc->inputOutputMap()->universes())
+            from.insert(u, u->m_frame);
+        return QTest::qWaitFor([&from]() {
+            for (auto it = from.constBegin(); it != from.constEnd(); ++it)
+                if (it.key()->m_frame - it.value() < 3)
+                    return false;
+            return true;
+        }, kRigWait);
+    }
+
+private:
+    Doc *m_doc;
+    qint64 m_now;
+};
 
 /* ---- Helpers for Lessons 1.2-1.5: each is what a student does with the
    mouse, and returns what the top right said while (or after) doing it. */
@@ -5992,10 +6040,10 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     QVERIFY(asked);
     QCOMPARE(int(listNamed(doc, "01-Everybody Scream")->cues.count()), cues + 1);
 
-    // Played: the biggest drop of any step's light from one look to the next
-    // after an early GO (a wave that finishes dims little by little, however
-    // slow the machine; one that is cut goes out at once), and whether the
-    // second cue is the one playing.
+    // Played: the biggest drop of any step's light from one frame of the
+    // effect to the next, 20 ms on, in the 0.4 s after an early GO (a wave
+    // that finishes dims little by little; one that is cut goes out at once),
+    // and whether the second cue is the one playing.
     QStringList steps;
     for (FixtureGroup *g : doc->fixtureGroups())
         if (g->name() == QLatin1String("Steps"))
@@ -6010,7 +6058,7 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
             all += sends(doc, name, int(48));
         return all;
     };
-    auto play = [this, &levels, &one](int *fall) {
+    auto play = [this, doc, &levels, &one](int *fall) {
         CueRunner *run = runTab(m_app);
         QTreeWidgetItem *row = run == nullptr ? nullptr : runRow(run, one);
         if (row == nullptr)
@@ -6019,19 +6067,26 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
         QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
                           run->cueTree()->visualItemRect(row).center());
         settle(100);
+        HeldShowClock clock(doc);
         press(run, "crGo");
-        QTest::qWait(3000);
+        const quint32 wave = paletteNamed(doc, "Step Wave")->id();
+        if (!QTest::qWaitFor([doc, wave]() { return doc->effectScriptRunner()->isPlaying(wave); }, kRigWait))
+            return false;
+        for (int ms = 0; ms < 3000; ms += 20)
+            clock.step();
+        if (!clock.sent())
+            return false;
         QByteArray last = levels();
         int top = 0;
         for (char level : std::as_const(last))
             top = qMax(top, int(uchar(level)));
         press(run, "crGo");
         *fall = 0;
-        QElapsedTimer since;
-        since.start();
-        for (int looks = 0; looks < 10 || since.elapsed() < 400; ++looks)
+        for (int ms = 0; ms < 400; ms += 20)
         {
-            QTest::qWait(20);
+            clock.step();
+            if (!clock.sent())
+                return false;
             const QByteArray now = levels();
             for (int i = 0; i < now.size(); ++i)
                 *fall = qMax(*fall, int(uchar(last.at(i))) - int(uchar(now.at(i))));

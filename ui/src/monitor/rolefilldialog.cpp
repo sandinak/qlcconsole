@@ -97,7 +97,7 @@ RoleFillDialog::RoleFillDialog(Doc *doc, const QString &venue, QWidget *parent)
     QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Close, this);
     m_edit = bb->addButton(tr("Edit\342\200\246"), QDialogButtonBox::ActionRole);
     m_edit->setObjectName(QStringLiteral("rfEdit"));
-    m_edit->setToolTip(tr("Open the selected role's group in Fixture Manager: add or take out lights by hand"));
+    m_edit->setToolTip(tr("Open the selected role's group on the Fixtures tab: add or take out lights by hand"));
     m_fill = bb->addButton(tr("Fill Roles"), QDialogButtonBox::ApplyRole);
     m_fill->setObjectName(QStringLiteral("rfFill"));
     m_fill->setDefault(true);

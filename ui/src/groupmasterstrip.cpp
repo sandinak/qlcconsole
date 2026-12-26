@@ -39,7 +39,7 @@ GroupMasterStrip::GroupMasterStrip(Doc *doc, QWidget *parent)
 {
     setObjectName(QStringLiteral("groupMasterStrip"));
     setToolTip(tr("Group masters: each scales its fixture group's intensity, as the Grand Master does "
-                  "everything's. Double-click a name for full. Fixture Manager ▸ a group ▸ Group master "
+                  "everything's. Double-click a name for full. Fixtures tab ▸ a group ▸ Group master "
                   "adds one."));
     QHBoxLayout *row = new QHBoxLayout(this);
     row->setContentsMargins(4, 0, 0, 0);

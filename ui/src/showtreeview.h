@@ -2289,8 +2289,13 @@ private:
     int m_previewAutoRunning = -1;  //!< "auto": a list was running at the last look (-1: not looked)
     class QTimer *m_liveTimer = nullptr;
     qint64 m_treeTouchedAt = -1;
+    /** Highlight, Flash and Park work on the lights of the layers picked. */
+    void selectLayersLights();
+    QStringList m_lightsOfLayers;   //!< the layer rows selectLayersLights() last read
+    /** @a layer has a Colour and its lights no level at all in @a cue. */
+    bool hasNoLevel(const ShowTree::ResolvedCue &cue, const ShowTree::ResolvedLayer &layer) const;
     void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
-                      QStringList *words) const;
+                      QStringList *words, bool dark = false) const;
     void applyPopover();
     void refreshPopover();
     quint32 m_popCue = 0xFFFFFFFF;

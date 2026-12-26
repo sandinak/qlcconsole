@@ -461,7 +461,7 @@ void VCSliderProperties::buildGroupMasterPage()
     box->addLayout(form);
     if (groups.isEmpty())
     {
-        QLabel *none = new QLabel(tr("This show has no fixture groups yet: make one in the Fixture Manager."),
+        QLabel *none = new QLabel(tr("This show has no fixture groups yet: make one on the Fixtures tab."),
                                   m_groupMasterBox);
         none->setWordWrap(true);
         box->addWidget(none);

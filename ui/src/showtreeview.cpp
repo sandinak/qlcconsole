@@ -96,6 +96,7 @@
 #include "showcontrollistener.h"
 #include "fixturegroupsource.h"
 #include "fixturemanager.h"
+#include "fixturerest.h"
 #include "functionstreewidget.h"
 #include "linespreadpreview.h"
 #include "attributesections.h"
@@ -2342,7 +2343,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     for (int c : { int(FadeInCol), int(HoldCol), int(FadeOutCol) })
         m_tree->header()->moveSection(m_tree->header()->visualIndex(c), m_tree->header()->visualIndex(FlagsCol));
     m_tree->headerItem()->setToolTip(LooksCol, tr("Looks. What each cue and layer looks like: its colours, "
-                                                  "level and position (grey: carried in). Click one to change "
+                                                  "level, position and effects (grey: carried in). Click one to change "
                                                   "it: this cue, from here on, or everywhere."));
     {
         // What each column is, on its header (Q104).
@@ -5034,6 +5035,7 @@ void ShowTreeView::buildTree()
                 {
                     QVariantList chips;
                     QStringList names;
+                    QStringList effects;
                     QSet<QRgb> seen;
                     int more = 0;
                     for (const ResolvedLayer &rl : resolved.at(i).layers)
@@ -5046,6 +5048,9 @@ void ShowTreeView::buildTree()
                         for (const QVariant &v : std::as_const(one))
                         {
                             const QVariantMap m = v.toMap();
+                            if (m.value(QStringLiteral("kind")).toString() == QLatin1String("effect")
+                                && !effects.contains(m.value(QStringLiteral("text")).toString()))
+                                effects << m.value(QStringLiteral("text")).toString();
                             if (m.value(QStringLiteral("kind")).toString() != QLatin1String("colour"))
                                 continue;
                             const QColor c = m.value(QStringLiteral("colour")).value<QColor>();
@@ -5066,6 +5071,15 @@ void ShowTreeView::buildTree()
                     if (more > 0)
                         chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("more") },
                                                { QStringLiteral("text"), tr("+%1").arg(more) } });
+                    // An effect runs in it: "fx", the names in the tooltip.
+                    if (!effects.isEmpty())
+                    {
+                        chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("effect") },
+                                               { QStringLiteral("text"), effects.count() == 1 ? effects.first()
+                                                                         : tr("fx ×%1").arg(effects.count()) } });
+                        names << effects;
+                        ci->setToolTip(LooksCol, names.join(QStringLiteral("\n")));
+                    }
                     if (!chips.isEmpty())
                     {
                         ci->setData(LooksCol, LooksRole, chips);
@@ -5160,10 +5174,13 @@ void ShowTreeView::buildTree()
                 const QString trackingTip = list.looks ? QString() : cueTrackingTip(cue.id);
                 for (int c = InfoCol; c < TreeColumnCount; ++c)
                 {
-                    ci->setForeground(c, grey);
+                    if (c != LooksCol)     // an effect's name reads as the layers' do
+                        ci->setForeground(c, grey);
                     if (c != InfoCol && c != FlagsCol && c != LooksCol)
                         ci->setTextAlignment(c, Qt::AlignCenter);
-                    ci->setToolTip(c, QStringList({ trackingTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed());
+                    // Its colours and effects by name first (set above).
+                    const QString looksTip = c == LooksCol ? ci->toolTip(c) : QString();
+                    ci->setToolTip(c, QStringList({ looksTip, trackingTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed());
                 }
                 // Needs work stands out among the grey flags (Q192): that
                 // badge alone, not the rest of the row's flags.
@@ -5317,7 +5334,8 @@ void ShowTreeView::buildTree()
                         {
                             QVariantList chips;
                             QStringList words;
-                            lookChipsFor(*rl, false, &chips, &words);
+                            // A hit's colour over a lit cue needs no level of its own.
+                            lookChipsFor(*rl, false, &chips, &words, !list.looks && hasNoLevel(resolved.at(i), *rl));
                             if (!chips.isEmpty())
                             {
                                 yi->setData(LooksCol, LooksRole, chips);
@@ -5379,7 +5397,7 @@ void ShowTreeView::buildTree()
                         {
                             QVariantList chips;
                             QStringList words;
-                            lookChipsFor(rl, true, &chips, &words);
+                            lookChipsFor(rl, true, &chips, &words, !list.looks && hasNoLevel(resolved.at(i), rl));
                             if (!chips.isEmpty())
                             {
                                 ti->setData(LooksCol, LooksRole, chips);
@@ -5718,6 +5736,7 @@ void ShowTreeView::slotTreeSelectionChanged()
 #endif
             m_command->setPlaceholderText(placeholder);
     }
+    selectLayersLights();
     updateInspector();
     updateButtons();
     // Rehearsal: a click never puts anything on stage, a soloed layer neither.
@@ -5748,6 +5767,66 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (isPick && isWorkbenchDocked())
         if (Workbench *bench = dockedWorkbench())
             bench->playPicked();
+}
+
+/* The layer picked in the tree is what Highlight, Flash and Park work on, as
+   the page beside it says (a docked Workbench does this for its own rows).
+   A cue, song or list picked leaves the selection as it is. Design only: in
+   a run the selection belongs to whoever is steering lights. */
+void ShowTreeView::selectLayersLights()
+{
+    QStringList picked;
+    QList<quint32> fixtures;
+    for (QTreeWidgetItem *it : m_tree->selectedItems())
+    {
+        const int kind = it->data(0, KindRole).toInt();
+        if (kind != LayerNode && kind != TrackedLayerNode)
+            continue;
+        const quint32 cueId = it->data(0, CueRole).toUInt();
+        const quint32 layerId = it->data(0, IdRole).toUInt();
+        // A tracked row has the id of the layer that set it, in its own cue.
+        const CueList *list = m_st->listOfCue(cueId);
+        const Cue *cue = m_st->cue(cueId);
+        const Layer *own = kind == LayerNode && cue != nullptr ? cue->layer(layerId) : nullptr;
+        Target target;
+        if (own != nullptr)
+            target = own->target;
+        else if (kind == TrackedLayerNode && list != nullptr)
+        {
+            const QString signature = it->data(0, TargetRole).toString();
+            const QList<ResolvedCue> resolved = resolvedOf(*list);
+            const int at = list->indexOf(cueId);
+            if (at >= 0 && at < resolved.count())
+                for (const ResolvedLayer &rl : resolved.at(at).layers)
+                    if (rl.target.signature() == signature)
+                        target = rl.target;
+        }
+        picked << QStringLiteral("%1/%2/%3").arg(cueId).arg(kind).arg(layerId);
+        for (quint32 fid : m_st->targetFixtures(target))
+            if (!fixtures.contains(fid))
+                fixtures << fid;
+    }
+    // The same rows again (a rebuild, an undo): lights picked since then on
+    // the plot or a board stay picked.
+    if (picked == m_lightsOfLayers)
+        return;
+    m_lightsOfLayers = picked;
+    ProgrammerController *pc = m_doc->programmer();
+    if (fixtures.isEmpty() || pc == nullptr || m_doc->mode() != Doc::Design || isWorkbenchDocked())
+        return;
+    // A Highlight left on follows to the next lights, never into a hazard or
+    // stage machinery by a click in a list: it goes off instead.
+    if (pc->isHighlightActive())
+        for (quint32 fid : std::as_const(fixtures))
+        {
+            const Fixture *fx = m_doc->fixture(fid);
+            if (FixtureRest::isHazard(fx) || FixtureRest::freezesOnStop(fx))
+            {
+                pc->setHighlightActive(false);
+                break;
+            }
+        }
+    pc->setProgrammerSelection(fixtures);
 }
 
 void ShowTreeView::listWentToStart(quint32 chaserId)
@@ -6332,8 +6411,10 @@ void ShowTreeView::updateInspector()
     {
         // An empty show: only the way in, not "select" with nothing to select.
         m_emptyPage->setText(m_st->productions().isEmpty()
-                             ? tr("Start with + Production, or turn the chasers you already have "
-                                  "into cue lists (Upgrade This Show…).")
+                             ? ShowConverter::hasUpgradeWork(m_doc)
+                               ? tr("Start with + Production, or turn the chasers you already have "
+                                    "into cue lists (Upgrade This Show…).")
+                               : tr("Start with + Production.")
                              : tr("Select a cue or a layer."));
         m_pages->setCurrentWidget(m_emptyPage);
         m_inspectorUpdating = false;
@@ -7831,6 +7912,14 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                     }
     }
 
+    // A Colour with no level anywhere in the cue: the Dimmer row says so.
+    bool noLevel = false;
+    if (!list.looks)
+    {
+        const QList<ResolvedCue> rcs = resolvedOf(list);
+        noLevel = index >= 0 && index < rcs.count() && hasNoLevel(rcs.at(index), *rl);
+    }
+
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
     int section = -1;
@@ -7918,6 +8007,10 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
             QFont f = value->font();
             f.setItalic(true);
             value->setFont(f);
+        }
+        else if (key == KeyDimmer && noLevel)
+        {
+            text = tr("— no level: these lights stay dark");
         }
         else
         {
@@ -10316,8 +10409,13 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
     }
     if (groups.isEmpty() && fixtures.isEmpty() && sets.isEmpty())
     {
+        const QTreeWidgetItem *at = m_library->currentItem();
         QMessageBox::information(this, tr("Add layer"),
-                                 tr("Select one or more groups in the Library first (or drag them onto the cue)."));
+            at != nullptr && at->data(0, KindRole).toInt() == LibFolder
+                    && at->childCount() > 0
+                ? tr("“%1” is a folder. Open it in the Library and select one or more of its groups "
+                     "(or drag them onto the cue).").arg(at->text(0))
+                : tr("Select one or more groups in the Library first (or drag them onto the cue)."));
         return false;
     }
     return dropTargets(cueId, groups, fixtures, separate, sets);
@@ -17569,7 +17667,50 @@ void ShowTreeView::fillCueBlocking()
  * Cue at a glance (A): the Looks column, the live cue
  ****************************************************************************/
 
-void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantList *chips, QStringList *words) const
+/* A layer with a Colour and no level: its lights stay dark, which nothing on
+   its row or page said. Only when it is certain: every light it has takes its
+   level from a dimmer, and no layer of the cue gives any of them one, nor an
+   effect that might. */
+bool ShowTreeView::hasNoLevel(const ResolvedCue &cue, const ResolvedLayer &layer) const
+{
+    const auto plays = [](const ResolvedLayer &l, const QString &key) {
+        const auto it = l.values.constFind(key);
+        return it != l.values.constEnd() && !it.value().look.none;
+    };
+    const auto mayLight = [&plays](const ResolvedLayer &l) {
+        if (l.target.isOpaque() || plays(l, KeyDimmer))
+            return true;
+        for (auto it = l.values.constBegin(); it != l.values.constEnd(); ++it)
+            if (isEffectKey(it.key()) && !it.value().look.none)
+                return true;
+        return false;
+    };
+    if (layer.release || !plays(layer, KeyColour) || mayLight(layer))
+        return false;
+    const QList<quint32> lights = m_st->targetFixtures(layer.target);
+    if (lights.isEmpty())
+        return false;
+    for (quint32 fid : lights)
+    {
+        const Fixture *fx = m_doc->fixture(fid);
+        if (fx == nullptr || !fx->hasDimmer())
+            return false;
+    }
+    for (const ResolvedLayer &other : cue.layers)
+    {
+        if (other.release || !mayLight(other))
+            continue;
+        if (other.target.isOpaque())
+            return false;               // a function: what it lights isn't known here
+        for (quint32 fid : m_st->targetFixtures(other.target))
+            if (lights.contains(fid))
+                return false;
+    }
+    return true;
+}
+
+void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantList *chips, QStringList *words,
+                                bool dark) const
 {
     auto chip = [tracked](const QString &kind, const QString &key, const QString &text, const QColor &c,
                           quint32 pid) {
@@ -17616,6 +17757,11 @@ void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantL
                 chips->append(chip(QStringLiteral("level"), KeyDimmer, text, QColor(), p->id()));
                 words->append(text);
             }
+    if (dark)
+    {
+        chips->append(chip(QStringLiteral("dark"), KeyDimmer, tr("no level"), QColor(), invalidId()));
+        words->append(tr("no level: dark until a Dimmer is set"));
+    }
     // Position: the aim or palette's name, with ◎.
     const ResolvedValue pos = rl.values.value(KeyPosition);
     if (!pos.look.none && !pos.look.palettes.isEmpty())
@@ -17625,6 +17771,19 @@ void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantL
             chips->append(chip(QStringLiteral("position"), KeyPosition, text, QColor(), p->id()));
             words->append(text);
         }
+    // Its effects, by name: a cue whose only change is an effect looked as
+    // if nothing had changed.
+    for (auto it = rl.values.constBegin(); it != rl.values.constEnd(); ++it)
+    {
+        if (!isEffectKey(it.key()) || it.value().look.none || it.value().look.palettes.isEmpty())
+            continue;
+        const QLCPalette *p = m_doc->palette(it.value().look.palettes.first());
+        if (p == nullptr)
+            continue;
+        const QString text = tr("fx %1").arg(shortName(p->name()));
+        chips->append(chip(QStringLiteral("effect"), it.key(), text, QColor(), p->id()));
+        words->append(text);
+    }
 }
 
 QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect, const QVariantList &chips,
@@ -17654,6 +17813,12 @@ QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect
         return w;
     };
     const int swatches = colours.count() * (swatch + 3);
+    // Effects shorten to "fx" before a colour loses its name or a level goes.
+    const QString firstName = colours.isEmpty() ? QString() : colours.first().value(QStringLiteral("text")).toString();
+    const int nameRoom = firstName.isEmpty() ? 0 : fm.horizontalAdvance(firstName) + 8;
+    for (int i = shownRest.count() - 1; i >= 0 && swatches + nameRoom + restTotal() > width; --i)
+        if (shownRest.at(i).value(QStringLiteral("kind")).toString() == QLatin1String("effect"))
+            shownRest[i].insert(QStringLiteral("text"), tr("fx"));
     while (!shownRest.isEmpty() && swatches + restTotal() > width)
     {
         int drop = -1;
@@ -17802,8 +17967,11 @@ bool ShowTreeView::openValuePopover(QTreeWidgetItem *item, const QString &key)
     if (key == KeyColour)
         m_popColour = m_popWas = p != nullptr && p->type() == QLCPalette::Color ? p->rgbValue() : QColor(Qt::white);
     else
-        m_popLevel = m_popLevelWas = p != nullptr && p->type() == QLCPalette::Dimmer
-                                     ? qRound(p->value().toInt() * 100.0 / 255.0) : 100;
+    {
+        const bool set = p != nullptr && p->type() == QLCPalette::Dimmer;
+        m_popLevelWas = set ? qRound(p->value().toInt() * 100.0 / 255.0) : 0;
+        m_popLevel = set ? m_popLevelWas : 100;     // "no level": Apply lights it
+    }
 
     // Shared: a named palette used in more than this one place.
     m_popShared = QLCPalette::invalidId();

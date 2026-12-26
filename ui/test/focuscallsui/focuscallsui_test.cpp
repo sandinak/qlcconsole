@@ -1725,7 +1725,8 @@ void FocusCallsUi_Test::theFocusMenuGreysWhatCannotBeUsed()
     for (QAction *a : venues->actions())
         if (!a->isSeparator())
             vt << a->text();
-    QCOMPARE(vt, QStringList({ "Switch Venue", "New Venue\342\200\246", "Rename\342\200\246",
+    // Unsaved, the menu says first why it is greyed.
+    QCOMPARE(vt, QStringList({ "Save the show first to use venues", "Switch Venue", "New Venue\342\200\246", "Rename\342\200\246",
                                "Rig and Universes\342\200\246 (apply a venue first)", "Venue Focus\342\200\246",
                                "Focus Report\342\200\246" }));
     QAction *newVenue = menuAction(venues, "venueNew");
@@ -1982,7 +1983,8 @@ void FocusCallsUi_Test::theVenueChipSaysTheVenueAndOpensItsMenu()
     QPointer<QMenu> menu = chip.openMenu();
     QVERIFY(menu != nullptr);
     QTRY_VERIFY(menu->isVisible());
-    QCOMPARE(menuTexts(menu), QStringList({ "Switch Venue (off)", "New Venue\342\200\246 (off)",
+    QCOMPARE(menuTexts(menu), QStringList({ "Save the show first to use venues (off)",
+                                            "Switch Venue (off)", "New Venue\342\200\246 (off)",
                                             "Rename\342\200\246 (off)", "Rig and Universes\342\200\246 (apply a venue first) (off)",
                                             "Venue Focus\342\200\246 (off)", "Focus Report\342\200\246 (off)" }));
     menu->close();
