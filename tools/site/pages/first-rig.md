@@ -21,7 +21,7 @@ for about $230.
 | DMX terminator, 3-pin | 1 | Accu-Cable DMX T Pack | $13 |
 
 US prices from December 2026, before tax and shipping. qlcconsole itself is
-[free](/download/). It doesn't run on a Chromebook or a tablet.
+[free](/download/). It doesn't run on tablets or most Chromebooks.
 
 **How sure are we?** We picked these from their makers' specifications and
 manuals, and checked every step in the app below without the lights
