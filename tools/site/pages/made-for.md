@@ -35,8 +35,8 @@ the app today, with a link to where it is described.
 
 ## Show choir
 
-- **Songs are the default:** cues are numbered Show.Part.Iteration, one
-  cue list per song.
+- **Songs are the default:** cues are numbered Show.Part.Iteration, in
+  one cue list with a section per song.
 - A **follow spot** is a moving head walked with a game controller's
   sticks. [Running the show](/features/running-the-show/)
 - Each competition room is a **venue**: its house rig, outputs and focus
@@ -53,7 +53,8 @@ the app today, with a link to where it is described.
 
 ## Corporate and events
 
-- QLab fires cues by number over **OSC or MIDI Show Control**.
+- QLab fires cues by number over **OSC or MIDI Show Control**
+  ([Coming from QLab](/getting-started/coming-from-qlab/)).
   [Patch and connect](/features/patching/)
 - The **patch list** exports to CSV, Excel and PDF, and prints tape labels.
 - **Before the House Opens** checks every universe, controller and output

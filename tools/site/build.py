@@ -1238,7 +1238,8 @@ pages = [
                      + '<h2 id="documentation">Where to go next</h2><ul>'
                        '<li><a href="/guide/">User guide</a>: every feature, the same pages as the in-app help.</li>'
                        f'<li><a href="{COURSE}">The course</a>: lessons from the first cue to a real show.</li>'
-                       '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li></ul>')},
+                       '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li>'
+                       '<li><a href="/getting-started/coming-from-qlab/">Coming from QLab</a>: its words, and QLab calling the lights.</li></ul>')},
     # Coming from QLC+ 4 is tools/site/pages/coming-from-qlc-4.md: the site's
     # short version (tables, one picture); the help's full one is on GitHub.
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
