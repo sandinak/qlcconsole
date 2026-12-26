@@ -7135,8 +7135,7 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
         const QVector3D &ri = nodes.at(i).ray, &rj = nodes.at(j).ray;
         const QVector3D flat = QVector3D::crossProduct(ri, rj);
         const QVector3D ni = QVector3D::crossProduct(rj, flat), nj = QVector3D::crossProduct(ri, flat);
-        double at[3];
-        int n = 0;
+        QVarLengthArray<double, 3> at;                    // in order, the least first
         for (const QVector3D &e : edges)
         {
             const double along = QVector3D::dotProduct(flat, e);
@@ -7148,11 +7147,15 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
             const QVector3D w = corner + e * float(u) - apex;
             const double wi = QVector3D::dotProduct(w, ni) / QVector3D::dotProduct(ri, ni);
             const double wj = QVector3D::dotProduct(w, nj) / QVector3D::dotProduct(rj, nj);
-            if (wi > 0.0 && wj > 0.0)
-                at[n++] = wj / (wi + wj);
+            if (!(wi > 0.0 && wj > 0.0))
+                continue;
+            const double m = wj / (wi + wj);
+            int k = 0;
+            while (k < at.size() && at[k] < m)
+                ++k;
+            at.insert(k, m);
         }
-        std::sort(at, at + n);
-        for (int k = 0; k + 1 < n; ++k)
+        for (int k = 0; k + 1 < at.size(); ++k)
         {
             if (at[k + 1] - at[k] < 1e-3)
                 continue;
