@@ -24,21 +24,29 @@
 #include "controlowners.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
+#include "qlcinputprofile.h"
 #include "qlcioplugin.h"
 #include "inputpatch.h"
 #include "showstatus.h"
 #include "universe.h"
 #include "controlmap.h"
 #include "controlsurfaceswindow.h"
+#include "padpairinghelp.h"
 #include "surfaceautopatch.h"
+#include "surfaceboardlog.h"
+#include "surfacesetup.h"
+#include "deskrecord.h"
+#include "controllerjobs.h"
 #include "programmercontroller.h"
 #include "venuecorrections.h"
 #include "doc.h"
+#include <QDateTime>
 #include <QPointer>
 #include <QWidget>
 #include <climits>
 
 #define STATUS_KEY QStringLiteral("input.devices")
+#define SILENT_KEY QStringLiteral("input.silent")
 
 InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     : QObject(parent)
@@ -52,7 +60,7 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     if (iom != nullptr)
     {
-        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, &InputDeviceNotices::schedule);
+        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, &InputDeviceNotices::slotDropped);
         connect(iom, &InputOutputMap::inputDeviceConnected, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::offlinePatchesChanged, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, &InputDeviceNotices::schedule);
@@ -73,22 +81,111 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
        it is patched, Patch It…). Over the main window, never the details
        window that asked (it closes). */
     QPointer<Doc> show(m_doc);
-    ShowStatus::instance()->setAction(STATUS_KEY, tr("Show in Control Surfaces…"),
-                                      [show](QWidget *parent, const QVariantList &items) {
+    const ShowStatus::Action openBoard = [show](QWidget *parent, const QVariantList &items) {
         if (show.isNull())
             return;
         QWidget *main = parent;
         while (main != nullptr && main->parentWidget() != nullptr)
             main = main->parentWidget();
         ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
+    };
+    ShowStatus::instance()->setAction(STATUS_KEY, tr("Show in Control Surfaces…"), openBoard);
+    ShowStatus::instance()->setAction(SILENT_KEY, tr("Show in Control Surfaces…"), openBoard);
+    /* A board back but silent: its Board Log alone said so (2026-12-23: an
+       X-Touch with hazard keys on it, "Nothing from X-Touch INT in the 10 s
+       after it came back"). */
+    if (SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr)
+    {
+        connect(ss->boardLog(), &SurfaceBoardLog::silentAfterReturn, this, &InputDeviceNotices::slotSilent);
+        connect(ss->boardLog(), &SurfaceBoardLog::heardAgain, this, &InputDeviceNotices::slotHeard);
+    }
+    /* Which boards belong here is this computer's to say, not the show's
+       (the owner, 2026-12-24: a board of another desk's still warned on
+       ender). Kept in this computer's settings; the show is untouched, and
+       the board is used again by itself when it is plugged in here. */
+    QPointer<InputDeviceNotices> self(this);
+    ShowStatus::instance()->addAction(STATUS_KEY, tr("Not Used on This Computer"),
+                                      [self](QWidget *parent, const QVariantList &items) {
+        if (self.isNull())
+            return;
+        self->notUsedHere(parent, items);
     });
+    if (m_doc != nullptr && m_doc->surfaceSetup() != nullptr && m_doc->surfaceSetup()->autoPatch() != nullptr)
+        connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged, this, &InputDeviceNotices::schedule);
     schedule();
 }
 
-QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
+void InputDeviceNotices::notUsedHere(QWidget *parent, const QVariantList &universes)
+{
+    SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
+    SurfaceAutoPatch *ap = ss != nullptr ? ss->autoPatch() : nullptr;
+    if (ap == nullptr)
+        return;
+    QStringList devices;
+    for (const QVariant &v : universes)
+    {
+        const QString device = ap->setNotUsed(v.toUInt(), true);
+        if (!device.isEmpty() && !devices.contains(device))
+            devices << device;
+    }
+    if (devices.isEmpty())
+        return;
+    emit notice(tr("%1: not used on this computer. The show keeps it; it is used again by itself when it is plugged in here.")
+                    .arg(devices.join(QStringLiteral(", "))), false);
+    schedule();
+
+    /* This computer's hazard keys on it: said once, now, with the way to put
+       them on a board it has. Not again in the footer; Show Review and the
+       Run tab still name them, and nothing arms while Kill is there. */
+    const QString text = hazardKeysOn(m_doc, devices);
+    if (text.isEmpty())
+        return;
+    QWidget *main = parent;
+    while (main != nullptr && main->parentWidget() != nullptr)
+        main = main->parentWidget();
+    QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton, main);
+    box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ All Surfaces. "
+                              "Until then hazards on the Board operator's list can't be armed from this computer."));
+    QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
+    box.addButton(tr("Later"), QMessageBox::RejectRole);
+    box.setDefaultButton(learn);
+    box.exec();
+    if (box.clickedButton() == learn)
+        ControlSurfacesWindow::open(m_doc, main, ControlSurfacesWindow::HazardsTab);
+}
+
+QString InputDeviceNotices::hazardKeysOn(const Doc *doc, const QStringList &devices)
+{
+    const DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
+    if (desk == nullptr)
+        return QString();
+    QStringList roles;
+    QString on;
+    for (DeskRecord::Role r : { DeskRecord::HazardArm, DeskRecord::HazardHold, DeskRecord::HazardKill, DeskRecord::HazardLockout })
+    {
+        const DeskRecord::Binding &b = desk->binding(r);
+        if (!b.isSet())
+            continue;
+        for (const QString &d : devices)
+            if (b.device == d || b.device == ControllerJobs::midiModelName(d))
+            {
+                roles << DeskRecord::roleName(r);
+                on = b.device;
+                break;
+            }
+    }
+    if (roles.isEmpty())
+        return QString();
+    return roles.size() == 1 ? tr("%1 is on %2, which this computer doesn't use: it can't be pressed here.")
+                                   .arg(roles.first(), on)
+                             : tr("%1 are on %2, which this computer doesn't use: they can't be pressed here.")
+                                   .arg(roles.join(tr(", ")), on);
+}
+
+QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
 {
     QList<Device> list;
-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
     if (iom == nullptr)
         return list;
 
@@ -113,6 +210,8 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.plugin = ip->pluginName();
             d.name = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
             d.connected = true;
+            d.profile = ip->profileName();
+            d.otherPort = ip->profile() != nullptr && ip->profile()->isOtherPortOf(ip->inputName());
             d.slotCount = slotNames.count();
             d.slotPosition = uni->inputSlotLive() + 1;
             d.slotDevices = slotNames;
@@ -125,7 +224,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
                 continue;
             /* Its plugin not installed here is another matter (the
                readiness entry for kept patches says so). */
-            QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(rec.plugin);
+            QLCIOPlugin *plugin = doc->ioPluginCache()->plugin(rec.plugin);
             if (plugin == nullptr || plugin->linesAreHardware() == false)
                 continue;
             Device d;
@@ -133,10 +232,13 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.plugin = rec.plugin;
             d.name = rec.uid;
             d.connected = false;
+            d.profile = rec.profile;
+            if (const QLCInputProfile *p = iom->profile(rec.profile))
+                d.otherPort = p->isOtherPortOf(rec.uid);
             d.slotCount = slotNames.count();
             d.slotDevices = slotNames;
             d.sameNameHere = plugin->inputs().contains(rec.uid);
-            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(m_doc, rec.uid);
+            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(doc, rec.uid);
             // One that no universe has: only that one may take over (round-8 review).
             d.spareHere = d.sameNameHere && iom->hasFreeInputDevice(plugin, rec.uid);
             if (d.spareHere && uni->hasInputSlot() == false)
@@ -145,6 +247,12 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
                 d.spareHere = advised.contains(key) == false;
                 advised.insert(key);
             }
+            /* Which pad to say how to connect: this one, or the first of its
+               slot's list we know. */
+            d.padKind = PadPairingHelp::kindOf(rec.uid, rec.profile);
+            foreach (const Universe::InputSlotDevice &sd, uni->inputSlot())
+                if (d.padKind.isEmpty())
+                    d.padKind = PadPairingHelp::kindOf(sd.uid, sd.profile);
             list << d;
         }
     }
@@ -155,6 +263,10 @@ void InputDeviceNotices::reset()
 {
     m_said.clear();
     m_offered.clear();
+    m_awayText.clear();
+    m_silent.clear();
+    m_silentText.clear();
+    updateSilent();
     schedule();
 }
 
@@ -225,6 +337,9 @@ void InputDeviceNotices::noteWake(qint64 sleptMs)
         return;
     const qint64 s = qMax<qint64>(1, (sleptMs + 500) / 1000);
     const QString slept = s < 120 ? tr("%1 s").arg(s) : tr("%1 min").arg((s + 30) / 60);
+    // Every USB device goes with the computer's own sleep: no cable to blame.
+    m_drops.clear();
+    m_noDropsUntil = now() + 15000;
     emit notice(tr("Slept %1, finding devices…").arg(slept), false);
     m_resayMissing = true;
     // What comes back, or doesn't, is said once it has settled.
@@ -294,6 +409,137 @@ bool InputDeviceNotices::confirmRepatch(QWidget *parent, Doc *doc, quint32 unive
     return box.clickedButton() == go;
 }
 
+qint64 InputDeviceNotices::now() const
+{
+    return m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+}
+
+void InputDeviceNotices::slotDropped(quint32 universe, const QString &plugin, const QString &device)
+{
+    schedule();
+    const qint64 at = now();
+    // A board's other port (X-Touch EXT) goes with the board: one drop.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (at < m_noDropsUntil || !iom->profileOfOtherPort(device).isEmpty())
+        return;
+    Drops &d = m_drops[QStringLiteral("%1\n%2").arg(universe).arg(device)];
+    d.universe = universe;
+    d.plugin = plugin;
+    d.device = device;
+    if (Universe *uni = iom->universe(universe))
+    {
+        foreach (const Universe::OfflinePatch &rec, uni->offlinePatches())
+        {
+            if (rec.tag == Universe::InputPatchTag && rec.uid == device)
+                d.usb = !rec.usbId.isEmpty();
+        }
+    }
+    d.times << at;
+    d.said = false;
+}
+
+void InputDeviceNotices::pruneDrops(qint64 now)
+{
+    for (auto it = m_drops.begin(); it != m_drops.end(); )
+    {
+        while (!it->times.isEmpty() && now - it->times.first() > kDropWindowMs)
+            it->times.removeFirst();
+        if (it->times.isEmpty())
+            it = m_drops.erase(it);
+        else
+            ++it;
+    }
+}
+
+QString InputDeviceNotices::dropsText(const QList<qint64> &times, bool usb)
+{
+    const int n = times.count();
+    const QString count = n == 1 ? QString() : n == 2 ? tr("twice") : tr("%1 times").arg(n);
+    if (n < 2)
+        return usb ? tr("dropped off USB") : tr("disconnected");
+    const int minutes = qMax(1, int((times.last() - times.first() + 59999) / 60000));
+    const QString span = minutes == 1 ? tr("in a minute") : tr("in %1 minutes").arg(minutes);
+    return usb ? tr("dropped off USB %1 %2").arg(count, span) : tr("disconnected %1 %2").arg(count, span);
+}
+
+QString InputDeviceNotices::dropAdvice(const Drops &d) const
+{
+    // What went within a moment of it: they share a hub (or its cable).
+    QStringList with;
+    bool usb = d.usb;
+    for (const Drops &o : m_drops)
+    {
+        if (o.device == d.device)
+            continue;
+        bool together = false;
+        for (const qint64 a : d.times)
+            for (const qint64 b : o.times)
+                together = together || qAbs(a - b) <= kTogetherMs;
+        if (together && !with.contains(o.device))
+        {
+            with << o.device;
+            usb = usb || o.usb;
+        }
+    }
+    if (!usb)
+        return d.times.count() > 1 ? tr("Check its battery, cable or connection.") : QString();
+    if (!with.isEmpty())
+        return tr("'%1' went with it: check the USB hub they share, and its cable and power.")
+                   .arg(with.join(QStringLiteral("', '")));
+    return d.times.count() > 1 ? tr("Check its cable and the USB hub it is on.") : QString();
+}
+
+void InputDeviceNotices::slotSilent(quint32 universe, const QString &device)
+{
+    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    // Only a board: a game controller nobody touches says nothing, and is well.
+    if (ip == nullptr || ip->pluginName() == QLatin1String("HID"))
+        return;
+    QString text = tr("'%1' is back but has sent nothing since. Press a key on it: if this stays, "
+                      "switch it off and on again.").arg(device);
+    const QString jobs = jobsText(m_doc, universe);
+    if (!jobs.isEmpty())
+        text += QLatin1Char(' ') + tr("On it: %1.").arg(jobs);
+    m_silent.insert(universe, device);
+    m_silentText.insert(universe, text);
+    updateSilent();
+    emit notice(text, true);
+}
+
+void InputDeviceNotices::slotHeard(quint32 universe, bool gone)
+{
+    if (!m_silent.contains(universe))
+        return;
+    const QString device = m_silent.take(universe);
+    const QString text = m_silentText.take(universe);
+    updateSilent();
+    emit resolved(text);
+    if (!gone)      // gone again is said as a drop
+        emit notice(tr("'%1' is answering again").arg(device), false);
+}
+
+void InputDeviceNotices::updateSilent() const
+{
+    if (m_silent.isEmpty())
+    {
+        ShowStatus::instance()->clearStatus(SILENT_KEY);
+        return;
+    }
+    QStringList items;
+    QVariantList universes;
+    for (auto it = m_silent.constBegin(); it != m_silent.constEnd(); ++it)
+    {
+        items << m_silentText.value(it.key());
+        universes << it.key();
+    }
+    ShowStatus::instance()->setStatus(SILENT_KEY, ShowStatus::Warning,
+        items.count() == 1 ? tr("'%1' may not be answering").arg(m_silent.first())
+                           : tr("%1 boards may not be answering").arg(items.count()),
+        tr("The computer sees the board again, but no key, fader or message of it has arrived since it "
+           "came back. This goes as soon as anything does."),
+        items, universes);
+}
+
 void InputDeviceNotices::schedule()
 {
     // Each change starts the wait again: a flap is one change, not two.
@@ -317,9 +563,14 @@ void InputDeviceNotices::settleNow()
     m_settle->stop();
 
     const QList<Device> now = devices();
+    const qint64 at = this->now();
+    pruneDrops(at);
+    bool away = false;          // one the show uses is missing now
+    bool dropped = false;       // ... or came and went enough to know of
     QStringList said;
     bool warning = false;
     QMap<quint32, Device> next;
+    m_noticePad = Device();
 
     foreach (const Device &d, now)
     {
@@ -332,6 +583,30 @@ void InputDeviceNotices::settleNow()
            session has been seen here, so it is never otherDesk.) */
         if (d.connected == false && d.otherDesk)
             continue;
+        away = away || d.connected == false;
+        const auto drop = m_drops.find(QStringLiteral("%1\n%2").arg(d.universe).arg(d.name));
+        const bool fresh = drop != m_drops.end() && drop->said == false;
+        const bool repeats = fresh && drop->times.count() > 1;
+        if (fresh)
+        {
+            drop->said = true;
+            // A pad asleep once is no news when it is awake.
+            dropped = dropped || repeats || d.plugin != QLatin1String("HID");
+        }
+        if (repeats && d.slotCount <= 1 && !d.sameNameHere)
+        {
+            // Said even when it is back already: twice is a cable or a hub.
+            const QString what = tr("%1 '%2' %3").arg(kindName(d.plugin), d.name, dropsText(drop->times, drop->usb));
+            const QString advice = dropAdvice(*drop);
+            said << (d.connected ? tr("%1 and is back — universe %2. %3").arg(what).arg(d.universe + 1).arg(advice)
+                                 : withJobs(tr("%1 — universe %2").arg(what).arg(d.universe + 1), d.universe)
+                                       + QLatin1Char(' ') + advice);
+            warning = true;
+            if (d.connected == false && m_noticePad.padKind.isEmpty())
+                m_noticePad = d;
+            continue;
+        }
+        const int before = said.count();
         if (d.connected == false && d.slotCount > 1)
         {
             // A controller slot with none of its devices here.
@@ -352,7 +627,11 @@ void InputDeviceNotices::settleNow()
         }
         else if (d.connected == false && was->connected)
         {
-            said << withJobs(goneText(d, true), d.universe);
+            QString line = withJobs(goneText(d, true), d.universe);
+            const QString advice = fresh ? dropAdvice(*drop) : QString();
+            if (!advice.isEmpty())
+                line += (line.endsWith(QLatin1Char('.')) ? QStringLiteral(" ") : QStringLiteral(". ")) + advice;
+            said << line;
             warning = true;
         }
         else if (d.connected == false && m_resayMissing)
@@ -372,14 +651,41 @@ void InputDeviceNotices::settleNow()
         {
             said << tr("%1 '%2' connected — universe %3")
                         .arg(kindName(d.plugin), d.name).arg(d.universe + 1);
+            if (drop != m_drops.end())
+            {
+                const qint64 s = qMax<qint64>(1, (at - drop->times.last() + 500) / 1000);
+                // A replug by hand is over in seconds, and no news.
+                if (s >= 5)
+                    said.last() += tr(". It was gone for %1.").arg(s < 120 ? tr("%1 s").arg(s) : tr("%1 min").arg((s + 30) / 60));
+            }
         }
+        if (d.connected == false && said.count() > before && m_noticePad.padKind.isEmpty())
+            m_noticePad = d;
     }
     m_said = next;
     m_resayMissing = false;
 
     updateStatus(now);
+    // Everything is here, and nothing dropped that somebody should know of.
+    if (!away && !m_awayText.isEmpty())
+    {
+        if (!m_awayDropped)
+            emit resolved(m_awayText);
+        m_awayText.clear();
+        m_awayDropped = false;
+    }
     if (said.isEmpty() == false)
-        emit notice(said.join(QStringLiteral(" · ")), warning);
+    {
+        const QString text = said.join(QStringLiteral(" · "));
+        if (warning && away)
+        {
+            m_awayText = text;
+            m_awayDropped = m_awayDropped || dropped;
+        }
+        emit notice(text, warning);
+    }
+    // This notice's only: the next amber line may be about something else.
+    m_noticePad = Device();
 
     /* A pad here that nothing has, while a universe waits for one that is
        not: offer it (one click, and remembered with the show). */
@@ -419,16 +725,44 @@ bool InputDeviceNotices::adopt(quint32 universe, const QString &plugin, const QS
     return true;
 }
 
+QString InputDeviceNotices::howToLabel()
+{
+    return tr("How to Connect…");
+}
+
+void InputDeviceNotices::setFooterActions(bool pad) const
+{
+    ShowStatus::instance()->removeAction(STATUS_KEY, howToLabel());
+    if (!pad)
+        return;
+    QPointer<Doc> show(m_doc);
+    // How that pad is woken or paired; a board's line picked: plug it in.
+    ShowStatus::instance()->addAction(STATUS_KEY, howToLabel(), [show](QWidget *parent, const QVariantList &items) {
+        if (show.isNull() || items.isEmpty())
+            return;
+        const QList<Device> away = devicesOf(show.data());
+        const Device *pick = nullptr;
+        for (const Device &d : away)
+            if (!d.connected && items.contains(QVariant(d.universe)) && (pick == nullptr || (pick->padKind.isEmpty() && !d.padKind.isEmpty())))
+                pick = &d;
+        if (pick != nullptr)
+            PadPairingHelp::open(show.data(), parent, pick->universe, pick->name, pick->padKind);
+    });
+    ShowStatus::instance()->setActionAnyLevel(STATUS_KEY, howToLabel());
+}
+
 void InputDeviceNotices::updateStatus(const QList<Device> &now) const
 {
     QStringList items;
     QVariantList universes;     // each line's board, for the action (its row in Control Surfaces)
     QString first;
+    bool pad = false;
     foreach (const Device &d, now)
     {
         if (d.connected || d.otherDesk)
             continue;
         universes << d.universe;
+        pad = pad || !d.padKind.isEmpty();
         // The footer's plain line: waiting for its own device, when one of that name is here.
         const QString line = d.sameNameHere
             ? tr("%1 '%2' not connected — universe %3 waits for its own device")
@@ -439,6 +773,7 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
         items << withJobs(line, d.universe);
     }
 
+    setFooterActions(pad);
     if (items.isEmpty())
     {
         ShowStatus::instance()->clearStatus(STATUS_KEY);
@@ -448,7 +783,9 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
         items.count() == 1 ? first : tr("%1 input devices not connected").arg(items.count()),
         tr("The patch is kept, with its profile and controller roles. It reconnects "
            "by itself when the device is switched on or wakes -- nothing to re-patch. "
-           "Show in Control Surfaces… lists what the show has on it and how it is patched."),
+           "Show in Control Surfaces… lists what the show has on it and how it is patched. "
+           "Not Used on This Computer: this computer stops warning of it (the show keeps it) "
+           "until it is plugged in here again."),
         items, universes);
 }
 
@@ -468,13 +805,19 @@ void InputDeviceNotices::watchSticks(QLCIOPlugin *plugin)
             this, SLOT(slotSticksCentred(quint32,int)), Qt::UniqueConnection);
 }
 
-QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+QString InputDeviceNotices::plainName(const QString &device)
 {
-    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
-    QString name = int(input) < inputs.size() ? inputs.at(int(input)).trimmed() : QString();
+    QString name = device.trimmed();
     const int paren = name.lastIndexOf(QLatin1String(" ("));
     if (paren > 0 && name.endsWith(QLatin1Char(')')))
         name.truncate(paren);
+    return name;
+}
+
+QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+{
+    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
+    const QString name = plainName(int(input) < inputs.size() ? inputs.at(int(input)) : QString());
     return name.isEmpty() ? tr("The controller") : name;
 }
 

@@ -56,6 +56,13 @@ private slots:
     /** A board seeded before them gets the two once; its other keys stay
      *  as the person left them, and a cleared one stays cleared. */
     void aBoardSeededBeforeGetsRecordAndUpdateOnce();
+    /** The X-Touch's MARKER, NUDGE, CYCLE and DROP are the show's hit
+     *  buttons (HitButtons), not jobs of this computer; a Fire Hit an earlier
+     *  build put on DROP gives way, any other job has the key. */
+    void theXTouchsHitKeysAreTheShowsNotJobs();
+    /** A board set to Busking: no hit keys, no console jobs; the show's own
+     *  triggers work on any key; back to Show console, the hit keys return. */
+    void aBuskingBoardHasNoConsoleJobsOrHits();
     /** LOOP keeps the encoders' turns in the open cue; FF alone is refused
      *  (two controls), LATCH + FF updates; in Operate both are refused and
      *  said, and the cue is untouched. */

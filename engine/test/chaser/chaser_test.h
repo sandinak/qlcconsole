@@ -36,6 +36,9 @@ private slots:
      *  chaser deleted mid-step, over and over, never takes the timer down
      *  (the chaser's teardown racing its runner) and lets go of the rig. */
     void deletingAChaserWhileTheTimerRunsIsSafe();
+    /** An edit of a running list waits for the tick that is using its
+     *  runner, and never touches the runner's steps beside it. */
+    void anEditWaitsForTheTickUsingTheRunner();
     void cleanup();
 
     void initial();

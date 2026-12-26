@@ -20,6 +20,7 @@
 */
 
 #include <QtTest>
+#include <QCryptographicHash>
 #include <QBuffer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,6 +30,7 @@
 #include <QRegularExpression>
 
 #include "showreview_test.h"
+#include "../common/resource_paths.h"
 #include "showreviewcli.h"
 #include "audioplugincache.h"
 #include "teachingsettings.h"
@@ -65,7 +67,10 @@
 #include "video.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
+#include "crewcalls.h"
 #include "doc.h"
+
+#include "../common/resource_paths.h"
 #include "movespeed.h"
 #include "stagetarget.h"
 #include "gobolibrary.h"
@@ -342,7 +347,7 @@ void ShowReview_Test::howToFixCoversEveryCheck()
         f.jump.clear();
         QVERIFY2(ShowReview::fixKind(f) != ReviewFinding::GoThere || ShowReview::hasHowToFix(c.id), qPrintable(c.id));
     }
-    for (const char *safety : { "FIX-21", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
+    for (const char *safety : { "FIX-21", "FIX-26", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
     {
         ReviewFinding f;
         f.check = QString::fromLatin1(safety);
@@ -463,6 +468,55 @@ void ShowReview_Test::fix01()
     const ReviewFinding f = findings("FIX-01").first();
     QCOMPARE(f.severity, ReviewFinding::Blocker);
     QVERIFY(f.message.contains("Nobody Warmdance XL"));
+    QCOMPARE(f.targets, QStringList() << "fx:7");
+}
+
+/* The show carries an older LM70 than the library's: which lights, and what
+   updating changes (FixtureDefUpdates_Test has the rest). */
+void ShowReview_Test::fix03()
+{
+    QVERIFY(quiet("FIX-03"));
+    const QString path = QDir(INTERNAL_FIXTUREDIR).absoluteFilePath("Betopper/Betopper-LM70.qxf");
+    QVERIFY(m_doc->fixtureDefCache()->loadQXF(path, false));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray old = file.readAll();
+    old.replace("5.0.0 Beta 3", "4.14.4").replace("SpeedPanTiltSlowFast", "SpeedPanTiltFastSlow");
+    const QString sha = QString::fromLatin1(QCryptographicHash::hash(old, QCryptographicHash::Sha256).toHex());
+    QXmlStreamReader r(QStringLiteral("<Embedded><FixtureDefinition Manufacturer=\"Betopper\" Model=\"LM70\" "
+                                      "File=\"Betopper-LM70.qxf\" SHA256=\"%1\"><![CDATA[%2]]></FixtureDefinition></Embedded>")
+                           .arg(sha, QString::fromUtf8(old)));
+    while (!r.atEnd() && !(r.isStartElement() && r.name() == KXMLShowEmbedded))
+        r.readNext();
+    QVERIFY(m_doc->showEmbedding()->loadXML(r));
+    m_doc->showEmbedding()->apply();
+    QVERIFY(quiet("FIX-03"));               // carried, but no light uses it
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Betopper", "LM70");
+    QVERIFY(def != nullptr && def->mode("9 Channel") != nullptr);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName("Mover 1");
+    fx->setFixtureDefinition(def, def->mode("9 Channel"));
+    QVERIFY(m_doc->addFixture(fx));
+    QVERIFY(fires("FIX-03"));
+    const ReviewFinding f = findings("FIX-03").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("Mover 1") && f.message.contains("Speed: now slow to fast"), qPrintable(f.message));
+    QCOMPARE(f.jump, QString("status:embedded.differ"));
+}
+
+void ShowReview_Test::fix30()
+{
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-30"));
+    QVERIFY(loadFixtureXml(m_doc,
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+        "<ID>7</ID><Name>LM70 #1</Name><Universe>0</Universe><Address>100</Address><Channels>3</Channels>"
+        "<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/></Fixture>"));
+    QVERIFY(fires("FIX-30"));
+    const ReviewFinding f = findings("FIX-30").first();
+    QCOMPARE(f.severity, ReviewFinding::Blocker);
+    QVERIFY2(f.message.contains("'LED-No Strobe'") && f.message.contains("LM70 #1 channel 3"),
+             qPrintable(f.message));
     QCOMPARE(f.targets, QStringList() << "fx:7");
 }
 
@@ -1202,6 +1256,129 @@ void ShowReview_Test::fix20fix21()
     rp.laserClass = 2;                      // Class 2: a light anyway
     m_doc->monitorProperties()->setFixtureRigProps(laser->id(), rp);
     QVERIFY(quiet("FIX-21"));
+
+    // FIX-27, FIX-28: a hazard by its definition, its channels marked or not.
+    QVERIFY(quiet("FIX-27"));               // a light
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(fires("FIX-27"));
+    QVERIFY(quiet("FIX-28"));
+    for (const QLCChannel *ch : wash->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-27"));
+    QVERIFY(fires("FIX-28"));               // on at every value
+    wash->fixtureDef()->setHazardMarks(HazardMarks());
+}
+
+void ShowReview_Test::aLaserThatMayNotBeHeldOff()
+{
+    const QDir lib(QStringLiteral(INTERNAL_FIXTUREDIR));
+    auto add = [&](const QString &file, const QString &mode, quint32 address) -> Fixture * {
+        QLCFixtureDef *def = new QLCFixtureDef;
+        if (def->loadXML(lib.filePath(file)) != QFile::NoError || def->mode(mode) == nullptr)
+            return nullptr;
+        m_doc->fixtureDefCache()->addFixtureDef(def);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(def->model());
+        fx->setFixtureDefinition(def, def->mode(mode));
+        fx->setUniverse(0);
+        fx->setAddress(address);
+        return m_doc->addFixture(fx) ? fx : nullptr;
+    };
+    auto setClass = [&](Fixture *fx, int cls) {
+        FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(fx->id());
+        rp.laserClass = cls;
+        m_doc->monitorProperties()->setFixtureRigProps(fx->id(), rp);
+    };
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-26"));
+
+    // "Laser off" at 0: held dark, whatever its class (none is FIX-27's).
+    Fixture *cs = add("Laserworld/Laserworld-CS-1000RGB.qxf", "CS-1000RGB", 20);
+    QVERIFY(cs != nullptr);
+    QVERIFY(FixtureRest::laserDarkAtZero(cs));
+    QVERIFY(FixtureRest::isHazard(cs));
+    QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-27"));
+    setClass(cs, 4);
+    QVERIFY(quiet("FIX-26"));
+
+    // Its maker's manual lists no off value: said with a class and without.
+    Fixture *dual = add("Chauvet/Chauvet-Scorpion-Dual.qxf", "10-Channel", 60);
+    QVERIFY(dual != nullptr);
+    QVERIFY(!FixtureRest::laserDarkAtZero(dual));
+    QVERIFY(fires("FIX-26"));
+    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
+    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
+    setClass(dual, 3);
+    QCOMPARE(findings("FIX-26").size(), 1);
+    // Every channel marked by somebody: FIX-28 says it, once.
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    for (const QLCChannel *ch : dual->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    dual->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-28"));
+
+    // The library's: which have no off value the app can see.
+    QStringList none;
+    for (const QString &maker : lib.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        for (const QFileInfo &fi : QDir(lib.filePath(maker)).entryInfoList({ "*.qxf" }, QDir::Files))
+        {
+            QLCFixtureDef def;
+            if (def.loadXML(fi.filePath()) != QFile::NoError || def.type() != QLCFixtureDef::Laser)
+                continue;
+            for (QLCFixtureMode *mode : def.modes())
+            {
+                Fixture fx(m_doc);
+                fx.setFixtureDefinition(&def, mode);
+                if (!FixtureRest::laserDarkAtZero(&fx))
+                    none << fi.completeBaseName() + ": " + mode->name();
+                fx.setFixtureDefinition(nullptr, nullptr);
+            }
+        }
+    none.sort();
+    qInfo().noquote() << none.join("\n");
+    for (const char *must : { "Chauvet-Scorpion-Dual: 10-Channel", "Chauvet-Scorpion-Dual-RGB: 10-Channel",
+                              "Laserworld-PRO-730RGB: Normal", "Ghost-Green-30: 4 Channel" })
+        QVERIFY2(none.contains(QLatin1String(must)), must);
+    QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
+}
+
+void ShowReview_Test::fix31()
+{
+    Fixture *drape = dimmer("Main drape", 40);
+    drape->setBehaviourSetting(Fixture::MachineryBehaviour);
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "Main");
+    const quint32 cue = st->addCue(list, -1, "Curtain");
+    ShowTree::Target layer;
+    layer.function = open->id();
+    QVERIFY(st->addLayer(cue, layer) != ShowTree::invalidId());
+    QVERIFY(quiet("FIX-31"));               // a motor's
+    drape->setMovedByPerson(true);
+    QVERIFY(fires("FIX-31"));
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(quiet("FIX-31"));
+    QVERIFY(m_doc->crewCalls()->removeStation(rail));
+    QVERIFY(fires("FIX-31"));               // the station went
 }
 
 void ShowReview_Test::fix22fix23()
@@ -1214,6 +1391,20 @@ void ShowReview_Test::fix22fix23()
     QVERIFY(fires("FIX-23"));
     QCOMPARE(findings("FIX-23").first().severity, ReviewFinding::Note);
     QVERIFY(findings("FIX-23").first().message.contains(QStringLiteral("Hazard — Burst")));
+
+    // FIX-29: a hazard type row an older show still has, gone once moved.
+    Fixture *sparks = mover("Spark box", 60);
+    QVERIFY(quiet("FIX-29"));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(sparks);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(fires("FIX-29"));
+    QCOMPARE(findings("FIX-29").first().severity, ReviewFinding::Warning);
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    QVERIFY(quiet("FIX-29"));
+    QVERIFY(FixtureRest::isHazard(sparks));
+    m_doc->deleteFixture(sparks->id());
+    k->rebuild();
     Scene *s = new Scene(m_doc);
     s->setName(QStringLiteral("Blast"));
     s->setValue(jet->id(), 0, 255);
@@ -1301,10 +1492,16 @@ void ShowReview_Test::fix22SpotterLists()
     // Nobody: it never fires.
     QVERIFY(k->setSpottersOf(jet->id(), {}));
     now = got();
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet, but it has no spotter: it never "
-                                                          "fires.*@hazards$"))).size() == 1,
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:NO SPOTTER on CO2 jet: it never fires.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
+    // No cue uses it: still an error. The Board operator ticked is a spotter: none.
+    QVERIFY(m_doc->deleteFunction(s->id()));
+    k->rebuild();
+    QVERIFY(k->hazardsCued().isEmpty());
+    QCOMPARE(got().filter(QStringLiteral("2:NO SPOTTER on CO2 jet")).size(), 1);
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator }));
+    QVERIFY(got().filter(QStringLiteral("NO SPOTTER")).isEmpty());
 }
 
 /****************************************************************************
@@ -3033,6 +3230,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
     QCOMPARE(ShowReview::footerCheckId("fixtures.clash"), QStringLiteral("PAT-01"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.unpatched"), QStringLiteral("PAT-03"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.nodefinition"), QStringLiteral("FIX-01"));
+    QCOMPARE(ShowReview::footerCheckId("fixtures.nomodifier"), QStringLiteral("FIX-30"));
     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
     // Runtime: the footer's only.

@@ -82,6 +82,7 @@ private slots:
      *  of Control ▸ Control Surfaces…, each with its own jobs, saved on this
      *  computer; Test This Controller; an unplugged one still listed. */
     void testControllerJobsAreSetFromIt();
+    void aConnectedPadTakesItsKindsLine();
     void targetAliasIsShownOnTheRow();
 
     /* Default expansion and its memory */

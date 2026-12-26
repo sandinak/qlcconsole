@@ -146,6 +146,7 @@ QString ShowReview::footerCheckId(const QString &statusKey)
         { QStringLiteral("fixtures.buried"), QStringLiteral("FIX-15") },
         { QStringLiteral("fixtures.offrow"), QStringLiteral("FIX-16") },
         { QStringLiteral("fixtures.nodefinition"), QStringLiteral("FIX-01") },
+        { QStringLiteral("fixtures.nomodifier"), QStringLiteral("FIX-30") },
         { QStringLiteral("definitions.outofdate"), QStringLiteral("FIX-03") },
         { QStringLiteral("embedded.showonly"), QStringLiteral("FILE-03") },
         { QStringLiteral("embedded.differ"), QStringLiteral("FILE-03") },

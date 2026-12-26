@@ -89,6 +89,17 @@ private slots:
      *  marker; started on it, it plays on; inside a running cycle the cycle
      *  wins. */
     void aStopHereMarkerStopsTheShowOnIt();
+    /** A chase on a track: its cues change on the show's clock, a cue with
+     *  no time of its own taking three seconds; started part way in, or
+     *  jumped back, it is on the cue of that moment */
+    void aChaseOnATrackFollowsTheShowsClock();
+    /** ...and every one of its cues plays at the track's level */
+    void aChaseOnAHalfTrackStaysAtHalf();
+    /** Pause: the clock and a fade under way stop dead, Play carries on */
+    void pauseStopsAFadeAndPlayCarriesOn();
+    /** Handed to the console: the tracks let go; taken back, what belongs
+     *  at that moment plays (on timecode the clock has run on) */
+    void aSuspendedTimelineLetsGoAndComesBackInPlace();
 
 private:
     Doc *m_doc;

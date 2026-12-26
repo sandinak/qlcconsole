@@ -148,19 +148,24 @@ QHash<QHostAddress, ArtNetNodeInfo> ArtNetController::getNodesList()
 void ArtNetController::addUniverse(quint32 universe, ArtNetController::Type type)
 {
     qDebug() << "[ArtNet] addUniverse - universe" << universe << ", type" << type;
-    if (m_universeMap.contains(universe))
     {
-        m_universeMap[universe].type |= (int)type;
-    }
-    else
-    {
-        UniverseInfo info;
-        info.inputUniverse = universe;
-        info.outputAddress = m_broadcastAddr;
-        info.outputUniverse = universe;
-        info.outputTransmissionMode = Standard;
-        info.type = type;
-        m_universeMap[universe] = info;
+        // The other universes' threads read the map as they send (sendDmx()).
+        // Let go before slotPollTick(), which takes it too.
+        QMutexLocker locker(&m_dataMutex);
+        if (m_universeMap.contains(universe))
+        {
+            m_universeMap[universe].type |= (int)type;
+        }
+        else
+        {
+            UniverseInfo info;
+            info.inputUniverse = universe;
+            info.outputAddress = m_broadcastAddr;
+            info.outputUniverse = universe;
+            info.outputTransmissionMode = Standard;
+            info.type = type;
+            m_universeMap[universe] = info;
+        }
     }
 
     if (type == Output)
@@ -188,10 +193,13 @@ void ArtNetController::removeUniverse(quint32 universe, ArtNetController::Type t
 {
     if (m_universeMap.contains(universe))
     {
-        if (m_universeMap[universe].type == type)
-            m_universeMap.take(universe);
-        else
-            m_universeMap[universe].type &= ~type;
+        {
+            QMutexLocker locker(&m_dataMutex);
+            if (m_universeMap[universe].type == type)
+                m_universeMap.take(universe);
+            else
+                m_universeMap[universe].type &= ~type;
+        }
 
         if (type == Output && ((this->type() & Output) == 0))
         {
@@ -1083,6 +1091,23 @@ static QString sinceText(qint64 sinceMs, qint64 nowMs)
 QList<QPair<quint32, QString> > ArtNetController::outputProblems(quint32 universe)
 {
     return problems(universe, true);
+}
+
+QLCIOPlugin::TargetAnswer ArtNetController::targetAnswer(quint32 universe, QString *target)
+{
+    QMutexLocker locker(&m_dataMutex);
+    const auto it = m_universeMap.constFind(universe);
+    if (it == m_universeMap.constEnd() || (it.value().type & Output) == 0)
+        return QLCIOPlugin::AnswerUnknown;
+    const UniverseInfo &info = it.value();
+    const bool broadcast = isBroadcastTarget(info.outputAddress);
+    if (target != nullptr)
+        *target = info.outputAddress.toString();
+    if (m_nodeWatch.hasHeard(info.outputAddress, broadcast, quint16(info.outputUniverse)))
+        return QLCIOPlugin::AnswerHeard;
+    // Nothing answers a poll sent to this computer or to a multicast group.
+    return broadcast || info.outputAddress.isLoopback() || info.outputAddress.isMulticast()
+               ? QLCIOPlugin::AnswerUnknown : QLCIOPlugin::AnswerNone;
 }
 
 QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, bool withSends)

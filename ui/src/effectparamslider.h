@@ -65,6 +65,9 @@ public:
 
     /** Whether a value is playing that is not committed yet. */
     bool previewing() const { return m_previewing; }
+    /** Set from elsewhere (a board's fader): the handle goes to @p value and
+     *  nothing plays or is kept. Not while it is being moved here. */
+    void follow(double value);
     /** Commit what is playing now (tests; let go does it). */
     void commitNow();
 

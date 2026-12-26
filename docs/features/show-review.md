@@ -100,8 +100,7 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
     **PAT-02**: the later fixture moves to the first free address that fits
     (the venue's kept channels respected). It is one undo step (⌘Z on the
     Fixtures tab), and the line under the list says what it did. In
-    Operate the patch is locked: press **Design** (the PIN, if the show
-    has one), then Fix.
+    Operate the patch is locked: press **Design**, then Fix.
   - **No button**: the change is yours to make. **Double-click** the row, or
     press **Return** on it, and you are there with the item selected. Every
     safety finding (hazards FIX-22..24, lasers, the emergency stop) is like
@@ -138,7 +137,7 @@ Under the show's findings, **This computer** lists what is wrong with this
 computer's own boards, and only what you can do something about: STOP, GO,
 Back or the Grand Master on a board that is unplugged or not in the show, and
 [console keys](control-surfaces.md#console-keys-this-computers-in-every-show)
-that do nothing. Double-click one to go there: **Desk Roles**, or that board's
+that do nothing. Double-click one to go there: **GO, STOP and Hazards**, or that board's
 own page with its keys. Nothing to do, no section. It is not part of the show,
 so nothing there is marked Not a Problem or saved.
 
@@ -264,6 +263,14 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-03** An older definition: which fixtures use one, what updating it
+  changes, and a channel modifier that isn't needed afterwards (one that only
+  kept the light out of a strobe range the new definition knows). A double-click
+  opens [Definition Updates](definition-updates.md) or the show's
+  differences, which name the cues before anything changes.
+- **FIX-30** Missing channel modifier: neither this computer nor the show has
+  it, so the channel's values go out unchanged, with no curve and no limit
+  (blocker). See [Channel modifiers and other computers](fixture-manager.md#channel-modifiers-and-other-computers).
 - **FIX-05** Not on the plot: a warning when a focus call needs to aim it.
   Only asked of a show that uses the plot.
 - **FIX-07** A definition with no lumens or power.
@@ -280,10 +287,26 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   as** was set in Fixture Properties to something other than its
   definition and plot symbol suggest — a relay set to Light, a fogger to
   Machinery. Check it is meant, and accept it.
-- **FIX-21** A 3R or stronger laser treated as a light (a warning): a
-  laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
-  previews, edits and Locate can fire it. Accept it with the note naming
-  who approved it.
+- **FIX-21** A hazard set to behave as less (a warning): a fixture its
+  definition makes a hazard, set in Fixture Properties to behave as a
+  **Light** or another kind that is less. It is not followed: the unit
+  stays a hazard. Set **Behaves as** back to **Auto**; if the definition
+  is wrong, edit it, or a copy of it, in the Fixture Editor.
+- **FIX-26** A laser that may still fire while it is held off (a warning):
+  a hazard laser whose definition names no off value at 0 and whose
+  **Hazard** tab nobody has confirmed, so the 0 the app holds it at may not
+  be dark. Look at the real unit with every channel at 0, on its key switch
+  until you have, then mark the tab, or accept it. A class 1 or 2 laser
+  isn't listed.
+- **FIX-27** A hazard whose channels aren't marked (a note, once per
+  definition): nobody has confirmed, on the definition's **Hazard** tab,
+  at which values some or all of its channels can cause output. Those
+  channels stay locked at every value until it is armed or held. A laser
+  whose definition gives no laser class is listed here too.
+- **FIX-28** A hazard with no known off value (a warning, once per
+  definition): its definition says a channel can cause output at every
+  value, or nobody knows whether it is off at 0. A stop sends 0, which
+  may not be dark: use the unit's key switch or emergency stop.
 - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
@@ -291,16 +314,24 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   or gone) — a double-click opens **Show Settings ▸ Hazards**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
   **Hazard arm** (a Running one) is set on this computer — a double-click opens
-  **Control ▸ Control Surfaces… ▸ Hazards**. An error too: a Hazard hold,
+  **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**. An error too: a Hazard hold,
   arm or kill that is set but **can't be pressed** now (its device is not
   plugged in or not patched in this show, or the key is turned off on this
   computer). Warnings: no **Hazard kill** on this
   computer, and a hazard held from a spotter's phone while the show has
   no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
-  with its kind and every switch, guessed or set by hand. Accept each once
-  checked; one whose behaviour changes (a rename can change a guess) is
-  listed again.
+  with its kind and every switch, and where that comes from: its
+  definition, set by hand, an older show's hazard type, or a guess. Accept
+  each once checked; one whose behaviour changes (a rename can change a
+  guess) is listed again. A guess is best settled in the definition: the
+  Fixture Editor's **Hazard** tab.
+- **FIX-29** Hazard types from an older show (a warning per type): the show
+  still has a row from the old **Hazard types** list. It works as it did.
+  **Fix** puts what it says (kind, Burst limit, laser safety officer,
+  clearance, notes) on its fixtures, here and at every venue, and takes the
+  row away; nothing gets less protected
+  ([What a hazard's fixture carries](fixture-manager.md#what-a-hazards-fixture-carries)).
 - **FIX-24** An effect on a hazard (a note per cue): an EFX, an RGB
   matrix, an effect look or a chase inside the cue reaches a hazard. A
   hazard takes only its cue's own level, so the effect never drives it:
@@ -310,6 +341,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   next cue. It stays out there too: the spotter keeps holding through it,
   and the cue's **Burst limit** counts the whole span. Set it to **Out** in
   the next cue, or accept it if it is meant.
+- **FIX-31** Moved by hand, but nobody is called (a warning): a curtain set
+  to **Moved by: A person** with no crew station, so its cues call nobody's
+  phone. Choose one in Fixture Properties, or accept it if you call it by
+  voice. See [A curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand).
 - **FIX-19** Loaded gobo missing from a light: a Gobo look named after
   glass you loaded and named in some lights (Gobo Wheels, "Moon") reaches a
   light that has no glass of that name, so that light ignores it. A warning,
@@ -568,7 +603,7 @@ both give the same answer.
 - **FILE-01** A sound or video outside the show's folder: it works on this
   computer only. File ▸ Collect for Transfer copies it in.
 - **FILE-02** A sound or video that isn't there (blocker).
-- **FILE-03** A definition or script the .qlcc carries that couldn't be read
+- **FILE-03** A definition, script or channel modifier the .qlcc carries that couldn't be read
   or was altered (a warning), or that differs from this computer's (a note).
   Definitions only the show has are normal and stay information.
 - **FILE-08** A video track in Build or Train: its picture plays only in the

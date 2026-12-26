@@ -44,6 +44,7 @@ GenericFader::GenericFader(QObject *parent)
 {
     m_previewGate = creationGate() != nullptr ? *creationGate() : PreviewGate();
     m_gateStamp = creationStamp() != nullptr ? *creationStamp() : StampGate();
+    m_rehearsalGate = creationRehearsal() != nullptr ? *creationRehearsal() : PreviewGate();
 }
 
 /* The faders made on this thread follow this gate (CreationScope). A plain
@@ -51,6 +52,7 @@ GenericFader::GenericFader(QObject *parent)
    thread_local member is refused by MSVC and misbehaves under MinGW. */
 static thread_local const GenericFader::PreviewGate *t_creationGate = nullptr;
 static thread_local const GenericFader::StampGate *t_creationStamp = nullptr;
+static thread_local const GenericFader::PreviewGate *t_creationRehearsal = nullptr;
 static thread_local quint32 t_creationFunction = 0xFFFFFFFF;
 /* Show only's stamps: one counter that only grows (S0). A session starts
    at a stamp of its own. 32 bits: a stamp per operator action or control
@@ -136,14 +138,29 @@ GenericFader::StampGate GenericFader::creationStampOf(quint32 functionId)
     return *t_creationStamp;
 }
 
-GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId)
+const GenericFader::PreviewGate *GenericFader::creationRehearsal()
+{
+    return t_creationRehearsal;
+}
+
+GenericFader::PreviewGate GenericFader::creationRehearsalOf(quint32 functionId)
+{
+    if (t_creationRehearsal == nullptr || t_creationFunction != functionId)
+        return PreviewGate();
+    return *t_creationRehearsal;
+}
+
+GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId,
+                                           const PreviewGate *rehearsal)
     : m_previousGate(t_creationGate)
     , m_previousStamp(t_creationStamp)
     , m_previousFunction(t_creationFunction)
+    , m_previousRehearsal(t_creationRehearsal)
 {
     t_creationGate = gate;
     t_creationStamp = stamp;
     t_creationFunction = functionId;
+    t_creationRehearsal = rehearsal;
 }
 
 GenericFader::CreationScope::~CreationScope()
@@ -151,6 +168,7 @@ GenericFader::CreationScope::~CreationScope()
     t_creationGate = m_previousGate;
     t_creationStamp = m_previousStamp;
     t_creationFunction = m_previousFunction;
+    t_creationRehearsal = m_previousRehearsal;
 }
 
 GenericFader::~GenericFader()
@@ -254,6 +272,13 @@ bool GenericFader::currentValue(quint32 fixtureID, quint32 channel, quint32 *out
     if (out != nullptr)
         *out = it.value().current();
     return true;
+}
+
+int GenericFader::targetOf(quint32 fixtureID, quint32 channel) const
+{
+    std::lock_guard<ChannelsLock> l(m_channelsLock);
+    const auto it = m_channels.constFind(channelHash(fixtureID, channel));
+    return it == m_channels.constEnd() ? -1 : int(it.value().target());
 }
 
 bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const
@@ -611,6 +636,8 @@ void GenericFader::write(Universe *universe)
             // A parked channel goes past the Grand Master as well.
             const bool edit = flags & FadeChannel::EditOverride;
             const bool pastGM = flags & FadeChannel::PastGM;
+            // The Simple Desk over a parked channel: the Grand Master's again.
+            const bool desk = m_priority == Universe::Desk;
             if (flags & FadeChannel::Mix)
             {
                 // An effect part way in or out: from what is under it
@@ -636,8 +663,18 @@ void GenericFader::write(Universe *universe)
                     universe->writeOverride(address + i, b);
                 else if (pastGM)
                     universe->writePastGM(int(address) + i, b);
+                else if (desk)
+                    universe->writeDesk(int(address) + i, b);
                 else
                     universe->write(address + i, b, true);
+            }
+            /* An edit preview stopped while it still wins on stage (Fade and
+               stop, STOP ALL in Design): gone once it is out. Kept, its zero
+               stayed over everything and the next GO was dark. */
+            if (edit && m_fadeOut && fc.isReady())
+            {
+                universe->noteLetGo(int(address), channelCount, m_token);
+                it.remove();
             }
             continue;
         }
@@ -769,7 +806,12 @@ void GenericFader::releaseOverrideMix(uint fadeOutMs, int shape)
 
 bool GenericFader::isFadingOut() const
 {
-    return m_fadeOut;
+    return m_fadeOut && !m_cutFadeOut.load(std::memory_order_relaxed);
+}
+
+bool GenericFader::isCutOut() const
+{
+    return m_fadeOut && m_cutFadeOut.load(std::memory_order_relaxed);
 }
 
 void GenericFader::glideOut(uint fadeTime)

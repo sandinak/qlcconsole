@@ -110,9 +110,9 @@ public:
     explicit DeskRecord(Doc *doc, QObject *parent = nullptr);
     ~DeskRecord() override;
 
-    enum Role { Stop = 0, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill };
+    enum Role { Stop = 0, GrandMaster, Go, Back, HazardHold, HazardArm, HazardKill, HazardLockout };
     Q_ENUM(Role)
-    static constexpr int RoleCount = 7;
+    static constexpr int RoleCount = 8;
 
     /** Where a role stands on this computer in this show. */
     enum State
@@ -121,7 +121,8 @@ public:
         Off,            //!< learned, turned off on this computer (Q317)
         Live,           //!< its device is on a universe's input: it works
         NotPatched,     //!< its device is here, but this show's patch lacks it (Patch It)
-        NotConnected    //!< its device is not plugged in
+        NotConnected,   //!< its device is not plugged in
+        Busking         //!< its board is set to Busking in this show (HitButtons)
     };
 
     struct Binding
@@ -143,13 +144,16 @@ public:
 
     static QList<Role> roles();
     /** "STOP", "Grand Master", "GO", "Back", "Hazard hold", "Hazard arm",
-     *  "Hazard kill" */
+     *  "Hazard kill", "Hazard lockout" */
     static QString roleName(Role role);
     /** The settings key: "stop", "gm", "go", "back", "hazardhold",
-     *  "hazardarm", "hazardkill" */
+     *  "hazardarm", "hazardkill", "hazardlockout" */
     static QString roleKey(Role role);
-    /** The spotter's: Hazard hold, arm or kill */
-    static bool isHazardRole(Role role) { return role == HazardHold || role == HazardArm || role == HazardKill; }
+    /** The spotter's (Hazard hold, arm or kill) and the master lockout's */
+    static bool isHazardRole(Role role)
+    {
+        return role == HazardHold || role == HazardArm || role == HazardKill || role == HazardLockout;
+    }
     /** Why @p role may not be learned on @p universe / @p channel (it is
      *  GO's, Back's or a STOP's, the desk's or the show's, or a key of the
      *  computer keyboard: ControlMap::KeyboardUniverse); empty when it may.
@@ -163,6 +167,16 @@ public:
      *  Burst and Arm a Running one with the Board operator among its spotters,
      *  Kill any. Empty for a show with no hazards. */
     QList<Role> deadHazardRoles() const;
+    /** Why @p role's device is not missing here though it is not connected
+     *  (SurfaceAutoPatch::notExpectedReason(): "Not used on this computer",
+     *  "Not plugged in here for 41 days"); empty when the role is live, or
+     *  its device is simply away and wanted. Such a role is not warned
+     *  about in the footer; a hazard key there is still named by Show
+     *  Review and the Run tab, and a Hazard kill there refuses arming. */
+    QString awayReason(Role role) const;
+    /** A board was said not used here, or used again (SurfaceAutoPatch::
+     *  setNotUsed()): changed() for the footer and the Run tab. */
+    void awayChanged();
     /** The Grand Master takes a fader; the others a button. */
     static bool takesFader(Role role) { return role == GrandMaster; }
     /** The QSettings group the record is kept in. */
@@ -177,6 +191,11 @@ public:
     bool anySet() const;
     State state(Role role) const;
     bool isLive(Role role) const { return state(role) == Live; }
+    /** Whether the show has the board on @a universe set to Busking
+     *  (HitButtons::isBusking()): its GO, Back and Grand Master and its
+     *  console jobs are off here, kept for when it is a Show console again.
+     *  A STOP and the hazard keys always work. */
+    bool isBusking(quint32 universe) const;
     /** Whether a control is known to be a button (board Q368): its input
      *  profile's channel is not a slider, knob or encoder, or with no such
      *  channel, the board's drawing makes it a key or a pad. False when
@@ -209,6 +228,10 @@ public:
     QList<Role> rolesOn(quint32 universe) const;
     /** Whether @p universe / @p channel is a live role here (and which). */
     bool isDeskControl(quint32 universe, quint32 channel, Role *role = nullptr) const;
+    /** As isDeskControl(), of a board that is not plugged in too: the role
+     *  this computer keeps on it. What a drawing says; a press is
+     *  isDeskControl()'s alone. */
+    bool deskControlOn(quint32 universe, quint32 channel, Role *role = nullptr) const;
     /** "APC MINI · Note 82 · on Universe 3", "not set", "off on this
      *  computer", "APC MINI is not patched in this show". */
     QString stateText(Role role) const;
@@ -269,6 +292,8 @@ public:
     /** Whether @p universe / @p channel is one of this computer's console
      *  jobs, live here now (and which: @p job its key). */
     bool isDeskJobControl(quint32 universe, quint32 channel, QString *job = nullptr) const;
+    /** As isDeskJobControl(), of a board that is not plugged in too. */
+    bool deskJobOn(quint32 universe, quint32 channel, QString *job = nullptr) const;
     /** Every live console job: (universe << 32 | channel) -> its key. */
     QHash<quint64, QString> liveJobs() const { return m_liveJobs; }
     /** Where @p job stands: live here, its board not connected, not
@@ -334,10 +359,13 @@ public:
      *  group's input, the encoder bank, the show's Grand Master input):
      *  channel -> what, in words, for @p channels of @p universe. Seeding a
      *  board's console keys leaves such a key to the show and names it in
-     *  the Board Log, as Move and Use Its Desk Roles… do. Unset (the engine
+     *  the Board Log, as Move and Use Its GO, Back and Grand Master… do. Unset (the engine
      *  alone): only the Control Map's triggers are known. */
     using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
     void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
+    /** Which of @a channels the show's other listeners have, and whose they are. */
+    QHash<quint32, QString> takenOn(quint32 universe, const QList<quint32> &channels) const
+    { return m_takenProvider ? m_takenProvider(universe, channels) : QHash<quint32, QString>(); }
     /** The app starting (App::startup()): every DeskRecord made from now on
      *  keeps its console keys off until the first show is ready, or the app
      *  says there is none to load (showReady()): a press while the splash
@@ -364,7 +392,7 @@ public:
      *  drawing: the APC mini mk1, a fader box), for its Set Up to offer. They
      *  are never learned by themselves on a connect: nothing says how such a
      *  board guards its stop, and its keys may be a show's. STOP is never
-     *  among them (learn it in Desk Roles). Empty: none, or the board has a
+     *  among them (learn it in All Surfaces). Empty: none, or the board has a
      *  drawing (its roles come with its set-up). */
     QList<SurfaceLayout::Role> offeredTypeRoles(quint32 universe) const;
     /** Learn offeredTypeRoles() for this computer, asked by a person (the
@@ -404,6 +432,21 @@ public:
 public:
     /** The desk's identity of the device on @p universe's input; empty: none. */
     QString identityOfUniverse(quint32 universe) const;
+    /** The same of the board there, plugged in or not (its kept input's
+     *  name): what is given to a key on its drawing is kept by this. */
+    QString boardIdentity(quint32 universe) const;
+    /** The device of @p universe's input is here now. */
+    bool isBoardHere(quint32 universe) const;
+    /** The board there is not plugged in and never was on this computer. */
+    bool isFirstTime(quint32 universe) const;
+    /** What such a board is given by itself when it is first plugged in
+     *  here, by control: its type's desk roles nothing has yet and its
+     *  console keys. Empty for a board this computer has had. */
+    QHash<quint32, QString> jobsWaiting(quint32 universe) const;
+    /** Give a board that is not plugged in its type's console keys now, as
+     *  the first plug-in would, so a key changed on its drawing stays
+     *  changed. True when any was given. */
+    bool giveDefaultJobs(quint32 universe);
     /** "Two devices are called APC MINI: …" for each set role whose
      *  device can't be told from another here; empty when none. */
     QString duplicateWarning() const;
@@ -638,6 +681,9 @@ signals:
     void fired(const QString &what);
     /** A press did nothing, and why ("GO: the Run tab has no cue list"). */
     void refused(const QString &why);
+    /** What refused(@a why) asked for is done (the stop made, or let go of):
+     *  its words need not stand any longer. */
+    void answered(const QString &why);
     /** A line for the footer that is neither a refusal nor a firing (how a
      *  stop on a chord board is let go). */
     void said(const QString &what);
@@ -667,7 +713,15 @@ private:
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);
-    void goPressed(bool back);
+    /** refused(@p why), whose words are about making a stop (or, with
+     *  @p release, about letting go of one): answered() once that is done,
+     *  whoever does it -- this board, another, the keyboard, a phone. */
+    void refusedOverStop(const QString &why, bool release = false);
+    /** answered() for each of @p said, now empty. */
+    void answerAll(QStringList &said);
+    QStringList m_stopSaid;             ///< refusedOverStop()'s, until a stop
+    QStringList m_releaseSaid;          ///< and until the stop is let go of
+    void goPressed(bool back, bool toStart = false);
     /** A hazard role's control: Hold down / up, Arm, Kill. */
     void hazardInput(Role role, quint64 k, quint32 universe, quint32 channel, uchar value);
     /** Hazard roles live at the last rebind(): one lost disarms them. */
@@ -727,6 +781,10 @@ private:
     /** @p universe's device went away or came back: what it held lets go. */
     void forgetHeld(quint32 universe);
     void forgetPatchUndo();
+    /** The plugin's and the device's names of the board there, here or not. */
+    void deviceOn(quint32 universe, QString *plugin, QString *device) const;
+    /** What is kept for the device @p from is @p to's: one board under two names. */
+    void moveIdentity(const QString &from, const QString &to);
     /** Lines of every input plugin with @p identity: (plugin, line). */
     QList<QPair<QLCIOPlugin *, quint32>> linesOf(const QString &identity) const;
 
@@ -806,11 +864,17 @@ private:
     void watchGrandMasterTouch();
     int m_gmSettleMs = 150;
     qint64 m_gmRefusedNoteAt = -100000;   ///< when the board log last said a move was not taken
+    qint64 m_wrongModeSaidAt = -100000;   ///< when a board last said it is in another mode
+    static constexpr int kWrongModeAgainMs = 15000;
     qint64 m_elsewhereSaidAt = -100000;   ///< when a board's own STOP/GM last said it is another's
     /** A board's own STOP key or Grand Master fader (its layout's default)
      *  touched while that role is another device's on this computer: said,
      *  never silent. True when it was said. */
     bool sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k);
+    /** A channel @p lay's board sends only in another mode of its own (the
+     *  X-Touch One in its MIDI mode): said, with how to put it right, at
+     *  most every kWrongModeAgainMs. */
+    bool sayWrongMode(quint32 universe, quint32 channel, const SurfaceLayout &lay);
     /** Q397 A: the board's printed STOP pressed alone (Shift not held, the
      *  chord's other key not held): the running cue lists released, as the
      *  Run tab's Stop (their fade out), never the emergency stop. Says so in
@@ -891,6 +955,8 @@ private:
     MoveUndo m_moveUndo;
     QString m_importNote;
     TakenProvider m_takenProvider;
+    /** Its board is here, set to Busking (rebind()). */
+    bool m_busking[RoleCount];
     /** A show loads: a board's console keys wait for it all (showReady()). */
     bool m_holdJobSeeding = false;
     /** Jobs seeded before any show was ready (the app's start), to check

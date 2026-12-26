@@ -94,6 +94,24 @@ private slots:
     /** Q328: Fast is saved with the show (the Show Tree cue and its chaser
      *  step, Fast="1") and read back; a show without it reads Off. */
     void fastIsSavedAndLoaded();
+    /** GO on the last cue, from every source, guard on or off: the cue
+     *  stays up and it is said; Back and Stop work, and after a Stop the
+     *  next GO is the cue it stopped on. */
+    void goOnTheLastCueKeepsItUp();
+    /** The last cue skipped: the one before it stays up. A loaded cue, a
+     *  named cue and a Loop go. */
+    void goStillGoesWhereThereIsACue();
+
+    /** Rule 7: a double press plays one cue; the third press in a row and
+     *  every one after it go, from every source, until the pressing stops. */
+    void pressingOnCatchesUp();
+    /** Rule 7: what is not one person pressing on is held as before: other
+     *  sources' GOs, a switch's bounce, GOs naming a cue, a GO after a Back
+     *  or a Stop, a cue the runner has not begun. */
+    void onlyPressingOnCatchesUp();
+    /** Rule 7: pressing on stops at the last cue: it never ends the list,
+     *  nor starts it again; nor does a GO on its own; Stop does. */
+    void pressingOnStopsAtTheLastCue();
 
 private:
     Chaser *makeList(int steps, const QString &name);

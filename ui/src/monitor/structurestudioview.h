@@ -508,7 +508,7 @@ public:
     /** The rulers, axis labels, stage-side words, plane badge, dimension
      *  lines and cursor readout: on by default. A small look-only picture
      *  (MountInSituView) turns them off. */
-    void setDecorations(bool on) { m_decorations = on; update(); }
+    void setDecorations(bool on) { m_decorations = on; placeOnViewTag(); update(); }
     bool decorations() const { return m_decorations; }
     /** Every fixture's name beside it, in any kind of view. The editors for
      *  one structure always write them; the whole-rig views (the Rig
@@ -517,6 +517,10 @@ public:
     bool showNames() const { return m_showNames; }
     /** The hazards' states and effects drawn here (a HazardViz, per view). */
     class HazardViz *hazardViz() const { return m_hazards; }
+    /** What the picture shows, in its corner (the whole-stage view only). */
+    class OnViewTag *onViewTag() const { return m_onView; }
+    /** Off where something beside the picture says it already. */
+    void setOnViewTagShown(bool on) { m_onViewShown = on; placeOnViewTag(); }
     QHash<quint32, int> hazardsDrawn() const { return m_hazardDrawn; }
     /** Where a world point is drawn, in this view's pixels. */
     QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
@@ -1061,10 +1065,31 @@ private:
         double baseZ = 0.0;
         QList<StagePlatform::Block> blocks;
     };
+    struct SceneryBox;
+    /** The part of the set one beam can meet: a mesh of rays is hundreds,
+     *  and most of a stage is nowhere near them. Good for the frame it was
+     *  made in, for rays within the cone it was made for. */
+    struct BeamField
+    {
+        struct Block
+        {
+            const Deck *deck;
+            const StagePlatform::Block *block;
+            int blockNo;
+            QPointF from;               ///< the lamp, in the platform's plan frame
+        };
+        QVector<Deck> decks;            ///< keeps what the blocks point at
+        QVarLengthArray<Block, 16> blocks;
+        QVarLengthArray<const SceneryBox *, 8> scenery;
+    };
     /** beamThrow() without the kept landings. @a skipDriven: not the
-     *  curtains a fixture opens and flies (applyDrivenDrapes() adds them). */
+     *  curtains a fixture opens and flies (applyDrivenDrapes() adds them).
+     *  @a field: the ray lies in that beam's cone, and meets nothing else. */
     double beamThrowUncached(const QVector3D &apex, const QVector3D &dir, bool *hit,
-                             QVector3D *landNormal, int *surface, bool skipDriven = false) const;
+                             QVector3D *landNormal, int *surface, bool skipDriven = false,
+                             const BeamField *field = nullptr) const;
+    /** What stands in the cone of @p halfAngle round @p d, while painting. */
+    BeamField beamField(const QVector3D &apex, const QVector3D &d, double halfAngle) const;
     QVector<Deck> decks() const;
     mutable QVector<Deck> m_decks;      ///< this frame's, while painting
     /** Something a light's haze can be hidden behind (opaqueTowardTheEye()):
@@ -1165,7 +1190,14 @@ private:
      *  most rays pass most scenery by, and Scenery::rayHit() is a walk of
      *  its panels (beamThrowUncached(), applyDrivenDrapes()). In the order
      *  the show lists them, as they were asked before. */
-    struct SceneryBox { Scenery *sc; QVector3D lo, hi; bool driven; bool empty; };
+    struct SceneryBox
+    {
+        Scenery *sc;
+        QVector3D lo, hi;
+        bool driven;
+        bool empty;
+        Scenery::RayTarget target;      ///< its panels, as posed this frame
+    };
     mutable QVector<SceneryBox> m_sceneryBoxes;
     void buildSceneryBoxes() const;
     static bool rayMayMeet(const SceneryBox &box, const QVector3D &apex, const QVector3D &dir,
@@ -1192,16 +1224,31 @@ private:
     };
     friend size_t qHash(const BeamMeshKey &k, size_t seed = 0)
     { return keysHash(k.v, seed) ^ size_t(k.rings * 131 + k.sectors); }
+    /** A point of light on a surface: where, the face, which, and the points
+     *  of the mesh it lies between, its brightness made of theirs. */
+    struct PoolPoint
+    {
+        QVector3D q, normal;
+        int surf = 0;
+        int of[3] = { 0, 0, 0 };
+        float part[3] = { 0.0f, 0.0f, 0.0f };
+    };
     struct BeamMesh
     {
         QVector<QVector3D> q;   ///< where each ray of the mesh landed
         QVector<QVector3D> normal;  ///< the face it landed on, facing the ray
         QVector<int> surf;
         QVector<bool> landed;
-        QVector<double> fade;
+        QVector<PoolPoint> edge;    ///< layPoolEdges(): three to a triangle
         quint32 frame = 0;
     };
     mutable QHash<BeamMeshKey, BeamMesh> m_beamMeshes;
+    /** The cells of a split pool that straddle an edge -- a riser's front, a
+     *  deck's end, a cyc's -- cut along that edge, each part on the surface
+     *  it lies on, into @p mesh .edge. Left out whole, they gave a pool a
+     *  saw-toothed rim that crawled along the edge as the beam moved. */
+    void layPoolEdges(const QVector3D &apex, int rings, int sectors, const BeamField *field,
+                      BeamMesh &mesh) const;
     /** Where the light out of a box's top lands on the scenery
      *  (washOnScenery()), kept while the bar, the box and the scene stay
      *  put: it is in the world, not on the screen, so panning, zooming or
@@ -1210,7 +1257,7 @@ private:
      *  second and more a frame on a show with lit steps in front of a cyc
      *  (evoms, 2026-12-17: "if I try to pan it around it delays by
      *  seconds"). Let go with the kept landings (throwScene(), m_drapeKey)
-     *  and when not asked for in a frame. */
+     *  and, past a few thousand, when not asked for in a frame. */
     struct WashKey
     {
         float v[15];            ///< both ends, the facing, half angle, the opening
@@ -1694,6 +1741,8 @@ private:
      *  live channel values against the frame's snapshot, the active scene
      *  starting or stopping, a gobo turning, or a model edit (m_liveDirty). */
     bool liveInputsChanged() const;
+    /** A channel value moved since the last frame. */
+    bool liveValuesChanged() const;
     /** Exposed on screen: visible, its window neither minimised nor covered
      *  (QWindow::isExposed()), and some of it not clipped away. */
     bool onScreen() const;
@@ -1722,14 +1771,10 @@ private:
     bool     m_timerTick = false;    ///< liveTick() is running from the live timer
     bool     m_qualityFrame = false; ///< one full-quality frame after a light run
     bool     m_valueFrame = false;   ///< the next frame is value-driven (frame budget)
-    bool     m_degraded = false;     ///< this frame is drawn without supersampling
-    /** The next frame is for the pointer alone (the crosshair moved): it keeps
-     *  the quality the last frame had, so hovering over a running show does
-     *  not flip the rig between light and full frames -- seen as the whole
-     *  picture shifting a hair back and forth under the mouse. */
-    bool     m_hoverFrame = false;
+    bool     m_degraded = false;     ///< in a light run: frames are drawn without supersampling
     bool     m_hoverTickPending = false;  ///< Operate: a pointer frame waiting its turn
     QElapsedTimer m_lastFrameAt;     ///< when the last frame started
+    QElapsedTimer m_lastValueAt;     ///< when the last value-driven frame ended
     class QTimer *m_degradeSettle = nullptr;  ///< the full-quality frame after values stop
     static qint64 processCpuNs();
     /** Every view there is, for anyLiveOnScreen() (UI thread) */
@@ -1748,6 +1793,12 @@ private:
     bool     m_decorations = true;
     bool     m_showNames = false;
     class HazardViz *m_hazards = nullptr;
+    class OnViewTag *m_onView = nullptr;
+    bool m_onViewShown = true;
+    /** The tag clear of the rulers of the flat views, and only with them. */
+    void placeOnViewTag();
+    /** A fixture's values as drawn: OutputRuleKeeper::drawnValues() */
+    QByteArray pictureValues(Fixture *fx) const;
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;
@@ -1774,6 +1825,8 @@ private:
     QList<quint32> m_dragGroup;
     QHash<quint32, QPointF> m_dragGroupStart;  ///< each one's screen centre at the press
     QPointF  m_dragPressPx;
+    QPoint   m_pressPx;             ///< where the left button went down
+    bool     m_dragBegun = false;   ///< the pointer has gone the drag distance since
     QPointF  m_dragFidStartPx;   ///< the dragged fixture's screen centre at the press
     bool     m_pressedSelected = false;  ///< pressed one of several: a click narrows to it
     RotateHandle m_rotate;          ///< handle being dragged (mode None = not rotating)

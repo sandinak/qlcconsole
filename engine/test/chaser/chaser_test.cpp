@@ -24,6 +24,8 @@
 #include <QScopeGuard>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <atomic>
+#include <thread>
 
 #include "../common/stdprelude.h"
 #define protected public
@@ -1013,6 +1015,51 @@ void Chaser_Test::deletingAChaserWhileTheTimerRunsIsSafe()
     const uchar level = uchar(ua.first()->preGMValues().at(0));
     m_doc->inputOutputMap()->releaseUniverses(false);
     QCOMPARE(int(level), 0);
+}
+
+void Chaser_Test::anEditWaitsForTheTickUsingTheRunner()
+{
+    Scene* a = new Scene(m_doc);
+    m_doc->addFunction(a);
+    Scene* b = new Scene(m_doc);
+    m_doc->addFunction(b);
+    Chaser* c = new Chaser(m_doc);
+    c->setFadeInMode(Chaser::PerStep);
+    c->setDurationMode(Chaser::PerStep);
+    m_doc->addFunction(c);
+    c->addStep(ChaserStep(a->id(), 0, 5000, 0));
+    c->addStep(ChaserStep(b->id(), 0, 5000, 0));
+    MasterTimer *timer = m_doc->masterTimer();
+    c->start(timer, FunctionParent::master());
+    timer->timerTick();
+    timer->timerTick();
+    QVERIFY(c->m_runner != nullptr);
+    QCOMPARE(c->m_runner->m_runnerSteps.size(), 1);
+
+    /* The "tick": another thread holding the runner, as write() does. The
+       running step's own fade time is the edit's to change, but only once
+       the tick has let go. */
+    std::atomic<bool> held(false), touched(false);
+    std::thread tick([&]() {
+        QMutexLocker locker(&c->m_runnerMutex);
+        const uint was = c->m_runner->m_runnerSteps.first()->m_fadeIn;
+        held = true;
+        for (int i = 0; i < 30 && !touched; ++i)
+        {
+            QThread::msleep(10);
+            touched = c->m_runner->m_runnerSteps.first()->m_fadeIn != was;
+        }
+    });
+    while (!held)
+        QThread::msleep(1);
+    c->replaceStep(ChaserStep(a->id(), 1234, 5000, 0), 0);
+    tick.join();
+    QVERIFY2(!touched, "an edit changed a running step in the middle of a tick");
+    QCOMPARE(c->m_runner->m_runnerSteps.first()->m_fadeIn, uint(1234));     // and it did arrive
+
+    c->stop(FunctionParent::master());
+    timer->timerTick();
+    timer->timerTick();
 }
 
 void Chaser_Test::writeHTP()

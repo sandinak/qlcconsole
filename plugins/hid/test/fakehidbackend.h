@@ -78,6 +78,8 @@ public:
     }
     /** Reads in progress (one hung, while blocked). */
     int readsInProgress() const { QMutexLocker l(&m_lock); return m_inReads; }
+    /** Reads begun so far, of every pad listed withReader. */
+    int reads() const { QMutexLocker l(&m_lock); return m_reads; }
 
     /** The listing itself hangs until release(). */
     void setEnumerateBlocks(bool on) { QMutexLocker l(&m_lock); m_enumerateBlocks = on; }
@@ -138,6 +140,7 @@ private:
     void read()
     {
         QMutexLocker l(&m_lock);
+        m_reads++;
         m_inReads++;
         while (m_readerBlocked && !m_released)
             m_wake.wait(&m_lock);
@@ -151,6 +154,7 @@ private:
     QHash<QString, int> m_opens;
     bool m_enumerateBlocks = false;
     bool m_readerBlocked = false;
+    int m_reads = 0;
     int m_inReads = 0;
     bool m_released = false;
     bool m_openGives = true;

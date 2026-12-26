@@ -45,10 +45,9 @@ DMXUSBWidget::Type VinceUSBDMX512::type() const
 
 bool VinceUSBDMX512::open(quint32 line, bool input)
 {
-    Q_UNUSED(line)
     Q_UNUSED(input)
 
-    if (DMXUSBWidget::open() == false)
+    if (DMXUSBWidget::open(line) == false)
         return false;
 
     if (iface()->clearRts() == false)
@@ -68,6 +67,9 @@ bool VinceUSBDMX512::open(quint32 line, bool input)
     if (iface()->write(startSequence) == false)
         qWarning() << Q_FUNC_INFO << name() << "START command failed";
 
+    // Not set by the thread as it starts: a stop() in between would be
+    // overruled, and wait for good.
+    m_running = true;
     start();
 
     return true;
@@ -220,7 +222,6 @@ void VinceUSBDMX512::run()
 
     QElapsedTimer timer;
 
-    m_running = true;
 
     while (m_running == true)
     {

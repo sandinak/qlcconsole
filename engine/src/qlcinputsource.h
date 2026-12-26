@@ -44,6 +44,11 @@ public:
     QLCInputSource(quint32 universe, quint32 channel, QThread * parent = 0);
     virtual ~QLCInputSource();
 
+    /** A new source with this one's channel, target and settings: its lamp's
+     *  values and parameters, its working mode and how its encoder counts.
+     *  A copied control or preset works from the board as the first did. */
+    QLCInputSource *createCopy() const;
+
     bool isValid() const;
 
     /** Get/set the input source universe */

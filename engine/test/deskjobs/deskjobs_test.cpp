@@ -48,6 +48,7 @@
 #include "showoperate.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "inputpatch.h"
 #include "qlcfile.h"
 #include "programmercontroller.h"
@@ -279,7 +280,7 @@ void DeskJobs_Test::aBoardWithNoDrawingIsOfferedItsRolesNeverSeeded()
     const QString said = notes.join('\n');
     QVERIFY2(said.contains(QStringLiteral("Back not given")) && said.contains(QStringLiteral("Blind")), qPrintable(said));
     QVERIFY2(said.contains(QStringLiteral("Grand Master not given")), qPrintable(said));
-    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in All Surfaces")), qPrintable(said));
 }
 
 /*****************************************************************************
@@ -364,6 +365,72 @@ void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
     desk->seedDefaults();
     QCoreApplication::processEvents();
     QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
+}
+
+void DeskJobs_Test::theXTouchsHitKeysAreTheShowsNotJobs()
+{
+    patchBoards(true);
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    desk->rebind();
+    QCoreApplication::processEvents();
+    // MARKER, NUDGE, CYCLE and DROP are H1 to H4; this computer gives none of them a job.
+    for (int i = 0; i < 4; ++i)
+    {
+        const quint32 key = quint32(212 + i);
+        QVERIFY(!desk->isDeskJobControl(1, key));
+        QTRY_VERIFY(cm->hitKeyOn(1, key) != nullptr);
+        QCOMPARE(int(cm->hitKeyOn(1, key)->target.id), HitButtons::cueHit(i + 1));
+        QVERIFY(cm->isBound(1, key));
+    }
+    // DROP given Fire Hit by an earlier 0.7 build: it is H4 all the same.
+    QVERIFY(desk->setJob(1, 215, QStringLiteral("fireHit")));
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) != nullptr);
+    // Another job this computer has on one: that job's.
+    QVERIFY(desk->setJob(1, 212, QStringLiteral("blackout")));
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(cm->hitKeyOn(1, 212) == nullptr);
+    QVERIFY(cm->hitKeyOn(1, 213) != nullptr);
+}
+
+void DeskJobs_Test::aBuskingBoardHasNoConsoleJobsOrHits()
+{
+    patchBoards(true);
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    desk->rebind();
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) != nullptr);
+    QVERIFY(!desk->isBusking(1));
+    const QString board = m_doc->inputOutputMap()->inputPatch(1)->profileName();
+    // This computer's desk on that board: a hazard key, the stop and GO.
+    const quint32 hazardKey = 210;
+    QVERIFY(desk->assignRole(D::HazardKill, 1, hazardKey));
+    QVERIFY(desk->assignRole(D::Go, 1, kGo));
+    QVERIFY(desk->assignRole(D::Stop, 1, kStop));
+    QVERIFY(desk->isLive(D::HazardKill) && desk->isLive(D::Go) && desk->isLive(D::Stop));
+    m_doc->hitButtons()->setBusking(board, true);
+    QCoreApplication::processEvents();
+    QVERIFY(desk->isBusking(1));
+    QVERIFY(!desk->isBusking(0));
+    // The hazard key and the stop never go; GO does.
+    QVERIFY(desk->isLive(D::HazardKill));
+    QVERIFY(desk->isLive(D::Stop));
+    QVERIFY(!desk->isLive(D::Go));
+    QTRY_VERIFY(cm->hitKeyOn(1, 215) == nullptr);
+    QVERIFY(!cm->isBound(1, 215));
+    // The show may use any key there, by hand.
+    cm->setBinding(CM::Binding(1, 215, CM::hit(7), CM::Momentary));
+    QCOMPARE(cm->bindingsOn(1, 215).count(), 1);
+    // A console job is refused there while it is played live.
+    QString why;
+    QVERIFY(!desk->setJob(1, 214, QStringLiteral("blackout"), &why));
+    // A Show console again: its hit keys are back, the hand-made trigger kept.
+    m_doc->hitButtons()->setBusking(board, false);
+    QVERIFY(desk->isLive(D::Go));
+    QTRY_VERIFY(cm->hitKeyOn(1, 214) != nullptr);
+    QCOMPARE(cm->bindingsOn(1, 215).count(), 1);
 }
 
 /* Bench XT25 (0.7): "should there be a board switch for this?" A key may be
@@ -465,11 +532,37 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     e->setOpenLayer(cue, t);
     QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
     QCOMPARE(cm->lamp(*cm->deskJobOn(0, kLoopKey)), CM::LampStandby);     // lit: a press would keep
-    // FF alone: two controls, nothing kept.
+    e->drop();
+    // Update's key alone is Replay: lit for a cue in edit that changes
+    // something, by the cue being picked and nothing else.
+    auto updateLamp = [&]() { return cm->lamp(*cm->deskJobOn(0, kFastForward)); };
+    st->markEdited(ShowTree::invalidId());
+    QCOMPARE(updateLamp(), CM::LampOff);
+    QTest::qWait(20);
+    QSignalSpy lamps(cm, &ControlMap::lampsChanged);
+    st->markEdited(cue);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    QTRY_VERIFY(!lamps.isEmpty());
+    st->markEdited(st->addCue(list, 0, QStringLiteral("All carried in")));
+    QCOMPARE(updateLamp(), CM::LampOff);
+    st->markEdited(cue);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(updateLamp(), CM::LampOff);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    send(0, kLatch, 127);       // Shift down: Update, with nothing to keep
+    QCOMPARE(updateLamp(), CM::LampOff);
+    send(0, kLatch, 0);
+    QCOMPARE(updateLamp(), CM::LampStandby);
+    e->setOpenLayer(cue, t);
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    // FF alone keeps nothing. It is Replay: the cue in edit plays again.
+    QVERIFY(!st->isReplaying());
     press(0, kFastForward);
-    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
-             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(st->isReplaying());
+    QVERIFY(e->hasPending());
     QCOMPARE(level(), 128);
+    st->stopPreview();
     // LOOP: recorded into the cue, its own.
     press(0, kLoopKey);
     QCOMPARE(level(), 128 + 2 * qRound(BoardCueEdit::levelStep(false)));
@@ -492,6 +585,11 @@ void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
     QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("off in Operate")),
              qPrintable(blocked.last().at(0).toString()));
     QCOMPARE(level(), 128 + 3 * qRound(BoardCueEdit::levelStep(false)));
+    // Update's key alone is no Replay there.
+    press(0, kFastForward);
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
+             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(!st->isReplaying());
     m_doc->setMode(Doc::Design);
 }
 
@@ -952,7 +1050,7 @@ void DeskJobs_Test::noConsoleKeyIsLiveUntilTheFirstShowIsReady()
     press(0, kBlackout);
 }
 
-/* Re-review 6: Use Its Desk Roles… says which board a role left. */
+/* Re-review 6: Use Its GO, Back and Grand Master… says which board a role left. */
 void DeskJobs_Test::useTypeRolesNamesTheBoardARoleLeft()
 {
     patchBoards();                      // the P1-M: GO on PLAY, learned

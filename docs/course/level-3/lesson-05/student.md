@@ -134,7 +134,7 @@ has its own switch, and its own PIN.
   two taps.
 - **This computer's desk.** A MIDI desk's STOP, Grand Master, GO and Back
   belong to the computer, not the show: learn them once in
-  **Control ▸ Control Surfaces… ▸ Desk Roles** and they work in every show opened
+  **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards** and they work in every show opened
   there. GO is one press on the Run tab's list. If the show you open does not
   patch the desk, the footer shows a red **Desk not patched: Patch It** chip: click it to patch
   it. The show keeps its own stop too, so a computer with no desk learned
@@ -158,11 +158,11 @@ has its own switch, and its own PIN.
   the waiting change goes and both keys refuse.
 - **A board's home.** Everything a board does is set up in one window,
   **Control ▸ Control Surfaces…**, the same view the footer's Surfaces chip
-  opens. Pick the board on the left: its layout, **Set Up**, then its map
-  with what each control does, **Lamp Test…** and **Board Log…**. **Control
-  Map** is the table of what each control fires, with the emergency stop and
-  the encoder bank; **Triggers and Jobs** says where each job stands;
-  **Board Options** holds feedback and controller setup.
+  opens. Pick the board on the left, plugged in or not. **Keys** is its
+  drawing: click a key to see its job or change it. **Key List** is the same
+  as a list you can search, and **Options** has its layout and setup. **Add…**
+  puts in a board you don't have with you. **All Surfaces** has this
+  computer's GO and STOP and the table of every trigger.
   **Connections ▸ Devices** keeps only the device and the universe the
   board is patched to.
 - **A pad board with no Shift key.** On an Akai LPD8 every pad looks the
@@ -170,9 +170,9 @@ has its own switch, and its own PIN.
   **Pad 1 held + Pad 8**, two hands apart. One knocked pad never stops the
   show.
 - **A desk that needs its own setting.** Some desks must be set on the
-  device itself first: a PMJ Black 1 straight from the factory lights the
+  device itself first: a PMJ Blackout X1 straight from the factory lights the
   wrong keys, an APC40 mkII must be in Ableton mode. **Control ▸ Control
-  Surfaces… ▸ Board Options ▸ Controller setup ▸ Set Up…** checks it and fixes it (**Align
+  Surfaces…**, the board's **Options ▸ Controller Setup…** checks it and fixes it (**Align
   Lamps**, with a backup and **Undo Align**). Do it before the show, not in
   Operate. A desk that never shows up at all is usually power or the cable:
   **Rescan** says so.

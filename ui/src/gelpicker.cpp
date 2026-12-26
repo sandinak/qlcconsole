@@ -29,6 +29,7 @@
 #include <QStringListModel>
 #include <QVBoxLayout>
 
+#include "apputil.h"
 #include "colourmatch.h"
 #include "gellibrary.h"
 #include "gelpicker.h"
@@ -84,7 +85,7 @@ GelPicker::GelPicker(QWidget *parent, const QString &current)
     QLabel *note = new QLabel(tr("A gel is the colour it makes of a tungsten lamp. Each light makes it "
                                  "as near as its own LEDs can; colour wheels take the nearest slot."), this);
     note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(note);
     v->addWidget(note);
 
     QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, this);

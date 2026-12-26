@@ -87,26 +87,43 @@ var SPREAD = (function() {
         return Math.max(0, Math.min(1, frac)) * spread;
     };
 
+    /** Head @p i's partner across the target's line, -1 without one. */
+    S.mirrorOf = function(fixtures, i) {
+        var m = S.num(fixtures[i].mirrorOf, -1);
+        return m >= 0 && m < fixtures.length ? m : -1;
+    };
+
     /** When each head is reached: { at, last } -- at[i] in seconds from
      *  the start (S.arrival() of S.front(), a Float64Array in the heads'
      *  order), last the latest. Worked out again only when the heads'
      *  places (inputs._placesBuilt), how many there are, @p from, @p seed,
      *  @p spread or @p edge change: kept in @p state between ticks, not
-     *  redone a head a tick. */
-    S.arrivals = function(fixtures, inputs, from, seed, spread, edge, state) {
+     *  redone a head a tick.
+     *  @p match (Edge Match: Left and Right): a head and its partner across
+     *  the target's line (fixture.mirrorOf: effect.mirrorPairs) are reached
+     *  together, as one head half way between their two distances with one
+     *  Edge nudge -- so a rig that isn't quite mirrored still matches. Not
+     *  for a front in from stage left or right: that one is meant to reach
+     *  the sides apart. A head with no partner is as without it. */
+    S.arrivals = function(fixtures, inputs, from, seed, spread, edge, state, match) {
+        match = match === true && from !== 3 && from !== 4;
         var n = fixtures.length, built = inputs._placesBuilt;
         var c = state ? state._spreadAt : undefined;
         if (c !== undefined && built !== undefined && c.built === built && c.n === n
-            && c.from === from && c.seed === seed && c.spread === spread && c.edge === edge)
+            && c.from === from && c.seed === seed && c.spread === spread && c.edge === edge
+            && c.match === match)
             return c;
         var reach = S.front(inputs, from);
         var at = new Float64Array(n), last = 0;
         for (var i = 0; i < n; i++) {
-            at[i] = S.arrival(reach(fixtures[i]), i, seed, spread, edge);
+            var m = match ? S.mirrorOf(fixtures, i) : -1;
+            at[i] = m < 0 ? S.arrival(reach(fixtures[i]), i, seed, spread, edge)
+                          : S.arrival((reach(fixtures[i]) + reach(fixtures[m])) / 2,
+                                      Math.min(i, m), seed, spread, edge);
             if (at[i] > last)
                 last = at[i];
         }
-        c = { built: built, n: n, from: from, seed: seed, spread: spread, edge: edge,
+        c = { built: built, n: n, from: from, seed: seed, spread: spread, edge: edge, match: match,
               at: at, last: last };
         if (state && built !== undefined)
             state._spreadAt = c;

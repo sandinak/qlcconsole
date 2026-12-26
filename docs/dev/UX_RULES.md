@@ -146,7 +146,7 @@ A label ends in the single character "…" exactly when a dialog (including a co
 
 ### UX-10 No shortcut typed into a label
 
-A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫), New (⇧⌘N)).
+A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫)).
 
 - **Why:** 2026-11-02 menu canon §3.2.
 - **Check:** `menuwords_test::everyMenuLabelIsTitleCase` (enforced)
@@ -449,7 +449,7 @@ A context menu reads in bands: open or edit it, act on it live (test, locate, so
 
 ### UX-80 A menu stays short: areas become submenus
 
-A top-level menu has at most 14 items; past that, items go into submenus named by area (Align ▸, Layer ▸, Export ▸). A submenu never holds a single item, and the same action has the same words and the same band in every menu.
+A top-level menu has at most 16 items; past that, items go into submenus named by area (Align ▸, Layer ▸, Export ▸). A submenu never holds a single item, and the same action has the same words and the same band in every menu.
 
 - **Why:** 2026-11-17: "if they're long consider submenus by area"; Connections rows and the Fixture Manager's fixture menu had grown past 15 items.
 - **Check:** `contextmenus_test::everyMenuKeepsTheLaws` (enforced)
@@ -1086,7 +1086,7 @@ Budget 5 clicks. From: docs/features/show-control.md GO from the game controller
 
 Budget 5 clicks. From: docs/features/show-control.md Pad Run, show-tree.md Hits; ROADMAP_045_050 item 3. Rules: UX-45, UX-61.
 
-- **Student:** A cue has a hit under it; arm the pad, pull RT.
+- **Student:** A cue has a hit under it; arm the pad, hold RT and press A.
 - **Pro:** One HIT button on the Virtual Console fires the same armed hit (narrowest place wins).
 - **Manual:** Needs a game pad, and the hit is shown by roadmap item 3 (hit-visible); the walker can't arm a pad.
 
@@ -1094,9 +1094,9 @@ Budget 5 clicks. From: docs/features/show-control.md Pad Run, show-tree.md Hits;
 |---|---|---|---|---|
 | 1 | any | Run tab | the cue list, NEXT on the first cue | 1 |
 | 2 | Run | Switch to Operate *(manual)* | LIVE; hits fire in Operate only | 1 |
-| 3 | Run | Pad: Tools ▸ Pad: Run *(manual)* | Pad: Run, and the hit named (Hit: Staff Slam) | 1 |
+| 3 | Run | Pad: Tools ▸ Pad: Run *(manual)* | Pad: Run, and the hit buttons named once armed (A H1 Staff Slam) | 1 |
 | 4 | the pad | hold LB + RB for half a second *(manual)* | Pad: ARMED; the Run tab, the Pad chip and the phone Run page all name the same hit | 1 |
-| 5 | the pad | armed, pull RT *(manual)* | the hit fires; the three surfaces still agree; no GO happened | 1 |
+| 5 | the pad | armed, hold RT and press A *(manual)* | the hit fires; the three surfaces still agree; no GO happened | 1 |
 
 ## How to add a rule
 

@@ -116,7 +116,7 @@ function drawPage(data) {
 
 function nextPage() {
  currentPage++;
- if (currentPage * channelsPerPage > 512) {
+ if (currentPage > Math.ceil(512 / channelsPerPage)) {
    currentPage = 1;
  }
  var pgObj = document.getElementById("pageDiv");
@@ -126,7 +126,7 @@ function nextPage() {
 
 function previousPage() {
  if (currentPage === 1) {
-   currentPage = (512 / channelsPerPage);
+   currentPage = Math.ceil(512 / channelsPerPage);
  } else {
    currentPage--;
  }
