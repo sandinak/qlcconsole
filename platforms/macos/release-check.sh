@@ -488,7 +488,7 @@ v="$(plist "$I" LSMinimumSystemVersion)"; [ "$v" = "$MIN_OS" ] && pass plist.min
 v="$(plist "$I" CFBundleExecutable)"; [ -n "$v" ] && [ -x "$C/MacOS/$v" ] && pass plist.executable "$v" || fail plist.executable "'$v' is not an executable in MacOS/"
 v="$(plist "$I" CFBundleIconFile)"; [ -n "$v" ] && [ -s "$C/Resources/$v" ] && pass plist.icon "$v" || fail plist.icon "'$v' not in Resources/"
 v="$(plist "$I" CFBundlePackageType)"; [ "$v" = APPL ] && pass plist.package-type || fail plist.package-type "'$v'"
-for k in NSMicrophoneUsageDescription NSLocalNetworkUsageDescription; do
+for k in NSMicrophoneUsageDescription NSLocalNetworkUsageDescription NSBluetoothAlwaysUsageDescription; do
   v="$(plist "$I" $k)"; [ -n "$v" ] && pass "plist.$k" || fail "plist.$k" "missing (the app uses it: macOS refuses access without it)"
 done
 # Document types: every claimed extension has a name, a role and an icon that

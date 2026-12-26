@@ -39,6 +39,7 @@
 #include "patchlabelsdialog.h"
 #include "lengthspinbox.h"
 #include "patchlabels.h"
+#include "ptouchprinter.h"
 
 namespace
 {
@@ -115,8 +116,10 @@ PatchLabelsDialog::PatchLabelsDialog(const QList<PatchList::Row> &all,
     m_sheet->setObjectName(QStringLiteral("labelSheet"));
     foreach (const PatchLabels::Sheet &s, PatchLabels::sheets())
         m_sheet->addItem(s.name, s.key);
-    m_sheet->setToolTip(tr("The Brother PT-P710BT preset prints through Brother's macOS driver "
-                           "(P-touch), and picks that printer when it is there"));
+    m_sheet->setToolTip(PTouch::isSupported()
+                            ? tr("The Brother PT-P710BT preset prints straight to the P-touch over USB or "
+                                 "Bluetooth; it needs no driver")
+                            : tr("The Brother PT-P710BT preset picks that printer when it is installed"));
     form->addRow(tr("Stock:"), m_sheet);
 
     m_tape = new QComboBox(this);
@@ -194,7 +197,15 @@ PatchLabelsDialog::PatchLabelsDialog(const QList<PatchList::Row> &all,
         m_printerFound->setToolTip(tr("Its stock is picked when you have not chosen another, and "
                                       "Print... goes to it"));
     }
-    m_printerFound->setVisible(brother != nullptr);
+    /* On USB it needs no queue. */
+    const bool onUsb = PTouch::isSupported() && PTouch::isConnected();
+    if (onUsb)
+    {
+        m_printerFound->setText(tr("Brother PT-P710BT found on USB"));
+        m_printerFound->setToolTip(tr("Its stock is picked when you have not chosen another, and "
+                                      "Print... goes straight to it"));
+    }
+    m_printerFound->setVisible(brother != nullptr || onUsb);
     root->addWidget(m_printerFound);
 
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
@@ -203,8 +214,14 @@ PatchLabelsDialog::PatchLabelsDialog(const QList<PatchList::Row> &all,
     save->setToolTip(tr("Save the labels as a PDF to print later (at 100%, actual size)"));
     QPushButton *printBtn = btns->addButton(tr("Print…"), QDialogButtonBox::AcceptRole);
     printBtn->setObjectName(QStringLiteral("printLabels"));
-    printBtn->setToolTip(tr("Print the labels through the system's print dialog"));
+    printBtn->setToolTip(tr("Print the labels: straight to a P-touch for its stock, "
+                            "else through the system's print dialog"));
     printBtn->setDefault(true);
+    m_printStatus = new QLabel(this);
+    m_printStatus->setObjectName(QStringLiteral("labelPrintStatus"));
+    m_printStatus->setWordWrap(true);
+    m_printStatus->hide();
+    root->addWidget(m_printStatus);
     root->addWidget(btns);
 
     /* What was used last: what is in the printer. */
@@ -216,7 +233,7 @@ PatchLabelsDialog::PatchLabelsDialog(const QList<PatchList::Row> &all,
     {
         stock = saved;
     }
-    else if (!m_brother.isEmpty())
+    else if (!m_brother.isEmpty() || onUsb)
     {
         foreach (const PatchLabels::Sheet &s, PatchLabels::sheets())
         {
@@ -404,8 +421,37 @@ bool PatchLabelsDialog::print(QPrinter *printer, QString *error) const
     return PatchLabels::paint(printer, rows(), sheet(), options(), error);
 }
 
+bool PatchLabelsDialog::printsOverUsb()
+{
+    if (!PTouch::isSupported())
+        return false;
+    /* A queue someone set up for it still works when it isn't on this
+       Mac's USB (another Mac shares it). */
+    return PTouch::isConnected() || brotherPrinter(installedPrinters()) == nullptr;
+}
+
+QList<QImage> PatchLabelsDialog::tapePictures() const
+{
+    const PatchLabels::Sheet s = sheet();
+    QList<QImage> out;
+    if (!s.tape)
+        return out;
+    foreach (const PatchList::Row &r, rows())
+        out << PatchLabels::tapePicture(r, s, options(), PTouch::kDpi);
+    return out;
+}
+
 void PatchLabelsDialog::slotPrint()
 {
+    if (!sheet().printer.isEmpty() && printsOverUsb())
+    {
+        const PTouchUi::Answer a = PTouchUi::print(this, tapePictures(), tapeWidth(), tr("Save PDF…"),
+                                                   m_printStatus);
+        if (a == PTouchUi::SaveInstead)
+            slotSave();
+        if (a != PTouchUi::SystemDialog)
+            return;
+    }
     QPrinter printer(QPrinter::HighResolution);
     setUpPrinter(&printer);
     QPrintDialog dlg(&printer, this);

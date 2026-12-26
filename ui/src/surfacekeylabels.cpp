@@ -23,6 +23,7 @@
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPdfWriter>
+#include <QPointer>
 #include <QPrinter>
 #include <QComboBox>
 #include <QVBoxLayout>
@@ -44,6 +45,7 @@
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
 #include "patchlabelsdialog.h"
+#include "ptouchprinter.h"
 #include "measurementunits.h"
 #include "surfacepages.h"
 #include "surfacemap.h"
@@ -64,6 +66,14 @@ void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, i
     f.setPixelSize(qMax(1, int(used * mm)));
     p.setFont(f);
     p.drawText(rect, flags, lines.join(QLatin1Char('\n')));
+}
+
+/** The picture says how large it is, so a program that imports it (P-touch Editor) places it at the label's size. */
+void atRealSize(QImage &img)
+{
+    const int dotsAMetre = qRound(SurfaceKeyLabels::kTapeDpi / 0.0254);
+    img.setDotsPerMeterX(dotsAMetre);
+    img.setDotsPerMeterY(dotsAMetre);
 }
 
 QString safeName(const QString &s)
@@ -877,6 +887,7 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
     img.fill(1);
     img.setColor(0, qRgb(0, 0, 0));
     img.setColor(1, qRgb(255, 255, 255));
+    atRealSize(img);
     QPainter p(&img);
     p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setPen(QColor(Qt::black));
@@ -1070,6 +1081,7 @@ QImage SurfaceKeyLabels::tapeLabel(const Key &key, int tapeMm)
     img.fill(1);
     img.setColor(0, qRgb(0, 0, 0));
     img.setColor(1, qRgb(255, 255, 255));
+    atRealSize(img);
     QPainter p(&img);
     p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setPen(QColor(Qt::black));
@@ -1279,6 +1291,7 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     , m_stockLine(new QLabel(this))
     , m_sizes(new QLabel(this))
     , m_preview(new QLabel(this))
+    , m_printStatus(new QLabel(this))
 {
     setObjectName(QStringLiteral("surfaceKeyLabelsDialog"));
     setWindowTitle(tr("Print Key Labels"));
@@ -1348,6 +1361,10 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     m_preview->setAlignment(Qt::AlignCenter);
     m_preview->setMinimumHeight(60);
     v->addWidget(m_preview);
+    m_printStatus->setObjectName(QStringLiteral("keyLabelPrintStatus"));
+    m_printStatus->setWordWrap(true);
+    m_printStatus->hide();
+    v->addWidget(m_printStatus);
     QDialogButtonBox *buttons = new QDialogButtonBox(this);
     QPushButton *pdf = buttons->addButton(tr("Save PDF…"), QDialogButtonBox::ActionRole);
     QPushButton *png = buttons->addButton(tr("Save PNGs…"), QDialogButtonBox::ActionRole);
@@ -1697,53 +1714,132 @@ void SurfaceKeyLabelsDialog::slotSavePngs()
         QMessageBox::warning(this, tr("Save Key Labels"), tr("Could not save the pictures:\n%1").arg(error));
 }
 
+namespace
+{
+QList<QImage> stripPictures(const QList<SurfaceKeyLabels::Strip> &strips, int chosenMm)
+{
+    QList<QImage> out;
+    for (const SurfaceKeyLabels::Strip &st : strips)
+        out << SurfaceKeyLabels::stripLabel(st, chosenMm);
+    return out;
+}
+
+/** "Load 9 mm TZe tape in the printer for SAVE to ENTER." */
+QString loadText(const QPair<int, QList<SurfaceKeyLabels::Strip>> &group)
+{
+    QStringList rows;
+    for (const SurfaceKeyLabels::Strip &st : group.second)
+        rows << st.name;
+    // units-ok: the tape's product size, as sold
+    return SurfaceKeyLabelsDialog::tr("Load %1 mm TZe tape in the printer for %2.").arg(group.first)
+        .arg(rows.join(QStringLiteral(", ")));
+}
+}
+
+QList<QImage> SurfaceKeyLabelsDialog::tapePictures() const
+{
+    if (rowStrips())
+        return stripPictures(strips(), tapeMm());
+    QList<QImage> out;
+    if (tapeMm() > 0)
+    {
+        for (const SurfaceKeyLabels::Key &k : keys())
+            out << SurfaceKeyLabels::tapeLabel(k, tapeMm());
+    }
+    return out;
+}
+
 bool SurfaceKeyLabelsDialog::printStrips(QPrinter *printer, const QList<SurfaceKeyLabels::Strip> &strips, int mm,
                                          QString *error)
 {
     return SurfaceKeyLabels::paintStrips(printer, strips, mm, error);
 }
 
+void SurfaceKeyLabelsDialog::pTouchStrips(const TapeGroups &groups, const QString &before)
+{
+    if (groups.isEmpty())
+        return;
+    const int mm = groups.first().first;
+    const QList<SurfaceKeyLabels::Strip> rows = groups.first().second;
+    QStringList lead;
+    if (!before.isEmpty())
+        lead << before;
+    // More than one tape in this print: say which goes in now, and again if it fails.
+    const bool swaps = groups.size() > 1 || !before.isEmpty();
+    if (swaps)
+        lead << loadText(groups.first());
+    const QPointer<SurfaceKeyLabelsDialog> self(this);
+    const QString profile = m_profile, mode = m_mode;
+    const PTouchUi::Answer a = PTouchUi::print(
+        this, stripPictures(rows, mm), mm, tr("Save PNGs…"), m_printStatus, lead.join(QLatin1Char('\n')),
+        [self, groups, profile, mode, rows, swaps](bool ok, const QString &message) {
+            // What came out is kept with the dialog closed too.
+            if (ok)
+                LabelStripOffer::notePrinted(profile, mode, rows);
+            if (self.isNull() || !self->isVisible())
+                return;
+            if (ok)
+                self->pTouchStrips(groups.mid(1), tr("Printed."));
+            else if (swaps)
+                self->pTouchStrips(groups, message);
+        });
+    if (a == PTouchUi::SaveInstead)
+        slotSavePngs();
+    else if (a == PTouchUi::SystemDialog)
+        systemPrintStrips(groups);
+}
+
+void SurfaceKeyLabelsDialog::systemPrintStrips(const TapeGroups &groups)
+{
+    /* A print job a tape: the printer's tape is loaded by hand, so each
+       width is asked for before its rows (12 mm, then 9 mm for a narrow gap). */
+    QPrinter printer(QPrinter::HighResolution);
+    for (int i = 0; i < groups.size(); ++i)
+    {
+        if (groups.size() > 1
+            && QMessageBox::question(this, tr("Print Label Strips"), loadText(groups.at(i)),
+                                     QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+            break;
+        SurfaceKeyLabels::setUpStripPrinter(&printer, groups.at(i).second, groups.at(i).first);
+        if (i == 0)
+        {
+            QPrintDialog dlg(&printer, this);
+            dlg.setWindowTitle(tr("Print Key Labels"));
+            if (dlg.exec() != QDialog::Accepted)
+                return;
+        }
+        QString error;
+        if (!printStrips(&printer, groups.at(i).second, groups.at(i).first, &error))
+        {
+            QMessageBox::warning(this, tr("Print Key Labels"), tr("Could not print the labels:\n%1").arg(error));
+            break;
+        }
+        LabelStripOffer::notePrinted(m_profile, m_mode, groups.at(i).second);
+    }
+}
+
 void SurfaceKeyLabelsDialog::slotPrint()
 {
-    QPrinter printer(QPrinter::HighResolution);
+    const bool toPTouch = tapeMm() > 0 && PatchLabelsDialog::printsOverUsb();
     if (rowStrips())
     {
-        /* A print job a tape: the printer's tape is loaded by hand, so each
-           width is asked for before its rows (12 mm, then 9 mm for a narrow gap). */
-        const QList<QPair<int, QList<SurfaceKeyLabels::Strip>>> groups = SurfaceKeyLabels::byTape(strips(), tapeMm());
-        for (int i = 0; i < groups.size(); ++i)
-        {
-            QStringList rows;
-            for (const SurfaceKeyLabels::Strip &st : groups.at(i).second)
-                rows << st.name;
-            if (groups.size() > 1)
-            {
-                // units-ok: the tape's product size, as sold
-                const QString ask = tr("Load %1 mm TZe tape in the printer for %2.").arg(groups.at(i).first)
-                                        .arg(rows.join(QStringLiteral(", ")));
-                if (QMessageBox::question(this, tr("Print Label Strips"), ask,
-                                          QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
-                    break;
-            }
-            SurfaceKeyLabels::setUpStripPrinter(&printer, groups.at(i).second, groups.at(i).first);
-            if (i == 0)
-            {
-                QPrintDialog dlg(&printer, this);
-                dlg.setWindowTitle(tr("Print Key Labels"));
-                if (dlg.exec() != QDialog::Accepted)
-                    return;
-            }
-            QString error;
-            if (!printStrips(&printer, groups.at(i).second, groups.at(i).first, &error))
-            {
-                QMessageBox::warning(this, tr("Print Key Labels"), tr("Could not print the labels:\n%1").arg(error));
-                break;
-            }
-            LabelStripOffer::notePrinted(m_profile, m_mode, groups.at(i).second);
-        }
+        const TapeGroups groups = SurfaceKeyLabels::byTape(strips(), tapeMm());
+        if (toPTouch && !groups.isEmpty())
+            pTouchStrips(groups);
+        else
+            systemPrintStrips(groups);
         return;
     }
-    else if (tapeMm() > 0)
+    if (toPTouch)
+    {
+        const PTouchUi::Answer a = PTouchUi::print(this, tapePictures(), tapeMm(), tr("Save PNGs…"), m_printStatus);
+        if (a == PTouchUi::SaveInstead)
+            slotSavePngs();
+        if (a != PTouchUi::SystemDialog)
+            return;
+    }
+    QPrinter printer(QPrinter::HighResolution);
+    if (tapeMm() > 0)
         SurfaceKeyLabels::setUpPrinter(&printer, keys(), tapeMm());
     else
     {

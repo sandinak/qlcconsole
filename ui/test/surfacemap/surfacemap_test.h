@@ -298,6 +298,9 @@ private slots:
      *  never offered. With QLC_SHOT_DIR, the board's map and the dialog. */
     void theNanoKontrol2AndTheMaizeDmxPrintTheirStrips();
     void theXTouchOffersNewStripsWhenAKeysJobChanges();
+    /** Print… straight to a P-touch (a stand-in): the rows of one tape, then the next tape asked for;
+     *  one that isn't in is asked for again; every row that came out is kept as printed. */
+    void thePTouchPrintsStripsATapeAtATime();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces
