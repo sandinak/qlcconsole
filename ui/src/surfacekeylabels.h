@@ -52,8 +52,9 @@ class Doc;
  * key. A sheet is a PDF with a cut-out square at the board's real key size
  * for each key, the job in it, one set per surface page; or one label per
  * key on tape (12, 18 or 24 mm TZe) at the Brother P-touch CUBE's 180 dpi,
- * written as a PDF or PNGs, or printed through the system's print dialog:
- * the system has the printer, there is no Bluetooth code here.
+ * written as a PDF or PNGs (that carry their real size), or printed: on a
+ * Mac straight to a PT-P710BT over USB (PTouch: Brother has no Mac printer
+ * driver), else through the system's print dialog.
  *
  * A key's size is its drawing's size times the layout's "unitMm"
  * (SurfaceLayout::unitMm(), measured off the published size: check it with
@@ -313,6 +314,8 @@ public:
     QList<SurfaceKeyLabels::Cover> covers() const;
     /** What the board's labels are stuck on, in words, and the tape to buy. */
     QString stockLine() const;
+    /** The labels on tape as they print, one a label (none for a sheet). */
+    QList<QImage> tapePictures() const;
     bool savePdf(const QString &path, QString *error = nullptr) const;
     bool savePngs(const QString &dir, QStringList *made = nullptr, QString *error = nullptr) const;
 
@@ -327,6 +330,14 @@ private:
     void notePrinted() const;
     /** Print @p strips on @p printer, set up for their tape. */
     bool printStrips(QPrinter *printer, const QList<SurfaceKeyLabels::Strip> &strips, int mm, QString *error);
+    /** Rows by the tape they take (SurfaceKeyLabels::byTape()). */
+    using TapeGroups = QList<QPair<int, QList<SurfaceKeyLabels::Strip>>>;
+    /** The first of @p groups straight to the P-touch, then the next once it
+     *  is out, its tape asked for; one that fails is asked for again.
+     *  @p before: how the one before went. */
+    void pTouchStrips(const TapeGroups &groups, const QString &before = QString());
+    /** @p groups through the system's print dialog, a job a tape. */
+    void systemPrintStrips(const TapeGroups &groups);
 
     QList<SurfaceKeyLabels::Page> m_pages;
     QString m_title;
@@ -347,6 +358,7 @@ private:
     QLabel *m_stockLine;
     QLabel *m_sizes;
     QLabel *m_preview;
+    QLabel *m_printStatus;
 };
 
 /**

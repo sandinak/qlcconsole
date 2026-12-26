@@ -36,6 +36,9 @@
 #include <QPaintEvent>
 #include <QRadioButton>
 #include <QPointer>
+#include <QMessageBox>
+#include <QTimer>
+#include <QMutex>
 #include <QtTest>
 #include <QThread>
 
@@ -70,6 +73,7 @@
 #include "apputil.h"
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
+#include "ptouchprinter.h"
 #include "track.h"
 #include "show.h"
 #include "boardtransport.h"
@@ -6512,6 +6516,127 @@ void SurfaceMap_Test::boardShots()
     }
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+namespace
+{
+/* A PT-P710BT with @a tape in it: what it is sent, by the tape each page is for. */
+struct TapePrinter
+{
+    QMutex lock;            // its link runs on the print's thread
+    int tape = 9;
+    QList<int> printed;
+};
+
+class TapeLink final : public PTouch::Link
+{
+public:
+    explicit TapeLink(TapePrinter *p) : m_p(p) {}
+    bool open(QString *) override { return true; }
+    bool write(const QByteArray &bytes) override
+    {
+        QMutexLocker l(&m_p->lock);
+        if (bytes == PTouch::statusRequest())
+        {
+            m_out += status(PTouch::Reply);
+            return true;
+        }
+        const qsizetype at = bytes.indexOf(QByteArray::fromHex("1b697a"));     // the page's media: its tape is byte 5
+        m_p->printed << int(bytes.at(at + 5));
+        m_out += status(PTouch::Completed);
+        return true;
+    }
+    QByteArray read(int max, int) override
+    {
+        const QByteArray b = m_out.left(max);
+        m_out.remove(0, b.size());
+        return b;
+    }
+    bool isThere() override { return true; }
+    void close() override {}
+
+private:
+    QByteArray status(int type) const
+    {
+        QByteArray b = QByteArray::fromHex("802042307630") + QByteArray(26, '\0');
+        b[10] = char(m_p->tape);
+        b[11] = char(1);
+        b[18] = char(type);
+        return b;
+    }
+    TapePrinter *m_p;
+    QByteArray m_out;
+};
+}
+
+void SurfaceMap_Test::thePTouchPrintsStripsATapeAtATime()
+{
+    const QString nk = QStringLiteral("KORG nanoKONTROL2");
+    auto forget = [nk]() {
+        QSettings().remove(LabelStripOffer::settingKey(nk));
+        QSettings().remove(LabelStripOffer::wordsKey(nk));
+        PTouch::setLinkForTest(nullptr, false);
+    };
+    forget();
+    auto back = qScopeGuard(forget);
+    TapePrinter printer;
+    PTouch::setLinkForTest([&printer]() { return new TapeLink(&printer); }, true);
+
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    QWidget parent;
+    LabelStripOffer *o = LabelStripOffer::offer(m_doc, 0, nk, &parent);
+    QVERIFY(o != nullptr);
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    dlg->show();
+    // S 1 to S 8 takes 9 mm tape, the two others 6 mm.
+    QCOMPARE(int(dlg->strips().size()), 3);
+
+    /* Each box: 9 mm is in; its Load 6 mm is not heeded, so the printer says
+       so and the 6 mm is asked for again; then it is in. */
+    QStringList asked;
+    QTimer hand;
+    hand.setInterval(20);
+    connect(&hand, &QTimer::timeout, &hand, [&]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box == nullptr || box->property("answered").toBool())
+            return;
+        box->setProperty("answered", true);
+        asked << box->informativeText();
+        if (asked.size() == 3)
+        {
+            QMutexLocker l(&printer.lock);
+            printer.tape = 6;
+        }
+        QAbstractButton *print = box->findChild<QAbstractButton *>(QStringLiteral("ptouchPrint"));
+        if (print != nullptr && asked.size() < 4)
+            print->click();
+        else
+            box->reject();
+    });
+    hand.start();
+    QTest::mouseClick(dlg->findChild<QPushButton *>(QStringLiteral("keyLabelPrint")), Qt::LeftButton);
+    auto printed = [&printer]() {
+        QMutexLocker l(&printer.lock);
+        return printer.printed;
+    };
+    QTRY_COMPARE(printed(), QList<int>({ 9, 6, 6 }));
+    QTRY_VERIFY(!PTouchJob::isPrinting());
+    settle();
+    hand.stop();
+    QVERIFY2(asked.size() == 3, qPrintable(asked.join(QLatin1Char('|'))));
+    QVERIFY2(asked.at(0).startsWith(QStringLiteral("Load 9 mm TZe tape in the printer for S 1 to S 8.")), qPrintable(asked.at(0)));
+    QVERIFY2(asked.at(1).startsWith(QStringLiteral("Printed.\nLoad 6 mm")), qPrintable(asked.at(1)));
+    QVERIFY2(asked.at(2).contains(QStringLiteral("has 9 mm tape in it")) && asked.at(2).contains(QStringLiteral("Load 6 mm")),
+             qPrintable(asked.at(2)));
+    QCOMPARE(dlg->findChild<QLabel *>(QStringLiteral("keyLabelPrintStatus"))->text(), QStringLiteral("Printed."));
+    // What came out is kept: every row, so nothing to offer again.
+    QCOMPARE(int(QSettings().value(LabelStripOffer::wordsKey(nk)).toMap().size()), 3);
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, nk, &parent) == nullptr);
+    delete dlg;
 }
 
 void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()

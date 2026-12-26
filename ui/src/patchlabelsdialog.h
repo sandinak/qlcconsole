@@ -70,6 +70,10 @@ public:
     /** The installed printer the Brother preset is for: "PT-P710BT" or
      *  "PT-P710" in its name, description or model. Null if none. */
     static const InstalledPrinter *brotherPrinter(const QList<InstalledPrinter> &printers);
+    /** Tape labels go straight to the P-touch over USB (PTouchUi::print()),
+     *  not through the system's print dialog: on a Mac, unless the only way
+     *  to it is a queue someone installed. */
+    static bool printsOverUsb();
 
     PatchLabelsDialog(const QList<PatchList::Row> &all, const QList<PatchList::Row> &selected,
                       const QString &title, const QString &suggestedFile, QWidget *parent = NULL);
@@ -114,6 +118,9 @@ public:
      *  set) if it cannot. */
     bool print(QPrinter *printer, QString *error = NULL) const;
 
+    /** The labels as the P-touch takes them (none for a sheet of labels). */
+    QList<QImage> tapePictures() const;
+
 public slots:
     void slotSave();
     void slotPrint();
@@ -138,6 +145,7 @@ private:
     QLabel *m_preview;
     QLabel *m_count;
     QLabel *m_printerFound;
+    QLabel *m_printStatus;
 };
 
 /** @} */

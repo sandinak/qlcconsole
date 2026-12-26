@@ -23,6 +23,12 @@
 #include <QDir>
 #include <QFile>
 #include <QtTest>
+#include <QAbstractButton>
+#include <QMessageBox>
+#include <QLabel>
+#include <QPainter>
+#include <QThread>
+#include <QTimer>
 #include <functional>
 #include <QHash>
 #include <QJsonObject>
@@ -31,6 +37,8 @@
 #include "keylabels_test.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
+#include "measurementunits.h"
+#include "ptouchprinter.h"
 #include "hitbuttons.h"
 #include "pageset.h"
 
@@ -612,6 +620,326 @@ void KeyLabels_Test::aStripPrintsAtTheTapesSize()
     // Nothing to print: said, no PDF.
     QVERIFY(!KL::writeStripPdf(dir.filePath(QStringLiteral("none.pdf")), QList<KL::Strip>(), 12, &error));
     QVERIFY(!error.isEmpty());
+}
+
+void KeyLabels_Test::aSavedPictureCarriesItsRealSize()
+{
+    const QList<KL::Strip> strips = stripsOf(SurfaceLayout::forProfile(kXTouch), xTouchJob);
+    QTemporaryDir dir;
+    const QStringList pngs = KL::writeStripPngs(dir.path(), strips, 12);
+    QCOMPARE(pngs.size(), 2);
+    const QImage strip(pngs.first());
+    QVERIFY(strip.dotsPerMeterX() > 0);
+    const double mm = strip.width() * 1000.0 / strip.dotsPerMeterX();
+    QVERIFY2(qAbs(mm - strips.first().lengthMm) < 0.2, qPrintable(QString::number(mm)));
+    QVERIFY(qAbs(strip.height() * 1000.0 / strip.dotsPerMeterY() - KL::printableMm(12)) < 0.2);
+    // One label a key, the same.
+    KL::Key key;
+    key.text = QStringLiteral("GO");
+    key.mm = QSizeF(20, 10);
+    const QStringList one = KL::writeTapePngs(dir.path(), { key }, 12);
+    QCOMPARE(one.size(), 1);
+    const QImage label(one.first());
+    QVERIFY(qAbs(label.width() * 1000.0 / label.dotsPerMeterX() - 20) < 0.2);
+}
+
+namespace
+{
+QByteArray statusOf(int type, int tapeMm = 12, int errors = 0)
+{
+    // A real PT-P710BT's answer with 24 mm tape in, ready; the rest as asked.
+    QByteArray b = QByteArray::fromHex("8020423076300000000018010100000000000000000000000108000000000000");
+    b[8] = char(errors & 0xff);
+    b[9] = char(errors >> 8);
+    b[10] = char(tapeMm);
+    b[11] = tapeMm > 0 ? 1 : 0;
+    b[18] = char(type);
+    return b;
+}
+
+/** What the fake printer was sent, and how it behaves; outlives the link. */
+struct FakePTouch
+{
+    int tapeMm = 12;
+    int errors = 0;
+    bool opens = true;
+    bool silent = false;
+    bool rubbish = false;
+    int vanishAtPage = 0;       //!< unplugged when this page (from 1) comes in
+    int hangAtPage = 0;         //!< takes this page and never says it is done
+    int errorAtPage = 0;        //!< the tape runs out on this page
+    bool leftover = false;      //!< a "completed" from the job before comes first
+    QList<QByteArray> pages;
+    bool there = true;
+    bool closed = false;
+    QByteArray out;
+    Qt::HANDLE thread = nullptr;
+};
+
+class FakeLink final : public PTouch::Link
+{
+public:
+    explicit FakeLink(FakePTouch *p) : m_p(p) {}
+    bool open(QString *error) override
+    {
+        m_p->thread = QThread::currentThreadId();
+        if (!m_p->opens)
+            *error = QStringLiteral("in use");
+        return m_p->opens;
+    }
+    bool write(const QByteArray &bytes) override
+    {
+        if (!m_p->there)
+            return false;
+        if (bytes == PTouch::statusRequest())
+        {
+            if (m_p->leftover)
+                m_p->out += statusOf(PTouch::Completed);
+            if (m_p->rubbish)
+                m_p->out += QByteArray(32, 'x');
+            else if (!m_p->silent)
+                m_p->out += statusOf(PTouch::Reply, m_p->tapeMm, m_p->errors);
+            return true;
+        }
+        m_p->pages << bytes;
+        const int n = int(m_p->pages.size());
+        if (n == m_p->vanishAtPage)
+            m_p->there = false;
+        else if (n == m_p->errorAtPage)
+            m_p->out += statusOf(PTouch::Error, 0, 0x0001);
+        else if (n != m_p->hangAtPage)
+            m_p->out += statusOf(PTouch::PhaseChange) + statusOf(PTouch::Completed) + statusOf(PTouch::PhaseChange);
+        return true;
+    }
+    QByteArray read(int max, int ms) override
+    {
+        // In dribs, as USB may: never a whole answer at once.
+        const QByteArray b = m_p->out.left(qMin(max, 20));
+        m_p->out.remove(0, b.size());
+        if (b.isEmpty())
+            QThread::msleep(ulong(qMin(ms, 5)));
+        return b;
+    }
+    bool isThere() override { return m_p->there; }
+    void close() override { m_p->closed = true; }
+
+private:
+    FakePTouch *m_p;
+};
+
+QImage bar(int w, int h, const QRect &ink)
+{
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.fillRect(ink, Qt::black);
+    return img;
+}
+}
+
+void KeyLabels_Test::aPTouchPageIsWhatThePrinterTakes()
+{
+    QCOMPARE(PTouch::printDots(12), 70);
+    QCOMPARE(PTouch::firstDot(12), 29);
+    QCOMPARE(PTouch::printDots(18), 112);
+    QCOMPARE(PTouch::firstDot(18), 8);
+    QCOMPARE(PTouch::printDots(24), 128);
+    // The narrow tapes a board's gaps take, their print as high as the strips are drawn (or a little more).
+    QCOMPARE(PTouch::printDots(9), 50);
+    QCOMPARE(PTouch::firstDot(9), 39);
+    QCOMPARE(PTouch::printDots(6), 32);
+    QCOMPARE(PTouch::firstDot(6), 48);
+    for (int mm : KL::tapeWidths())
+        QVERIFY2(int(KL::printableMm(mm) * KL::kTapeDpi / 25.4) <= PTouch::printDots(mm), qPrintable(QString::number(mm)));
+    QCOMPARE(PTouch::printDots(62), 0);
+
+    // 40 columns, the second one inked at the top row alone: 70 high, so it is the tape's first dot.
+    const QByteArray page = PTouch::page(bar(40, 70, QRect(1, 0, 1, 1)), 12, 1, true, false);
+    QByteArray head = QByteArray(100, '\0') + QByteArray::fromHex("1b40" "1b696101" "1b697a86010c0028000000" "0000"
+                                                                  "1b694d40" "1b694b08" "1b69640e00" "4d00");
+    QCOMPARE(page.left(head.size()).toHex(), head.toHex());
+    QCOMPARE(page.size(), head.size() + 40 * 19 + 1);
+    QCOMPARE(page.mid(head.size(), 19).toHex(), QByteArray("471000") + QByteArray(32, '0'));
+    // Dot 29 of 128: byte 3, bit 2 (the first dot is a byte's top bit).
+    QCOMPARE(page.mid(head.size() + 19, 19).toHex(), QByteArray("471000") + "00000004" + QByteArray(24, '0'));
+    QCOMPARE(int(page.back()), 0x0c);       // more to come
+
+    // The next page: no reset, "not the first"; the last feeds out.
+    const QByteArray last = PTouch::page(bar(40, 70, QRect()), 12, 1, false, true);
+    QCOMPARE(last.left(4).toHex(), QByteArray("1b696101"));
+    QCOMPARE(int(last.at(4 + 11)), 1);
+    QCOMPARE(int(last.back()), 0x1a);
+
+    // The whole tape's width (a fixture label, 85 dots) loses its margins, not its middle; shorter is centred.
+    const QByteArray tall = PTouch::page(bar(40, 85, QRect(0, 42, 1, 1)), 12, 1, false, true);
+    const QByteArray low = PTouch::page(bar(40, 63, QRect(0, 31, 1, 1)), 12, 1, false, true);
+    const int body = int(head.size()) - 102 + 3;
+    for (const QByteArray &p : { tall, low })
+    {
+        int pin = -1, count = 0;
+        for (int i = 0; i < 128; ++i)
+            if (quint8(p.at(body + i / 8)) & (0x80 >> (i % 8)))
+            {
+                pin = i;
+                ++count;
+            }
+        QCOMPARE(count, 1);
+        QVERIFY2(qAbs(pin - 63.5) <= 1.0, qPrintable(QString::number(pin)));
+    }
+    // Shorter than it can print: blank lines to the least it takes.
+    QCOMPARE(PTouch::page(bar(5, 70, QRect()), 12, 1, false, true).size(), head.size() - 102 + 31 * 19 + 1);
+}
+
+void KeyLabels_Test::thePTouchPrintsAPageAtATime()
+{
+    FakePTouch p;
+    p.leftover = true;
+    FakeLink link(&p);
+    const QList<QImage> labels = { bar(60, 63, QRect(5, 5, 9, 9)), bar(70, 63, QRect(5, 5, 9, 9)),
+                                   bar(80, 63, QRect(5, 5, 9, 9)) };
+    QString error;
+    int done = 0;
+    QVERIFY2(PTouch::print(&link, labels, 12, &error, nullptr, &done, 500, 500), qPrintable(error));
+    QCOMPARE(done, 3);
+    QCOMPARE(p.pages.size(), 3);
+    QCOMPARE(int(p.pages.at(0).back()), 0x0c);
+    QCOMPARE(int(p.pages.at(1).back()), 0x0c);
+    QCOMPARE(int(p.pages.at(2).back()), 0x1a);
+    QVERIFY(p.closed);
+}
+
+void KeyLabels_Test::thePTouchSaysWhyItCantPrint()
+{
+    struct Case { int tape, errors; QString says; };
+    const QList<Case> cases = {
+        { 24, 0, QStringLiteral("has 24 mm tape in it and these labels are for 12 mm") },
+        { 0, 0x0001, QStringLiteral("no tape, or its cover is open") },
+        { 12, 0x0001, QStringLiteral("Turn it off and on") },
+        { 12, 0x1000, QStringLiteral("cover is open") },
+        { 12, 0x0004, QStringLiteral("jammed") },
+        { 12, 0x2000, QStringLiteral("too hot") },
+    };
+    for (const Case &c : cases)
+    {
+        FakePTouch p;
+        p.tapeMm = c.tape;
+        p.errors = c.errors;
+        FakeLink link(&p);
+        QString error;
+        QVERIFY(!PTouch::print(&link, { bar(60, 63, QRect()) }, 12, &error, nullptr, nullptr, 500, 500));
+        QVERIFY2(error.contains(c.says), qPrintable(error));
+        QVERIFY(p.pages.isEmpty());
+        QVERIFY(p.closed);
+    }
+    // A weak battery alone prints: on USB it is charging.
+    FakePTouch weak;
+    weak.errors = 0x0008;
+    FakeLink link(&weak);
+    QString error;
+    QVERIFY2(PTouch::print(&link, { bar(60, 63, QRect()) }, 12, &error, nullptr, nullptr, 500, 500), qPrintable(error));
+}
+
+void KeyLabels_Test::aPTouchThatMisbehavesEndsThePrint()
+{
+    const QList<QImage> labels = { bar(60, 63, QRect()), bar(60, 63, QRect()) };
+    auto run = [&](FakePTouch &p, int *done) {
+        FakeLink link(&p);
+        QString error;
+        if (PTouch::print(&link, labels, 12, &error, nullptr, done, 200, 200))
+            return QStringLiteral("printed");
+        return error;
+    };
+    int done = -1;
+    { FakePTouch p; p.vanishAtPage = 2; QVERIFY(run(p, &done).contains("went away")); QCOMPARE(done, 1); QVERIFY(p.closed); }
+    { FakePTouch p; p.hangAtPage = 1; QVERIFY(run(p, &done).contains("doesn't answer")); QCOMPARE(done, 0); QCOMPARE(p.pages.size(), 1); }
+    { FakePTouch p; p.silent = true; QVERIFY(run(p, &done).contains("doesn't answer")); QVERIFY(p.pages.isEmpty()); }
+    { FakePTouch p; p.rubbish = true; QVERIFY(run(p, &done).contains("makes no sense")); QVERIFY(p.pages.isEmpty()); }
+    { FakePTouch p; p.errorAtPage = 2; QVERIFY(run(p, &done).contains("no tape")); QCOMPARE(done, 1); }
+    { FakePTouch p; p.opens = false; QCOMPARE(run(p, &done), QStringLiteral("in use")); }
+    // Asked to stop (the app quits) while the printer says nothing.
+    FakePTouch p;
+    p.hangAtPage = 1;
+    FakeLink link(&p);
+    QString error;
+    QVERIFY(!PTouch::print(&link, labels, 12, &error, [&p]() { return !p.pages.isEmpty(); }, &done, 60000, 60000));
+    QVERIFY(error.contains("stopped"));
+}
+
+void KeyLabels_Test::printAsksThenPrintsOrSaysHowToConnect()
+{
+    FakePTouch p;
+    QStringList said;
+    // The button @p name of the box that comes up, once.
+    auto press = [&said](const QString &name) {
+        QTimer::singleShot(0, qApp, [&said, name]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            said << box->text() + QLatin1Char(' ') + box->informativeText();
+            QAbstractButton *b = box->findChild<QAbstractButton *>(name);
+            if (b != nullptr)
+                b->click();
+            else
+                box->reject();
+        });
+    };
+    QWidget parent;
+    QLabel status(&parent);
+    const QList<QImage> labels = { bar(891, 63, QRect(5, 5, 9, 9)) };
+
+    PTouch::setLinkForTest([&p]() { return new FakeLink(&p); }, true);
+    press(QStringLiteral("ptouchPrint"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status), PTouchUi::Printing);
+    QVERIFY(said.value(0).contains(QStringLiteral("Print 1 label")));
+    QVERIFY(said.value(0).contains(MeasurementUnits::formatLength(891 * 25.4 / 180 + 4)));
+    QTRY_COMPARE(status.text(), QStringLiteral("Printed."));
+    QCOMPARE(p.pages.size(), 1);
+    QVERIFY(p.thread != QThread::currentThreadId());
+    QTRY_VERIFY(!PTouchJob::isPrinting());
+
+    // Why not, on the dialog.
+    p.tapeMm = 24;
+    press(QStringLiteral("ptouchPrint"));
+    PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status);
+    QTRY_VERIFY(status.text().contains(QStringLiteral("has 24 mm tape")));
+    QTRY_VERIFY(!PTouchJob::isPrinting());
+
+    // The dialog closed mid-print: the job ends by itself.
+    p.tapeMm = 12;
+    {
+        QLabel gone;
+        press(QStringLiteral("ptouchPrint"));
+        QCOMPARE(PTouchUi::print(&parent, labels, 12, QString(), &gone), PTouchUi::Printing);
+    }
+    QTRY_VERIFY(!PTouchJob::isPrinting());
+    QCOMPARE(p.pages.size(), 2);
+
+    // Asked, and not wanted: nothing goes out.
+    press(QStringLiteral("none"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QString(), &status), PTouchUi::Cancelled);
+    QCOMPARE(p.pages.size(), 2);
+
+    // None on USB.
+    PTouch::setLinkForTest([&p]() { return new FakeLink(&p); }, false);
+    said.clear();
+    press(QStringLiteral("ptouchSave"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status), PTouchUi::SaveInstead);
+    QVERIFY(said.value(0).contains(QStringLiteral("USB cable, or pair it")));
+    QVERIFY(said.value(0).contains(QStringLiteral("P-touch Editor")));
+    press(QStringLiteral("ptouchOther"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status), PTouchUi::SystemDialog);
+    QCOMPARE(p.pages.size(), 2);
+
+    // Paired, not on USB: over Bluetooth, and it says so.
+    PTouch::setLinkForTest([&p]() { return new FakeLink(&p); }, false, true);
+    said.clear();
+    press(QStringLiteral("ptouchPrint"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QString(), &status), PTouchUi::Printing);
+    QVERIFY(said.value(0).contains(QStringLiteral("Over Bluetooth")));
+    QTRY_COMPARE(status.text(), QStringLiteral("Printed."));
+    QCOMPARE(p.pages.size(), 3);
+    QTRY_VERIFY(!PTouchJob::isPrinting());
+    PTouch::setLinkForTest(nullptr, false);
 }
 
 namespace

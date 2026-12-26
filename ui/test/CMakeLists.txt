@@ -116,6 +116,8 @@ endif()
 add_subdirectory(rdmwalk)
 # The 0.7 rig day's effect steps (Mirror Ball, Matrix Veins) walked in the whole app.
 add_subdirectory(rigwalk07)
+# Printing a fixture label on a P-touch, walked in the whole app with a stand-in printer.
+add_subdirectory(ptouchwalk)
 # The 0.7 concert effects and the effect browser's tabs walked in the whole app.
 add_subdirectory(concertwalk07)
 add_subdirectory(surfacemap)

@@ -299,6 +299,12 @@ companion. The Rig Overview is good enough for what the app is for.
   gas shut off and one laser in its case. The rules and what stops it are in
   [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
+- **Print labels from a phone** (owner, 2026-12-22: "could be useful down
+  the line, we can consider it"). A portable P-touch CUBE Plus (PT-P710BT)
+  beside the rig, a fixture's or a board's label printed from the phone. The
+  Mac prints to it itself since 0.7 (`ui/src/ptouchprinter.*`), so the phone
+  page could ask the Mac to print; printing from the phone's own Bluetooth
+  needs an app of ours (and on an iPhone Brother's approval of it).
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
   anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
