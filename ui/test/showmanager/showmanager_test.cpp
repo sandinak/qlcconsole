@@ -1313,10 +1313,15 @@ void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
     bt->m_timeline.stop();
     ticks(3);
     QVERIFY(!m_show->isRunning());
+    /* The playhead glides to where the show stopped on a timer of its own
+       (slotAnimatePlayhead(), 60 Hz): read before it got there, it moved on
+       after the second STOP by itself. */
+    QTRY_VERIFY(qAbs(double(view->m_playheadTarget) - view->m_playheadDisplay) < 0.5);
     const quint32 stoppedAt = view->getTimeFromCursor();
     QVERIFY(stoppedAt + 100 >= at);
     bt->m_timeline.stop();
     ticks(3);
+    QTest::qWait(60);                   // a few of its frames: it stays
     QCOMPARE(view->getTimeFromCursor(), stoppedAt);
     // The screen's Stop too (the ▾ menu, its key): To Start is the way back.
     m_manager->m_stopAction->trigger();
