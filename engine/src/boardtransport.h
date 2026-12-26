@@ -731,7 +731,18 @@ private:
     /** A board that speaks Mackie Control (the X-Touch) */
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
-    void mcuHello(quint32 universe);
+    void mcuHello(quint32 universe, bool urgent = false);
+    /** A board that came back and has said nothing yet: asked again, further
+     *  and further apart, until it speaks (askAgain()'s list runs out). */
+    void askAgain(quint32 universe);
+    /** Drive strip fader @p fader's motor to @p level, noting when (motorAt()). */
+    void sendMotor(quint32 universe, quint32 fader, int level);
+    /** Where strip fader @p fader stands as its report @p value comes in:
+     *  what it was last sent (or last said), once its motor has had time to
+     *  get there. -1: not known (no motor, still travelling, or a report too
+     *  far off for one step of a hand: the motor never went). Read before
+     *  the report is noted in m_sent. */
+    int motorAt(quint32 universe, quint32 fader, uchar value) const;
     /** The board on @a universe back to Cues with nothing held, everything sent again. */
     void startAfresh(quint32 universe);
     /** A board set to Busking lets go of its lights and names; one that is a
@@ -841,6 +852,8 @@ private:
     QHash<quint64, int> m_sent;         ///< the last value sent to a control
     QHash<quint32, QElapsedTimer> m_asked;  ///< since the board was last asked for (askedLately())
     int m_askedMs = 10000;
+    QHash<quint64, qint64> m_sentAt;    ///< strip faders: when their motor was last sent somewhere (motorAt())
+    QHash<quint32, int> m_unheard;      ///< a Mackie board back and silent: times asked again (askAgain())
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
     QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)
     QSet<quint32> m_nudge;

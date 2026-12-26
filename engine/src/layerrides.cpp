@@ -307,7 +307,8 @@ bool LayerRides::hasPending() const
  * Riding
  *****************************************************************************/
 
-bool LayerRides::ride(quint32 layerId, uchar value, quint32 universe, quint32 channel, bool *sendBack)
+bool LayerRides::ride(quint32 layerId, uchar value, quint32 universe, quint32 channel, bool *sendBack,
+                      int faderAt)
 {
     if (sendBack != nullptr)
         *sendBack = false;
@@ -342,6 +343,8 @@ bool LayerRides::ride(quint32 layerId, uchar value, quint32 universe, quint32 ch
         FaderPickup &pick = m_pickups[(quint64(universe) << 32) | channel];
         pick.setSource(universe, channel);
         pick.setFact(m_doc->inputOutputMap()->faderFact(universe, channel));
+        if (faderAt >= 0)
+            pick.setLast(faderAt);      // its first report is a move from there, not where it stood
         if (!pick.accept(value, current, sendBack))
         {
             emit message(FaderPickup::hintText(r.name, qRound(current * 100.0 / 255.0)));

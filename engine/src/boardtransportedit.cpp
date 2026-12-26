@@ -275,6 +275,7 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
         return;
     }
     const quint32 fader = l.strips().faders.at(strip);
+    const int from = motorAt(universe, fader, value);
     // The fader's own move: never sent back to its motor.
     m_sent.insert(keyOf(universe, fader), int(value));
     if (designOnly(universe, l, tr("Fader %1").arg(strip + 1)))
@@ -309,7 +310,7 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
         emit said(tr("%1: %2").arg(l.shortName(), text));
     });
     bool sendBack = false;
-    const bool took = rides->ride(layer, value, universe, fader, &sendBack);
+    const bool took = rides->ride(layer, value, universe, fader, &sendBack, from);
     disconnect(c);
     if (!took && sendBack)
     {
@@ -317,8 +318,7 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
         const int level = rides->level(layer);
         if (level >= 0)
         {
-            m_sent.insert(keyOf(universe, fader), level);
-            send(universe, fader, uchar(level));
+            sendMotor(universe, fader, level);
         }
     }
 }
@@ -686,8 +686,7 @@ void BoardTransport::layerMotors(quint32 universe)
                           : layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
-            m_sent.insert(fk, level);
-            send(universe, fader, uchar(level));
+            sendMotor(universe, fader, level);
         }
     }
 }
