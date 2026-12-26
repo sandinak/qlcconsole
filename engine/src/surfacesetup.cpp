@@ -422,7 +422,7 @@ QString SurfaceSetup::title(quint32 universe) const
 {
     const Spec *s = specOf(universe);
     return s == nullptr ? QString()
-                        : tr("%1 (universe %2)").arg(s->profile).arg(universe + 1);
+                        : tr("%1 (universe %2)").arg(SurfaceLayout::boardName(s->profile)).arg(universe + 1);
 }
 
 QString SurfaceSetup::deviceKey(quint32 universe) const

@@ -22,6 +22,7 @@
 #include <QMatrix4x4>
 #include <QDebug>
 #include <QFile>
+#include <cmath>
 
 #include <rhi/qrhi.h>
 
@@ -47,6 +48,9 @@ template <typename T> void release(T *&p)
 }
 
 const int kVertexSize = int(sizeof(RhiRaster::Vertex));
+/** The depth range's ends lie on multiples of this, metres, at least half
+ *  of it beyond what is drawn. */
+constexpr float kDepthStep = 32.0f;
 }
 
 RhiRaster::RhiRaster()
@@ -321,6 +325,20 @@ bool RhiRaster::ensureTargets(const QSize &pixels, int samples)
     return true;
 }
 
+void RhiRaster::keepDepthRange(float zNear, float zFar)
+{
+    if (zNear < zFar)                   // nothing to draw
+        zNear = zFar = 0.0f;
+    const float nearest = std::ceil(zNear / kDepthStep + 0.5f) * kDepthStep;
+    const float farthest = std::floor(zFar / kDepthStep - 0.5f) * kDepthStep;
+    if (m_zNear > m_zFar && zNear < m_zNear && zFar > m_zFar
+        && m_zNear - m_zFar <= 8.0f * (nearest - farthest))
+        return;                         // it fits what the last frame had
+    const bool grow = m_zNear > m_zFar && m_zNear - m_zFar <= 8.0f * (nearest - farthest);
+    m_zNear = grow ? qMax(m_zNear, nearest) : nearest;
+    m_zFar = grow ? qMin(m_zFar, farthest) : farthest;
+}
+
 bool RhiRaster::render(const QSize &size, int quality,
                        const QVector<Vertex> &solids,
                        const QVector<Vertex> &seeThrough,
@@ -355,7 +373,7 @@ bool RhiRaster::render(const QSize &size, int quality,
     }
 
     /* Depth: the view's (larger = nearer) mapped to 0 nearest .. 1 farthest
-       over what this frame actually spans, kept off both ends. */
+       over what the frame spans, kept off both ends. */
     float zNear = -1e30f, zFar = 1e30f;
     for (const QVector<Vertex> *list : { &solids, &seeThrough, &light })
         for (const Vertex &v : *list)
@@ -363,7 +381,9 @@ bool RhiRaster::render(const QSize &size, int quality,
             zNear = qMax(zNear, v.z);
             zFar = qMin(zFar, v.z);
         }
-    const float span = qMax(1e-6f, zNear - zFar);
+    keepDepthRange(zNear, zFar);
+    zNear = m_zNear;
+    const float span = m_zNear - m_zFar;
 
     const int n = solids.size() + seeThrough.size() + light.size();
     // The roll-off pass's triangle over the whole screen, after the rest.

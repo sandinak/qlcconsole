@@ -37,7 +37,7 @@ PmjLampLogDialog::PmjLampLogDialog(PMJOverlay *overlay, QWidget *parent)
     setObjectName(QStringLiteral("pmjLampLog"));
     setWindowTitle(tr("PMJ Lamp Log"));
     QVBoxLayout *lay = new QVBoxLayout(this);
-    QLabel *what = new QLabel(tr("The last lamps sent to the PMJ Black 1, newest last: the control, its note "
+    QLabel *what = new QLabel(tr("The last lamps sent to the PMJ Blackout X1, newest last: the control, its note "
                                  "and MIDI channel, the velocity and what the board shows for it, and the "
                                  "MIDI bytes. A lamp that is sent but does not light is the board's: its "
                                  "LEDs may not listen on its buttons' notes (see Help)."), this);
@@ -102,7 +102,7 @@ PmjLampLogDialog::PmjLampLogDialog(PMJOverlay *overlay, QWidget *parent)
     else
     {
         m_test->setEnabled(false);
-        m_step->setText(tr("No PMJ Black 1 is patched."));
+        m_step->setText(tr("No PMJ Blackout X1 is patched."));
     }
     resize(760, 480);
     refresh();

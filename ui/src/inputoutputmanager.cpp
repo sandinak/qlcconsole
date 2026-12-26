@@ -168,8 +168,12 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
     m_addUniverseAction = new QAction(QIcon(":/edit_add.png"),
                                    tr("Add U&niverse"), detailed);
     m_addUniverseAction->setObjectName(QStringLiteral("uniAddUniverse"));
+    // Shown beside it; the key itself is the app's ⌘N (App::newThing()),
+    // which adds a universe anywhere in Connections.
     m_addUniverseAction->setShortcut(QKeySequence("CTRL+N"));
-    m_addUniverseAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    m_addUniverseAction->setShortcutContext(Qt::WidgetShortcut);
+    m_addUniverseAction->setToolTip(tr("Add a universe (%1)")
+        .arg(m_addUniverseAction->shortcut().toString(QKeySequence::NativeText)));
     detailed->addAction(m_addUniverseAction);
     connect(m_addUniverseAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddUniverse()));

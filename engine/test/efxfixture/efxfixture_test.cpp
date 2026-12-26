@@ -527,6 +527,120 @@ void EFXFixture_Test::setPointLedBar()
     QCOMPARE((int)universe->preGMValues()[m_fixtureLedBarAddress + 3], 0);
 }
 
+namespace
+{
+/** One loop of an EFX, a frame at a time: the values of @p channels each. */
+QList<QList<int> > oneLoop(Doc *doc, EFX &e, const QList<int> &channels)
+{
+    QList<Universe *> ua = doc->inputOutputMap()->universes();
+    QSharedPointer<GenericFader> fader = ua[0]->requestFader();
+    ua[0]->reset();
+    QList<QList<int> > out;
+    for (uint t = 0; t < e.duration(); t += MasterTimer::tick())
+    {
+        foreach (EFXFixture *ef, e.fixtures())
+            ef->nextStep(ua, fader);
+        ua[0]->processFaders();
+        QList<int> frame;
+        for (int c : channels)
+            frame << int(uchar(ua[0]->preGMValues()[c]));
+        out << frame;
+    }
+    ua[0]->dismissFader(fader);
+    return out;
+}
+}
+
+void EFXFixture_Test::aShapePastTheEndStopsThere()
+{
+    for (const int id : { m_fixture8bit, m_fixture16bit })
+    {
+        const int address = id == m_fixture8bit ? m_fixture8bitAddress : m_fixture16bitAddress;
+        EFX e(m_doc);
+        e.setDuration(1000);
+        e.setXOffset(200);          // 200 +- 127: past the end of the pan
+        EFXFixture *ef = new EFXFixture(&e);
+        ef->setHead(GroupHead(id, 0));
+        QVERIFY(e.addFixture(ef));
+
+        int lowest = 255, highest = 0, biggest = 0, last = -1;
+        for (const QList<int> &f : oneLoop(m_doc, e, { address }))
+        {
+            lowest = qMin(lowest, f.first());
+            highest = qMax(highest, f.first());
+            if (last >= 0)
+                biggest = qMax(biggest, qAbs(f.first() - last));
+            last = f.first();
+        }
+        QVERIFY2(lowest >= 72 && highest == 255, qPrintable(QStringLiteral("pan %1 to %2").arg(lowest).arg(highest)));
+        // 127 * 2 pi / 50 frames is 16 a frame: never a jump.
+        QVERIFY2(biggest <= 17, qPrintable(QStringLiteral("jumped %1 in a frame").arg(biggest)));
+    }
+}
+
+void EFXFixture_Test::aDimmerEfxBreathes()
+{
+    Fixture *par = new Fixture(m_doc);
+    par->setChannels(1);            // a dimmer channel
+    par->setAddress(400);
+    QVERIFY(m_doc->addFixture(par));
+
+    EFX e(m_doc);
+    e.setDuration(1000);
+    EFXFixture *ef = new EFXFixture(&e);
+    ef->setHead(GroupHead(par->id(), 0));
+    ef->setMode(EFXFixture::Dimmer);
+    QVERIFY(ef->isValid());
+    QVERIFY(e.addFixture(ef));
+
+    QList<QList<int> > frames = oneLoop(m_doc, e, { 400 });
+    QVERIFY(frames.at(0).first() > 245);        // a circle's Y: up ...
+    QVERIFY(frames.at(24).first() < 10);        // ... down in the middle of the loop ...
+    QVERIFY(frames.at(48).first() > 245);       // ... and up again
+
+    // Low on its range: it goes out and stays out, never back in at half.
+    e.setYOffset(20);
+    frames = oneLoop(m_doc, e, { 400 });
+    for (int i = 14; i <= 34; ++i)
+        QVERIFY2(frames.at(i).first() == 0, qPrintable(QStringLiteral("frame %1 is at %2").arg(i).arg(frames.at(i).first())));
+}
+
+void EFXFixture_Test::aColourEfxStaysInItsColours()
+{
+    // A head of the LED bar: its own red, green and blue.
+    Fixture *bar = m_doc->fixture(m_fixtureLedBar);
+    QVERIFY(bar != nullptr);
+    const QVector<quint32> rgb = bar->rgbChannels(0);
+    QVERIFY(rgb.size() >= 3);
+    const QList<int> channels = { m_fixtureLedBarAddress + int(rgb[0]), m_fixtureLedBarAddress + int(rgb[1]),
+                                  m_fixtureLedBarAddress + int(rgb[2]) };
+    EFX e(m_doc);
+    e.setDuration(1000);
+    EFXFixture *ef = new EFXFixture(&e);
+    ef->setHead(GroupHead(m_fixtureLedBar, 0));
+    ef->setMode(EFXFixture::RGB);
+    QVERIFY(ef->isValid());
+    QVERIFY(e.addFixture(ef));
+
+    QSet<QList<int> > seen;
+    for (const QList<int> &f : oneLoop(m_doc, e, channels))
+        seen.insert(f);
+    QVERIFY2(seen.size() > 25, qPrintable(QStringLiteral("only %1 colours in a loop").arg(seen.size())));
+
+    // Off the edge of the colour field: its edge, not some other colour.
+    QList<Universe *> ua = m_doc->inputOutputMap()->universes();
+    ua[0]->reset();
+    QSharedPointer<GenericFader> fader = ua[0]->requestFader();
+    const auto colourAt = [&](float x, float y) {
+        ef->setPointRGB(ua, fader, x, y);
+        ua[0]->processFaders();
+        const QByteArray out = ua[0]->preGMValues();    // a copy: kept while it is read
+        return QColor(uchar(out[channels[0]]), uchar(out[channels[1]]), uchar(out[channels[2]]));
+    };
+    QCOMPARE(colourAt(400, -30), EFXFixture::m_rgbGradient.pixelColor(255, 0));
+    QCOMPARE(colourAt(-20, 128), EFXFixture::m_rgbGradient.pixelColor(0, 128));
+    QCOMPARE(colourAt(100, 300), EFXFixture::m_rgbGradient.pixelColor(100, 255));
+}
 
 void EFXFixture_Test::nextStepLoop()
 {

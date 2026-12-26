@@ -20,6 +20,8 @@
 #include <QScopeGuard>
 
 #include <QApplication>
+#include <QDir>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
@@ -27,8 +29,10 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
-#include "surfacesetup.h"
+#include "remotestatus.h"
 #include "surfaceautopatch.h"
+#include "surfaceboardlog.h"
+#include "surfacesetup.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
 #include "virtualconsole.h"
@@ -36,6 +40,7 @@
 #include "deskrecord.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
+#include "padpairinghelp.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
 #include "showstatus.h"
@@ -121,6 +126,7 @@ void InputDeviceNotices_Test::cleanup()
     m_stub->m_linesAreHardware = false;
     m_stub->m_lineNames.clear();
     m_stub->m_lineDeviceKind.clear();
+    m_stub->m_usbIds.clear();
     ShowStatus::instance()->clearStatus(QStringLiteral("input.devices"));
 }
 
@@ -359,6 +365,83 @@ void InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid()
     QCOMPARE(said.count(), 1);
     QVERIFY2(said.at(0).at(0).toString().contains("disconnected"), qPrintable(said.at(0).at(0).toString()));
     QVERIFY(!footerEntry().key.isEmpty());
+}
+
+/* The owner, 2026-12-24 (the X-Touch on ender): the footer's not-connected
+   line offers Not Used on This Computer; said, the line goes, the show keeps
+   the device, and plugged in again it is said when it goes, as before. */
+void InputDeviceNotices_Test::aDeviceNotUsedHereIsNotSaid()
+{
+    auto cleanup = qScopeGuard([]() { SurfaceAutoPatch::setNotUsedHere(kPad, false); });
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+    const QStringList labels = ShowStatus::instance()->actionLabels(QStringLiteral("input.devices"));
+    const int at = labels.indexOf(QStringLiteral("Not Used on This Computer"));
+    QVERIFY2(at > 0, qPrintable(labels.join(", ")));
+    // No hazard key of this computer is on it: nothing modal to answer.
+    QVERIFY(InputDeviceNotices::hazardKeysOn(m_doc, { kPad }).isEmpty());
+
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QVERIFY(ShowStatus::instance()->runAction(QStringLiteral("input.devices"), nullptr, QVariantList() << 1u, at));
+    QVERIFY(SurfaceAutoPatch::notUsedHere(kPad));
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.at(0).at(0).toString().contains("not used on this computer"), qPrintable(said.at(0).at(0).toString()));
+    notices.settleNow();
+    QVERIFY(footerEntry().key.isEmpty());
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, 1));      // kept in the show, quiet here
+
+    // Plugged in again: used again by itself, and said when it goes.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(kPad));
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+}
+
+void InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped()
+{
+    /* The Run tab's Remotes row: a controller here, gone (DROPPED), back,
+       and one that was never here (not dropped); another desk's isn't there
+       at all, and one unpatched leaves the row. */
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    RemoteStatus remotes;
+    QList<RemoteStatus::Remote> now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().name, QStringLiteral("DualSense Wireless Controller"));
+    QCOMPARE(now.first().state, RemoteStatus::Here);
+    // The same pad on another universe too: one remote.
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 1));
+    QCOMPARE(remotes.read(m_doc).count(), 1);
+    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().state, RemoteStatus::DroppedDevice);
+    QCOMPARE(RemoteStatus::word(now.first()), QStringLiteral("DROPPED"));
+    // A show opened without it: not here, but it did not drop.
+    RemoteStatus opened;
+    QCOMPARE(opened.read(m_doc).first().state, RemoteStatus::NotHere);
+    QSettings().remove(QStringLiteral("surfaces/seen/") + kPad);
+    QVERIFY(opened.read(m_doc).isEmpty());      // another desk's
+
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    QCOMPARE(remotes.read(m_doc).first().state, RemoteStatus::Here);
+    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(1);
+    QVERIFY(remotes.read(m_doc).isEmpty());
 }
 
 void InputDeviceNotices_Test::onlyDeviceInputsCount()
@@ -729,6 +812,282 @@ void InputDeviceNotices_Test::repatchSaysTheDeskStaysWithItsDevice()
              QString("Universe 2's controls move from '%1' to 'Keyboard': Emergency Stop, Grand Master, "
                      "GO of Main. '%1' will do none of them. This computer's STOP stops working until "
                      "'%1' is patched again.").arg(kPad));
+}
+
+void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
+{
+    m_stub->m_usbIds.insert(1, QStringLiteral("1397:00b4"));
+    m_doc->inputOutputMap()->setInputPatch(1, m_stub->name(), QString(), 1);
+    qint64 clock = 1000000;
+    InputDeviceNotices notices(m_doc);
+    notices.setClock([&clock]() { return clock; });
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    InputDeviceNotices::Device pad;
+    connect(&notices, &InputDeviceNotices::notice, this, [&](const QString &, bool) { pad = notices.noticePad(); });
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    clock += 30000;
+    notices.settleNow();
+    QCOMPARE(said.count(), 2);
+    QCOMPARE(said.at(1).at(0).toString(),
+             QString("Input device '%1' connected — universe 2. It was gone for 30 s.").arg(kPad));
+    QCOMPARE(resolved.count(), 0);              // a drop somebody should know of
+
+    // Off and straight on again, 84 s after the first: said though it is back.
+    clock += 54000;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QCOMPARE(said.count(), 3);
+    QCOMPARE(said.at(2).at(0).toString(),
+             QString("Input device '%1' dropped off USB twice in 2 minutes and is back — universe 2. "
+                     "Check its cable and the USB hub it is on.").arg(kPad));
+    QVERIFY(pad.padKind.isEmpty());             // back: nothing to pair
+    QCOMPARE(said.at(2).at(1).toBool(), true);
+
+    // A third, and gone: the footer's count and what is missing.
+    clock += 60000;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY2(said.last().at(0).toString().startsWith(
+                 QString("Input device '%1' dropped off USB 3 times in 3 minutes — universe 2").arg(kPad)),
+             qPrintable(said.last().at(0).toString()));
+    QVERIFY(!footerEntry().key.isEmpty());
+    QCOMPARE(pad.name, kPad);                   // its line has How to Connect… too
+
+    // Long after, one drop is one drop.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    clock += InputDeviceNotices::kDropWindowMs + 1;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(said.last().at(0).toString(),
+             QString("Input device '%1' disconnected — universe 2").arg(kPad));
+}
+
+void InputDeviceNotices_Test::devicesThatDropTogetherShareAHub()
+{
+    const QString board = QStringLiteral("X-Touch INT");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_lineNames = QStringList() << "Keyboard" << kPad << board;
+    m_stub->m_usbIds.insert(2, QStringLiteral("1397:00b4"));
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 2));
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);
+    const QString text = said.at(0).at(0).toString();
+    QVERIFY2(text.contains(QString("'%1' went with it: check the USB hub they share").arg(kPad)), qPrintable(text));
+    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(2);
+}
+
+void InputDeviceNotices_Test::aSleepIsNoDrop()
+{
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    notices.noteWake(40000);
+    for (int i = 0; i < 3; ++i)
+    {
+        rescanned(m_stub, QStringList() << "Keyboard");
+        rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    }
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);                  // "Slept 40 s, finding devices…"
+}
+
+void InputDeviceNotices_Test::aBoardBackButSilentStaysUntilItSpeaks()
+{
+    DeskJobs jobs(m_doc);
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    log->setListenMs(60);
+    log->watchPlugin(m_stub);
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+    auto silent = []() {
+        foreach (const ShowStatus::Entry &e, ShowStatus::instance()->allEntries())
+            if (e.key == QLatin1String("input.silent"))
+                return e;
+        return ShowStatus::Entry();
+    };
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_COMPARE(said.count(), 1);
+    const QString text = said.at(0).at(0).toString();
+    QVERIFY2(text.startsWith(QString("'%1' is back but has sent nothing since.").arg(kPad)), qPrintable(text));
+    QVERIFY2(text.contains("On it: Emergency Stop"), qPrintable(text));
+    QCOMPARE(said.at(0).at(1).toBool(), true);
+    QCOMPARE(silent().severity, ShowStatus::Warning);
+    notices.settleNow();
+    QVERIFY(!silent().key.isEmpty());           // stands
+
+    emit m_stub->valueChanged(UINT_MAX, 1, 200, 255, QString());
+    QTRY_VERIFY(silent().key.isEmpty());
+    QCOMPARE(resolved.count(), 1);
+    QCOMPARE(resolved.at(0).at(0).toString(), text);
+    QCOMPARE(said.last().at(0).toString(), QString("'%1' is answering again").arg(kPad));
+    log->setListenMs(SurfaceBoardLog::kListenMs);
+}
+
+void InputDeviceNotices_Test::aLateDeviceResolvesItsWarning()
+{
+    rescanned(m_stub, QStringList() << "Keyboard");
+    InputDeviceNotices notices(m_doc);
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QCOMPARE(resolved.count(), 1);
+    QCOMPARE(resolved.at(0).at(0), said.at(0).at(0));
+}
+
+void InputDeviceNotices_Test::aMissingPadOffersHowToConnect()
+{
+    ShowStatus *ss = ShowStatus::instance();
+    const QString key = QStringLiteral("input.devices");
+    const QString howTo = InputDeviceNotices::howToLabel();
+    InputDeviceNotices notices(m_doc);
+    // As the app reads it: while the notice is said.
+    InputDeviceNotices::Device pad;
+    connect(&notices, &InputDeviceNotices::notice, this, [&](const QString &, bool) { pad = notices.noticePad(); });
+    notices.settleNow();
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(pad.padKind, QString("dualsense"));
+    QVERIFY(notices.noticePad().padKind.isEmpty());     // not left for another line
+    QCOMPARE(pad.name, kPad);
+    QCOMPARE(pad.universe, quint32(1));
+    QCOMPARE(ss->actionLabels(key).last(), howTo);
+
+    // The student with the dead pad gets it too: it opens no hidden place.
+    ss->setActionLevel(key, QStringLiteral("surfaces.setup"));
+    int offered = 0;
+    ShowStatus::setLevelGate([](const QString &) { return false; }, [&offered](const QString &) { ++offered; });
+    auto restore = qScopeGuard([&]() {
+        ShowStatus::setLevelGate(ShowStatus::LevelShown(), ShowStatus::LevelOffer());
+        ss->setActionLevel(key, QString());
+    });
+    QVERIFY(ss->runAction(key, nullptr, footerEntry().itemData, 0));
+    QCOMPARE(offered, 1);               // Control Surfaces is still the level's
+    QVERIFY(ss->runAction(key, nullptr, footerEntry().itemData, int(ss->actionLabels(key).indexOf(howTo))));
+    QCOMPARE(offered, 1);
+    QPointer<PadPairingHelp> help;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (PadPairingHelp *p = qobject_cast<PadPairingHelp *>(w))
+            help = p;
+    QVERIFY(!help.isNull());
+    QVERIFY(help->isVisible());
+    QVERIFY(!help->isModal());          // the show runs on
+    QCOMPARE(help->universe(), quint32(1));
+    QCOMPARE(help->windowTitle(), QString("Connect a DualSense"));
+    delete help.data();
+
+    // Back: no button left behind.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QVERIFY(pad.padKind.isEmpty());
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+
+    // A board is no pad: no pairing offered.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    rescanned(m_stub, QStringList() << "nanoKONTROL2");
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 0));
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY(!footerEntry().key.isEmpty());
+    QVERIFY(pad.padKind.isEmpty());
+    QVERIFY(!ss->actionLabels(key).contains(howTo));
+}
+
+void InputDeviceNotices_Test::pairingStepsNameThePadsButtons()
+{
+    QCOMPARE(PadPairingHelp::kindOf("DualSense Edge Wireless Controller", QString()), QString("dualsense"));
+    QCOMPARE(PadPairingHelp::kindOf("Wireless Controller", "Sony DualSense"), QString("dualsense"));
+    QCOMPARE(PadPairingHelp::kindOf("DUALSHOCK 4 Wireless Controller", QString()), QString("dualshock4"));
+    QCOMPARE(PadPairingHelp::kindOf("Xbox Wireless Controller (0b13)", QString()), QString("xbox"));
+    QVERIFY(PadPairingHelp::kindOf("nanoKONTROL2", QString()).isEmpty());
+
+    const PadPairingHelp::Platform all[] = { PadPairingHelp::Mac, PadPairingHelp::Windows, PadPairingHelp::Linux };
+    for (PadPairingHelp::Platform p : all)
+    {
+        QCOMPARE(PadPairingHelp::steps("dualsense", p).count(), 3);
+        QVERIFY(PadPairingHelp::steps("dualsense", p).at(1).contains("Create"));
+        QVERIFY(PadPairingHelp::steps("dualshock4", p).at(1).contains("Share"));
+        QVERIFY(PadPairingHelp::steps("xbox", p).at(1).contains("Pair button"));
+        QVERIFY(PadPairingHelp::steps(QString(), p).isEmpty());
+        // A step that points at the button only where there is one.
+        QCOMPARE(PadPairingHelp::steps("dualsense", p).last().contains("the button below"),
+                 !PadPairingHelp::settingsUrl(p).isEmpty());
+    }
+}
+
+void InputDeviceNotices_Test::thePairingWindowFollowsThePad()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&dir](QWidget *w, const QString &name) {
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(QDir(dir).filePath(name + QStringLiteral(".png"))));
+    };
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    PadPairingHelp help(m_doc, 1, kPad, QStringLiteral("dualsense"), PadPairingHelp::Mac);
+    help.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&help));
+    QLabel *status = help.findChild<QLabel *>(QStringLiteral("padPairingStatus"));
+    QPushButton *use = help.findChild<QPushButton *>(QStringLiteral("padPairingUse"));
+    QVERIFY(status != nullptr && use != nullptr);
+    QVERIFY(help.findChild<QWidget *>(QStringLiteral("padPairingPicture")) != nullptr);
+    QVERIFY(help.findChild<QPushButton *>(QStringLiteral("padPairingSettings")) != nullptr);
+    QVERIFY2(status->text().contains("not connected"), qPrintable(status->text()));
+    QVERIFY(use->isHidden());
+    shot(&help, QStringLiteral("dualsense-mac"));
+    // Space here is never a surprise: it is on Close.
+    QPushButton *focus = qobject_cast<QPushButton *>(help.focusWidget());
+    QVERIFY(focus != nullptr && focus->text().contains("Close"));
+
+    // Another pad paired than the show's: said, and one click takes it.
+    const QString other = QStringLiteral("DualSense Wireless Controller (cc-dd)");
+    m_stub->m_lineDeviceKind = { { 1, QStringLiteral("dualsense") } };
+    rescanned(m_stub, QStringList() << "Keyboard" << other);
+    QVERIFY(!iom->inputSlotOffers().isEmpty());
+    QTRY_VERIFY(!use->isHidden());
+    QVERIFY2(status->text().contains(other), qPrintable(status->text()));
+    shot(&help, QStringLiteral("dualsense-another-pad"));
+    use->click();
+    QVERIFY(iom->inputPatch(1) != nullptr);
+    QVERIFY2(status->text().contains("is connected"), qPrintable(status->text()));
+    QVERIFY(use->isHidden());
+
+    // Gone, and the show's own pad back: followed both ways.
+    rescanned(m_stub, QStringList() << "Keyboard");
+    QTRY_VERIFY(status->text().contains("not connected"));
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(status->text().contains("is connected"));
+    shot(&help, QStringLiteral("dualsense-connected"));
+
+    PadPairingHelp xbox(m_doc, 1, QStringLiteral("Xbox Wireless Controller"), QStringLiteral("xbox"),
+                        PadPairingHelp::Windows);
+    xbox.show();
+    shot(&xbox, QStringLiteral("xbox-windows"));
 }
 
 QTEST_MAIN(InputDeviceNotices_Test)

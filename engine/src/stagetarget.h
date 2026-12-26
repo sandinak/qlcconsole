@@ -330,6 +330,19 @@ public:
     bool isBlockedIn(quint32 set) const;
     /** The sets this target has an override in. */
     QList<quint32> blockedSets() const;
+    /** Whether @p set puts it somewhere else than its home: another place,
+     *  another line, in someone's hand. Off stage isn't: it isn't seen. */
+    bool isMovedIn(quint32 set) const;
+    /** Every override at once: taken before an edit, put back by its undo. */
+    QHash<quint32, Blocked> allBlocked() const { QMutexLocker l(&m_positionMutex); return m_blocked; }
+    void setAllBlocked(const QHash<quint32, Blocked> &b) { QMutexLocker l(&m_positionMutex); m_blocked = b; }
+    /** Its home (Default) goes to @p pos; where a cue moved it to stays
+     *  where it was recorded, so the new home shows in the cues that leave
+     *  it there and in no other. With a venue applied (hasBasePosition())
+     *  the recorded places go along, as a venue's fit carries them. */
+    void moveHome(const QVector3D &pos);
+    /** ... when it already went, by hand, from @p was. */
+    void keepMovesFrom(const QVector3D &was);
 
     /** Its position, line points and footprint in blocking @p set (0 or a
      *  set it has no override in: Default). Read through
@@ -342,6 +355,14 @@ public:
      *  OwnPlace (never Unset). @p holder gets the Person's id when HeldBy.
      *  Read through MonitorProperties::targetHolder() / targetOnStage(). */
     Hold holdIn(quint32 set, quint32 *holder = nullptr) const;
+
+    /** Try @p b in blocking @p set without recording it: what the readers
+     *  above answer for that set until clearPreview(). Set 0 (Default) can be
+     *  tried too. blocked() and what is saved don't change, nor does a cue
+     *  read on its own (inside a BlockingScope: Blind, Show Review). */
+    void setPreview(quint32 set, const Blocked &b);
+    void clearPreview() { QMutexLocker l(&m_positionMutex); m_previewing = false; }
+    bool isPreviewing() const { QMutexLocker l(&m_positionMutex); return m_previewing; }
 
     /********************************************************************
      * Load & Save
@@ -381,6 +402,11 @@ private:
     quint32   m_layerId = 0;   ///< 2D-map organizational layer (0 = Default)
     quint32   m_groupId = 0;   ///< 2D-map group (0 = ungrouped)
     quint32   m_litBy = UINT_MAX;            ///< Candle: its remote; UINT_MAX = the only one
+    /** What @p set says, a preview first; nullptr: nothing. Under the mutex. */
+    const Blocked *overrideIn(quint32 set) const;
+    bool m_previewing = false;          ///< setPreview(); never saved
+    quint32 m_previewSet = 0;
+    Blocked m_preview;
     QHash<quint32, Blocked> m_blocked;   ///< by blocking set (0: Default's hold); guarded by m_positionMutex
 };
 

@@ -55,7 +55,10 @@ public:
      *  nothing else until the show's PIN is given (or while the show has
      *  none); then {api, mode, beat, known (paired), station, call
      *   ("GO", "STANDBY" or ""), cue {id, num, name}, text, acked,
-     *   upcoming:[{num, name, standby}]}. */
+     *   upcoming:[{num, name, standby}], moves:[{fixture, serial, text,
+     *   cue}]} -- moves: what it was asked to move and hasn't said done --
+     *   and while a ready check is on check {round, in (they have
+     *   answered)}. */
     QByteArray stateJson(const void *client) const;
 
     void addClient(const void *client);
@@ -83,6 +86,14 @@ public:
     /** "Standing by" for cue @p cueId: only the cue the station is on
      *  standby for now, and only with the PIN given */
     Result acknowledge(const void *client, quint32 cueId);
+
+    /** "Yes, I'm in place" for ready check @p round (ReadyCheck): needs the
+     *  PIN as "Standing by" does; NoCall when that check is over */
+    Result inPlace(const void *client, quint32 round);
+    /** "Done": the move call @p serial of @p fixture asked this station for
+     *  is made (StageMachines::confirmHandMove()); NoCall when it is
+     *  another station's, an older one, or was done already. */
+    Result moveDone(const void *client, quint32 fixture, quint32 serial);
 
     /** A phone counts as there while its page beat within this long */
     enum { PresenceMs = 1500 };

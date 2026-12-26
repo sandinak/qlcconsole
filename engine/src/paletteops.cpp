@@ -931,6 +931,12 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
     if (!differs)
         return false;
 
+    const auto say = [this, &paletteIds, &mergeKey]() {
+        m_gestureParams = mergeKey.isEmpty() ? QList<quint32>() : paletteIds;
+        emit changed();
+        m_gestureParams.clear();
+    };
+
     // The same one palette, further on (an encoder's gesture): keep where it started.
     const qint64 at = QDateTime::currentMSecsSinceEpoch();
     if (!mergeKey.isEmpty() && st.after.size() == 1 && !m_undo.isEmpty() && m_undo.last().mergeKey == mergeKey
@@ -941,7 +947,7 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
         top.after[0] = st.after.first();
         top.mergeAt = at;
         m_doc->setModified();
-        emit changed();
+        say();
         return true;
     }
     st.mergeKey = mergeKey;
@@ -955,7 +961,7 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
     if (ShowTreeController *tree = m_doc->showTree())
         tree->clearRedo();
     m_doc->setModified();
-    emit changed();
+    say();
     return true;
 }
 
