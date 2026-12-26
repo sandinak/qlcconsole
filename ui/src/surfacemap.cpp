@@ -1211,8 +1211,8 @@ int SurfaceMapView::litSegments(int level, int segments)
     const int v = BoardTransport::mcuMeterValue(level);
     if (v <= 0 || segments < 2)
         return 0;
-    // 1-13 over the LEDs under the red one: any light on lights the first.
-    return qBound(1, int(std::lround(v * (segments - 1) / 13.0)), segments - 1);
+    // 1-12 over the LEDs under the red one: any light on (more than 0 %) lights the first.
+    return qBound(1, int(std::lround(v * (segments - 1) / 12.0)), segments - 1);
 }
 
 int SurfaceMapView::meterLit(int strip) const

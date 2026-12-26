@@ -460,6 +460,22 @@ QList<QSharedPointer<GenericFader> > Universe::faders()
     return m_faders;
 }
 
+bool Universe::tryHasFadersOf(const QSet<quint32> &functionIds, bool *has)
+{
+    if (has == nullptr || !m_fadersMutex.tryLock())
+        return false;
+    bool found = false;
+    for (const QSharedPointer<GenericFader> &f : std::as_const(m_faders))
+        if (!f.isNull() && functionIds.contains(f->parentFunctionID()))     // one done goes at the next frame
+        {
+            found = true;
+            break;
+        }
+    m_fadersMutex.unlock();
+    *has = found;
+    return true;
+}
+
 void Universe::setFaderPause(quint32 functionID, bool enable)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);

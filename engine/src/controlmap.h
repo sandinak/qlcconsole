@@ -1107,6 +1107,17 @@ public:
      *  live console jobs (board Q431): each a binding the map fires and
      *  lights as a show's job, never saved. */
     QList<Binding> deskLamps() const { return m_deskLamps; }
+    /** The controls with the Fire Hit job (it fires ShowTreeController::
+     *  nextHitToFire()): the show's and this computer's console jobs. */
+    QList<Binding> fireHitControls() const
+    {
+        QList<Binding> out;
+        for (const QList<Binding> *list : { &m_bindings, &m_deskLamps })
+            for (const Binding &b : *list)
+                if (b.target.type == FireHitTarget)
+                    out << b;
+        return out;
+    }
 
 public slots:
     /** This computer's desk changed (DeskRecord::changed: a role learned,

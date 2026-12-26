@@ -22,9 +22,12 @@
  * active settings per layer?"). The X-Touch has one per strip, four green
  * LEDs, three orange and a red one; the P1-M twelve segments. Both are
  * Mackie Control meters: channel pressure D0 on MIDI channel 1, its data
- * byte the strip (high nibble) and a level 0-13 (low nibble); the board
- * lets a meter fall by itself, about 300 ms a step (1.8 s from full to
- * dark), so a level that holds is sent again before then.
+ * byte the strip (high nibble) and a level 0-12 (low nibble: 0xC is 100 %,
+ * the X-Touch's top orange LED; it lights a LED at 1, 3, 5, 7, 9, 11 and
+ * 12). The board lets a meter fall by itself, and fast: sent again every
+ * 200 ms, each held meter's top light blinked, all in step (the owner's
+ * X-Touch, 2026-12-26; others' X-Touch code resends a held level every
+ * 125 ms, or every frame). So a lit meter is sent on every tick.
  *
  * In Show Tree and Build mode the fader is the level SET and the meter the
  * level OUT: the brightest of the strip's lights on the output now. A
@@ -50,12 +53,12 @@
  * and again only for a strip whose lights changed; each light's channels
  * once, until the patch changes (a pixel bar is 192 of them: the February
  * show's pixel cues read 24,000 channels on eight strips). A tick (every
- * 100 ms, only while a board shows meters) copies the last finished frame
+ * 50 ms, only while a board shows meters) copies the last finished frame
  * of each universe it reads -- or, while one is being built, keeps the
  * last it had: a meter never waits for the lights, so it never holds up a
  * key's press behind it -- and takes the brightest byte of each strip, its
- * channels sorted so each frame is found once. Only a change is sent, and
- * a lit meter again every 180 ms. None of it goes in the Board Log (that
+ * channels sorted so each frame is found once. A lit meter is sent each
+ * tick, a dark one once. None of it goes in the Board Log (that
  * would be tens of lines a second): the log says when meters go on and
  * off, and the longest tick.
  */
@@ -70,6 +73,7 @@
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "universe.h"
+#include "collection.h"
 #include "function.h"
 #include "fixture.h"
 #include "doc.h"
@@ -137,10 +141,11 @@ QList<quint64> colourOf(const Fixture *f, int part)
 
 uchar BoardTransport::mcuMeterValue(int level)
 {
-    if (level <= 0)
+    // A level that reads 0 % on the strip (0 or 1 of 255) is dark.
+    if (level <= 1)
         return 0;
-    // 1-13 (0xD the top LED under the red one): any light on lights the first.
-    return uchar(qBound(1, int(std::lround(qMin(level, 255) * 13.0 / 255.0)), 13));
+    // 1-12 (0xC, 100 %: the X-Touch's top orange LED; 0xD lit its red one): any light on lights the first.
+    return uchar(qBound(1, int(std::lround(qMin(level, 255) * 12.0 / 255.0)), 12));
 }
 
 bool BoardTransport::showsMeters(quint32 universe) const
@@ -177,6 +182,9 @@ BoardTransport::MeterSpec BoardTransport::meterSpec(quint32 universe, int strip)
             {
                 spec.fixtures = hitFixtures(hit);
                 spec.gate = st->lookFunction(hit);
+                if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(spec.gate)))
+                    for (quint32 fid : c->functions())
+                        spec.gateParts.insert(fid);
             }
             return spec;
         }
@@ -281,8 +289,8 @@ void BoardTransport::meterSources(quint32 universe)
         m.levels << -1;
     while (m.sent.size() < n)
         m.sent << -1;
-    while (m.sentAt.size() < n)
-        m.sentAt << 0;
+    while (m.tail.size() < n)
+        m.tail << false;
     if (fresh)
     {
         m_meterTickMaxNs = 0;
@@ -360,7 +368,6 @@ void BoardTransport::meterTick()
             uni->tryPreGMValues(&m_meterFrames[u]);     // busy: the last one it had (none yet: empty)
     for (auto it = m_meterFrames.begin(); it != m_meterFrames.end();)
         it = wanted.contains(it.key()) ? std::next(it) : m_meterFrames.erase(it);
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
     for (auto it = m_meters.begin(); it != m_meters.end(); ++it)
     {
         Meters &m = it.value();
@@ -369,10 +376,36 @@ void BoardTransport::meterTick()
         {
             const QList<quint64> &src = m.sources.at(s);
             int level = src.isEmpty() ? -1 : 0;
-            // A hit's: only while it plays.
-            const quint32 gate = m.specs.at(s).gate;
-            const Function *gf = gate != kNone ? m_doc->function(gate) : nullptr;
-            const bool open = gate == kNone || (gf != nullptr && gf->isRunning());
+            /* A hit's: while it plays, and on while its lights fade out after
+               (its looks' faders stay on the universe until they are dark; the
+               owner 12-26: the meter "doesn't appear to match timing" -- it went
+               dark at the hit's stop, its fade out still to come). */
+            const MeterSpec &spec = m.specs.at(s);
+            const Function *gf = spec.gate != kNone ? m_doc->function(spec.gate) : nullptr;
+            bool open = spec.gate == kNone || (gf != nullptr && gf->isRunning());
+            if (!open && !spec.gateParts.isEmpty())
+            {
+                bool tail = false, seen = true;
+                for (quint32 u : m.stripUniverses.at(s))
+                {
+                    bool has = false;
+                    Universe *uni = iom->universe(u);
+                    if (uni == nullptr)
+                        continue;
+                    if (!uni->tryHasFadersOf(spec.gateParts, &has))
+                        seen = false;       // being worked this moment: as it was
+                    else if (has)
+                    {
+                        tail = true;
+                        break;
+                    }
+                }
+                if (seen || tail)
+                    m.tail[s] = tail;
+                open = m.tail.at(s);
+            }
+            else
+                m.tail[s] = false;
             // Sorted by universe (meterKeys()): each frame found once, done at full.
             quint32 at = kNone;
             const uchar *frame = nullptr;
@@ -397,13 +430,10 @@ void BoardTransport::meterTick()
                 changed = true;
             }
             const int v = mcuMeterValue(level);
-            // A change at once; a lit meter again before the board lets it fall.
-            if (v != m.sent.at(s) || (v > 0 && now - m.sentAt.at(s) >= kMeterKeepMs))
+            // A change at once; a lit meter each tick, before the board lets it fall.
+            if (v != m.sent.at(s) || v > 0)
                 if (sendMeter(it.key(), s, uchar(v)))
-                {
                     m.sent[s] = v;
-                    m.sentAt[s] = now;
-                }
         }
         if (changed)
             emit metersChanged(it.key());

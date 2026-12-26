@@ -2041,10 +2041,10 @@ Nothing shows on a hazard's layer (a meter never says a hazard is out),
 stage machinery, a target's move, a layer muted or quiet while another is
 soloed, an effect's settings, or in Cues, Timeline and Speed mode. Two
 layers that share a light both show it: the output does not say which
-layer lit it. The board's top (red) light is never lit; on a mixer it
-means clipping.
+layer lit it. A level that reads 0 % leaves the meter dark. The board's
+top (red) light is never lit; on a mixer it means clipping.
 
-The meters read the output ten times a second and never wait for it, so
+The meters read the output twenty times a second and never wait for it, so
 they never hold up a key, **GO** or Blackout. They are not written in the
 Board Log, which would fill in seconds: it says when the meters go on and
 off, and how long the longest reading took. The iCON P1-M lights its

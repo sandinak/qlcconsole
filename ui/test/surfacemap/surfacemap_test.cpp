@@ -2428,7 +2428,8 @@ void SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut()
     QCOMPARE(mv->valueText(513), QStringLiteral("100 %"));
     QCOMPARE(mv->valueText(4609), QStringLiteral("0 %"));
     QCOMPARE(SurfaceMapView::litSegments(255, 8), 7);   // the X-Touch's 4 green + 3 orange
-    QCOMPARE(SurfaceMapView::litSegments(1, 12), 1);    // any light on: the first
+    QCOMPARE(SurfaceMapView::litSegments(2, 12), 1);    // any light on: the first
+    QCOMPARE(SurfaceMapView::litSegments(1, 12), 0);    // ... but one that reads 0 % is dark
 
     // As pixels: strip 1's bottom LED lit green, its red one not; strip 2's dark.
     const int width = 1100;

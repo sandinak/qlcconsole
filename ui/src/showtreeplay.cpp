@@ -69,6 +69,8 @@
 #include "workbench.h"
 #include "flowlayout.h"
 #include "statecolours.h"
+#include "boardtransport.h"
+#include "controlmap.h"
 #include "onview.h"
 #include "doc.h"
 #include "fadeshape.h"
@@ -604,6 +606,17 @@ void ShowTreeView::updateHitButtons()
         sig << QStringLiteral("%1|%2|%3").arg(h).arg(m_st->hitNumber(h), m_st->cue(h)->name);
     const QString on = QStringLiteral("QToolButton { %1 border-radius: 3px; padding: 2px 6px; }")
                            .arg(StateColours::chipStyle(StateColours::Live));
+    /* The one the Fire Hit key (the X-Touch's DROP) fires next, outlined in
+       GO's next colour (owner 2026-12-26): the same size, so nothing moves
+       as the turn goes on. Only when some key has the job. */
+    const QString key = fireHitKey();
+    const quint32 next = key.isEmpty() ? invalidId() : m_st->nextHitToFire();
+    auto nextStyle = [](const QString &lit) {
+        return QStringLiteral("QToolButton { %1 %2 border-radius: 3px; padding: 0px 4px; }")
+            .arg(lit, StateColours::outlineStyle(StateColours::Standby, 2));
+    };
+    const QString onNext = nextStyle(StateColours::chipStyle(StateColours::Live));
+    const QString offNext = nextStyle(QString());
     if (sig != m_hitButtonsSig)
     {
         m_hitButtonsSig = sig;
@@ -639,6 +652,7 @@ void ShowTreeView::updateHitButtons()
                 b->setToolTip(tr("Fire %1 over this cue, as a preview: machinery and hazards stay as they are. "
                                  "It plays its Hold and its effect, then fades out by itself; hold the button to "
                                  "keep it up. After a GO it fires for real.").arg(text));
+                b->setProperty("tip", b->toolTip());
                 connect(b, &QToolButton::pressed, this, [this, h]() { m_st->pressHit(h); });
                 connect(b, &QToolButton::released, this, [this, h]() { m_st->releaseHit(h); });
                 // Wide enough for its lit look, so it never moves as it is pressed.
@@ -660,11 +674,38 @@ void ShowTreeView::updateHitButtons()
         cb.hits->setVisible(!hits.isEmpty());
         for (QToolButton *b : cb.hits->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly))
         {
-            const QString want = m_st->isHitOn(b->property("hit").toUInt()) ? on : QString();
+            const quint32 h = b->property("hit").toUInt();
+            const bool isNext = h == next;
+            const QString want = m_st->isHitOn(h) ? (isNext ? onNext : on) : (isNext ? offNext : QString());
             if (b->styleSheet() != want)
                 b->setStyleSheet(want);
+            const QString tip = isNext ? tr("%1 fires this hit next.").arg(key) + QStringLiteral("\n")
+                                             + b->property("tip").toString()
+                                       : b->property("tip").toString();
+            if (b->toolTip() != tip)
+            {
+                b->setToolTip(tip);
+                b->setAccessibleDescription(isNext ? tr("%1 fires this hit next").arg(key) : QString());
+            }
         }
     }
+}
+
+QString ShowTreeView::fireHitKey() const
+{
+    // The key with the Fire Hit job as its board prints it ("DROP"); a key of no board: "Fire Hit".
+    ControlMap *cm = m_doc->controlMap();
+    if (cm == nullptr)
+        return QString();
+    QString any;
+    for (const ControlMap::Binding &b : cm->fireHitControls())
+    {
+        const QString face = cm->transport() != nullptr ? cm->transport()->fireHitFace(b.universe) : QString();
+        if (!face.isEmpty())
+            return face;
+        any = tr("Fire Hit");
+    }
+    return any;
 }
 
 void ShowTreeView::updatePageRig()

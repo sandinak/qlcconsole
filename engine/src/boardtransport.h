@@ -494,19 +494,28 @@ public:
      *  a released one, a target's move, the Effect level's faders and the
      *  Cues and Timeline modes: nothing. Read every kMeterTickMs from the
      *  last finished frame, never waiting for one being built (a key's
-     *  press waits behind the main thread); sent only on a change, and
-     *  again every kMeterKeepMs while lit (the board lets a meter fall by
-     *  itself, about 300 ms a step). Never in the Board Log. */
-    static constexpr int kMeterTickMs = 100;
-    static constexpr int kMeterKeepMs = 180;
+     *  press waits behind the main thread); a lit meter is sent on every
+     *  tick, a dark one once (the board lets a meter fall by itself: the
+     *  owner's X-Touch dropped each held meter's top light between sends
+     *  200 ms apart, 2026-12-26). Never in the Board Log. */
+    static constexpr int kMeterTickMs = 50;
     /** @p universe's board shows its meters now. */
     bool showsMeters(quint32 universe) const;
     /** Each strip's meter now, as last read (0-255; -1: nothing on it);
      *  empty: the board shows none. The drawing and the tests read it. */
     QList<int> meterLevels(quint32 universe) const;
-    /** The Mackie meter value for @p level (0-255): 0 dark, else 1-13
-     *  (0xD the top LED under the red one; 0xE, overload, is never sent:
-     *  a light at full is no clip). */
+    /** The key that fires the next hit (ControlMap's Fire Hit job, the
+     *  X-Touch's DROP), as board @p universe prints it: "DROP". "NEXT" when
+     *  the job is on another device's key; empty when no key has it (then
+     *  no strip and no display says which hit is next). */
+    QString fireHitKeyName(quint32 universe) const;
+    /** The key of board @p universe that has the Fire Hit job, by the name
+     *  printed on it ("DROP"); empty when none of its keys has it. */
+    QString fireHitFace(quint32 universe) const;
+    /** The Mackie meter value for @p level (0-255): 0 dark (a level that
+     *  reads 0 %, 0 or 1), else 1-12 (0xC, 100 % in the Mackie rules: the
+     *  X-Touch's top orange LED; 0xD-0xF are not levels, and a light at
+     *  full is no clip, so the red one never lights). */
     static uchar mcuMeterValue(int level);
     /** The channel pressure data byte for strip @p strip (0-7) at Mackie
      *  value @p value: strip << 4 | value. */
@@ -596,6 +605,9 @@ private:
     QList<quint32> hitFixtures(quint32 hitId) const;
     QHash<quint32, int> hitStoredLevels(quint32 hitId) const;
     QString hitMarker(quint32 universe, int strip) const;
+    /** The display's text in Show Tree and Build mode: the hit the Fire Hit
+     *  key fires next ("DROP H2"), blank when there is none. */
+    QString nextHitText(quint32 universe) const;
     void moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
     bool storeHitRides(QStringList *notes, QStringList *refused);
     /** @p key: 0 SEL, 1 MUTE, 2 SOLO. */
@@ -866,7 +878,11 @@ private:
         QList<quint32> fixtures;        ///< the lights a strip reads
         int part = -1;                  ///< their colour part (0-5: R G B W A UV), -1 their level
         quint32 gate = 0xFFFFFFFF;      ///< a function that must be running for it to read (a hit's), else none
-        bool operator==(const MeterSpec &o) const { return fixtures == o.fixtures && part == o.part && gate == o.gate; }
+        QSet<quint32> gateParts;        ///< its looks: while one still fades out, it reads on
+        bool operator==(const MeterSpec &o) const
+        {
+            return fixtures == o.fixtures && part == o.part && gate == o.gate && gateParts == o.gateParts;
+        }
     };
     struct Meters
     {
@@ -877,7 +893,7 @@ private:
         bool stale = false;             ///< the patch changed: every strip worked out again at refresh()
         QList<int> levels;              ///< per strip: as last read (0-255, -1 nothing)
         QList<int> sent;                ///< per strip: the Mackie value last sent (-1 none)
-        QList<qint64> sentAt;           ///< per strip: when (ms)
+        QList<bool> tail;               ///< per strip: a hit's looks still fading out, as last seen
     };
     QHash<quint32, Meters> m_meters;
     QHash<quint32, QByteArray> m_meterFrames;   ///< universe -> its last finished frame read
