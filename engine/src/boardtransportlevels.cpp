@@ -321,10 +321,7 @@ void BoardTransport::fixtureMotors(quint32 universe)
             const quint64 ek = keyOf(universe, s.faders.at(i));
             const int at = offset + i < settings.size() ? effectPosition(settings.at(offset + i)) : 0;
             if (!m_touched.contains(ek) && m_sent.value(ek, -1) != at)
-            {
-                m_sent.insert(ek, at);
-                send(universe, s.faders.at(i), uchar(at));
-            }
+                sendMotor(universe, s.faders.at(i), at);
             continue;
         }
         const quint32 fader = s.faders.at(i);
@@ -336,8 +333,7 @@ void BoardTransport::fixtureMotors(quint32 universe)
                                  : fid != kNone ? qMax(0, fixtureLevel(universe, fid)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
-            m_sent.insert(fk, level);
-            send(universe, fader, uchar(level));
+            sendMotor(universe, fader, level);
         }
     }
 }
@@ -347,7 +343,9 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
     const quint32 fader = l.strips().faders.at(strip);
     const quint64 fk = keyOf(universe, fader);
     // Where the hand had it before this move (-1: its first move inside the layer).
-    const int handBefore = m_handAt.value(fk, -1);
+    // Where its motor put it, when that is known (motorAt()): a quick push starts there.
+    const int motor = motorAt(universe, fader, value);
+    const int handBefore = motor >= 0 ? motor : m_handAt.value(fk, -1);
     m_handAt.insert(fk, int(value));
     m_sent.insert(fk, int(value));
     if (designOnly(universe, l, tr("Fader %1").arg(strip + 1)))
@@ -369,8 +367,8 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
     const int now = colour ? colourValue(universe, part) : fixtureLevel(universe, fid);
     if (!m_pickedUp.contains(fk))
     {
-        const bool crossed = handBefore >= 0 && ((handBefore <= now && int(value) >= now)
-                                                 || (handBefore >= now && int(value) <= now));
+        const bool crossed = handBefore >= 0 && ((handBefore <= now + 1 && int(value) >= now)
+                                                 || (handBefore >= now - 1 && int(value) <= now));
         if (qAbs(int(value) - now) > 6 && !crossed)
         {
             const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
@@ -970,8 +968,8 @@ void BoardTransport::moveEffectFader(quint32 universe, const SurfaceLayout &l, i
     const int now = effectPosition(set);
     if (!m_pickedUp.contains(fk))
     {
-        const bool crossed = handBefore >= 0 && ((handBefore <= now && int(value) >= now)
-                                                 || (handBefore >= now && int(value) <= now));
+        const bool crossed = handBefore >= 0 && ((handBefore <= now + 1 && int(value) >= now)
+                                                 || (handBefore >= now - 1 && int(value) <= now));
         if (qAbs(int(value) - now) > 6 && !crossed)
         {
             const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();

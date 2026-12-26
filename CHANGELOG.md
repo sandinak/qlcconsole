@@ -274,6 +274,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **0.7: the cue page's top bar shows all of its text.** In a narrow window the summary (*CUE · List default · ↑2s ↓0s · hold GO*) was cut off top and bottom, and on a Mac the arrow of a lit **MIB** covered its last letter (2026-12-25). `ShowTreeView_Test::theContextBarNeverCutsItsText`.
 
 ### Fixed
+- **0.7: a quick push of an X-Touch fader is picked up at once** (the owner's report 2026-12-26: "if I move washes .. sometimes it doesn't pick it up"): the board reports a fader's first steps before it reports the hand on it, and a first step of more than 1.6 % was taken for a fader that stood somewhere else, so the move was refused and the motor pulled it back. The app now goes by where it sent the motor, on a layer's, a light's, a colour's and an effect's fader. A report no hand makes in one step still waits, so the stage never jumps.
+- **0.7: an X-Touch that comes back from a USB drop and says nothing is asked again**, for about a minute, instead of once (2026-12-26: silent after its cable went for 3 s).
 - **No crash when a web command presses an animation's knob as if it were a button.**
 - **No crash from a web cue list with nothing attached**, or from tapping a cue that has since been deleted.
 - **The web command getWidgetFunction answers for the show's first function** (ID 0), not "Undefined".

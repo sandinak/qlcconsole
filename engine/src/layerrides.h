@@ -91,9 +91,11 @@ public:
     /** Ride layer @p layerId of the cue on stage to @p value (0-255). From
      *  a fader, @p universe / @p channel name it: it picks up first, and a
      *  motor fader asks (*@p sendBack) to be sent level(). False with a
-     *  message(): refused, or waiting to be picked up. */
+     *  message(): refused, or waiting to be picked up. @p faderAt: where
+     *  the fader stood before this move, when known (a motor put it there;
+     *  -1: not known), so a quick push from the layer's level is taken. */
     bool ride(quint32 layerId, uchar value, quint32 universe = UINT_MAX, quint32 channel = UINT_MAX,
-              bool *sendBack = nullptr);
+              bool *sendBack = nullptr, int faderAt = -1);
 
     /** What layer @p layerId plays at now (0-255): its ride's value, else
      *  the highest of its fixtures' dimmers on stage (-1: it is not in the

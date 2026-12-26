@@ -53,6 +53,14 @@ namespace
 {
 const quint32 kNone = 0xFFFFFFFF;
 
+/** A strip's motor sent somewhere is there after this long. */
+const int kMotorTravelMs = 300;
+/** The most a hand moves a fader between two of its reports (0..255; the
+ *  quickest pushes of 2026-12-26 were 11 to 20). */
+const int kFaderStep = 32;
+/** A board back and silent is asked again this long after each other. */
+const int kAskAgainMs[] = { 3000, 4000, 5000, 8000, 10000, 15000, 15000 };
+
 quint64 keyOf(quint32 universe, quint32 channel)
 {
     return (quint64(universe) << 32) | channel;
@@ -67,7 +75,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     if (iom != nullptr)
     {
         connect(iom, &InputOutputMap::inputValueChanged, this,
-                [this](quint32 u, quint32 ch, uchar v, const QString &) { handleInput(u, ch, v); });
+                [this](quint32 u, quint32 ch, uchar v, const QString &) {
+                    m_unheard.remove(u);        // it speaks
+                    handleInput(u, ch, v);
+                });
         /* The board went away or came back: its modifier's release never comes,
            so a LATCH held as the cable went is let go (as ControlMap's Shift). */
         connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) {
@@ -79,6 +90,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                that is ready needs no wait). */
             // A Mackie Control board is asked whether it is there (bench R1.10).
             mcuHello(u);
+            m_unheard.insert(u, 0);
+            askAgain(u);
             /* One held until it speaks (InputOutputMap::isFeedbackHeld(): the
                X-Touch) is sent everything once it has: no second round. */
             if (m_doc->inputOutputMap()->isFeedbackHeld(u))
@@ -96,6 +109,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         // What a Mackie Control board says of itself: its connection query is answered.
         connect(iom, &InputOutputMap::inputSysExReceived, this, &BoardTransport::handleSysEx);
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
+            m_unheard.remove(u);
             m_shift.remove(u);
             letGoOfHeld(u);
         });
@@ -1728,6 +1742,33 @@ void BoardTransport::send(quint32 universe, quint32 channel, uchar value)
         iom->sendFeedBack(universe, channel, value, QVariant());
 }
 
+void BoardTransport::sendMotor(quint32 universe, quint32 fader, int level)
+{
+    const quint64 k = keyOf(universe, fader);
+    m_sent.insert(k, level);
+    m_sentAt.insert(k, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    send(universe, fader, uchar(level));
+}
+
+/* The owner, 2026-12-26 (build 8172, cue 0.0.1): "if I move washes ..
+   sometimes it doesn't pick it up". The X-Touch reports a fader's first
+   steps 15 to 160 ms before its touch, and a quick push's first step was
+   2.3 % from the layer (3.1 % on another strip): over the pick-up's 1.6 %,
+   so the whole move was refused and the motor pulled it back. The app put
+   the fader there itself, so it knows where that push started. */
+int BoardTransport::motorAt(quint32 universe, quint32 fader, uchar value) const
+{
+    const quint64 k = keyOf(universe, fader);
+    const int at = m_sent.value(k, -1);
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (at < 0 || iom == nullptr || iom->faderFact(universe, fader) != FaderFact::Motorised)
+        return -1;
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    if (m_sentAt.contains(k) && now - m_sentAt.value(k) < kMotorTravelMs)
+        return -1;
+    return qAbs(int(value) - at) <= kFaderStep ? at : -1;
+}
+
 void BoardTransport::note(quint32 universe, const QString &text)
 {
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -2147,7 +2188,39 @@ void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QSt
     }, urgent);
 }
 
-void BoardTransport::mcuHello(quint32 universe)
+/* 2026-12-26, the owner's X-Touch: off USB for 3 s at 9:40:58, back, asked
+   once whether it was there, and silent from then on: no key, no answer.
+   Asked once only, a board whose firmware was not listening yet was never
+   asked again. */
+void BoardTransport::askAgain(quint32 universe)
+{
+    const int asked = m_unheard.value(universe, -1);
+    if (asked < 0 || asked >= int(std::size(kAskAgainMs)) || !speaksMackie(universe))
+    {
+        m_unheard.remove(universe);
+        return;
+    }
+    /* One timer a board (its child, by name): gone and back meanwhile, the
+       count starts over and so does the wait. */
+    const QString name = QStringLiteral("askAgain%1").arg(universe);
+    QTimer *t = findChild<QTimer *>(name, Qt::FindDirectChildrenOnly);
+    if (t == nullptr)
+    {
+        t = new QTimer(this);
+        t->setObjectName(name);
+        t->setSingleShot(true);
+        connect(t, &QTimer::timeout, this, [this, universe]() {
+            if (!m_unheard.contains(universe))
+                return;
+            ++m_unheard[universe];
+            mcuHello(universe, true);
+            askAgain(universe);
+        });
+    }
+    t->start(kAskAgainMs[asked]);
+}
+
+void BoardTransport::mcuHello(quint32 universe, bool urgent)
 {
     if (!speaksMackie(universe))
         return;
@@ -2156,7 +2229,7 @@ void BoardTransport::mcuHello(quint32 universe)
     if (fb == nullptr || fb->plugin() == nullptr || fb->output() == QLCIOPlugin::invalidLine())
         return;
     mcuSysEx(universe, QByteArray::fromHex("F000006614" "00" "F7"),
-             tr("Mackie Control device query: is the board there?"));
+             tr("Mackie Control device query: is the board there?"), urgent);
 }
 
 QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
@@ -2178,6 +2251,7 @@ QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
 
 void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
 {
+    m_unheard.remove(universe);         // it speaks
     if (!speaksMackie(universe))
         return;
     static const QByteArray kHead = QByteArray::fromHex("F000006614");

@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QScopeGuard>
@@ -5409,6 +5410,107 @@ int layerDimmer(Doc *doc, quint32 cueId)
     const QLCPalette *p = doc->palette(look->palettes.first());
     return p != nullptr && !p->values().isEmpty() ? p->values().first().toInt() : -1;
 }
+}
+
+void SurfaceSim_Test::aSilentXTouchIsAskedAgainUntilItSpeaks()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    const QByteArray query = QByteArray::fromHex("F00000661400F7");
+    auto asked = [&]() {
+        int n = 0;
+        for (const auto &p : std::as_const(m_stub->m_showControlSent))
+            n += p.second == query ? 1 : 0;
+        return n;
+    };
+    emit iom->inputDeviceConnected(u, QStringLiteral("I/O Plugin Stub"), kXTouchPort);
+    settle();
+    QTimer *again = bt->findChild<QTimer *>(QStringLiteral("askAgain%1").arg(u));
+    QVERIFY(again != nullptr && again->isActive());
+    // Silent: asked again each time the wait is over, a longer one each time, and not for ever.
+    int rounds = 0, last = 0;
+    while (again->isActive() && rounds < 50)
+    {
+        QVERIFY(again->interval() >= last);
+        last = again->interval();
+        m_stub->m_showControlSent.clear();
+        again->stop();
+        QVERIFY(QMetaObject::invokeMethod(again, "timeout"));
+        QCOMPARE(asked(), 1);
+        ++rounds;
+    }
+    QVERIFY2(rounds >= 3 && rounds < 20, qPrintable(QString::number(rounds)));
+    // Back again; a key pressed is its answer: not asked any more.
+    emit iom->inputDeviceConnected(u, QStringLiteral("I/O Plugin Stub"), kXTouchPort);
+    QVERIFY(again->isActive());
+    QVERIFY(xtKey(xt, kXtMidi));
+    settle();
+    m_stub->m_showControlSent.clear();
+    again->stop();
+    QVERIFY(QMetaObject::invokeMethod(again, "timeout"));
+    QCOMPARE(asked(), 0);
+    QVERIFY(!again->isActive());
+}
+
+void SurfaceSim_Test::aQuickPushOfALayersFaderIsTaken()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    qint64 now = 1000000;
+    bt->setClock([&now]() { return now; });
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); bt->setClock(nullptr); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer = list->cues.at(0).layers.first().id;
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);
+    bt->refreshAll();
+    settle();
+    // The motor is at the layer's level. Its first report, no touch yet, is 3 % off (his were 2.3 and 3.1 %).
+    now += 1000;
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY2(rides->isRiding(layer), "a quick push from the layer's level was refused");
+    QVERIFY(xt.raw(QByteArray::fromHex("90687F")));
+    QVERIFY(xt.raw(QByteArray::fromHex("E00040")));
+    QVERIFY(qAbs(dimLevel(m_doc) - 128) <= 2);
+    QVERIFY(xt.raw(QByteArray::fromHex("806800")));
+    // Let go (CANCEL): the motor goes back up, and the next quick push is taken too.
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    QVERIFY(!rides->hasRides());
+    QCOMPARE(dimLevel(m_doc), 255);
+    bt->refreshAll();
+    now += 1000;
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY(rides->isRiding(layer));
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);
+    bt->refreshAll();
+    // While its motor still travels, nobody knows where it is: it waits.
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY(!rides->hasRides());
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    bt->resend(u);
+    // And a report no hand makes in one step (a motor that never went there): no jump on stage.
+    now += 1000;
+    QVERIFY(xt.raw(QByteArray::fromHex("E00020")));
+    QVERIFY(!rides->hasRides());
+    QCOMPARE(dimLevel(m_doc), 255);
 }
 
 void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
