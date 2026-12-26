@@ -31,6 +31,7 @@ add_library(${module_name} SHARED
     powerlimiter.cpp powerlimiter.h
     groupmasters.cpp groupmasters.h
     shutterautoopen.cpp shutterautoopen.h
+    stroberange.cpp stroberange.h
     showwebaccess.cpp showwebaccess.h
     blackoutkeyguard.cpp blackoutkeyguard.h
     controlmap.cpp controlmap.h controlmapjobs.cpp

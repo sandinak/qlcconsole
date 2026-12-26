@@ -494,8 +494,9 @@ both give the same answer.
   up. A colour set by a palette counts as white, the most it can draw.
 - **PWR-03** Lights on no circuit, once the power is set up.
 - **PWR-05** Light flashing faster than 3 times a second (the
-  photosensitivity guidance): a warning for four lights or more at once, a
-  note for fewer. Accept it with a note that the strobe warning is posted.
+  photosensitivity guidance), by a strobe level or look, or by a Strobe or
+  Dimmer Phaser effect: a warning for four lights or more at once, a note
+  for fewer. Accept it with a note that the strobe warning is posted.
 - **PWR-06** A stage light that ignores Blackout or the Grand Master.
 - **PWR-09** A laser, or a star projector, whose beam or star field can
   reach the audience or eye height. The plot has no audience area, so the

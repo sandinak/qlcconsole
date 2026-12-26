@@ -70,6 +70,8 @@
 #include "qlccapability.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "effectruns.h"
+#include "speedmasters.h"
 #include "focuscalls.h"
 #include "collection.h"
 #include "gobolibrary.h"
@@ -1020,6 +1022,37 @@ static double strobeHz(const QLCChannel *ch, uchar value)
     }
 }
 
+/** How fast the effect @a pal flashes the lights of @a scene (Hz): the Strobe
+ *  effect's Speed, a Dimmer Phaser's rate (the Strobe preset is one), at the
+ *  speed they play now. 0: it doesn't, or is over in three flashes or fewer;
+ *  -1: Native Strobe, whose speed is the fixture's own. */
+static double effectFlashHz(Doc *doc, const Scene *scene, const QLCPalette *pal)
+{
+    if (pal == nullptr || pal->type() != QLCPalette::Effect)
+        return 0;
+    const QString script = QFileInfo(pal->scriptPath()).fileName();
+    const bool strobe = script == QLatin1String("strobe.js");
+    const bool phaser = script == QLatin1String("dimmer-phaser.js");
+    const QMap<QString, double> params = pal->effectParamValues();
+    if (script == QLatin1String("native-strobe.js"))
+        return params.value(QStringLiteral("strobeRate"), 0.5) >= 0.5 ? -1 : 0;
+    if (!strobe && !phaser)
+        return 0;
+    // Under a tenth of full is no flash.
+    if (phaser && qAbs(params.value(QStringLiteral("maxDim"), 1.0)
+                       - params.value(QStringLiteral("minDim"), 0.0)) < 0.1)
+        return 0;
+    int master = int(params.value(QStringLiteral("__speedMaster"), double(SpeedMasters::Inherit)));
+    if (master == SpeedMasters::Inherit)
+        master = scene->effectiveSpeedMaster();
+    double hz = doc->speedMasters()->perSecond(params.value(QStringLiteral("rate"), strobe ? 3.0 : 1.0), master,
+                                               params.value(QStringLiteral("__ownRate"), 1.0),
+                                               EffectRuns::resolve(params, false, false).runs);
+    while (strobe && hz > 10.0)
+        hz /= 2;                            // as the script holds it
+    return hz;
+}
+
 static void pwr05(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     Doc *doc = ctx.doc();
@@ -1049,6 +1082,31 @@ static void pwr05(ReviewContext &ctx, QList<ReviewFinding> &out)
             const double hz = strobeHz(ch, sv.value);
             if (hz != 0)
                 hzOf[sv.fxi] = qMax(hzOf.value(sv.fxi), hz);
+        }
+        // An effect that flashes them: only what is over 3 a second is kept,
+        // so what was accepted before stays accepted.
+        for (quint32 pid : scene->palettes())
+        {
+            const QLCPalette *pal = doc->palette(pid);
+            const double hz = effectFlashHz(doc, scene, pal);
+            if (hz >= 0 && hz <= 3.0)
+                continue;
+            const bool lasers = pal->effectParamValues().value(QStringLiteral("lasers"), 0.0) >= 0.5;
+            const bool strobe = QFileInfo(pal->scriptPath()).fileName() == QLatin1String("strobe.js");
+            QList<quint32> ids = scene->fixtures();
+            for (quint32 gid : scene->fixtureGroups())
+                if (const FixtureGroup *g = doc->fixtureGroup(gid))
+                    ids += g->fixtureList();
+            for (quint32 id : ids)
+            {
+                const Fixture *fx = doc->fixture(id);
+                if (fx == nullptr || !FixtureRest::takesStrobe(fx, strobe && lasers))
+                    continue;
+                if (hz > 0)
+                    hzOf[id] = qMax(hzOf.value(id), hz);
+                else if (hzOf.value(id) == 0)
+                    hzOf[id] = -1;
+            }
         }
         if (hzOf.isEmpty())
             continue;
@@ -1091,7 +1149,7 @@ static void pwr05(ReviewContext &ctx, QList<ReviewFinding> &out)
             out << ReviewContext::make(QStringLiteral("PWR-05"),
                 large ? ReviewFinding::Warning : ReviewFinding::Note,
                 tr("%1 strobes %2 at about %3 Hz — over 3 a second. Post a strobe warning, or slow it "
-                   "under 3 Hz.").arg(fl.subject, nameList(ctx, fl.sure)).arg(qRound(fl.hz)),
+                   "to 3 or under.").arg(fl.subject, nameList(ctx, fl.sure)).arg(qRound(fl.hz)),
                 fl.keys, fl.fp, fl.jump, fl.data);
         }
         else if (!fl.maybe.isEmpty())

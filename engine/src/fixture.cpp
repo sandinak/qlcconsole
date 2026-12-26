@@ -717,7 +717,7 @@ void Fixture::setChannelModifier(quint32 idx, ChannelModifier *mod)
     m_channelModifiers[idx] = mod;
 }
 
-ChannelModifier *Fixture::channelModifier(quint32 idx)
+ChannelModifier *Fixture::channelModifier(quint32 idx) const
 {
     return m_channelModifiers.value(idx, NULL);
 }

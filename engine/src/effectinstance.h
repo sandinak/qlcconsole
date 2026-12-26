@@ -38,6 +38,7 @@
 #include "effectscript.h"
 #include "palettefade.h"
 #include "freerotation.h"
+#include "stroberange.h"
 #include "colourmix.h"
 #include "headlayout.h"
 #include <array>
@@ -91,6 +92,9 @@ public:
         bool    showOnly = false; // on a Show-only fixture (set by the runner)
         int     gateSet = -1;    // the runner's gates of the scenes it plays for
         quint32 stamp = 0;       // Show only: the latest stamp of those that are the show
+        int     steady = -1;     // >= 0: this value strobes the light, and this one stops it.
+                                 //       Nothing resets a channel an effect lets go of (it keeps
+                                 //       its last value), so the runner sends it as it lets go
         int     over = 0;        // > 0: it plays for an override hit, over that hit's own
                                  // values: the runner's place for it (overHit())
     };
@@ -561,6 +565,8 @@ private:
         /** It only switches on and off: a relay (the Switch output rule)
          *  or a silk flame (its fan's relay). Its level is all or none. */
         bool switches = false;
+        QVector<StrobeRange> strobes;   //!< its own strobe, channel by channel; empty: none
+        bool laser = false;             //!< FixtureRest::drivesAsLaser()
         uint rules = 0;                 //!< its Fixture::OutputRules, to see them change
         QVector3D pos;
         QJSValue posObj;                //!< shared by its cells
@@ -608,6 +614,8 @@ private:
        the mode it had: the answer walks every channel of every fixture, and
        effectiveCells() asks once a tick. */
     mutable QHash<quint32, QPair<const void *, bool>> m_typeMatch;
+    /** What the Strobe effect makes of a fixture, for its mode: 2 a light, 1 a laser with a strobe of its own, 0 neither. */
+    mutable QHash<quint32, QPair<const void *, int>> m_strobeKind;
     /* Which fixtures could be floor lights (FloorFollow::cannotPoint()),
        by fixture and mode, for the type "floor": the same walk of every
        channel, kept the same way. Where it stands is asked each time. */

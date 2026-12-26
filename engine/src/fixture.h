@@ -462,7 +462,7 @@ public:
 
     /** Get the ChannelModifier for the channel with the given $idx.
      *  Returns NULL if no modifier has been assigned */
-    ChannelModifier *channelModifier(quint32 idx);
+    ChannelModifier *channelModifier(quint32 idx) const;
 
     /** Every channel's modifier, by channel */
     QMap<quint32, ChannelModifier *> channelModifiers() const { return m_channelModifiers; }

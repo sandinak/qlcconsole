@@ -400,6 +400,12 @@ private:
     /** Per-universe GenericFaders used to write effect DMX through the fader
      *  pipeline instead of directly to preGMValues (which zeroIntensityChannels
      *  would wipe before processFaders re-writes colour faders). */
+    /** The strobe channels written last tick: (universe << 9 | address) ->
+     *  the value that stops the strobe (DmxWrite::steady). Used like
+     *  m_faders: by writeDMX(), and once unregistered by what tears down. */
+    QHash<int, uchar> m_strobing;
+    /** Every channel of m_strobing not in @p still stops strobing, now. */
+    void steadyStrobes(const QList<Universe*> &universes, const QHash<int, uchar> &still);
     QHash<int, QSharedPointer<GenericFader>> m_faders; // key = universe index (| kHeldFader)
     /** m_faders' key bit for a universe's held fader (Show only) */
     static constexpr int kHeldFader = 0x10000;

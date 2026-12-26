@@ -117,7 +117,7 @@ QString EffectScriptCache::categoryForTypes(const QStringList &ft)
     // listed with its kind, not under the first fixture type it names.
     if (ft.contains(QStringLiteral("matrix")))
         return QStringLiteral("Matrix");
-    if (ft.contains(QStringLiteral("dimmer")))
+    if (ft.contains(QStringLiteral("dimmer")) || ft.contains(QStringLiteral("strobe")))
         return QStringLiteral("Dimmer");
     if (ft.contains(QStringLiteral("rgb"))   || ft.contains(QStringLiteral("rgbw"))
         || ft.contains(QStringLiteral("color")) || ft.contains(QStringLiteral("colorwheel")))

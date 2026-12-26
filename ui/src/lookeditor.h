@@ -329,6 +329,8 @@ public:
     /** Grey the parameter rows that don't count with the look's values
      *  now, each saying why ("Set by Framing: Waist Up"). */
     void updateEffectParamActivity();
+    /** The speed the effect shown is on (SpeedMasters), as the page was built. */
+    int m_effectSpeed = 0;
 
     /** The faint tint behind one effect's block of settings: the window
      *  colour a few percent toward the highlight (@a alternate: a little

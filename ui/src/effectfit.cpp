@@ -40,6 +40,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
         return c;
     c.heads = qMax(1, mode->heads().size());
     c.freeRotate = FreeRotation::canSpin(fixture);
+    c.strobe = FixtureRest::takesStrobe(fixture);
     c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
@@ -194,6 +195,8 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
             return true;
         if ((tl == QLatin1String("uv") || tl == QLatin1String("uvonly")) && c.uv)
             return true;
+        if (tl == QLatin1String("strobe") && c.strobe)
+            return true;
         if (tl == QLatin1String("laser") && c.laser)
             return true;
     }
@@ -267,6 +270,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
                 w = tr("a shutter");
             else if (t == QLatin1String("uv") || t == QLatin1String("uvonly"))
                 w = tr("a UV channel");
+            else if (t == QLatin1String("strobe"))
+                w = tr("a light to flash (lasers are left out)");
             else if (t == QLatin1String("laser"))
                 w = tr("a laser with a pattern channel");
             else
