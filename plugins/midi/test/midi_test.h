@@ -31,6 +31,11 @@ private slots:
     /** Feedback for a control that names its MIDI channel goes out there,
      *  whatever the feedback line is set to (his PMJ, 2026-11-25). */
     void feedbackGoesOutOnTheControlsOwnChannel();
+    /** Channel pressure (a Mackie meter: D0, strip and level) and a
+     *  program change are two bytes; every other channel message three.
+     *  The Mac's plugin wrote three for all (2026-12-25): the extra 0 is
+     *  running status, a second message that cleared strip 1's meter. */
+    void aMetersMessageIsTwoBytes();
     void mtcQuarterFrame();
     void mtcFullFrame();
     void mtcPartialIgnored();
@@ -39,6 +44,10 @@ private slots:
      *  another program's test-bench port (MidiEndpointFilter). */
     void onlyBoardsThatAreHereAreLines();
     void usbIdText();
+    /** The real plugin with boards that are not there: what one sends on the
+     *  driver's thread is said at once, before the main thread hears of it,
+     *  under the line the board is on now, and not after its input closed. */
+    void aValueIsSaidAtOnceOnItsLine();
 };
 
 #endif

@@ -220,6 +220,8 @@ void VideoItem::addOwnEntries(QMenu *menu)
 {
     int screenCount = QGuiApplication::screens().count();
 
+    QMenu *screens = menu->addMenu(tr("Screen"));
+    screens->setObjectName(QStringLiteral("videoScreenMenu"));
     for (int i = 0; i < screenCount; i++)
     {
         // the menu's own: gone with it
@@ -230,7 +232,8 @@ void VideoItem::addOwnEntries(QMenu *menu)
         scrAction->setData(i);
         connect(scrAction, SIGNAL(triggered()),
                 this, SLOT(slotScreenChanged()));
-        menu->addAction(scrAction);
+        screens->addAction(scrAction);
     }
-    menu->addAction(m_fullscreenAction);
+    screens->addSeparator();
+    screens->addAction(m_fullscreenAction);
 }

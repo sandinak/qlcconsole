@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Redraws four built-in surface layouts (FaderPort 2, PMJ Black 1, APC40 mkII,
+"""Redraws three built-in surface layouts (FaderPort 2, APC40 mkII,
 APC64) from measurements of the boards' top views.  Channels, faces, jobs, lamps,
 roles and the lamp tables are read from the layout file as it is and kept; only
 the places, shapes and printed sections are written.  Run from the repo root:
@@ -40,8 +40,8 @@ def save(name, d):
         f.write("\n".join(out) + "\n")
 
 # Millimetres of the real board in one grid unit, from each board's published
-# size (key pitch for the PMJ): to be checked with a rule before a sheet is cut.
-UNIT_MM = {"PreSonus-FaderPort-2": 17.5, "PMJ-Black-1": 19.05,
+# size: to be checked with a rule before a sheet is cut.
+UNIT_MM = {"PreSonus-FaderPort-2": 17.5,
            "Akai-APC40-mkII": 36.2, "Akai-APC64": 24.5}
 
 class Board:
@@ -112,35 +112,6 @@ def faderport():
     b.section("", 165, 218, 245, 192)
     b.d["sections"][-1]["label"] = ""
     b.d["controls"] = [c for c in b.d["controls"] if c["ch"] != 160]
-    b.finish()
-
-# ------------------------------------------------------------------ PMJ Black 1
-def pmj():
-    b = Board("PMJ-Black-1", 1.0, 14.0, 10.4)
-    b.U = 1.0
-    sx = 3.8
-    for i in range(10):
-        n = i + 1
-        x = sx + i
-        b.put(32934 + i if i < 10 else 0, x + 0.05, 2.0, 0.9, 0.8, face=str(n))
-        b.put(32921 + i, x + 0.05, 2.9, 0.9, 0.8)
-        b.put(32769 + i, x + 0.05, 3.95, 0.9, 4.15)
-        b.put(32908 + i, x + 0.05, 8.3, 0.9, 0.9)
-        b.put(32897 + i, x + 0.05, 9.3, 0.9, 0.9)
-    for i, ch in enumerate((32779, 32780, 32781, 32782)):
-        cx = sx + 1.45 + 2.45 * i
-        b.put(ch, cx - 0.85, 0.1, 1.7, 1.7, kind="encoder", shape="round")
-    grid = [(32946, 32947, 32948), (32949, 32931, 32944), (32945, 32919, 32920), (32918, 32932, 32933)]
-    for j, row in enumerate(grid):
-        for i, ch in enumerate(row):
-            b.put(ch, 0.2 + 1.1 * i, 1.9 + 1.1 * j, 1.0, 1.0)
-    b.put(32768, 1.2, 6.5, 1.0, 1.7, face="Master")
-    b.put(32896, 0.8, 8.3, 1.8, 0.9, face="Go")
-    b.put(32907, 0.8, 9.3, 1.8, 0.9, face="Back")
-    b.section("", 0.1, 1.8, 3.5, 4.7)
-    b.section("Master", 0.1, 6.4, 3.5, 3.9)
-    b.section("", sx - 0.05, 0.05, 10.1, 1.85)
-    b.section("Strips", sx - 0.05, 1.9, 10.1, 8.4)
     b.finish()
 
 # ------------------------------------------------------------------ APC40 mkII
@@ -256,4 +227,4 @@ def apc64():
 
 if __name__ == "__main__":
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    faderport(); pmj(); apc40(); apc64()
+    faderport(); apc40(); apc64()

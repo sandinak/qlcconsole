@@ -32,7 +32,10 @@ update changes**:
   128";
 - for a definition the show uses, whether the show's fixtures keep their
   modes and channels ("updating is safe"), and if not, which fixtures and
-  functions are affected.
+  functions are affected. A channel that stays where it is but means
+  something else is not safe either: "Speed: now slow to fast, was fast to
+  slow", "Intensity: full is now 134, was 255". Each names its fixtures and
+  the cues that use it.
 
 The choices:
 
@@ -131,7 +134,8 @@ lists just the differences not yet dealt with. For each difference:
 - **What changes**, channel by channel and mode by mode, from the show's
   copy to this computer's.
 - **Safe to switch?** Compatible when every mode the show's fixtures use is
-  in this computer's copy with the same channels in the same order.
+  in this computer's copy with the same channels in the same order, and
+  each channel's values mean what they did.
   Otherwise the fixtures and the functions affected are named.
 
 The choices:

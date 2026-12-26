@@ -32,11 +32,13 @@
 
 #include <QMap>
 #include <QFont>
+#include <algorithm>
 #include "showfeatures.h"
 #include "patchlist.h"
 #include "patchlock.h"
 #include "treekeepview.h"
 #include "fixturetreewidget.h"
+#include "rigmenus.h"
 #include "fixturerest.h"
 #include "programmercontroller.h"
 #include "monitor.h"
@@ -746,6 +748,37 @@ void FixtureTreeWidget::refreshGroupUses()
     blockSignals(was);
 }
 
+void FixtureTreeWidget::refreshGroupCounts()
+{
+    /* A count and not the names: a light in six groups made the column as
+       wide as the rest of the list. The names are a hover away. */
+    if (m_groupsColumn <= 0)
+        return;
+    const GroupMembership in(m_doc);
+    const bool was = blockSignals(true);      // not an edit: no itemChanged
+    // Sorted by this column, each count set would move its row under the loop.
+    const bool sorting = isSortingEnabled() && sortColumn() == m_groupsColumn;
+    if (sorting)
+        setSortingEnabled(false);
+    for (QTreeWidgetItemIterator it(this); *it != nullptr; ++it)
+    {
+        QTreeWidgetItem *item = *it;
+        const QVariant id = item->data(KColumnName, PROP_ID);
+        if (!id.isValid() || item->data(KColumnName, PROP_HEAD).isValid()
+            || item->data(KColumnName, PROP_CHANNEL).isValid())
+            continue;
+        const quint32 fid = id.toUInt();
+        const QString text = in.countText(fid);
+        if (item->text(m_groupsColumn) != text)
+            item->setText(m_groupsColumn, text);
+        item->setForeground(m_groupsColumn, in.count(fid) == 0 ? palette().placeholderText() : palette().text());
+        item->setToolTip(m_groupsColumn, in.names(fid));
+    }
+    if (sorting)
+        setSortingEnabled(true);
+    blockSignals(was);
+}
+
 void FixtureTreeWidget::refreshStageLookIcons()
 {
     const bool was = blockSignals(true);      // not an edit: no itemChanged
@@ -813,6 +846,11 @@ void FixtureTreeWidget::setFlags(quint32 flags)
     {
         m_behavesColumn = columnIdx++;
         labels << tr("Behaves as");
+    }
+    if (flags & GroupCount)
+    {
+        m_groupsColumn = columnIdx++;
+        labels << tr("Groups");
     }
     if (flags & GroupUses)
     {
@@ -1491,8 +1529,24 @@ void FixtureTreeWidget::updateTree()
         groupsRoot->setExpanded(true);
         m_groupFolders[QString()] = groupsRoot;
 
-        foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+        /* By name in every folder, folders among them: a group has no address,
+           universe or model, so a sort on those columns ties and keeps this
+           order. It used to be the order they were made in ("everytime I
+           start the fixture groups are unsorted"). Put in order here, not
+           with sortChildren(): that lays the whole view out per folder. */
+        QList<QPair<QStringList, FixtureGroup *> > byPlace;
+        foreach (FixtureGroup *grp, m_doc->fixtureGroups())
+            byPlace << qMakePair(grp->path().split('/', Qt::SkipEmptyParts) << grp->name(), grp);
+        std::stable_sort(byPlace.begin(), byPlace.end(), [](const auto &a, const auto &b) {
+            const int n = qMin(a.first.size(), b.first.size());
+            for (int i = 0; i < n; i++)
+                if (const int cmp = a.first.at(i).compare(b.first.at(i), Qt::CaseInsensitive))
+                    return cmp < 0;
+            return a.first.size() < b.first.size();
+        });
+        for (const auto &place : byPlace)
         {
+            FixtureGroup *grp = place.second;
             // Nest the group under its folder path (if any), under the root.
             QTreeWidgetItem* grpItem = new QTreeWidgetItem(groupFolderItem(grp->path()));
             updateGroupItem(grpItem, grp);
@@ -1843,6 +1897,7 @@ void FixtureTreeWidget::updateTree()
 
     if (sorting)
         setSortingEnabled(true);    // sorts by the header's column, once
+    refreshGroupCounts();
 
     header()->resizeSections(QHeaderView::ResizeToContents);
     updateBehavesColumnShown();

@@ -22,6 +22,11 @@
 #include "refinesession.h"
 #include "encoderbank.h"
 #include "outputrulekeeper.h"
+#include "boardtransport.h"
+#include "controlmap.h"
+#include <QDateTime>
+#include <QScopeGuard>
+#include <algorithm>
 #include "doc.h"
 
 using namespace ShowTree;
@@ -208,7 +213,7 @@ bool BoardCueEdit::pendingFixtureLevel(quint32 fixtureId, int *level) const
     return true;
 }
 
-bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value)
+bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value, const QList<int> &from)
 {
     QString why;
     if (!begin(&why))
@@ -231,7 +236,7 @@ bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value)
             return false;
         }
     }
-    const bool ok = m_session->setColourPart(part, value);
+    const bool ok = m_session->setColourPart(part, value, from);
     if (fixtureId != invalidId())
         m_session->setScope(RefineSession::LayerScope);
     return ok;
@@ -283,6 +288,183 @@ bool BoardCueEdit::aim(quint32 fixtureId, float dPan, float dTilt, QString *why)
     return ok;
 }
 
+float BoardCueEdit::accelFor(int key, bool fine)
+{
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    if (!fine && key == m_accelSlot && now - m_accelAt < kAccelMs)
+        m_accel = qMin(kMaxAccel, m_accel * 1.5f);
+    else
+        m_accel = 1.0f;
+    m_accelSlot = key;
+    m_accelAt = now;
+    return m_accel;
+}
+
+bool BoardCueEdit::pickQuietly(quint32 fixtureId, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (m_session->isTrackedLayer())
+        return refuse(tr("%1 is tracked in from cue %2: store it in this cue first, then set its lights one by one.")
+                          .arg(m_doc->showTree()->targetLabel(m_openTarget), cueText(m_session->trackedSource())));
+    m_quiet = true;
+    const bool picked = m_session->pickFixture(fixtureId);
+    m_quiet = false;
+    if (!picked)
+        return refuse(tr("That light is not in %1.").arg(m_doc->showTree()->targetLabel(m_openTarget)));
+    return true;
+}
+
+bool BoardCueEdit::turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour,
+                             QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (detents == 0)
+        return false;
+    if (part == Pan || part == Tilt)
+    {
+        // As a pad's stick: the light's own position, faster turned quickly.
+        const float step = float(detents) * degreeStep(false) * accelFor(1000 + int(part), false);
+        const bool ok = aim(fixtureId, part == Pan ? step : 0.0f, part == Tilt ? step : 0.0f, why);
+        if (ok)
+            emit aimedFromBoard();
+        return ok;
+    }
+    if (part >= Red && part <= UV)
+    {
+        const int index = int(part) - int(Red);
+        const int now = qMax(0, shownColour.value(index, 0));
+        const int to = qBound(0, now + detents * int(levelStep(false)), 255);
+        if (to == now)
+            return false;   // at the end already
+        QString no;
+        if (!begin(&no))
+            return refuse(no);
+        if (!pickQuietly(fixtureId, why))
+            return false;
+        const bool ok = m_session->setColourPart(index, to, shownColour);
+        m_quiet = true;
+        m_session->setScope(RefineSession::LayerScope);
+        m_quiet = false;
+        emit changed();
+        return ok;
+    }
+    QString no;
+    if (!begin(&no))
+        return refuse(no);
+    if (!pickQuietly(fixtureId, why))
+        return false;
+    bool ok = false;
+    if (part == Zoom)
+        ok = m_session->nudgeZoom(float(detents) * degreeStep(false));
+    else if (part == Focus)
+        ok = m_session->nudgeFocus(detents * focusStep(false));
+    else if (part == Gobo)
+    {
+        m_session->setPage(RefineSession::GoboPage);
+        for (int i = 0; i < qMin(qAbs(detents), 8); ++i)
+            ok = m_session->stepPalette(detents > 0 ? 1 : -1) || ok;
+    }
+    m_quiet = true;
+    m_session->setScope(RefineSession::LayerScope);
+    m_quiet = false;
+    emit changed();
+    return ok;
+}
+
+bool BoardCueEdit::turnLayer(quint32 cueId, const ShowTree::Target &target, LightPart part, int detents,
+                             const QHash<quint32, QList<int>> &shownColour, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (detents == 0 || target.isEmpty())
+        return false;
+    // The strip's layer for this turn; the one open from the tree again after it.
+    const quint32 wasCue = m_openCue;
+    const ShowTree::Target wasTarget = m_openTarget;
+    m_openCue = cueId;
+    m_openTarget = target;
+    const auto back = qScopeGuard([this, wasCue, wasTarget]() {
+        m_openCue = wasCue;
+        m_openTarget = wasTarget;
+        emit changed();
+    });
+    QString no;
+    if (part >= Red && part <= UV)
+    {
+        const int index = int(part) - int(Red);
+        // Each light's step from where it shows; the lights already at the end stay there.
+        QList<quint32> lights;
+        for (auto it = shownColour.constBegin(); it != shownColour.constEnd(); ++it)
+            if (it.value().value(index, -1) >= 0)
+                lights << it.key();
+        std::sort(lights.begin(), lights.end());
+        if (lights.isEmpty())
+            return refuse(tr("No colour mixing here."));
+        bool same = true;
+        for (quint32 fid : std::as_const(lights))
+            same = same && shownColour.value(fid) == shownColour.value(lights.first());
+        auto stepped = [&shownColour, index, detents](quint32 fid) {
+            return qBound(0, shownColour.value(fid).value(index) + detents * int(levelStep(false)), 255);
+        };
+        bool moves = false;
+        for (quint32 fid : std::as_const(lights))
+            moves = moves || stepped(fid) != shownColour.value(fid).value(index);
+        if (!moves)
+            return false;   // at the end already
+        if (!begin(&no))
+            return refuse(no);
+        if (same)
+            return m_session->setColourPart(index, stepped(lights.first()), shownColour.value(lights.first()));
+        // Mixed colours: each light's own, by the same amount.
+        bool ok = false;
+        for (quint32 fid : std::as_const(lights))
+        {
+            if (!pickQuietly(fid, why))
+                break;
+            ok = m_session->setColourPart(index, stepped(fid), shownColour.value(fid)) || ok;
+        }
+        m_quiet = true;
+        m_session->setScope(RefineSession::LayerScope);
+        m_quiet = false;
+        return ok;
+    }
+    if (!begin(&no))
+        return refuse(no);
+    if (part == Pan || part == Tilt)
+    {
+        const float step = float(detents) * degreeStep(false) * accelFor(1100 + int(part), false);
+        const bool ok = m_session->nudgePosition(part == Pan ? step : 0.0f, part == Tilt ? step : 0.0f);
+        // An aimed layer: the session says why (as a pad's stick).
+        if (ok)
+            emit aimedFromBoard();
+        return ok;
+    }
+    if (part == Zoom)
+        return m_session->nudgeZoom(float(detents) * degreeStep(false));
+    if (part == Focus)
+        return m_session->nudgeFocus(detents * focusStep(false));
+    if (part == Gobo)
+    {
+        m_session->setPage(RefineSession::GoboPage);
+        bool ok = false;
+        for (int i = 0; i < qMin(qAbs(detents), 8); ++i)
+            ok = m_session->stepPalette(detents > 0 ? 1 : -1) || ok;
+        return ok;
+    }
+    return false;
+}
+
 bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
 {
     if (detents == 0)
@@ -318,13 +500,31 @@ bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
             ok = steps(RefineSession::ColourPage);
             break;
         case EncoderBank::PositionBank:
-            if (slot == 0)
-                ok = m_session->nudgePosition(d * degreeStep(fine), 0.0f);
-            else if (slot == 1)
-                ok = m_session->nudgePosition(0.0f, d * degreeStep(fine));
-            else
+        {
+            if (slot != 0 && slot != 1)
+            {
                 ok = notHere();
+                break;
+            }
+            /* Without a game pad the V-Pots aim (spare-keys plan step 2b):
+               turned quickly they speed up, up to kMaxAccel, so a light
+               crosses the stage in a few turns and still lands to a degree. */
+            const float step = d * degreeStep(fine) * accelFor(bank * 16 + slot, fine);
+            const float dPan = slot == 0 ? step : 0.0f, dTilt = slot == 1 ? step : 0.0f;
+            // The light picked on a board inside the layer, as a pad aims it.
+            quint32 picked = invalidId();
+            const BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+            if (bt != nullptr && bt->aimTarget(&picked) && picked != invalidId())
+            {
+                QString no;
+                ok = aim(picked, dPan, dTilt, &no);
+                if (!ok && !no.isEmpty())
+                    say(no);
+            }
+            else
+                ok = m_session->nudgePosition(dPan, dTilt);
             break;
+        }
         case EncoderBank::BeamBank:
             if (slot == 0)
                 ok = m_session->nudgeZoom(d * degreeStep(fine));

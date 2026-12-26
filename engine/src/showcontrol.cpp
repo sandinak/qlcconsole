@@ -56,7 +56,16 @@ ShowControl::ShowControl(Doc *doc, QObject *parent)
 {
     m_guardElapsed.start();
     if (m_doc != nullptr)
+    {
         connect(m_doc, &Doc::functionRemoved, this, &ShowControl::slotFunctionRemoved);
+        // A show never starts at the cue last worked on (stoppedStep()).
+        const auto entered = [this]() {
+            if (inShow())
+                m_workAt.clear();
+        };
+        connect(m_doc, &Doc::modeChanged, this, entered);
+        connect(m_doc, &Doc::rehearsalModeChanged, this, entered);
+    }
 }
 
 QString ShowControl::commandName(Command command)
@@ -73,6 +82,7 @@ QString ShowControl::commandName(Command command)
         case Back:   return QStringLiteral("BACK");
         case SubGo:  return QStringLiteral("SUB GO");
         case SubBack: return QStringLiteral("SUB BACK");
+        case ToStart: return QStringLiteral("TO THE BEGINNING");
     }
     return QString();
 }
@@ -133,7 +143,9 @@ void ShowControl::go(Chaser *chaser, int step)
     ChaserAction action;
     action.m_action = step < 0 ? ChaserNextStep : ChaserSetStepIndex;
     action.m_stepIndex = qMax(step, 0);
-    action.m_masterIntensity = 1.0;
+    // A list turned down (its fader on the Virtual Console) stays there: at
+    // 1.0 a GO brought the next cue in at full
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     // The Run's own GO: the step it brings may fire a hazard (R1).
@@ -208,13 +220,30 @@ QString ShowControl::cueName(const Chaser *chaser, int step, int subCue)
     return subCue < 0 ? chaser->stepCue(step) : chaser->subCue(step, subCue);
 }
 
+QString ShowControl::cueTitle(const Chaser *chaser, int step, int subCue)
+{
+    if (chaser == nullptr || chaser->doc() == nullptr || step < 0)
+        return QString();
+    const QList<ChaserStep> steps = subCue < 0 ? chaser->steps() : chaser->subCueSteps(step);
+    const int index = subCue < 0 ? step : subCue;
+    const Function *f = index < steps.count() ? chaser->doc()->function(steps.at(index).fid) : nullptr;
+    if (f == nullptr)
+        return QString();
+    const QString cue = cueName(chaser, step, subCue);
+    const QString name = f->name();
+    if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
+            && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
+        return name.mid(cue.length() + 1).trimmed();
+    return name;
+}
+
 int ShowControl::standbyStep(const Chaser *chaser) const
 {
     if (chaser == nullptr)
         return -1;
-    const int loaded = m_loaded.value(chaser->id()).step;
-    if (loaded >= 0 && loaded < chaser->stepsCount())
-        return loaded;
+    const int place = standbyPlace(chaser).step;
+    if (place >= 0)
+        return place;
     if (chaser->isRunning())
         return chaser->computeNextStep(chaser->currentStepIndex());
     return chaser->firstPlayableStep();
@@ -224,11 +253,78 @@ int ShowControl::standbySubCue(const Chaser *chaser) const
 {
     if (chaser == nullptr)
         return -1;
-    const Standby loaded = m_loaded.value(chaser->id());
-    if (loaded.step < 0 || loaded.step >= chaser->stepsCount()
-            || loaded.subCue < 0 || loaded.subCue >= chaser->subCueCount(loaded.step))
+    const Standby place = standbyPlace(chaser);
+    if (place.step < 0 || place.subCue < 0 || place.subCue >= chaser->subCueCount(place.step))
         return -1;
-    return loaded.subCue;
+    return place.subCue;
+}
+
+bool ShowControl::inShow() const
+{
+    return m_doc != nullptr && m_doc->mode() == Doc::Operate && !m_doc->isRehearsalMode();
+}
+
+ShowControl::Standby ShowControl::stoppedPlace(quint32 chaserId) const
+{
+    if (!inShow() && m_workAt.contains(chaserId))
+        return m_workAt.value(chaserId);
+    return m_stoppedAt.value(chaserId);
+}
+
+ShowControl::Standby ShowControl::standbyPlace(const Chaser *chaser) const
+{
+    const auto valid = [chaser](const Standby &s) { return s.step >= 0 && s.step < chaser->stepsCount(); };
+    const Standby loaded = m_loaded.value(chaser->id());
+    if (valid(loaded))
+        return loaded;
+    if (!chaser->isRunning())
+    {
+        const Standby place = stoppedPlace(chaser->id());
+        if (valid(place))
+            return place;
+    }
+    return Standby();
+}
+
+void ShowControl::keepPlace(const Chaser *chaser)
+{
+    const int step = chaser->currentStepIndex();
+    if (step < 0 || step >= chaser->stepsCount())
+        return;
+    // A chase of sub-cues starts again with its cue; one on Sub GO, where it was.
+    const Standby place { step, chaser->isSubGoStep(step) ? chaser->currentSubCueIndex() : -1 };
+    if (inShow())
+        m_stoppedAt.insert(chaser->id(), place);
+    // Design: a cue picked since the last GO is the later word.
+    else if (!m_workAt.contains(chaser->id()))
+        m_workAt.insert(chaser->id(), place);
+}
+
+void ShowControl::keepPlaces()
+{
+    if (m_doc == nullptr || inShow())
+        return;
+    for (Function *f : m_doc->functionsByType(Function::ChaserType))
+        if (const Chaser *c = qobject_cast<const Chaser *>(f))
+            if (c->isRunning())
+                keepPlace(c);
+}
+
+void ShowControl::pickPlace(quint32 chaserId, int step, int subCue)
+{
+    if (m_doc == nullptr || m_doc->mode() == Doc::Operate || step < 0)
+        return;
+    // Stopped, the later word wins over a LOAD; playing, the standby stays.
+    const Function *f = m_doc->function(chaserId);
+    if (f == nullptr || !f->isRunning())
+        m_loaded.remove(chaserId);
+    m_workAt.insert(chaserId, Standby{ step, subCue });
+}
+
+void ShowControl::forgetPlace(quint32 chaserId)
+{
+    m_stoppedAt.remove(chaserId);
+    m_workAt.remove(chaserId);
 }
 
 QString ShowControl::routeName(Route route)
@@ -284,7 +380,7 @@ bool ShowControl::run(const Request &request, Route route)
     /* The double-GO guard (the rules are at run() in the header): before
        anything else, so a held command reaches no handler, no preview hold
        and no runner. */
-    if (holdIfGuarded(request, route))
+    if (holdIfGuarded(request, route) || holdAtLastCue(request, route))
         return false;
 
     /* The one way in (docs/design/RUN_COMMANDS.md). The handler is the UI's
@@ -342,6 +438,27 @@ bool ShowControl::holdIfGuarded(const Request &request, Route route)
     return true;
 }
 
+bool ShowControl::holdAtLastCue(const Request &request, Route route)
+{
+    if (request.command != Go || !request.cue.isEmpty() || m_doc == nullptr)
+        return false;
+    const Chaser *chaser = request.chaser != UINT_MAX ? qobject_cast<const Chaser *>(m_doc->function(request.chaser))
+                                                      : cueList(request.list);
+    // A cue to go to: a next one, a loaded one, or round again (Loop, a link).
+    if (chaser == nullptr || !chaser->isRunning() || standbyStep(chaser) >= 0)
+        return false;
+    const QString held = tr("GO held: this is the last cue");
+    {
+        QMutexLocker lock(&m_guardMutex);
+        m_heldText = held;
+        m_heldAt = guardNow();
+    }
+    emit commandHandled(held, false);
+    emit commandFrom(m_source, m_sourceUniverse, held, false);
+    emit commandHeld(held, chaser->id(), route);
+    return true;
+}
+
 bool ShowControl::admitDirect(quint32 chaserId, Command command, Route route)
 {
     Request r;
@@ -365,7 +482,10 @@ void ShowControl::setGoGuardMs(int ms)
     QMutexLocker lock(&m_guardMutex);
     m_goGuardMs = qBound(0, ms, maxGoGuardMs());
     if (m_goGuardMs == 0)
+    {
         m_guardMarks.clear();
+        m_goPresses.clear();
+    }
 }
 
 void ShowControl::setGuardClock(const GuardClock &clock)
@@ -373,6 +493,7 @@ void ShowControl::setGuardClock(const GuardClock &clock)
     QMutexLocker lock(&m_guardMutex);
     m_guardClock = clock;
     m_guardMarks.clear();
+    m_goPresses.clear();
     m_heldAt = -1;
     m_heldText.clear();
 }
@@ -433,7 +554,8 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
         return false;
     {
         QMutexLocker lock(&m_guardMutex);
-        if (m_goGuardMs <= 0 || m_guardMarks.isEmpty())
+        // A GO is counted even with no window open (rule 7).
+        if (m_goGuardMs <= 0 || (m_guardMarks.isEmpty() && request.command != Go))
             return false;
     }
     // Rule 4: the list it is for, as execute() finds it.
@@ -444,13 +566,45 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     // Rule 1: where the list stands, read before the guard's lock.
     const bool running = chaser->isRunning();
     const int playing = running ? chaser->currentStepIndex() : -1;
+    // Rule 7: a GO now has no cue to play, it would end the list.
+    const bool atEnd = running && request.command == Go && standbyStep(chaser) < 0;
 
     QMutexLocker lock(&m_guardMutex);
+    const qint64 now = guardNow();
+    /* Rule 7: the plain GOs pressed in a row on this list by this source. A
+       repeat too close to be a finger (a switch's bounce) is not a press. */
+    GoPresses *presses = nullptr;
+    bool pressed = false;
+    if (request.command == Go && request.cue.isEmpty())
+    {
+        presses = &m_goPresses[chaser->id()][int(route)];
+        const qint64 gap = now - presses->at;
+        if (presses->count == 0 || gap < 0 || gap > catchUpGapMs())
+            *presses = GoPresses();
+        pressed = presses->count == 0 || gap >= pressMs();
+        if (pressed)
+        {
+            presses->at = now;
+            ++presses->count;
+        }
+    }
     const auto it = m_guardMarks.constFind(chaser->id());
     if (it == m_guardMarks.constEnd())
         return false;
-    const qint64 now = guardNow();
     const qint64 ago = now - it->at;
+    /* Rule 7: pressing on never runs off the end of the list, however long
+       since the last cue's GO -- nor starts it again, when the GO before
+       (it played no cue) ended it. Fast lets the one GO after it by. */
+    if (presses != nullptr && it->command == Go
+            && presses->count >= (it->fast ? catchUpPresses() : 2)
+            && (atEnd || (!running && it->step < 0)))
+    {
+        m_heldText = atEnd ? tr("GO held: this is the last cue") : tr("GO held: the list has ended");
+        m_heldAt = now;
+        *text = m_heldText;
+        *chaserId = chaser->id();
+        return true;
+    }
     // Capped at the setting, whatever the pair (rules 1 and 3).
     if (ago < 0 || ago >= m_goGuardMs)
         return false;
@@ -469,6 +623,13 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
                            || (running && playing >= 0 && (playing == it->step || playing != it->from));
         if (begun && ago >= goBegunMs())
             return false;
+        /* Rule 7: one press was held and they pressed again: they mean it.
+           Not before the cue has begun: the runner has one GO waiting at a
+           time, so this one would take its place, not follow it. */
+        if (begun && pressed && presses->held && presses->count >= catchUpPresses())
+            return false;
+        if (pressed)
+            presses->held = true;
         if (it->step >= 0)
             starting = it->cue.isEmpty() ? QString::number(it->step + 1) : it->cue;
     }
@@ -489,10 +650,17 @@ void ShowControl::markTaken(quint32 chaserId, Command command, int step, int fro
     {
         // The emergency stop: whatever comes next is a fresh start.
         m_guardMarks.clear();
+        m_goPresses.clear();
+        // "STOP held" beside a stage that has stopped would be wrong.
+        m_heldAt = -1;
+        m_heldText.clear();
         return;
     }
     if (!isGuarded(command) || route == RouteTimecode || m_goGuardMs <= 0 || chaserId == UINT_MAX)
         return;
+    // Rule 7: a Back or a Stop ends anyone's catching up.
+    if (command != Go)
+        m_goPresses.remove(chaserId);
     GuardMark mark;
     mark.at = guardNow();
     mark.route = route;
@@ -562,7 +730,12 @@ bool ShowControl::execute(const Request &request)
         // Every running function, stopped on the next tick -- not
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
+        keepPlaces();
         m_loaded.clear();
+        /* Operate: the emergency stop starts afresh; the Run tab offers the
+           cue it stopped. */
+        if (inShow())
+            m_stoppedAt.clear();
         /* The hits Sub GO started stop with everything. Those lists are the
            main thread's (subGoHit() queues itself there): an ALL OFF from
            OSC or MSC arrives on the plugin's thread, so it clears them there
@@ -615,9 +788,8 @@ bool ShowControl::execute(const Request &request)
             if (step < 0)
             {
                 // The cue on standby; else the next one -- from stopped,
-                // the first.
-                const Standby loaded = m_loaded.value(chaser->id());
-                step = loaded.step;
+                // the cue it stopped on, else the first.
+                step = standbyPlace(chaser).step;
                 sub = standbySubCue(chaser);
                 if (step < 0 && !chaser->isRunning())
                 {
@@ -630,6 +802,7 @@ bool ShowControl::execute(const Request &request)
             // list plays the next).
             sentStep = step >= 0 ? step : standbyStep(chaser);
             m_loaded.remove(chaser->id());
+            forgetPlace(chaser->id());
             if (sentStep >= 0)
             {
                 // From a deleted cue held until GO: from no cue of the list.
@@ -671,9 +844,25 @@ bool ShowControl::execute(const Request &request)
             if (step >= 0 && (step != chaser->currentStepIndex()
                               || (sub >= 0 && sub != chaser->currentSubCueIndex())))
                 return finish(false, tr("cue %1 isn't the one playing").arg(cue));
+            keepPlace(chaser);          // stops in place: GO brings this cue back
             chaser->stop(FunctionParent::master());
             emit cueListStopped(chaser->id());
             return finish(true, name);
+
+        case ToStart:
+        {
+            const int first = chaser->firstPlayableStep();
+            if (first < 0)
+                return finish(false, tr("every cue in %1 is skipped").arg(name));
+            forgetPlace(chaser->id());
+            // Playing: it plays on, the first cue waits for GO.
+            if (chaser->isRunning())
+                m_loaded.insert(chaser->id(), Standby{ first, -1 });
+            else
+                m_loaded.remove(chaser->id());
+            emit wentToStart(chaser->id());
+            return finish(true, tr("cue %1 is next").arg(cueName(chaser, first, -1)));
+        }
 
         case Pause:
             if (!chaser->isRunning())
@@ -694,7 +883,7 @@ bool ShowControl::execute(const Request &request)
             ChaserAction action;
             action.m_action = ChaserPreviousStep;
             action.m_stepIndex = 0;
-            action.m_masterIntensity = 1.0;
+            action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
             action.m_stepIntensity = 1.0;
             action.m_fadeMode = Chaser::FromFunction;
             {
@@ -739,6 +928,7 @@ bool ShowControl::execute(const Request &request)
 
         case Reset:
             m_loaded.remove(chaser->id());
+            forgetPlace(chaser->id());
             if (chaser->isRunning())
                 chaser->stop(FunctionParent::master());
             emit cueListStopped(chaser->id());
@@ -940,8 +1130,14 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
     }
     f->start(m_doc->masterTimer(), FunctionParent::master());
     m_subGoStarted.insert(hit);
+    // It ends by itself: from then on it is no Sub GO's to let go of.
+    connect(f, qOverload<quint32>(&Function::stopped), this, [this, hit]() { m_subGoStarted.remove(hit); },
+            Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
     if (flash)
         m_subGoHeld.append(qMakePair(hit, route));
+    // Held, any hit stays up past its own time, until the control's release.
+    if (subGoReleases(route))
+        st->holdHit(hit, QStringLiteral("subgo:%1").arg(int(route)));
     // One hit: each press acts on it; several: the next press takes the next.
     if (hits.count() > 1)
         ++m_subGoTurn;
@@ -951,6 +1147,8 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
 
 bool ShowControl::subGoRelease(Route route)
 {
+    if (m_doc != nullptr && m_doc->showTree() != nullptr)
+        m_doc->showTree()->letHits(QStringLiteral("subgo:%1").arg(int(route)));
     // The last Flash this route's control holds (each held one lets go on its own release).
     int at = -1;
     for (int i = m_subGoHeld.size() - 1; i >= 0 && at < 0; --i)
@@ -964,7 +1162,9 @@ bool ShowControl::subGoRelease(Route route)
     m_subGoStarted.remove(hit);
     if (f == nullptr || !f->isRunning())
         return false;
-    f->stop(FunctionParent::master());
+    // It plays out (its Hold), then ends by itself; a hazard's stops now.
+    if (!st->hitPlaysOut(f->id()))
+        f->stop(FunctionParent::master());
     // A board key's release is said by the Control Map (ControlMap::fired).
     if (route != RouteControlMap)
         emit subGoSaid(tr("Sub GO: let go"));
@@ -1006,6 +1206,7 @@ void ShowControl::letGoDisarmedHits()
 void ShowControl::slotFunctionRemoved(quint32 id)
 {
     m_loaded.remove(id);
+    forgetPlace(id);
     {
         QMutexLocker lock(&m_guardMutex);
         m_guardMarks.remove(id);
@@ -1320,6 +1521,8 @@ void ShowControl::reset()
 {
     m_mainCueList = UINT_MAX;
     m_loaded.clear();
+    m_stoppedAt.clear();
+    m_workAt.clear();
     m_out = OutSettings();
     // Another show: no window carries over (the window itself is Settings').
     QMutexLocker lock(&m_guardMutex);

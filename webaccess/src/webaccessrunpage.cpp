@@ -58,6 +58,9 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #next .name{font-size:19px}
 #sub{color:var(--warn);font-size:17px;min-height:1.3em;margin:-2px 0 6px}
 #sub:empty{display:none}
+#nmach{font-size:15px;opacity:.85;margin-top:4px}
+#xmoves{color:var(--warn);font-size:17px;margin-top:4px}
+#nmach:empty,#xmoves:empty{display:none}
 main{flex:1;display:flex;flex-direction:column;justify-content:flex-start}
 #pad{margin-top:auto;padding:8px 0 14px}
 button{font:inherit;color:var(--fg);border:0;border-radius:18px;background:var(--card);border:1px solid var(--line);min-height:64px;width:100%;font-weight:700;letter-spacing:.04em}
@@ -120,9 +123,9 @@ button:disabled{opacity:.35}
 <div id="statusline"></div>
 <main>
 <div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div><div id="notehint"></div></div>
-<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nnotes"></div></div>
+<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nmach"></div><div id="nnotes"></div></div>
 <div id="sub"></div>
-<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xnotes"></div></div>
+<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xmoves"></div><div id="xnotes"></div></div>
 <div class="card" id="status"><small>Show status</small><div id="slist"></div></div>
 <div class="card" id="masters"><small>Masters</small><div id="mlist"></div></div>
 </main>
@@ -197,11 +200,17 @@ function cue(n,o,sub){
   (x.notes||[]).forEach(function(e){var d=document.createElement('div'),b=document.createElement('b');
     b.textContent=e.kind+': ';d.appendChild(b);d.appendChild(document.createTextNode(e.text));
     if(e.done)d.className='done';h.appendChild(d)})}
-function canSend(){return st.remote&&st.hasList&&(unlocked||!st.pin)}
+/* The console's clock, asked for twice a second: a GO says when it was
+   pressed by it, and is not played once it is old (a stalled Wi-Fi delivers
+   what was sent seconds ago, all at once). Quiet for two seconds: no link. */
+var stamp=null,heard=-1,wasLinked=true,seen=false;
+function linked(){return !!ws&&ws.readyState===1&&(stamp===null||performance.now()-heard<2000)}
+function lost(){return seen&&!linked()}
+function canSend(){return !lost()&&st.remote&&st.hasList&&(unlocked||!st.pin)}
 /* STOP needs no PIN (board Q323): a locked page can always stop the list. */
 function canStop(){return st.remote&&st.hasList&&(unlocked||!st.pin||st.listStopNeedsPin===false)}
 /* Blind and Solo need no cue list: the remote's rules alone. */
-function canRig(){return st.remote&&(unlocked||!st.pin)}
+function canRig(){return !lost()&&st.remote&&(unlocked||!st.pin)}
 function paint(){
   $('where').textContent=st.hasList?((st.production?st.production+' · ':'')+st.list):(st.remote===undefined?'Connecting…':'No main cue list');
   var m=$('mode');m.textContent=st.mode||'';m.className='chip'+(st.mode==='LIVE'?' live':'');
@@ -209,6 +218,8 @@ function paint(){
   cue('n',st.now,st.now&&st.now.sub);
   if(!st.running)$('nnum').textContent='Stopped';
   cue('x',st.next);
+  $('nmach').textContent=st.machines||'';
+  $('xmoves').textContent=[st.goMoves,st.backMoves].filter(Boolean).join(' · ');
   if(st.hasList&&!st.next)$('xnum').textContent='End of the list';
   var s=st.subNext;$('sub').textContent=s?'Sub next: '+s.num+(s.name?' '+s.name:''):'';
   $('subrow').style.display=st.hasSub?'flex':'none';
@@ -219,6 +230,8 @@ function paint(){
   $('hold').textContent=st.paused?'RESUME':'HOLD';
   $('hold').className=st.paused?'paused':'';
   masters(ok);
+  $('dot').className=ws&&ws.readyState===1&&!lost()?'on':'';
+  if(lost())msg(NOLINK);else if($('msg').textContent===NOLINK)msg('');
   var off='GO from the phone is off in Show Settings.';
   if(st.remote===false)msg(off);
   else if($('msg').textContent===off)msg('');
@@ -269,26 +282,43 @@ function masters(ok){
     if(!touching[m.id]){r.i.value=m.level;r.o.textContent=m.level+'%'}});
   Object.keys(mrows).forEach(function(k){if(!seen[k]){box.removeChild(mrows[k].d);delete mrows[k]}})}
 function askPin(err){$('lock').className='show';$('pinerr').textContent=err||'';}
+var NOLINK='NO LINK: GO is not sent. Reconnecting\u2026';
 function send(t){if(ws&&ws.readyState===1)ws.send(t)}
+function gone(){$('dot').className='';ws=null;stamp=null;heard=-1;
+    if(stopSending)stopNotDone('STOP NOT CONFIRMED','Stop not confirmed: the connection to the console dropped. Stop from the laptop.');setTimeout(connect,retry);retry=Math.min(retry*2,8000)}
+/* Twice a second: ask for the clock, say when the link goes or comes back,
+   and give up on a socket the Wi-Fi left open (a new one is made). */
+function beat(){
+  if(ws&&ws.readyState===1)send('QLC+RUN|beat');
+  var now=linked();if(now!==wasLinked){wasLinked=now;if(st.remote!==undefined)paint()}
+  if(ws&&stamp!==null&&performance.now()-heard>4000){var dead=ws;
+    dead.onopen=dead.onclose=dead.onerror=dead.onmessage=null;try{dead.close()}catch(e){}
+    gone();msg(NOLINK)}}
+setInterval(beat,500);
 function connect(){
   var u=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS';
   ws=new WebSocket(u);
-  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+RUN|hello');
+  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+RUN|beat');send('QLC+RUN|hello');
     var p=load('pin');if(p)send('QLC+RUN|pin|'+p)};
-  ws.onclose=function(){$('dot').className='';ws=null;
-    if(stopSending)stopNotDone('STOP NOT CONFIRMED','Stop not confirmed: the connection to the console dropped. Stop from the laptop.');setTimeout(connect,retry);retry=Math.min(retry*2,8000)};
+  ws.onclose=gone;
   ws.onerror=function(){try{ws.close()}catch(e){}};
   ws.onmessage=function(e){
     var p=String(e.data).split('|');
     if(p[0]!=='RUN')return;
+    heard=performance.now();
+    if(p[1]==='beat'){stamp=p[2];seen=true;if(!wasLinked)beat();return}
     if(p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
     else if(p[1]==='pin'){
       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
-      else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}
+      else if(p[2]==='locked'){unlocked=false;askPin('Too many tries. Trying yours again in half a minute.');
+        /* The PIN kept here may well be right: kept, and tried again. */
+        setTimeout(function(){var p=pendingPin||load('pin');if(p&&!unlocked)send('QLC+RUN|pin|'+p)},30000)}
+      else{unlocked=false;pendingPin='';store('pin',null);askPin('Wrong PIN.')}}
     else if(p[1]==='ack'){
       if(p[2]==='alloff'){stopAck(p[3]);return}
       if(p[2]==='note'&&window.QWalk){QWalk.ack(p[3]);if(p[3]!=='needpin')return}
-      if(p[3]==='refused')msg('Refused: GO from the phone is off.');
+      if(p[3]==='late')msg('Too late: that was pressed a while ago, so it was not played. Press again.');
+      else if(p[3]==='refused')msg('Refused: GO from the phone is off.');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing'&&p[2]==='solo')msg('Solo needs a cue playing in the Show Tree preview.');
       else if(p[3]==='nothing')msg(st.goHeld||'Nothing to play.');
@@ -298,7 +328,12 @@ function connect(){
 var pendingPin='';
 $('pinok').onclick=function(){pendingPin=$('pin').value;send('QLC+RUN|pin|'+pendingPin)};
 $('pin').onkeydown=function(e){if(e.key==='Enter')$('pinok').onclick()};
-function cmd(c){send('QLC+RUN|'+c)}
+/* What moves the show carries its time; what stops it always goes. */
+var TIMED={go:1,back:1,subgo:1,subback:1,resume:1,hit:1,standby:1};
+function cmd(c){
+  if(!TIMED[c.split('|')[0]]){send('QLC+RUN|'+c);return}
+  if(!linked()){msg(NOLINK);return}
+  send(stamp===null?'QLC+RUN|'+c:'QLC+RUN|at|'+stamp+'|'+c)}
 $('go').onclick=function(){cmd('go');if(navigator.vibrate)navigator.vibrate(30)};
 $('back').onclick=function(){cmd('back')};
 $('subgo').onclick=function(){cmd('subgo')};
@@ -325,8 +360,8 @@ function statusList(){
   $('focuslink').style.display=st.focus?'inline':'none'}
 /* The controller: the pad's Run role (PadRun), from the state's map and by
    its rules -- LB + RB held arms and disarms (a latch); a cue command is
-   armed + the safety (its guard, LT) held + its button; RT, armed, is the
-   hit; the four together are the emergency stop -- and the remote's own Blind and
+   armed + the safety (its guard, LT) held + its button; RT held, armed,
+   makes A B X Y and the D-pad the hit buttons; the four together are the emergency stop -- and the remote's own Blind and
    Solo (a.cmd). */
 function padAction(r){return (st.pad||{})[r]}
 function padLabels(){var l={};for(var r in (st.pad||{}))l[r]=st.pad[r].label;QPad.labels(l)}
@@ -369,8 +404,8 @@ function stopRefusal(){
   if(st.stopNeedsRemote===true&&!st.remote)return 'Stop not sent: GO from the phone is off on the laptop (Show Settings).';
   if(st.stopNeedsPin!==false&&st.pin&&!unlocked){askPin('');return 'Stop not sent: enter the PIN'}
   return ''}
-/* What RT fires next, in the console's words (st.hit: PadRun's one source),
-   while this pad is armed; nothing when a pull would fire nothing. */
+/* The hit buttons (RT held), in the console's words (st.hit: PadRun's one
+   source), while this pad is armed; nothing when no button has a hit. */
 function showHit(){var h=$('padhit'),t=padArmed&&!padStopped&&st.hit?st.hit:'';
   h.textContent=t;h.style.display=t?'block':'none'}
 showArm();
@@ -394,9 +429,16 @@ QPad.on({
         clearTimeout(armT);armT=null;spent=true;
         if(!estopDone){estopDone=true;padArmed=false;sendStop()}
         return}
-      chord();
-      /* RT's pull on its own is the hit, below -- not with a bumper or LT down (the stop in the making). */
-      if(r!=='rt'||QPad.down('lb')||QPad.down('rb')||QPad.down('lt'))return}
+      chord();return}
+    /* RT held: A B X Y and the D-pad are the hit buttons, as on the console's
+       pad. RT alone does nothing; with LT too, nothing goes (which was meant?). */
+    if(QPad.down('rt')&&/^(a|b|x|y|dpad_(up|down|left|right))$/.test(r)){
+      if(!padArmed){msg('Not armed: hold LB and RB.');return}
+      if(QPad.down('lt')){msg('LT and RT are both held: let one go.');return}
+      var hit=(st.hits||[]).filter(function(x){return x.pad===r})[0];
+      if(!hit){msg('No hit on RT + '+r.replace('dpad_','D-pad ').replace(/^.$/,function(k){return k.toUpperCase()})+' here.');if(navigator.vibrate)navigator.vibrate(300);return}
+      if(canSend())cmd('hit|'+hit.id);
+      return}
     var a=padAction(r);if(!a||a.do==='arm'||a.do==='hold')return;
     if(!padArmed){msg('Not armed: hold LB and RB.');return}
     if(a.guard&&!QPad.down(a.guard)){msg('Hold '+a.guard.toUpperCase()+' with it.');return}

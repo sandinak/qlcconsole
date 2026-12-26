@@ -93,6 +93,9 @@ public:
     void load(quint32 functionId);
     /** Open function @a functionId from what is loaded: ↩ comes back. */
     void open(quint32 functionId);
+    /** Open @p functionId from @p editor, once the caller returns: in the
+     *  Workbench @p editor is in (↩ comes back to it), else in Build's. */
+    static void openFrom(QWidget *editor, quint32 functionId);
     /** Load any back end (the Workbench owns it); @a keepHistory: ↩ comes
      *  back to what was loaded. */
     void setStack(WorkbenchStack *stack, bool keepHistory = false);
@@ -102,7 +105,7 @@ public:
     /** Unload: nothing loaded, ↩ forgotten. */
     void clear();
 
-    /** ⇧⌘N on what is loaded: a chaser, a new empty scene as a step after
+    /** ⌘N on what is loaded: a chaser, a new empty scene as a step after
      *  the step walked to (walked to); a collection (or a chaser step's), a
      *  new empty scene as a layer (+ Scene ▸ New empty scene). One undo
      *  step; the new row selected, renaming in place. Its id (invalid:
@@ -136,6 +139,9 @@ public:
     /** The band lit for a moment: Open in Workbench answered, even with
      *  the same thing already in it. */
     void flashDockBand();
+    /** Blind went on or off (Design's mute, Operate's view): the words and
+     *  the blue follow. */
+    void blindChanged();
 
     /** The layer rows. */
     ProgrammingOutline *rows() const { return m_rows; }
@@ -185,6 +191,8 @@ public:
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** Its name, as its row has it (empty: none selected). */
+    QString currentLayerName() const;
 
     /** A control surface's Build mode (BoardTransport, XTOUCH_RUN_MODES.md):
      *  the row of layer @a index selected, as a click on it; the layer
@@ -338,6 +346,10 @@ public:
      *  latest action wins, so a hold by a run lets go and it plays, in
      *  Design (docs/design/LIVE_BLIND.md). */
     void playPicked();
+    /** Replay: a Show Tree cue (@a layerOnly: the layer selected) from the
+     *  end of the cue before, with its fades and effects; anything else
+     *  loaded, from its start. Design only. */
+    void replayPicked(bool layerOnly = false);
     /** Operate: what is loaded (a scene, collection or chaser) is Blind --
      *  nothing of it reaches the stage -- until Play Live. True while it
      *  plays live. Leaving the Workbench or Design lets go (Blind again). */
@@ -370,6 +382,7 @@ private:
     void fitDesigner();
     /** The header, the add bar and the overview, as the stack now is. */
     void updateHeader();
+    void updateDockBand();
     void updateAddBar();
     void updateOverview();
     void updateScenePage();
@@ -533,6 +546,7 @@ private:
     QSharedPointer<Scene> m_editBaseline;
     QStringList m_lastSyncedEffects;
     bool m_refreshQueued = false;
+    class QTimer *m_gestureTimer = nullptr;     //!< a fader at rest: refreshAll()
     class QTimer *m_restartTimer = nullptr;
     int m_restartTries = 0;
     // W3
@@ -545,6 +559,7 @@ private:
     void syncStackPreview();
     QPointer<QWidget> m_lentPane;
     QToolButton *m_soloBtn = nullptr;
+    QToolButton *m_replayBtn = nullptr;
     bool m_ownPreview = false;          //!< the back end plays it (playsItself())
     static EffectPaneFactory s_effectPane;
 

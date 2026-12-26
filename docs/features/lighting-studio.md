@@ -78,9 +78,18 @@ only: Front and Side always draw upright (the button is greyed there), and
 your turn returns when you pick Top again. The button is lit while the turn
 is not 0°; right-click it and choose **Reset to 0°** to clear it.
 
-Dragging onto a locked layer in Plot layers doesn't move anything: the hint
-under the list names the locked layer. The same line says so when the group
-dropped on has gone.
+Dragging something from another layer onto a locked layer in Plot layers
+doesn't move anything: a note where you dropped it, and the line under the
+list, name the locked layer. Dropping something into a group on the layer it
+is already on works while the layer is locked, as nothing moves on stage; a
+light mounted on a riser or truss stays mounted. The same note says why when
+the group dropped on has gone, when a group is dropped into itself, or when
+a group is dropped on a Fixture Group, which takes only lights.
+Dragging a light out from under a Fixture Group takes it out of that group
+too, and only that one; when cues use the group it asks first and names them.
+A Fixture Group is listed where most of its lights are, and a light of it
+filed somewhere else says where.
+**Option-click** (Alt-click) a row's arrow to open or close everything in it.
 
 **The rulers count from the centre line.** Across the stage (Top and Front),
 the ruler reads **0 at the centre line**, marked with a teal **CL** tick,
@@ -325,6 +334,11 @@ is not picked through the riser's top. The rulers are drawn over the rig,
 and a click on a ruler doesn't pick what is under it.
 
 ### Angled — the free 3D view
+
+The camera in its bottom left corner says what the picture shows: the cue
+you are editing (**PREVIEW**), what is running (**LIVE**) or a **BLIND**
+view. The plot has the same tag. See
+[The camera tag](show-tree.md).
 
 ![Rig Overview: the whole rig in a free 45° 3D view](../images/lighting-studio-rig-overview-3d.png)
 
@@ -598,15 +612,17 @@ Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
   different Stage Groups, can only light together, so then **New Stage Group**
   is greyed and says why (*These lights are on 2 features*), and Ctrl/⌘+G
   makes the fixture group.
-- **The groups on that layer** follow, by name: pick one to add what is
-  selected to it. One they are all in already is ticked.
-- **Remove from “Band”** (the group's name) takes them out of the group they
+- **Add to Stage Group ▸** and **Add to Fixture Group ▸** list the groups by
+  name: pick one to add what is selected to it. One they are all in already is
+  greyed.
+- **Remove from Stage Group “Band”** takes them out of the group they
   are in, one level out; they stay where they are, on the same layer.
 - **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
   Side views and turns them as one ([Edit a Stage Group in the
   Studio](other-improvements.md#edit-a-stage-group-in-the-studio)).
-- **Ungroup** (Ctrl/⌘+Shift+G, on the plot's menu) dissolves a whole group.
-  What was in it stays, one level out.
+- **Delete Stage Group (Keep What's in It)** (Ctrl/⌘+Shift+G, on the
+  plot's menu and the group's own) takes the group away. What was in it stays
+  where it is, one level out. An empty group's says just **Delete Stage Group**.
 
 Each is one undo step. A locked group, a locked layer or a locked plot
 greys what it stops, and the item says why (**Stage Group “Band” is locked:
@@ -683,8 +699,8 @@ Lines go in a **Performers** layer of their own (made the first time). Its
 eye hides them on the plot and in the rig view, and its lock holds them
 still. A fill's lines are one group named for the set: a click picks one line
 (its people with it); click the set's row in **Plot Layers**, or
-right-click a line ▸ **Select Group** or **Select All Similar**, to take
-the whole set and drag it as one piece.
+right-click a line ▸ **Select ▸ All in Stage Group** or **All Similar**, to
+take the whole set and drag it as one piece.
 Move or turn a riser and the lines standing on it go with it; move the
 riser out from under a line and its people step down to what is there.
 A fill's lines stay out of the aim-target lists (a Look's Aim target, an
@@ -969,7 +985,8 @@ outer 8" high and the inner 14", 4" apart:
 
 It is built as one thing, on one layer: a click on any part selects the
 whole fountain, which drags and turns (**]** / **[**) as one, flame and all,
-and **Lock** holds all of it (its padlock is on the fountain's own row).
+and **Lock** holds all of it (its padlock is on the fountain's own row;
+a layer or group lock holds it too, and lifts from any of its pieces).
 Double-click a part to work on it alone (**Esc**, or a click
 outside, comes back out), or pick its row in Plot layers. Light pointed at the inner wall — pars
 in the gap, washing it — lands on its face.
@@ -997,7 +1014,7 @@ the outer and inner wall is aimed at the inner wall instead — at the
 nearest point of its outside face, half way up — so it washes the wall and
 leaves the silk to the pars inside. Change either on Fixture Properties'
 Aim & Beam tab. Once in, it goes where the fountain goes: move it in the
-fountain's editor, or right-click ▸ **Mounting & Masking ▸ Unmount** to take it out.
+fountain's editor, or right-click ▸ **Mounting & Facing ▸ Unmount** to take it out.
 
 **A WLED set in the fountain.** A pixel fixture mounted in it (a WLED
 string, a pixel tape) gets a **Pixel path** in its properties: **Inner wall
@@ -1445,15 +1462,16 @@ by the arrow as you turn, and one Ctrl/⌘+Z undoes the whole drag.
 **Alt/⌥-drag** on the fixture itself turns it too. Dragging the fixture's
 body still moves it, and a locked fixture, layer or plot does not turn.
 
-**Right-click a fixture** on the plot for **Facing (pan zero) ▸**
-(Downstage, Stage Right, Upstage, Stage Left), **Set Mounting Height…**
-(its height above the stage deck, in your units from Settings → General → Units;
-type `12' 6"` or `3.8 m`, either works), **Unmount from "…"** and **Mount on ▸**. These are
-the plot's own and come first. Under them is the fixture's own menu —
-**Fixture Properties…**, **Locate**, **Why is this on?**, **Patch…**, **LED
-Layout…**, **Output Rules…**, **Selection ▸**, **Rename…** — the same as in
-the Fixtures tab, Build and the Show Tree ([right-click
-menus](fixture-manager.md#right-click-menus)). A truss, deck, target or
+**Right-click a fixture** on the plot ▸ **Mounting & Facing ▸** for **Facing
+(Pan Zero) ▸** (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting
+Height…** (its height above the stage deck, in your units from Settings →
+General → Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
+and **Mount on ▸**. This is the plot's own and comes first, with the locks and
+layers. Under it is the fixture's own menu — **Fixture Properties…**,
+**Fixture ▸**, **Group ▸**, **Use in Cue ▸**, **Locate**, **Patch…**,
+**Select ▸**, **Rename…** — the same as in the Fixtures tab, Build and the Show
+Tree ([lights and groups](fixture-manager.md#lights-and-groups)). **Remove
+from Plot** is last, and takes every light selected. A truss, deck, target or
 other piece works the same way: where it is, its locks and layers on top;
 its own **Edit …**, **Add ▸**, **Used By ▸** (a target: the Aim palettes
 pointing at it), **Rename** and **Delete …** below.
@@ -1565,7 +1583,7 @@ where it landed along it, so their spacing is kept.
 - **A mounted fixture isn't dragged on the plot.** It goes where its feature
   goes. Drag one and it stays, and the status line says what it is on. Move it
   in that feature's editor (double-click the feature), or right-click ▸
-  **Mounting & Masking ▸ Unmount** to set it free where it is.
+  **Mounting & Facing ▸ Unmount** to set it free where it is.
 - **The Inventory panel is unchanged.** Dragging a fixture in from the
   Inventory and dropping it on a truss or deck still places it there —
   placing it is the point of that drag.
@@ -1764,7 +1782,7 @@ other:
   **locked**. Unlock it to move it, and everything mounted on it follows.
 - **A mounted light** has no lock of its own: what it is on holds it. On the
   plot it can't be dragged off by accident. Move it in its feature's editor,
-  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Masking**).
+  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Facing**).
 - **A free light** can be locked where it stands, like anything else.
 - **A Stage Group's** Lock is a shortcut: it locks everything in it, at every
   level, and Unlock unlocks everything in it, a thing you locked on its own
@@ -1775,10 +1793,20 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
-| **Layer lock** | An object's right-click menu → **Lock Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
-| **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock** / **Unlock** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
-| **Mounted light** | The light's right-click menu → **Lock “Truss 1”** / **Unlock “Truss 1”** | What it is on, with everything on that |
+| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
+| **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock Stage Group “Band”** / **Unlock Stage Group “Band”** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
+| **Mounted light** | The light's right-click menu → **Mounting & Facing ▸ Lock “Truss 1”**, and **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
+
+**Unlock from the right-click menu.** Right-click what won't move, one thing
+or several, and the menu has an Unlock for each lock that holds it, by name:
+**Unlock Plot Layer “Stage”**, **Unlock Stage Group “Band”**, **Unlock
+“Fountain 26”** (what the lights are mounted on), **Unlock Position** or
+**Unlock 3 Items**. When there are several they are in **Unlock ▸**. With
+nothing locked there is no Unlock. The same Unlock is on the lights in the
+Fixtures tab, Build and the Show Tree. In the Lighting Studio a mounted
+light also says **Mounted on “Fountain 26”: Edit…**: that is no lock, and
+opens the editor where it moves.
 
 **Dragging something locked** moves nothing and says why on the plot's
 status line: **Plot locked — Edit Plot to move**, **Layer locked — unlock it
@@ -1881,7 +1909,7 @@ props, images and nodes:
   A group *you* made of things placed one by one is not an assembly: its
   members are clicked one at a time.
 - **A right-click on part of the selection acts on all of it**:
-  **Lock N Items** / **Unlock N Items**, **Move to Layer**, **Duplicate N
+  **Lock N Items** / **Unlock N Items**, **Move to Plot Layer**, **Duplicate N
   Items**, **Delete N Items…** — one undo step each, an assembly counted
   as one item. A mounted light has no lock of its own (what it is on holds
   it), so Lock counts the rest. **Edit…** opens the one you
@@ -1899,7 +1927,7 @@ props, images and nodes:
   **⌘F** goes to Plot layers' search, and **Esc** lets go of the selection
   (out of an assembly first). Plot layers takes the same keys
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
-- **Right-click ▸ Select All Similar** picks every one of the same kind:
+- **Right-click ▸ Select ▸ All Similar** picks every one of the same kind:
   fixtures of the same model and mode; targets of the same kind (people:
   every person; a performer line: the lines of its set); trusses of the same
   type and profile; decks or steps; pipes of the same orientation; scenery of
@@ -1908,7 +1936,7 @@ props, images and nodes:
 - **A group is selected as a group**: click its row in **Plot Layers**, or
   right-click a member ▸ **Select Group “name”**. Drag any of it and all
   of it moves; click one member again (no drag) to pick it out.
-- **Group ▸ New Stage Group** and **Ungroup** make and split
+- **Group ▸ New Stage Group** and **Delete Stage Group** make and undo
   [Stage Groups](#grouping-stage-features). A new group of one member
   and something else moves that member into the new group (the rest of its
   group stays); a whole group selected nests inside the new one.
@@ -1935,7 +1963,7 @@ props, images and nodes:
 - **Group ▸** (right-click the plot, any object, or a structure's Studio
   canvas) files things in Stage Groups, which Plot layers lists and which select and move as one from a row or **Select Group**.
   See [Grouping stage features](#grouping-stage-features).
-  **Ungroup** (Ctrl/⌘+Shift+G) dissolves a whole group.
+  **Delete Stage Group** (Ctrl/⌘+Shift+G) takes a group away and keeps what is in it.
 - **Align Fixtures ▸** (two or more selected) and **Distribute Fixtures
   ▸** (three or more) are on the plot's right-click menu. They work on
   what the plot draws: **Same X** and **Same Y** line up the fixtures'
@@ -1952,9 +1980,9 @@ props, images and nodes:
   member just outside the band you dragged (outlined blue), brings a chip
   offering the rest: click it or press **Tab**, **Esc** to leave it. See
   [One selection](build.md#one-selection).
-- **Selection ▸** on a fixture's right-click menu: **New Layer from
-  Selection**, **Add to Current Layer** and **New Fixture Group from
-  Selection…**. **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
+- **Use in Cue ▸** and **Group ▸** on a fixture's right-click menu put the
+  lights in a cue or in a group ([lights and
+  groups](fixture-manager.md#lights-and-groups)). **Move to Plot Layer ▸ New Plot Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
@@ -2009,10 +2037,10 @@ props, images and nodes:
   saved in them (whole numbers for older versions, the exact size beside
   them). The first show you ever open decides for you, once, if you had
   never chosen: one saved in feet sets **Settings → General → Units** to feet.
-- **Select All Similar** — on anything on the plot (or its Plot layers
+- **Select ▸ All Similar** — on anything on the plot (or its Plot layers
   row), every one of the same kind (see the rule above); on a fixture
-  group's Plot layers row, the groups of the same fixtures laid out the
-  same way.
+  group's Plot layers row, the groups in the same folder made of the
+  same fixtures.
 - Selecting on the plot selects the same objects in Plot layers, and vice
   versa; clicking a fixture group's row selects its fixtures on the plot.
   Cmd/Ctrl-click and Shift-click rows to select several: every one of
@@ -2021,11 +2049,11 @@ props, images and nodes:
 - Count badges follow their structure through drags and undo, and keep one
   screen size at any zoom, so zooming in uncovers what's under them.
 
-**⇧⌘N (New here)** makes a **Target Position** where the pointer is on the
+**⌘N (New here)** makes a **Target Position** where the pointer is on the
 plot (mid-view if the pointer is elsewhere), on the active layer, with its
 Aim palette, as **Add Here ▸ Target Position** does but without the dialog.
 It is selected and its name is open in Plot layers. The **Edit** menu reads
-*New Target Position (⇧⌘N)*, and is off while the plot is locked. One
+*New Target Position (⌘N)*, and is off while the plot is locked. One
 undo step takes the target and its palette away together.
 
 ### Number in plot order
@@ -2073,12 +2101,43 @@ all of them, not just the last one clicked. Click a group's row (a group,
 a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
 
-Right-click a layer for **New Stage Group** (named in place) or **New Layer**;
-right-click a Stage Group for **Lock**, **New Stage Group Inside** or
-**Dissolve Stage Group**. **To move a group up a level**, drag its row to the
+### What draws on top
+
+Seen from above, the plot draws in the order of this list: **the top of the
+list is on top**. First the layers, then the groups and things inside each
+one. A click takes whatever is drawn on top, too.
+
+- **Drag a row to the line between two others** to put it there, or a layer's
+  row above or below another layer's (or use the two arrows above the list).
+  One undo step. It works in a locked layer, as nothing moves on stage.
+- **The line is always between the two rows**, beside a fixture group's row
+  too. To put a light in a group, drop it on the group's own row: the row
+  lights up and there is no line.
+- **What hangs on something** is listed under it and draws over it: a truss's
+  lights are always over the truss.
+- **Things you haven't ordered** go by what they are: targets, lights, power,
+  trusses, stands, towers, scenery, decks (the higher deck over the lower)
+  and pictures. A new light goes over the decks beside it, and a new layer
+  goes at the top.
+- **A light under a deck** isn't drawn over it any more. Pick it in the list
+  and it comes to the front while it is selected, to drag it or edit it.
+- **Front and Side** draw lights over trusses over decks whatever the order,
+  and the **Rig Overview** is true 3D: what is closer covers what is behind.
+
+**A show made before 0.7** opens looking as it did, with **Draw the Plot in
+This Order** above the list. Click it, or drag any row, and the order counts.
+Your layers stay in the order you left them, so if they were listed from the
+floor up (House, Stage, Lights, People), drag the ones that belong on top to
+the top. One undo puts it back. 0.6 still opens the show, draws it the old way, and forgets the
+order when it saves.
+
+Right-click a layer for **New Stage Group** (named in place) or **New Plot
+Layer**; right-click a Stage Group for **Lock**, **Delete Stage Group**, or
+**Stage Group “Band” ▸** with **New Stage Group (Move Together)** (one around
+it) and **New Stage Group Inside**. **To move a group up a level**, drag its row to the
 line just above the group it is in (or below it, when that one is closed), or
-onto the layer's own row. Dissolving a group leaves what was in it, one level
-up. Both undo in one step. **Move to Layer** on a
+onto the layer's own row. Deleting a group leaves what was in it, one level
+up. Both undo in one step. **Move to Plot Layer** on a
 truss, tower or riser that carries things moves it with everything on it.
 
 ## Beams, footprint, and coverage
@@ -2669,8 +2728,9 @@ stick pushed up and to the right:
   control does what the map says.
 - **It is the controller's own mapping.** The labels come from the
   controller profile's roles (see **Controllers** below), not from a fixed
-  picture: another make of pad is drawn the same way with its own names
-  (Cross, Circle, R1, Options…), and a control its profile does not have is
+  picture: a DualShock 4 and a DualSense are drawn in their own shape with
+  their own names (Cross, Circle, R1, Options…), any other make as an Xbox
+  pad with its own names, and a control its profile does not have is
   greyed and marked *not on this controller*. The Guide button is not
   used. The triggers step focus calls (they say so when calls are being
   run), the left stick click is the second reference (in focus calls, the
@@ -2865,8 +2925,8 @@ in front: another app, the screen saver, a locked screen.
 ### Controller test
 
 The controller test lists every input a controller sends, as it arrives,
-whether or not it is patched. It is a page of **Control ▸ Control Surfaces…**:
-on the **Boards** tab every game controller has a row after the boards
+whether or not it is patched. It is in **Control ▸ Control Surfaces…**:
+every game controller is in the list on the left, under **Game Controllers**
 (see [Game controllers](control-surfaces.md#game-controllers)); pick it and
 press **Test This Controller**. **Controller Test…**, next to **Use** in
 Quick focus's setup, opens the window there with the test on. (It was a

@@ -31,6 +31,7 @@
 #include "monitorlayerspanel.h"
 #include "monitorproperties.h"
 #include "fixturegroup.h"
+#include "contextmenus.h"
 #include "groupedits.h"
 #include "qlceventpos.h"
 #include "qlcfixturedef.h"
@@ -154,6 +155,8 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
     , m_doc(doc)
     , m_view(view)
 {
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);      // the keys stay here after a drag from it
     QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 
@@ -471,9 +474,16 @@ void MonitorInventoryPanel::buildContextMenu(QMenu *menu, QTreeWidgetItem *item)
         QList<QPair<QString, quint32> > objects;
         for (int c = 0; c < item->childCount(); c++)
             objects << qMakePair(QStringLiteral("fixture"), item->child(c)->data(0, ROLE_PLACED).toUInt());
+        // Right-clicked outside the selection: that row alone.
+        if (!groups.contains(gid))
+        {
+            groups = { gid };
+            lights.clear();
+        }
+        ContextMenus::RigPlace place = m_layers->listPlace(lights);
+        place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
         m_layers->fillFixtureGroupMenu(menu, gid, groups, lights,
-                                       item->isSelected() ? m_view->selectedMapObjects() : objects,
-                                       [this, item]() { m_tree->editItem(item, 0); });
+                                       item->isSelected() ? m_view->selectedMapObjects() : objects, place);
     }
     else if (item->data(0, ROLE_PLACED).isValid())
     {

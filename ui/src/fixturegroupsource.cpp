@@ -179,6 +179,7 @@ void FixtureGroupSource::reload()
 
     clear();
     m_folderMap.clear();
+    m_groupsOf = GroupMembership(m_doc);
 
     const Qt::ItemFlags leafFlags =
         Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;
@@ -325,8 +326,10 @@ void FixtureGroupSource::addFixtureLeaf(QTreeWidgetItem *parent, Fixture *f)
     QTreeWidgetItem *fi = new QTreeWidgetItem(parent);
     fi->setText(0, f->name());
     fi->setIcon(0, ItemIcons::fixtureIcon(f));
+    QString tip = m_groupsOf.names(f->id());
     if (f->outputRules() != Fixture::OutputRules())
-        fi->setToolTip(0, tr("Output rules: %1").arg(OutputRuleKeeper::describe(f->outputRules())));
+        tip += QLatin1Char('\n') + tr("Output rules: %1").arg(OutputRuleKeeper::describe(f->outputRules()));
+    fi->setToolTip(0, tip);
     fi->setData(0, IdRole, f->id());
     fi->setData(0, KindRole, FixtureNode);
     fi->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
@@ -387,7 +390,22 @@ void FixtureGroupSource::fillContextMenu(QMenu *out, QTreeWidgetItem *item)
         ContextMenus::RigPlace place;
         place.parent = this;
         place.renameInPlace = [this](quint32 gid) { beginRename(groupItemById(gid)); };
-        place.selectSimilar = [this, item]() { selectAllSimilar(item); };
+        auto pick = [this](NodeKind kind, const QList<quint32> &ids) {
+            QList<QTreeWidgetItem *> rows;
+            QSet<quint32> seen;                 // a fixture is listed in each of its groups: one row of it
+            for (QTreeWidgetItemIterator it(this); *it != NULL; ++it)
+            {
+                const quint32 id = (*it)->data(0, IdRole).toUInt();
+                if ((*it)->data(0, KindRole).toInt() == kind && ids.contains(id) && !seen.contains(id))
+                {
+                    seen << id;
+                    rows << *it;
+                }
+            }
+            selectRows(rows);
+        };
+        place.selectGroups = [pick](const QList<quint32> &ids) { pick(GroupNode, ids); };
+        place.selectFixtures = [pick](const QList<quint32> &ids) { pick(FixtureNode, ids); };
         place.changed = [this]() { reload(); };
         place.createGroup = [this, item, groupIds, fixtureIds]() {
             // Where it was made: the groups' folder, or the group the fixtures are in.
@@ -408,64 +426,8 @@ void FixtureGroupSource::fillContextMenu(QMenu *out, QTreeWidgetItem *item)
     }
 }
 
-int FixtureGroupSource::selectAllSimilar(QTreeWidgetItem *also)
+int FixtureGroupSource::selectRows(const QList<QTreeWidgetItem *> &rows)
 {
-    QList<QTreeWidgetItem *> seed = selectedItems();
-    if (also != NULL && !seed.contains(also))
-        seed << also;
-
-    QList<quint32> groups;
-    QMap<quint32, QList<quint32> > inGroup;   // group id -> fixtures picked in it
-    QList<quint32> loose;
-    foreach (QTreeWidgetItem *it, seed)
-    {
-        const int kind = it->data(0, KindRole).toInt();
-        const quint32 id = it->data(0, IdRole).toUInt();
-        if (kind == GroupNode)
-            groups << id;
-        else if (kind == FixtureNode)
-        {
-            QTreeWidgetItem *par = it->parent();
-            if (par != NULL && par->data(0, KindRole).toInt() == GroupNode)
-                inGroup[par->data(0, IdRole).toUInt()] << id;
-            else
-                loose << id;
-        }
-    }
-
-    const QList<quint32> grpSel = FixtureManager::similarGroups(m_doc, groups);
-    QMap<quint32, QList<quint32> > inGroupSel;
-    for (auto it = inGroup.constBegin(); it != inGroup.constEnd(); ++it)
-        if (FixtureGroup *g = m_doc->fixtureGroup(it.key()))
-            inGroupSel[it.key()] = FixtureManager::similarFixtures(m_doc, it.value(), g->fixtureList());
-    QList<quint32> allIds;
-    foreach (Fixture *f, m_doc->fixtures())
-        allIds << f->id();
-    const QList<quint32> looseSel = FixtureManager::similarFixtures(m_doc, loose, allIds);
-
-    QList<QTreeWidgetItem *> rows;
-    for (QTreeWidgetItemIterator it(this); *it != NULL; ++it)
-    {
-        QTreeWidgetItem *row = *it;
-        const int kind = row->data(0, KindRole).toInt();
-        const quint32 id = row->data(0, IdRole).toUInt();
-        if (kind == GroupNode)
-        {
-            if (grpSel.contains(id))
-                rows << row;
-        }
-        else if (kind == FixtureNode && row->parent() != NULL)
-        {
-            QTreeWidgetItem *par = row->parent();
-            if (par->data(0, KindRole).toInt() == GroupNode)
-            {
-                if (inGroupSel.value(par->data(0, IdRole).toUInt()).contains(id))
-                    rows << row;
-            }
-            else if (looseSel.contains(id))   // under its universe, or the Inventory
-                rows << row;
-        }
-    }
     if (rows.isEmpty())
         return 0;
 

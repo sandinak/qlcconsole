@@ -76,17 +76,11 @@ private slots:
     void aKeyIsArmedInDesignByTheRunList();
     void aKeyIsArmedInDesignByTheSelection();
     void keysAreSavedWithTheShow();
-    /** The pad's RT (Q439): a hit only, at a place, mode Toggle; saved as
-     *  Pad="RT"; a file's RT trigger on anything else kept, never armed. */
-    void thePadsRtTakesAHitOnly();
-    void thePadsRtIsSavedWithTheShow();
-    void aHitOnRtAndOnABoardControl();
-    void aHitOnRtAndOnABoardControlIsSaved();
-    void aHitOnRtAndABoardControlShareOnePlace();
-    void aHitOnRtAndABoardControlNeedRoomAtOnePlace();
-    void aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes();
-    void aHitOnRtAndABoardControlAreHeldTogetherWhenRtHasNoRoom();
-    void aHitOnRtAndABoardControlKeepRtsPlaceWhenAFileHasNoRoom();
+    /** The game pad's RT is held for the hit buttons: no trigger goes on it. */
+    void thePadsRtTakesNoTrigger();
+    /** A hit 0.6 saved on it is taken off at load; its board key stays.
+     *  Anything else there is kept as it came, never armed. */
+    void aHitSavedOnThePadsRtIsTakenOff();
 
     // CS1: the surface safety floor (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md)
     void aSurfacePressFollowsTheModeAndTheArming();

@@ -21,6 +21,9 @@
 #define PIXELBOXES_TEST_H
 
 #include <QObject>
+#include <QHash>
+
+#include "qlcpalette.h"
 #include <QList>
 
 class EffectInstance;
@@ -60,6 +63,35 @@ private slots:
     void aBreatheSetToOncePlaysItAgain();
     void aOnceBreatheInEachOfThreeCopiedCues();
     void aOnceBreatheInAHitFiredAgain();
+    /** An early GO (2026-12-23): a Breathe spread out from centre stage, the
+     *  next cue's GO before its last heads are done. The wave on its way
+     *  finishes, the new one starts at the GO, and a head in both shows
+     *  the brighter. Set to start over (a show from before): as it was. */
+    void anEarlyGoLetsTheWaveFinish_data();
+    void anEarlyGoLetsTheWaveFinish();
+    /** ...in a cue that puts it on other lights: the first group's wave,
+     *  only tracked, is not started over. */
+    void anEarlyGoOnOtherLightsLeavesTheFirstWaveAlone();
+    /** ...into a cue with another look on those heads, and a Stop: the
+     *  wave goes with its cue, as ever. */
+    void aFinishingWaveGivesWayToAnotherLookAndToStop();
+    /** A loop set to finish: the last wave to have left runs out to the
+     *  last head, once, and no new one follows; not set, it stops. */
+    void aLoopSetToFinishRunsItsLastWaveOut_data();
+    void aLoopSetToFinishRunsItsLastWaveOut();
+    /** N times: the waves begun finish, the rest are dropped. */
+    void aReplayLeavesNoWaveBehind_data();
+    void aReplayLeavesNoWaveBehind();
+    void anEarlyGoDropsTheWavesNotBegun();
+    /** On a head with a dimmer, the look's colour stays under a finishing
+     *  wave to its end, and nothing lights up again behind it. */
+    void aFinishingWaveKeepsItsColourToTheEnd();
+    /** An effect that points its heads goes with its cue: they move from
+     *  where they are to the next cue's position, on its fade. */
+    void aMoverNeverFinishesPastItsCue();
+    /** ...and that position's own time, wait and curve are the move's. */
+    void aMoverGoesOnThePositionsOwnTime_data();
+    void aMoverGoesOnThePositionsOwnTime();
     void aOnceBreatheTrackedThroughStaysDone();
     /** His show (2026-12-03), opened and played with no edit first: the
      *  same, though nothing baked since the open (a GO onto each tracking
@@ -100,6 +132,18 @@ private:
     /** A Breathe (dimmer-phaser at its preset) on the step tops in White at
      *  20%: the cue's one layer. */
     bool breatheOnTheStepTops(double rate, int runs);
+
+    /** A Breathe of 1 s, half a cycle's spread out from centre stage, on
+     *  the step tops (breatheOnTheStepTops()), and frames by hand. */
+    bool centreOutBreathe(int runs, QLCPalette::EarlyGo early);
+    /** @p ms more of show time in 20 ms frames, every effect's clock with
+     *  it. Each frame's levels: a value per step top (its white). */
+    QList<QList<int> > play(int ms);
+    QList<int> tops() const;
+    QHash<const EffectInstance *, qint64> m_born;      //!< when each effect's run began, show time
+    QHash<const EffectInstance *, qint64> m_own;       //!< its own clock, last seen
+    qint64 m_now = 0;
+    bool m_byHand = false;
 
     Doc *m_doc = nullptr;
     quint32 m_cue = 0;      //!< oneCue()'s

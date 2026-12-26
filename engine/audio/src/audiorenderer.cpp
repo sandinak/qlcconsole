@@ -232,7 +232,8 @@ void AudioRenderer::run()
 
                     for (int i = 0; i < audioDataRead; i+=sampleSize)
                     {
-                        qreal scaleFactor = m_intensity;
+                        // Faded out inside this buffer: the rest of it is silent, not at full level.
+                        qreal scaleFactor = m_currentIntensity <= 0 ? 0 : m_intensity;
                         if (m_fadeStep != 0)
                         {
                             m_currentIntensity += m_fadeStep;
