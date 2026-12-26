@@ -24,3 +24,7 @@ Name: ______________________
 4. A cue looks wrong and has six layers. How do you find the one that does it?
 
    ____________________________________________________________
+
+5. A light sits at 20 % and the cue says 50 %. Nothing is broken. Name two things that could be holding it, and how you find out which.
+
+   ____________________________________________________________

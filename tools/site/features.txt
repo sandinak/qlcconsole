@@ -128,6 +128,7 @@ Two GOs at once | show-control.md#two-gos-at-once | Two GOs a moment apart play 
 After a crash | show-control.md#after-a-crash | The Run tab offers the cue the show was on.
 The readiness footer | other-improvements.md#readiness-footer | Ready only when nothing is unpatched, clashing or unrouted.
 The Overrides chip | other-improvements.md#overrides-chip | What is overriding the show right now.
+What wins | what-wins.md#every-step-highest-first | One chart of what beats what, from the Simple Desk down.
 Why is this light on? | troubleshooting.md#why-is-this-light-on | Plain sentences about any light.
 Walk the show | show-control.md#walk-the-show-from-the-stage | In Operate, follow the running cue from the stage. | 0.6
 A calling script per cue list | show-tree.md#the-calling-script | The script one click from its list. | 0.6

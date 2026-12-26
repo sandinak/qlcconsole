@@ -33,6 +33,15 @@
 #include "fadechannel.h"
 #include "mastertimer.h"
 #include "fixture.h"
+#include "fixturegroup.h"
+#include "showtreecontroller.h"
+#include "showtreemodel.h"
+#include "showfunction.h"
+#include "showcontrol.h"
+#include "qlcpalette.h"
+#include "chaser.h"
+#include "track.h"
+#include "show.h"
 #include "scene.h"
 #include "doc.h"
 #undef private
@@ -202,6 +211,90 @@ void LastLookEffect_Test::aLaterCueTakesItsFixturesFromTheHold()
     m_doc->masterTimer()->timerTick();
     uni->processFaders();
     QCOMPARE(uni->preGMValue(41), uchar(150));
+}
+
+/* The same for a Show Tree cue, whose layers name groups and looks: a
+   timeline ends in Operate and holds its last look, and the next GO is a
+   dimmer cue on one of the two lights. */
+void LastLookEffect_Test::aShowTreeCueTakesItsLightsFromTheHold()
+{
+    QList<Fixture *> lights;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(1);
+        f->setAddress(quint32(40 + i));
+        m_doc->addFixture(f);
+        lights << f;
+    }
+    // On a thread of its own, as in the app.
+    auto frames = [this](int n) {
+        for (int i = 0; i < n; ++i)
+        {
+            std::thread timer([this]() { m_doc->masterTimer()->timerTick(); });
+            timer.join();
+            QCoreApplication::processEvents();
+            m_doc->inputOutputMap()->universes().at(0)->processFaders();
+        }
+    };
+    Universe *uni = m_doc->inputOutputMap()->universes().at(0);
+
+    Scene *bright = new Scene(m_doc);
+    bright->setValue(lights.at(0)->id(), 0, 200);
+    bright->setValue(lights.at(1)->id(), 0, 200);
+    m_doc->addFunction(bright);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *track = new Track();
+    show->addTrack(track);
+    ShowFunction *item = track->createShowFunction(bright->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+
+    ShowTreeController *st = m_doc->showTree();
+    FixtureGroup *group = new FixtureGroup(m_doc);
+    m_doc->addFixtureGroup(group);
+    group->assignFixture(lights.at(0)->id());
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    dim->setValue(30);
+    m_doc->addPalette(dim);
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Main");
+    // A second cue on the other light: a GO on the first leaves it holding.
+    FixtureGroup *other = new FixtureGroup(m_doc);
+    m_doc->addFixtureGroup(other);
+    other->assignFixture(lights.at(1)->id());
+    ShowTree::Target one, two;
+    one.groups << group->id();
+    two.groups << other->id();
+    st->setTargetLook(st->addCue(list, -1, "One"), one, st->lookForPalette(dim->id()));
+    st->setTargetLook(st->addCue(list, 0, "Two"), two, st->lookForPalette(dim->id()));
+    st->setCurrentProduction(prod);
+
+    m_doc->setLastLookEnabled(true);
+    m_doc->setMode(Doc::Operate);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    frames(6);
+    QCOMPARE(uni->preGMValue(40), uchar(200));
+    show->stop(FunctionParent::master());
+    frames(4);
+    QVERIFY(m_doc->lastLook()->isActive());
+    QCOMPARE(uni->preGMValue(40), uchar(200));      // held
+
+    Chaser *cues = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+    QVERIFY(cues != nullptr);
+    m_doc->showControl()->setMainCueList(cues->id());
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = cues->id();
+    m_doc->showControl()->run(go, ShowControl::RouteKey);
+    frames(10);
+    QCOMPARE(uni->preGMValue(40), uchar(30));       // the cue's, not the 200 held
+    QCOMPARE(uni->preGMValue(41), uchar(200));      // not in this cue: still held
+
+    cues->stop(FunctionParent::master());
+    frames(4);
+    m_doc->setMode(Doc::Design);
 }
 
 void LastLookEffect_Test::clearReleases()

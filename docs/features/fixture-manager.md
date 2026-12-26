@@ -1004,7 +1004,7 @@ together:
 
 | Rule | What it does |
 |------|--------------|
-| **Ignore Blackout** | Blackout leaves it as it is: it keeps whatever the show gives it, live. It also holds through **Blind**. |
+| **Ignore Blackout** | Blackout leaves it as it is: it keeps whatever the show gives it, live. It also holds through **Blind**. A laser, a flame or a cannon goes off in Blackout all the same, and a curtain, drop or relay needs no tick: Blackout never moves one. |
 | **Ignore the Grand Master** | The Grand Master does not dim it. |
 | **Switch (relay)** | On at 50% and over, off below — never in between, never faded (a fade-in switches at once). The Grand Master cannot switch it off, and the power limiter never scales it. |
 | **On when not in use** | At full whenever nothing in the show sets it. Anything that sets it — a cue, a slider, even to zero — wins; when that lets go, it is back at full. |

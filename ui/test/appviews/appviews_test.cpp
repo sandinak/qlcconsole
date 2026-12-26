@@ -883,7 +883,7 @@ void AppViews_Test::helpOpensOnWhatIsInFront()
     QStringList items;
     foreach (QAction *a, help->actions())
         items << a->text();
-    for (const char *want2 : { "Getting Started", "What's New", "Keyboard and Mouse", "Troubleshooting" })
+    for (const char *want2 : { "Getting Started", "What's New", "Keyboard and Mouse", "What Wins", "Troubleshooting" })
         QVERIFY2(items.contains(QString(want2)), qPrintable(QString("Help lacks %1: %2").arg(want2, items.join(" | "))));
 
     // And it opens, on the topic.

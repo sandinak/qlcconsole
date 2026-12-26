@@ -16,7 +16,8 @@ Right-click a fixture in the Lighting Studio plot, the Rig Overview or the
 Fixture Manager, a layer row in the Show Tree, a fixture or group row in
 the Workbench, or a channel on the Simple Desk ▸ **Why is this on?** — or
 select a light anywhere and press **⌘I**. A small window names what sets
-it now, from what the console sent on the last frame:
+it now, from what the console sent on the last frame. Its **What wins over
+what?** link opens [What wins](what-wins.md), the whole order on one page.
 
 - the **top line wins**; the rest are listed top-down, the highest layer
   first, each with why it doesn't show (*lower*: on a dimmer the highest
