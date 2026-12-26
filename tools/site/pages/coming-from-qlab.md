@@ -37,8 +37,8 @@ light cues are made again here:
 1. **Patch the fixtures** and put them in groups, as in QLab's light
    groups.
 2. **Write the cues** in the **Show Tree**, with the numbers they had in
-   QLab. Set **Numbering** to **Free numbers**. A number with letters, such
-   as LX12, becomes a plain 12 here.
+   QLab. Set **Numbering** to **Free numbers**. For a number with
+   letters, such as LX12, use a plain 12 here and in the Network cue.
 3. **In QLab,** put a Network cue where each Light cue was, as
    [below](#use-them-together).
 
@@ -80,6 +80,7 @@ the numbers with whoever runs sound.
   the **Lighting** command format. Patch its MIDI port as an input here.
 - **Timecode.** A QLab Timecode cue starts the clock, and a cue list set to
   **Follow timecode** plays each cue at its time.
+  For MIDI timecode, patch the MIDI port the same way.
 - **The lights call QLab.** Turn on **QLab out**, also under **Show control &
   sync**, and each GO here starts the QLab cue with the same number. QLab
   listens on port 53000. In QLab, allow **Control** access
