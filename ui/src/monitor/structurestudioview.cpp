@@ -6947,6 +6947,25 @@ void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sec
                     past = p;
                 }
             }
+            /* Where the two surfaces meet, in a riser's inner corner, both go
+               right to the line they meet in: a hair short of it, single
+               pixels between them stayed dark. */
+            if (at.surf != NOWHERE && past.surf != NOWHERE)
+            {
+                const double down = QVector3D::dotProduct(run.to.normal, run.to.q - apex);
+                const double other = QVector3D::dotProduct(past.normal, past.q - apex);
+                const QVector3D apart = past.normal * float(down) - run.to.normal * float(other);
+                const double f0 = QVector3D::dotProduct(nodes.at(i).ray, apart);
+                const double f1 = QVector3D::dotProduct(nodes.at(j).ray, apart);
+                const double meet = qAbs(f0 - f1) > 1e-9 ? f0 / (f0 - f1) : -1.0;
+                if (meet >= lo - 1e-3 && meet <= hi + 1e-3)
+                {
+                    const QVector3D ray = nodes.at(i).ray * float(1.0 - meet) + nodes.at(j).ray * float(meet);
+                    const double toward = QVector3D::dotProduct(run.to.normal, ray);
+                    if (qAbs(toward) > 1e-6)
+                        run.to.q = past.q = apex + ray * float(down / toward);
+                }
+            }
             out.append(run);
             at = past;
             t = hi;
