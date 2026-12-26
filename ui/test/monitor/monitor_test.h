@@ -536,9 +536,12 @@ private slots:
     void aDragFromTheInventoryCarriesEverySelectedFixture();
     void theInventoryButtonShowsAndHidesThePanel();
     void addToInventoryFromTheStudioShowsTheNewFixture();
-    /** Every Add to Inventory, not only the first, shows in the Plot layers'
-     *  "Not on the plot" folder at once; a fixture deleted leaves it. */
-    void thePlotLayersListWhatAddToInventoryMade();
+    /** Every Add to Inventory, not only the first, shows in the Inventory at
+     *  once; a fixture deleted leaves it. */
+    void theInventoryListsWhatAddToInventoryMade();
+    /** A fixture group with lights on more than one layer is in the Inventory,
+     *  not in Plot layers: picked, renamed, its menu, dropped on a layer. */
+    void aFixtureGroupAcrossLayersIsInTheInventory();
     void aDropOnALockedPlotIsRefused();
     void addNetworkNodePlacesItWhereTheMenuWasOpened();
     void addNetworkNodeCancelledAddsNothing();
