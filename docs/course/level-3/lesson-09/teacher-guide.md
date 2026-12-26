@@ -56,7 +56,7 @@ Put the problem on the board with the clock: "7:20. The lanterns are dark in son
 ## 2. Teacher demo (10 min)
 
 1. Open the start file. Click **Review**: read two rows aloud, and hover for why it matters. Show that a warning answers where it shows: hover a **⚠ cyc** mark on a cue, right-click it (**I Meant It** turns it green **cyc ✓**, **Not a Problem…** hides it, **Not Meant: Show Me the Layer**, **Open in Show Review**). A closed main curtain now stops its cyc light being flagged.
-2. CUE-02: **Fix ▸**, Block at section start, **Re-check**: five findings gone.
+2. CUE-02: **Fix ▸**, Block at section start, **Re-check**: three findings gone.
 3. VC-03: **Not a Problem…**; show the note on the Not a Problem filter.
 4. Right-click a lantern → **Why is this on?** Read *Why it isn't on* top to bottom.
 5. The Run tab's fader name, double-click: full. Then Solo on a layer.
@@ -78,7 +78,7 @@ Put the problem on the board with the clock: "7:20. The lanterns are dark in son
 ## 4. Check for understanding (while circulating)
 
 - "Which of the faults was in the cue, which in the show, which in the room?" (*Block: the cue; the spare hit: the show; the group master: the rig*)
-- "Why did four CUE-01s go with one Block?" (*they were one carry-over seen four times*)
+- "Why did two CUE-01s go with one Block?" (*they were one carry-over, seen from two cues*)
 - "Does Solo change the show?" (*no, it is a preview: leaving the cue turns it off*)
 
 ## 5. Share (5 min)

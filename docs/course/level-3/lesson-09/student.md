@@ -43,7 +43,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
    now, on this computer.
 3. Click **Review** in the footer.
    - *You should see:* findings, worst first. Hover a row for why it
-     matters. Look for **CUE-02**, and for the four **CUE-01** just above it.
+     matters. Look for **CUE-02**, and for the two **CUE-01** under one
+     heading just above it.
 
    ![Show Review's findings](../../images/lesson-3-9/show-review.png)
 
@@ -54,7 +55,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 4. Select **CUE-02** and click **Fix ▸**. It takes you to the second song.
    Click the header **2 — Slow Dance** and tick **Block at section start**.
    Click **Re-check**.
-   - *You should see:* CUE-02 and the four CUE-01 gone. They were one
+   - *You should see:* CUE-02 and the two CUE-01 gone. They were one
      fault: the Button's spread still on in Slow Dance.
 5. Select **VC-03**, a hit called *Spare* that no button fires. **Not a Problem…**,
    write `Kept for the encore`, your name, **OK**. Show **Not a Problem**.

@@ -72,6 +72,10 @@ public:
     /** Get the monitor singleton instance. Can be NULL. */
     static Monitor* instance();
 
+    /** Select @p ids on the plot and scroll to the first (Show Review's Go
+     *  There). A fixture not on the plot is skipped. */
+    void selectFixturesOnPlot(const QList<quint32> &ids);
+
     /** Item 10: the rig views draw only the stage targets the cue on show
      *  uses -- Aim looks (lines too) and effects centred on a target, in the
      *  scenes playing and the scene loaded in Build; in Blind, the cue in

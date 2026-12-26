@@ -52,7 +52,8 @@ class QPushButton;
  * The surfaces of Control ▸ Control Surfaces…: the list on the left, the one
  * picked on the right. The list is a tree: All Surfaces first, then the boards
  * by section -- Connected, Not Configured (plugged in, in no universe yet: its
- * page is its layout and Set Up), Plugged In, In This Show, Not Plugged In --
+ * page is its layout and Set Up), Plugged In, In This Show, Not Plugged In,
+ * This Computer's, Not Plugged In (listed for its console keys) --
  * the game controllers, and the Computer Keyboard. One line a board, with a
  * word beside it only where something is wrong (never colour alone); a
  * board's other ports are folded under it. Two universes on one port are one
@@ -89,7 +90,7 @@ public:
     explicit ControlSurfaceBoards(Doc *doc, QWidget *parent = nullptr);
 
     /** The tree's sections, in their order. */
-    enum Section { NotSetUp, PluggedIn, NotHere, Controllers, Sections };
+    enum Section { NotSetUp, PluggedIn, NotHere, KeptHere, Controllers, Sections };
     /** A section's title: "Connected, Not Configured", "Plugged In"... */
     static QString sectionTitle(Section section);
 
@@ -111,7 +112,9 @@ public:
         bool notUsed = false;          ///< Not Used on This Computer (SurfaceAutoPatch::notUsedHere())
         bool unknown = false;          ///< plugged in, no profile claims its name: Set Up asks which one it is
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
-        QString identity;              ///< a game controller's (ControllerJobs)
+        QString identity;              ///< a game controller's (ControllerJobs); a board's, as this computer's desk knows it
+        bool kept = false;             ///< not here nor in this show: listed for this computer's console keys on it
+        QStringList consoleKeys;       ///< this computer's console keys on it, one line each: "F1: Blackout"
         QString kind;                  ///< a game controller's: "dualsense", "dualshock4", "xbox" (empty: not known)
         bool kindOnly = false;         ///< no pad of this kind is known here: the kind itself (padKinds())
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
@@ -138,6 +141,21 @@ public:
     static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile);
     /** What this computer gives @p universe's board (its desk roles). */
     static QString computerJobsOf(Doc *doc, quint32 universe);
+    /** This computer's console keys on the board @p identity, one line each. */
+    static QStringList consoleKeysOf(Doc *doc, const QString &identity);
+    /** Pick the board this computer's desk knows as @p identity
+     *  (DeskRecord::jobBoards()); false when no row is it. */
+    bool selectIdentity(const QString &identity);
+    /** Take every console key of the board @p identity off this computer
+     *  (Forget This Board). The PIN where the desk is locked; false: not done. */
+    bool forgetBoard(const QString &identity);
+    /** Forget This Board… of @p row: on its page, or on its Options when it
+     *  is in the show; null on a board that is here, or that has no console
+     *  keys on this computer. */
+    QPushButton *forgetButton(int row) const { return m_rows.at(row).forget; }
+    /** "Its console keys on this computer" on @p row's page; null where the
+     *  board's drawing shows them. */
+    QLabel *consoleKeysLabel(int row) const { return m_rows.at(row).consoleKeys; }
     /** The show's Control Map entries on @p universe: "Clip 1,1: Warm wash (Toggle)". */
     static QStringList mappedOf(Doc *doc, quint32 universe);
 
@@ -319,6 +337,8 @@ private:
         QWidget *computerOptions = nullptr;
         QLabel *patchLine = nullptr;
         QLabel *jobsLine = nullptr;
+        QLabel *consoleKeys = nullptr;
+        QPushButton *forget = nullptr;
         QLabel *computerJobsLine = nullptr;
         QLabel *shared = nullptr;
         QList<QPushButton *> unpatch;
@@ -402,6 +422,7 @@ private:
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
+    QStringList m_keptIds;                  ///< the boards with console keys here when last read
 };
 
 /** @} */

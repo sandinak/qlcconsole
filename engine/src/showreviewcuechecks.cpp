@@ -354,98 +354,259 @@ static void pal05(ReviewContext &ctx, QList<ReviewFinding> &out)
  * Tracking and cues (CUE)
  ****************************************************************************/
 
-static void cue01and02(ReviewContext &ctx, QList<ReviewFinding> &out, bool values)
+/** The first cue of section @a s that plays (-1: every one is skipped). */
+static int topOf(const CueList &list, const QList<Section> &sections, int s)
 {
+    for (int i = 0; i < list.cues.count(); ++i)
+        if (sectionOfIndex(sections, i) == s && !list.cues.at(i).skip)
+            return i;
+    return -1;
+}
+
+/** The section each cue of @a list is in, by cue id. */
+static QHash<quint32, int> sectionsByCue(const CueList &list, const QList<Section> &sections)
+{
+    QHash<quint32, int> out;
+    for (int i = 0; i < list.cues.count(); ++i)
+        out.insert(list.cues.at(i).id, sectionOfIndex(sections, i));
+    return out;
+}
+
+/** Whether @a v plays on from a cue of another section than @a here. */
+static bool carriedIn(const ResolvedValue &v, const QHash<quint32, int> &sectionOfCue, int here)
+{
+    const int from = sectionOfCue.value(v.fromCue, -1);
+    return v.origin == Origin::Tracked && !v.look.none && from >= 0 && from != here;
+}
+
+/** How many layers cue @a rc, in section @a here, carries in from another
+ *  (@a which: their targets, for a fingerprint). */
+static int layersCarriedIn(const ResolvedCue &rc, const QHash<quint32, int> &sectionOfCue, int here,
+                           QByteArray *which = nullptr)
+{
+    int n = 0;
+    for (const ResolvedLayer &layer : rc.layers)
+    {
+        if (!std::any_of(layer.values.constBegin(), layer.values.constEnd(), [&](const ResolvedValue &v) {
+                return carriedIn(v, sectionOfCue, here);
+            }))
+            continue;
+        ++n;
+        if (which != nullptr)
+            *which += layer.target.signature().toUtf8() + ';';
+    }
+    return n;
+}
+
+/* How the songs run (his ask 2026-12-23: "tracking cues across songs in a
+   flowing show .. vs a band's show that may have hard cuts"). Read from what
+   the programmer did at the tops: a show whose songs mostly start with
+   nothing carried in is one of clean starts, and the odd one out is worth a
+   line; one that carries looks over most tops means to. */
+/** A cue with nothing in it: it changes nothing (CUE-04). */
+static bool isEmptyCue(const Cue &cue)
+{
+    return cue.layers.isEmpty() && cue.looks.isEmpty() && cue.includes.isEmpty()
+           && cue.reusable == invalidId() && !cue.focusCall;
+}
+
+/** Whether song @p s has anything in it yet: a song of empty cues is still to
+ *  be written, and says nothing of how the songs run or of what was left on. */
+static bool isWritten(const CueList &list, const QHash<quint32, int> &sectionOfCue, int s)
+{
+    for (const Cue &cue : list.cues)
+        if (!cue.skip && sectionOfCue.value(cue.id, -1) == s && !isEmptyCue(cue))
+            return true;
+    return false;
+}
+
+const ShowReview::SongGuess &ReviewContext::songs()
+{
+    if (m_songsBuilt)
+        return m_songs;
+    m_songsBuilt = true;
+    for (const auto &pl : plainLists(m_doc))
+    {
+        const CueList &list = *pl.second;
+        const QList<Section> sections = sectionsOf(list, pl.first->numbering);
+        if (sections.count() < 2)
+            continue;
+        const QList<ResolvedCue> &res = resolved(list);
+        if (res.count() != list.cues.count())
+            continue;
+        const QHash<quint32, int> sectionOfCue = sectionsByCue(list, sections);
+        for (int s = 1; s < sections.count(); ++s)
+        {
+            const int top = topOf(list, sections, s);
+            if (top < 0)
+                continue;
+            m_songs.any = true;
+            if (!isWritten(list, sectionOfCue, s))
+                continue;
+            ++m_songs.tops;
+            if (layersCarriedIn(res.at(top), sectionOfCue, s) == 0)
+                ++m_songs.clean;
+        }
+    }
+    const ShowReview::SongFlow set = m_doc->showReview()->songFlow();
+    m_songs.flow = set == ShowReview::WorkItOut ? m_songs.enough() && m_songs.clean * 2 < m_songs.tops
+                                                : set == ShowReview::SongsFlow;
+    return m_songs;
+}
+
+/** "dimmer, colour and position" */
+static QString andList(const QStringList &words)
+{
+    if (words.count() < 2)
+        return words.join(QString());
+    return tr("%1 and %2").arg(words.mid(0, words.count() - 1).join(QStringLiteral(", ")), words.last());
+}
+
+/** A look the audience sees as something going on: light, or an effect. A
+ *  position or a shutter left where it was, with no light of its own
+ *  carried on, is not worth a line where songs flow. */
+static bool isSeen(Doc *doc, const QString &key, const Look &look)
+{
+    if (isEffectKey(key))
+        return true;
+    if (key != KeyDimmer || look.value == QLatin1String("0"))
+        return false;
+    // Held at 0 by its palettes: dark on purpose, nothing to see.
+    bool dark = !look.palettes.isEmpty();
+    for (quint32 id : look.palettes)
+        if (const QLCPalette *p = doc->palette(id))
+            dark = dark && p->type() == QLCPalette::Dimmer && p->intValue1() == 0;
+    return !dark;
+}
+
+/* CUE-01: what one layer of one cue still has on in a later song, one line a
+   layer (it was one an attribute). Where each song starts clean: anything
+   carried over a top. Where songs flow: only what looks forgotten -- light or
+   an effect that played right through a whole song no cue touched it in. A
+   song still to be written doesn't count: nothing was forgotten there yet (his
+   show, 2026-12-23: "haven't written the between parts yet"). */
+static void cue01(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    const bool flow = ctx.songs().flow;
+    ShowTreeController *st = ctx.doc()->showTree();
     for (const auto &pl : plainLists(ctx.doc()))
     {
-        const Production &p = *pl.first;
         const CueList &list = *pl.second;
         // decided (SHOW_REVIEW.md Q1, can change): songs are the numbering
         // scheme's song sections (Q190); no separate "song starts here" flag.
-        const QList<Section> sections = sectionsOf(list, p.numbering);
+        const QList<Section> sections = sectionsOf(list, pl.first->numbering);
         if (sections.count() < 2)
             continue;
         const QList<ResolvedCue> &res = ctx.resolved(list);
         if (res.count() != list.cues.count())
             continue;
-        QHash<quint32, int> sectionOfCue;
-        for (int i = 0; i < list.cues.count(); ++i)
-            sectionOfCue.insert(list.cues.at(i).id, sectionOfIndex(sections, i));
-        // CUE-01: a value from one song still on in a later one, said once at
-        // the last cue it reaches.
-        struct Crossing { int lastIndex = -1; int fromIndex = -1; QString key; const ResolvedLayer *layer = nullptr; };
-        QMap<QString, Crossing> crossings;
+        const QHash<quint32, int> sectionOfCue = sectionsByCue(list, sections);
+        QList<bool> written;
+        for (int s = 0; s < sections.count(); ++s)
+            written << isWritten(list, sectionOfCue, s);
+        // By the cue it is from (in list order), then the layer: attribute -> the last cue it is on in.
+        struct Carried { const ResolvedLayer *layer = nullptr; QMap<QString, int> lastOf; bool seen = false; };
+        QMap<QPair<int, QString>, Carried> carried;
         for (int i = 0; i < list.cues.count(); ++i)
         {
-            const Cue &cue = list.cues.at(i);
-            if (cue.skip)
-                continue;
             const int here = sectionOfIndex(sections, i);
-            if (here < 0)
+            if (list.cues.at(i).skip || here < 0)
                 continue;
-            int trackedIn = 0;
-            QByteArray fp;
             for (const ResolvedLayer &layer : res.at(i).layers)
-            {
-                bool layerIn = false;
                 for (auto it = layer.values.constBegin(); it != layer.values.constEnd(); ++it)
                 {
                     const ResolvedValue &v = it.value();
-                    if (v.origin != Origin::Tracked || v.look.none)
+                    if (!carriedIn(v, sectionOfCue, here))
                         continue;
-                    const int from = sectionOfCue.value(v.fromCue, -1);
-                    if (from < 0 || from == here)
+                    // A whole written song between the two: it played through it.
+                    const int from = sectionOfCue.value(v.fromCue);
+                    if (flow && !written.mid(from + 1, here - from - 1).contains(true))
                         continue;
-                    layerIn = true;
-                    const QString k = layer.target.signature() + QLatin1Char('#') + it.key()
-                                      + QLatin1Char('@') + QString::number(v.fromCue);
-                    Crossing &c = crossings[k];
-                    c.lastIndex = i;
-                    c.fromIndex = list.indexOf(v.fromCue);
-                    c.key = it.key();
+                    Carried &c = carried[qMakePair(list.indexOf(v.fromCue), layer.target.signature())];
                     c.layer = &layer;
+                    c.lastOf[it.key()] = i;
+                    c.seen = c.seen || isSeen(ctx.doc(), it.key(), v.look);
                 }
-                if (layerIn)
-                {
-                    ++trackedIn;
-                    fp += layer.target.signature().toUtf8() + ';';
-                }
-            }
-            // CUE-02: the top of a song that tracks in from the song before.
-            if (!values && trackedIn > 0 && sections.at(here).first == i
-                && effectiveMode(list, cue) == CueMode::Track)
-            {
-                out << ReviewContext::make(QStringLiteral("CUE-02"), ReviewFinding::Warning,
-                    trn("%1, the top of %2, tracks %n layer(s) in from the song before: editing the end "
-                        "of that song changes this one. Make it a Block cue?", trackedIn)
-                        .arg(ctx.cueText(list, i), sectionTitle(sections.at(here))),
-                    { cueKey(list, cue.id) }, fp, QStringLiteral("cue"), QVariantList() << cue.id);
-            }
         }
-        if (!values)
-            continue;
-        for (auto it = crossings.constBegin(); it != crossings.constEnd(); ++it)
+        for (auto it = carried.constBegin(); it != carried.constEnd(); ++it)
         {
-            const Crossing &c = it.value();
-            if (c.fromIndex < 0 || c.lastIndex < 0)
+            const int fromIndex = it.key().first;
+            const Carried &c = it.value();
+            if (fromIndex < 0 || (flow && !c.seen))
                 continue;
-            const Cue &from = list.cues.at(c.fromIndex);
-            const int songs = sectionOfIndex(sections, c.lastIndex) - sectionOfIndex(sections, c.fromIndex);
-            const QString what = c.layer->name.isEmpty() ? ctx.doc()->showTree()->targetLabel(c.layer->target)
-                                                         : c.layer->name;
-            out << ReviewContext::make(QStringLiteral("CUE-01"), ReviewFinding::Warning,
-                trn("%1's %2 from %3 is still on in %4 — it tracks across %n song(s).", songs)
-                    .arg(what, keyLabel(c.key).toLower(), ctx.cueText(list, c.fromIndex),
-                         ctx.doc()->showTree()->cueLabel(list, c.lastIndex)),
-                { cueKey(list, from.id), targetKey(c.layer->target), QStringLiteral("key:%1").arg(c.key) },
-                QByteArray::number(list.cues.at(c.lastIndex).id), QStringLiteral("cue"),
-                QVariantList() << from.id);
+            const Cue &from = list.cues.at(fromIndex);
+            QStringList targets { cueKey(list, from.id), targetKey(c.layer->target) };
+            QMap<int, QStringList> byEnd;       // the last cue -> what is on until it
+            QByteArray fp;
+            QList<QPair<QString, QString>> formerly;
+            for (auto a = c.lastOf.constBegin(); a != c.lastOf.constEnd(); ++a)
+            {
+                byEnd[a.value()] << keyLabel(a.key()).toLower();
+                const QByteArray last = QByteArray::number(list.cues.at(a.value()).id);
+                fp += a.key().toUtf8() + '=' + last + ';';
+                ReviewFinding was;              // one attribute's, as builds before this one kept it
+                was.targets = targets;
+                was.targets << QStringLiteral("key:%1").arg(a.key());
+                std::sort(was.targets.begin(), was.targets.end());
+                was.fingerprint = last;
+                formerly << qMakePair(was.targets.join(QLatin1Char(',')), was.hash());
+            }
+            QStringList parts;
+            for (auto e = byEnd.constBegin(); e != byEnd.constEnd(); ++e)
+                parts << tr("%1 still on in %2").arg(andList(e.value()), st->cueLabel(list, e.key()));
+            const QString what = c.layer->name.isEmpty() ? st->targetLabel(c.layer->target) : c.layer->name;
+            const int songs = sectionOfIndex(sections, byEnd.lastKey()) - sectionOfIndex(sections, fromIndex);
+            const QString later = trn("%n song(s) later", songs);
+            ReviewFinding f = ReviewContext::make(QStringLiteral("CUE-01"), ReviewFinding::Warning,
+                tr("%1 from %2: %3, %4.").arg(what, ctx.cueText(list, fromIndex), parts.join(QStringLiteral("; ")), later),
+                targets, fp, QStringLiteral("cue"), QVariantList() << from.id);
+            f.brief = tr("%1: %2, %3.").arg(what, parts.join(QStringLiteral("; ")), later);
+            f.formerly = formerly;
+            if (flow)
+                f.howToFix = tr("Nothing changed it for a whole song. Let it go in the cue where it should end, "
+                                "or mark it Not a Problem if it is meant to stay on.");
+            out << f;
         }
     }
 }
 
-static void cue01(ReviewContext &ctx, QList<ReviewFinding> &out) { cue01and02(ctx, out, true); }
-static void cue02(ReviewContext &ctx, QList<ReviewFinding> &out) { cue01and02(ctx, out, false); }
+/* CUE-02: the top of a song that carries looks in from the song before. How a
+   show whose songs flow is meant to run: not asked there. */
+static void cue02(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    if (ctx.songs().flow)
+        return;
+    for (const auto &pl : plainLists(ctx.doc()))
+    {
+        const CueList &list = *pl.second;
+        const QList<Section> sections = sectionsOf(list, pl.first->numbering);
+        if (sections.count() < 2)
+            continue;
+        const QList<ResolvedCue> &res = ctx.resolved(list);
+        if (res.count() != list.cues.count())
+            continue;
+        const QHash<quint32, int> sectionOfCue = sectionsByCue(list, sections);
+        for (int s = 0; s < sections.count(); ++s)
+        {
+            const int i = sections.at(s).first;
+            if (i < 0 || i >= list.cues.count())
+                continue;
+            const Cue &cue = list.cues.at(i);
+            if (cue.skip || effectiveMode(list, cue) != CueMode::Track)
+                continue;
+            QByteArray fp;
+            const int in = layersCarriedIn(res.at(i), sectionOfCue, s, &fp);
+            if (in == 0)
+                continue;
+            out << ReviewContext::make(QStringLiteral("CUE-02"), ReviewFinding::Warning,
+                trn("%1, the top of %2, tracks %n layer(s) in from the song before: editing the end "
+                    "of that song changes this one. Make it a Block cue?", in)
+                    .arg(ctx.cueText(list, i), sectionTitle(sections.at(s))),
+                { cueKey(list, cue.id) }, fp, QStringLiteral("cue"), QVariantList() << cue.id);
+        }
+    }
+}
+
 
 static void cue03(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
@@ -649,8 +810,7 @@ static void cue04(ReviewContext &ctx, QList<ReviewFinding> &out)
         for (int i = 0; i < list.cues.count(); ++i)
         {
             const Cue &cue = list.cues.at(i);
-            if (!cue.layers.isEmpty() || !cue.looks.isEmpty() || !cue.includes.isEmpty()
-                || cue.reusable != invalidId() || cue.focusCall)
+            if (!isEmptyCue(cue))
                 continue;
             const bool block = effectiveMode(list, cue) == CueMode::Block;
             // A cue called a blackout says what it is.
@@ -1037,10 +1197,13 @@ QList<ShowReview::Check> ShowReviewChecks::treeChecks()
              "was deleted plays on nothing there, silently."), pal05 },
         { QStringLiteral("CUE-01"), tr("Tracks into another song"), S::Cues,
           tr("In a tracking list a value stays until a cue changes it. A special from one song "
-             "still up three songs later is the classic tracking surprise."), cue01 },
+             "still up three songs later is the classic tracking surprise. Where this show's songs "
+             "flow into each other that is how it is meant to run, and only a look that played right "
+             "through a song no cue touched it in is listed."), cue01 },
         { QStringLiteral("CUE-02"), tr("No block at the top of a song"), S::Cues,
           tr("When the first cue of a song tracks, editing the end of the song before changes "
-             "it. A Block cue at the top of each song keeps songs apart."), cue02 },
+             "it. A Block cue at the top of each song keeps songs apart. Not asked where this show's "
+             "songs flow into each other."), cue02 },
         { QStringLiteral("CUE-03"), tr("A cue that changes nothing"), S::Cues,
           tr("A cue that puts out exactly what the cue before did: the stage manager calls GO and "
              "nothing happens. Usually its content moved to another cue."), cue03 },

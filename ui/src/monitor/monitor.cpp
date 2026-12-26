@@ -2539,6 +2539,12 @@ void Monitor::setFollowSpotPin(bool visible, float xMeters, float yMeters)
         m_graphicsView->setFollowSpotPin(visible, xMeters, yMeters);
 }
 
+void Monitor::selectFixturesOnPlot(const QList<quint32> &ids)
+{
+    if (m_graphicsView != NULL)
+        m_graphicsView->selectFixtures(ids);
+}
+
 Monitor* Monitor::instance()
 {
     return s_instance;

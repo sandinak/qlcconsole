@@ -61,6 +61,10 @@ public:
     /** Cue list @a list resolved (cached by its id). */
     const QList<ShowTree::ResolvedCue> &resolved(const ShowTree::CueList &list);
 
+    /** How the show's songs run: ShowReview::songFlow(), or worked out from
+     *  the show (every plain cue list with songs). */
+    const ShowReview::SongGuess &songs();
+
     /** The fixtures a Show Tree target lights. */
     QList<quint32> targetFixtures(const ShowTree::Target &target) const;
 
@@ -92,6 +96,8 @@ private:
     bool m_usedBuilt = false;
     QSet<quint32> m_used;
     QHash<quint32, QList<ShowTree::ResolvedCue>> m_resolved;
+    bool m_songsBuilt = false;
+    ShowReview::SongGuess m_songs;
 };
 
 namespace ShowReviewChecks

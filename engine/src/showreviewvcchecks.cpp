@@ -705,7 +705,7 @@ static void ctl01(ReviewContext &ctx, QList<ReviewFinding> &out)
            "learn the stop again on one that is here.")
             .arg(cm->controlName(stop->universe, stop->channel), missing),
         { QStringLiteral("estop") },
-        missing.toUtf8());
+        missing.toUtf8(), QStringLiteral("estop"));
 }
 
 /****************************************************************************

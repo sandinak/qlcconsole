@@ -2611,7 +2611,7 @@ void DeskRecord::stopPressed(quint64 k, uchar value)
 }
 
 /*****************************************************************************
- * Show Review's "This computer" section
+ * What Show Review and the desk chip say of this computer
  *****************************************************************************/
 
 QStringList DeskRecord::reviewLines() const
@@ -2654,6 +2654,8 @@ QStringList DeskRecord::reviewLines() const
        jobs, all live", or which are not and why. */
     for (const QString &id : jobBoards())
     {
+        if (isSparePort(id))
+            continue;
         const QList<Job> list = jobsOf(id);
         QStringList off;
         for (const Job &j : list)
@@ -2671,6 +2673,125 @@ QStringList DeskRecord::reviewLines() const
     const QString dup = duplicateWarning();
     if (!dup.isEmpty())
         out << dup.split(QLatin1Char('\n'));
+    return out;
+}
+
+bool DeskRecord::isSparePort(const QString &identity) const
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    const QList<Job> list = jobsOf(identity);
+    if (iom == nullptr || list.isEmpty())
+        return false;
+    const QString board = iom->profileOfOtherPort(list.first().device);
+    if (board.isEmpty())
+        return false;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        if (const InputPatch *ip = iom->inputPatch(u);
+            ip != nullptr && identityOfUniverse(u) == identity && !ip->profileName().isEmpty()
+            && ip->profileName() != board)
+            return false;
+    return true;
+}
+
+QList<DeskRecord::ReviewIssue> DeskRecord::reviewIssues() const
+{
+    QList<ReviewIssue> out;
+    const QString andWord = tr(" and ");
+    auto listOf = [&andWord](const QStringList &names) {
+        return names.size() < 2 ? names.join(QString())
+                                : names.mid(0, names.size() - 1).join(QStringLiteral(", ")) + andWord + names.last();
+    };
+
+    /* The roles that can't be reached, one line a cause: an APC unplugged
+       takes GO, Back and STOP with it. The hazard keys are FIX-22's. */
+    QStringList causes;
+    QHash<QString, QStringList> dead;
+    QHash<QString, Role> firstOf;
+    for (Role r : roles())
+    {
+        const State st = state(r);
+        if (isHazardRole(r) || (st != NotPatched && st != NotConnected))
+            continue;
+        const QString why = stateText(r);
+        if (!dead.contains(why))
+        {
+            causes << why;
+            firstOf.insert(why, r);
+        }
+        dead[why] << roleName(r);
+    }
+    for (const QString &why : std::as_const(causes))
+    {
+        const Role r = firstOf.value(why);
+        const QString device = m_bindings[r].device;
+        ReviewIssue i;
+        i.warns = true;
+        i.text = dead.value(why).size() == 1
+            ? tr("%1 does nothing: %2.").arg(dead.value(why).first(), why)
+            : tr("%1 do nothing: %2.").arg(listOf(dead.value(why)), why);
+        i.howToFix = state(r) == NotConnected
+            ? tr("Plug %1 in, or learn another control in GO, STOP and Hazards.").arg(device)
+            : isOnPassthrough(r) ? tr("Turn passthrough off on its universe in Connections, or learn another control "
+                                      "in GO, STOP and Hazards.")
+                                 : tr("Patch %1 into this show in Connections, or learn another control in GO, STOP and Hazards.")
+                                       .arg(device);
+        i.jump = QStringLiteral("deskroles");
+        out << i;
+    }
+    const QStringList twins = duplicateWarning().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : twins)
+    {
+        ReviewIssue i;
+        i.warns = true;
+        i.text = line;
+        i.jump = QStringLiteral("deskroles");
+        out << i;
+    }
+
+    // The console keys (Q431), one line a board, only where some do nothing.
+    for (const QString &id : jobBoards())
+    {
+        if (isSparePort(id))
+            continue;
+        const QList<Job> list = jobsOf(id);
+        const QString device = list.first().device.isEmpty() ? id : list.first().device;
+        // Said not to be used on this computer: away is how it is meant to be.
+        const bool notUsed = SurfaceAutoPatch::notUsedHere(device);
+        const QString keys = list.size() == 1 ? tr("1 console key") : tr("%1 console keys").arg(list.size());
+        QStringList off;
+        bool away = false, unpatched = false;
+        for (const Job &j : list)
+        {
+            const JobState st = jobState(j);
+            away = away || st == JobNotConnected;
+            unpatched = unpatched || st == JobNotPatched;
+            if (st == JobOff || st == JobUnknown)
+                off << tr("%1 %2 (%3)").arg(j.control, jobName(j.job), jobStateText(j));
+        }
+        ReviewIssue i;
+        i.jump = QStringLiteral("board");
+        i.data << id;
+        if (away && notUsed)
+            continue;
+        if (away)
+        {
+            i.text = tr("%1 is not plugged in: its %2 on this computer do nothing.").arg(device, keys);
+            i.howToFix = tr("Plug it in, or take its keys off this computer (Forget This Board, on its page).");
+        }
+        else if (unpatched)
+        {
+            i.text = tr("%1 is plugged in but not in this show: its %2 do nothing here.").arg(device, keys);
+            i.howToFix = tr("Set it up in Control Surfaces, or leave it if this show doesn't use it.");
+        }
+        else if (!off.isEmpty())
+        {
+            i.text = tr("%1: %2.").arg(device, off.join(QStringLiteral("; ")));
+            i.howToFix = tr("Give that key another job, or take the job off it, on the board's map.");
+        }
+        else
+            continue;
+        out << i;
+    }
     return out;
 }
 

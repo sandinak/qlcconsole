@@ -610,11 +610,31 @@ public:
     bool chordBoardPatched() const;
 
     /*********************************************************************
-     * Show Review's "This computer" section
+     * What Show Review and the desk chip say of this computer
      *********************************************************************/
 public:
-    /** One line per role: "STOP: APC MINI · Note 82 · live", … */
+    /** One line per role, whatever its state: "STOP: APC MINI · Note 82 ·
+     *  reachable now", … (the desk chip's tooltip). */
     QStringList reviewLines() const;
+    /** What somebody can do something about here (his ask 2026-12-23:
+     *  "review should only report things actionable .. and a click takes
+     *  you there"): a role that can't reach the program, console keys that
+     *  do nothing and why. What works, what is off on purpose and what was
+     *  never set are not listed. */
+    struct ReviewIssue
+    {
+        bool warns = false;     //!< a role that is dead; else a note
+        QString text;
+        QString howToFix;
+        QString jump;           //!< ShowReviewPanel::runJump(): "deskroles", "board"
+        QVariantList data;      //!< "board": the board's identity
+    };
+    QList<ReviewIssue> reviewIssues() const;
+    /** Whether console keys kept for @p identity are on a board's spare
+     *  port ("X-Touch EXT", its MIDI sockets): an earlier build took it for a
+     *  board of its own. Nothing presses them. False once the show gives the
+     *  port a profile of its own (another board plugged into the sockets). */
+    bool isSparePort(const QString &identity) const;
     /** Whether anything there needs looking at (a role not live). */
     bool reviewNeedsAttention() const;
 

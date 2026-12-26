@@ -56,7 +56,7 @@ const QHash<QString, Row> &rows()
     { "FIX-01", { F::GoThere, tr("Install the definition for %f (Fixture Editor, or copy its .qxf into the user fixtures folder), or open the show where it was built and save it as .qlcc so it carries the definition.") } },
     { "FIX-30", { F::GoThere, tr("Open the show on the computer that has the modifier and save it there: the show then carries it. Or put its .qxmt file in this computer's modifier folder (the footer's entry names it) and open the show again, or choose another modifier in Fixtures ▸ Channel Behaviour & Modifiers….") } },
     { "FIX-02", { F::GoThere, tr("Open the definition of %f in the Fixture Editor and fix what it lists, or pick a corrected definition for the fixture.") } },
-    { "FIX-03", { F::GoThere, tr("Click Review… to see what changes and which cues use it, then update the definition of %f. Undo puts the old one back.") } },
+    { "FIX-03", { F::GoThere, tr("Double-click it to see what changes and which cues use it, then update the definition of %f. Undo puts the old one back.") } },
     { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in Rig Overview so focus calls can aim it.") } },
     { "FIX-07", { F::GoThere, tr("Enter lumens and watts on the definition of %f, Physical tab, so the plot and power checks stop guessing.") } },
     { "FIX-08", { F::GoThere, tr("Mark %f as working again in Fixtures, or take it out of the scenes and cues that still use it.") } },
@@ -102,7 +102,7 @@ const QHash<QString, Row> &rows()
     { "PAL-02", { F::GoThere, tr("This look is covered by another and never shows: delete it, or raise it above the one hiding it.") } },
     { "PAL-03", { F::GoThere, tr("Change the palette to values %f can play, or take those fixtures out of the palette's targets.") } },
     { "PAL-05", { F::GoThere, tr("The palette points at nothing: choose fixtures or a group for it, or delete the palette.") } },
-    { "CUE-01", { F::GoThere, tr("Add a block at the top of the next song so it doesn't track in the last song's look, or untrack the layers.") } },
+    { "CUE-01", { F::GoThere, tr("Make the next song's first cue a Block so it starts clean, or let the look go before it.") } },
     { "CUE-02", { F::GoThere, tr("Make the song's first cue a block (a full look), so it starts from a known state.") } },
     { "CUE-03", { F::GoThere, tr("This cue changes nothing: give it a look, or delete it.") } },
     { "CUE-04", { F::GoThere, tr("This cue is empty: add a look to it, or delete it.") } },
@@ -127,7 +127,7 @@ const QHash<QString, Row> &rows()
     { "VC-07", { F::GoThere, tr("Patch an input for that universe in Connections ▸ Devices, or re-learn the control on an input that exists.") } },
     { "VC-08", { F::GoThere, tr("Point the Cue Runner at a cue list in the board map, or delete it.") } },
     { "VC-09", { F::GoThere, tr("Check the Cue List on the upgraded chaser still plays the steps you expect, in the board map.") } },
-    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards. Safety: never changed for you."), kSafety } },
+    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map ▸ Emergency Stop…. Safety: never changed for you."), kSafety } },
     { "MOV-01", { F::GoThere, tr("Move the head in the dark (a blackout step first), or fade it; a head moving in light shows on the audience.") } },
     { "MOV-02", { F::GoThere, tr("Give the head time in black before the move: lengthen the dark step, or move after the light fades.") } },
     { "MOV-08", { F::GoThere, tr("Mark the head's position before the first cue (a pre-cue in black) so it doesn't swing in at GO.") } },
@@ -226,5 +226,7 @@ bool ShowReview::oneClickApplies(const ReviewFinding &finding)
 void ShowReview::annotate(Doc *doc, ReviewFinding &finding)
 {
     finding.fixKind = fixKind(finding);
-    finding.howToFix = howToFix(finding, doc);
+    // A check that knows better than its row (CUE-01 where songs flow) has said it.
+    if (finding.howToFix.isEmpty())
+        finding.howToFix = howToFix(finding, doc);
 }
