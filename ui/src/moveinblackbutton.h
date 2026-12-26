@@ -23,6 +23,8 @@
 #include <QToolButton>
 #include <QPointer>
 
+#include "qlcui_export.h"
+
 class ProgrammerController;
 class QDoubleSpinBox;
 class QAction;
@@ -42,7 +44,7 @@ class Doc;
  * with it, and this follows its autoMoveInBlackChanged() like the
  * Programming tab's "Move in black" menu and Settings → Show Tree do.
  */
-class MoveInBlackButton final : public QToolButton
+class QLC_UI_EXPORT MoveInBlackButton final : public QToolButton
 {
     Q_OBJECT
 

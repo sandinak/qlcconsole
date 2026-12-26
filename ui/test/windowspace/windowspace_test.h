@@ -29,6 +29,7 @@ class WindowSpace_Test final : public QObject
 private slots:
     void aDialogOverADialogIsTiedToIt();
     void aWaitingDialogNeverCoversTheOneItOpened();
+    void theMibArrowStaysOffItsLetters();
 };
 
 #endif

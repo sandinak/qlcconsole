@@ -933,13 +933,23 @@ jobs:
         run: cmake --build build --target check
 
       # Which window is in front is macOS's own doing: off screen there is
-      # nothing to see, so this one test runs on the runner's real screen.
+      # nothing to see, so this one test runs on the runner's real screen. It
+      # also draws the MIB button in macOS's own style (its picture is kept).
       - name: Dialogs stay above the dialog they opened from (Cocoa)
         shell: bash
         run: |-
+          mkdir -p "$RUNNER_TEMP/cocoa-shots"
           cd build/ui/test/windowspace
-          QLC_TEST_REAL_SCREEN=1 QT_QPA_PLATFORM=cocoa ./test.sh 2>&1 | tee windowspace.log
+          QLC_SHOT_DIR="$RUNNER_TEMP/cocoa-shots" QLC_TEST_REAL_SCREEN=1 QT_QPA_PLATFORM=cocoa ./test.sh 2>&1 | tee windowspace.log
           if grep -q "^SKIP" windowspace.log; then echo "it did not run on Cocoa"; exit 1; fi
+
+      - name: Keep the Cocoa pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cocoa-shots
+          path: ${{ runner.temp }}/cocoa-shots
+          if-no-files-found: warn
 
       - name: Install
         shell: bash
