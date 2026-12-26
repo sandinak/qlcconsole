@@ -833,6 +833,19 @@ void Monitor::initGraphicsView()
             m_inventoryAction->setChecked(false);
     });
     connect(m_inventoryPanel, &MonitorInventoryPanel::addRequested, this, &Monitor::slotAddToInventory);
+    // Fixture groups across layers are listed there, not in Plot layers.
+    m_inventoryPanel->setLayersPanel(m_layersPanel);
+    connect(m_inventoryPanel, &MonitorInventoryPanel::editFixtureGroupRequested, this, [this](quint32 fgId) {
+        openGroupLayout(fgId);
+        m_layersPanel->reload();
+        m_inventoryPanel->reload();
+    });
+    connect(m_layersPanel, &MonitorLayersPanel::showInInventoryRequested, this, [this](const QString &text) {
+        if (m_inventoryAction != NULL)
+            m_inventoryAction->setChecked(true);
+        m_inventoryPanel->setVisible(true);
+        m_inventoryPanel->setFilter(text);
+    });
     /* Fixtures waiting to be placed: the panel opens by itself when the first
        one comes (a × on it stays closed until none wait again). Not saved as
        the person's choice. */

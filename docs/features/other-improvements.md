@@ -361,7 +361,8 @@ visually-similar folder kinds.
   label, and a rename shows everywhere the fixture appears.
 - **Fixture groups are listed under the structures** their fixtures are on
   — under every group a fixture belongs to — or under their layer, or under
-  "Fixture Groups" when they span layers. Right-click a group's row to move
+  **Fixture Groups** in [the Inventory
+  panel](lighting-studio.md#the-inventory-panel) when they span layers. Right-click a group's row to move
   its fixtures to another layer, lay it out again from the stage, or remove
   it from a truss/tower.
 - **Select ▸ All Similar Groups** on a fixture group's row selects the other groups

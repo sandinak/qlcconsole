@@ -1351,6 +1351,14 @@ says so and it is selected where it is. **Add to inventory...** opens Add
 Fixture with no address. Patching is a separate step: see
 [The Patch dialog](fixture-manager.md#patching-the-patch-dialog).
 
+Under the waiting fixtures, **Fixture Groups** lists the groups with lights
+on more than one layer (Lanterns, on Towers and Trusses): they are on no
+one layer, so they are not in [Plot layers](#plot-layers). Click one to
+pick its lights on the plot; right-click, double-click and rename it as you
+would there. Drag a light onto it to add the light. Drag the group onto a
+layer in Plot layers to move all its lights to that layer; with all of them
+on one layer, the group is listed there instead.
+
 ### Fixture Properties
 
 **Fixture Properties** (double-click a fixture, or right-click ▸
@@ -2082,6 +2090,11 @@ Show ▸ Label Fields.
    overlay scroll bar, so the bar never covers these. What a locked layer
    holds is still picked here (the plot lets clicks through it), so this
    is where you reach it to read its properties.
+
+Everything here is on the plot, under its layer. Fixtures not on the plot
+yet, and fixture groups across layers, are in
+[the Inventory panel](#the-inventory-panel). When the search box finds one of
+those, a line under it says so: **Show** opens the Inventory on it.
 
 Select several rows with Cmd/Ctrl-click or Shift-click: the plot selects
 all of them, not just the last one clicked. Click a group's row (a group,

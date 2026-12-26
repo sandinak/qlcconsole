@@ -63,9 +63,6 @@ class LayersTreeWidget final : public QTreeWidget
 public:
     explicit LayersTreeWidget(QWidget *parent = nullptr) : QTreeWidget(parent) {}
 
-    /** The role a row carries when it is a fixture that is not on the plot yet. */
-    static constexpr int UnplacedFidRole = Qt::UserRole + 77;
-
     /** The line a drop was on: above or below @p row. No row: dropped on one. */
     struct Beside
     {
@@ -119,6 +116,9 @@ signals:
      *  (nullptr if dropped on empty space). */
     void itemsDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
 
+    /** Fixtures dropped here from another list, the Inventory. */
+    void fixturesDropped(const QList<quint32> &fixtureIds, QTreeWidgetItem *target);
+
     /** Bracket the whole drag: dragStarted before Qt's nested drag loop, and
      *  dragFinished after it exits. The panel suppresses tree rebuilds in
      *  between (rebuilding mid-drag frees rows Qt is still using) and does a
@@ -146,6 +146,28 @@ protected:
     {
         // Do the model change via the signal, but DON'T let the base move rows.
         QTreeWidgetItem *at = itemAt(qlcEventPos(e));
+        const QString fixtures = QStringLiteral("application/x-qlc-fid");
+        if (e->mimeData()->hasFormat(fixtures))
+        {
+            /* From another list (the Inventory): the fixtures it carries,
+               not whatever happens to be selected here. Rows dragged in this
+               tree carry none. */
+            QList<quint32> ids;
+            QByteArray data = e->mimeData()->data(fixtures);
+            QDataStream st(&data, QIODevice::ReadOnly);
+            while (!st.atEnd())
+            {
+                quint32 fid = 0;
+                st >> fid;
+                ids << fid;
+            }
+            const DropIndicatorPosition line = dropIndicatorPosition();
+            rememberDropLine(at, line == AboveItem, line == BelowItem);
+            emit fixturesDropped(ids, betweenRows(at, line == AboveItem, line == BelowItem));
+            e->setDropAction(Qt::CopyAction);
+            e->accept();
+            return;
+        }
         const DropIndicatorPosition line = dropIndicatorPosition();
         rememberDropLine(at, line == AboveItem, line == BelowItem);
         emit itemsDropped(selectedItems(), betweenRows(at, line == AboveItem, line == BelowItem));
@@ -155,25 +177,6 @@ protected:
 
     void startDrag(Qt::DropActions supportedActions) override
     {
-        /* Fixtures not on the plot yet: dragged out as the plot's own fixture
-           drop (the Inventory's), onto the plot, a truss, a riser or a tower. */
-        QList<quint32> ids;
-        foreach (QTreeWidgetItem *it, selectedItems())
-            if (it->data(0, UnplacedFidRole).isValid())
-                ids << it->data(0, UnplacedFidRole).toUInt();
-        if (!ids.isEmpty())
-        {
-            QByteArray data;
-            QDataStream st(&data, QIODevice::WriteOnly);
-            foreach (quint32 fid, ids)
-                st << fid;
-            QMimeData *mime = new QMimeData;
-            mime->setData(QStringLiteral("application/x-qlc-fid"), data);
-            QDrag *drag = new QDrag(this);
-            drag->setMimeData(mime);
-            drag->exec(Qt::CopyAction, Qt::CopyAction);
-            return;
-        }
         emit dragStarted();
         QTreeWidget::startDrag(supportedActions);   // runs the nested drag loop + delivers the drop
         emit dragFinished();                        // loop has exited — safe to rebuild now
@@ -206,8 +209,29 @@ public:
                              const QList<QPair<QString, quint32> > &selection);
     /** What is picked with group row @p item, and how this list does it */
     ContextMenus::RigPlace groupRowPlace(QTreeWidgetItem *item, QList<quint32> *groups, QList<quint32> *fixtures);
+    /** How a group menu works from the plot's lists, @p fixtures picked with
+     *  it: groupRowPlace() without a row, for the Inventory's. */
+    ContextMenus::RigPlace listPlace(const QList<quint32> &fixtures);
     void buildFixtureGroupMenu(class QMenu *menu, QTreeWidgetItem *item,
                                const QList<QPair<QString, quint32> > &selection);
+
+    /** The same menu for group @p id wherever its row is: @p groups and
+     *  @p fixtures are the rows picked, it among them, @p place how its list
+     *  does it, @p item is its row here (null: in the Inventory). */
+    void fillFixtureGroupMenu(class QMenu *menu, quint32 id, const QList<quint32> &groups,
+                              const QList<quint32> &fixtures,
+                              const QList<QPair<QString, quint32> > &selection,
+                              ContextMenus::RigPlace place, QTreeWidgetItem *item = nullptr);
+
+    /** The fixture groups that have a row here, under what holds their
+     *  lights; the Inventory lists the others that are on the plot. */
+    QSet<quint32> listedFixtureGroups() const { return m_listedFixtureGroups; }
+    /** The fixtures the picked rows stand for. */
+    QList<quint32> selectedFixtureIds() const;
+    QString searchText() const;
+    /** What the search finds in the Inventory: said under the box, with a
+     *  link to it. Empty: nothing said. */
+    void setInventoryMatches(const QStringList &names);
 
     /** Select and scroll to the row for @p kind / @p id ("Show in Layers").
      *  False when the list has no such row. */
@@ -238,6 +262,13 @@ signals:
     /** Double-clicking a Fixture Group node asks the host to open its head-layout
      *  mapping editor (same dialog as the Programming tab). */
     void editFixtureGroupRequested(quint32 fixtureGroupId);
+    /** The rows were rebuilt (listedFixtureGroups() may differ). */
+    void reloaded();
+    void searchChanged(const QString &text);
+    /** "Show" beside what the search finds in the Inventory. */
+    void showInInventoryRequested(const QString &text);
+    /** Fixture groups were selected here that have their rows in the Inventory. */
+    void inventoryGroupsPicked(const QList<quint32> &ids);
 
 protected:
     /** Intercepts Enter/Return on the tree to start inline rename. */
@@ -379,6 +410,9 @@ private:
     void beginListOrder();
     QString hintText() const;
     class QPushButton *m_orderBtn = nullptr;
+    /** Fixtures dropped from the Inventory: a group's go where rows of theirs
+     *  would; one not on the plot yet is refused. */
+    void handleFixtureDrop(const QList<quint32> &fixtureIds, QTreeWidgetItem *target);
     /** The hint line under the tree says why a drop was refused. */
     void sayAtDrop(const QString &text);
     class QLabel *m_hint = nullptr;
@@ -416,6 +450,7 @@ private:
 
     LayersTreeWidget *m_tree;
     class QLineEdit *m_search = nullptr;   //!< filter box above the tree
+    class QLabel *m_elsewhere = nullptr;   ///< what it finds in the Inventory
     /** "Selected only": the list shows the selection and what holds it. */
     QToolButton *m_selectedOnlyBtn = nullptr;
     QToolButton *m_addBtn;
