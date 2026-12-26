@@ -35,6 +35,7 @@
 #include "fixturegroup.h"
 #include "qlcfixturedefcache.h"
 #include "qlccapability.h"
+#include "channelmodifier.h"
 #include "qlcfile.h"
 #include "monitorproperties.h"
 #include "fixtureglass.h"
@@ -193,6 +194,169 @@ void QLCPalette_Test::colorHelpers()
     QVERIFY(wauv.blue() == 0x22);
 }
 
+/* A dimmer and an emitter with a strobe over them, named only: a Dimmer or a
+   Colour look stays in the steady range at every level. */
+void QLCPalette_Test::aLevelNeverLandsInASharedStrobe()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Shared strobe");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("4ch");
+    const QLCChannel::PrimaryColour colours[] = { QLCChannel::NoColour, QLCChannel::Red,
+                                                  QLCChannel::Green, QLCChannel::Blue };
+    QLCFixtureHead head;
+    for (quint32 c = 0; c < 4; c++)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setGroup(QLCChannel::Intensity);
+        ch->setColour(colours[c]);
+        ch->addCapability(new QLCCapability(0, 4, "Blackout"));
+        ch->addCapability(new QLCCapability(5, 54, "On"));
+        ch->addCapability(new QLCCapability(55, 255, "Strobe slow-fast"));
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+        head.addChannel(c);
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    QLCPalette dimmer(QLCPalette::Dimmer);
+    for (int level = 0; level < 256; level++)
+    {
+        dimmer.setValue(level);
+        const QList<SceneValue> values = dimmer.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        QVERIFY(values.isEmpty() == false);
+        foreach (const SceneValue &sv, values)
+            QVERIFY2(sv.value <= 54 && (level > 0 || sv.value == 0),
+                     qPrintable(QString("level %1 gave %2").arg(level).arg(sv.value)));
+    }
+
+    QLCPalette red(QLCPalette::Color);
+    red.setValue(QString("#ff0000000000"));
+    bool lit = false;
+    foreach (const SceneValue &sv, red.valuesFromFixtures(&doc, QList<quint32>() << fx->id()))
+    {
+        QCOMPARE(int(sv.value), sv.channel == 1 ? 54 : 0);
+        lit = lit || sv.channel == 1;
+    }
+    QVERIFY(lit);
+}
+
+/* A gel (next's colour match) goes through the same emitter levels: on a
+   laser whose Red, Green and Blue are off / on / strobe, a gel lights the
+   emitters steady and never lands in the strobe. */
+void QLCPalette_Test::aGelNeverLandsInASharedStrobe()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Shared strobe gel");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    const QLCChannel::PrimaryColour colours[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue };
+    QLCFixtureHead head;
+    for (quint32 c = 0; c < 3; c++)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setGroup(QLCChannel::Intensity);
+        ch->setColour(colours[c]);
+        ch->addCapability(new QLCCapability(0, 4, "Blackout"));
+        ch->addCapability(new QLCCapability(5, 54, "On"));
+        ch->addCapability(new QLCCapability(55, 255, "Strobe slow-fast"));
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+        head.addChannel(c);
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    for (const char *source : { "L201", "L106", "3200K" })
+    {
+        QLCPalette gel(QLCPalette::Color);
+        gel.setValue(QString("#ffffff000000"));
+        gel.setColourSource(QString::fromLatin1(source));
+        const QList<SceneValue> values = gel.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        QVERIFY(values.isEmpty() == false);
+        bool lit = false;
+        foreach (const SceneValue &sv, values)
+        {
+            QVERIFY2(sv.value <= 54, qPrintable(QString("%1: channel %2 gave %3").arg(source).arg(sv.channel).arg(sv.value)));
+            lit = lit || sv.value >= 5;
+        }
+        QVERIFY2(lit, source);
+    }
+}
+
+/* His office LM70s had a modifier to keep them out of the strobe: with it
+   there, full is 255 to the modifier, and 134 at the light, not 70. */
+void QLCPalette_Test::aNoStrobeModifierIsNotLimitedTwice()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Dimmer and strobe");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Intensity");
+    ch->setGroup(QLCChannel::Intensity);
+    ch->addCapability(new QLCCapability(0, 7, "Light off"));
+    ch->addCapability(new QLCCapability(8, 134, "Dimming"));
+    ch->addCapability(new QLCCapability(135, 239, "Strobe from slow to fast"));
+    ch->addCapability(new QLCCapability(240, 255, "Light on"));
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    mode->insertChannel(ch, 0);
+    QLCFixtureHead head;
+    head.addChannel(0);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    QLCPalette dimmer(QLCPalette::Dimmer);
+    auto sent = [&](int level) {
+        dimmer.setValue(level);
+        const QList<SceneValue> values = dimmer.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        const uchar v = values.isEmpty() ? 0 : values.last().value;
+        ChannelModifier *mod = fx->channelModifier(0);
+        return int(mod != nullptr ? mod->getValue(v) : v);
+    };
+    typedef QPair<uchar, uchar> P;
+
+    QCOMPARE(sent(255), 134);                               // none
+
+    ChannelModifier noStrobe;
+    noStrobe.setModifierMap(QList<P>() << P(0, 0) << P(255, 134));
+    fx->setChannelModifier(0, &noStrobe);
+    QCOMPARE(sent(255), 134);
+    QVERIFY(qAbs(sent(128) - 67) <= 1);
+    QCOMPARE(sent(0), 0);
+
+    // Its top one over the definition's: still nearly full, never past it.
+    ChannelModifier oneOver;
+    oneOver.setModifierMap(QList<P>() << P(0, 0) << P(255, 135));
+    fx->setChannelModifier(0, &oneOver);
+    QVERIFY(sent(255) >= 133 && sent(255) <= 134);
+
+    // One that only bends the curve still needs the limit.
+    ChannelModifier linear;
+    linear.setModifierMap(QList<P>() << P(0, 0) << P(255, 255));
+    fx->setChannelModifier(0, &linear);
+    QCOMPARE(sent(255), 134);
+    fx->setChannelModifier(0, nullptr);
+}
+
 void QLCPalette_Test::load()
 {
     QBuffer buffer;
@@ -282,6 +446,43 @@ void QLCPalette_Test::save()
     QVERIFY(xmlReader.attributes().value("Name").toString() == "Center up");
     QVERIFY(xmlReader.attributes().value("Type").toString() == "PanTilt");
     QVERIFY(xmlReader.attributes().value("Value").toString() == "90,145");
+}
+
+/* What a wave does on an early GO: a new effect decides by its run (a loop
+   stops, one that ends finishes); one saved before there was a choice says
+   nothing and starts over, as it always did. */
+void QLCPalette_Test::earlyGoIsKeptAndOldEffectsStartOver()
+{
+    const auto saved = [](QLCPalette &p) {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        p.saveXML(&w);
+        return xml;
+    };
+    const auto loaded = [](const QByteArray &xml, QLCPalette &p) {
+        QXmlStreamReader r(xml);
+        return r.readNextStartElement() && p.loadXML(r);
+    };
+    QLCPalette fresh(QLCPalette::Effect);
+    fresh.setID(1);
+    QCOMPARE(fresh.earlyGo(), QLCPalette::EarlyGoAuto);
+    QVERIFY(fresh.finishesEarlyGo(false) && !fresh.finishesEarlyGo(true));
+
+    for (QLCPalette::EarlyGo way : { QLCPalette::EarlyGoStartOver, QLCPalette::EarlyGoAuto, QLCPalette::EarlyGoFinish })
+    {
+        fresh.setEarlyGo(way);
+        const QByteArray xml = saved(fresh);
+        QCOMPARE(xml.contains("EarlyGo"), way != QLCPalette::EarlyGoStartOver);
+        QLCPalette back(QLCPalette::Undefined);
+        QVERIFY(loaded(xml, back));
+        QCOMPARE(back.earlyGo(), way);
+    }
+    QVERIFY(fresh.finishesEarlyGo(true));
+
+    QLCPalette old(QLCPalette::Undefined);
+    QVERIFY(loaded("<Palette ID=\"2\" Type=\"Effect\" Name=\"Breathe\" Value=\"0\"/>", old));
+    QCOMPARE(old.earlyGo(), QLCPalette::EarlyGoStartOver);
+    QVERIFY(!old.finishesEarlyGo(false));
 }
 
 void QLCPalette_Test::aGoboLookReachesTheGoboChannel()

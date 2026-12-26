@@ -53,6 +53,13 @@ void OSCPlugin::init()
     else
         m_ifaceWaitTime = 0;
 
+    /* A line's position is what a patch holds, for the whole session: lines
+       already in the list never move. A network that appears mid-show is
+       added after them (sorted among the new ones only); this used to sort
+       the whole list, and a Wi-Fi joining sent a patched universe out by
+       another interface. One that goes stays, for the same reason. As
+       ArtNetPlugin::init(). */
+    QList<OSCIO> discovered;
     foreach (QNetworkInterface iface, QNetworkInterface::allInterfaces())
     {
         foreach (QNetworkAddressEntry entry, iface.addressEntries())
@@ -73,14 +80,20 @@ void OSCPlugin::init()
                         break;
                     }
                 }
+                for (int j = 0; alreadyInList == false && j < discovered.count(); j++)
+                {
+                    if (discovered.at(j).IPAddress == tmpIO.IPAddress)
+                        alreadyInList = true;
+                }
                 if (alreadyInList == false)
                 {
-                    m_IOmapping.append(tmpIO);
+                    discovered.append(tmpIO);
                 }
             }
         }
     }
-    std::sort(m_IOmapping.begin(), m_IOmapping.end(), addressCompare);
+    std::sort(discovered.begin(), discovered.end(), addressCompare);
+    m_IOmapping.append(discovered);
 }
 
 QString OSCPlugin::name() const
@@ -231,7 +244,8 @@ void OSCPlugin::writeUniverse(quint32 universe, quint32 output, const QByteArray
     if (output >= (quint32)m_IOmapping.count())
         return;
 
-    OSCController *controller = m_IOmapping[output].controller;
+    // at(): [] may copy the list, and every universe's thread is in here
+    OSCController *controller = m_IOmapping.at(output).controller;
     if (controller != NULL)
         controller->sendDmx(universe, data);
 }

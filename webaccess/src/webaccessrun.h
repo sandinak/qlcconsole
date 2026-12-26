@@ -26,6 +26,8 @@
 #include <QString>
 #include <QTimer>
 
+#include "gamepadrole.h"
+
 class Doc;
 
 /**
@@ -61,9 +63,10 @@ public:
      *   masters:[{id,name,level}] (percent; only when there are some),
      *   grand (percent), blackout, api (1), pad (padMap()), focus (a focus
      *   session runs on the console), status:[{level,text}] (Show Status),
-     *   hits:[{id,name,on,armed}] (only when the show has some),
-     *   hit: what RT fires next, "Hit ▸ Staff Slam (1 of 2)" (PadRun::hitText(),
-     *   the console pad's own words; only when a pull would fire one),
+     *   hits:[{id,name,on,armed,pad}] (only when the show has some; pad:
+     *   its button with RT held, "a", "dpad_up": only when it has one now),
+     *   hit: the pad's hit buttons now, "Hits ▸ hold RT: A H1 Ahhh"
+     *   (PadRun::hitText(), the console pad's own words; only with some),
      *   walk:{id,num,name} (the cue the console's pad walks; only while
      *   it walks: the page offers a note on it, sent with that id)}.
      *  The list, the cues and standby are the list the console pad plays
@@ -84,6 +87,8 @@ public:
      *  right or wrong), so a PIN can't be walked through from a phone. */
     enum PinResult { PinOk, PinBad, PinLocked };
     PinResult checkPin(const QString &pin);
+    /** Too many wrong PINs just now: none is taken, right or wrong */
+    bool pinLockedOut() const;
 
     /** The result of one command from a page. */
     /** NoPin: the show has no PIN, which a note needs; Moved: the walk is
@@ -102,11 +107,10 @@ public:
                    const QString &list = QString());
 
     /** Fire hit @a hitId, or let it go when it runs, as a VC button does:
-     *  only a hit that is armed at the narrowest armed place, in Operate
-     *  (else WrongMode / NothingToDo). 0xFFFFFFFF: the armed one, taking
-     *  turns among several -- the console pad's turn (PadRun::hitTurn()),
-     *  so the hit the page names is the one it fires. Same rules as a
-     *  command. */
+     *  only a hit that is armed at the narrowest armed place, or on one of
+     *  the pad's hit buttons now, in Operate (else WrongMode /
+     *  NothingToDo). No id: the H1 of the cue that is on. The page's pad
+     *  sends the hit of the button pressed. Same rules as a command. */
     Result hit(quint32 hitId, bool unlocked);
 
     /** Blackout "on", "off" or "toggle". Same rules as a command. */
@@ -161,6 +165,8 @@ public:
     Result walkNote(quint32 cueId, const QString &text, bool unlocked);
     /** One note a second from a page (WebAccess counts it per connection). */
     static const int kNoteGapMs = 1000;
+    /** A GO from the page older than this when it arrives is not played */
+    static constexpr int kLateMs = 2000;
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes
      *  them (its own and the ones carried in). */
@@ -188,6 +194,8 @@ private slots:
 private:
     /** Remote GO on, then the PIN: Done, Refused or NeedPin. */
     Result gate(bool unlocked) const;
+    /** The pad's button that fires hit @a hitId now (RT held), or None. */
+    GamepadRole::Role padHitRole(quint32 hitId) const;
 
 private:
     Doc *m_doc;

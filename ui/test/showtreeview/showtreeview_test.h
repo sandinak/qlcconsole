@@ -51,12 +51,11 @@ private slots:
     /** The level buttons sit clear of the flag columns on a hovered row. */
     void levelButtonsNeverCoverTheFlags();
     void shotsHoveredShowRowAndTooltip();
-    /** ⇧⌘N, New (here): nothing -- a production; a production -- a cue
-     *  list; a list -- a cue at its end; a cue -- the next cue after it
-     *  (D23 numbering; a sub-cue: the next main cue); groups in the
-     *  Library (focused) or a layer -- a layer on them; a layer with
-     *  nothing picked -- the cue and the Library's filter; a look -- a
-     *  look. Each one undo step, selected, renaming in place. */
+    /** ⌘N, New (here): nothing -- a production; a production -- a cue
+     *  list; a list -- a cue at its end; a cue, or a layer in it, wherever
+     *  the focus is -- the next cue after it (D23 numbering; a sub-cue: the
+     *  next main cue), a name being typed kept first; a look -- a look.
+     *  Each one undo step, selected, renaming in place. */
     void newHereMakesTheNextThing();
     void trackedLayersShowGreyWithWhereTheyCameFrom();
     void groupsDroppedOnACueBecomeLayers();
@@ -68,6 +67,7 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();
     void oneOffValuesGoToRecentNotAll();
@@ -141,6 +141,8 @@ private slots:
 
     // P3 (2026-10-17)
     void groupSetsInTheLibrary();
+    void stageGroupsInTheLibrary();
+    void anOldSetAndALayerBecomeAFixtureGroup();
     void libraryGroupToolsSelectSimilarAndMove();
     void libraryGroupToolsOnARealShow();
     void childLayersByMouse();
@@ -176,6 +178,7 @@ private slots:
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();
     void renameSelectsTheWords();
+    void renameLeavesAnUnnamedCuesNumber();
     void palettesInTheLibrary();
     void aPaletteDeletedFromTheLibraryComesBackWithUndo();
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();
@@ -184,6 +187,7 @@ private slots:
     void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
+    void aHitsRowIsItsOwnHitsOnly();
     void looksAreOneUndoStepAndTyped();
 
     // P5: multiple productions
@@ -266,10 +270,15 @@ private slots:
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();
+    /** The cue in edit's hits are buttons on its page: held, one plays. */
+    void theCuesHitsAreButtonsHeldToPlay();
     void theValuePopoverNudgesThisCueOnly();
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
+    void blindIsSaidOnlyWhileBlindIsOn();
+    void whatAnEditInOperateReaches();
+    void theContextBarNeverCutsItsText();
     void screensOnlyKeepsTheStage();
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();
@@ -305,6 +314,7 @@ private slots:
     /** Q104: each flag column names itself on hover; right-click the
      *  header hides one; in a narrow pane they fold before the names. */
     void theFlagColumnsNameThemselvesHideAndFold();
+    void theTimesHaveColumns();
     /** COURSE_PLAN §8 #18: + Palette → Effect, twice: the second starts as
      *  New Effect with the picker open, whatever the editor showed. */
     void aSecondNewEffectPaletteStartsAfresh();
@@ -323,6 +333,7 @@ private slots:
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
+    void theHitPageHasAHoldAndShowsItsLinesWhole();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();
     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of
@@ -343,6 +354,11 @@ private slots:
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
+    void aBoardsFaderMovesTheEffectRowsInPlace();
+    /** A board's fader on an effect that ends plays it again once, when the
+     *  fader stops. */
+    void aBoardsFaderReplaysItsEffectOnceItStops();
+    void theBoardsJogSwapsALayersEffectForAnotherOfItsKind();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's
      *  Front / Behind and Starts from. */
@@ -361,6 +377,8 @@ private slots:
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
+    void targetMovesAreRowsUnderTheirCues();
+    void aMovesTrackIsDrawnAndDragged();
 
 private:
     quint32 dimmer(int level, const QString &name);

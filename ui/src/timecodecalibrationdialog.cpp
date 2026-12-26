@@ -31,6 +31,7 @@
 #include <QTimer>
 #include <QMap>
 
+#include "apputil.h"
 #include "timecodecalibrationdialog.h"
 #include "inputoutputmap.h"
 #include "timecodesource.h"
@@ -177,7 +178,7 @@ TimecodeCalibrationDialog::TimecodeCalibrationDialog(Doc *doc, Show *show, QWidg
 
     m_listenInfo = new QLabel(this);
     m_listenInfo->setWordWrap(true);
-    m_listenInfo->setStyleSheet("color:#7f8c8d;");
+    AppUtil::setThemedText(m_listenInfo);
     aBox->addWidget(m_listenInfo);
     lay->addWidget(autoBox);
 
@@ -386,7 +387,7 @@ void TimecodeCalibrationDialog::slotListenToggled(bool on)
     {
         m_listenInfo->setText(tr("⚠ Could not start audio beat detection — check the "
                                  "audio input device in Connections."));
-        m_listenInfo->setStyleSheet("color:#c0392b;");
+        AppUtil::setThemedText(m_listenInfo, QColor("#c0392b"));
         const QSignalBlocker b(m_listenBtn);
         m_listenBtn->setChecked(false);
         return;
@@ -409,7 +410,7 @@ void TimecodeCalibrationDialog::slotListenToggled(bool on)
                           .arg(m_listenCoarse)
                           .arg(blockMs > 0 ? tr("; capture block ≈ %1 ms").arg(blockMs)
                                            : QString()));
-    m_listenInfo->setStyleSheet("color:#2c3e50;");
+    AppUtil::setThemedSheet(m_listenInfo, QString());
 }
 
 void TimecodeCalibrationDialog::stopListening()
@@ -432,7 +433,7 @@ void TimecodeCalibrationDialog::stopListening()
     if (m_listenInfo != NULL)
     {
         m_listenInfo->setText(tr("Stopped — beat source restored."));
-        m_listenInfo->setStyleSheet("color:#7f8c8d;");
+        AppUtil::setThemedText(m_listenInfo);
     }
     if (m_beatFlashTimer != NULL)
         m_beatFlashTimer->stop();

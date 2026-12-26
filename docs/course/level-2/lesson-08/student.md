@@ -62,8 +62,8 @@ Type each line, then press **Return**. Watch the tree after every line.
 
 ```
 production "Spring Show"
-list "Spring Show"
-cue 1.0.1 "Pose"
+list "01-Everybody Scream"
+cue + "Pose"
 TrussC-RGB colour Blue dimmer Full
 cue + "Verse"
 StepTops colour "Warm White" dimmer 75
@@ -72,9 +72,10 @@ Steps colour Magenta dimmer Full
 ```
 
 - `production` and `list` make the production and its cue list, as
-  **+ Production** and **+ Cue List** do.
-- `cue 1.0.1 "Pose"` makes cue **1.0.1**, named Pose, and selects it.
-  The next lines act on it.
+  **+ Production** and **+ Cue List** do. The `01` at the front of the
+  list's name numbers its cues from **1.0.0**, as in Lesson 1.1.
+- `cue + "Pose"` makes the first cue, **1.0.0 Pose**, and selects it. The
+  next lines act on it.
 - A group, then what it does: the group's name, `colour`, a palette,
   `dimmer`, a palette or a number from 0 to 100.
 - `cue + "Verse"` makes the next cue and selects it, so the next line
@@ -83,9 +84,8 @@ Steps colour Magenta dimmer Full
 
 ![The three cues, typed](../../images/lesson-2-8/typed-cues.png)
 
-Check: the three cues of Lesson 1.1, numbered from 1.0.1 here because
-that is the number you typed (Lesson 1.1's start at 1.0.0). Click each cue and watch the Rig
-Overview.
+Check: the same three cues as Lesson 1.1, **1.0.0 Pose**, **1.0.1 Verse**
+and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
 ## Part 3: let it type for you
 
@@ -125,15 +125,15 @@ Lanterns colour Amber dimmer Half
 ## Part 5: timing
 
 ```
-cue 1.0.1
+cue 1.0.0
 fade 3
-cue 1.0.3
+cue 1.0.2
 fade in 0 out 2
-cue 1.0.4
+cue 1.0.3
 hold 4
 ```
 
-- `cue 1.0.1` selects that cue (no `+`: nothing new is made).
+- `cue 1.0.0` selects that cue (no `+`: nothing new is made).
 - `fade 3`: the Pose fades in and out over 3 seconds.
 - `fade in 0 out 2`: the Chorus snaps in.
 - `hold 4`: four seconds after the Scream has faded in, the Bridge plays
@@ -142,7 +142,7 @@ hold 4
 ## Part 6: your own colours, many groups
 
 ```
-cue 1.0.5
+cue 1.0.4
 cue + "Dance Break" block
 Steps, StepTops colour #ff6600 dimmer 30
 TrussW-RGB TrussC-RGB colour Cyan dimmer Full
@@ -162,18 +162,23 @@ TrussW-RGB TrussC-RGB colour Cyan dimmer Full
 cue + "Solo" block
 AT-Spots colour White dimmer Full aim "Soloist DS"
 TrussC-RGB colour Blue dimmer 25
+target Soloist DS to DSC
 hit "Red Stab"
 Lanterns colour Red dimmer Full
 vcpage
 ```
 
 - `aim` points the spots at a stage target, as Lesson 1.3's drop does.
+- `target Soloist DS to DSC` moves that target downstage centre in this cue
+  and the ones after it, and the spots go with it. The tree shows it in the
+  same words, in a row under the cue.
 - `hit "Red Stab"` makes a hit (Lesson 2.6) and selects it; the next line
   is its look. `vcpage` gives it a Virtual Console button.
 
 ![Seven cues and the hit, typed](../../images/lesson-2-8/finished.png)
 
-Then **Run** tab (⇧⌘7) and **GO** through the song.
+Then **Run** tab (⇧⌘7), **⇧**-click **Back** (the beginning) and **GO**
+through the song.
 Save: **⌘S**.
 
 **Stuck?** Red words beside the line say why a line didn't run, and

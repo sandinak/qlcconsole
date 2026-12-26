@@ -43,6 +43,10 @@ Fixture…** and **New from Template…**. **File ▸ New** opens on this tab.
    shows up before anything is patched to it. Patched fixtures nest under
    whichever universe they're on.
 
+Click a column header to sort by it, and again to turn the sort over. The
+tab opens sorted that way next time, on this computer. It starts by address;
+fixture groups, which have none, are then listed by name.
+
 Two more appear at the very top **only when the show has the problem**:
 
 - **Duplicate names (N)** (amber) — one row per name that more than one
@@ -102,7 +106,7 @@ any of its targets are unpatched.
   settings, unpatched, named on ("Front" → "Front #2"). On a group it makes
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
-  **⇧⌘Z** puts them back. A new group (**⇧⌘N** or **New Group…**) and a
+  **⇧⌘Z** puts them back. A new group (**New Group…**) and a
   group's rename (in place or in its editor) are one step each the same way.
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
@@ -111,8 +115,8 @@ any of its targets are unpatched.
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
 - **Operate locks the patch.** In Operate the Fixtures and Connections tabs
   wear a lock, show a bar ("Operate: the patch is locked. Design to change
-  it") with a **Design** button (it asks for the show's PIN when one is
-  set), and every editing control is greyed with that sentence as its
+  it") with a **Design** button (it asks for the show's PIN when that
+  is ticked in Show Settings), and every editing control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
 - **Lock** (0.7) keeps a finished patch from being changed by mistake, in
   Design too. Press **Lock** in the Fixtures toolbar, or at the top right of
@@ -149,13 +153,18 @@ opens on a proposal, which you review and edit before anything changes:
 3. **The proposal** — one row per fixture; edit any mode, universe or
    address.
 4. **What Apply will do**, and any conflicts.
-5. **Apply** — off while there are conflicts.
+5. **Apply** — off while there are conflicts; the line beside it says why.
 
 - One row per fixture: model, **Mode** (the mode decides the DMX
   footprint, so it's chosen here — a generic dimmer gets a channel count),
   channels, **Connection**, **Universe**, **Address**, **Via** (the node port
   that will feed it) and **Status** (ok / new universe / moves from U.A /
   CONFLICT). Conflicts are flagged live and Apply stays off while any remain.
+- **A conflict names what is in the way**: "28 is used by Fountain 24 relay",
+  a channel the venue reserves, or an address that runs past 512. **Use Next
+  Free** beside Apply moves what is in conflict to the next address with room
+  for it in the same universe; nothing is patched until Apply. To take the
+  address itself, move or remove the fixture that has it first.
 - A fixture that a scene sets channel-by-channel keeps its mode: the scene
   stores channel numbers, so another mode would put its values on the wrong
   channels.
@@ -357,9 +366,12 @@ device, is never changed. One **Undo** takes it back out.
 
 Then set the WLED itself with **Fix on Device…**: DMX mode Multi RGB (or
 Multi RGBW), the start universe and address, Art-Net or E1.31, **Receive
-realtime streams** on, every segment (not the main segment only), full
-brightness (not dimmed again by its own), and a realtime timeout of
-2.5 s. It reads the device first, shows the changes, and writes them on one
+realtime streams** on, every segment (not the main segment only), and a
+realtime timeout of 2.5 s. The WLED's own brightness still scales what the
+show sends, as its owner set it (often to keep a strip inside its power
+supply); turn on **Fix on Device sets WLED pixels to full brightness** in
+Settings ▸ Network and Fix on Device also turns on its **Force max
+brightness**, so levels go out as sent (brighter, and more current). It reads the device first, shows the changes, and writes them on one
 **Yes**, then reads them back.
 
 **A WLED as its LEDs by DDP.** Connection **Network (WLED pixels, DDP)**
@@ -379,10 +391,15 @@ once. A look that holds is sent again once a second, no more, so the WLED
 doesn't time out back to its own effects and Wi-Fi is spared. **Fix on
 Device…** only asks that it listens (**Receive realtime streams** on), that
 its DMX start address is 1 (WLED moves what DDP sends by it), every
-segment, full brightness and the realtime timeout. The footer finds one
+segment and the realtime timeout (full brightness only when Settings ▸
+Network says so, as above). The footer finds one
 whose universes don't go out through the DDP output ("is sent its LEDs by
 DDP, but U03 goes out as Art-Net: it needs the DDP output"), or not at the
 place in its run they hold; **Give It Its Own Universe** puts them right.
+The **Patch dialog** does the same for one that isn't patched yet: it gives
+it a run of free universes of its own from channel 1 (a run past 512
+channels is no conflict there), says "universes 4-6 → 10.0.0.53 as DDP"
+before Apply, and Apply aims each one out through the DDP output.
 Changing a pixel WLED from Art-Net/sACN to DDP in Fixture Properties lays
 it out again with no gaps and moves its universes to the DDP output.
 
@@ -530,6 +547,11 @@ In **Connections**, right-click a universe and choose **Patch List for
 U13…** to open this list with only the fixtures patched on that universe (a
 line beside the filters says so, and **All Universes** shows them all again).
 
+Right-click a row, or several, for its labels, **Copy the List**, and
+[the menu lights have everywhere](#lights-and-groups): their properties,
+groups, cues and patch. The list stays open beside the app and follows what
+changes in the show.
+
 What Show and Owner leave out is left out of the copy, the exports, the PDF
 and the labels too, and they follow the grouping.
 
@@ -647,9 +669,11 @@ channel makeup.
   collide with anything outside the moving set.
 - Shift+click/drag extends a rectangular marquee selection; ⌘-click toggles
   one cell at a time.
-- Right-click a cell for **"Move `<fixture>` up/down/left/right"** (shifts
-  every head of that one fixture as a unit) or, on a pasted block,
-  **"Move sub-group up/down/left/right"**.
+- Right-click a cell for **Move “`<fixture>`” ▸ Up / Down / Left / Right**
+  (every head of the fixture as a unit; with cells of several fixtures
+  picked, **Move 3 Fixtures ▸**) or, on a pasted block, **Move Block ▸**. A
+  way with something in it is greyed. **Remove Head from Group** is last. In
+  between is [the menu lights have everywhere](#lights-and-groups).
 - ⌘Z undoes the last edit (50-deep history).
 
 ## Fixture-group folders
@@ -663,28 +687,30 @@ Three ways to file a group into one:
 1. **Right-click a folder (or the root) → "New Group..."** — the new group
    is filed there immediately; typing a never-before-seen path creates the
    folder.
-2. **Move to Folder ▸** (right-click one or more selected groups) — pick
+2. **Move to Folder ▸** (right-click a group ▸ **Fixture Group “DS1” ▸**, or
+   several ▸ **4 Groups ▸**) — pick
    **Fixture Groups (no folder)** or any folder in use, or **New Folder…**
    to name a new one; it is made inside the folder the groups are in (a
    `/` in the name nests it further).
 3. **Drag and drop** a group onto a folder, onto another group (joins its
    folder), or onto empty space / the root (un-files it).
 
-**Select All Similar** (right-click a fixture or a group) picks out the rest
-of its kind, ready to group or file in one go:
+**Select ▸ All Similar** (right-click a fixture; **All Similar Groups** on a
+group) picks out the rest of its kind, ready to group or file in one go. The
+number after it is how many you will have:
 
-- **A fixture**: every fixture of the same definition and mode. Picked
-  inside a group, it stays in that group; picked under a universe or the
-  Inventory, it takes in the whole rig.
+- **A fixture**: every fixture of the same definition and mode in the rig.
+  For one that is in a group, **All Similar in “DS1”** stays in that group,
+  and **All in Fixture Group “DS1”** takes the whole of it.
 - **A group**: every group in the same folder made of the same fixtures —
   as many of each kind — with as many heads. A truss's DS1t, DS2t, CS1t…
   tops are alike; its faces (DS1f…) and a "DS1t RGB" split (the same
   fixtures, only their RGB heads) are not. The grid shape is not
   compared.
 
-Then **Move N Fixture Groups to Folder ▸ New Folder…** files them together,
-or **Create Fixture Group from Selection…** makes one group of them, each
-as a block. Groups made from a selection start in the folder it was made in.
+Then **4 Groups ▸ Move to Folder ▸ New Folder…** files them together,
+or **4 Groups ▸ New Fixture Group (Light Together)…** makes one group of
+them, each as a block. Groups made from a selection start in the folder it was made in.
 None of these are on the Undo (⌘Z) history, which covers the rig and the
 patch; moving them back is the same menu.
 
@@ -696,23 +722,21 @@ group in a sub-folder underneath it — gets its path updated to match.
 
 - **Right-click "Fixture Groups" or any folder → "New Group..."** — an empty
   group at your chosen grid size.
-- **⇧⌘N** with a group, a fixture in a group, a group folder or "Fixture
-  Groups" selected: an empty 4×4 group named *New Group* in that folder,
-  selected, with its name in the editor ready to type. The **Edit** menu
-  says where it goes (*New Group in Movers (⇧⌘N)*).
-- **Select fixtures and/or groups → right-click → Selection ▸ "Create
-  Fixture Group from Selection…"**, or the toolbar's **Add Fixture to
-  Group** arrow ▸ the same item at the bottom — one group of the selection, a
+- **Select fixtures and/or groups → right-click → Group ▸ New Fixture Group
+  (Light Together)…** (one group: **Fixture Group “DS1” ▸**, several:
+  **3 Groups ▸**), or the toolbar's
+  **Add Fixture to Group** arrow ▸ **New Fixture Group from Selection…** at
+  the top — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
   before any is made (below). Fixtures and groups picked together (⌘-click)
   make one group: each group a block, each fixture whole. The Lighting
   Studio's Plot Layers and Build ▸ Groups & fixtures offer the same item and
   open the same window, a mix of fixtures and groups too.
 
-### Create Fixture Group from Selection
+### New Fixture Group from Selection
 
-One menu item, **Create Fixture Group from Selection…**, for one group
-or many. Take eight bars, each with 16 RGB pixels and 4 white strobe
+One window for one group or many, from **New Fixture Group (Light
+Together)…** on any right-click menu. Take eight bars, each with 16 RGB pixels and 4 white strobe
 cells. It offers:
 
 1. **One group with every head** — all 160 heads in one group, made just
@@ -736,15 +760,41 @@ cells. It offers:
   in one of the groups isn't added twice). It's what **Add to Group** does
   into an empty group. Untick it to lay every fixture out afresh instead.
 - **Fixtures placed in the Lighting Studio**: laid out from where they
-  really stand — **From the front** (as the audience sees it — step fronts
-  become one picture), **From above** (the plan) or **Automatic**, with
-  **"Close up the gaps"** (on by default: each keeps its place relative to
-  the others, empty rows and columns dropped; off is the rig to scale).
+  really stand, the way **Effects run across** says ([below](#effects-run-across)),
+  with **"Close up the gaps"** (on by default: each keeps its place relative
+  to the others, empty rows and columns dropped; off is the rig to scale).
 - **Otherwise**: the heads fill a **Grid** row by row, the fixtures in
   their order on the 2D plot (top row first, left to right; ones not on
   the plot after, as picked). The grid is suggested from the plot (a row
   of fixtures per band of the plot), else a near-square of the head
   count; change it there, or resize the group later.
+
+#### Effects run across
+
+One setting on a fixture group says which way a chase, a wave or a matrix
+goes over its lights. It is under the group's grid in the Fixture Manager,
+and in this window:
+
+| Effects run across | What an effect follows |
+|---|---|
+| **The stage, from the front** | where the lights are, as the audience sees them: left to right, and up |
+| **The stage, from above** | where they are on the plan: left to right, and upstage |
+| **This group's own grid** | the rows and columns you lay out here, wherever the lights are |
+
+With either stage choice, effects keep up when a light moves on the plot. A
+new group starts with the front or the plan, whichever its lights spread
+over; a group from an earlier show keeps its own grid. A group made from an
+older set, or from a cue layer of several groups, also shows **The stage, as
+they ran before**: its effects look as they did. Pick another and that one
+goes away.
+
+#### Changing a group that cues use
+
+**Taking lights out asks first** and names the cues: *This changes the lights
+in 2 cues: Main · 1 Opener, Main · 2 Blues.* **Adding lights goes ahead and says so** at
+the bottom of the window: *“Par 9” added to “SL”. It is in 12 cues, they
+change too*, with **Undo**. Cues that use a group which keeps up with this
+one are counted too. A group no cue uses changes without a word.
 
 **What a head type is.** Fixture definitions don't name their heads'
 types, so it is read from each head's channels: its colours ("RGB",
@@ -859,10 +909,9 @@ the same editor as [LED Layout](#led-layout); the map you fix is kept in
 the show, and — with **Also save as the default for this model**, ticked
 to start with — as your default for the model.
 
-It's offered when making a group from mixed fixtures on the Lighting
-Studio plot's fixture menu, and on a fixture group's row in the Studio's
-Plot layers list. (In the Fixture Manager, option 2 of
-[Create Fixture Group from Selection](#create-fixture-group-from-selection) does the
+It's in **Group ▸** for mixed fixtures, wherever they are right-clicked, and in
+**Fixture Group “DS1” ▸** on a group's row. (In the Fixture Manager, option 2 of
+[New Fixture Group from Selection](#new-fixture-group-from-selection) does the
 same job.)
 
 ### Lay Out from the Stage
@@ -881,6 +930,12 @@ See [Group masters](show-tree.md#group-masters).
 
 ## Where a group is used
 
+Each light has a **Groups** column: how many groups it is in, Fixture Groups
+and its Stage Group together. Point at the number for their names. The Patch
+List has the same column (on screen, not in what it exports), and a light in
+Build, in Plot Layers and in the Show Tree's Library shows the same names when
+you point at it. On a touchscreen, **Group ▸ In 3 Groups ▸** is that list.
+
 Each fixture-group row has a **Used** column: how many places in the show use
 that group. A group nothing uses reads as a dim dash, which makes the
 leftovers easy to find when you clean up a show.
@@ -893,14 +948,14 @@ A place is counted once, however many times it names the group:
 - **Show Tree cues**: a cue with a layer on the group, directly or through a
   group set it is in. Two layers of one cue on the group are one use.
 - **Looks**: a look in a Looks section with a layer on it.
-- **Group sets**: each set that has it as a member.
+- **Old sets**: each group set from a show made before 0.7 that has it as a member.
 - **Group master**: the group's own master, if it has one.
 - **Control surface**: each fader or flash button a board has on the group.
 - **Virtual Console**: each slider that is the group's master or an effect
   control on it.
 - **Focus calls**: each call that names it.
 - **In groups**: each group that holds it as a sub-group.
-- **Studio groups**: a studio group bound to it (Lay Out from the Stage).
+- **Stage Groups**: a Stage Group bound to it in the Studio (Seed or Adopt).
 
 Hover the count for the list, by kind, with the first ten places and "and N
 more"; **double-click the count** for the whole list in a small window. The
@@ -915,7 +970,7 @@ source group's id. This is what lets the editor:
 
 - **Color-code** the pasted block distinctly from the rest of the grid, so
   you can see at a glance which heads came from which source group.
-- **Move the whole block as one unit** via "Move sub-group…", instead of
+- **Move the whole block as one unit** (right-click ▸ **Move Block ▸**), instead of
   dragging every head separately.
 - **Rebuild a composite from its members** — re-pull each source group's
   *current* layout (even if it's since been edited) and re-block them side
@@ -924,13 +979,14 @@ source group's id. This is what lets the editor:
 
 ### Change Definition
 
-Select fixtures of one definition and right-click → **Change
-Definition…** to move them all to another definition of the same
-manufacturer that is a **drop-in**: every mode they use is there by name,
+Select fixtures of one type and right-click → **6 Fixtures ▸ Model & Mode in
+This Show…**. It lists the type's other modes, and every other definition of
+the same manufacturer that is a **drop-in**: every mode they use is there by name,
 with the same channels in the same order. Addresses, names, groups and
 everything programmed stay; only what the definition adds changes — a
-mover's colour ring made a head of its own, say. The item only shows when
-there is such a definition. Undo it the same way (the old definition is a
+mover's colour ring made a head of its own, say. A mode a scene could not
+follow is left out, with the reason, and a mode with more channels asks where
+to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
 
 ## Output rules
@@ -973,9 +1029,9 @@ opened — over the web while in Operate too). So:
 - **What counts as the show** in Operate: a GO from anywhere (the Run tab,
   the pad, the phone, QLab, a Stream Deck, the Show Tree, a VC cue list or
   a VC step button, the Show tab's Play), the cue's hits and effects; and,
-  set or moved in Operate, a **Simple Desk** channel (your own hand on it,
-  which is how you test a fogger before doors), a **Park**, a **Mark** or
-  a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
+  set or moved in Operate, a **Park** or a **Mark**; in Rehearsal, a
+  **Simple Desk** channel too (your own hand on it, which is how you test a
+  fogger before doors) or a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
   sliders, the XY pad, a VC button's flash, a Control Map MIDI or OSC
   binding and the web page's function command — moved or pressed by you:
   a position or level the console sets itself (loading the show, a page
@@ -1177,6 +1233,29 @@ with an amber dashed outline and a **held** badge (a curtain gets its
 **held while editing** mark). A GO from the Run moves them for real,
 over the cue's fade. **Blind** changes only what is drawn.
 
+**Only a deliberate command moves them.** A GO, a Virtual Console button or
+fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
+editor's sliders, the programmer, **Highlight**, **Flash** and **Locate**
+don't: the lights in the same scene follow, the curtain stays where it is. You set this once, on the fixture;
+the scene only says where the curtain goes. Changing the curtain's own value
+in a look the show is playing right now does move it, as **Edit Live** does.
+
+**Solo isolates lights.** Neither **Solo** nor **Stop** takes the curtain
+away: the plot and the Rig Overview go on drawing it where the cue in edit has
+it. Test a scene that sets the curtain and they draw it there, with the
+**held** badge, while the real one stays put.
+
+**Where it is, in words.** A held curtain is in no cue's look, so the Run tab
+says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
+mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
+Run page for the same words. With no cue named, someone moved it by hand or
+it is still moving.
+
+**Before it moves.** When the next GO, or a cue you loaded, would move one,
+**NEXT** says so first: *moves Main drape: open to closed*. A jump or a Back
+puts it where the list would have it by then; *Back moves …* is on the
+machinery line and on the Back button's hover.
+
 **The guess.** Absent from the show file, it is worked out from the
 definition (its maker and model too), the fixture's name and the plot
 symbol, so a show from before this loads and plays as it did — apart
@@ -1188,8 +1267,8 @@ a drape on the plot), a turntable, winch or hoist is Machinery; a kabuki
 or a dropping scrim One-shot — but never a fixture that is a light by
 its definition or its name (*Backdrop curtain wash*). A hazer or smoke
 machine, a MagicFX effect, anything named for fog, haze, flame, CO₂,
-confetti, cannons or sparks, and a laser of class 3R, 3B, 4 or Unknown
-is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
+confetti, cannons or sparks, and a laser of class 3R, 3B, 4, Unknown or
+none given is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
 **Running** for fog, haze, smoke and lasers. A fixture with the **Switch
 (relay)** or **On when not in use** output rule, or named a relay, is a
 Switch; everything else a Light. Renaming a fixture can change its guess;
@@ -1202,24 +1281,114 @@ it. With several fixtures picked, it sets them all. Show Review lists
 every fixture set to something other than its guess (**FIX-20**), so the
 next person to run the show knows.
 
-**Lasers.** A laser's class comes from its label: **Laser class** in
-Fixture Properties for the unit, or the definition's **Physical** tab in
-the fixture editor. Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4
-and **Unknown** as a hazard (Running). A laser with no class given
-behaves as a light, as it always has — and **none of the bundled laser
-definitions gives a class**, so set the unit's **Laser class** in
-Fixture Properties for every 3R or stronger laser you hang. Setting a 3R or stronger laser to **Light**
-asks you to type its class (`3B`) to confirm, and Show Review lists it
-as a warning (**FIX-21**): accept it with the note naming who approved
-it.
+**A hazard by its definition.** A fixture's definition is what decides:
+its **Hazard** tab, or its laser class. For such a fixture **Behaves as**
+offers only the hazard it is, or the stricter one (a Running can be made
+a Burst); the rest are greyed, with the reason under them. To make it a
+light, edit the definition, or a copy of it. A show that had such a unit
+set to **Light** opens with it as the hazard it is, and Show Review says
+so (**FIX-21**).
+
+**Lasers.** A laser's class comes from its label. Set it in the fixture
+editor, on the **Hazard** tab (or **Physical**: it is the same setting).
+An older US label that says **3a** (IIIa) is Class 3R here.
+Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4 and **Unknown** as a
+hazard (Running). **A laser whose definition gives no class is a hazard
+too**, and none of the bundled laser definitions gives one: each stays
+dark until it is armed. **Laser class** in Fixture Properties can raise
+one unit's class; a low one there does not make a laser a light.
+
+#### Marking what is dangerous: the Hazard tab
+
+In the fixture editor, **Hazard** says which of the fixture's channels can
+make something come out, and at which values.
+
+![The Hazard tab for a sky laser](../images/fixture-editor-hazard.png)
+
+1. **This fixture is**: *Not a hazard*, *Hazard — Running* (a laser, fog,
+   haze) or *Hazard — Burst* (flame, CO₂, confetti, sparks). For a laser
+   set its **Laser class** from its label; with 3R or above, or none
+   given, it can't be *Not a hazard*.
+2. **Taken from**: the manual and page, or the label.
+3. Each channel has a row with a suggestion; the reason is the tip on its
+   name (the **Why** column in a wide window). Tick **Can cause output** for
+   any channel that can make something come out, by itself or with the
+   others: intensity, laser colour, strobe, macros, sound mode, a hazer's
+   fan and smoke, a fogger's timer. Not a heater, a prism, pan or tilt.
+4. The bar shows its values from 0 to 255. **Red** can cause output,
+   **striped green** can't. Drag the end of a red range to move it; it
+   catches on the channel's own ranges. Drag across a green stretch, or
+   right-click and pick **Add Hazard Range**, for another one;
+   right-click a red one for **Remove Hazard Range**. **At values** takes
+   exact numbers: `10-255`, or `1-9, 20-255`.
+5. **0** has its own block at the left: *0 off*, *0 on* or *0 ?*. Click it
+   to answer. Only a definition that says so is suggested as off at 0:
+   some lasers are not dark at 0.
+6. **Confirm All** when you have checked them against the manual or the
+   unit: with every channel outside its red ranges, nothing comes out.
+
+A channel that isn't confirmed is locked at **every** value, one whose 0
+is still *?* included. Changing a row, or the channel on its own tab, asks
+for that one again. When a channel has no value that turns it off, the tab
+says so in red: a stop sends 0, which may not be dark, so use the unit's
+key switch. When 0 is not off but another value is, a stop, a kill and a
+disarmed hazard send that value. A disarmed hazard is still held off on
+all its channels, the green ones too.
+
+A show carries its own copy of a definition that isn't bundled. When it
+and this computer's copy differ, the stricter of the two counts. qlcconsole
+0.6 can't read the tab; a show saved here tells it which of its fixtures
+are hazards, but one patched new in 0.6 is known only by its laser class,
+type or name.
+
+### A curtain pulled by hand
+
+Not every curtain has a motor. In **Fixture Properties**, under **Behaves
+as: Machinery**, **Moved by** says who moves it: **A motor**, or **A person**
+at one of the show's [crew stations](show-control.md#crew-calls) (*A person:
+Fly rail*). **Crew Stations…** at the end of the list opens the tab where
+they are named. Then:
+
+- **The cue calls the move by itself.** The cue that opens the curtain puts
+  *Main drape: pull open* on that station's phone and in the Run tab's
+  **Calls** column, with nothing typed. Words you did type for the same
+  station stay, with the move after them; if they name the curtain already,
+  only yours are shown.
+- **Before the GO**, NEXT says who is called: *calls Main drape: pull open
+  (Fly rail)*. A sub-cue that moves it is called with its own number, so
+  nobody pulls at the main cue: *WAIT for 1.1.2*.
+- **After the GO** the Run tab says *Main drape: called open in 1.0.1*. It
+  says *open, held since 1.0.1* only once somebody presses **Done**, on the
+  crew phone or on the Run tab. **GO never waits for it.** The next cue that
+  moves the curtain makes a new call, and a late Done for the old one counts
+  for nothing.
+- **The first cue that sets it always calls**, closed too: until then nobody
+  knows where it is.
+
+The plot and the Rig Overview draw the curtain where the cue wants it, done
+or not. Who was called and who is done is not saved with the show. An older
+version of the app opens the show and treats the curtain as a motor's. With
+no crew station chosen only the Run tab calls it, and Show Review says so
+(**FIX-31**).
+
+**Check it.** In a show whose cue 2 opens a curtain:
+
+1. In **File ▸ Show Settings ▸ Crew** add **Fly rail**. In the curtain's
+   Fixture Properties set **Moved by** to **A person: Fly rail**.
+2. On the Run tab press **GO** for cue 1. *You should see:* NEXT says *calls
+   Main drape: pull open (Fly rail)*.
+3. Press **GO**. *You should see:* *Main drape: called open in 2*, and a
+   button **Done: Main drape open**.
+4. Press **Done: Main drape open**. *You should see:* *Main drape: open,
+   held since 2*, and the button is gone.
 
 ### Park
 
 **Park Here** holds a fixture exactly where it is now, over every cue, a
 cue you pick, the emergency stop and the GO after it, until you
 **Unpark** it. Right-click it — on the plot, in the Fixtures list, in
-Build or the Show Tree — and open **Selection ▸** for **Park Here** or
-**Unpark** (it parks everything picked). A parked fixture
+Build or the Show Tree — ▸ **Park Here** or **Unpark** (it parks everything
+picked). A parked fixture
 has a **P** beside it on the plot and on its icon, the Fixtures list says
 **· Parked**, and the **Run** tab lists every parked fixture under
 **Parked** (double-click one, or pick and **Unpark**; none picked unparks
@@ -1231,7 +1400,7 @@ is doing — and stays off parked, whatever an older show saved for it.
 1. In Design, click a cue that switches the relay on. It stays off; the
    plot draws it on, with the held badge.
 2. GO that cue from the Run. It switches on.
-3. Right-click the relay → **Selection ▸ Park Here**. GO the next cue that turns it
+3. Right-click the relay → **Park Here**. GO the next cue that turns it
    off: it stays on. The Run tab lists it under **Parked**.
 4. **Unpark** it there. The next GO drives it again.
 5. GO a cue that sends the hazer, with nothing armed. It stays off; the
@@ -1242,7 +1411,8 @@ is doing — and stays off parked, whatever an older show saved for it.
 A hazard fires only when **the spotter** — or the laser safety officer —
 lets it, on controls of their own, never the operator's GO. And then
 **only at the level its cue sets**: nothing else ever reaches a hazard's
-channels — not the Simple Desk, Edit Live, a Virtual Console slider, the
+channels — not the Simple Desk (only [by hand, in Rehearsal, while it is
+armed](other-improvements.md#hazards-on-the-simple-desk)), Edit Live, a Virtual Console slider, the
 web page, input passthrough, an override hit, Focus or Highlight, the
 programmer, a fixture sharing its address, or a function left running.
 A cue that sets it to 0 puts it at 0. An effect on a hazard — an EFX,
@@ -1260,7 +1430,7 @@ started: a Virtual Console button, the programmer's step, the chaser
 editor's **Test**, a web widget, a start alone (the web's function
 switch, the **startup function**, sub-cues started on their own), and
 every step after a stop or a switch between Design and Operate until the
-next GO — the footer says **CO2 jet held — fire it from Run**. A GO during
+next GO — the footer says **CO2 jet skipped — fire it from Run**. A GO during
 **Fade and stop** starts the list again and fires what it plays. Two kinds,
 picked in **Behaves as**:
 
@@ -1268,7 +1438,7 @@ picked in **Behaves as**:
   pyro): the spotter's **deadman**, with a **standby call**:
   - **The call.** When the cue the next GO runs fires a Burst hazard, the
     Run tab's **Hazards** box shows the call to make, large, after a
-    badge with its state word (**STANDBY** amber, **READY** green,
+    badge with its state word (**STANDBY** amber, **READY** yellow,
     **REFUSED** red, **CUT** grey): **Call: CO2
     jet spotter, standby — press and hold Hazard hold** (several named together); the
     footer chip says it short, **Call CO2 jet: STANDBY** (its tooltip has
@@ -1346,35 +1516,59 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
-**Disarmed, always:** every show opened, the emergency stop, **Stop ALL**
+**In Design no hazard fires**, armed, held or neither. Cues, GO and Back
+all work, and the rig views draw what each cue would do, marked **SAFE**;
+the real units stay off and no spotter is called. The footer says
+**Hazards: SAFE (Design)**. **Rehearsal** and **Operate** fire hazards for
+real, and only as their spotters let them. **Going into Operate**, from
+Design or from Rehearsal, turns off what is out and disarms everything:
+each spotter arms again for the show.
+
+**A hazard with nobody on its spotter list never fires**, in any mode. The
+Board operator counts as somebody, and a hazard nobody was picked for is
+the Board operator's. The rig views tag one **NO SPOTTER** in red and Show
+Review lists it as an error (**FIX-22**).
+
+**Disarmed, always:** every show opened, going into Operate, the emergency stop, **Stop ALL**
 and **Fade and stop**, the computer going to sleep or waking, and the
 spotter's device lost (unplugged, its patch gone, its role turned off).
 A Hold still held through a disarm counts only once it is let go of and
 pressed again. Letting go of the Hold and the Kill act straight from the
 device's input, even when the app is busy. A **Park** wins (a parked
-hazard stays off), and picking a cue in Design — or a programmer edit
-after a run in Design — takes back what a run let fire.
+hazard stays off), and picking a cue or going back to Design takes back
+what a run let fire.
 
 **Once a hazard, a hazard.** A fixture guessed a Hazard stays one when
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
 kind by hand and the hazard log says so. Only setting **Behaves as** to
 something else by hand makes it a light again (logged, and listed in
-Show Review). A laser given a class of 3R or more, a scenery or a symbol
-change re-reads every guess at once.
+Show Review), and only when its definition no longer says it is one. A
+laser given a class of 3R or more, a scenery or a symbol change re-reads
+every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
-one: **DISARMED**, **ARMED** (the Running ones), **HELD** (the Hold is
-down), with the standby call, a cut, and what the last cue skipped; its
+one: **SAFE** (nothing can come out), **ARMED** (a Running one every spotter on its list has
+armed; with one of two it says *waiting for SR spotter*, neither SAFE nor ARMED), **HOLD DOWN** (the Hold is
+down), **ACTIVE** (coming out now) or **LOCKED OUT**, with the standby call, a cut, and what the last cue skipped; its
 tooltip lists each hazard and the last events, and a click opens
 **Show Settings ▸ Hazards** (who spots what). The **Run** tab's **Hazards**
 box shows the call in bold over a line per hazard with its kind, the
-spotters it needs when it is not the Board operator's alone, and its state (**OUT NOW**,
-**STANDBY**, **READY**, **REFUSED**, **CUT**, **HELD**, **ARMED**,
-**DISARMED**). Opening a show whose cues fire hazards says
+spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
+**STANDBY**, **READY**, **REFUSED**, **CUT**, **HOLD DOWN**, **ARMED**,
+**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). Above them, a chip
+per spotter through the run: **SAFE** (their phone is here), **ARMED**,
+**ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
+phone that was here has gone. What the next cue can't fire yet, and whom it
+waits for, is said before you press GO. The words and their colors are the same
+in the footer: green only ever means nothing can come out, yellow is cleared to
+fire, amber is press and hold now, and red is coming out now or refused. In the **Show Tree**, a cue and a
+layer that fire a hazard carry a red **H** and its spotters' names, or
+**H no spotter**: it never fires; hover for the reason. Opening a show whose cues fire hazards says
 how many stay off until the spotter lets them. Show Review errors when
 cues set a hazard that nobody can let fire: no spotter on its list, or
 the Board operator on it and no Hazard hold (for a Burst) or Hazard arm
@@ -1391,7 +1585,21 @@ draw each hazard with its state, so you can see it without reading a list:
   Running hazard that is armed, and the cue GO plays next sets it above off.
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
-- **Red ring** — **firing**: its output is live now (the Run tab says OUT NOW).
+- **Red ring** — **firing**: its output is live now (the Run tab says ACTIVE).
+- **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
+  picked or played, or the look you have open, sets it above off. Its light
+  or effect is drawn as a still picture, and the real unit stays off.
+- **Dashed gray outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+  spotters had not cleared it, or hazards are locked out, so nothing came
+  out. In Operate only what really comes out is drawn.
+- **Dashed green ring, DRY RUN, nothing comes out** — its cue is up and its
+  spotters cleared it, but it is on a dry run (below): the effect is drawn
+  moving, as it would look, and the real unit stays off.
+- **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
+  any mode.
+
+On the plot a hazard keeps its ring and tag while it is hidden behind its
+structure's blue count; hiding its layer hides them.
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
@@ -1408,10 +1616,53 @@ time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
-**The controls** are three of this computer's desk roles — **Hazard
-hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
-**Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
-Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
+**Dry or Live.** Some hazards cost money every time (confetti, CO₂), so a
+hazard can go through a rehearsal without coming out. On a **dry run** its
+cue, its standby call and its spotters all work as they do in the show, the
+rig views draw it tagged **DRY RUN**, and the real unit stays off. **Live**
+means it comes out, once every spotter on its list has cleared it: Live never
+stands in for a spotter.
+
+| Mode | Burst (confetti, CO₂, flame, sparks) | Running (laser, haze, fog) |
+|---|---|---|
+| Design | dry, always | dry, always |
+| Rehearsal | starts dry | starts Live |
+| Operate | starts Live | starts Live |
+
+**Dry or Live** at the top of the Run tab's hazards column switches one for the moment, in
+Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
+Run** takes it off at once. The cue that is up when you switch to real doesn't
+fire it, and neither does a Hazard hold pressed for the dry run: it fires from
+the next cue that sets it, on a new press. What it starts as comes back
+whenever the mode changes. On the Simple Desk a hazard on a dry run stays
+locked.
+
+Spotters who armed for the dry run stay armed. The question names them, so you
+can tell them first, and their phones say **FIRES FOR REAL** as soon as you
+switch (and buzz, on phones that let a web page do that).
+
+Two alerts stay up as long as they are true, on the Run tab, in the footer and
+(for their own hazards) on the spotters' phones: **FIRES FOR REAL: CO2 jet**,
+solid red, when a hazard that would start dry is Live in Rehearsal, and **DRY
+RUN: CO2 jet** when one is dry in Operate, where the audience would miss it.
+The hazard log says what a dry run would have done: *CO2 jet DRY RUN: would
+have fired at 255, nothing came out*. An older version of qlcconsole doesn't
+know about dry runs: there a cleared hazard fires in Rehearsal too.
+
+**The lockout.** **Lock Out Hazards** at the top of the Run tab's right-hand column is the
+master switch at the board. Every hazard goes off at once, and nothing arms,
+holds or fires one, from a cue, a phone, a board or the Simple Desk, until
+somebody presses **LOCKED OUT: Unlock** here. After a Hazard kill anyone can
+arm again; after a lockout they can't. The footer says **Hazards: LOCKED
+OUT**. It stays on when qlcconsole is closed and opened again, on this
+computer, for any show. Unlocked, every hazard is disarmed: arm it on purpose.
+It stops what qlcconsole sends. It is no substitute for a laser's own key,
+the gas valve or the power switch when somebody works on the unit.
+
+**The controls** are four of this computer's desk roles — **Hazard
+hold**, **Hazard arm**, **Hazard kill** and **Hazard lockout** — on the **Hazards** tab of
+**Control ▸ Control Surfaces…** (**Set Up ▸ Set Up Hazard Buttons…** in the
+Run tab's hazards column opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
 it about a second and letting go**; the others with a press. Limits:
 
@@ -1419,7 +1670,7 @@ it about a second and letting go**; the others with a press. Limits:
   show's own GO, Back or emergency stop) or another hazard role (the Hold
   on the Kill's button would lose the Kill);
 - never a computer key;
-- the Hold and the Arm only on a device plugged into this computer (USB,
+- the Hold, the Arm and the Lockout only on a device plugged into this computer (USB,
   a MIDI cable): an input over the network or the air (OSC, Art-Net,
   sACN, the web, an ENTTEC Wing, a CoreMIDI network session, Bluetooth
   MIDI) never says it was lost. A spotter's phone is the one network
@@ -1446,21 +1697,53 @@ Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
 it. (Control ▸ Control Surfaces… keeps only **this computer's keys**: which control is
 Hazard hold, arm and kill.)
 
-- **Spotters** (left): the people. **Board operator** is always there:
-  whoever runs this computer, holding with its **Hazard hold** key and
-  arming with its **Hazard arm** key. Type a name (**SL pyro**, **LSO**)
-  and press **Add** for each person who holds from their phone, up to 15.
-  **Rename** (or double-click) keeps their hazards and their phone;
-  **Remove** takes them off every hazard's list.
-- **Who holds each hazard** (right): each hazard with a chip per spotter.
+- **Spotters**: the people, a row each. **Board operator** is always
+  there: whoever runs this computer, holding with its **Hazard hold** key
+  and arming with its **Hazard arm** key. Type a name (**SL pyro**,
+  **LSO**) and press **Add** (or Return: the window stays open) for each
+  person who holds from their phone, up to 15. A row shows **their
+  hazards**: **+ Hazard** gives them another, a hazard's **✕** takes it
+  off. Then whether their phone is here, their **QR**, **Rename** (or click
+  the name and type; it keeps their hazards and their phone) and
+  **Remove**, which takes them off every hazard's list.
+- **Hazards**: each hazard with a chip per spotter.
   A ticked chip reads **✓ SL pyro**: that spotter is on its list. **Every
   spotter ticked must hold it** (a Burst) **or have armed it** (a
   Running hazard) — tick the Board operator alone and their key is all it
   needs; tick the Board operator, SL pyro and SR pyro and all three must
   press after the call, and any one letting go cuts it. The line under
-  each name says it in words (**Fires while all hold: Board operator and
-  SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
-  — and it never does.
+  the chips says it in words (**Fires while all hold: Board operator and
+  SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
+  — and it never does. The two sections are the same lists seen from
+  either side.
+- **Operate** and **Rehearsal**, a line for each on every hazard. **Live**
+  or **Dry** is what it starts as in that mode (Design is always dry), and
+  the chips beside it are who must clear it there. Rehearsal is **Same as
+  Operate** until you press **Different for Rehearsal…** and tick its own
+  list; **Same as Operate** puts it back. Dry or Live can be switched for the
+  moment on the Run tab; who must clear it can't. Going from one mode to the
+  other disarms everyone when any hazard's lists differ, and the cue that is
+  up never lights because fewer have to clear it now. Show Review warns when
+  Rehearsal needs fewer people than Operate or a Burst is Live there, and
+  shows an error when a hazard is Dry in Operate or has nobody in Rehearsal.
+  An older build (0.6) uses Operate's list in both modes and has no Dry.
+- **Arm Once** or **Must Hold**, on each hazard that isn't a Burst.
+  **Arm Once** is what each one starts on, a laser and haze too: every
+  spotter arms, and each GO that fires it turns it on. With **Must Hold**
+  every spotter arms and also holds as the GO goes. The moment any one
+  lets go, or a phone is lost, it is off, and it stays off until the next
+  GO that fires it, whoever presses again. A Burst always needs the hold,
+  so it has no choice here. With the Board operator on the list of one set
+  to Must Hold, this computer needs a Hazard hold key as well as Hazard
+  arm (Show Review says so). It is saved with the show; an older build
+  (0.6) doesn't know it and takes such a hazard as Arm Once.
+- **When it was last sent today**: point at the line under a hazard's
+  chips. **Last sent 7:02 PM in 1.2.1 Chorus (Rehearsal), cleared by
+  SL-SP1 and SL-SP2** means a frame with it on left this computer then;
+  whether the unit lit is for someone's eyes to say. Blind, a Blackout or a
+  universe with no output is not sent. A later cue that left it out is said
+  beside it, with why. It is there after a restart the same day, and starts
+  again the next day or when the unit is patched somewhere else.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page
@@ -1504,84 +1787,72 @@ when you try to open it, before the open show is cleared.
 
 **Their status on a board.** Each spotter can have a pad on an APC mini mk2,
 an APC40 mkII or a Launchpad that shows their state (NO PHONE, SAFE, STANDBY,
-READY, REFUSED, FIRING, CUT, ARMED) in a word, a colour and a blink, for the
+READY, REFUSED, ACTIVE, CUT, ARMED) in a word, a colour and a blink, for the
 operator and the crew to read at a glance; on an iCON P1-M its touchscreen's
 green page says each spotter's name over their state word. **Control ▸ Control
 Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
 hold, arm or kill ([Spotter status on a board](control-surfaces.md#spotter-status-on-a-board)).
 
-### Hazard types
+### What a hazard's fixture carries
 
-**A kind of fixture is set once, for every unit of it.** Four CO₂ jets of
-one model are one decision, not four: **File ▸ Show Settings ▸ Hazards ▸
-Hazard types** has a row per fixture type (its maker, model and mode),
-saved with the show.
+**The definition says what a kind of fixture is, once, for every unit of
+it.** Four CO₂ jets of one model are one definition: mark it on the Fixture
+Editor's **Hazard** tab ([Marking what is dangerous](#marking-what-is-dangerous-the-hazard-tab)).
+There is no list of types to keep in the show.
 
-- **Kind**: **Hazard — Burst** or **Hazard — Running**. Every unit of the
-  type is that kind of hazard, whatever its name says.
-- **Burst limit**: the longest a burst of this type stays out in one span.
-  It cuts **sooner** than the cue's own Burst limit, never later: a cue set
-  to 0.6 s still cuts at 0.6 s under a type's 30 s. **The cue's** (the
-  default) leaves it to the cue.
-- **Clearance**: how far everyone keeps clear when it fires, the permit's
-  distance. Type it in the units of **Settings ▸ Units** (feet and inches
-  by default: `15'`, or just `15`); it is kept as a distance, so switching
-  the units shows the same distance. The hazard's row above says it
-  (**keep clear …**), and Show Review's FIX-23 does too.
-- **Needs an LSO** (Running only): a hazard of this type fires only with a
-  spotter **besides the Board operator** on its list, a laser safety
-  officer, who arms it too. With the Board operator alone its row says
-  *Its type needs a laser safety officer … Never fires until then*, and
-  Show Review errors (FIX-22). A new row for a Class 3R, 3B or 4 laser has
-  it ticked.
-- **Notes**: permit, PPE, fuel, for the crew.
+**Hazard types from an older show.** Up to 0.6, **Show Settings ▸ Hazards**
+had a list of **Hazard types**: a kind, a Burst limit, a laser safety
+officer (LSO), a clearance and notes for each kind of fixture. The list is
+gone, but nothing it said is. A show that has some keeps every one, working
+as it did, until you move it:
 
-**Add a Type** lists the rig's fixture types with no row, one taken for a
-light among them (a spark box nobody's words call a hazard). **Show Review's
-FIX-23** lists every hazard with where its kind comes from; on a guessed
-one, **Fix** is **Confirm**: it makes the type's row from what its units
-are now (a strong laser then needs its LSO), as one undo step. It is done
-one finding at a time, never by **Fix All Safe**, and only when every unit
-of the type is guessed the same kind: a relay pack whose units are named
-*Hazer* and *Flame bar* is refused, saying which runs and which bursts (set
-each unit's Behaves as instead). A row that makes units guessed as Burst
-run as Running is allowed (the show's row wins) and Show Review warns that
-they no longer need a hold.
+1. Open **Show Review**. **FIX-29** has one line for each old type, saying
+   what it holds.
+2. Press **Fix** on it. Every fixture of that type, here and at every venue,
+   is given what the type said as its own, and the type is gone. Every
+   hazard is disarmed. **Undo** brings the type back.
 
-**The order**, for each unit: its own **Behaves as** in Fixture Properties
-wins (its **Auto** names what it would otherwise be), then its type's row,
-then what its definition and name suggest (the guess). Its spotters stay
-the unit's own, whatever the row says.
+Nothing gets less protected: a fixture that was a hazard stays one, a unit
+whose definition or name says Burst goes back to needing a hold, and the
+shorter Burst limit and the farther clearance win. It is done one line at a
+time, never by **Fix All Safe**.
 
-**What a unit had, it keeps.** Whenever a type's row stops applying to a
-unit as it did -- the row removed or loosened (Burst to Running, a longer
-limit, the LSO unticked), the unit's definition or mode changed -- the unit
-keeps whatever it would lose as its own: a Burst stays a Burst (set by hand),
-and the row's Burst limit and LSO become the unit's, said on its hazard's
-row (*Kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
-units added later follow the row as it is now. What a unit keeps goes with
-it (a duplicate, a paste, an import, a remap) and goes when it is deleted.
-To let it go, press **Clear Kept Protections…** on its row (or the link in
-that line): in Design only, it asks the show's PIN when there is one,
-disarms every hazard and is one undo step (**Edit ▸ Undo**). A venue's house units switched
-away keep it too, in the venue's own copy, written beside the show at once;
-if that file cannot be written, the change is refused and the row stays.
+**What one hazard needs beyond its definition** is set in **Fixture
+Properties ▸ Hazard limits ▸ Edit Limits…** (pick several fixtures to set
+them together; what they differ on reads *mixed* and stays until you change
+it), and is said on its row in **Show Settings ▸ Hazards**:
 
-**A row never makes anything less safe.** It cannot say "not a hazard": a
-type that is no hazard has no row. **Remove** takes the row away, and the
-units that were hazards **stay hazards**, each set by hand, patched or not
-(change one in Fixture Properties). A Burst limit or an LSO greyed by the
-row's kind is kept and still holds for a unit set by hand to the other
-kind; the tab says so. A generic dimmer channel has no type (it says nothing
-of what it feeds): set it per unit. A change to a kind, a limit or an LSO
-disarms every hazard when applied, like a change of spotters; a clearance
-or a note does not. A show whose rows make this version stricter than an
-older one would be (a hazard only its row makes, a Burst limit, an LSO) is
-saved so that older versions refuse to open it.
+- **Burst limit** (a Burst): the longest it stays out in one span. It cuts
+  **sooner** than the cue's own Burst limit, never later: a cue set to 0.6 s
+  still cuts at 0.6 s under a fixture's 30 s. **The cue's** leaves it to the
+  cue.
+- **Needs a laser safety officer (LSO)** (a Running one): it fires only with
+  a spotter **besides the Board operator** on its list, who arms it too.
+  Without one its row says *Never fires until then*, and Show Review errors
+  (FIX-22).
+- **Keep clear**: how far everyone keeps clear when it fires, typed in the
+  units of **Settings ▸ Units**; and **Notes** (permit, protective gear,
+  fuel). Both are for the crew to read and stop nothing.
+
+**OK** sets them at once, as one step **Undo** takes back; Cancel in Fixture
+Properties does not. A changed limit or LSO disarms every hazard. A longer
+limit, none, or no LSO where one was needed asks the show's PIN when there is
+one (and Undo never loosens one in such a show). In Design only. A venue's
+own copy of a house fixture follows, and keeps a stricter limit of its own
+until you let it go here.
+
+They go with the fixture (a duplicate, a paste, an import, a remap) and go
+when it is deleted. **Clear Kept Protections…** on its row in Show Settings
+lets go of the limit and the LSO together, with the same PIN.
+
+**The order**, for each unit: the definition decides, and its own **Behaves
+as** in Fixture Properties can only make it more hazardous; for a definition
+that says nothing, **Behaves as**, then an older show's type, then what its
+type and name suggest (the guess).
 
 ### Spotters on phones: one tick
 
-**File ▸ Show Settings ▸ Hazards** has one tick above the spotters list,
+**File ▸ Show Settings ▸ Hazards** has one tick above the spotters,
 **Spotters use their phones**. It replaces the three places the phone path
 used to cross (web access, *Reachable from other devices*, the PIN):
 
@@ -1595,7 +1866,8 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   whenever this computer is on it**, and from every network only while it
   is not, for testing at home (**Show network when there, else all
   (testing)** in Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-  access). The tab says which, in words: *Reachable from the show network
+  access). **Details** says which, in words, and shows by
+  itself when something keeps a phone out: *Reachable from the show network
   only (172.18.2.0/24)* or *No show network: reachable from every network,
   for testing*; the footer says it too, once, when it falls back. Plug into
   the show network and a phone that joined from the house Wi-Fi is
@@ -1608,14 +1880,14 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
   takes back the last; **Cancel** takes back every one (since the window
   opened, or since **Apply**) and lets go of any phone that paired
-  meanwhile. Rename, Remove, the chips and the hazard types still wait for
+  meanwhile. Rename, Remove and who holds what still wait for
   **OK** or **Apply**. A refused OK changes none of them.
-- **A QR per spotter** shows beside the list as soon as they are added (a
-  QR that would not work is never drawn). Under it is the address it sends the
+- **A QR per spotter**: **QR** on their row shows it, large, as soon as they
+  are added (a QR that would not work is never drawn). Under it is the address it sends the
   phone to, in words: this computer's address on the **show network** (the
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
-  with several addresses gets a picker beside **Print QR Codes…**; with none
+  with several addresses gets a picker beside **Print Sheets…**; with none
   the page says **No network address a phone can reach**. **A crew
   network** (its own Wi-Fi for the phones) is picked once, in **Show
   Settings ▸ Crew ▸ Phones' network**, for the spotters and the crew
@@ -1623,7 +1895,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   picker here goes away, and the tab says *Phones' network: 10.20.0.0/24
   … Set on the Crew tab*. If this computer is not on it the tab says so in
   red (*The crew network 10.20.0.0/24 is not on this computer*), no QR is
-  drawn and **Print QR Codes…** prints nothing and says why. Setting one up: see
+  drawn and **Print Sheets…** prints nothing and says why. Setting one up: see
   [Setting up a crew network](show-control.md#setting-up-a-crew-network). The QR opens
   **/spotter** already paired to that person; the page keeps it for the
   browser tab and takes it off the address bar.
@@ -1642,19 +1914,21 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   hold or arm on a paired phone still asks for the PIN; its **KILL** works
   as soon as it is paired, before the PIN and even while wrong PINs have
   the phone or the crew network locked out (a KILL only makes things
-  safer). The page says so above HOLD: *KILL works now. Type the show PIN
+  safer). The page says so above HOLD: *KILL works now. Type your PIN
   to hold or arm.* A KILL from a paired phone that has not given the PIN
   yet is logged with its station: **Kill from the SL pyro phone (paired,
   no PIN yet)** (**(paired, no PIN)** in a show with no PIN to give). A phone that paired nothing (no card, a wrong or reissued
   one) kills nothing. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name
   (the names are not even sent): it scans.
-- **Print QR Codes…** (here and on the Crew tab) makes one sheet with every
-  phone's QR in the show, the crew stations' and the spotters', each
-  labelled with its role and name (*Crew: House*, *Spotter: Alex*) and the
-  address in words (twelve to a page), through the system's print dialog
-  (a PDF from there). With no network address a phone can reach it prints
-  nothing and says so: those codes would not work.
+- **Print Sheets…** (here and on the Crew tab) makes a page for each phone
+  user: their QR and PIN, what they do, and the cues to watch for. Or every
+  QR code on one sheet. See [A sheet for each phone
+  user](show-control.md#a-sheet-for-each-phone-user).
+- **The PIN a spotter types** is the crew PIN (Show Settings ▸ Crew ▸ Set
+  Crew PIN…), once their phone has scanned their QR. It opens their own page
+  and nothing else. The show's PIN works too, but it also works GO from a
+  phone and opens Design, so keep it to the operator.
 
 ### Spotters on phones
 
@@ -1665,7 +1939,7 @@ on their phone (web access on and reachable from the network:
 the Run page; the show's PIN when it has one), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
-  (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
+  (yellow), **ACTIVE** (red, coming out now), **REFUSED**, **CUT**, with the words
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
@@ -1674,9 +1948,18 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
-  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
+  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, yellow on
   READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
-  when a touch would do nothing.
+  when a touch would do nothing. It is there only for a spotter with a
+  Burst (flame, CO2, confetti) or a hazard set to **Must Hold** on their
+  list: a laser or haze on **Arm Once** needs only **ARM** and then the
+  **GO**, so its spotter's page has none;
+- for a laser's or haze's spotter, the same large word says what it is
+  doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
+  spotter is not: it names them), **ARMED** (the GO of its next cue turns
+  it on; or *too late for this cue*, when the GO came before the arm:
+  that GO has to be pressed again) and **ACTIVE** (on now). Hazards locked
+  at the board: **LOCKED OUT**, on every spotter's page;
 - **ARM**, when a Running hazard (haze, a laser) is on their list: a tap
   arms it (**ARMED — TAP TO DISARM**), a tap disarms. A Running hazard is
   on from its next cue only once every spotter on its list has armed it
@@ -1715,8 +1998,12 @@ show a PIN in Show Settings. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
 counts: after a spotter is added or removed, or the show opened again, a
-spotter's first press is refused (**Let go: lift your finger, then press
-again**) and the second holds. A rename on the console keeps each phone
+spotter's first **HOLD** is refused (**Let go: lift your finger, then press
+again**) and the second holds; **ARM** takes one tap. A tap sent before the
+phone heard of the change arms nothing (**The show changed as you tapped:
+tap ARM again**). ARM, KILL and HOLD are always whole on the screen, with the
+browser's bars showing and with the phone on its side; only the list of
+hazards scrolls. A rename on the console keeps each phone
 on its spotter. A show loaded with more than 15 spotters (hand-edited,
 or from a later version): the spotters past the 15th have no hold, so
 their hazards never fire — Show Review says so (FIX-22) — never this
@@ -1731,8 +2018,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    and the PIN.)
 2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
    Expected: the Spotters list holds only **Board operator (this
-   computer's keys)**; under **Who holds each
-   hazard**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
+   computer's keys)**; under **Hazards**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
    operator** ticked and **Fires while all hold: Board operator** (the
    hazer: **On once all have armed**).
 3. Type **SL pyro** in the name box, press **Add**; type **SR pyro**,
@@ -1741,10 +2027,10 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    Board operator** (off). Expected: *CO2 jet* reads **Fires while all
    hold: SL pyro**, *Flame left* **… SR pyro**; the cue list reads the
    CO₂ cue **needs SL pyro and SR pyro**. Tick **Spotters use their
-   phones**. Expected: it asks for a PIN: type 2468 twice. Click SL pyro
-   in the list. Expected, with no Apply: SL pyro's QR beside the list with
+   phones**. Expected: it asks for a PIN: type 2468 twice. Press **QR** on
+   SL pyro's row. Expected, with no Apply: SL pyro's QR in a window with
    an address like `http://172.18.2.10:9999/spotter` under it (this
-   computer's show-network address); SR pyro's the same when clicked.
+   computer's show-network address); SR pyro's the same.
    Press **Apply** (the chips).
 4. Point phone 1's camera at SL pyro's QR and open the link. Expected: a
    PIN screen, no list of names. Type 2468, tap **Unlock**. Expected: the
@@ -1775,13 +2061,13 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     app). Expected: the jet drops at once.
 11. Open the SL pyro page on phone 2 too and hold phone 1's button.
     Expected: phone 2's button is greyed, *Held on another phone*.
-12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (double-click
-    it), **OK**. Expected: phone 1 now says *Stage left* without picking
+12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (**Rename**
+    on their row), **OK**. Expected: phone 1 now says *Stage left* without picking
     again, and is still holding.
 13. Tick **SR pyro** on the hazer's row (Board operator off), **OK**. On
     phone 2 tap **ARM**. Expected: **ARMED — TAP TO DISARM**. GO to the
     hazer's cue: it runs. Tap **KILL** on phone 1. Expected: the hazer
-    stops at once, the chip reads **DISARMED**, the log says *Kill from
+    stops at once, the chip reads **SAFE**, the log says *Kill from
     the Stage left phone*.
 14. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
     *Flame left*. Clear the show PIN in Show Settings and review again.
@@ -1807,7 +2093,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     again: after about four seconds the footer says *No show network…*
     once more.
 
-**Set it up on a real board** (a FaderPort 2, a PMJ Black 1, an APC40 or
+**Set it up on a real board** (a FaderPort 2, a PMJ Blackout X1, an APC40 or
 APC64 — any MIDI button box):
 
 1. Plug the spotter's board in and patch it to a universe's input
@@ -1830,18 +2116,21 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   Push the jet up on the Simple Desk: nothing.
+   On the Simple Desk the jet's channels say **SAFE**, **HOLD DOWN** or **ACTIVE**, and don't move.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.
 9. Press **Hazard arm** (chip **ARMED**), GO the hazer's cue: it runs, and
    stays on through the next cues. Press **Hazard kill**: it is off at
-   once and the chip reads **DISARMED**.
+   once and the chip reads **SAFE**.
 10. Arm again and GO the hazer on; unplug the board: everything is off
     and disarmed. Plug it back in: nothing fires until armed again and a
     cue sets it.
 11. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
+12. Press **Lock Out Hazards** with the hazer on: it is off at once and the
+    footer reads **Hazards: LOCKED OUT**. Hazard arm does nothing. Quit and
+    open qlcconsole: still locked out. Unlock: disarmed.
 
 **Hardware check, any board, in full.** For the bench: any MIDI button box
 (three buttons), plugged in by USB, and a show with a Burst hazard and a
@@ -1853,9 +2142,9 @@ Art-Net 0:0:0.
    `hazard-arming.qlcc`, press **Open**. In **Connections ▸ Inputs/Outputs**
    patch the board to a universe's input with its profile, if it is not.
 2. Choose **Control ▸ Control Surfaces…**. Expected: a window titled
-   **Control Surfaces** with the tabs **Boards**, **Control Map**, **Triggers and Jobs**,
-   **Board Options**, **Desk Roles** and **Hazards**.
-3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,
+   **Control Surfaces** with **All Surfaces** first in the list on the left.
+3. Click **All Surfaces**, then the **GO, STOP and Hazards** tab, and scroll
+   to the hazards. Expected: three rows, **Hazard hold**,
    **Hazard arm**, **Hazard kill**, each *not set*, each with **Learn…**.
    There is no *This show has no hazard fixtures yet* line, because the
    show has two.
@@ -1868,52 +2157,52 @@ Art-Net 0:0:0.
    row names its board and button.
 6. Click **Learn…** beside **Hazard kill** again and press button 1.
    Expected: refused, naming the Hazard hold. Click **Cancel**.
-7. Click the **Desk Roles** tab, **Learn…** beside **GO**, press button 1.
+7. Scroll up on the same page, **Learn…** beside **GO**, press button 1.
    Expected: refused (it is the Hazard hold's).
 8. Switch to Operate. On the Run tab, select **Main**. Expected: the
-   **Hazards** box lists *CO2 jet · Burst · DISARMED — fires only while
-   held* and *Hazer · Running · DISARMED*, and a button **Hazard
+   **Hazards** box lists *CO2 jet · Burst · SAFE — fires only while
+   held* and *Hazer · Running · SAFE*, and a button **Hazard
    Buttons…**.
 9. Press GO to the CO2 cue without touching the board. Expected: the jet
    stays off; the footer says the cue skipped it, not held.
 10. Hold button 1, press GO to the next CO2 cue. Expected: the jet fires
-    (its DMX goes up) and the footer chip reads **HELD**. Let go of
+    (its DMX goes up) and the footer chip reads **HOLD DOWN**. Let go of
     button 1. Expected: the jet drops at once.
 11. Press button 2. Expected: the chip reads **ARMED**. Press GO to the
     haze cue. Expected: the hazer runs, and stays on through the next
     cue.
 12. Press button 3. Expected: the hazer is off at once, chip
-    **DISARMED**.
+    **SAFE**.
 13. Press button 2 and GO the haze cue again. Unplug the board. Expected:
-    the hazer goes off and the chip reads **DISARMED**. Plug it back in.
+    the hazer goes off and the chip reads **SAFE**. Plug it back in.
     Expected: nothing fires until button 2 is pressed and a cue sets it.
-14. With a hazard armed, press the emergency stop. Expected: DISARMED.
-    Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
+14. With a hazard armed, press the emergency stop. Expected: SAFE.
+    Choose **File ▸ Open…** and open the show again. Expected: SAFE.
 15. Open **Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces**
     and click **Control Surfaces…** beside its first line. Expected: a
-    window titled **Control Surfaces** with the tabs **Boards**, **Triggers
-    and Jobs**, **Board Options**, **Desk Roles** and **Hazards**; click
-    **Hazards**: the same three rows and their buttons. Click **Close**.
+    window titled **Control Surfaces**; click **All Surfaces**, then **GO,
+    STOP and Hazards**: the same three rows and their buttons. Click **Close**.
 
 ## Context menu
 
 ### Right-click menus
 
-Every right-click menu has two parts:
+Every right-click menu has three parts, top to bottom:
 
-1. **On top: what only this place offers.** On a cue's look row that is
+1. **What only this place offers.** On a cue's look row that is
    **Set to ▸**, **None (off here)** and **Clear (inherit)**; on the plot,
-   **Unmount**, **Mount on** and the locks; in the Library, **Pin**.
+   **Mounting & Facing ▸** and the locks; in the Library, **Pin**.
    The list's own view (**Expand All**, **Group by Type**) is here too.
-2. **Under one separator: the thing's own menu.** It is the same, in the
-   same order and with the same words, wherever the thing is right-clicked.
-   Its order is always:
+2. **The thing's own menu.** It is the same, in the same order and with the
+   same words, wherever the thing is right-clicked:
    - its editor (the default, as a double-click);
    - what it does;
    - selecting more like it;
    - making something from it and filing it;
-   - Copy, Paste, Duplicate and Rename;
-   - **Delete…**, always last.
+   - Copy, Paste, Duplicate and Rename.
+3. **What takes something away**, in red: first **Remove from …**, which
+   leaves it in the show, and **Delete …** last. On a cue's look row that
+   is **Delete Colour from This Layer** (or Dimmer Effect, Position…).
 
 So a palette right-clicked in Build, in the Library, on a cue's look row or
 in the Workbench offers the same **Edit Palette**, **Used By ▸**, **Move to
@@ -1943,14 +2232,68 @@ The same two parts hold elsewhere:
   to ▸**, **None (off here)**, **Clear (inherit)** and **Save as
   Formation…**, then the Formation palette's own menu.
 
-| | A fixture group | A fixture |
+#### Lights and groups
+
+The same selection has the same menu in the Fixtures tab, the Lighting Studio
+(the plot and Plot Layers), Build, the Show Tree's Library, the Patch List and
+the Head Layout grid (these two list lights only):
+
+| | Lights | A group, of either kind |
 |---|---|---|
-| Editor | **Edit Head Layout…** | **Fixture Properties…** (several at once too) |
-| What it does | **Locate**, **Why is this on?** (its first light), **Gobo Wheels…** (all its members), **Output Rules…**, [Split by Head Type…](#split-by-head-type), [Lay Out from the Stage…](#lay-out-from-the-stage) | **Locate**, **Why is this on?**, **Patch…** ("Patch N Fixtures…"), [LED Layout…](#led-layout), **Gobo Wheels…** (several of one kind too), **Output Rules…**, **Split by Head Type…** |
-| More like it | **Select All Similar** | **Select All Similar** |
-| Filing | **Create Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **Create Fixture Group from Selection…** |
-| Name | **Rename** (in place) or **Rename…** | **Rename** (in place) or **Rename…** |
-| Last | **Delete Fixture Group…**: it asks first, and the fixtures stay | |
+| Itself | **Fixture Properties…** (**Properties of 6 Fixtures…**) | **Fixture Group “DS1” ▸** or **Stage Group “Truss 1” ▸**: what changes the group |
+| The lights | **Fixture ▸** (**6 Fixtures ▸**) | **Its 12 Fixtures ▸**: the same, and their properties and patch |
+| Groups | **Group ▸**: a new Fixture Group or Stage Group, add to one, take out of one | in the submenus above |
+| Cues | **Use in Cue ▸** | **Use in Cue ▸** |
+| What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
+| Select more | **Select ▸** | **Select ▸** |
+| Name | **Rename** (one light) | **Rename** (one group) |
+| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+
+The words follow what is selected: one light reads **Fixture**, several
+**6 Fixtures**, several groups **3 Groups** and **Their 30 Fixtures**.
+
+**Fixture ▸** starts with what the lights are (*Chauvet Maverick MK2, 36
+channels*, or *2 types: 4 LM70, 2 PAR*). Then:
+
+- **Model & Mode in This Show…** changes which model or mode these lights are
+  in this show ([below](#change-definition)).
+- **Definition for All Shows…** opens the type's own file in the
+  [fixture editor](#the-fixture-editor): every show on this computer that uses
+  the type gets the change.
+- These two need lights of one type. With several types they are greyed, and
+  the tip says how many types there are.
+- **Plot Symbol ▸**, **LED Layout…** (one light with several heads), **Gobo
+  Wheels…**, **Channel Behaviour & Modifiers…** and, on the plot, **Number…**.
+
+**Group ▸** starts with the groups the lights are in, of both kinds: **In 3
+Groups ▸**, **In Fixture Group “DS1”** when it is one, or *In No Group*.
+Choosing one goes to its row, or selects what is in it where the list has no
+row for it. With several lights selected, **DS1 (2 of 6)** is a group that
+holds two of the six, there and in **Add to Fixture Group ▸**.
+
+It makes and changes groups too. **New Fixture Group (Light
+Together)…** opens the [new group window](#new-fixture-group-from-selection).
+**New Stage Group (Move Together)** files them together on the plot; it is
+greyed, with the reason, for lights that aren't on the plot or hang on
+different features. **Add to Fixture Group ▸** and **Add to Stage Group ▸**
+list the groups there are; **Remove from Fixture Group …** is last.
+On a group's row the same items are first in **Fixture Group “DS1” ▸** or
+**Stage Group “Band” ▸**, and on several in **3 Groups ▸**. A new Fixture
+Group from a group has it as a block. What is greyed has the reason under it;
+a locked plot layer stops the Stage Group items and not a new Fixture Group.
+
+**Use in Cue ▸** puts the lights in a cue:
+
+- With a cue open, its name is at the top: **New Cue Layer in Cue 12** adds them
+  as a layer of their own, and **Add to Cue Layer “Towers”** to the layer
+  selected in it.
+- **Recent Cues ▸** has the cues you opened last.
+- **Choose a Cue…** lists every cue by production, show and song. Type part of
+  a name or number to find one among hundreds; Return takes it.
+
+**Select ▸** only selects: **All Similar**, **All in Fixture Group “DS1”**,
+**All in Stage Group “Truss 1”**, everything on the same truss or tower. Each
+says how many you will have.
 
 **What Locate does.** It flashes the light over whatever is playing, in the
 Locate colour and level (Preferences ▸ Locate), then gives back what was
@@ -1960,34 +2303,35 @@ head. Some kinds are handled their own way:
 - A **hazer, fogger or fan** is never flashed. Its level is its output, so a
   flash would fill the room. Locate is greyed for it, and says why.
 - A **laser** is never fired to find it. Locate is greyed for it too.
+- A light with **no address** can't flash: with none patched, Locate is greyed
+  (*Not patched: no address to flash*). With some patched it flashes those and
+  its tip counts the rest.
 - A **strobe light** flashes at a quarter of the Locate level, steady, not
   as a full burst. Its strobe channels are left as they are.
 - A channel named for fog or haze on any other light (a moving light with a
   fog channel) is left alone.
 
 With several fixtures picked, Locate flashes the ones it can and its tip
-says the hazers, foggers, fans and lasers are left alone.
+says the hazers, foggers, fans, lasers and stage machinery are left alone.
 
 A place leaves out only what makes no sense there:
 
-- **The Fixtures tab** adds on top: **Test Fixture…** (one fixture; on a
-  group or several it is greyed and its tip says to pick one), Reset (one
-  fixture), a **Group** submenu (Add to Group ▸, Remove from Group, Rebuild
-  Composite from Members), **Fixture Setup ▸** (Definition & Mode…, Change
-  Definition…, Edit Fixture Definition…, Plot Symbol ▸, Power ▸,
-  Channel Behaviour & Modifiers…). **Return to Inventory…** sits next to
-  Patch…. **Reset** is greyed, with its reason, on a group or several
-  fixtures. **View ▸** (Expand All, Collapse All) is on the roots, not on
-  a fixture or group row. **Delete…** for fixtures is last.
+- **The Fixtures tab** adds **Test & Reset ▸** and **Power ▸** on top. Test
+  and Reset work on one fixture; on a group or several they are greyed with
+  the reason. At the bottom are **Return to Inventory…** (**Return 6 to
+  Inventory…**) and **Delete Fixture from Show…**. **View ▸** (Expand All,
+  Collapse All) is on the roots, not on a fixture or group row.
+- **Where something is locked on the plot**, every tab has its **Unlock** on
+  top, by name (**Unlock Plot Layer “Stage”**), or **Unlock ▸** when several
+  locks hold it.
+- **The Lighting Studio** adds **Mounting & Facing ▸**, the locks, **Move to
+  Layer ▸** and **Show in Plot Layers** (or **Show on Map**) on top, and
+  **Remove from Plot** (**Remove 6 from Plot**) at the bottom. In a
+  structure's own editor it is **Remove from Tower**.
 - **A Build scene** lists a group or fixture as part of that scene. It
-  adds **Remove from Scene** and **Focus This Look…** on top, and has no
-  Delete, Move to Folder or Select All Similar.
-- **Plot Layers** adds the Plot's own groups and layers (Stage Group ▸, Move to
-  Layer ▸) on top, so it has no Move to Folder ▸. It
-  adds **Remove from “Truss”** for a group listed under a truss, tower or
-  boom.
-- **The Library** adds Pin and **Make Set…** on top, its own way of
-  grouping, so it has no Create Fixture Group.
+  adds **Focus This Look…** on top and **Remove from Scene** at the bottom,
+  and has no Delete or Move to Folder.
+- **The Library** adds **Pin** on top.
 
 The rest of what the Fixtures tab offers depends on the row clicked:
 
@@ -1998,19 +2342,23 @@ The rest of what the Fixtures tab offers depends on the row clicked:
 - their roots: Number the Duplicates, Patch the Clashing Fixtures…;
 - the inventory: Add … to Inventory / Patch Inventory….
 
-Expand All / Collapse All are on top of every row's menu, with this tab's own.
-
 Patch is offered whenever none of the fixtures has an address yet; moving
 patched ones is Design mode's — the same rule everywhere.
 
-**Selection ▸** (in *More like it*) works on what the rows pick: **New
-Layer from Selection** and **Add to Current Layer** put them in the
-Workbench or the Show Tree cue open now. Picking rows here is the
+Picking rows here is the
 programmer's selection too — a fixture or head row its fixture, a group row
 its fixtures — so the Workbench, the plot and the Studio follow it; a
 deselect (or the tree rebuilding) leaves the selection alone. One or two
 short of a group brings a chip under the tree offering the rest (click it
 or **Tab**; **Esc** leaves it). See [One selection](build.md#one-selection).
+
+#### Coloured menus
+
+**Settings ▸ Appearance ▸ Colour menu sections** tints the parts of a right-click menu. It
+is off to start with: a menu is plain, with what takes something away written
+in red. Turned on, the thing's own menu sits on a dim version of your theme's
+selection colour, the place's own items on grey, and what takes something away
+on dim red.
 
 ### Plot Symbol
 
@@ -2104,8 +2452,8 @@ there are any. See [Definition Updates](definition-updates.md).
 
 ### The fixture editor
 
-**"Edit Fixture Definition..."** (right-click a fixture, several fixtures
-of one definition, or a group of them) opens the fixture editor on its
+**Definition for All Shows…** (right-click a fixture, several of one type, or
+a group of them ▸ **Fixture ▸**) opens the fixture editor on its
 definition. On top of stock QLC+'s editor:
 
 - **Repair view.** A definition that won't load opens in a Repair view
@@ -2164,7 +2512,7 @@ definition. On top of stock QLC+'s editor:
   how many LEDs it really drives.
 - Saving a definition while the show is open re-reads its physical data in
   place, so a "no light output" warning clears without reopening the show.
-- When qlcconsole opens the editor for you (Edit Fixture Definition, or a
+- When qlcconsole opens the editor for you (Definition for All Shows, or a
   repair from the footer), it **closes when you're done** — window closed or
   repair cancelled — rather than leaving an empty editor behind. An editor
   you already had open is left alone.
@@ -2189,7 +2537,8 @@ else — if it's an online-only file in cloud storage — it's fetched (with a
 ### Opening a show on another computer
 
 A **.qlcc carries its own copies** of every fixture definition, effect
-script and RGB Matrix script it uses that isn't part of the app — your own
+script, RGB Matrix script and [channel modifier](#channel-modifiers-and-other-computers)
+it uses that isn't part of the app — your own
 definitions, ones linked in from the old QLC+ folder, ones from the show
 cache. Saving writes each one into the show file exactly as it is on disk
 (a few KB each); the ones that ship with the app stay out. A **.qxw** is
@@ -2237,11 +2586,34 @@ newer definition on this computer reaches the show only through **Use This
 Computer's**. Opening another show starts from this computer's copies
 again.
 
+#### Channel modifiers and other computers
+
+A channel modifier (**Channel Behaviour & Modifiers…**) shapes or limits what
+one channel sends: *LED-No Strobe* can keep a dimmer below its strobe range.
+Yours are files on the computer you made them on, and a .qlcc carries a copy
+of each one it uses, name and curve, so they work on any computer.
+
+- **An older show** has only the names. It gets its copies the next time it
+  is saved on the computer that has the modifiers.
+- **This computer has another curve of that name:** the show's is used, and
+  **Review…** says which channels would send something else, and what each
+  would send at full. A modifier saved again with the same curve is no
+  difference.
+- **Neither the show nor this computer has it:** the footer and
+  [Show Review](show-review.md) (FIX-30) name the fixture and the channel.
+  Until it is back **that channel's values go out unchanged**, with no curve
+  and no limit, so a dimmer the modifier kept out of a strobe range can
+  strobe. The name stays on the channel and in the file, also when you
+  confirm Channel Behaviour & Modifiers.
+- **Editing one** and saving it in the modifier window changes it on this
+  computer and in the open show. Opening a show never writes to this
+  computer's modifiers; **Install on This Computer** does.
+
 #### Collect for Transfer
 
 **File → Collect for Transfer…** makes a folder named after the show
 holding the show as a .qlcc and, beside it, **Fixtures/**, **EffectScripts/**,
-**RGBScripts/** and **HeadLayouts/** (the show's LED maps) — everything it
+**RGBScripts/**, **ChannelModifiers/** and **HeadLayouts/** (the show's LED maps) — everything it
 uses that isn't part of the app, as plain files. The show's venues
 (*Show*.venues.xml: each room's focus corrections, house rig and patch)
 go in beside it, and every picture it uses goes in **images/**: truss

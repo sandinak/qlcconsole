@@ -22,6 +22,9 @@
 #include <QRegularExpression>
 #include <QXmlStreamWriter>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
@@ -49,6 +52,35 @@
 #include "qlcfile.h"
 
 bool QLCFile::m_hasWindowManager = true;
+
+QByteArray QLCFile::fingerprintOf(const QByteArray &contents)
+{
+    return QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex();
+}
+
+QByteArray QLCFile::fingerprint(const QString &path)
+{
+    if (path.isEmpty() || !QFile::exists(path))
+        return QByteArray();
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
+        return QByteArrayLiteral("unreadable");
+    return hash.result().toHex();
+}
+
+QString QLCFile::otherCopyName(const QString &path, const QString &ending)
+{
+    const QFileInfo fi(path);
+    const QString last = !ending.isEmpty() && fi.fileName().endsWith(ending) ? ending
+                         : fi.suffix().isEmpty() ? QString() : QLatin1Char('.') + fi.suffix();
+    const QString stem = fi.fileName().chopped(last.size());
+    const QString when = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    QString name = fi.dir().filePath(QStringLiteral("%1 (other copy %2)%3").arg(stem, when, last));
+    for (int n = 2; QFile::exists(name); ++n)
+        name = fi.dir().filePath(QStringLiteral("%1 (other copy %2-%3)%4").arg(stem, when).arg(n).arg(last));
+    return name;
+}
 
 QXmlStreamReader *QLCFile::getXMLReader(const QString &path)
 {
@@ -311,8 +343,37 @@ bool QLCFile::isWindowsShortcut(const QString &path)
     return f.read(8) == magic;
 }
 
+QString QLCFile::settingsName(const QString &appName, const QString &benchSuffix)
+{
+    return benchSuffix.isEmpty() ? appName : appName + QLatin1Char('-') + benchSuffix;
+}
+
+QString QLCFile::userDataDirName(const QString &userDataDir, const QString &benchSuffix)
+{
+    return benchSuffix.isEmpty() ? userDataDir : userDataDir + QLatin1Char('-') + benchSuffix;
+}
+
+bool QLCFile::isBenchBuild()
+{
+    return QStringLiteral(QLC_BENCH_SUFFIX).isEmpty() == false;
+}
+
+QString QLCFile::appSettingsName()
+{
+    return QStringLiteral(QLC_SETTINGS_NAME);
+}
+
+QString QLCFile::benchName()
+{
+    return QStringLiteral(QLC_BENCH_NAME);
+}
+
 void QLCFile::mergeLegacyUserData()
 {
+    /* A bench build takes nothing in from QLC+'s folder: it starts empty
+       and keeps to its own (docs/dev/BENCH_APP.md). */
+    if (isBenchBuild())
+        return;
 #if defined(WIN32) || defined(Q_OS_WIN)
     const LegacyPlatform platform = LegacyPlatform::Windows;
 #elif defined(__APPLE__) || defined(Q_OS_MAC)

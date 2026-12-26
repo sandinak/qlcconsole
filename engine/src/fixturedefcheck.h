@@ -82,7 +82,7 @@ namespace FixtureDefCheck
     struct Issue
     {
         enum Level { Warning, Error };
-        enum Section { General, Physical, Channels, Modes };
+        enum Section { General, Physical, Channels, Modes, Hazard };
         Level level = Warning;
         Section section = General;
         QString target;         ///< the channel or mode it is about, if any

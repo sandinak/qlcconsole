@@ -16,6 +16,7 @@
     effect.author      = "qlcconsole";
     effect.requires    = ["matrix"];
     effect.fixtureTypes = ["matrix", "rgb", "dimmer"];
+    effect.runSteps    = MATRIX.runSteps();   // Once is one zip
     effect.notes = "A strobe hit on every step -- on the beat (Division: how often) or free at Speed hits a second -- that zips along the pixels with a tail fading behind it. Pattern: one way (Direction), back and forth (the way turns each step), out from the middle, in to the middle, a burst (everything hits at once and fades), or random zips (each strip or box its own way, a little early or late). Zip time: how much of a step the zip takes to cross; the rest of the step is dark. Width: the bright core in pixels. Tail: how long the tail is, as a part of the run. Colour: white; the look's colours (one a step); or the look's colours with a white core -- the core hits white on the white pixels (or on the RGB ones where there are none) while the colour lingers in the tail, the way a hybrid strobe's tube flashes over its plate. Scope: one zip across the whole canvas, or one in each box; Each box, staggered: each box's zip a little behind the last.";
 
     effect.parameters = [
@@ -89,6 +90,7 @@
                 }
                 var colour = colourMode === 0 ? WHITE : MATRIX.pick(C, k);
                 var level = 0, core = 0;
+                if (clk.off) return MATRIX.out(f, cv, colour, 0, 0, params);
                 var q = (fr - start) / travel;            // 0..1 while it crosses
                 if (pattern === 4) {
                     // Burst: everything hits; the core flashes, the tail fades.

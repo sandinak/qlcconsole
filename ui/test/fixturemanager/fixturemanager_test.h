@@ -69,7 +69,7 @@ private slots:
     /** Clicking a fixture group opens its layout editor. */
     void selectingAGroupOpensItsLayoutEditor();
     /** Integration test for the fixture-group workflow: create two groups
-     *  through the real "Create Fixture Group" dialog (the shared factory
+     *  through the real "New Fixture Group" dialog (the shared factory
      *  Fixture Manager, the Programming tab and the Studio all use), open
      *  one's real layout editor by selecting it (as
      *  selectingAGroupOpensItsLayoutEditor() already proves opens it),
@@ -107,17 +107,19 @@ private slots:
     /** Create Group(s) from Selection files the groups in the folder the
      *  selection was made in. */
     void createGroupFromSelectionStartsInTheCurrentFolder();
+    /** Group ▸ in the right-click menu starts with a new group of what is
+     *  picked, in a show with no groups too, and it makes one. */
+    void theGroupSubmenuMakesANewGroup();
     /** The same tools on DanceHysteria-0.6's 50 groups, in the Fixture
      *  Manager and Build's Groups & fixtures list. */
     void groupToolsOnARealShow();
-    /** ⇧⌘N: a group selected (or a fixture in it, or a group folder) -- a
-     *  new empty group in that folder, selected, its name ready to type;
-     *  a loose fixture -- nothing. */
-    void newHereMakesAGroupInTheFolder();
+    /** ⌘N: Add Fixture…, whatever is selected; nothing in Operate */
+    void newHereIsAddFixture();
     /** Each group row's Used column: the count, a dim dash for none. */
     void theUsedColumnCountsWhereAGroupIsUsed();
     /** Its tooltip lists the uses by kind, ten, then "and N more"; a
      *  double-click on the count opens the whole list. */
+    void theGroupsColumnCountsTheGroupsALightIsIn();
     void theUsedColumnTooltipListsByKind();
     /** A scene deleted drops the count on the row (no reopening the tab). */
     void benchTheUsedTooltipAndWindowSayTheirWords();
@@ -157,6 +159,11 @@ private slots:
 
     /** A drop on a circuit that is gone says so (wfaudit-silent-failures) */
     void aRefusedCircuitDropSaysWhy();
+
+    /** Groups are listed by name while the tab sorts by address, and a sort
+     *  clicked on the header is there at the next start (2026-12-23). */
+    void groupsAreByNameUnderTheAddressSort();
+    void aClickedSortIsKeptForTheNextStart();
 
 private:
     Doc* m_doc;

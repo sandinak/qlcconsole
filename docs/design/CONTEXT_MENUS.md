@@ -21,6 +21,10 @@ Notation in the tables:
 | `(if …)` | the item is conditional |
 | `[x]` | the item is checkable |
 
+**2026-12-23: lights and groups are §6**, which replaces what §3 and §4 say
+about them (Selection ▸, Fixture Setup ▸, "Remove from …" on top, at most 14
+items).
+
 ## 1. Inventory (before)
 
 ### 1.1 Fixture group
@@ -295,7 +299,7 @@ and the Workbench's (docked) layer row.
   Workbench
 - Place (Q222, the layer's own place in this cue): Release After This
   Cue; on a carried-in row also Untrack From This Cue and Go to <cue>
-- Kind: Capture into Palettes…, Why is this
+- Kind: Capture into Palettes…, Replay This Layer, Why is this
   on?, Design Effect…, Focus This Cue…, Split Layer (One per Group), Add
   Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene, Light on the
   Cyc: Not Meant
@@ -314,13 +318,14 @@ and the Workbench's (docked) layer row.
 
 **Cue / sub-cue / hit** — the tree's cue rows.
 - Open: Open in Workbench
-- Kind: Learn Trigger…, Skip Cue, Don't Move in Black into This Cue, Mode
-  ▸, Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…,
-  Ripple Timecode…; every cue of one song selected: Renumber Song… (in
+- Kind: Replay, Learn Trigger…, **Skip, Blocking & Mode ▸** (Skip Cue, Don't
+  Move in Black into This Cue, Blocking ▸, Mode ▸; a sub-cue has no Mode and
+  its submenu is Skip & Blocking ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
+  (on a list that follows timecode: Renumber or Ripple Timecode ▸); every cue of one song selected: Renumber Song… (in
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
   VC Page
 - Organise: Make Sub-cue(s) of … / Make Main Cue(s), Make Cue Reusable… /
-  Unlink Here, Move to Folder ▸ (a hit), Move Up, Move Down
+  Unlink Here, Move to Folder ▸ (a hit), Move Up or Down ▸ (⌘↑ / ⌘↓)
 - Edit: Copy, Paste After This Cue / Paste into This Cue, Duplicate
 - Remove: Delete Cue / Delete Sub-cue / Delete Hit
 
@@ -375,7 +380,8 @@ menu, and are listed for a follow-up.
   cue's Line ⋯): they pick a value, not an object, so there is no kind
   block. Every item is the row's own (`fileAsPlace`): the values, in
   Title Case in the menu (*Each Light*; the row shows the value as it
-  is), Spread…, Clear (inherit), Save as Formation…. The Formation row is
+  is), Spread…, Clear (inherit), Save as Formation…, and Delete Grouping from
+  This Layer at the bottom. The Formation row is
   a look row (`fillAttributeMenu`), and gains Save as Formation… on top,
   over the Formation palette's kind block.
 - **Functions tab** (QLC+'s Function Manager, hidden by default since
@@ -464,8 +470,10 @@ menu it can build offscreen.
 
    One separator between bands, none inside one.
 2. **A delete is the last item.** "Delete X…" (destroy) has nothing after
-   it. "Remove from Y" is the place's and sits in band 0.
-3. **At most 14 items at the top level** (about 10 is the aim). Past that,
+   it. "Remove from Y" is the place's, and since 2026-12-23 it sits just above
+   it, in red (§6).
+3. **At most 16 items at the top level** (about 10 is the aim; it was 14
+   until §6 gave a place's removals the bottom). Past that,
    items by area go into a submenu named for the area ("Align ▸", "Layer ▸",
    "Export ▸", "Group ▸"). The top level keeps the band's first and most-used
    items.
@@ -497,7 +505,7 @@ offscreen; the others were counted from the source (`exec(` sites in
 | Menu | Where | Items before → after | Band order | Problem / change |
 |---|---|---|---|---|
 | Fixture, Fixture Manager | `fixturemanager.cpp` | 19 → 14 | place, kind, Delete last | Definition, Plot Symbol, Return to Inventory, Power and Channel Behaviour now in **Fixture Setup ▸**; Expand/Collapse in **View ▸**; Test Fixture followed the last row |
-| Fixture group, Fixture Manager | same | 18 → 14 | same | Reset dropped for a group (it never applied); **Add to Group** alone is not a one-item Group ▸ |
+| Fixture group, Fixture Manager | same | 18 → 14 | same | Reset dropped for a group (it never applied); **Add to Group** alone is not a one-item Group ▸. With fixtures or several groups, Group ▸ starts with New Fixture Group from Selection… (2026-12-23) |
 | Fixture group in Build, Plot Layers, Scenes, Library | `contextmenus.cpp` `rig()` | 8–14 | kind block | none |
 | Fixture, Build / Scenes / Library | same | 4–12 | kind block | none |
 | Fixture on the plot and Plot Layers | `monitorgraphicsview.cpp` `buildItemMenu` | 19 → 14 | place, kind | footprint, masking, mounting, height and studio component are **Mounting && Masking ▸** (Show Light Footprint stays top-level; the height row is inside, to fit 14); New Map Layer from Selection… is in Move to Layer ▸. It has no Test Fixture item (Locate is its find-it), so the silent no-op was the Fixture Manager's only |
@@ -508,7 +516,7 @@ offscreen; the others were counted from the source (`exec(` sites in
 | Function (Scenes, Effects, Library, Workbench) | `function()` | 8–10 | kind block | none |
 | Build ▸ Scenes folder / empty | `programmingoutline.cpp` | 10 / 6 | | none |
 | Functions tab | `functionmanager.cpp` | 17 → 7 | Kind, Selection, Organise, View, Edit, Delete last | the twelve creators are **New ▸** |
-| Show Tree layer (tree, Workbench) | `showtreeview.cpp` `fillLayerMenu` | 20 / 18 → 12 / 13 | place, open, kind, Edit, Delete | **New ▸** (the four + items on a cue or layer), **Layer Tools ▸** (Split Layer, Add Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene), **Clipboard ▸** (Cut, Copy; Paste and Duplicate stay top-level); the course helper `treeMenu` finds an item inside an area submenu by its own text |
+| Show Tree layer (tree, Workbench) | `showtreeview.cpp` `fillLayerMenu` | 20 / 18 → 12 / 13 | place, open, kind, Edit, Delete | **New ▸** (the four + items on a cue or layer), **Layer Tools ▸** (Why is this on?, Split Layer, Add Child Layer ▸, Remove from Layer ▸, Detach to Plain Scene), **Clipboard ▸** (Cut, Copy; Paste and Duplicate stay top-level); the course helper `treeMenu` finds an item inside an area submenu by its own text |
 | Show Tree layer carried in | same | 10–11 | place, open | none |
 | Show Tree cue, list, production, hit | `showtreeview.cpp`, `treecuestack.cpp` | 2–14 | creation first, Delete last | counted from source only |
 | Connections rows (14 menus) | `connectionstree.cpp` | 5–15 → 4–14 | list view and Add Universe on top, the row's items, Delete last | Collapse/Expand are **View ▸**; not built by the test (needs a live patch), counted from source |
@@ -525,3 +533,137 @@ plot fixture 19, one more flat 15) to 2 listed ceilings. The item count of
 the touched menus fell from 54 to 35 at the top level; submenus hold the rest
 (no item was removed except Reset on a group row).
 
+## 6. Lights and groups, the same everywhere (2026-12-23)
+
+*Ask: "these menus should look the same in every context where it makes sense
+.. so if I select multiple fixtures in fixtures, lighting studio or show tree
+.. the same options for managing those groups should be there in the same
+manner"; "destructive options .. should be at bottom of menu by convention".*
+
+### 6.1 One menu
+
+`ContextMenus::rig()` builds the menu of any mix of lights, Fixture Groups and
+Stage Groups. The Fixtures tab, the plot, Plot Layers, Build and the Show
+Tree's Library all call it; a place says what is its own in a `RigPlace`. The
+submenus are `FixtureMenu`, `GroupMenu`, `SelectMenu` (`ui/src/rigmenus.*`)
+and `SelectionMenu` (Use in Cue ▸).
+
+| | Lights | One group | Several groups |
+|---|---|---|---|
+| Open | Fixture Properties… / Properties of 6 Fixtures… | Fixture Group “DS1” ▸ / Stage Group “Truss 1” ▸ | 3 Groups ▸ |
+| | Fixture ▸ / 6 Fixtures ▸ | Its 12 Fixtures ▸ | Their 30 Fixtures ▸ |
+| | Group ▸ | | |
+| | Use in Cue ▸ | Use in Cue ▸ | Use in Cue ▸ |
+| Kind | Locate, Why is this on? (one), Patch…, Output Rules…, Park Here | Locate, Output Rules…, Park Here | the same |
+| Selection | Select ▸ | Select ▸ | Select ▸ |
+| Edit | Rename | Rename | Rename (greyed) |
+| Remove | | Delete Fixture Group… / Delete Stage Group (Keep What's in It) | Delete 3 Fixture Groups… |
+
+### 6.2 Rules
+
+1. **Nouns follow the selection.** One is singular, several are counted.
+2. **What needs one thing, or one type, is greyed on more**, with the reason.
+   Plain dimmers are one type, though each has a definition of its own.
+3. **Select ▸ only selects.** Anything that changes something is an item of
+   its own.
+4. **A group's own changes and its lights' changes are two submenus.**
+5. **What takes something away is at the bottom, in red**, mildest first:
+   Remove from Scene, Return to Inventory…, then Delete. A place files its own
+   with `ContextMenu::addRemoval()` before it calls the kind's builder; an item
+   in a submenu is marked with `ContextMenu::markTakesAway()`.
+6. **An item acts on everything selected**, and says how many.
+7. **Wherever something can go into a group there is, it can go into a new
+   one**, just above, on one group as on several.
+8. **What is greyed in a group submenu says why in the menu itself**
+   (`GroupMenu::sayWhyGreyed()`): a tooltip is missed, and a touchscreen has
+   none. One reason is said once.
+9. **Studio, Stage, Plot and Cue each mean one thing** (settled 2026-12-23):
+   - **Studio** is only ever the tab: *Edit in Studio…*.
+   - **Stage** is the things themselves, on any tab: a *Stage Group* organises
+     them and can be picked in a cue.
+   - **Plot Layers** only organise the drawing (show, hide, lock). They are
+     not a way to pick lights in a cue. The menu says *Move to Plot Layer*.
+   - **Cue Layer** is a layer of a cue or look, wherever a plot layer could
+     be meant (*Use in Cue ▸ New Cue Layer*). The Show Tree's own menus have
+     only those, and say *Layer*.
+10. **What holds it can be let go from its own menu** (his show 2026-12-23:
+    "should be an unlock there.."): `MonitorGraphicsView::addUnlocks()` puts
+    an Unlock, by name, for each lock on what is picked: its plot layer, its
+    Stage Group, what it is mounted on, its own. One is an item, several are
+    in *Unlock ▸*, none adds nothing. It is in the top part, on every tab
+    (`rig()`); the plot adds *Mounted on “Fountain 26”: Edit…*, as a mount is
+    no lock. A *Lock* item never turns into an Unlock.
+11. **Group ▸ starts with the groups the lights are in** (`GroupMenu::fillHolding()`),
+   both kinds, with "(2 of 6)" on one that holds some of them. A list of lights
+   with columns has a **Groups** count, its names on mouseover; one without has
+   the names in the row's tooltip. All read `GroupMembership`.
+12. **A group goes with Delete, never Ungroup or Dissolve** (his show
+    2026-12-23, on an empty group: "no delete"). When something is in it the
+    item says it is kept: `ContextMenus::deleteStageGroupsText()`, the same on
+    a group's row in every tab and on the plot.
+13. **What is set on a cue's look row goes with a Delete too** (his show
+    2026-12-24, on an effect in a hit: "no delete effect"): *Delete Dimmer
+    Effect from This Layer*, *Delete Colour from This Layer*, last in the
+    menu (`ShowTreeView::addDeleteLook()`). It names what and from where, so
+    it is not mistaken for *Delete Palette…* under it, which takes the
+    palette from the whole show. It is the edit *Clear (inherit)* makes. On a
+    value from another cue, or one that is off here, it is greyed and its
+    tooltip says why.
+
+### 6.3 A place's own
+
+| Place | On top | At the bottom |
+|---|---|---|
+| Fixtures | Test & Reset ▸, Power ▸ | Return to Inventory…, Delete Fixture from Show… |
+| Plot, Plot Layers | Mounting & Facing ▸, locks, Move to Plot Layer ▸, Show in Plot Layers / Show on Map | Remove from Plot |
+| A structure's editor | Add Fixtures… | Remove from Tower |
+| Build ▸ Scenes | Focus This Look… | Remove from Scene |
+| Library | Pin | |
+
+### 6.4 Colours
+
+`MenuSections` paints them over what the style drew, on the menus `finish()`
+is called on. Without **Colour menu sections** (Settings ▸ Appearance, off by
+default) only the words of what takes something away are red. With it, the kind
+block has a dim shade of `QPalette::Highlight` (never a fixed colour, so it
+follows the theme), the place's own part a neutral grey, and removals a dim
+red. The row under the pointer is the theme's own.
+
+### 6.5 Tests
+
+`theSameSelectionHasTheSameMenuEverywhere` compares the whole shared part,
+submenus, greying and reasons included, in every place for nine selections.
+`removalsAreAtTheBottomInRed` reads the drawn pixels. `oneGroupMakesANewGroup`
+is rules 7 and 8, and every menu the suite opens is checked for rule 7.
+
+### 6.6 The rows inside editors
+
+Second part, 2026-12-23. A row that stands for a light or a function has that
+thing's shared menu, under what its list does with it:
+
+| Place | On top | Shared menu | At the bottom |
+|---|---|---|---|
+| Patch List | Print Label…, Print Labels for the List Shown…, Copy the List | lights | |
+| Head Layout grid | Move ▸, Move Block ▸ | lights | Remove Head from Group |
+| Collection's members | | function | Remove from Collection |
+| Chaser's steps | Skip This Step, Use This Step | function (not a sequence's: they are all its bound scene) | Remove Step |
+
+The Patch List is no longer modal, since its menu goes to other tabs.
+
+A Timeline clip is a function placed on a track, so it keeps a menu of its
+own (`ShowManager::fillContextMenu`): one for every kind of clip. A sequence's
+clip used to have only its cue items, with no Duplicate, Rename, Move to
+Track or Delete. It acts on every clip picked. Read-only (Operate, or a locked
+track), nothing in it moves or locks a clip.
+
+### 6.7 Left
+
+The Run tab's cue rows have no right-click menu, and get none: a click there
+is during a show. The Timeline's markers and track headers, and an old Library
+Set with others selected, keep menus of their own.
+
+A cue's menu in the Show Tree had 19 top-level items or more (found
+2026-12-24), over the 16 of §4: no test opened it with every item. Since
+2026-12-25 how it plays is **Skip, Blocking & Mode ▸** and its place
+**Move Up or Down ▸** (a hit's too); on a list that follows timecode,
+*Renumber This Level…* and *Ripple Timecode…* share a submenu. The most is 16.

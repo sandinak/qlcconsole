@@ -123,6 +123,19 @@ void TargetItem::refreshReadoutVisibility()
         m_readout->setVisible(!isLine() || isSelected());
 }
 
+void TargetItem::setNameOffset(const QPointF &offset)
+{
+    if (m_label == nullptr || offset == nameOffset())
+        return;
+    prepareGeometryChange();        // shape() takes the name in
+    m_label->setPos(QPointF(kRadius + 3, -kRadius) + offset);
+}
+
+QPointF TargetItem::nameOffset() const
+{
+    return m_label != nullptr ? m_label->pos() - QPointF(kRadius + 3, -kRadius) : QPointF();
+}
+
 void TargetItem::setReadoutStackOffset(qreal dy)
 {
     if (m_readout != nullptr)
@@ -966,6 +979,7 @@ void TargetItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
     /* A line's handle is dragged on its own: the line bends or stretches, the
        target does not move. Only where the target could be dragged at all. */
     m_dragHandle = -1;
+    m_dragMoved = false;
     if (event->button() == Qt::LeftButton && isLine() && (flags() & ItemIsMovable))
     {
         const int h = lineHandleAt(event->pos());
@@ -993,6 +1007,7 @@ void TargetItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
         event->accept();
         return;
     }
+    m_dragMoved = true;
     QGraphicsItem::mouseMoveEvent(event);
 }
 
@@ -1007,7 +1022,8 @@ void TargetItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
         return;
     }
     QGraphicsItem::mouseReleaseEvent(event);
-    emit itemDropped(this);
+    if (m_dragMoved)   // a bare click (or double-click) must not nudge/snap it
+        emit itemDropped(this);
 }
 
 
@@ -1069,7 +1085,8 @@ void TargetItem::confirmAndDelete()
                        "resolving.", "", boundPalettes.size());
     }
 
-    if (QMessageBox::question(nullptr, tr("Delete target"), question,
+    if (QMessageBox::question(scene() != nullptr ? scene()->views().value(0) : nullptr,
+                              tr("Delete target"), question,
                               QMessageBox::Yes | QMessageBox::No,
                               QMessageBox::No) != QMessageBox::Yes)
         return;

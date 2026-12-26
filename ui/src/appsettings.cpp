@@ -39,9 +39,11 @@
 #include <QTimer>
 #include <QTabWidget>
 
+#include "menusections.h"
 #include "statecolours.h"
 #include "showfeatures.h"
 #include "appsettings.h"
+#include "wledconfigcheck.h"
 #include "showtreeview.h"
 #include "measurementunits.h"
 #include "monitor.h"
@@ -116,7 +118,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
 
     // --- Appearance: this computer's, not the show's. Same settings the
     // View menu used to set (workspace/theme, workspace/tabLabelMode,
-    // workspace/showFooter*, the speed masters' beat). Applied on OK.
+    // the speed masters' beat). Applied on OK.
     {
         QGroupBox *winGroup = new QGroupBox(tr("Window"), appearancePage);
         QFormLayout *winForm = new QFormLayout(winGroup);
@@ -151,6 +153,14 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                          "sideways with Shift + the wheel, or a drag on the "
                                          "space between them."));
         winForm->addRow(QString(), m_scrollBarsCheck);
+        m_menuSectionsCheck = new QCheckBox(tr("Colour menu sections"), winGroup);
+        m_menuSectionsCheck->setObjectName(QStringLiteral("settingsColourMenuSections"));
+        m_menuSectionsCheck->setChecked(MenuSections::coloured());
+        m_menuSectionsCheck->setToolTip(tr("Right-click menus: this tab's own items on grey, what acts on the "
+                                           "selection the same way everywhere on a dim shade of the selection's "
+                                           "colour, and what takes something away on red. Off: plain menus, with "
+                                           "only what takes something away in red."));
+        winForm->addRow(QString(), m_menuSectionsCheck);
         // Moved here from the Window menu: a preference, not a window.
         m_shiftClickCheck = new QCheckBox(tr("Shift-click a tab to open it in a window"), winGroup);
         m_shiftClickCheck->setObjectName(QStringLiteral("settingsShiftClickBreaksOut"));
@@ -164,35 +174,13 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         QGroupBox *footGroup = new QGroupBox(tr("Footer"), appearancePage);
         footGroup->setObjectName(QStringLiteral("settingsFooter"));
         QVBoxLayout *footLayout = new QVBoxLayout(footGroup);
-        const struct { App::FooterChip chip; const char *name; const char *label; } chips[] = {
-            { App::FooterLoad,         "settingsFooterLoad",         QT_TR_NOOP("Show the engine load") },
-            { App::FooterPower,        "settingsFooterPower",        QT_TR_NOOP("Show the power estimate") },
-            { App::FooterGrandMaster,  "settingsFooterGrandMaster",  QT_TR_NOOP("Show the grand master") },
-            { App::FooterSpeedMasters, "settingsFooterSpeedMasters", QT_TR_NOOP("Show the speed masters") } };
-        /* The same setting as the footer's right-click (Q293): it is named
-           first, as the quicker way. */
-        QLabel *footHint = new QLabel(tr("Right-click the footer to show or hide a chip; the same "
-                                         "choice as here."), footGroup);
+        // Which chips show is chosen in one place, View ▸ Footer.
+        QLabel *footHint = new QLabel(tr("Choose what the footer shows in View ▸ Footer. Right-click "
+                                         "an item in the footer to hide it."), footGroup);
         footHint->setObjectName(QStringLiteral("settingsFooterHint"));
         footHint->setWordWrap(true);
         footHint->setStyleSheet(QStringLiteral("color: gray;"));
         footLayout->addWidget(footHint);
-        for (const auto &c : chips)
-        {
-            QCheckBox *box = new QCheckBox(tr(c.label), footGroup);
-            box->setObjectName(QString::fromLatin1(c.name));
-            box->setChecked(m_app->footerChipShown(c.chip));
-            const ShowFeatures::Feature f = ShowFeatures::Feature(App::footerChipFeature(c.chip));
-            if (!ShowFeatures::isOn(f))
-            {
-                // Off for the show: its switch is the one that brings it back.
-                box->setEnabled(false);
-                box->setToolTip(tr("%1 is off for this show: View ▸ Workspace ▸ Tabs & Features…")
-                                    .arg(ShowFeatures::label(f)));
-            }
-            footLayout->addWidget(box);
-            m_footerChecks.insert(int(c.chip), box);
-        }
         QFormLayout *beatForm = new QFormLayout();
         m_beatStyleCombo = new QComboBox(footGroup);
         m_beatStyleCombo->setObjectName(QStringLiteral("settingsFooterBeatStyle"));
@@ -458,7 +446,8 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         m_goGuardSpin->setToolTip(tr("A second GO, Back, Sub GO, Sub Back or Stop on the same cue list within "
                                      "this long of one that played is held, from any source: the laptop, "
                                      "the pad, the phone, the VC, OSC. The Run tab, the footer, the phone and "
-                                     "the pad say whose was taken. Emergency stop and Blackout are never "
+                                     "the pad say whose was taken. To catch up, keep pressing GO: the third "
+                                     "press and each one after it go through. Emergency stop and Blackout are never "
                                      "held. Off turns it off."));
         guardLabel->setToolTip(m_goGuardSpin->toolTip());
         guardLabel->setBuddy(m_goGuardSpin);
@@ -755,6 +744,14 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     netInfo->setWordWrap(true);
     netInfo->setStyleSheet("color: gray; font-size: 10px;");
     netLayout->addWidget(netInfo);
+    m_wledMaxBriCheck = new QCheckBox(tr("Fix on Device sets WLED pixels to full brightness"), netGroup);
+    m_wledMaxBriCheck->setObjectName(QStringLiteral("settingsWledForceMaxBrightness"));
+    m_wledMaxBriCheck->setChecked(WledConfigCheck::forceMaxBrightness());
+    m_wledMaxBriCheck->setToolTip(tr("Off (the default): a WLED's own brightness still scales "
+                                     "what this show sends its LEDs. On: Fix on Device turns on its "
+                                     "\"Force max brightness\", so the show's levels go out as sent "
+                                     "-- brighter, and more current. A setting of this machine."));
+    netLayout->addWidget(m_wledMaxBriCheck);
     mainLayout->addWidget(netGroup);
     updateTransmitAnywayButton();
 
@@ -983,6 +980,7 @@ void AppSettings::accept()
             m_app->doc()->setModified();
         }
         QSettings().setValue(App::rigNetworkGateSettingKey(), m_rigOnlyCheck->isChecked());
+        WledConfigCheck::setForceMaxBrightness(m_wledMaxBriCheck->isChecked());
         ioMap->setTransmitGateEnabled(m_rigOnlyCheck->isChecked());
     }
 
@@ -1029,11 +1027,10 @@ void AppSettings::accept()
         m_app->setTheme(theme);
     if (m_scrollBarsCheck->isChecked() != m_app->alwaysShowScrollBars())
         m_app->setAlwaysShowScrollBars(m_scrollBarsCheck->isChecked());
+    if (m_menuSectionsCheck->isChecked() != MenuSections::coloured())
+        MenuSections::setColoured(m_menuSectionsCheck->isChecked());
     if (m_shiftClickCheck->isChecked() != m_app->shiftClickBreaksOut())
         m_app->setShiftClickBreaksOut(m_shiftClickCheck->isChecked());
-    for (auto it = m_footerChecks.constBegin(); it != m_footerChecks.constEnd(); ++it)
-        if (it.value()->isChecked() != m_app->footerChipShown(App::FooterChip(it.key())))
-            m_app->setFooterChipShown(App::FooterChip(it.key()), it.value()->isChecked());
     const auto style = SpeedMasterButton::BeatStyle(m_beatStyleCombo->currentData().toInt());
     const auto when = SpeedMastersFooter::BeatWhen(m_beatWhenCombo->currentData().toInt());
     if (style != SpeedMastersFooter::beatStyle() || when != SpeedMastersFooter::beatWhen())

@@ -125,6 +125,8 @@ int PTouch::printDots(int tapeMm)
 {
     switch (tapeMm)
     {
+        case 6: return 32;
+        case 9: return 50;
         case 12: return 70;
         case 18: return 112;
         case 24: return 128;
@@ -371,6 +373,8 @@ void PTouchJob::run()
                                   [this]() { return isInterruptionRequested(); }, &done);
     if (!ok && done > 0)
         error += QLatin1Char('\n') + tr("%1 of %2 labels came out.").arg(done).arg(m_labels.size());
+    m_ok = ok;
+    m_message = error;
     emit printed(ok, error);
 }
 
@@ -393,7 +397,8 @@ void say(QLabel *status, const QString &text)
 }
 
 PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, int tapeMm,
-                                 const QString &saveText, QLabel *status)
+                                 const QString &saveText, QLabel *status, const QString &lead,
+                                 const std::function<void(bool, const QString &)> &done)
 {
     const QString title = PTouch::tr("Print on the P-touch");
     if (PTouchJob::isPrinting())
@@ -440,7 +445,8 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
                                        : PTouch::tr("Print %1 labels on the P-touch?").arg(labels.size()),
                     QMessageBox::Cancel, parent);
     ask.setObjectName(QStringLiteral("ptouchAsk"));
-    ask.setInformativeText(PTouch::tr("Over %1, on %2 tape, about %3 of it, cut after each label. "
+    ask.setInformativeText((lead.isEmpty() ? QString() : lead + QStringLiteral("\n\n"))
+                           + PTouch::tr("Over %1, on %2 tape, about %3 of it, cut after each label. "
                                       "The printer feeds a little blank tape first.")
                                .arg(PTouch::isConnected() ? PTouch::tr("USB") : PTouch::tr("Bluetooth"),
                                     tapeName(tapeMm), MeasurementUnits::formatLength(mm)));
@@ -452,11 +458,16 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
         return Cancelled;
     if (status != nullptr)
         say(status, PTouch::tr("Printing on the P-touch…"));
-    PTouchJob *job = PTouchJob::start(labels, tapeMm, [status](PTouchJob *job) {
+    PTouchJob *job = PTouchJob::start(labels, tapeMm, [status, done](PTouchJob *job) {
         // Gone with the dialog: the job goes on without it.
         if (status != nullptr)
             QObject::connect(job, &PTouchJob::printed, status, [status](bool ok, const QString &message) {
                 say(status, ok ? PTouch::tr("Printed.") : message);
+            });
+        if (done)
+            QObject::connect(job, &QThread::finished, qApp, [job, done]() {
+                job->wait();        // all the way out: another may start now
+                done(job->isOk(), job->message());
             });
     });
     if (job == nullptr && status != nullptr)

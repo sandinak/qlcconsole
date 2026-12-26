@@ -4,6 +4,23 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.1 (December 2026)
+
+A fix release: update before your next show.
+
+- **The Rig Overview no longer uses more and more memory, or crashes,** on a
+  show with WLED props.
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later they could move the wrong light, or none.
+- **Fixture groups:** a new group never takes a deleted group's number, and a
+  light that joins or leaves a group is right in every cue at once.
+- **Space in the Run tab's Cue # box is no longer a GO.** See
+  [Show Tree](show-tree.md).
+- **Show Review stops a show whose hazard key can't be pressed,** and names
+  the key. See [Show Review](show-review.md).
+- **The curtain line and number line stay under Stage** on the plot. See
+  [Lighting Studio](lighting-studio.md).
+
 ## 0.6.0 (December 2026)
 
 - **Spotters on phones.** A hazard can need several spotters, and each holds
@@ -151,7 +168,7 @@ This section covers 0.4.5 through 0.4.12.
   Operate. In Design, Blind, the Workbench, previews and Test buttons it
   stays off, and the emergency stop cuts it at once. See [Output
   rules](fixture-manager.md#output-rules).
-- **The Workbench opens Blind in Operate.** What you load there stays off
+- **The Workbench opens off the stage in Operate.** What you load there stays off
   the stage until **Play Live**.
 - **Two GOs a moment apart play one cue.** See [Two GOs at
   once](show-control.md#two-gos-at-once).
@@ -1400,7 +1417,7 @@ their house lights, relays and subs.
   **Spread, Grouping and Cross** rows of their own. Rename a row in place
   with **Return**, copy and paste cues with **⌘C / ⌘V**, and type **`help`**
   in the command line for every word with examples. See
-  [Group sets](show-tree.md#group-sets), [Child layers](show-tree.md#child-layers),
+  [Several groups as one](show-tree.md#several-groups-as-one), [Child layers](show-tree.md#child-layers),
   [Line aims](show-tree.md#line-aims) and [Help](show-tree.md#help).
 - **Show Tree: Library | Tree | Editor, and adding without dragging.** The
   Library is on the left now, beside the tree. **Return** or a double-click
@@ -1478,7 +1495,7 @@ their house lights, relays and subs.
   head type for each fixture, in a folder. The groups are listed — names,
   head counts, layout — before any is made. It replaces the two separate
   items. See
-  [Create Group(s) from Selection](fixture-manager.md#create-fixture-group-from-selection).
+  [New Fixture Group from Selection](fixture-manager.md#new-fixture-group-from-selection).
 
 ### Effects
 

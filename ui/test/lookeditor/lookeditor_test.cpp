@@ -776,6 +776,49 @@ void LookEditor_Test::aWledPaletteIsPickedByNameWithItsStrip()
     }
 }
 
+/* Grid Probe and Step Test Pattern check a rig: not on any show's tabs
+   (bench 12-22, one was kept in a cue by mistake), listed greyed with why
+   under Show All Effects, with fixtures or without. */
+void LookEditor_Test::testEffectsOnlyWithShowAll()
+{
+    Doc doc(this);
+    doc.effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    const EffectScriptCache *cache = doc.effectScriptRunner()->cache();
+    QVERIFY(EffectScriptCache::isTestEffect(cache->scriptMeta("Grid Probe")));
+    QVERIFY(!EffectScriptCache::isTestEffect(cache->scriptMeta("Fire")));
+
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("New Effect");
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    QVERIFY(!browser->tabNames().contains("Tests"));
+    QVERIFY(browser->tabNames().contains("Nature"));
+    browser->search()->setText("probe");
+    for (int i = 0; i < browser->list()->count(); ++i)
+        QVERIFY(browser->list()->item(i)->text() != "Grid Probe");
+    browser->search()->clear();
+
+    QToolButton *all = browser->showAllButton();
+    QVERIFY(all->isVisibleTo(browser));           // the way to them, no fixtures known
+    all->setChecked(true);
+    QVERIFY(browser->tabNames().contains("Tests"));
+    browser->search()->setText("probe");
+    bool found = false;
+    for (int i = 0; i < browser->list()->count(); ++i)
+    {
+        const QListWidgetItem *it = browser->list()->item(i);
+        if (it->text() == "Grid Probe")
+        {
+            found = true;
+            QVERIFY(it->toolTip().contains("test effect"));
+        }
+    }
+    QVERIFY(found);
+}
+
 void LookEditor_Test::effectsArePickedFromABrowserWithWledsOwn()
 {
     Doc doc(this);
@@ -2126,6 +2169,55 @@ void LookEditor_Test::aWavesLengthIsOneCycle()
     chase->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/color-chase.js");
     QVERIFY(doc.addPalette(chase));
     QVERIFY(EffectOrigin::scriptCycleParam(chase->scriptPath()).isEmpty());
+}
+
+/* "On the next GO:" on the Timing tab: a wave finishes or not. Its words
+   follow Runs, a new one's answer too until it is picked by hand; an effect
+   that is no wave has no such row. */
+void LookEditor_Test::aWaveSaysWhatTheNextGoDoes()
+{
+    Doc doc(this);
+    QLCPalette *look = aBreathe(doc);
+    QVERIFY(look != nullptr);
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    QComboBox *runs = ed.findChild<QComboBox *>("effectRuns");
+    QComboBox *go = ed.findChild<QComboBox *>("effectEarlyGo");
+    QVERIFY(runs != nullptr && go != nullptr);
+    QVERIFY(!go->isHidden());
+    QCOMPARE(runs->currentText(), QString("Loop"));
+    QCOMPARE(go->currentText(), QString("Stop with the cue"));
+    runs->setCurrentIndex(1);                                       // Once
+    QCOMPARE(go->currentText(), QString("Finish the wave"));
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoAuto);             // nothing picked yet
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(1);
+        ed.resize(900, 640);
+        ed.show();
+        QApplication::processEvents();
+        ed.grab().save(dir + "/lookeditor-next-go.png");
+        ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(0);    // it stays for the session
+    }
+
+    QSignalSpy changed(&ed, &LookEditor::paletteValueChanged);
+    go->setCurrentIndex(0);
+    QCOMPARE(go->currentText(), QString("Start over"));
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoStartOver);
+    QCOMPARE(changed.count(), 1);
+    go->setCurrentIndex(1);
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoFinish);
+    runs->setCurrentIndex(0);                                       // a loop, told to finish
+    QCOMPARE(go->currentText(), QString("Finish the wave"));
+
+    // Not a wave: no row
+    QLCPalette *chase = new QLCPalette(QLCPalette::Effect, &doc);
+    chase->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/color-chase.js");
+    QVERIFY(doc.addPalette(chase));
+    ed.setPalette(chase->id());
+    go = ed.findChild<QComboBox *>("effectEarlyGo");
+    QVERIFY(go == nullptr || go->isHidden());
 }
 
 /* A Fire Spread look, as the effect page shows it. */

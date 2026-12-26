@@ -23,6 +23,10 @@
 #include "fixturedefupdates_test.h"
 #include "fixturedefupdates.h"
 #include "qlcfixturedefcache.h"
+#include "showtreecontroller.h"
+#include "channelmodifier.h"
+#include "qlcpalette.h"
+#include "showreview.h"
 #include "showembedding.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -680,6 +684,146 @@ void FixtureDefUpdates_Test::aMissingModeIsRefused()
     QVERIFY2(r.failed.first().contains("3ch"), qPrintable(r.failed.first()));
     QCOMPARE(read(user("Test-Maker-Spot.qxf")), v1(kOld));
     QCOMPARE(fx->fixtureDef(), before);
+    delete doc;
+}
+
+/* The LM70's story: the same channels in the same places, but the new
+   version knows the strobe above the dimmer, and the speed runs the other
+   way. "Updating is safe" was said of it. */
+static QByteArray strobing(const QString &version, bool fixed)
+{
+    const QString dim = fixed
+        ? QStringLiteral("<Capability Min=\"0\" Max=\"7\">Light off</Capability>"
+                         "<Capability Min=\"8\" Max=\"134\">Dimming</Capability>"
+                         "<Capability Min=\"135\" Max=\"239\">Strobe from slow to fast</Capability>"
+                         "<Capability Min=\"240\" Max=\"255\">Light on</Capability>")
+        : QStringLiteral("<Capability Min=\"0\" Max=\"255\">Dimmer</Capability>");
+    const QString speed = fixed ? QStringLiteral("Slow to fast") : QStringLiteral("Fast to slow");
+    return QString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE FixtureDefinition>\n"
+                   "<FixtureDefinition xmlns=\"http://www.qlcplus.org/FixtureDefinition\">\n"
+                   "<Creator><Name>qlcconsole</Name><Version>%1</Version><Author>%2</Author></Creator>\n"
+                   "<Manufacturer>%3</Manufacturer><Model>%4</Model><Type>Moving Head</Type>\n"
+                   "<Channel Name=\"Pan\"><Group Byte=\"0\">Pan</Group><Capability Min=\"0\" Max=\"255\">%7</Capability></Channel>\n"
+                   "<Channel Name=\"Intensity\"><Group Byte=\"0\">Intensity</Group>%5</Channel>\n"
+                   "<Channel Name=\"Speed\"><Group Byte=\"0\">Speed</Group><Capability Min=\"0\" Max=\"255\">%6</Capability></Channel>\n"
+                   "<Mode Name=\"3ch\"><Channel Number=\"0\">Pan</Channel><Channel Number=\"1\">Intensity</Channel>"
+                   "<Channel Number=\"2\">Speed</Channel><Head><Channel>0</Channel><Channel>1</Channel></Head></Mode>\n"
+                   "</FixtureDefinition>\n")
+        .arg(version, kAuthor, kMake, kSpot, dim, speed, fixed ? QStringLiteral("Pan, reworded") : QStringLiteral("Pan"))
+        .toUtf8();
+}
+
+void FixtureDefUpdates_Test::aChannelThatMeansSomethingElseIsSaidFirst()
+{
+    const QString shipped = m_root->filePath("app/Fixtures/Test-Maker-Spot.qxf");
+    QVERIFY(write(shipped, strobing(kNew, true)));
+    QVERIFY(write(user("Test-Maker-Spot.qxf"), strobing(kOld, false), daysAgo(30)));
+    Doc *doc = startDoc(this, { shipped });
+    Fixture *one = addFixture(doc, "Spot 1", 0);
+    Fixture *two = addFixture(doc, "Spot 2", 10);
+    QVERIFY(one != nullptr && two != nullptr);
+    ChannelModifier noStrobe, curve;
+    noStrobe.setName("LED-No Strobe");
+    noStrobe.setModifierMap(QList<QPair<uchar, uchar> >() << qMakePair(uchar(0), uchar(0)) << qMakePair(uchar(255), uchar(134)));
+    curve.setName("Curve");
+    curve.setModifierMap(QList<QPair<uchar, uchar> >() << qMakePair(uchar(0), uchar(0)) << qMakePair(uchar(255), uchar(255)));
+    one->setChannelModifier(1, &noStrobe);
+    two->setChannelModifier(1, &curve);
+
+    // A look that dims it, one that sets the speed, one that only pans.
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setValue(255);
+    QVERIFY(doc->addPalette(full));
+    Scene *dims = new Scene(doc);
+    dims->setName("Dims");
+    dims->addFixture(one->id());
+    dims->addPalette(full->id());
+    doc->addFunction(dims);
+    Scene *speeds = new Scene(doc);
+    speeds->setName("Speeds");
+    speeds->setValue(two->id(), 2, 40);
+    doc->addFunction(speeds);
+    addScene(doc, "Pans", one);
+
+    const Scan s = scan(doc);
+    QCOMPARE(s.candidates.size(), 1);
+    const Impact im = impactOf(doc, s.candidates.first());
+    QVERIFY(!im.clean());
+    QVERIFY(im.refused.isEmpty());
+    QCOMPARE(im.confirm.size(), 2);             // not Pan: only its words changed
+    QVERIFY2(im.confirm.at(0).startsWith("Intensity") && im.confirm.at(0).contains("134")
+             && im.confirm.at(0).contains("Dims") && !im.confirm.at(0).contains("Pans")
+             && !im.confirm.at(0).contains("Speeds"), qPrintable(im.confirm.at(0)));
+    QVERIFY2(im.confirm.at(1).contains("now slow to fast, was fast to slow")
+             && im.confirm.at(1).contains("Speeds") && !im.confirm.at(1).contains("Dims"),
+             qPrintable(im.confirm.at(1)));
+    // The one that only kept it out of the strobe; never a curve.
+    QCOMPARE(im.modifiers, QStringList() << "LED-No Strobe on Spot 1");
+
+    // In a cue, the cue is named.
+    ShowTreeController *st = doc->showTree();
+    const quint32 production = st->addProduction("Show");
+    const quint32 list = st->addCueList(production, "Act 1");
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    QVERIFY(cue != ShowTree::invalidId());
+    ShowTree::Target target;
+    target.fixtures = { one->id() };
+    const quint32 layer = st->addLayer(cue, target);
+    ShowTree::Look look;
+    look.key = ShowTree::KeyDimmer;
+    look.palettes = { full->id() };
+    QVERIFY(st->setLayerLook(cue, layer, look));
+    const QStringList dimmed = cuesUsing(doc, { one, two }, 1);
+    QVERIFY2(dimmed.size() == 2 && dimmed.first().startsWith("cue ") && dimmed.first().contains("Act 1")
+             && dimmed.last() == "Dims", qPrintable(dimmed.join('|')));
+    QCOMPARE(cuesUsing(doc, { one, two }, 2), QStringList() << "Speeds");
+
+    // Nothing is written until it is confirmed.
+    QVERIFY(update(doc, s.candidates, UpdateLinkedOriginal, false).updated.isEmpty());
+    QCOMPARE(read(user("Test-Maker-Spot.qxf")), strobing(kOld, false));
+    one->setChannelModifier(1, nullptr);
+    two->setChannelModifier(1, nullptr);
+    delete doc;
+}
+
+void FixtureDefUpdates_Test::showReviewNamesAnOlderDefinitionInUse()
+{
+    auto review = [](Doc *doc, const QString &id) {
+        ShowReview::Options o;
+        o.checks << id;
+        o.record = false;
+        return doc->showReview()->run(o).findings;
+    };
+    // The folder's file, older than the app's.
+    const QString shipped = m_root->filePath("app/Fixtures/Test-Maker-Spot.qxf");
+    QVERIFY(write(shipped, strobing(kNew, true)));
+    QVERIFY(write(user("Test-Maker-Spot.qxf"), strobing(kOld, false), daysAgo(30)));
+    Doc *a = startDoc(this, { shipped });
+    QVERIFY(review(a, "FIX-03").isEmpty());         // no fixture uses it
+    Fixture *fx = addFixture(a, "Spot 1", 0);
+    QList<ReviewFinding> f = review(a, "FIX-03");
+    QCOMPARE(f.size(), 1);
+    QVERIFY2(f.first().message.contains("Spot 1") && f.first().message.contains("Test Maker Spot")
+             && f.first().message.contains("Intensity: full is now 134")
+             && f.first().message.contains("Speed: now slow to fast"), qPrintable(f.first().message));
+    QCOMPARE(f.first().jump, QString("status:definitions.outofdate"));
+    QCOMPARE(f.first().targets, QStringList() << QString("fx:%1").arg(fx->id()));
+    const QString show = m_root->filePath("shows/show.qlcc");
+    save(a, show);
+    delete a;
+
+    // The show's own copy, on a computer with the new one: said once.
+    QVERIFY(write(user("Test-Maker-Spot.qxf"), strobing(kNew, true)));
+    Doc *doc = startDoc(this);
+    open(doc, show);
+    f = review(doc, "FIX-03");
+    QCOMPARE(f.size(), 1);
+    QCOMPARE(f.first().jump, QString("status:embedded.differ"));
+    QVERIFY(review(doc, "FILE-03").isEmpty());
+    QVERIFY(!doc->showEmbedding()->compatibility(kKey).compatible);
+    // Updated: gone.
+    QVERIFY(doc->showEmbedding()->useComputers(kKey));
+    QVERIFY(review(doc, "FIX-03").isEmpty());
     delete doc;
 }
 

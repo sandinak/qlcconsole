@@ -88,7 +88,8 @@ places on the stage, show beams in 3D and print a plot.
 Why: a look built from groups and palettes ("the towers in blue") changes
 in one place when the rig changes; a look of raw channel values doesn't.
 
-1. Select fixtures on the plot ▸ **Create Fixture Group from Selection**, or
+1. Select fixtures on the plot ▸ right-click ▸ **Group ▸ New Fixture
+   Group (Light Together)…**, or
    lay a group out from the stage ([Creating a group](fixture-manager.md#creating-a-group)).
 2. Make palettes in the **Show Tree**'s **Library**: colour, dimmer, aim,
    beam, effects ([The Library](show-tree.md#the-library)).

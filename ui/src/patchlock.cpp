@@ -149,7 +149,7 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     lay->addWidget(m_text, 1);
     m_design = new QPushButton(tr("Design"), m_bar);
     m_design->setObjectName(QStringLiteral("patchLockDesign"));
-    m_design->setToolTip(tr("Go to Design mode (asks for the show's PIN when it has one)."));
+    m_design->setToolTip(tr("Go to Design mode (asks for the show's PIN if Show Settings say so)."));
     connect(m_design, &QPushButton::clicked, this, &PatchLock::designRequested);
     lay->addWidget(m_design);
     m_unlock = new QPushButton(tr("Unlock"), m_bar);

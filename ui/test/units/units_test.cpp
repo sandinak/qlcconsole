@@ -58,6 +58,7 @@
 #include "qlcfixturedef.h"
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
 #include "addrgbpanel.h"
 #include "lengthinputdialog.h"
 #include "lengthspinbox.h"
@@ -694,6 +695,7 @@ void Units_Test::dialogsFollowThePreference()
         { QStringLiteral("Curtain Line"), true, [mon](QWidget *) {
               mon->editStagePiece(MonitorProperties::CurtainPiece); }, {} },
         { QStringLiteral("Apron"), true, [mon](QWidget *) { mon->editStagePiece(MonitorProperties::ApronPiece); }, {} },
+        { QStringLiteral("Number Line"), true, [mon](QWidget *) { mon->slotAddNumberLine(); }, {} },
         { QStringLiteral("Network Topology"), true, {}, [doc]() -> QWidget * {
               return new NetworkTopologyDialog(doc, 0); } },
         { QStringLiteral("Network Report"), false, {}, [doc]() -> QWidget * { return new NetworkReportDialog(doc); } },
@@ -701,8 +703,8 @@ void Units_Test::dialogsFollowThePreference()
         { QStringLiteral("Fill with People"), true, {}, [props, &rig]() -> QWidget * {
               return new PerformersDialog(props, { rig.platformId }); } },
         { QStringLiteral("Add RGB Panel"), true, {}, [doc]() -> QWidget * { return new AddRGBPanel(nullptr, doc); } },
-        // H3: a hazard type's clearance (Show Settings ▸ Hazards ▸ Hazard types).
-        { QStringLiteral("Show Settings Hazards"), true, {}, [doc]() -> QWidget * {
+        // A hazard's clearance, said on its row (Show Settings ▸ Hazards).
+        { QStringLiteral("Show Settings Hazards"), false, {}, [doc]() -> QWidget * {
               QLCFixtureDef *def = new QLCFixtureDef();
               def->setManufacturer(QStringLiteral("Test"));
               def->setModel(QStringLiteral("Stage Flame"));
@@ -720,11 +722,18 @@ void Units_Test::dialogsFollowThePreference()
               flame->setFixtureDefinition(def, mode);
               flame->setAddress(200);
               doc->addFixture(flame);
-              OutputRuleKeeper *k = doc->outputRuleKeeper();
-              OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(flame);
-              row.clearanceMm = 4572.0;
-              k->setHazardTypes({ row }, k->hazardTypesGeneration());
+              flame->setHazardWords(4572.0, QString());
               return new ShowSettingsDialog(doc, nullptr, ShowSettingsDialog::Hazards); } },
+        // And typed: Fixture Properties ▸ Edit Limits….
+        { QStringLiteral("Hazard Limits"), true, {}, [doc]() -> QWidget * {
+              Fixture *jet = new Fixture(doc);
+              jet->setName(QStringLiteral("SL jet"));
+              jet->setChannels(1);
+              jet->setAddress(210);
+              doc->addFixture(jet);
+              jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+              jet->setHazardWords(4572.0, QString());
+              return new HazardLimitsDialog(doc, { jet->id() }); } },
     };
 
     QStringList problems;

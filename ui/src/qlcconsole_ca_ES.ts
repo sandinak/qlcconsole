@@ -12136,7 +12136,7 @@ Move them to this computer? The show file changes only when you save it, and Und
     </message>
     <message>
         <location filename="contextmenus.cpp" line="282"/>
-        <source>Create Fixture Group from Selection…</source>
+        <source>New Fixture Group from Selection…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15010,7 +15010,7 @@ Move them to this computer? The show file changes only when you save it, and Und
     </message>
     <message>
         <location filename="controlsurfaceboards.cpp" line="1017"/>
-        <source>Use Its Desk Roles…</source>
+        <source>Use Its GO, Back and Grand Master…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -16604,7 +16604,7 @@ Move them to this computer? The show file changes only when you save it, and Und
     <name>CreateFixtureGroup</name>
     <message>
         <location filename="createfixturegroup.ui" line="33"/>
-        <source>Create Fixture Group</source>
+        <source>New Fixture Group</source>
         <translation>Crear un Grup de Fixtures</translation>
     </message>
     <message>
@@ -24334,7 +24334,7 @@ Type %2 to treat it as a Light:</source>
     </message>
     <message>
         <location filename="fixturemanager.cpp" line="2007"/>
-        <source>Add the selected fixtures and groups to an existing group (a group comes in as a block), or make a new group of them: click the dropdown arrow and pick &quot;Create Fixture Group from Selection…&quot; at the bottom of the list.</source>
+        <source>Add the selected fixtures and groups to an existing group (a group comes in as a block), or make a new group of them: click the dropdown arrow and pick &quot;New Fixture Group from Selection…&quot; at the bottom of the list.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -40614,7 +40614,7 @@ Hold for ~3 seconds while the fixture resets.</source>
     </message>
     <message>
         <location filename="monitor/monitorgraphicsview.cpp" line="10521"/>
-        <source>Create Fixture Group from Selection…</source>
+        <source>New Fixture Group from Selection…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -1001,7 +1001,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     SEE(6, front() == "Show Tree", "(still the Show Tree tab)", QString("%1 is in front").arg(front()));
     walk.shot("wash-red-docked");
 
-    /* ---- 7. Play Live: Back to Blind, the wash on ---- */
+    /* ---- 7. Play Live: Take Off Stage, the wash on ---- */
     QToolButton *play = bench->findChild<QToolButton *>("workbenchPlay");
     QVERIFY(play != nullptr);
     SEE(7, play->isVisible() && play->isEnabled() && play->text() == "Play Live", "Press Play Live",
@@ -1010,7 +1010,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     FrameWatch frames(doc->inputOutputMap()->universes().first());
     QTest::mouseClick(play, Qt::LeftButton);
     QTRY_VERIFY(washOn(doc));
-    SEE(7, play->text() == "Back to Blind" && bench->playsLive(), "it changes to Back to Blind, and the wash comes on",
+    SEE(7, play->text() == "Take Off Stage" && bench->playsLive(), "it changes to Take Off Stage, and the wash comes on",
              QString("\"%1\", stage %2").arg(play->text(), numbers(stage(doc))));
     walk.shot("play-live");
 
@@ -1029,14 +1029,14 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QTest::qWait(1000);         // the stage, well after the click
     walk.shot("recorded");
 
-    /* ---- 9. Pass: no dip, still Back to Blind, Wash-Red after Announcer ---- */
+    /* ---- 9. Pass: no dip, still Take Off Stage, Wash-Red after Announcer ---- */
     int seen = 0;
     const QString dip = frames.dips(kWash, &seen);
     SEE(9, dip.isEmpty() && washOn(doc), "the wash stays on with no dip",
              dip.isEmpty() ? QString("%1 frames from Play Live to 1 s after Record, none under %2 once on; stage %3")
                                  .arg(seen).arg(kWash).arg(numbers(stage(doc)))
                            : "a dip: " + dip);
-    SEE(9, play->text() == "Back to Blind" && bench->playsLive(), "the button still says Back to Blind",
+    SEE(9, play->text() == "Take Off Stage" && bench->playsLive(), "the button still says Take Off Stage",
              QString("\"%1\"").arg(play->text()));
     const CueList *l = st->cueList(list);
     QStringList order;
@@ -1820,7 +1820,7 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     walk.shot("follows");
     iom->setGrandMasterValue(255);
 
-    /* This computer's desk: Control ▸ Control Surfaces… ▸ Desk Roles, the
+    /* This computer's desk: Control ▸ Control Surfaces… ▸ All Surfaces, the
        Grand Master row given the PMJ's Master (as its Learn sets it). */
     QString why;
     const bool assigned = desk->assignRole(DeskRecord::GrandMaster, 3, 32768, &why);
@@ -1830,7 +1830,7 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     {
         QTest::qWait(300);
         walk.shot("desk-roles", w);
-        NOTE(5, true, "Control ▸ Control Surfaces… ▸ Desk Roles", visibleTexts(w).join(" | "));
+        NOTE(5, true, "Control ▸ Control Surfaces… ▸ All Surfaces", visibleTexts(w).join(" | "));
         w->close();
     }
     QVERIFY(pmj->set(QStringLiteral("Master"), 127));
@@ -2153,10 +2153,19 @@ int main(int argc, char **argv)
     /* The I/O plugins: the real Art-Net output and the stub (a simulated
        board), and none of the host's own (its MIDI ports, its nodes). */
     QTemporaryDir plugins;
-#ifdef BENCHWALK_ARTNET
-    QFile::link(QStringLiteral(BENCHWALK_ARTNET), QDir(plugins.path()).filePath(QFileInfo(QStringLiteral(BENCHWALK_ARTNET)).fileName()));
+    // A link on Windows is a .lnk, which no plugin loader opens: copy them there.
+    const auto place = [&plugins](const QString &file) {
+        const QString to = QDir(plugins.path()).filePath(QFileInfo(file).fileName());
+#ifdef Q_OS_WIN
+        QFile::copy(file, to);
+#else
+        QFile::link(file, to);
 #endif
-    QFile::link(QStringLiteral(BENCHWALK_STUB), QDir(plugins.path()).filePath(QFileInfo(QStringLiteral(BENCHWALK_STUB)).fileName()));
+    };
+#ifdef BENCHWALK_ARTNET
+    place(QStringLiteral(BENCHWALK_ARTNET));
+#endif
+    place(QStringLiteral(BENCHWALK_STUB));
     qputenv("QLC_IOPLUGIN_DIR", plugins.path().toLocal8Bit());
     QApplication app(argc, argv);
     app.setAttribute(Qt::AA_Use96Dpi, true);

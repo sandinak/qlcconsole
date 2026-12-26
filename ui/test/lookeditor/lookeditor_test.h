@@ -68,6 +68,7 @@ private slots:
     /** "when selecting an effect we need a better way than a drop down ...
      *  AND for WLED based fixtures we should be selecting WLED effects". */
     void effectsArePickedFromABrowserWithWledsOwn();
+    void testEffectsOnlyWithShowAll();
     /** A WLED effect's palette is a dropdown of names, each with its strip;
      *  colour-slot palettes take the look's colours; picking sets the number. */
     void aWledPaletteIsPickedByNameWithItsStrip();
@@ -101,6 +102,7 @@ private slots:
     void aLengthShowsAndTakesTheChosenUnit();
     void theFollowSpotEditorSaysWhatItIsDoing();
     void aWavesLengthIsOneCycle();
+    void aWaveSaysWhatTheNextGoDoes();
     /** Fire Spread's Colours: Fire, its Front and Behind settings greyed
      *  until Front and Behind is chosen. */
     void fireSpreadOffersFrontAndBehindColours();

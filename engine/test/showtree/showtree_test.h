@@ -131,7 +131,8 @@ private slots:
      *  nothing"): a selected hit plays alone, as a cue does -- an empty
      *  one is a dark rig, also with a list running; Solo on a hit's layer
      *  plays only that layer. */
-    void anEmptyHitShowsNothingAndSoloShowsOnlyIt();
+    void anEmptyHitShowsItsCueAndSoloShowsOnlyIt();
+    void aPickedHitShowsOverItsCue();
     /** A running list that follows on by itself under the preview never
      *  flashes through: every cue of it is held, not only the one playing. */
     void anAutoFollowUnderThePreviewStaysOffStage();
@@ -198,6 +199,7 @@ private slots:
     void commandLineSetsSeveralCues();
     void commandLineCueNotesAndTimes();
     void commandLineLayerGroups();
+    void commandLineTargetMoves();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();
@@ -233,6 +235,11 @@ private slots:
 
     // P3: group sets, child layers, overlap
     void groupSetsAreOneTargetAndKeepTracking();
+    void aStageGroupInACueIsItsLightsOnly();
+    void aStageGroupInACueFollowsThePlot();
+    void aStageGroupIsSavedAsASetAnOlderBuildPlays();
+    void aStageGroupTypedByName();
+    void aSetIsTurnedIntoAFixtureGroup();
     void aLightAddedToAGroupLeavesTheLayerUnderIt();
     /** A target's fixtures are named as the fixture groups they make up,
      *  and a long remainder as a count ("this is a bit messy"). */
@@ -299,6 +306,10 @@ private slots:
     void recordLitTakesARunningLooksLayers();
     void lookCommands();
     void hitCommandMakesAndPlaysAHit();
+    void aCuesHitsAreNumbered();
+    void deletingAHitRenamesNoOther();
+    void hitNumbersAreSavedAndRead();
+    void hitsByNumberOnTheCommandLine();
     void hitForCueCommand();
     void anOlderLooksSectionKeepsItsName();
     void aFlashButtonPlaysAHitWhileHeld();

@@ -578,12 +578,15 @@ void ControlMap_Test::hitLampLitOnlyInItsPlace()
     const int before = m_stub->m_feedback.count();
     m_doc->outputRuleKeeper()->emergencyStop();
     tick(3);
-    QTest::qWait(200);
-    QSet<int> seen;
-    for (int i = before; i < m_stub->m_feedback.count(); ++i)
-        if (m_stub->m_feedback.at(i).first == 41)
-            seen.insert(m_stub->m_feedback.at(i).second);
-    QVERIFY2(seen.contains(255) && seen.contains(30), "the stop did not blink lit / dim after ALL OFF");
+    // Waited for, not timed: a machine that stalls runs a 20 ms timer once, not ten times.
+    auto blinked = [&]() {
+        QSet<int> seen;
+        for (int i = before; i < m_stub->m_feedback.count(); ++i)
+            if (m_stub->m_feedback.at(i).first == 41)
+                seen.insert(m_stub->m_feedback.at(i).second);
+        return seen.contains(255) && seen.contains(30);
+    };
+    QVERIFY2(QTest::qWaitFor(blinked, 5000), "the stop did not blink lit / dim after ALL OFF");
     QCOMPARE(lastLight(m_stub, 20), 30);   // and nothing else is ready after ALL OFF
     // The next GO ends it: lit and still.
     QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteOther));
@@ -1187,8 +1190,9 @@ void ControlMap_Test::aHitFires()
     QVERIFY(m_doc->function(coll)->isRunning());
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(255)));
     send(20, 0);
+    // However short the press, it is seen; then it ends by itself.
+    QTRY_VERIFY((tick(), !m_doc->function(coll)->isRunning()));
     tick(3);
-    QVERIFY(!m_doc->function(coll)->isRunning());
     // Dim, not dark: the hit's place is live, so a press would fire it (CS3).
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(30)));
 }
@@ -1576,338 +1580,40 @@ void ControlMap_Test::keysAreSavedWithTheShow()
     delete third;
 }
 
-void ControlMap_Test::thePadsRtTakesAHitOnly()
+void ControlMap_Test::thePadsRtTakesNoTrigger()
 {
+    // RT is held for the hit buttons (HitButtons): nothing goes on it, a hit neither.
     const KeyShow k = keyShow(m_doc);
     Scene *a = scene("A", 0);
     ControlMap *cm = m_doc->controlMap();
-    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
-    // Anything but a hit is refused there: a list's GO and Back, a cue, a scene, the stop, a job.
     const QList<ControlMap::Target> refused = { ControlMap::cueList(k.list), ControlMap::cueListBack(k.list),
                                                 ControlMap::cue(k.cue1), ControlMap::function(a->id()),
-                                                ControlMap::emergencyStop(),
+                                                ControlMap::hit(k.hit), ControlMap::emergencyStop(),
                                                 ControlMap::job(ControlMap::BlackoutTarget) };
     for (const ControlMap::Target &t : refused)
     {
-        cm->setBinding({ pad, rt, t, ControlMap::Toggle });
+        cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, t, ControlMap::Toggle });
         QVERIFY2(cm->binding(t) == nullptr, qPrintable(cm->targetName(t)));
     }
     QVERIFY(cm->isEmpty());
-    // Another pad control: refused, the hit too.
-    cm->setBinding({ pad, rt + 1, ControlMap::hit(k.hit), ControlMap::Toggle });
-    QVERIFY(cm->isEmpty());
-    // A hit: taken, acting the one way RT acts (Toggle), named as everywhere.
-    cm->setBinding({ pad, rt, ControlMap::hit(k.hit), ControlMap::Momentary, ControlMap::inList(k.list) });
-    QCOMPARE(cm->count(), 1);
-    const ControlMap::Binding *b = cm->binding(ControlMap::hit(k.hit));
-    QVERIFY(b != nullptr && ControlMap::isPad(*b));
-    QCOMPARE(b->mode, ControlMap::Toggle);
-    QCOMPARE(b->place, ControlMap::inList(k.list));
-    QVERIFY(cm->hasPadRtBindings());
-    QCOMPARE(cm->controlName(pad, rt), QString("Pad RT (R2)"));
-    QVERIFY(!cm->setMode(ControlMap::hit(k.hit), ControlMap::Momentary));
-    QCOMPARE(cm->binding(ControlMap::hit(k.hit))->mode, ControlMap::Toggle);
-    QVERIFY(cm->isButtonControl(pad, rt));
-    QVERIFY(!cm->learnSawFader(pad, rt));
-    // It moves place as any trigger does.
-    QVERIFY(cm->setPlace(ControlMap::hit(k.hit), ControlMap::everywhere()));
-    // RT is never a MIDI control: nothing on a real universe is the pad's RT here.
-    QVERIFY(!cm->isPadRt(0, rt));
-    // A board control beside RT (Q440): both stay; see aHitOnRtAndOnABoardControl.
-    cm->setBinding({ 0, kNote, ControlMap::hit(k.hit), ControlMap::Toggle });
-    QVERIFY(cm->hasPadRtBindings());
-    QCOMPARE(cm->count(), 2);
 }
 
-void ControlMap_Test::aHitOnRtAndOnABoardControl()
+void ControlMap_Test::aHitSavedOnThePadsRtIsTakenOff()
 {
     const KeyShow k = keyShow(m_doc);
     ControlMap *cm = m_doc->controlMap();
-    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
-    const ControlMap::Target hit = ControlMap::hit(k.hit);
-
-    // A board control first, then RT: both stay.
-    cm->setBinding({ 0, kNote, hit, ControlMap::Momentary });
-    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 2);
-    QVERIFY(cm->bindingIn(hit, true) != nullptr && cm->bindingIn(hit, false) != nullptr);
-    QCOMPARE(cm->bindingIn(hit, false)->channel, kNote);
-    QCOMPARE(cm->bindingIn(hit, false)->mode, ControlMap::Momentary);
-    QVERIFY(cm->hasPadRtBindings());
-    // The board's is "the" binding (what every other panel reads); each control finds its own.
-    QVERIFY(!ControlMap::isPad(*cm->binding(hit)));
-    QCOMPARE(cm->bindingsOn(pad, rt).count(), 1);
-    QCOMPARE(cm->bindingsOn(0, kNote).count(), 1);
-    // Another board control replaces only the board one; RT stays.
-    cm->setBinding({ 0, kNote + 1, hit, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 2);
-    QVERIFY(cm->bindingsOn(0, kNote).isEmpty());
-    QCOMPARE(cm->bindingsOn(0, kNote + 1).count(), 1);
-    QVERIFY(cm->hasPadRtBindings());
-    // The mode is the board control's; RT acts its one way.
-    QVERIFY(cm->setMode(hit, ControlMap::StartOnly));
-    QCOMPARE(cm->bindingIn(hit, false)->mode, ControlMap::StartOnly);
-    QCOMPARE(cm->bindingIn(hit, true)->mode, ControlMap::Toggle);
-    // One place for both.
-    QVERIFY(cm->setPlace(hit, ControlMap::inList(k.list)));
-    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
-    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
-
-    // Removing one leaves the other.
-    QVERIFY(cm->removeBindingIn(hit, true));
-    QVERIFY(!cm->hasPadRtBindings());
-    QVERIFY(cm->bindingIn(hit, false) != nullptr);
-    QVERIFY(!cm->removeBindingIn(hit, true));
-    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
-    QVERIFY(cm->removeBindingIn(hit, false));
-    QVERIFY(cm->hasPadRtBindings());
-    QVERIFY(cm->bindingIn(hit, false) == nullptr);
-    QVERIFY(cm->binding(hit) != nullptr);       // RT alone is still "its" binding
-    // RT first, then a board control: RT stays.
-    cm->setBinding({ 0, kNote, hit, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 2);
-    // Removing the hit takes both.
-    QVERIFY(cm->removeBinding(hit));
-    QVERIFY(cm->isEmpty());
-
-    // Two different hits on RT at one place: the rule is unchanged (the later replaces).
-    Scene *a = scene("A", 0);
-    Q_UNUSED(a);
-    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
-    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
-    cm->setBinding({ pad, rt, ControlMap::hit(second), ControlMap::Toggle });
-    QCOMPARE(cm->count(), 1);
-    QVERIFY(cm->binding(hit) == nullptr);
-    QVERIFY(cm->binding(ControlMap::hit(second)) != nullptr);
-    // RT still takes a hit only, with a board binding beside it.
-    cm->setBinding({ 0, kNote, ControlMap::hit(second), ControlMap::Toggle });
-    cm->setBinding({ pad, rt, ControlMap::cueList(k.list), ControlMap::Toggle });
-    QCOMPARE(cm->count(), 2);
-    QVERIFY(cm->binding(ControlMap::cueList(k.list)) == nullptr);
-}
-
-void ControlMap_Test::aHitOnRtAndABoardControlShareOnePlace()
-{
-    const KeyShow k = keyShow(m_doc);
-    ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Target hit = ControlMap::hit(k.hit);
-    cm->setBinding({ 0, kNote, hit, ControlMap::Toggle });
-    // RT set at a place: the board control follows it.
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, hit, ControlMap::Toggle,
-                     ControlMap::inList(k.list) });
-    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
-    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
-    // The board control set elsewhere: RT follows.
-    cm->setBinding({ 0, kNote + 1, hit, ControlMap::Toggle, ControlMap::everywhere() });
-    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::everywhere());
-
-    // A file with two places: loaded as one, the board control's.
+    // As 0.6 saved it, beside the same hit on a board's key: the board's stays.
     const QString xml = QString("<ControlMap>"
-                                "<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Hit\" ID=\"%2\" Scope=\"List\" ScopeOf=\"%3\"/>"
-                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%2\"/>"
+                                "<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Hit\" ID=\"%2\"/>"
+                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%2\" Scope=\"List\" ScopeOf=\"%3\"/>"
                                 "</ControlMap>").arg(kNote).arg(k.hit).arg(k.list);
-    cm->removeAll();
-    QXmlStreamReader r(xml.toUtf8());
-    QVERIFY(r.readNextStartElement());
-    QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->count(), 2);
-    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
-    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
-}
-
-void ControlMap_Test::aHitOnRtAndABoardControlNeedRoomAtOnePlace()
-{
-    const KeyShow k = keyShow(m_doc);
-    ControlMap *cm = m_doc->controlMap();
-    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
-    const ControlMap::Target a = ControlMap::hit(k.hit);
-    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
-    const ControlMap::Target x = ControlMap::hit(second);
-    const ControlMap::Place inL = ControlMap::inList(k.list);
-    QSignalSpy blocked(cm, &ControlMap::blocked);
-
-    // A: RT has A (everywhere) and X (in the list); the key has A. A's place moved to the
-    // list from the key would put X and A at one place on RT.
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
-    cm->setBinding({ pad, rt, x, ControlMap::Toggle, inL });
-    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 3);
-    QVERIFY(!cm->setPlace(a, inL));
-    cm->setBinding({ 0, kNote, a, ControlMap::Toggle, inL });
-    QCOMPARE(blocked.count(), 1);
-    QVERIFY2(blocked.last().at(0).toString().contains("Pad RT (R2)"), qPrintable(blocked.last().at(0).toString()));
-    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(x, true)->place, inL);
-    // The other direction: RT's A set into the list, the key's A at the key where X sits.
-    cm->removeAll();
-    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
-    cm->setBinding({ 0, kNote, x, ControlMap::Toggle, inL });
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 3);
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle, inL });
-    QCOMPARE(blocked.count(), 2);
-    QVERIFY2(blocked.last().at(0).toString().contains("Second"), qPrintable(blocked.last().at(0).toString()));
-    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
-    QVERIFY(!cm->setPlace(a, inL));
-    // Room somewhere else: fine, both move.
-    QVERIFY(cm->setPlace(a, ControlMap::inProduction(k.prod)));
-    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::inProduction(k.prod));
-    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::inProduction(k.prod));
-
-    // C: a list's GO on the key shadows A there once A is in that list: refused from RT, named.
-    cm->removeAll();
-    cm->setBinding({ 0, kNote, ControlMap::cueList(k.list), ControlMap::Toggle, inL });
-    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
-    QCOMPARE(cm->count(), 3);
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle, inL });
-    QVERIFY2(blocked.last().at(0).toString().contains("GO"), qPrintable(blocked.last().at(0).toString()));
-    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
-    QVERIFY(!cm->setPlace(a, inL));
-}
-
-void ControlMap_Test::aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes()
-{
-    QList<quint32> cues;
-    const quint32 listId = cueList(3, &cues);
-    ShowTreeController *st = m_doc->showTree();
-    quint32 prod = ShowTree::invalidId();
-    st->cueList(listId, &prod);
-    const quint32 hit = st->addHit(ShowTree::HitScope::Production, prod, "Stab");
-    ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Target t = ControlMap::hit(hit);
-    cm->setBinding({ 0, kNote, t, ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, t, ControlMap::Toggle,
-                     ControlMap::inCue(cues.at(1)) });
-    QCOMPARE(cm->count(), 2);
-    // Its cue deleted: both follow the hit to its place, one note for the hit.
-    QVERIFY(st->removeCue(cues.at(1)));
-    QCOMPARE(cm->bindingIn(t, false)->place, cm->bindingIn(t, true)->place);
-    QVERIFY(cm->bindingIn(t, true)->place != ControlMap::inCue(cues.at(1)));
-    QVERIFY(!cm->placeNote(t).isEmpty());
-    // Undo: both back at the cue.
-    QVERIFY(st->undo());
-    QCOMPARE(cm->bindingIn(t, false)->place, ControlMap::inCue(cues.at(1)));
-    QCOMPARE(cm->bindingIn(t, true)->place, ControlMap::inCue(cues.at(1)));
-    QVERIFY(cm->placeNote(t).isEmpty());
-    // Removing one control keeps the other's notes (and the other).
-    QVERIFY(st->removeCue(cues.at(1)));
-    QVERIFY(!cm->placeNote(t).isEmpty());
-    QVERIFY(cm->removeBindingIn(t, true));
-    QVERIFY(cm->bindingIn(t, false) != nullptr);
-    QVERIFY(!cm->placeNote(t).isEmpty());
-}
-
-void ControlMap_Test::aHitOnRtAndABoardControlAreHeldTogetherWhenRtHasNoRoom()
-{
-    QList<quint32> cues;
-    const quint32 listId = cueList(3, &cues);
-    ShowTreeController *st = m_doc->showTree();
-    quint32 prod = ShowTree::invalidId();
-    st->cueList(listId, &prod);
-    const quint32 hitA = st->addHit(ShowTree::HitScope::Production, prod, "Stab");
-    const quint32 hitX = st->addHit(ShowTree::HitScope::Production, prod, "Swell");
-    ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Target a = ControlMap::hit(hitA);
-    const ControlMap::Target x = ControlMap::hit(hitX);
-    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
-    const ControlMap::Place cue5 = ControlMap::inCue(cues.at(1));
-    // RT has A at the cue and X at the production; the key has A at the cue.
-    cm->setBinding({ pad, rt, x, ControlMap::Toggle, ControlMap::inProduction(prod) });
-    cm->setBinding({ 0, kNote, a, ControlMap::Toggle, cue5 });
-    cm->setBinding({ pad, rt, a, ControlMap::Toggle, cue5 });
-    QCOMPARE(cm->count(), 3);
-    // The cue goes: A would move to its own place (the production), which RT's X holds.
-    // The key alone has room, but the pair works in one place: nothing steps through.
-    QVERIFY(st->removeCue(cues.at(1)));
-    QCOMPARE(cm->bindingIn(a, false)->place, cm->bindingIn(a, true)->place);
-    QCOMPARE(cm->bindingsOn(pad, rt).count(), 2);
-    QVERIFY(cm->bindingIn(a, true)->place != cm->bindingIn(x, true)->place);
-    QCOMPARE(cm->bindingIn(a, true)->place, cue5);          // held where it was, said
-    QVERIFY(!cm->placeNote(a).isEmpty());
-}
-
-void ControlMap_Test::aHitOnRtAndABoardControlKeepRtsPlaceWhenAFileHasNoRoom()
-{
-    const KeyShow k = keyShow(m_doc);
-    ControlMap *cm = m_doc->controlMap();
-    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
-    // RT holds X in the list; the file puts A on the key in that list and on RT everywhere.
-    const QString xml = QString("<ControlMap>"
-                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%1\" Scope=\"List\" ScopeOf=\"%3\"/>"
-                                "<Trigger Universe=\"0\" Channel=\"%4\" Target=\"Hit\" ID=\"%2\" Scope=\"List\" ScopeOf=\"%3\"/>"
-                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%2\"/>"
-                                "</ControlMap>").arg(second).arg(k.hit).arg(k.list).arg(kNote);
-    cm->removeAll();
-    QXmlStreamReader r(xml.toUtf8());
-    QVERIFY(r.readNextStartElement());
-    QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->count(), 3);
-    // No step-through is made: A on RT keeps its own place.
-    QCOMPARE(cm->bindingIn(ControlMap::hit(k.hit), true)->place, ControlMap::everywhere());
-    QCOMPARE(cm->bindingIn(ControlMap::hit(k.hit), false)->place, ControlMap::inList(k.list));
-    QCOMPARE(cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel).count(), 2);
-}
-
-void ControlMap_Test::aHitOnRtAndOnABoardControlIsSaved()
-{
-    const KeyShow k = keyShow(m_doc);
-    ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Target hit = ControlMap::hit(k.hit);
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, hit, ControlMap::Toggle,
-                     ControlMap::inList(k.list) });
-    cm->setBinding({ 0, kNote, hit, ControlMap::Momentary, ControlMap::inList(k.list) });
-    QCOMPARE(cm->count(), 2);
-    const QList<ControlMap::Binding> before = cm->bindings();
-    const QByteArray xml = saveShow(m_doc);
-    QVERIFY2(xml.contains("Pad=\"RT\""), xml.constData());
-    Doc *other = new Doc(this);
-    QVERIFY(loadShow(other, xml));
-    QCOMPARE(other->controlMap()->count(), 2);
-    QCOMPARE(other->controlMap()->bindings(), before);
-    QVERIFY(other->controlMap()->bindingIn(hit, true) != nullptr);
-    QVERIFY(other->controlMap()->bindingIn(hit, false) != nullptr);
-    // Saved again, the same two triggers.
-    const QByteArray again = saveShow(other);
-    QVERIFY(again.contains("Pad=\"RT\""));
-    QCOMPARE(again.count("<Trigger "), xml.count("<Trigger "));
-    delete other;
-}
-
-void ControlMap_Test::thePadsRtIsSavedWithTheShow()
-{
-    const KeyShow k = keyShow(m_doc);
-    ControlMap *cm = m_doc->controlMap();
-    // An old show (no pad): loads and saves as it was.
-    cm->setBinding({ 0, kNote, ControlMap::hit(k.hit), ControlMap::Toggle });
-    const QByteArray old = saveShow(m_doc);
-    QVERIFY(!old.contains("Pad="));
-    Doc *was = new Doc(this);
-    QVERIFY(loadShow(was, old));
-    QCOMPARE(was->controlMap()->bindings(), cm->bindings());
-    QVERIFY(!was->controlMap()->hasPadRtBindings());
-    QVERIFY(!saveShow(was).contains("Pad="));
-    delete was;
-
-    // On RT at a place: Pad="RT" for its control, its place as any trigger's.
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(k.hit), ControlMap::Toggle,
-                     ControlMap::inList(k.list) });
-    const QList<ControlMap::Binding> before = cm->bindings();
-    const QByteArray xml = saveShow(m_doc);
-    const QByteArray line = QString("<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%1\" Scope=\"List\" ScopeOf=\"%2\"/>")
-                                .arg(k.hit).arg(k.list).toUtf8();
-    QVERIFY2(xml.contains(line), xml.constData());
-    QVERIFY(!xml.contains("Universe=\"4294967293\""));
-    Doc *other = new Doc(this);
-    QVERIFY(loadShow(other, xml));
-    QCOMPARE(other->controlMap()->bindings(), before);
-    QVERIFY(other->controlMap()->hasPadRtBindings());
-    QVERIFY(saveShow(other).contains(line));
-    delete other;
+    QXmlStreamReader first(xml.toUtf8());
+    QVERIFY(first.readNextStartElement());
+    QVERIFY(cm->loadXML(first));
+    QCOMPARE(cm->count(), 1);
+    QVERIFY(!ControlMap::isPad(*cm->binding(ControlMap::hit(k.hit))));
+    QVERIFY(cm->keptTriggers().isEmpty());
+    QVERIFY(!saveShow(m_doc).contains("Pad="));
 
     // A file's RT trigger on a cue list (a hand edit), or a pad control this
     // build does not know: kept as it came, never armed, saved back.
@@ -1917,9 +1623,8 @@ void ControlMap_Test::thePadsRtIsSavedWithTheShow()
     QVERIFY(r.readNextStartElement());
     QVERIFY(cm->loadXML(r));
     QVERIFY(cm->isEmpty());
-    QVERIFY(!cm->hasPadRtBindings());
     QCOMPARE(cm->keptTriggers().count(), 2);
-    QVERIFY2(cm->keptTriggers().at(0).why.contains("hit only"), qPrintable(cm->keptTriggers().at(0).why));
+    QVERIFY2(cm->keptTriggers().at(0).why.contains("hit buttons"), qPrintable(cm->keptTriggers().at(0).why));
     const QByteArray saved = saveShow(m_doc);
     QVERIFY2(saved.contains(onList.toUtf8()), saved.constData());
     QVERIFY2(saved.contains(onLt.toUtf8()), saved.constData());
@@ -4524,8 +4229,8 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     for (quint32 h : { stab, one, two, later })
         QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit Stab"));
-    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit H1 Stab"));
+    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
     QVERIFY(st->hitSubGoText(stab).startsWith("Sub GO fires this while cue "));
 
     const quint32 kSub = kNote + 6;
@@ -4540,7 +4245,7 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(stab));
     QVERIFY(!on(later));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Stab"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Stab"));
     send(kSub, 127); send(kSub, 0); tick(4);
     QVERIFY(!on(stab));
     QVERIFY(!on(later));
@@ -4550,12 +4255,12 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     QCOMPARE(st->runningCue(listId), cues.at(1));
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(one) && !on(two));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(2);
     QVERIFY(on(two));
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Aah (2 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H2 Aah (2 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(4);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
     QVERIFY(!on(one));
 
     // GO on: the hits Sub GO left on end with their cue.
@@ -4585,7 +4290,7 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
         litHit(m_doc, h);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
     QVERIFY(st->setHitsOnSubGo({ b }, false));
-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires Ooh, Yeah in turn"));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires H1 Ooh, H3 Yeah in turn"));
 
     const quint32 kSub = kNote + 6;
     cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
@@ -4597,13 +4302,13 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
     QCOMPARE(st->runningCue(listId), cues.at(0));
 
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Yeah (2 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H3 Yeah (2 of 2)"));
     QVERIFY(on(a) && on(c));
     QVERIFY2(!on(b), "Sub GO fired a hit not chosen for it");
     send(kSub, 127); send(kSub, 0); tick(4);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
     QVERIFY(!on(b));
 
     // None chosen: refused, with the reason on the footer.
@@ -4632,7 +4337,7 @@ void ControlMap_Test::subGoNamesAnUnnamedHit()
     litHit(m_doc, hit);
     QVERIFY(st->cue(hit) != nullptr && st->cue(hit)->name.isEmpty());
     const QString label = st->hitName(hit);
-    QVERIFY2(QRegularExpression("^Hit \\d+$").match(label).hasMatch(), qPrintable(label));
+    QVERIFY2(QRegularExpression("^H\\d+$").match(label).hasMatch(), qPrintable(label));
     QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit %1").arg(label));
 
     const quint32 kSub = kNote + 6;
@@ -4674,8 +4379,8 @@ void ControlMap_Test::subGoHoldsAFlashHit()
     QVERIFY(f->isRunning());
     tick(3);
     QVERIFY2(f->isRunning(), "a held Flash let go before its release");
-    send(kSub, 0); tick(4);
-    QVERIFY(!f->isRunning());
+    send(kSub, 0);
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4722,7 +4427,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
         QVERIFY2(sc->run(r, route), qPrintable(ShowControl::routeName(route)));
         tick(4);
         QVERIFY2(!f->isRunning(), qPrintable("the second press did nothing: " + ShowControl::routeName(route)));
-        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit Blinder off"));
+        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit H1 Blinder off"));
     }
 
     // The Run tab's button: a Flash. A second press while it is held says it did nothing.
@@ -4736,8 +4441,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
     QVERIFY(!sc->subGoRelease(ShowControl::RouteKey));  // another route's release: not this one's
     QVERIFY(f->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY(!f->isRunning());
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4779,11 +4483,10 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     QCOMPARE(sc->subGoHeldCount(), 2);
     send(kSub, 0); tick(4);                         // the board's key let go: Ooh
     QCOMPARE(sc->subGoHeldCount(), 1);
-    QVERIFY(!f1->isRunning());
+    QTRY_VERIFY((tick(), !f1->isRunning()));
     QVERIFY(f2->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
+    QTRY_VERIFY2((tick(), !f1->isRunning() && !f2->isRunning()), "a held Flash never let go");
     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
@@ -4858,7 +4561,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
     send(kNote, 127); send(kNote, 0); tick(3);
     QCOMPARE(st->runningCue(listId), cues.at(0));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
 
     // GO on, then Back to the cue: Ooh again, not Aah.
     send(kNote, 127); send(kNote, 0); tick(6);
@@ -4870,7 +4573,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
     tick(6);
     QCOMPARE(st->runningCue(listId), cues.at(0));
     send(kSub, 127); send(kSub, 0); tick(2);
-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4921,7 +4624,7 @@ void ControlMap_Test::subGoFromAnotherThreadFiresTheHitOnTheMainThread()
     tick(3);                                        // which the timer then plays
     QVERIFY(f->isRunning());
     QVERIFY2(saidOn == mainThread, "the hit's outcome was said off the main thread");
-    QCOMPARE(said, QString("Sub GO: hit Stab"));
+    QCOMPARE(said, QString("Sub GO: hit H1 Stab"));
     disconnect(sc, &ShowControl::commandHandled, this, nullptr);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
@@ -5443,7 +5146,7 @@ void ControlMap_Test::aSongPlaceInAFileLoadsLive()
     QVERIFY(spotter != OutputRuleKeeper::kNoSpotter);
     const ControlMap::Place song2 = ControlMap::inSong(listId, "2");
     cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, song2 });
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(hit), ControlMap::Toggle, song2 });
+    cm->setBinding({ 0, kNote + 1, ControlMap::hit(hit), ControlMap::Toggle, song2 });
     cm->setBinding({ 0, 7, ControlMap::spotterStatus(spotter), ControlMap::StartOnly });
     const QList<ControlMap::Binding> before = cm->bindings();
     QCOMPARE(before.count(), 3);
@@ -5458,7 +5161,6 @@ void ControlMap_Test::aSongPlaceInAFileLoadsLive()
              qPrintable(ocm->keptTriggers().isEmpty() ? QString() : ocm->keptTriggers().first().why));
     QCOMPARE(ocm->bindings(), before);
     QVERIFY(ocm->placeNote(ControlMap::function(a->id())).isEmpty());
-    QVERIFY(ocm->hasPadRtBindings());
     QString key;
     QCOMPARE(other->showTree()->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
     QCOMPARE(key, QString("2"));
@@ -5469,7 +5171,7 @@ void ControlMap_Test::aSongPlaceInAFileLoadsLive()
     ocm->setSelectedTargets({ ControlMap::cue(cues.at(0)) });
     QVERIFY(!ocm->isArmedOnControl(*ocm->binding(ControlMap::function(a->id()))));
     ocm->setSelectedTargets({});
-    // Operate: the pad's RT fires the song hit in song 2's cues, not in song 3's.
+    // Operate: its key fires the song hit in song 2's cues, not in song 3's.
     other->setMode(Doc::Operate);
     Chaser *ch = qobject_cast<Chaser *>(other->function(other->showTree()->cueList(listId)->chaser));
     QVERIFY(ch != nullptr);
@@ -5485,11 +5187,11 @@ void ControlMap_Test::aSongPlaceInAFileLoadsLive()
     for (int i = 0; i < 4 && other->showTree()->runningCue(listId) != cues.at(2); ++i)
         next();
     QCOMPARE(other->showTree()->runningCue(listId), cues.at(2));
-    QCOMPARE(ocm->padRtHits(), QList<quint32>({ hit }));
+    QVERIFY(ocm->isArmedOnControl(*ocm->binding(ControlMap::hit(hit))));
     next();
     next();
     QCOMPARE(other->showTree()->runningCue(listId), cues.at(4));
-    QVERIFY(ocm->padRtHits().isEmpty());
+    QVERIFY(!ocm->isArmedOnControl(*ocm->binding(ControlMap::hit(hit))));
     ch->stop(FunctionParent::master());
     for (int t = 0; t < 3; ++t)
         other->masterTimer()->timerTick();

@@ -57,8 +57,10 @@ private slots:
     void newLayerTreeCueStack();
     /** The submenu: its items, why one is disabled, the extras. */
     void selectionMenu();
-    /** The plot's menu: Selection ▸ with Create Fixture Group, and the map
+    /** The plot's menu: Selection ▸ with New Fixture Group, and the map
      *  layer action renamed. */
+    /** Use in Cue ▸ Choose a Cue… and Recent Cues ▸ */
+    void useInACueThatIsNotOpen();
     void plotMenu();
 
     /** One group exactly: that group; a part of one: discrete. */

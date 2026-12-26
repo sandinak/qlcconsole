@@ -30,6 +30,7 @@
 #include "showtreemodel.h"
 
 class Doc;
+class FixtureGroup;
 
 /** @addtogroup engine Engine
  * @{
@@ -98,6 +99,8 @@ class Doc;
  *   move 0.0.3 after 0.0.7       as a drag: numbered to fit its new place
  *   fade 3 0.0.3 thru 0.0.5      hold, track, block, cueonly, default too: the
  *                                cues named, not the selected one
+ *   target Announcer to DSC      the cue moves that stage target there: a mark
+ *                                of the show, a stage area, home or off stage
  *   note Wait for the bow · needswork [off] [0.0.3 …]
  *   timecode 00:01:23:10 [0.0.3] · called at 1:02.5 [0.0.3]
  *   add USTs [to Towers] · remove USTs [from Towers]   a layer's groups
@@ -315,7 +318,7 @@ public:
     /** `vcpage`: Make VC page for the looks of Looks section @a listId in
      *  @a folder ("": all of them) -- the VC is the UI's. Returns false
      *  (and @a message why) when nothing was made. */
-    typedef std::function<bool(quint32 listId, const QString &folder, QString *message)> VcPageMaker;
+    typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
 
 public:
@@ -356,6 +359,13 @@ private:
 
     QStringList groupNames() const;
     QStringList setNames() const;
+    /** The Stage Groups with lights in them, by lower-case name, and their
+     *  names as written. */
+    QHash<QString, quint32> stageGroups() const;
+    QStringList stageGroupNames() const;
+    /** Fixture group @a grp (null: a new one) named @a name, made of @a of's
+     *  groups, which it follows, and its fixtures. */
+    FixtureGroup *makeGroup(FixtureGroup *grp, const QString &name, const ShowTree::Target &of);
     /** Stage targets (points, areas, lines) by name: what `aim` takes. */
     QStringList stageTargetNames() const;
     /** Groups (and, for those in a folder, "Movers/Front/Spots"), then
@@ -377,6 +387,11 @@ private:
      *  names / folders. */
     QStringList paletteFolders() const;
     QStringList lookNames(const Context &context) const;
+    /** The hits' numbers for Tab: the selected cue's "H1", then every cue's of the list, "1.1.2.H1" */
+    QStringList hitCodes(const Context &context) const;
+    /** The hit @a code names in @a context (ShowTreeController::hitOfCode()): "1.1.2.H1" in the
+     *  selected list, "H1" at the selected cue (a selected hit's own; none: the cue on stage). */
+    quint32 hitOfCode(const QString &code, const Context &context) const;
     QStringList lookFolderNames(const Context &context) const;
     /** "colour" -> QLCPalette::Color for `palette <type>`; Undefined: no. */
     static int paletteTypeWord(const QString &word);
@@ -384,6 +399,8 @@ private:
     /** `palette …` and `look …`: palette housekeeping and the Looks
      *  section (R2, R3). */
     Result runPalette(const QString &line, const Context &context);
+    /** A hit by its number, @a code: selects @a hit (invalid: says there is none); @a rest renames it. */
+    Result runHitCode(const QString &rest, const QString &code, quint32 hit, const Context &context);
     Result runLook(const QString &line, const Context &context);
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named

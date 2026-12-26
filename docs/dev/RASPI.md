@@ -8,11 +8,18 @@ carries Qt 6.8.2, so the package depends on it (small, updates with the OS),
 `apt remove` takes it all away, and the udev rules, MIME type and icons go
 where the system looks. The x86_64 AppImage stays the generic Linux build.
 
+**Internal, not published** (owner, 2026-12-23): it is a maintained build
+target, built and checked with every release (`make pi`, RELEASE.md step 7),
+but no release carries it and `make attach` refuses it, until the owner
+changes their mind. Pi users build from source (sections 1 to 3).
+
 Build it on the Pi from a committed revision (never the Pi's own checkout;
 about 35 to 45 min at -j3, `nice -n 10`, one build at a time on that host):
 
 ```sh
 platforms/linux/make-pi-deb.sh --remote rpi5 [--rev SHA]     # result in dist/
+platforms/linux/check-pi-deb.sh dist/qlcconsole_*_arm64.deb --host rpi5   # contents, and it runs
+make pi REV=vX.Y.Z                                           # both, on rpi5
 ```
 
 Install, check and remove on the Pi:
@@ -162,8 +169,7 @@ cp ShowChoir-Classroom.qlcc run.qlcc        # run a copy; the original stays pri
 QT_QPA_PLATFORM=offscreen ~/git/qlcconsole/build/main/qlcconsole -d 0 -o $HOME/qlc-smoke/run.qlcc > app.log 2>&1 &
 P=$!; sleep 30
 ps -o etime=,%cpu=,rss= -p $P
-# Clean quit: the app has no SIGTERM handler, so ask Qt to quit.
-sudo gdb -p $P -batch -ex "call (void)_ZN16QCoreApplication4quitEv()" >/dev/null 2>&1
+kill -USR2 $P                              # saves and quits (in Design)
 wait $P; echo exit=$?
 ```
 

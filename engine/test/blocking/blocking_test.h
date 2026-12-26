@@ -37,6 +37,19 @@ private slots:
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();
+    /** Moves in a cue: recorded for that cue on, never before it. */
+    void aRecordedMoveChangesThatCueAndTheOnesAfter();
+    void aSharedSetIsCopiedForTheCueRecorded();
+    void sendingHomeAndDeletingAMove();
+    void movingTheHomeLeavesRecordedPlaces();
+    void recordingEndsWithItsCueAndDesign();
+    void theStickInDesignMovesTheHomeUnlessRecording();
+    /** A board's fader on a move: tried part way, never in the show. */
+    void aMoveIsTriedPartWayInThePreviewOnly();
+    void aHitOverACueKeepsItsRecordedMoves();
+    void theLayersAimedAtATarget();
+    /** The stage areas and the show's marks: a move goes to one by name. */
+    void aMoveGoesToAPointByName();
 
 private:
     Doc *m_doc = nullptr;

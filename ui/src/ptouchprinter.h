@@ -81,7 +81,7 @@ public:
 
     /** Dots an inch, both ways. */
     static constexpr int kDpi = 180;
-    /** Dots across what a tape @p tapeMm wide prints (12: 70, 18: 112, 24: 128); 0: not a tape it takes. */
+    /** Dots across what a tape @p tapeMm wide prints (6: 32, 9: 50, 12: 70, 18: 112, 24: 128); 0: not a tape it takes. */
     static int printDots(int tapeMm);
     /** The dot of the 128 on the head the print starts at. */
     static int firstDot(int tapeMm);
@@ -130,6 +130,9 @@ public:
     static PTouchJob *start(const QList<QImage> &labels, int tapeMm,
                             const std::function<void(PTouchJob *)> &listen = nullptr);
     static bool isPrinting();
+    /** How it went, once finished() (another may start then). */
+    bool isOk() const { return m_ok; }
+    QString message() const { return m_message; }
 
 signals:
     /** @p ok, or why not in @p message (words for the user). */
@@ -143,6 +146,8 @@ private:
 
     QList<QImage> m_labels;
     int m_tapeMm;
+    bool m_ok = false;
+    QString m_message;
 };
 
 class QWidget;
@@ -161,9 +166,11 @@ namespace PTouchUi
     /** Prints @p labels on the P-touch: asks first (how many, on what
      *  tape), and, with none on USB or paired, says how to connect it, or to use
      *  P-touch Editor with @p saveText ("Save PNGs…"). Progress and the end
-     *  go on @p status. */
+     *  go on @p status. @p lead: said first in the box ("Load 9 mm tape…").
+     *  @p done: how it went, once it has, on the GUI thread. */
     QLC_UI_EXPORT Answer print(QWidget *parent, const QList<QImage> &labels, int tapeMm,
-                               const QString &saveText, QLabel *status);
+                               const QString &saveText, QLabel *status, const QString &lead = QString(),
+                               const std::function<void(bool, const QString &)> &done = nullptr);
 }
 
 /** @} */

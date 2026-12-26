@@ -256,7 +256,10 @@ private:
     class DeskRecord *m_deskRecord = nullptr;
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
+    class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class ReadyCheck *m_readyCheck = nullptr;
+    class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
     class GoLog *m_goLog = nullptr;
@@ -780,7 +783,8 @@ public:
      *  that function releases its faders). Must be called on the timer thread
      *  with the tick's live @p universes. Caller decides whether to invoke. */
     void captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                         bool append = false) const;
+                         bool append = false,
+                         const QSet<quint32> *only = nullptr) const;
 
 private:
     ProgrammerController *m_programmer = nullptr;
@@ -1014,6 +1018,9 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** The same, by name: for a list or menu people read. */
+    QList <FixtureGroup*> fixtureGroupsByName() const;
+
     /** Whether a new group may have ID @p id: no group has it, no deleted
      *  group had it, and nothing in the show names it (a show saved before
      *  the deleted ones were kept track of). */
@@ -1023,6 +1030,9 @@ signals:
     void fixtureGroupAdded(quint32 id);
     void fixtureGroupRemoved(quint32 id);
     void fixtureGroupChanged(quint32 id);
+    /** What is in a Stage Group (on the plot) may have changed:
+     *  MonitorProperties::stageGroupsChanged(), or a light mounted. */
+    void stageGroupsChanged();
 
 private slots:
     /** Catch fixture group property changes */
@@ -1321,9 +1331,17 @@ public:
     /** Whether opening the show goes to Operate, and the PIN that leaving
      *  Operate asks for (the show's settings; App acts on them) */
     class ShowOperate *operateSettings() const { return m_operate; }
+    /** Which buttons of the game controller and the boards fire which hits */
+    class HitButtons *hitButtons() const { return m_hitButtons; }
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** "Are you ready?": every crew station and hazard spotter asked at once
+     *  (live, never saved) */
+    class ReadyCheck *readyCheck() const { return m_readyCheck; }
+    /** Where the curtains, lifts and turntables are, and what GO or Back
+     *  would move, in words */
+    class StageMachines *stageMachines() const { return m_stageMachines; }
     /** Teaching mode (a flag saved with the show; docs/features/teaching.md) */
     class TeachingSettings *teachingSettings() const { return m_teaching; }
     /** Show Review: the show's acceptances and its last review

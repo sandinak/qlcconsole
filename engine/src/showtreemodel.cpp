@@ -1799,6 +1799,10 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Override"), QStringLiteral("1"));
             if (list.looks && !cue.subGo)
                 doc->writeAttribute(QStringLiteral("SubGo"), QStringLiteral("0"));
+            if (list.looks && cue.hitNo > 0)
+                doc->writeAttribute(QStringLiteral("Hit"), QString::number(cue.hitNo));
+            if (list.looks && cue.hitButton > 0)
+                doc->writeAttribute(QStringLiteral("Button"), QString::number(cue.hitButton));
             if (list.looks && cue.scope != HitScope::Production)
             {
                 doc->writeAttribute(QStringLiteral("Scope"), cue.scope == HitScope::Global ? QStringLiteral("Global")
@@ -1891,6 +1895,11 @@ void saveXML(QXmlStreamWriter *doc, const GroupSet &set)
         doc->writeAttribute(QStringLiteral("Groups"), idsToString(set.groups));
     if (!set.fixtures.isEmpty())
         doc->writeAttribute(QStringLiteral("Fixtures"), idsToString(set.fixtures));
+    if (set.stage != 0)
+    {
+        doc->writeAttribute(QStringLiteral("Stage"), QString::number(set.stage));
+        doc->writeAttribute(QStringLiteral("View"), FixtureGroup::plotViewToString(set.view));
+    }
     doc->writeEndElement();
 }
 
@@ -1904,6 +1913,9 @@ bool loadXML(QXmlStreamReader &root, GroupSet &set)
     set.name = a.value(QStringLiteral("Name")).toString();
     set.groups = stringToIds(a.value(QStringLiteral("Groups")).toString());
     set.fixtures = stringToIds(a.value(QStringLiteral("Fixtures")).toString());
+    set.stage = a.value(QStringLiteral("Stage")).toUInt();
+    if (set.stage != 0)
+        set.view = FixtureGroup::stringToPlotView(a.value(QStringLiteral("View")).toString());
     root.skipCurrentElement();
     return set.id != invalidId();
 }
@@ -2161,6 +2173,8 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             {
                 cue.folder = a.value(QStringLiteral("Folder")).toString();
                 cue.override = a.value(QStringLiteral("Override")).toString() == QLatin1String("1");
+                cue.hitNo = qMax(0, a.value(QStringLiteral("Hit")).toInt());
+                cue.hitButton = qMax(0, a.value(QStringLiteral("Button")).toInt());
                 cue.subGo = a.value(QStringLiteral("SubGo")).toString() != QLatin1String("0");
                 const QString scope = a.value(QStringLiteral("Scope")).toString();
                 cue.scope = scope == QLatin1String("Global") ? HitScope::Global

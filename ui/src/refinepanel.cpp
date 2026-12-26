@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QFontMetrics>
 
+#include "apputil.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "focuscontrolmap.h"
@@ -164,7 +165,7 @@ RefinePanel::RefinePanel(Doc *doc, QWidget *parent)
     m_pending = new QLabel(this);
     m_pending->setObjectName(QStringLiteral("refinePending"));
     m_device = new QLabel(this);
-    m_device->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(m_device);
     /* Each keeps one size whatever it says: a press changes the words,
        never the layout (the map under them grew and shrank). */
     reserveLines(m_title, 2);       // room for the HOLDING prefix

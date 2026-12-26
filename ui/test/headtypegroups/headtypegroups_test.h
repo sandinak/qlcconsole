@@ -69,6 +69,7 @@ private slots:
     void pixelsOnlyForManyHeadsOfAType();
     /** One group of groups and fixtures: the groups as blocks, tagged, the
      *  fixtures in a row under them -- as the old one-click item made it. */
+    void groupsOnTheStageLieAsTheyStandAndAreFollowed();
     void oneGroupOfGroupsKeepsThemAsBlocks();
     /** One group of fixtures is what the old one-click item made of them,
      *  off the stage and on it. */

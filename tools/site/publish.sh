@@ -18,7 +18,9 @@ SSH=(ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 "$HOST")
 
 VENV="${TMPDIR:-/tmp}/qlcconsole-site-venv"
 if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c "import markdown, markdown_it, mdit_py_plugins, PIL" 2>/dev/null; then
-    python3 -m venv "$VENV"
+    # --clear: a half-built venv (no pip, say) is made again from scratch,
+    # not reused and failed on every run.
+    python3 -m venv --clear "$VENV"
     # markdown-it: the guide's pages, as CommonMark; Pillow: the pictures' web copies
     "$VENV/bin/pip" -q install markdown markdown-it-py mdit-py-plugins pillow
 fi
@@ -39,18 +41,28 @@ retry() { # a flaky link drops an upload now and then; rsync picks up where it s
 }
 # The web copies build.py made (OUT/img/<repo path>), not the repo's originals.
 (cd "$OUT/img" && retry "${RSYNC[@]}" --files-from="$OUT/images.txt" ./ "$HOST:/tmp/qlcsite/img/")
-retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HOST:/tmp/qlcsite/"
+retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HERE"/mu-plugins/*.php "$HOST:/tmp/qlcsite/"
 
 # Detached, so a dropped connection can't stop it halfway; then wait for it.
 "${SSH[@]}" "chmod -R a+rX /tmp/qlcsite && WP_CLI=\${WP_CLI:-\$HOME/bin/wp-cli.phar} \
     nohup sudo --preserve-env=WP_CLI python3 -u /tmp/qlcsite/load.py /tmp/qlcsite \
     > /tmp/qlcsite/load.log 2>&1 < /dev/null &"
-for _ in $(seq 1 120); do
+# Up to 45 minutes (a publish that uploads many changed pictures took over
+# 10 on 2026-12-18), and never past a loader that is still running: its
+# folder is removed only once it has stopped.
+running() { "${SSH[@]}" 'pgrep -f "load[.]py /tmp/qlcsite" >/dev/null'; }
+for _ in $(seq 1 540); do
     sleep 5
     log="$("${SSH[@]}" 'cat /tmp/qlcsite/load.log')"
     if grep -qE '^DONE$|failed:|Traceback' <<<"$log"; then break; fi
+    running || break
 done
 echo "$log"
+if running; then
+    echo "publish.sh: the loader is still running after 45 minutes; /tmp/qlcsite/load.log on $HOST has the rest" >&2
+    rm -rf "$OUT"
+    exit 1
+fi
 "${SSH[@]}" 'sudo rm -rf /tmp/qlcsite'
 rm -rf "$OUT"
 grep -q '^DONE$' <<<"$log"

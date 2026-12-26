@@ -32,11 +32,10 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Type | Does |
 |---|---|
 | `production "Spring Show"` | Selects the production, or makes it |
-| `list "Spring Show"` | Selects the cue list, or makes it |
-| `cue 1.0.1 "Pose"` | Makes cue 1.0.1 named Pose (or selects it), and selects it |
+| `list "01-Everybody Scream"` | Selects the cue list, or makes it (the `01` numbers its cues from 1.0.0) |
+| `cue + "Pose"` | A new cue after the selected one (the first: 1.0.0), selected |
 | `name "Pose"` | Names the selected cue |
-| `cue + "Verse"` | A new cue after the selected one, selected |
-| `cue 1.0.3` | Selects cue 1.0.3 |
+| `cue 1.0.2` | Selects cue 1.0.2 |
 | `cue + "Bridge" block` | A new cue that starts from nothing |
 
 ## Looks (on the selected cue)
@@ -49,6 +48,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | `Steps, StepTops dimmer 30` | A layer **each** (with a comma) |
 | `TrussW-RGB TrussC-RGB colour Cyan` | **One** layer for both (no comma) |
 | `AT-Spots aim "Soloist DS"` | Points them at a stage target |
+| `target "Soloist DS" to DSC` | That target stands downstage centre from this cue on; the lights aimed at it follow |
 | `release Steps` | The steps let go after this cue |
 
 ## Timing

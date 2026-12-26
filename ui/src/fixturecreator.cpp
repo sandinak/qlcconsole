@@ -22,6 +22,7 @@
 #include "patchplanner.h"
 #include "wledconfigcheck.h"
 #include "addfixture.h"
+#include "groupedits.h"
 #include "monitor.h"
 #include "apputil.h"
 #include "fixture.h"
@@ -56,6 +57,8 @@ QList<quint32> FixtureCreator::addFromDialog(QWidget *parent, Doc *doc, bool inv
         return created;
     }
 
+    const std::unique_ptr<GroupEdits::Adding> adding(
+        addToGroup != nullptr ? new GroupEdits::Adding(doc, addToGroup->id(), false) : nullptr);
     QString name = af.name();
     quint32 address = af.address();
     quint32 universe = af.universe();
@@ -186,7 +189,7 @@ QList<quint32> FixtureCreator::addFromDialog(QWidget *parent, Doc *doc, bool inv
         {
             created << fxi->id();
             if (addToGroup != NULL)
-                addToGroup->assignFixture(fxi->id());
+                addToGroup->assignFixture(fxi->id());   // said below
         }
         else
         {
@@ -198,6 +201,8 @@ QList<quint32> FixtureCreator::addFromDialog(QWidget *parent, Doc *doc, bool inv
         }
     }
 
+    if (adding)
+        adding->said();
     if (ownUniverse && !created.isEmpty())
     {
         routeWled(parent, doc, created, true);

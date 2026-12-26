@@ -70,6 +70,12 @@ private slots:
     /** Print asks first, prints off the GUI thread and says how it went; with none on USB it says how
      *  to connect it, or saves the pictures. */
     void printAsksThenPrintsOrSaysHowToConnect();
+    /** The MaizeDMX, iCON P1-M and nanoKONTROL2: a strip beside each row whose names are on the keys,
+     *  the hits' names on it, at the spacing found and on tape that fits the gap; the MaizeDMX's
+     *  spacing is not measured, and says so. */
+    void theOtherBoardsHaveTheirStrips();
+    /** 6 mm tape: 4.5 mm of print, the words still at least 6 pt high. */
+    void aSixMillimetreTapeIsReadable();
     /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
     void samples();
 };

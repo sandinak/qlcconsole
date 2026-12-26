@@ -30,9 +30,11 @@
 
 #include "qlcui_export.h"
 
+class MonitorGraphicsView;
 class QAction;
 class QWidget;
 class Doc;
+class FixtureGroup;
 
 /** @addtogroup ui UI
  * @{
@@ -41,13 +43,14 @@ class Doc;
 /**
  * One layout for every right-click menu (docs/design/CONTEXT_MENUS.md).
  *
- * A menu is two blocks. On top, what only this place offers -- the
- * context: Set to ▸ on a look row, Remove from Truss on the plot, Pin in
- * the Library -- and the list's own view. Then one separator, and the
- * object's own kind menu, in a fixed order and the same wherever the object
- * is right-clicked: its editor (the default action), what its kind does,
- * selecting more like it, organising it, clipboard and name, and deleting
- * it last. Empty sections are left out; one separator stands between two
+ * A menu is three parts. On top, what only this place offers -- the
+ * context: Set to ▸ on a look row, Mounting && Facing ▸ on the plot, Pin in
+ * the Library -- and the list's own view. Then the object's own kind menu,
+ * in a fixed order and the same wherever the object is right-clicked: its
+ * editor (the default action), what its kind does, selecting more like it,
+ * organising it, clipboard and name. At the bottom, whatever takes something
+ * away: this place's own (Remove from Scene), then deleting it, last.
+ * Empty sections are left out; one separator stands between two
  * sections. One builder per kind (ContextMenus below) fills the kind block,
  * so a palette, a function, a fixture group or a fixture has the same items
  * with the same words in every place.
@@ -69,7 +72,7 @@ public:
         Selection,      ///< picking out more like it
         Organise,       ///< making something from it, filing it
         Edit,           ///< cut, copy, paste, duplicate, rename
-        Remove          ///< deleting it -- always last
+        Remove          ///< whatever takes something away, deleting it last
     };
 
     /** The dynamic property each top-level item carries: its Section */
@@ -89,6 +92,19 @@ public:
     QAction *add(Section section, QAction *action);
     /** A submenu in @p section */
     QMenu *addMenu(Section section, const QString &title, const QString &objectName = QString());
+
+    /** This place's own item that takes something away (Remove from Scene,
+     *  Return to Inventory…): at the bottom, before what the kind menu puts
+     *  there -- the mildest first, Delete last. Add it before the kind menu. */
+    QAction *addRemoval(const QString &text, const std::function<void()> &fn = std::function<void()>(),
+                        const QString &objectName = QString());
+    /** On an item in Remove that is the place's own, not the kind menu's */
+    static const char *placeOwnProperty();
+
+    /** An item inside a submenu that takes something away: shown as such,
+     *  as everything in Remove is (MenuSections). */
+    static void markTakesAway(QAction *action);
+    static bool takesAway(const QAction *action);
 
     /** Everything already in @p menu is this place's own: each item is
      *  filed in Place and the separators between them are dropped (a place
@@ -137,6 +153,14 @@ namespace ContextMenus
     QLC_UI_EXPORT QString locateText();
     QLC_UI_EXPORT QString selectAllSimilarText(int count = 0);
     QLC_UI_EXPORT QString createGroupFromSelectionText();
+    /** Take @a fixtures out of @a group. Those a group it follows brings
+     *  would come straight back: asked, whether to take them out of that one
+     *  or stop following it. False: cancelled, nothing done. */
+    QLC_UI_EXPORT bool removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const QList<quint32> &fixtures,
+                                              QWidget *parent);
+    /** Delete Stage Group, or Delete 2 Stage Groups. With things in them it
+     *  says they are kept: the group goes, what is in it moves up a level. */
+    QLC_UI_EXPORT QString deleteStageGroupsText(int count, bool empty);
     QLC_UI_EXPORT QString moveToFolderText(int groups = 1);
     QLC_UI_EXPORT QString renameText(bool dialog);
     QLC_UI_EXPORT QString deleteGroupsText(int count);
@@ -167,37 +191,54 @@ namespace ContextMenus
     struct QLC_UI_EXPORT RigPlace
     {
         QWidget *parent = nullptr;
-        /** Design edits (rename, delete, move, layout, patch) are allowed here */
+        /** False: a view that only looks (Rig Overview, a read-only list);
+         *  what would change anything is left out. Operate is not that: the
+         *  items are there, greyed with the reason. */
         bool editable = true;
+        /** The plot Stage Groups are on; null: the Lighting Studio's */
+        MonitorGraphicsView *plot = nullptr;
+        /** Stage Groups picked: rows of their own, beside the fixture groups */
+        QList<quint32> stageGroups;
+        /** Everything picked on the plot, when more than the lights (a truss
+         *  with them): what New Stage Group takes */
+        QList<QPair<QString, quint32> > objects;
+        /** The Lighting Studio's plot or its layers: Ctrl+G works here */
+        bool onPlot = false;
+        /** The place has put the Unlocks (MonitorGraphicsView::addUnlocks())
+         *  beside its own locks: not a second time */
+        bool unlocksShown = false;
         /** Edit Head Layout…: default, the head-layout editor in a dialog */
         std::function<void(quint32)> editLayout;
         /** Fixture Properties…: default, the Plot's Fixture Properties */
         std::function<void(const QList<quint32> &)> properties;
-        /** Select All Similar: left out when empty */
-        std::function<void()> selectSimilar;
-        /** How many Select All Similar would select (0: no count shown;
-         *  1: only itself, so the item is shown off) */
-        int similarCount = 0;
+        /** Select ▸, on fixture groups: these group rows picked here. Left
+         *  out when empty: the place has no rows for groups. */
+        std::function<void(const QList<quint32> &)> selectGroups;
+        /** Select ▸: these lights picked here. Default: the show's selection,
+         *  which the plot and the Workbench follow. */
+        std::function<void(const QList<quint32> &)> selectFixtures;
+        /** The lights this place shows (empty: every light of the show) */
+        QList<quint32> selectable;
+        bool canSelect = true;
         /** Patch…: default, the Patch dialog on the fixtures */
         std::function<void(const QList<quint32> &)> patch;
-        /** Create Fixture Group from Selection…: default, from the fixtures,
-         *  or from the groups as blocks */
+        /** New Fixture Group…: default, from the fixtures, or from the
+         *  groups as blocks */
         std::function<void()> createGroup;
+        /** New Stage Group Inside, on a Stage Group: left out when empty */
+        std::function<void()> newStageInside;
         /** Rename a group inline in the list; empty: "Rename…", a dialog */
         std::function<void(quint32)> renameInPlace;
+        std::function<void(quint32)> renameStageInPlace;
         /** Rename a fixture inline in the list; empty: "Rename…", a dialog */
         std::function<void(quint32)> renameFixtureInPlace;
         /** After the builder changed the doc */
         std::function<void()> changed;
-        /** Offer Selection ▸ (SelectionMenu: a layer from them, Create
-         *  Fixture Group from Selection… inside it) */
-        bool offerSelectionMenu = true;
         bool offerPatch = true;
         /** Number… (Unit # / Channel in plot order): only where the plot is */
         bool offerNumber = false;
-        bool offerCreateGroup = true;
-        bool offerMoveToFolder = true;
         bool offerRename = true;
+        /** Delete Fixture Group… / Delete Stage Group */
         bool offerDelete = true;
     };
 

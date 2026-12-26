@@ -57,6 +57,8 @@
 #define KXMLQLCSceneLookScope       QStringLiteral("LookScope")
 #define KXMLQLCSceneExclude         QStringLiteral("Exclude")
 #define KXMLQLCSceneSpan            QStringLiteral("Span")
+#define KXMLQLCScenePlot            QStringLiteral("Plot")
+#define KXMLQLCScenePlotView        QStringLiteral("View")
 #define KXMLQLCSceneFixtures        QStringLiteral("Fixtures")
 #define KXMLQLCSceneGroups          QStringLiteral("Groups")
 #define KXMLQLCSceneLookScopeGroup  QStringLiteral("LookScopeGroup")
@@ -133,6 +135,7 @@ bool Scene::copyFrom(const Function* function)
     const QHash<quint32, QList<quint32> > srcExcluded = scene->excludedFixtures();
     const QHash<quint32, LayoutSpan> srcSpans = scene->layoutSpans();
     const LookScope srcScope = scene->lookScope();
+    setPlotView(scene->plotView());
     m_transitionIn = scene->m_transitionIn;
     m_transitionOut = scene->m_transitionOut;
     const quint32 srcScopeGroupId = scene->lookScopeGroupId();
@@ -395,6 +398,25 @@ void Scene::resetRuntime()
             fader->requestDelete();
     }
     m_fadersMap.clear();
+}
+
+void Scene::setColourOnly(bool on, const QSet<quint32> &hitScenes)
+{
+    QMutexLocker locker(&m_valueListMutex);
+    m_colourOnly = on;
+    m_colourOnlyScenes = hitScenes;
+    m_unlit.clear();
+}
+
+bool Scene::isUnlit(const QList<Universe *> &ua, quint32 fixtureId) const
+{
+    const Fixture *f = doc()->fixture(fixtureId);
+    if (f == nullptr || !f->isPatched() || QLCPalette::fixtureHasDimmer(f))
+        return false;
+    const QList<quint32> emitters = QLCPalette::virtualDimmerChannels(f);
+    if (emitters.isEmpty() || int(f->universe()) >= ua.size())
+        return false;
+    return !ua.at(int(f->universe()))->isLitBy(fixtureId, emitters, m_colourOnlyScenes);
 }
 
 void Scene::requestPaletteRefresh()
@@ -760,6 +782,44 @@ int Scene::paletteFadeOut(quint32 paletteId) const
     return m_paletteFade.value(paletteId).fadeOutMs;
 }
 
+QHash<quint64, Scene::PaletteFade> Scene::positionFades(uint fadeIn, int shape, int beatMs) const
+{
+    QHash<quint64, PaletteFade> fades;
+    const QHash<quint32, PaletteFade> own = paletteFades();
+    const QList<quint32> pals = runtimePalettes();
+    const QHash<quint32, QList<quint32> > excluded = excludedFixtures();
+    for (quint32 id : pals)
+    {
+        QLCPalette *palette = doc()->palette(id);
+        if (palette == nullptr || palette->type() == QLCPalette::Effect
+            || QLCPalette::isEffectScoped(doc(), pals, id))
+            continue;
+        PaletteFade set = own.value(id);
+        if (beatMs > 0)
+        {
+            if (set.fadeInMs > 0)
+                set.fadeInMs = int(beatsToTime(set.fadeInMs, beatMs));
+            set.delayMs = beatsToTime(int(set.delayMs), beatMs);
+        }
+        const PaletteFade played = playedFadeIn(set, fadeIn, shape);
+        const QList<quint32> out = excluded.value(id);
+        // As write() stacks them: a channel is the last look's that sets it.
+        const auto take = [&](const QList<SceneValue> &values) {
+            for (const SceneValue &scv : values)
+            {
+                const Fixture *fxi = doc()->fixture(scv.fxi);
+                const QLCChannel *ch = fxi != nullptr ? fxi->channel(scv.channel) : nullptr;
+                if (ch != nullptr && (ch->group() == QLCChannel::Pan || ch->group() == QLCChannel::Tilt)
+                    && !out.contains(scv.fxi))
+                    fades.insert((quint64(scv.fxi) << 32) | scv.channel, played);
+            }
+        };
+        take(palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this));
+        take(palette->valuesFromFixtures(doc(), fixtures(), this));
+    }
+    return fades;
+}
+
 QHash<quint32, Scene::PaletteFade> Scene::paletteFades() const
 {
     QMutexLocker locker(&m_bindingsMutex);
@@ -1058,6 +1118,12 @@ bool Scene::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLQLCSceneFixtures, ids.join(","));
         doc->writeEndElement();
     }
+    if (plotView() != FixtureGroup::NoPlotView)
+    {
+        doc->writeStartElement(KXMLQLCScenePlot);
+        doc->writeAttribute(KXMLQLCScenePlotView, FixtureGroup::plotViewToString(plotView()));
+        doc->writeEndElement();
+    }
     const QHash<quint32, LayoutSpan> spans = layoutSpans();
     QList<quint32> spanIds = spans.keys();
     std::sort(spanIds.begin(), spanIds.end());
@@ -1235,6 +1301,11 @@ bool Scene::loadXML(QXmlStreamReader &root)
                 span.fixtures = ids(KXMLQLCSceneFixtures);
                 setLayoutSpan(pId, span);
             }
+            root.skipCurrentElement();
+        }
+        else if (root.name() == KXMLQLCScenePlot)
+        {
+            setPlotView(FixtureGroup::stringToPlotView(root.attributes().value(KXMLQLCScenePlotView).toString()));
             root.skipCurrentElement();
         }
         else if (root.name() == QLatin1String("Transition"))
@@ -1545,8 +1616,9 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
     }
 
     /* Its look's own wait before it starts (0 for most). Not in Design's
-       preview: it shows what the cue ends up as, not its way there. */
-    const uint delayMs = m_editOverride ? 0 : fade.delayMs;
+       preview: it shows what the cue ends up as, not its way there --
+       but for a Replay, which is the way there. */
+    const uint delayMs = m_editOverride && !m_playWaits ? 0 : fade.delayMs;
     const uint wait = tempoType() == Beats ? beatsToTime(int(delayMs), timer->beatTimeDuration()) : delayMs;
     fc->setDelay(wait);
 
@@ -1564,6 +1636,11 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
     // An override hit's channels are its values at once: its fader's mix
     // is the fade (from what plays under it, not from 0).
     if (m_hitOverrideApplied)
+    {
+        fc->setFadeTime(0);
+        fc->setDelay(0);
+    }
+    if (m_snap)
     {
         fc->setFadeTime(0);
         fc->setDelay(0);
@@ -1700,6 +1777,19 @@ QList<quint32> Scene::transitionFixtures() const
 
 void Scene::handleFadersEnd(MasterTimer *timer)
 {
+    if (m_snap)
+    {
+        {
+            QMutexLocker locker(&m_valueListMutex);
+            dismissAllFaders();
+            m_fadersMap.clear();
+            m_editOverrideApplied = false;
+            m_hitOverrideApplied = false;
+        }
+        setBlendFunctionID(Function::invalidId());
+        return;
+    }
+
     uint fadeout = overrideFadeOutSpeed() == defaultSpeed() ? fadeOutSpeed() : overrideFadeOutSpeed();
     if (tempoType() == Beats)
         fadeout = beatsToTime(fadeout, timer->beatTimeDuration());
@@ -1952,6 +2042,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
         return;
     }
 
+    if (m_raiseWrites.load(std::memory_order_relaxed) > 0)
+    {
+        --m_raiseWrites;
+        raiseFaders(ua);
+    }
+
     // Hold m_valueListMutex across the whole faders-map build, not just the
     // m_values loop: resetRuntime() (UI thread) clears m_fadersMap under the
     // same lock, so the isEmpty() check + (re)build here must be guarded too
@@ -2075,6 +2171,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 sightChannels.insert(fid, sightDimChannels(doc()->fixture(fid)));
             // every channel of this start fades to the same beat
             m_passBeatOffset = (tempoType() == Beats) ? timer->nextBeatTimeOffset() : INT_MIN;
+            m_unlit.clear();
+            QHash<quint32, bool> unlit;     // setColourOnly(): asked once a light
             for (int i = 0; i < stack.size(); ++i)
             {
                 SceneValue &scv = stack[i].first;
@@ -2082,7 +2180,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                                                               scv.value, lookDim);
                 if (sightChannels.value(scv.fxi).contains(scv.channel))
                     scv.value = 0;
-                processValue(timer, ua, stack.at(i).second, scv);
+                if (m_colourOnly && !unlit.contains(scv.fxi))
+                    unlit.insert(scv.fxi, isUnlit(ua, scv.fxi));
+                if (unlit.value(scv.fxi, false))
+                    m_unlit[scv.fxi] << stack.at(i);
+                else
+                    processValue(timer, ua, stack.at(i).second, scv);
             }
             m_passBeatOffset = INT_MIN;
             m_applyTransitionIn = false;   // the start only, not a later re-aim
@@ -2102,6 +2205,18 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             applyEditOverride(ua);
             if (m_regroupRequested)
                 followGroupMembers(timer, ua);
+            // A colour with no intensity: on the lights lit since (a GO under a held hit).
+            for (auto it = m_unlit.begin(); it != m_unlit.end(); )
+            {
+                if (isUnlit(ua, it.key()))
+                {
+                    ++it;
+                    continue;
+                }
+                for (auto &v : it.value())
+                    processValue(timer, ua, v.second, v.first);
+                it = m_unlit.erase(it);
+            }
         }
 
         if (m_reaimRequested || m_repaletteRequested)
@@ -2128,6 +2243,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             auto replaceOne = [&](const SceneValue &scv) {
                 Fixture *fixture = doc()->fixture(scv.fxi);
                 if (fixture == NULL) return;
+                if (m_unlit.contains(scv.fxi)) return;      // no intensity: still dark
                 quint32 universe = fixture->universe();
                 if (!m_fadersMap.contains(universe)) return;
                 uchar v = QLCPalette::dimScaleWithoutDimmer(fixture, scv.channel, scv.value, lookDim);
@@ -2307,6 +2423,7 @@ void Scene::postRun(MasterTimer* timer, QList<Universe *> ua)
 {
     qDebug() << "[Scene] postRun:" << id() << name();
     handleFadersEnd(timer);
+    setColourOnly(false);
 
     Function::postRun(timer, ua);
 }

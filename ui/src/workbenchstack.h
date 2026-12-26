@@ -191,6 +191,10 @@ public:
     virtual bool playsItself() const { return false; }
     virtual void startOwnPreview() {}
     virtual void stopOwnPreview() {}
+    /** Replay its own preview, or only the layer selected (@a layerOnly,
+     *  or Solo); false, with @a why, when nothing would. */
+    virtual bool replayOwnPreview(bool layerOnly, QString *why)
+    { Q_UNUSED(layerOnly) Q_UNUSED(why) return false; }
     /** "▶ On the rig: …" while it plays (empty: the Workbench's words). */
     virtual QString ownPreviewText() const { return QString(); }
     /** RC8: its own preview is held by a running show (a GO took the
@@ -306,7 +310,7 @@ public:
     bool insertSteps(const QList<quint32> &functionIds, int at);
     bool removeStep(int index);
     bool moveStep(int from, int to);
-    /** ⇧⌘N: a new empty scene, filed with the chaser, as a step after the
+    /** ⌘N: a new empty scene, filed with the chaser, as a step after the
      *  step walked to (the first, when it has none) -- one step -- walked
      *  to. The scene's id (invalid: no chaser, or read-only). */
     quint32 addNewStep();

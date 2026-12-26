@@ -55,6 +55,11 @@ bool BlockingScope::active()
     return t_scopeActive || t_defaultSet;
 }
 
+bool BlockingScope::scoped()
+{
+    return t_scopeActive;
+}
+
 quint32 BlockingScope::current()
 {
     return t_scopeActive ? t_scopeSet : t_default;

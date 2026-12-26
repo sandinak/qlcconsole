@@ -10,6 +10,8 @@
 */
 
 #include <algorithm>
+#include <limits>
+#include <QApplication>
 #include <QPainter>
 #include <QMatrix4x4>
 #include <QFontMetricsF>
@@ -23,6 +25,7 @@
 #include <QDataStream>
 #include <QSet>
 #include <QtMath>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QDateTime>
 #include <QWindow>
@@ -37,6 +40,7 @@
 
 #include "structurestudioview.h"
 #include "hazardviz.h"
+#include "onview.h"
 #include "outputrulekeeper.h"
 #include "candleremote.h"
 #include "whyonpanel.h"
@@ -107,6 +111,12 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
         m_valueFrame = true;        // a moving plume: the light frame, one full one after
         update();
     });
+    if (kind == StageKind)
+    {
+        m_onView = new OnViewTag(doc, this);
+        m_onView->setFollowsOutput(m_liveValues);
+        placeOnViewTag();
+    }
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);   // fixtures dragged in from the source tree
@@ -234,7 +244,17 @@ void StructureStudioView::setPlane(Plane p)
     m_plane = m_fromBehind ? Front : p;
     m_zoomed = false;   // re-frame: this is a deliberate view change
     refit();
+    placeOnViewTag();
     update();
+}
+
+void StructureStudioView::placeOnViewTag()
+{
+    if (m_onView == nullptr)
+        return;
+    const bool rulers = m_plane != Angled;
+    m_onView->setMargins(rulers ? 42 : 10, m_lightMapOn ? 64 : rulers ? 30 : 10);   // over the light map's legend
+    m_onView->setVisible(m_decorations && m_onViewShown);
 }
 
 void StructureStudioView::reload()
@@ -512,6 +532,9 @@ void StructureStudioView::setLiveValues(bool on)
     if (m_liveValues == on)
         return;
     m_liveValues = on;
+    if (m_onView != nullptr)
+        m_onView->setFollowsOutput(on);
+    m_degraded = false;         // on or off, it starts at full quality
 
     /* Repaint on a TIMER rather than on Fixture::valuesChanged(). This view
        paints the whole rig in one go, so a per-signal repaint would redraw
@@ -1290,7 +1313,12 @@ void StructureStudioView::drawRigDepthSorted(QPainter &p) const
     drawSocks(p);
     drawTowerFaces(p);
     if (m_kind == StageKind)
+    {
         drawStageFigures(p);
+        drawNumberLines(p);         // on the floor: covered like anything else there
+        if (stageLinesCovered())
+            drawStageMarks(p, MarksInRig);
+    }
     m_collecting = false;
     flushOps(p);
 }
@@ -1341,10 +1369,13 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
     }
 
     /* Runs of fixtures, each gathered into a context of its own, then put back
-       together in this order. A lantern or omni light is a run of one, drawn
-       here on the GUI thread while the others are drawn on the pool. */
+       together in this order. A lantern, an omni light or a prop on a pixel
+       path is a run of one, drawn here on the GUI thread while the others are
+       drawn on the pool: its LEDs come from LanternPixels, whose effect
+       scripts run on the GUI thread only. */
     struct Run { int from, to; bool here; };
     QVector<Run> runs;
+    const MonitorProperties *props = m_doc->monitorProperties();
     const int perRun = qMax(4, int(fids.size() / (threads * 4)));
     for (int i = 0; i < fids.size(); )
     {
@@ -1353,7 +1384,8 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
         if (fx != nullptr)
         {
             const FixtureVisualTraits traits = classifyFixture(fx);
-            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni);
+            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni
+                    || (fx->heads() <= 1 && props->fixtureRigProps(fx->id()).pixelPath != 0));
         }
         if (here)
         {
@@ -2401,11 +2433,20 @@ void StructureStudioView::drawOperatorMark(QPainter &p) const
     p.restore();
 }
 
-void StructureStudioView::drawStageMarks(QPainter &p) const
+bool StructureStudioView::stageLinesCovered() const
+{
+    // In plan they lie over everything, as on the plot; over a light map too.
+    return m_plane == Angled && m_kind == StageKind && !s_stageLinesThrough && !m_lightMapOn;
+}
+
+void StructureStudioView::drawStageMarks(QPainter &p, MarkPass pass) const
 {
     MonitorProperties *props = m_doc->monitorProperties();
-    m_stageMarkLabels.clear();
-    m_stageMarkRects.clear();
+    if (pass != MarksInRig)
+    {
+        m_stageMarkLabels.clear();
+        m_stageMarkRects.clear();
+    }
     if (m_kind != StageKind || (m_plane != Top && m_plane != Angled) || props == nullptr
         || props->stageMarks() == MonitorProperties::NoStageMarks)
         return;
@@ -2413,13 +2454,55 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     /* Lines on the stage floor: at the height of the deck at the front of
        the stage (just upstage of the edge, so on it), all of them -- a
        reference plane, not a line that drops off a rounded apron's corners. */
-    const float deckZ = props->platformHeightAt(float(props->stageCentre().x()),
-                                                float(props->downstageEdgeY() - 0.01)) + 0.005f;
+    const float deckZ = props->stageFloorZ() + 0.005f;
     auto floorAt = [deckZ](double x, double y) {
         return QVector3D(float(x), float(y), deckZ);
     };
+    /* Lines in the rig are lifted this far toward the eye: clear of the deck
+       they lie on, and of a curtain hung on its own line. */
+    const double clear = 0.03;
+    double lift = clear;
     auto floorLine = [&](double ax, double ay, double bx, double by) {
-        p.drawLine(w2s(floorAt(ax, ay)), w2s(floorAt(bx, by)));
+        const QPointF a = w2s(floorAt(ax, ay)), b = w2s(floorAt(bx, by));
+        if (pass == MarksOver)
+        {
+            p.drawLine(a, b);
+            return;
+        }
+        /* The same dashes in both passes, so the faint line lies exactly
+           under the one the rig covers. */
+        const QPen pen = p.pen();
+        QColor faint = pen.color();
+        faint.setAlphaF(0.3f);
+        const double len = QLineF(a, b).length();
+        const double za = viewDepth(floorAt(ax, ay)) + lift, zb = viewDepth(floorAt(bx, by)) + lift;
+        auto piece = [&](double from, double to) {
+            const QPointF s = a + (b - a) * from, e = a + (b - a) * to;
+            if (!QRectF(rect()).intersects(QRectF(s, e).normalized().adjusted(-2, -2, 2, 2)))
+                return;
+            if (pass == MarksInRig)
+            {
+                emitLine(s, e, za + (zb - za) * from, za + (zb - za) * to, pen.color(), pen.widthF(), p);
+                return;
+            }
+            p.setPen(QPen(faint, pen.widthF(), Qt::SolidLine, Qt::FlatCap));
+            p.drawLine(s, e);
+        };
+        const QList<qreal> dashes = pen.dashPattern();
+        if (pen.style() == Qt::SolidLine || dashes.isEmpty() || len < 1.0)
+            piece(0.0, 1.0);
+        else
+        {
+            double at = 0.0;
+            for (int i = 0; at < len; ++i)
+            {
+                const double step = qMax(1.0, double(dashes.at(i % dashes.size())) * pen.widthF());
+                if (i % 2 == 0)
+                    piece(at / len, qMin(1.0, (at + step) / len));
+                at += step;
+            }
+        }
+        p.setPen(pen);
     };
     QFont f = p.font();
     f.setPointSizeF(9.0);
@@ -2430,6 +2513,8 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
         return r;
     };
     auto label = [&](const QString &text, const QPointF &at, const QColor &c) {
+        if (pass == MarksInRig)
+            return;
         const QRectF r = labelRect(text, at);
         m_stageMarkLabels << text;
         m_stageMarkRects << r;
@@ -2450,7 +2535,7 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     const QColor upstageColour = roomInk(QColor(150, 210, 160));  // the plot's pale green
     const double unit = props->gridUnitMetres();
     const double cx = props->stageCentre().x();
-    const double dsY = props->downstageEdgeY();
+    const double dsY = props->stageFrontY();
     const double x0 = 0.0, x1 = props->gridSize().x() * unit;
 
     if (props->stageMarkShown(MonitorProperties::CentreLineFlag))
@@ -2530,7 +2615,10 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     {
         const double y = cy;
         p.setPen(QPen(curtainColour, 1.4, Qt::DashDotLine));
+        if (const Scenery *drape = props->curtainLineScenery())
+            lift = clear + double(drape->thickness());
         floorLine(x0, y, x1, y);
+        lift = clear;
         const QPointF at = w2s(floorAt(x0, y));
         label(tr("Curtain line"), at + QPointF(fm.horizontalAdvance(tr("Curtain line")) / 2.0 + 6, -10),
               curtainColour);
@@ -2570,7 +2658,10 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
            from up and down stage. Its words on the stage side of it. */
         const double y = props->upstageLineY();
         p.setPen(QPen(upstageColour, 1.4, Qt::DashDotDotLine));
+        if (const Scenery *drape = props->upstageLineScenery())
+            lift = clear + double(drape->thickness());
         floorLine(x0, y, x1, y);
+        lift = clear;
         const QPointF at = w2s(floorAt(x0, y));
         label(tr("Upstage line"), at + QPointF(fm.horizontalAdvance(tr("Upstage line")) / 2.0 + 6, 10),
               upstageColour);
@@ -2598,11 +2689,115 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
         }
         if (reach > 0)
         {
-            label(tr("SR"), w2s(floorAt(cx - reach * unit, y)) + QPointF(12, -26), numberColour);
-            label(tr("SL"), w2s(floorAt(cx + reach * unit, y)) + QPointF(-12, -26), numberColour);
+            label(tr("SR"), w2s(floorAt(cx - reach * unit, y)) + QPointF(-15, 0), numberColour);
+            label(tr("SL"), w2s(floorAt(cx + reach * unit, y)) + QPointF(15, 0), numberColour);
         }
     }
     p.restore();
+}
+
+void StructureStudioView::drawNumberLines(QPainter &p) const
+{
+    m_numberLineLabels.clear();
+    if (m_kind != StageKind || (m_plane != Top && m_plane != Angled))
+        return;
+    const MonitorProperties *props = m_doc->monitorProperties();
+    p.save();
+    const QColor ink = roomInk(QColor(240, 210, 110));     // spike-tape yellow, as on the plot
+    QFont f = p.font();
+    f.setPointSizeF(9.0);
+    p.setFont(f);
+    const QFontMetricsF fm(f);
+    foreach (const MonitorProperties::MonitorImage &line, props->images())
+    {
+        if (!line.numberLine || !layerShown(line.layerId))
+            continue;
+        const double cx = line.originX + line.width / 2.0, cy = line.originY + line.height / 2.0;
+        const double rad = qDegreesToRadians(double(line.rotation));
+        const double c = std::cos(rad), s = std::sin(rad);
+        // Along the strip and across it (+ downstage), from its middle.
+        auto place = [&](double along, double over) {
+            const float x = float(cx + along * c - over * s), y = float(cy + along * s + over * c);
+            return QVector3D(x, y, props->platformHeightAt(x, y) + 0.01f);
+        };
+        /* Laid on the deck under it: in lengths, so a strip run off a deck's
+           edge drops to the floor there instead of hanging in the air. */
+        const double half = line.width / 2.0, deep = line.height / 2.0;
+        const int lengths = qBound(1, int(std::ceil(line.width / 0.5)), 200);
+        for (int i = 0; i < lengths; ++i)
+        {
+            const double a = -half + line.width * i / lengths, b = -half + line.width * (i + 1) / lengths;
+            // Each length level at its own middle's height.
+            const float z = place((a + b) / 2.0, 0.0).z();
+            QPolygonF quad;
+            QVector<double> zs;
+            for (const QPointF &q : { QPointF(a, -deep), QPointF(b, -deep), QPointF(b, deep), QPointF(a, deep) })
+            {
+                QVector3D w = place(q.x(), q.y());
+                w.setZ(z);
+                quad << w2s(w);
+                zs << viewDepth(w) + 0.02;
+            }
+            emitPoly(quad, zs.first(), QColor(ink.red(), ink.green(), ink.blue(), 46), QColor(), 0.0, p, zs);
+        }
+        const int marks = line.numberLineMarks();
+        const double unitPx = QLineF(w2s(place(0.0, 0.0)), w2s(place(double(line.spacing), 0.0))).length();
+        const int stride = MonitorProperties::numberLineStride(unitPx);
+        for (int k = -marks; k <= marks; ++k)
+        {
+            const double at = k * double(line.spacing);
+            const bool numbered = (k % stride) == 0;
+            const QVector3D foot = place(at, deep), head = place(at, numbered ? -deep : 0.0);
+            emitLine(w2s(foot), w2s(head), viewDepth(foot) + 0.03, viewDepth(head) + 0.03,
+                     ink, numbered ? 1.6 : 1.0, p);
+            if (!numbered)
+                continue;
+            const QString text = MonitorProperties::numberLineLabel(k);
+            m_numberLineLabels << text;
+            if (m_collecting)
+            {
+                emitStrokeText(w2s(head) + QPointF(0.0, -3.0), viewDepth(head) + 0.03, text, ink, p);
+                continue;
+            }
+            p.setPen(ink);
+            p.drawText(w2s(head) + QPointF(-fm.horizontalAdvance(text) / 2.0, -3.0), text);
+        }
+    }
+    p.restore();
+}
+
+void StructureStudioView::emitStrokeText(const QPointF &at, double depth, const QString &text,
+                                         const QColor &ink, QPainter &p) const
+{
+    /* Each character on a 4 x 8 pixel cell, y down from its top: a list of
+       strokes, x y x y. A number line only ever says CL and numbers. */
+    static const QHash<QChar, QVector<QPointF> > glyphs = [] {
+        QHash<QChar, QVector<QPointF> > g;
+        auto add = [&g](char c, std::initializer_list<QPointF> path) { g.insert(QLatin1Char(c), path); };
+        add('0', { {1, 0}, {3, 0}, {4, 1.5}, {4, 6.5}, {3, 8}, {1, 8}, {0, 6.5}, {0, 1.5}, {1, 0} });
+        add('1', { {0.8, 1.6}, {2.4, 0}, {2.4, 8} });
+        add('2', { {0, 1.5}, {1, 0}, {3, 0}, {4, 1.5}, {4, 3}, {0, 8}, {4, 8} });
+        add('3', { {0, 0}, {4, 0}, {2, 3.3}, {3.3, 3.6}, {4, 5}, {4, 6.5}, {3, 8}, {1, 8}, {0, 7} });
+        add('4', { {3, 8}, {3, 0}, {0, 5.5}, {4.2, 5.5} });
+        add('5', { {4, 0}, {0.4, 0}, {0, 3.6}, {3, 3.4}, {4, 4.8}, {4, 6.5}, {3, 8}, {1, 8}, {0, 7} });
+        add('6', { {3.6, 0.3}, {1.5, 0.8}, {0, 4}, {0, 6.5}, {1, 8}, {3, 8}, {4, 6.5}, {4, 5}, {3, 3.6}, {1, 3.6}, {0, 4.8} });
+        add('7', { {0, 0}, {4, 0}, {1.4, 8} });
+        add('8', { {2, 3.7}, {0.4, 2.6}, {0.4, 1}, {1.2, 0}, {2.8, 0}, {3.6, 1}, {3.6, 2.6}, {2, 3.7},
+                   {0, 5.2}, {0, 6.8}, {1, 8}, {3, 8}, {4, 6.8}, {4, 5.2}, {2, 3.7} });
+        add('9', { {0.4, 7.7}, {2.5, 7.2}, {4, 4}, {4, 1.5}, {3, 0}, {1, 0}, {0, 1.5}, {0, 3}, {1, 4.4}, {3, 4.4}, {4, 3.2} });
+        add('C', { {4, 1.2}, {3, 0}, {1.2, 0}, {0, 1.6}, {0, 6.4}, {1.2, 8}, {3, 8}, {4, 6.8} });
+        add('L', { {0.2, 0}, {0.2, 8}, {3.8, 8} });
+        return g;
+    }();
+    const double advance = 6.2;
+    QPointF pen = at + QPointF(-(advance * text.size() - 2.2) / 2.0, -8.0);
+    for (const QChar c : text)
+    {
+        const QVector<QPointF> path = glyphs.value(c);
+        for (int i = 0; i + 1 < path.size(); ++i)
+            emitLine(pen + path.at(i), pen + path.at(i + 1), depth, depth, ink, 1.2, p);
+        pen.rx() += advance;
+    }
 }
 
 QList<QPair<QString, QRectF> > StructureStudioView::targetReadouts(const QFont &base) const
@@ -2648,7 +2843,27 @@ QList<QPair<QString, QRectF> > StructureStudioView::targetReadouts(const QFont &
         const QString text = props->stagePositionText(at);
         QRectF r(0, 0, fm.horizontalAdvance(text) + 6.0, fm.height() + 2.0);
         r.moveCenter(w2s(at) + QPointF(0, fm.height()));     // just in front of the feet
-        out << qMakePair(text, r);
+        /* Two at one spot read the same: once is enough. Near one another,
+           the later goes under the one it would cover, as on the plot. */
+        bool said = false;
+        for (bool moved = true; moved && !said; )
+        {
+            moved = false;
+            for (const QPair<QString, QRectF> &other : std::as_const(out))
+            {
+                if (!r.intersects(other.second))
+                    continue;
+                if (other.first == text)
+                {
+                    said = true;
+                    break;
+                }
+                r.moveTop(other.second.bottom() + 1.0);
+                moved = true;
+            }
+        }
+        if (!said)
+            out << qMakePair(text, r);
     }
     return out;
 }
@@ -4411,7 +4626,9 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
             && m_doc->outputRuleKeeper()->heldForEdit(sc->driverFixture()))
         {
             const QVector3D top = sc->pointAt(0.0, sc->bottom() + sc->height(), 0.0);
-            emitLabel(w2s(top) + QPointF(-40.0, -4.0), viewDepth(top) - 0.01, tr("held while editing"),
+            emitLabel(w2s(top) + QPointF(-40.0, -4.0), viewDepth(top) - 0.01,
+                      m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()) ? tr("set on Simple Desk")
+                                                                                      : tr("held while editing"),
                       QColor(255, 196, 80), p);
         }
         const bool gathered = sc->hasState() && (pieces.size() > 1);
@@ -4855,6 +5072,22 @@ bool StructureStudioView::lineOfSightBeams()
     return s_lineOfSightBeams;
 }
 
+bool StructureStudioView::s_stageLinesThrough = false;
+
+void StructureStudioView::setStageLinesThrough(bool on)
+{
+    if (s_stageLinesThrough == on)
+        return;
+    s_stageLinesThrough = on;
+    for (StructureStudioView *v : std::as_const(s_views))
+        v->update();
+}
+
+bool StructureStudioView::stageLinesThrough()
+{
+    return s_stageLinesThrough;
+}
+
 quint64 StructureStudioView::throwScene() const
 {
     QVector<float> f;
@@ -4993,15 +5226,13 @@ void StructureStudioView::applyDrivenDrapes(const QVector3D &apex, const QVector
     {
         if (!box.driven || !rayMayMeet(box, apex, dir, t.fullHit ? t.fullRun : MAX_THROW))
             continue;
-        Scenery *sc = box.sc;
         double d = 0.0;
         QVector3D n;
-        const Scenery::Pose pose = drapePose(sc);
-        if (sc->rayHit(apex, dir, d, t.fullHit ? t.fullRun : MAX_THROW, 16, &n, &pose) && d > MIN_THROW)
+        if (box.target.hit(apex, dir, d, t.fullHit ? t.fullRun : MAX_THROW, &n) && d > MIN_THROW)
         {
             t.fullRun = d;
             t.fullNormal = n;
-            t.fullSurface = -1 - int(sc->id());
+            t.fullSurface = -1 - int(box.sc->id());
             t.fullHit = true;
         }
     }
@@ -5022,9 +5253,10 @@ void StructureStudioView::buildSceneryBoxes() const
            the line) and a centimetre. */
         const double half = double(sc->thickness()) / 2.0;
         const int full = (sc->segments() == 1) ? 1 : qMax(16, sc->segments());
+        const Scenery::Pose pose = drapePose(sc);
         SceneryBox box{ sc, QVector3D(1e9f, 1e9f, 1e9f), QVector3D(-1e9f, -1e9f, -1e9f),
-                        sc->isDriven(), true };
-        for (const Scenery::Piece &pc : sc->pieces(drapePose(sc)))
+                        sc->isDriven(), true, Scenery::RayTarget(*sc, 16, &pose) };
+        for (const Scenery::Piece &pc : sc->pieces(pose))
         {
             const int n = qMax(1, int(qCeil(full * (pc.u1 - pc.u0) / 2.0)));
             for (int i = 0; i <= n; ++i)
@@ -5114,8 +5346,10 @@ static double rayIntoBlock(const QPointF &o, const QPointF &e, double oz, double
             in = f;
         }
         tOut = qMin(tOut, t1);
+        if (tOut < tIn)
+            return -1.0;                    // past it already
     }
-    if (in < 0 || tOut < tIn || tIn <= 0.0)
+    if (in < 0 || tIn <= 0.0)
         return -1.0;
     if (face != nullptr)
         *face = in;
@@ -5171,9 +5405,61 @@ static QVector3D blockFaceNormal(const StagePlatform *pl, int face)
     return QVector3D(float(w.x()), float(w.y()), 0.0f).normalized();
 }
 
+StructureStudioView::BeamField StructureStudioView::beamField(const QVector3D &apex, const QVector3D &d,
+                                                              double halfAngle) const
+{
+    static const double MAX_THROW = 24.0;   // beamThrowUncached()'s
+    BeamField out;
+    const float cosWide = float(qCos(halfAngle + 1e-3)), sinWide = float(qSin(halfAngle + 1e-3));
+    /* A box, by its middle and its three half edges: all of it past the plane
+       that touches the cone on the box's side, or past where light goes? */
+    auto inReach = [&](const QVector3D &centre, const QVector3D &hx, const QVector3D &hy, const QVector3D &hz) {
+        const QVector3D to = centre - apex;
+        const float depth = QVector3D::dotProduct(to, d);
+        const float round = qAbs(QVector3D::dotProduct(hx, d)) + qAbs(QVector3D::dotProduct(hy, d))
+                            + qAbs(QVector3D::dotProduct(hz, d)) + 0.02f;
+        if (depth - round > float(MAX_THROW))
+            return false;
+        const QVector3D side = to - d * depth;
+        if (side.lengthSquared() < 1e-6f)
+            return true;                    // straight ahead
+        const QVector3D n = side.normalized() * cosWide - d * sinWide;
+        return QVector3D::dotProduct(to, n)
+               <= qAbs(QVector3D::dotProduct(hx, n)) + qAbs(QVector3D::dotProduct(hy, n))
+                  + qAbs(QVector3D::dotProduct(hz, n)) + 0.02f;
+    };
+    out.decks = decks();
+    for (const Deck &deck : std::as_const(out.decks))
+    {
+        const StagePlatform *pl = deck.platform;
+        const QPointF from = pl->toLocal(QPointF(double(apex.x()), double(apex.y())));
+        const QPointF zero = pl->toWorld(QPointF(0, 0));
+        const QVector3D ux(pl->toWorld(QPointF(1, 0)) - zero), uy(pl->toWorld(QPointF(0, 1)) - zero);
+        int blockNo = 0;
+        for (const StagePlatform::Block &bk : deck.blocks)
+        {
+            ++blockNo;
+            const QPointF mid = pl->toWorld(QPointF((double(bk.x0) + double(bk.x1)) / 2.0,
+                                                    (double(bk.y0) + double(bk.y1)) / 2.0));
+            const QVector3D centre(float(mid.x()), float(mid.y()), float(deck.baseZ) + bk.height / 2.0f);
+            if (inReach(centre, ux * ((bk.x1 - bk.x0) / 2.0f), uy * ((bk.y1 - bk.y0) / 2.0f),
+                        QVector3D(0, 0, bk.height / 2.0f)))
+                out.blocks.append(BeamField::Block{ &deck, &bk, blockNo, from });
+        }
+    }
+    for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
+    {
+        const QVector3D half = (box.hi - box.lo) / 2.0f;
+        if (!box.empty && inReach((box.lo + box.hi) / 2.0f, QVector3D(half.x(), 0, 0),
+                                  QVector3D(0, half.y(), 0), QVector3D(0, 0, half.z())))
+            out.scenery.append(&box);
+    }
+    return out;
+}
+
 double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVector3D &dir,
                                              bool *hit, QVector3D *landNormal, int *surface,
-                                             bool skipDriven) const
+                                             bool skipDriven, const BeamField *field) const
 {
     static const double NO_HIT = 8.0;      // metres, for a beam fired into the air
     static const double MAX_THROW = 24.0;
@@ -5212,36 +5498,58 @@ double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVect
         if (best > 0.0)
             normal = ng;
     }
-    const QVector<Deck> shown = decks();   // const: shares, never copies
-    for (const Deck &deck : shown)
-    {
-        StagePlatform *pl = deck.platform;
-        // The ray in the platform's own plan frame: it may be turned.
-        const QPointF o = pl->toLocal(QPointF(double(apex.x()), double(apex.y())));
-        const QPointF e = pl->toLocal(QPointF(double(apex.x() + dir.x()),
-                                              double(apex.y() + dir.y()))) - o;
-        // Each tread of a flight of steps is a block of its own height.
-        int blockNo = 0;
-        for (const StagePlatform::Block &bk : deck.blocks)
+    const StagePlatform *landedOn = nullptr;
+    int landedFace = 0;
+    // One block, the ray from @p o along @p e in its platform's own plan frame.
+    auto meetBlock = [&](const Deck &deck, const StagePlatform::Block &bk, int blockNo,
+                         const QPointF &o, const QPointF &e) {
+        int face = -1;
+        const double t = rayIntoBlock(o, e, double(apex.z()), double(dir.z()), bk, deck.baseZ, &face);
+        if (t <= MIN_THROW || t > MAX_THROW || (best > 0.0 && t >= best))
+            return;
+        // Off a rounded front's cut corners: asked just inside the face.
+        if (deck.platform->hasRoundedFront())
         {
-            ++blockNo;
-            int face = -1;
-            const double t = rayIntoBlock(o, e, double(apex.z()), double(dir.z()),
-                                          bk, deck.baseZ, &face);
-            if (t <= MIN_THROW || t > MAX_THROW || (best > 0.0 && t >= best))
-                continue;
-            // Off a rounded front's cut corners: asked just inside the face.
-            if (pl->hasRoundedFront())
-            {
-                const QVector3D in = apex + dir * float(t + 2e-3);
-                if (!pl->containsPoint(in.x(), in.y()))
-                    continue;
-            }
-            best = t;
-            what = deckSurface(pl->id(), blockNo, face);
-            normal = blockFaceNormal(pl, face);
+            const QVector3D in = apex + dir * float(t + 2e-3);
+            if (!deck.platform->containsPoint(in.x(), in.y()))
+                return;
+        }
+        best = t;
+        what = deckSurface(deck.platform->id(), blockNo, face);
+        landedOn = deck.platform;
+        landedFace = face;
+    };
+    // The ray in a platform's own plan frame: it may be turned.
+    auto along = [&](const Deck &deck, const QPointF &o) {
+        return deck.platform->toLocal(QPointF(double(apex.x() + dir.x()), double(apex.y() + dir.y()))) - o;
+    };
+    if (field != nullptr)
+    {
+        const Deck *of = nullptr;
+        QPointF e;
+        for (const BeamField::Block &b : field->blocks)
+        {
+            if (b.deck != of)
+                e = along(*b.deck, b.from);
+            of = b.deck;
+            meetBlock(*b.deck, *b.block, b.blockNo, b.from, e);
         }
     }
+    else
+    {
+        const QVector<Deck> shown = decks();   // const: shares, never copies
+        for (const Deck &deck : shown)
+        {
+            const QPointF o = deck.platform->toLocal(QPointF(double(apex.x()), double(apex.y())));
+            const QPointF e = along(deck, o);
+            // Each tread of a flight of steps is a block of its own height.
+            int blockNo = 0;
+            for (const StagePlatform::Block &bk : deck.blocks)
+                meetBlock(deck, bk, ++blockNo, o, e);
+        }
+    }
+    if (landedOn != nullptr)
+        normal = blockFaceNormal(landedOn, landedFace);
 
     /* Scenery: a cyc or a drape stands in the way of a beam going level or
        even upward, which is exactly how a cyc is lit. */
@@ -5259,10 +5567,28 @@ double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVect
     if (m_decksValid && !s_referenceThrows)
     {
         // While painting: only what the ray can reach (buildSceneryBoxes()).
-        for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
-            if (!(skipDriven && box.driven)
-                && rayMayMeet(box, apex, dir, best > 0.0 ? best : MAX_THROW))
-                meet(box.sc);
+        auto meetBox = [&](const SceneryBox &box) {
+            double t = 0.0;
+            QVector3D n;
+            if ((skipDriven && box.driven) || !rayMayMeet(box, apex, dir, best > 0.0 ? best : MAX_THROW))
+                return;
+            if (box.target.hit(apex, dir, t, best > 0.0 ? best : MAX_THROW, &n) && t > MIN_THROW)
+            {
+                best = t;
+                normal = n;
+                what = -1 - int(box.sc->id());
+            }
+        };
+        if (field != nullptr)
+        {
+            for (const SceneryBox *box : field->scenery)
+                meetBox(*box);
+        }
+        else
+        {
+            for (const SceneryBox &box : std::as_const(m_sceneryBoxes))
+                meetBox(box);
+        }
     }
     else
     {
@@ -5813,7 +6139,9 @@ void StructureStudioView::setBeams(bool on)
 void StructureStudioView::drawLaserBeam(QPainter &p, const QVector3D &apex, const QVector3D &dir,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     const QVector3D end = apex + d * float(beamThrow(apex, d));
@@ -5917,7 +6245,9 @@ void StructureStudioView::drawStarField(QPainter &p, quint32 fid, const Fixture 
                                         const QVector3D &dir, double halfAngleRad,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     QVector3D u = QVector3D::crossProduct(d, QVector3D(0, 0, 1));
@@ -6241,9 +6571,10 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
     if (split)
     {
         /* A mesh of rays across the beam, each thrown to whatever it meets.
-           A cell is lit only where its corners all land on the same surface,
-           so the pool stops at the cyc's edge or the deck's, and goes on on
-           the next thing. A gobo's mask still says how much each point gets. */
+           A cell whose corners all land on the same surface is lit whole; one
+           across an edge is cut along it (layPoolEdges()), so the pool stops
+           at the cyc's edge or the deck's, and goes on on the next thing. A
+           gobo's mask still says how much each point gets. */
         /* As fine as it shows: the cells only need to be small ON SCREEN.
            A pool a few dozen pixels across -- most of them, in a whole-rig
            view -- was 960 triangles at the finest grid, and a lit rig's
@@ -6268,11 +6599,18 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         /* Where the mesh lands is kept from frame to frame, like each ray
            (m_throws): a beam that hasn't moved lands where it did, and only
            its projection to the screen is asked again. A gobo's mask can
-           turn, so a gobo's mesh is worked out every frame. */
+           turn: how much light each point gets is asked every frame. */
+        auto fadeAt = [&](double r, double a) {
+            const double rs = qMin(r, 0.985);
+            return gobo ? BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a))
+                        : poolFade(r);
+        };
+        const bool keep = m_decksValid && !s_referenceThrows;
         const BeamMesh *kept = nullptr;
         QVector<QVector3D> meshQ;           // where each ray landed, in the world
+        QVector<PoolPoint> edge;            // the cells cut along an edge
         BeamMeshKey key;
-        if (!gobo && m_decksValid)
+        if (keep)
         {
             key = BeamMeshKey{ { apex.x(), apex.y(), apex.z(), d.x(), d.y(), d.z(),
                                  float(halfA), float(coreR) }, RINGS, SECTORS };
@@ -6294,11 +6632,19 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             }
             surf = kept->surf;
             landed = kept->landed;
-            pt = kept->fade;
+            for (int k = 0; k < N; ++k)
+                pt[k] = fadeAt(double(k / SECTORS) / RINGS, 2.0 * M_PI * (k % SECTORS) / SECTORS);
             meshQ = kept->q;
+            edge = kept->edge;
         }
         else
         {
+            /* Its rays only meet what stands in the beam, and it is the mesh
+               that is kept: a moving beam's rays are never thrown twice. */
+            BeamField field;
+            if (keep)
+                field = beamField(apex, d, halfA);
+            const BeamField *within = keep ? &field : nullptr;
             BeamMesh fresh;
             fresh.q.resize(N);
             fresh.normal.resize(N);
@@ -6311,7 +6657,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     bool h = false;
                     int sf = 0;
                     QVector3D nrm(0, 0, 1);
-                    const double run = beamThrow(apex, ray, &h, &nrm, &sf);
+                    const double run = beamThrowUncached(apex, ray, &h, &nrm, &sf, false, within);
                     const QVector3D q = apex + ray * float(run);
                     const int k = ri * SECTORS + si;
                     fresh.q[k] = q;
@@ -6320,15 +6666,14 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     pz[k] = viewDepth(q) + poolLift(sf, nrm);
                     surf[k] = sf;
                     landed[k] = h;
-                    const double rs = qMin(r, 0.985);
-                    pt[k] = gobo ? BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a))
-                                 : poolFade(r);
+                    pt[k] = fadeAt(r, a);
                 }
-            if (!gobo && m_decksValid)
+            fresh.surf = surf;
+            fresh.landed = landed;
+            layPoolEdges(apex, RINGS, SECTORS, within, fresh);
+            edge = fresh.edge;
+            if (keep)
             {
-                fresh.surf = surf;
-                fresh.landed = landed;
-                fresh.fade = pt;
                 fresh.frame = m_throwFrame;
                 if (s_emit != nullptr)
                     s_emit->newMeshes << qMakePair(key, fresh);
@@ -6356,7 +6701,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             if (!landed[i] || !landed[j] || !landed[k])
                 return;
             if (surf[i] != surf[j] || surf[i] != surf[k])
-                return;                                   // straddles an edge
+                return;                                   // cut along the edge, below
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
             emitLightTri(px[i], px[j], px[k], pz[i], pz[j], pz[k],
@@ -6372,6 +6717,22 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     tri(i00, i10, i01);
                 tri(i01, i10, i11);
             }
+        auto fadeOf = [&](const PoolPoint &at) {
+            return pt.at(at.of[0]) * double(at.part[0]) + pt.at(at.of[1]) * double(at.part[1])
+                   + pt.at(at.of[2]) * double(at.part[2]);
+        };
+        for (int i = 0; i + 2 < edge.size(); i += 3)
+        {
+            const PoolPoint &a = edge.at(i), &b = edge.at(i + 1), &c = edge.at(i + 2);
+            const double fa = fadeOf(a), fb = fadeOf(b), fc = fadeOf(c);
+            if (fa < 0.04 && fb < 0.04 && fc < 0.04)
+                continue;
+            emitLightTri(w2s(a.q), w2s(b.q), w2s(c.q),
+                         viewDepth(a.q) + poolLift(a.surf, a.normal),
+                         viewDepth(b.q) + poolLift(b.surf, b.normal),
+                         viewDepth(c.q) + poolLift(c.surf, c.normal),
+                         fa, fb, fc, cellColFor(a.surf), p);
+        }
     }
     else if (lands && gobo)
     {
@@ -6496,6 +6857,210 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         bandCol.setAlpha(qBound(0, int(3.0 * poolA), 230));
         drawLevelWash(landings.constData(), landings.size(), bandCol, p);
     }
+}
+
+void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sectors,
+                                       const BeamField *field, BeamMesh &mesh) const
+{
+    static const int NOWHERE = std::numeric_limits<int>::min();
+    static const int HALVINGS = 7;      // an edge found to 1/128 of a cell
+    static const int DEPTH = 1;         // cells quartered once round a corner
+    static const int MOST_RUNS = 5;     // surfaces followed along one side
+
+    // A corner: its ray (not of unit length between two others) and landing.
+    struct Node { QVector3D ray; PoolPoint at; };
+    /* What a cell's side crosses, in order from its lower corner: one surface
+       after another, each from its first point to its last. */
+    struct Run { PoolPoint from, to; };
+    typedef QVarLengthArray<Run, 6> Side;
+
+    const int count = mesh.q.size();
+    QVector<Node> nodes(count);
+    for (int k = 0; k < count; ++k)
+    {
+        nodes[k].ray = (mesh.q.at(k) - apex).normalized();
+        nodes[k].at.q = mesh.q.at(k);
+        nodes[k].at.normal = mesh.normal.at(k);
+        nodes[k].at.surf = mesh.landed.at(k) ? mesh.surf.at(k) : NOWHERE;
+        nodes[k].at.of[0] = k;
+        nodes[k].at.part[0] = 1.0f;
+    }
+
+    auto between = [&](int i, int j, double t) {
+        const PoolPoint &one = nodes.at(i).at, &other = nodes.at(j).at;
+        const QVector3D dir = (nodes.at(i).ray * float(1.0 - t) + nodes.at(j).ray * float(t)).normalized();
+        bool h = false;
+        PoolPoint at;
+        const double run = beamThrowUncached(apex, dir, &h, &at.normal, &at.surf, false, field);
+        at.q = apex + dir * float(run);
+        if (!h)
+            at.surf = NOWHERE;
+        // Its share of the cell's corners: a side's ends have three at most.
+        for (int k = 0; k < 3; ++k)
+        {
+            at.of[k] = one.of[k];
+            at.part[k] = one.part[k] * float(1.0 - t);
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            if (other.part[k] == 0.0f)
+                continue;
+            int to = 0;
+            while (to < 2 && at.part[to] != 0.0f && at.of[to] != other.of[k])
+                ++to;
+            at.of[to] = other.of[k];
+            at.part[to] += other.part[k] * float(t);
+        }
+        return at;
+    };
+    // Two cells share a side, and quartered ones its middle: found once.
+    QHash<quint64, Side> sides;
+    QHash<quint64, int> middles;
+    auto sideKey = [](int i, int j) { return (quint64(qMin(i, j)) << 32) | quint64(qMax(i, j)); };
+    auto side = [&](int i, int j) {                       // i < j
+        const quint64 key = sideKey(i, j);
+        auto it = sides.constFind(key);
+        if (it != sides.constEnd())
+            return it.value();
+        const PoolPoint end = nodes.at(j).at;
+        Side out;
+        PoolPoint at = nodes.at(i).at;
+        double t = 0.0;
+        while (at.surf != end.surf && out.size() < MOST_RUNS)
+        {
+            // Where the surface it is on now gives way to the next.
+            Run run{ at, at };
+            PoolPoint past = end;
+            double lo = t, hi = 1.0;
+            for (int k = 0; k < HALVINGS; ++k)
+            {
+                const double m = (lo + hi) / 2.0;
+                const PoolPoint p = between(i, j, m);
+                if (p.surf == at.surf)
+                {
+                    lo = m;
+                    run.to = p;
+                }
+                else
+                {
+                    hi = m;
+                    past = p;
+                }
+            }
+            out.append(run);
+            at = past;
+            t = hi;
+        }
+        if (at.surf == end.surf)
+            out.append(Run{ at, end });
+        sides.insert(key, out);
+        return out;
+    };
+    auto middle = [&](int i, int j) {
+        const quint64 key = sideKey(i, j);
+        auto it = middles.constFind(key);
+        if (it != middles.constEnd())
+            return it.value();
+        Node n;
+        n.at = between(i, j, 0.5);
+        n.ray = (nodes.at(i).ray + nodes.at(j).ray) / 2.0f;
+        nodes.append(n);
+        middles.insert(key, int(nodes.size() - 1));
+        return int(nodes.size() - 1);
+    };
+
+    auto cut = [&](auto &&self, int a, int b, int c, int depth) -> void {
+        /* Once round the cell, what is crossed on the way. Edges are straight,
+           so where a surface is met in one stretch, the points where it is
+           come on and left are the corners of the part that lies on it. */
+        QVarLengthArray<Run, 16> round;
+        const int corner[4] = { a, b, c, a };
+        for (int k = 0; k < 3; ++k)
+        {
+            const int i = corner[k], j = corner[k + 1];
+            if (nodes.at(i).at.surf == nodes.at(j).at.surf)
+            {
+                round.append(Run{ nodes.at(i).at, nodes.at(j).at });
+                continue;
+            }
+            const Side s = side(qMin(i, j), qMax(i, j));
+            for (int r = 0; r < s.size(); ++r)
+                round.append(i < j ? s.at(r) : Run{ s.at(s.size() - 1 - r).to, s.at(s.size() - 1 - r).from });
+        }
+        // Begin where a surface begins, so each stretch is whole.
+        const int n = round.size();
+        int first = 0;
+        while (first < n && round[first].from.surf == round[(first + n - 1) % n].to.surf)
+            ++first;
+        if (first == n)                                   // all on one after all
+            first = 0;
+        QVarLengthArray<int, 8> met;                      // each stretch's surface
+        bool twice = false;
+        for (int k = 0; k < n; ++k)
+        {
+            const int sf = round[(first + k) % n].from.surf;
+            if (!met.isEmpty() && met.last() == sf)
+                continue;
+            twice = twice || std::find(met.begin(), met.end(), sf) != met.end();
+            met.append(sf);
+        }
+        /* Two surfaces share one edge, and a strip between two others has
+           both its edges here: those are exact. Three that meet in a point (a
+           riser's corner) leave a gap round it -- smaller cells there. */
+        const bool meets = met.size() > 2 && !twice;
+        if ((meets || met.size() > 4) && depth > 0)
+        {
+            const int mab = middle(a, b), mbc = middle(b, c), mca = middle(c, a);
+            const int quarter[4][3] = { { a, mab, mca }, { mab, b, mbc }, { mca, mbc, c }, { mab, mbc, mca } };
+            for (const auto &q : quarter)
+            {
+                if (nodes.at(q[0]).at.surf == nodes.at(q[1]).at.surf
+                    && nodes.at(q[1]).at.surf == nodes.at(q[2]).at.surf)
+                {
+                    if (nodes.at(q[0]).at.surf != NOWHERE)
+                        mesh.edge << nodes.at(q[0]).at << nodes.at(q[1]).at << nodes.at(q[2]).at;
+                }
+                else
+                    self(self, q[0], q[1], q[2], depth - 1);
+            }
+            return;
+        }
+        QVarLengthArray<int, 8> done;
+        for (int sf : met)
+        {
+            if (sf == NOWHERE || std::find(done.begin(), done.end(), sf) != done.end())
+                continue;
+            done.append(sf);
+            QVarLengthArray<PoolPoint, 16> part;
+            for (int k = 0; k < n; ++k)
+            {
+                const Run &r = round[(first + k) % n];
+                if (r.from.surf != sf)
+                    continue;
+                if (part.isEmpty() || part.last().q != r.from.q)
+                    part.append(r.from);
+                if (r.to.q != r.from.q)
+                    part.append(r.to);
+            }
+            for (int k = 1; k + 1 < part.size(); ++k)
+                mesh.edge << part[0] << part[k] << part[k + 1];
+        }
+    };
+    auto cell = [&](int a, int b, int c) {
+        const int sa = nodes.at(a).at.surf, sb = nodes.at(b).at.surf, sc = nodes.at(c).at.surf;
+        if (sa != sb || sb != sc)
+            cut(cut, a, b, c, DEPTH);
+    };
+    for (int ri = 0; ri < rings; ++ri)
+        for (int si = 0; si < sectors; ++si)
+        {
+            const int s1 = (si + 1) % sectors;
+            const int i00 = ri * sectors + si, i01 = ri * sectors + s1;
+            const int i10 = (ri + 1) * sectors + si, i11 = (ri + 1) * sectors + s1;
+            if (ri > 0)
+                cell(i00, i10, i01);
+            cell(i01, i10, i11);
+        }
 }
 
 /*********************************************************************
@@ -7108,7 +7673,7 @@ void StructureStudioView::drawMoverSolid(QPainter &p, quint32 fid,
                     // A sky laser on a yoke: its star field, where the head points.
                     Fixture *sfx = m_doc->fixture(fid);
                     const double starDeg = (beamAngle > 0.0 && beamAngle < 170.0) ? beamAngle : 100.0;
-                    drawStarField(p, fid, sfx, sfx != nullptr ? sfx->channelValues() : QByteArray(),
+                    drawStarField(p, fid, sfx, sfx != nullptr ? pictureValues(sfx) : QByteArray(),
                                   lens, beam, qDegreesToRadians(starDeg / 2.0), lightColour,
                                   look.beamLevel * headOutput);
                 }
@@ -8247,10 +8812,14 @@ QVector<QVector<QVector3D> > StructureStudioView::washOnScenery(const QVector3D 
 {
     QVector<QVector<QVector3D> > out;
     MonitorProperties *props = m_doc->monitorProperties();
-    QList<Scenery *> sceneries;
+    // Laid out once for all the rays.
+    QList<Scenery::RayTarget> sceneries;
     foreach (Scenery *sc, props->sceneries())
         if (sc != nullptr && layerShown(sc->layerId()))
-            sceneries << sc;
+        {
+            const Scenery::Pose pose = drapePose(sc);
+            sceneries << Scenery::RayTarget(*sc, 16, &pose);
+        }
     if (sceneries.isEmpty())
         return out;
 
@@ -8267,9 +8836,7 @@ QVector<QVector<QVector3D> > StructureStudioView::washOnScenery(const QVector3D 
         for (int i = 0; i < sceneries.size(); ++i)
         {
             double t = 0.0;
-            const Scenery::Pose pose = (sceneries.at(i) != nullptr) ? drapePose(sceneries.at(i)) : Scenery::Pose();
-            if (sceneries.at(i) != nullptr && sceneries.at(i)->rayHit(from, d, t, best, 16, nullptr, &pose)
-                && t > 0.05)
+            if (sceneries.at(i).hit(from, d, t, best) && t > 0.05)
             {
                 best = t;
                 which = i;
@@ -11026,6 +11593,10 @@ QByteArray StructureStudioView::valuesForDrawing(Fixture *fx, bool *complete) co
     if (fx == nullptr)
         return QByteArray();
 
+    /* A hazard while the show runs: only ever what really goes out, never
+       the look open in Build. */
+    if (m_doc->mode() == Doc::Operate && m_hazards != nullptr && m_hazards->hazards().contains(fx->id()))
+        return liveValuesFor(fx);
     if (m_liveValues)
     {
         const QByteArray live = liveValuesFor(fx);
@@ -11085,7 +11656,15 @@ QByteArray StructureStudioView::liveValuesFor(Fixture *fx) const
     if (fx == nullptr)
         return QByteArray();
     const QHash<quint32, QByteArray>::const_iterator it = m_liveSnapshot.constFind(fx->id());
-    return (it != m_liveSnapshot.constEnd()) ? it.value() : fx->channelValues();
+    return (it != m_liveSnapshot.constEnd()) ? it.value() : pictureValues(fx);
+}
+
+/* What goes out -- and in Design, a hazard as its cue sets it (the real one
+ * is held safe), wherever drawHazards() marks it. */
+QByteArray StructureStudioView::pictureValues(Fixture *fx) const
+{
+    const OutputRuleKeeper *rules = m_decorations && m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    return rules != nullptr ? rules->drawnValues(fx) : fx->channelValues();
 }
 
 /* One frame, one instant.
@@ -11106,7 +11685,7 @@ void StructureStudioView::takeLiveSnapshot() const
         return;
     foreach (Fixture *fx, m_doc->fixtures())
         if (fx != nullptr)
-            m_liveSnapshot.insert(fx->id(), fx->channelValues());
+            m_liveSnapshot.insert(fx->id(), pictureValues(fx));
 }
 
 /* Which fixtures physically overlap another fixture's body: the world box
@@ -11238,17 +11817,22 @@ bool StructureStudioView::liveInputsChanged() const
         return true;
     if (m_doc == nullptr)
         return false;
+    return m_doc->fixtures().size() != m_liveSnapshot.size() || liveValuesChanged();
+}
+
+bool StructureStudioView::liveValuesChanged() const
+{
     /* Against the frame's own snapshot (takeLiveSnapshot()): a mutex and a
        compare of a few bytes per fixture, where a frame is a whole render. */
+    if (m_doc == nullptr || m_liveSnapshot.isEmpty())
+        return false;
     const QList<Fixture *> fixtures = m_doc->fixtures();
-    if (fixtures.size() != m_liveSnapshot.size())
-        return true;
     for (Fixture *fx : fixtures)
     {
         if (fx == nullptr)
             continue;
         const auto it = m_liveSnapshot.constFind(fx->id());
-        if (it == m_liveSnapshot.constEnd() || it.value() != fx->channelValues())
+        if (it == m_liveSnapshot.constEnd() || it.value() != pictureValues(fx))
             return true;
     }
     return false;
@@ -11280,6 +11864,15 @@ bool StructureStudioView::liveTick()
     return true;
 }
 
+namespace
+{
+/** Value frames closer together than this are a running show, ms. */
+constexpr int kValuesFastMs = 400;
+/** How long the values are still before the rig is drawn at full quality
+ *  again, ms: longer than an effect's dark gap. */
+constexpr int kLightHoldMs = 1500;
+}
+
 void StructureStudioView::paintEvent(QPaintEvent *)
 {
     ++m_paintCount;
@@ -11288,35 +11881,50 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     m_nameLabels.clear();
     m_nameTaken.clear();
     m_nameCandidates.clear();
-    /* The frame budget. While values change fast (a value-driven frame close
-       on the last one) the rig is drawn without supersampling -- a third of
-       the work -- and one full-quality frame follows when they stop. Still
-       values, edits and the settle frame draw at full quality as before. */
-    /* A frame for the crosshair alone keeps the quality of the one before:
-       hovering over a running show used to interleave full frames (the
-       pointer's) with light ones (the values'), and the two rasterise every
-       edge a little differently, so the rig shimmered back and forth under
-       the mouse. It does not hold the settle frame back either. */
-    const bool hoverOnly = m_hoverFrame && !m_valueFrame && !m_qualityFrame
-                           && !m_liveDirty && !m_settleFrame;
-    m_hoverFrame = false;
-    const bool fast = (m_valueFrame || (hoverOnly && m_degraded))
-                      && m_supersample > 1 && m_lastFrameAt.isValid()
-                      && m_lastFrameAt.elapsed() < 400;
+    /* The frame budget. While values change fast (one value-driven frame
+       close on another) the rig is drawn without supersampling -- a third of
+       the work -- and one full-quality frame follows once they have stopped.
+       Still values, edits and the settle frame draw at full quality.
+
+       The two qualities rasterise every edge a little differently, so
+       changing between them reads as the whole rig shifting. So the change
+       is made once each way, never back and forth:
+       - whatever else asks for a frame during a light run -- the crosshair,
+         a lantern running its own effect (LanternPixels), the camera tag, an
+         edit -- is drawn light too, and does not hold the full frame back;
+       - a value that changes now and then does not start a light run;
+       - an effect's dark gaps (a zip, a chase on the beat) do not end one:
+         kLightHoldMs is longer than they are. */
+    /* The values' frame whoever asked for it: a lantern's request often gets
+       there first, and the live tick then finds nothing new to draw. */
+    const bool valueFrame = m_valueFrame || (m_liveValues && liveValuesChanged());
+    const bool closeOnLast = m_lastValueAt.isValid() && m_lastValueAt.elapsed() < kValuesFastMs;
+    const bool fast = m_supersample > 1 && !m_qualityFrame
+                      && (m_degraded || (valueFrame && closeOnLast));
     m_valueFrame = false;
     m_degraded = fast;
     m_qualityFrame = false;
-    if (fast && !hoverOnly)
-    {
-        if (m_degradeSettle == nullptr)
-        {
-            m_degradeSettle = new QTimer(this);
-            m_degradeSettle->setSingleShot(true);
-            connect(m_degradeSettle, &QTimer::timeout, this, [this]() { m_qualityFrame = true; });
-        }
-        m_degradeSettle->start(350);     // restarts while values keep moving
-    }
     m_lastFrameAt.start();
+    if (fast && valueFrame && m_degradeSettle == nullptr)
+    {
+        m_degradeSettle = new QTimer(this);
+        m_degradeSettle->setSingleShot(true);
+        connect(m_degradeSettle, &QTimer::timeout, this, [this]() {
+            m_qualityFrame = true;
+            if (!m_liveValues)
+                update();           // no live tick to ask for it
+        });
+    }
+    /* Both counted from the END of the frame: from its start, a computer
+       that takes longer than kValuesFastMs over a frame never began a light
+       run, and one slower still went back to full between every two. */
+    const auto countFromTheEnd = qScopeGuard([this, valueFrame, fast]() {
+        if (!valueFrame)
+            return;
+        m_lastValueAt.start();
+        if (fast)
+            m_degradeSettle->start(kLightHoldMs);   // restarts while values keep moving
+    });
     const qint64 cpuFrom = processCpuNs();
     m_liveDirty = false;                 // this frame shows the rig as it is now
     m_followersMoving = false;           // stepping sets it again for a head still travelling
@@ -11375,8 +11983,10 @@ void StructureStudioView::paintEvent(QPaintEvent *)
                     it = (it->frame == view->m_throwFrame) ? std::next(it)
                                                            : view->m_throws.erase(it);
             }
-            // Washes not asked for this frame (a bar dimmed, moved or gone).
-            for (auto it = view->m_washes.begin(); it != view->m_washes.end(); )
+            /* Washes not asked for this frame (a bar dark, moved or gone):
+               kept until there are many, so a bar that comes on again (a hit
+               fired twice) doesn't work its wash out again. */
+            for (auto it = view->m_washes.begin(); view->m_washes.size() > 4096 && it != view->m_washes.end(); )
                 it = (it->frame == view->m_throwFrame) ? std::next(it)
                                                        : view->m_washes.erase(it);
             // Meshes of beams not drawn this frame (moved, or gone).
@@ -11426,7 +12036,10 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     }
     if (m_lightMapOn)
         drawLightMap(p);  // over the rig, under the marks: read like a plot's overlay
-    drawStageMarks(p);   // on top: a reference is read through the rig
+    if (m_plane != Angled)
+        drawNumberLines(p);  // on the floor, under the reference lines
+    // On top, or the rig covers them and only their labels and a faint line are.
+    drawStageMarks(p, stageLinesCovered() ? MarksFaint : MarksOver);
     drawHazards(p);      // the hazards' state and effect, over the rig
     drawOperatorMark(p);
     drawTargetPositions(p);
@@ -11599,6 +12212,8 @@ void StructureStudioView::wheelEvent(QWheelEvent *e)
 
 void StructureStudioView::mousePressEvent(QMouseEvent *e)
 {
+    m_pressPx = e->pos();
+    m_dragBegun = false;
     /* Shift-drag pans -- but Shift-click on a FIXTURE adds it to the
        selection, as Shift does in the list beside it ("I can't shift select
        multiple fixtures in the display .. but CAN select them on the list"). */
@@ -11859,6 +12474,18 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
             setCursor(over ? Qt::OpenHandCursor : Qt::ArrowCursor);
         }
     }
+    /* A click's slip of a pixel or two (a double-click's, most of all) is not
+       a drag: nothing moves until the pointer has gone the drag distance. */
+    if ((m_dragFid != Fixture::invalidId() || m_dragBarId != UINT_MAX
+         || m_dragPipeBarId != Pipe::invalidId()) && !m_dragBegun)
+    {
+        if ((e->pos() - m_pressPx).manhattanLength() < QApplication::startDragDistance())
+        {
+            update();
+            return;
+        }
+        m_dragBegun = true;
+    }
     if (m_dragFid != Fixture::invalidId() && !m_locked && !m_dragGroup.isEmpty())
     {
         // Together: each one keeps its offset from the pointer. One that is
@@ -11900,7 +12527,6 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
     }
     if (e->buttons() == Qt::NoButton)
     {
-        m_hoverFrame = true;   // only the pointer moved: see paintEvent()
         /* In Operate the pointer gets no more frames than the show does
            (operateFrameRate()): a mouse resting on a moving rig asked for
            one per move, sixty a second. */
@@ -11912,7 +12538,6 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
                 m_hoverTickPending = true;
                 QTimer::singleShot(int(gap - m_lastFrameAt.elapsed()), this, [this]() {
                     m_hoverTickPending = false;
-                    m_hoverFrame = true;
                     update();
                 });
             }
@@ -11926,7 +12551,6 @@ void StructureStudioView::leaveEvent(QEvent *)
 {
     m_hasCursor = false;
     m_hoverKnob = false;
-    m_hoverFrame = true;   // the crosshair goes: nothing else changes
     update();
 }
 
@@ -12745,11 +13369,21 @@ void StructureStudioView::drawHazards(QPainter &p) const
             continue;
         const QVector3D centre = fixtureCentre(fid);
         const QPointF c = w2s(centre);
-        const HazardViz::State s = m_hazards->state(fid);
+        HazardViz::State s = m_hazards->state(fid);
+        // The look open here, drawn though nothing plays it: no less safe.
+        if (s == HazardViz::Idle && m_doc->mode() == Doc::Design)
+        {
+            const QByteArray look = m_sceneValues.value(fid);
+            if (std::any_of(look.cbegin(), look.cend(), [](char ch) { return ch != 0; }))
+                s = HazardViz::Preview;
+        }
         const bool burst = m_hazards->isBurst(fid);
-        const qreal age = m_hazards->age(fid);
+        // A laser's light is drawn as its beams: no haze round it.
+        const bool laser = m_hazards->isLaser(fid);
+        const qreal age = s == HazardViz::Preview ? HazardViz::kStillAge : m_hazards->age(fid);
+        const bool effect = s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry;
         m_hazardDrawn.insert(fid, int(s) + (s == HazardViz::Firing ? 16 : 0));
-        if (s == HazardViz::Firing)
+        if ((effect || s == HazardViz::Skipped) && (burst || !laser))
         {
             if (m_plane == Angled)
             {
@@ -12775,18 +13409,31 @@ void StructureStudioView::drawHazards(QPainter &p) const
                         len *= 0.8;
                         tip = c + along;
                     }
-                    HazardViz::drawPlume(p, c, along, age);
+                    if (effect)
+                        HazardViz::drawPlume(p, c, along, age);
+                    else
+                        HazardViz::drawSkippedOutline(p, c, along, 0.0);
                 }
                 else
                 {
                     const QPointF r = w2s(centre + QVector3D(1.5f, 0, 0)) - c;
-                    HazardViz::drawHaze(p, c, qBound(40.0, 1.6 * std::hypot(r.x(), r.y()), 190.0), age);
+                    const qreal cloud = qBound(40.0, 1.6 * std::hypot(r.x(), r.y()), 190.0);
+                    if (effect)
+                        HazardViz::drawHaze(p, c, cloud, age);
+                    else
+                        HazardViz::drawSkippedOutline(p, c, QPointF(), cloud * 0.7);
                 }
             }
-            else
+            else if (effect)
                 HazardViz::drawMark(p, c, burst, age, 1.4);
+            else
+                HazardViz::drawSkippedOutline(p, c, QPointF(), 34.0);
         }
         HazardViz::drawState(p, c, s);
+        const bool noSpotter = m_hazards->hasNoSpotter(fid);
+        HazardViz::drawTag(p, c, s, HazardViz::kRingRadius, noSpotter);
+        if (noSpotter)
+            m_hazardDrawn[fid] += 32;
         if (namesEveryone() || m_highlight.contains(fid))
             m_nameLabels << ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
     }

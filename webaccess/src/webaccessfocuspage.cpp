@@ -219,7 +219,10 @@ function connect(){
       else msg('')}
     else if(p[0]==='RUN'&&p[1]==='pin'){
       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
-      else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}}}
+      else if(p[2]==='locked'){unlocked=false;askPin('Too many tries. Trying yours again in half a minute.');
+        /* The PIN kept here may well be right: kept, and tried again. */
+        setTimeout(function(){var p=pendingPin||load('pin');if(p&&!unlocked)send('QLC+RUN|pin|'+p)},30000)}
+      else{unlocked=false;pendingPin='';store('pin',null);askPin('Wrong PIN.')}}}}
 $('pinok').onclick=function(){pendingPin=$('pin').value;send('QLC+RUN|pin|'+pendingPin)};
 $('pin').onkeydown=function(e){if(e.key==='Enter')$('pinok').onclick()};
 if(navigator.wakeLock){var hold=function(){navigator.wakeLock.request('screen').catch(function(){})};

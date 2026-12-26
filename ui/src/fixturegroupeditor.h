@@ -25,12 +25,16 @@
 #include <QPoint>
 #include <QMap>
 #include <QSize>
+#include <functional>
+#include <memory>
 
 #include "ui_fixturegroupeditor.h"
 #include "qlcpoint.h"
 #include "grouphead.h"
+#include "groupedits.h"
 
 class FixtureGroup;
+class QComboBox;
 class QRubberBand;
 class QTimer;
 class Doc;
@@ -46,6 +50,11 @@ class FixtureGroupEditor final : public QWidget, public Ui_FixtureGroupEditor
 public:
     FixtureGroupEditor(FixtureGroup* grp, Doc* doc, QWidget* parent);
     ~FixtureGroupEditor();
+
+    /** The right-click menu of the cells selected, @p pt the one clicked:
+     *  moving them, out of the group, and the fixtures' own menu. Empty on
+     *  an empty cell. */
+    void fillCellMenu(QMenu *menu, const QLCPoint &pt);
 
 protected:
     /** Catch fixture drops on the layout grid (drag from the fixture tree). */
@@ -64,10 +73,8 @@ private:
     /** True if every cell in $pts could be shifted by (dx,dy) without leaving
      *  the top/left edge or colliding with a head outside the moving set. */
     bool canMoveHeads(const QList<QLCPoint>& pts, int dx, int dy) const;
-    /** Shift every head tagged with subGroupId by (dx,dy) as a unit. */
-    void moveSubGroup(quint32 subGroupId, int dx, int dy);
-    /** Shift every head of fixture $fxid by (dx,dy) as a unit. */
-    void moveFixture(quint32 fxid, int dx, int dy);
+    /** The cells with a head for which @p is holds. */
+    QList<QLCPoint> headsWhere(const std::function<bool(const QLCPoint &)> &is) const;
 
     // --- Edit batching + undo -----------------------------------------------
     /** Snapshot the group's current layout onto the undo stack. Call before a
@@ -105,7 +112,7 @@ private slots:
      *  relative layout) at the current cell. */
     void slotAddGroupBlock();
 
-    /** Right-click the grid: move the sub-group under the cursor as a unit. */
+    /** Right-click the grid: fillCellMenu() for the cell under the pointer. */
     void slotTableContextMenu(const QPoint &pos);
 
     void slotCellActivated(int row, int column);
@@ -144,6 +151,10 @@ private:
         QMap<QLCPoint, quint32> subGroups;
     };
     QList<GroupState> m_undoStack;
+    QComboBox *m_viewCombo = nullptr;     //! "Effects run across"
+    /** The edit under way (beginEdit): what it added is said at its end. */
+    std::unique_ptr<GroupEdits::Adding> m_adding;
+    bool m_removing = false;              //! Remove asked already
 };
 
 /** @} */

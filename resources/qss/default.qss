@@ -56,6 +56,43 @@ QTabWidget#MainTabs QTabBar::tab:selected {
     border-top: 2px solid palette(highlight);
 }
 
+/* Tabs inside a page (the effect editor's Shape | Timing, Build's sources):
+   centred over their page, as the main tabs are, so they are not taken for
+   a row of buttons. */
+QTabWidget#effectTabs::tab-bar,
+QTabWidget#programmingSources::tab-bar {
+    alignment: center;
+}
+
+/* Shape | Timing: an edge round each, joined to the page's own line, so
+   Timing reads as a second page and not as a heading. palette(mid) is the
+   page's colour on a dark theme, so AppUtil::getStyleSheet() puts in an edge
+   that shows for @tab-edge@. */
+QTabWidget#effectTabs::pane {
+    border: none;
+    border-top: 1px solid @tab-edge@;
+}
+
+QTabWidget#effectTabs QTabBar::tab {
+    padding: 5px 22px;
+    margin: 0px;
+    border: 1px solid @tab-edge@;
+    border-bottom: none;
+    color: palette(window-text);
+}
+
+QTabWidget#effectTabs QTabBar::tab:!selected {
+    border-top: 1px solid @tab-edge@;
+}
+
+QTabWidget#effectTabs QTabBar::tab:selected {
+    background: palette(base);
+    border: 1px solid @tab-edge@;
+    border-bottom: none;
+    border-top: 3px solid palette(highlight);
+    font-weight: bold;
+}
+
 QGroupBox {
     border: 1px solid palette(mid);
     border-radius: 4px;

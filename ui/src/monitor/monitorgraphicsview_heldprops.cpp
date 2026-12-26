@@ -100,38 +100,64 @@ bool MonitorGraphicsView::dropHandProp(TargetItem *item, const QList<TargetItem 
         }
     }
 
-    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-    if (to != nullptr)
-    {
-        HeldProps::setHold(props, { id }, set, StageTarget::Hold::HeldBy, to->id());
-    }
-    else
-    {
-        drop.setZ(floorHeightAt(drop.x(), drop.y()));
-        if (set == MonitorProperties::defaultBlocking() || !props->hasBlockingSet(set))
+    const quint32 holder = to != nullptr ? to->id() : UINT_MAX;
+    drop.setZ(floorHeightAt(drop.x(), drop.y()));
+    changeHold({ id }, [props, id, holder, drop](quint32 in) {
+        StageTarget *prop = props->stageTarget(id);
+        if (prop == nullptr)
+            return;
+        if (holder != UINT_MAX)
         {
-            t->setPosition(drop);
-            props->setTargetHold(t, MonitorProperties::defaultBlocking(), int(StageTarget::Hold::OwnPlace));
+            HeldProps::setHold(props, { id }, in, StageTarget::Hold::HeldBy, holder);
+        }
+        else if (in == MonitorProperties::defaultBlocking() || !props->hasBlockingSet(in))
+        {
+            prop->moveHome(drop);
+            props->setTargetHold(prop, MonitorProperties::defaultBlocking(), int(StageTarget::Hold::OwnPlace));
         }
         else
         {
-            StageTarget::Blocked b = t->blocked(set);
+            StageTarget::Blocked b = prop->blocked(in);
             b.hasOffset = true;
-            b.offset = drop - t->position();
+            b.offset = drop - prop->position();
             b.hold = StageTarget::Hold::OwnPlace;
             b.holder = UINT_MAX;
-            t->setBlocked(set, b);
+            prop->setBlocked(in, b);
         }
-    }
-    if (!before.isEmpty())
-        pushRigUndo(before);
-    m_doc->setModified();
-    props->notifyStageTargetsChanged();
-    // The item whose release this is must live until it returns: move the
-    // items now, rebuild them (readouts, visibility) after.
-    repositionTargetItems();
-    QTimer::singleShot(0, this, [this]() { updateTargets(); });
+    });
     return true;
+}
+
+void MonitorGraphicsView::changeHold(const QList<quint32> &ids, const std::function<void(quint32)> &change)
+{
+    auto in = [this, change](quint32 set) {
+        const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
+        change(set);
+        if (!before.isEmpty() && m_rigSnapshotter() != before)
+            pushRigUndo(before);
+        m_doc->setModified();
+        m_doc->monitorProperties()->notifyStageTargetsChanged();
+        // The item whose release this may be must live until it returns: move
+        // the items now, rebuild them (readouts, visibility) after.
+        repositionTargetItems();
+        QTimer::singleShot(0, this, [this]() { updateTargets(); });
+    };
+    auto record = [this, change](quint32 cue) {
+        recordInCue(cue, change);
+        repositionTargetItems();
+        QTimer::singleShot(0, this, [this]() { updateTargets(); });
+    };
+    BlockingView *bv = BlockingView::of(m_doc);
+    switch (dragFor(ids))
+    {
+        case DragFor::Home: in(MonitorProperties::defaultBlocking()); break;
+        case DragFor::Set:  in(bv->blocking()); break;
+        case DragFor::Cue:  record(bv->movesCue()); break;
+        case DragFor::Ask:
+            repositionTargetItems();
+            askWhatChangeIsFor(ids, [in]() { in(MonitorProperties::defaultBlocking()); }, record);
+            break;
+    }
 }
 
 bool MonitorGraphicsView::setTargetsOffStage(const QList<quint32> &ids, quint32 set, bool off)
@@ -175,6 +201,21 @@ void MonitorGraphicsView::moveTargetInBlocking(quint32 id, quint32 set)
         ti->setSelected(true);
 }
 
+bool MonitorGraphicsView::startRecordingMoves(const QList<quint32> &targets)
+{
+    if (shownCue() == ShowTree::invalidId())
+        BlockingView::of(m_doc)->setPick(BlockingView::followCue());
+    if (!m_doc->showTree()->setRecordingMoves(true))
+        return false;
+    updateTargets();
+    if (m_scene != nullptr)
+        m_scene->clearSelection();
+    for (quint32 id : targets)
+        if (TargetItem *ti = m_targetItems.value(id, nullptr))
+            ti->setSelected(true);
+    return true;
+}
+
 void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32> &targets)
 {
     MonitorProperties *props = m_doc->monitorProperties();
@@ -189,6 +230,30 @@ void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32>
         return;
     const quint32 set = bv->blocking();
     const quint32 first = ids.first();
+    if (const quint32 cue = shownCue(); cue != ShowTree::invalidId())
+    {
+        // The plot shows the open cue: what these do names it.
+        const QString title = m_doc->showTree()->cueTitle(cue);
+        if (!m_doc->showTree()->isRecordingMoves())
+            cm.add(ContextMenu::Kind, ids.size() > 1 ? tr("Record Their Moves in %1").arg(title)
+                                                     : tr("Record Its Move in %1").arg(title),
+                   [this, ids]() { startRecordingMoves(ids); }, QStringLiteral("ctxRecordMove"))
+                ->setToolTip(tr("Turns on Record Moves in Cue: drag it to where it goes in this cue."));
+        const bool anyOn = std::any_of(ids.cbegin(), ids.cend(), [&](quint32 i) {
+            const StageTarget *t = props->stageTarget(i);
+            return t != nullptr && props->targetOnStage(t, set);
+        });
+        cm.add(ContextMenu::Kind, anyOn ? tr("Not on Stage in %1").arg(title) : tr("Back on Stage in %1").arg(title),
+               [this, props, ids, cue, anyOn, title]() {
+                   if (recordInCue(cue, [props, ids, anyOn](quint32 in) {
+                           for (quint32 i : ids)
+                               if (StageTarget *t = props->stageTarget(i))
+                                   props->setTargetOffStage(t, in, anyOn);
+                       }, anyOn ? tr("Not on stage in %1").arg(title) : tr("Back on stage in %1").arg(title)))
+                       updateTargets();
+               }, anyOn ? QStringLiteral("ctxNotOnStage") : QStringLiteral("ctxBackOnStage"));
+        return;
+    }
     const QList<MonitorProperties::BlockingSet> sets = props->blockingSets();
     if (set != MonitorProperties::defaultBlocking() || !sets.isEmpty())
     {
@@ -264,7 +329,9 @@ void MonitorGraphicsView::addHandPropItems(ContextMenu &cm, quint32 id)
     addOffStageItems(cm, targets);
     BlockingView *bv = BlockingView::of(m_doc);
     const quint32 set = bv != nullptr ? bv->blocking() : MonitorProperties::defaultBlocking();
-    HandProps::fillMenu(cm, m_doc, targets, set, [this](const std::function<void()> &fn) {
+    const quint32 give = bv != nullptr && bv->editsSet() ? set : MonitorProperties::defaultBlocking();
+    auto hold = [this](const QList<quint32> &ids, const std::function<void(quint32)> &fn) { changeHold(ids, fn); };
+    HandProps::fillMenu(cm, m_doc, targets, set, give, hold, [this](const std::function<void()> &fn) {
         const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
         fn();
         if (!before.isEmpty() && (!m_rigSnapshotter || m_rigSnapshotter() != before))

@@ -28,6 +28,7 @@
 
 #include "showrunner.h"
 #include "lastlookeffect.h"
+#include "outputrulekeeper.h"
 #include "function.h"
 #include "fixture.h"
 #include "universe.h"
@@ -725,6 +726,8 @@ void Show::preRun(MasterTimer* timer)
 {
     Function::preRun(timer);
     m_runningChildren.clear();
+    if (doc() != NULL && doc()->outputRuleKeeper() != NULL)
+        m_stopAtStart = doc()->outputRuleKeeper()->stopAllCount();
     tellSpeedMastersTimeline();
     {
         QMutexLocker rlock(&m_runnerMutex);
@@ -1129,8 +1132,20 @@ void Show::postRun(MasterTimer* timer, QList<Universe *> universes)
     // single choke point (any stop reason) that still has the universes and
     // runs before release, on the timer thread.
     Doc *d = doc();
+    // After a STOP ALL or a Fade and stop the stage goes dark, the look with it: only the
+    // curtains it stopped are kept, so none drops at the next GO.
+    const OutputRuleKeeper *rules = d != NULL ? d->outputRuleKeeper() : NULL;
+    const bool stoppedByAll = rules != NULL && rules->stopAllCount() != m_stopAtStart;
     if (d != NULL && d->mode() == Doc::Operate && d->lastLookEnabled())
-        d->captureLastLook(id(), universes);
+    {
+        if (stoppedByAll)
+        {
+            const QSet<quint32> machinery = rules->stageMachineryHeldIds();
+            d->captureLastLook(id(), universes, true, &machinery);
+        }
+        else
+            d->captureLastLook(id(), universes);
+    }
 
     if (SpeedMasters *sm = d != NULL ? d->speedMasters() : NULL)
         sm->timelineStopped(this);

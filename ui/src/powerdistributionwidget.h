@@ -37,6 +37,8 @@ class QDragEnterEvent;
 class QDragMoveEvent;
 class QDropEvent;
 class Doc;
+class QMenu;
+class ContextMenu;
 
 /** @addtogroup ui_functions
  * @{
@@ -152,6 +154,10 @@ private:
     void refreshSourcePanel();
     /** Assign the fixtures-list selection to source/circuit s/c (c<0 = unassign). */
     void assignSelectionTo(int s, int c);
+    /** The fixture list's right-click, on what is selected in it. */
+    void fillFixtureMenu(QMenu *out);
+    /** Fixtures @p ids' own menu, as everywhere (ContextMenus::rig). */
+    void addRigMenu(ContextMenu &menu, const QList<quint32> &ids);
 
 private slots:
     /** Right-click a fixture (or selection) in the list → assign / unassign. */

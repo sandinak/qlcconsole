@@ -183,4 +183,22 @@ void BoardLogFile_Test::theSettingOffWritesNothing()
     QVERIFY(waitFor([&]() { return !logs(dir.path()).isEmpty(); }));
 }
 
+void BoardLogFile_Test::theAppsMessagesAreKept()
+{
+    QTemporaryDir dir;
+    Doc doc(this);
+    SurfaceBoardLog log(&doc);
+    log.setKeepOnDisk(true);
+    log.logMessage(QStringLiteral("no file yet"), true);
+    log.startFileLog(dir.path());
+    log.setKeepOnDisk(true);
+    log.logMessage(QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer."), true);
+    log.logMessage(QStringLiteral("GO Act 1"), false);
+    QVERIFY(waitFor([&]() { return !logs(dir.path()).isEmpty() && slurp(dir.path() + '/' + logs(dir.path()).first()).contains(QStringLiteral("GO Act 1")); }));
+    QVERIFY(logs(dir.path()).first().startsWith(QStringLiteral("messages-")));
+    const QString text = slurp(dir.path() + '/' + logs(dir.path()).first());
+    QVERIFY(text.contains(QStringLiteral("PROBLEM  X-Touch: Lanterns")));
+    QVERIFY(!text.contains(QStringLiteral("PROBLEM  GO")));
+}
+
 QTEST_MAIN(BoardLogFile_Test)

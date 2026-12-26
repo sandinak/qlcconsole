@@ -2082,6 +2082,7 @@ void ConnectionsTree::refresh()
                        the interface. */
                     QTreeWidgetItem *parentItem = litem;
                     QString targetText;
+                    const bool oneWay = plugin->name() == QLatin1String("DDP");
                     if (output)
                     {
                         QString addr;
@@ -2122,12 +2123,21 @@ void ConnectionsTree::refresh()
                                        node's row does, so both kinds of target
                                        read the same way and the only difference
                                        is whether it answered. */
-                                    ghost->setText(COL_DETAIL,
-                                        tr("%1 · not heard from").arg(addr));
-                                    ghost->setBackground(COL_NAME,
-                                        QBrush(QColor(245, 166, 35, 40)));
-                                    ghost->setForeground(COL_DETAIL,
-                                                         QBrush(QColor("#a06000")));
+                                    /* DDP is one way: a device it goes to
+                                       never answers on it, so its silence
+                                       says nothing -- not a warning. */
+                                    if (oneWay)
+                                        ghost->setText(COL_DETAIL,
+                                            tr("%1 · sent by DDP, which doesn't answer back").arg(addr));
+                                    else
+                                    {
+                                        ghost->setText(COL_DETAIL,
+                                            tr("%1 · not heard from").arg(addr));
+                                        ghost->setBackground(COL_NAME,
+                                            QBrush(QColor(245, 166, 35, 40)));
+                                        ghost->setForeground(COL_DETAIL,
+                                                             QBrush(QColor("#a06000")));
+                                    }
                                     ghostNodes.insert(addr, ghost);
                                 }
                                 /* Same three levels as a discovered node. A
@@ -2254,7 +2264,7 @@ void ConnectionsTree::refresh()
                        tint rather than text colour: the row already uses text
                        colour for the over-512 warning, and two meanings on one
                        channel is how colour coding stops meaning anything. */
-                    if (parentItem != litem)
+                    if (parentItem != litem && !oneWay)
                     {
                         const bool heard = (parentItem->parent() != NULL)
                             && ghostNodes.values().contains(parentItem->parent()) == false;
@@ -2755,7 +2765,10 @@ void ConnectionsTree::refresh()
         {
             QTreeWidgetItem *it = stack.takeFirst();
             const int k = it->data(COL_NAME, ROLE_KIND).toInt();
-            if (k == KIND_DEVICE)
+            // A DDP device can't answer: neither heard nor silent.
+            if (k == KIND_DEVICE && it->text(COL_DETAIL).contains(tr("doesn't answer back")))
+                ;
+            else if (k == KIND_DEVICE)
             {
                 nodes++;
                 if (it->text(COL_DETAIL).contains(tr("not heard from")))
@@ -4410,10 +4423,7 @@ void ConnectionsTree::openPatchList(quint32 universe)
 {
     /* The patch list, only this universe's fixtures: not modal, so the
        tree stays usable beside it. */
-    PatchListDialog *dlg = new PatchListDialog(m_doc, this);
-    dlg->setAttribute(Qt::WA_DeleteOnClose);
-    dlg->setUniverse(int(universe));
-    dlg->show();
+    PatchListDialog::open(m_doc, this, int(universe));
 }
 
 void ConnectionsTree::appendUniversalMenuActions(QMenu &menu, QTreeWidgetItem *item,

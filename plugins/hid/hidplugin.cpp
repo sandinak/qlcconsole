@@ -582,8 +582,7 @@ void HIDPlugin::setupDiagnostics(HIDDevice *dev)
     {
         /* Not patched: run it for the test window alone. Its values go no
            further than its sticks' readout (slotDeviceValue()). */
-        connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue,
-                Qt::UniqueConnection);
+        connectValues(dev);
         // Patched and in use, it learnt its rest when it was opened.
         StickFilter *f = isPatchedInput(dev->line()) ? nullptr : stickFilter(dev);
         if (f != nullptr)
@@ -704,13 +703,40 @@ int HIDPlugin::capabilities() const
  * Inputs
  *****************************************************************************/
 
+void HIDPlugin::connectValues(HIDDevice *dev)
+{
+    /* The device reads on a thread of its own, so slotDeviceValue() is
+       queued and waits while the main thread is busy. Said at once too, and
+       connected first so that it is ahead of the queued copy: the spotter's
+       Kill and Hold let go never wait. Not the sticks: what they read is
+       still to be corrected for their rest (StickFilter), on the main
+       thread. */
+    // Not "contains": a device gone may have been where this one is now.
+    if (!m_atOnce.value(dev))
+    {
+        // Queued from before, after a bounded close: behind the new one.
+        disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
+        m_atOnce.insert(dev, connect(dev, &HIDDevice::valueChanged, this,
+                                     [this, dev](quint64, quint32 line, quint32 channel, uchar value) {
+                                         if (int(channel) >= dev->axisCount())
+                                             emit inputReadAtOnce(line, channel, value);
+                                     }, Qt::DirectConnection));
+    }
+    connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue, Qt::UniqueConnection);
+}
+
+void HIDPlugin::disconnectValues(HIDDevice *dev)
+{
+    disconnect(m_atOnce.take(dev));
+    disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
+}
+
 bool HIDPlugin::openInput(quint32 input, quint32 universe)
 {
     HIDDevice* dev = device(input);
     if (dev != NULL)
     {
-        connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue,
-                Qt::UniqueConnection);
+        connectValues(dev);
         addToMap(universe, input, Input);
         // Its sticks' rest is learnt from what it reads as it starts.
         if (StickFilter *f = stickFilter(dev))
@@ -727,12 +753,18 @@ bool HIDPlugin::openInput(quint32 input, quint32 universe)
 
 void HIDPlugin::closeInput(quint32 input, quint32 universe)
 {
+    /* Out of the map also when its device has gone; and a pad another
+       universe is patched to is still read. */
+    removeFromMap(universe, input, Input);
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().inputLine == input)
+            return;
+
     HIDDevice* dev = device(input);
     if (dev != NULL)
     {
-        removeFromMap(universe, input, Input);
         dev->closeInput();
-        disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
+        disconnectValues(dev);
     }
     else
         qDebug() << name() << "has no input number:" << input;

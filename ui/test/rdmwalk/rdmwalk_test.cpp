@@ -1206,7 +1206,12 @@ int main(int argc, char **argv)
     QTemporaryDir plugins;
     const QString plugin = qEnvironmentVariableIsEmpty("RDMWALK_REAL_PLUGIN")
         ? QStringLiteral(RDMWALK_STUB) : qEnvironmentVariable("RDMWALK_REAL_PLUGIN");
+    // A link on Windows is a .lnk, which no plugin loader opens: copy it there.
+#ifdef Q_OS_WIN
+    QFile::copy(plugin, QDir(plugins.path()).filePath(QFileInfo(plugin).fileName()));
+#else
     QFile::link(plugin, QDir(plugins.path()).filePath(QFileInfo(plugin).fileName()));
+#endif
     qputenv("QLC_IOPLUGIN_DIR", plugins.path().toLocal8Bit());
     QApplication app(argc, argv);
     app.setAttribute(Qt::AA_Use96Dpi, true);

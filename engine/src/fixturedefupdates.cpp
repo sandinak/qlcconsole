@@ -35,7 +35,10 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
 #include "qlcfixturedef.h"
+#include "showtreecontroller.h"
+#include "channelmodifier.h"
 #include "showembedding.h"
+#include "qlcpalette.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
 #include "efxfixture.h"
@@ -155,6 +158,35 @@ namespace
         if (ch->controlByte() == QLCChannel::LSB)
             k += QObject::tr(" (fine)");
         return k;
+    }
+
+    /* "slow to fast": 1, "fast to slow": -1, as the ranges' names say. */
+    int direction(const QLCChannel *ch)
+    {
+        static const QRegularExpression up(QStringLiteral("slow\\b.*\\bfast"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression down(QStringLiteral("fast\\b.*\\bslow"), QRegularExpression::CaseInsensitiveOption);
+        int d = 0;
+        foreach (const QLCCapability *cap, ch->capabilities())
+        {
+            const bool u = up.match(cap->name()).hasMatch(), v = down.match(cap->name()).hasMatch();
+            const int now = u == v ? 0 : (u ? 1 : -1);
+            if (now != 0 && d != 0 && now != d)
+                return 0;           // both ways, in ranges of their own
+            if (now != 0)
+                d = now;
+        }
+        return d;
+    }
+
+    QString listed(QStringList names, int max)
+    {
+        if (names.size() > max)
+        {
+            const int more = names.size() - max;
+            names = names.mid(0, max);
+            names << QObject::tr("%n more", "", more);
+        }
+        return names.join(QStringLiteral(", "));
     }
 
     QString namesOf(const QList<Fixture *> &fixtures)
@@ -599,6 +631,129 @@ QList<Change> diff(const QByteArray &from, const QByteArray &to)
     return diff(&a, &b);
 }
 
+QString channelChange(const QLCChannel *from, const QLCChannel *to)
+{
+    if (from == nullptr || to == nullptr)
+        return QString();
+    const int da = direction(from), db = direction(to);
+    if (da != 0 && db != 0 && da != db)
+        return db > 0 ? QObject::tr("now slow to fast, was fast to slow")
+                      : QObject::tr("now fast to slow, was slow to fast");
+    const QList<QLCCapability *> a = from->capabilities(), b = to->capabilities();
+    bool same = a.size() == b.size();
+    for (int i = 0; same && i < a.size(); ++i)
+        same = a.at(i)->min() == b.at(i)->min() && a.at(i)->max() == b.at(i)->max();
+    if (same)
+        return QString();
+    if (to->group() == QLCChannel::Intensity && from->dimmerCeiling() != to->dimmerCeiling())
+        return to->dimmerCeiling() < UCHAR_MAX
+            ? QObject::tr("full is now %1, was %2; above that it strobes or does something else")
+                  .arg(to->dimmerCeiling()).arg(from->dimmerCeiling())
+            : QObject::tr("full is now %1, was %2").arg(to->dimmerCeiling()).arg(from->dimmerCeiling());
+    return a.size() == b.size() ? QObject::tr("its ranges start and end at other values")
+                                : QObject::tr("%1 ranges, was %2").arg(b.size()).arg(a.size());
+}
+
+QStringList cuesUsing(Doc *doc, const QList<Fixture *> &fixtures, quint32 channel)
+{
+    QStringList names;
+    if (doc == nullptr || fixtures.isEmpty())
+        return names;
+    QSet<quint32> ids;
+    for (const Fixture *fx : fixtures)
+        ids.insert(fx->id());
+    const QLCChannel *ch = fixtures.first()->channel(channel);
+    if (ch == nullptr)
+        return names;
+    const bool moves = ch->group() == QLCChannel::Pan || ch->group() == QLCChannel::Tilt;
+    const bool lights = ch->group() == QLCChannel::Intensity || ch->group() == QLCChannel::Colour;
+
+    auto within = [&ids](const QList<quint32> &list) {
+        QList<quint32> in;
+        for (quint32 id : list)
+            if (ids.contains(id))
+                in << id;
+        return in;
+    };
+    QSet<quint32> uses;
+    foreach (Function *f, doc->functions())
+    {
+        bool hit = false;
+        if (Scene *s = qobject_cast<Scene *>(f))
+        {
+            foreach (const SceneValue &v, s->values())
+                hit = hit || (v.channel == channel && ids.contains(v.fxi));
+            QList<quint32> targets = within(s->fixtures());
+            foreach (quint32 gid, s->fixtureGroups())
+                if (FixtureGroup *g = doc->fixtureGroup(gid))
+                    targets << within(g->fixtureList());
+            foreach (quint32 pid, s->palettes())
+            {
+                QLCPalette *p = doc->palette(pid);
+                if (p == nullptr || hit || targets.isEmpty())
+                    continue;
+                if (p->type() == QLCPalette::Effect)
+                {
+                    hit = moves || lights;      // a script may drive any of them
+                    continue;
+                }
+                foreach (const SceneValue &v, p->valuesFromFixtures(doc, targets, s))
+                    hit = hit || v.channel == channel;
+            }
+        }
+        else if (EFX *e = qobject_cast<EFX *>(f))
+        {
+            foreach (EFXFixture *ef, e->fixtures())
+                hit = hit || (ef != nullptr && ids.contains(ef->head().fxi) && (moves || lights));
+        }
+        else if (RGBMatrix *m = qobject_cast<RGBMatrix *>(f))
+        {
+            FixtureGroup *g = doc->fixtureGroup(m->fixtureGroup());
+            hit = g != nullptr && lights && !within(g->fixtureList()).isEmpty();
+        }
+        if (hit)
+            uses.insert(f->id());
+    }
+    if (uses.isEmpty())
+        return names;
+
+    /* The cues that play them; what no cue plays is named itself. */
+    QSet<quint32> inCue;
+    const ShowTreeController *st = doc->showTree();
+    if (st != nullptr)
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+                for (int i = 0; i < l.cues.size(); ++i)
+                {
+                    QList<quint32> todo;
+                    todo << l.cues.at(i).collection;
+                    QSet<quint32> seen;
+                    bool hit = false;
+                    while (!todo.isEmpty())
+                    {
+                        const quint32 id = todo.takeLast();
+                        const Function *f = doc->function(id);
+                        if (f == nullptr || seen.contains(id))
+                            continue;
+                        seen.insert(id);
+                        if (uses.contains(id))
+                        {
+                            inCue.insert(id);
+                            hit = true;
+                        }
+                        todo << f->components();
+                    }
+                    if (hit)
+                        names << QObject::tr("cue %1 (%2)").arg(st->cueLabel(l, i), l.name);
+                }
+    QStringList others;
+    for (quint32 id : std::as_const(uses))
+        if (!inCue.contains(id) && (st == nullptr || !st->isGenerated(id)))
+            others << doc->function(id)->name();
+    others.sort(Qt::CaseInsensitive);
+    return names + others;
+}
+
 QStringList functionsUsing(Doc *doc, const QList<Fixture *> &fixtures)
 {
     QSet<quint32> ids;
@@ -691,6 +846,43 @@ Impact impact(Doc *doc, const QLCFixtureDef *from, const QLCFixtureDef *to, cons
                 im.confirm << QObject::tr("Mode “%1”: %2 — %n fixture(s) (%3); functions: %4", "", n)
                                   .arg(m.key(), why, namesOf(m.value()), fnText);
                 break;
+            }
+        }
+
+        /* The same kind of channel, but a value means something else on it:
+           a speed turned round, a strobe above the dimmer. */
+        const QLCFixtureMode *was = const_cast<QLCFixtureDef *>(from)->mode(m.key());
+        const QLCFixtureMode *now = const_cast<QLCFixtureDef *>(to)->mode(m.key());
+        for (int i = 0; was != nullptr && now != nullptr && i < was->channels().size()
+                        && i < now->channels().size(); ++i)
+        {
+            const QLCChannel *a = was->channel(quint32(i)), *b = now->channel(quint32(i));
+            if (channelKind(a) != channelKind(b))
+                continue;               // said above
+            const QString what = channelChange(a, b);
+            if (what.isEmpty())
+                continue;
+            const QString line = QObject::tr("%1: %2").arg(b->name(), what);
+            if (!im.channels.contains(line))
+                im.channels << line;
+            const QStringList cues = cuesUsing(doc, m.value(), quint32(i));
+            im.confirm << QObject::tr("%1 — %n fixture(s) (%2); %3", "", n)
+                              .arg(line, namesOf(m.value()),
+                                   cues.isEmpty() ? QObject::tr("no cue sets it: it rests at %1").arg(b->defaultValue())
+                                                  : QObject::tr("used by: %1").arg(listed(cues, 8)));
+
+            const uchar top = b->dimmerCeiling();
+            if (b->group() != QLCChannel::Intensity || top == UCHAR_MAX || a->dimmerCeiling() != UCHAR_MAX)
+                continue;
+            foreach (Fixture *fx, m.value())
+            {
+                const ChannelModifier *mod = fx->channelModifier(quint32(i));
+                int most = 0;
+                for (int v = 0; mod != nullptr && v <= UCHAR_MAX; ++v)
+                    most = qMax(most, int(mod->getValue(uchar(v))));
+                // One over: makers' tables differ by one between modes.
+                if (mod != nullptr && most <= int(top) + 1)
+                    im.modifiers << QObject::tr("%1 on %2").arg(mod->name(), fx->name());
             }
         }
     }
@@ -901,6 +1093,43 @@ Scan scan(Doc *doc, bool withCustomised)
         return QString::localeAwareCompare(a.mine.key(), b.mine.key()) < 0;
     });
     return s;
+}
+
+QList<OlderInUse> olderInUse(Doc *doc)
+{
+    QList<OlderInUse> out;
+    if (doc == nullptr)
+        return out;
+    foreach (const Candidate &c, scan(doc).candidates)
+    {
+        if (!c.usedByShow || c.verdict != OutOfDate)
+            continue;
+        OlderInUse o;
+        o.name = c.mine.manufacturer + QLatin1Char(' ') + c.mine.model;
+        o.impact = impactOf(doc, c);
+        o.fixtures = o.impact.fixtures;
+        o.fingerprint = c.mine.sha256.toUtf8() + c.current.sha256.toUtf8();
+        o.path = c.mine.path;
+        if (!o.fixtures.isEmpty())
+            out << o;
+    }
+    const ShowEmbedding *e = doc->showEmbedding();
+    if (e == nullptr)
+        return out;
+    foreach (const ShowEmbedding::Item &it, e->differences())
+    {
+        if (it.kind != ShowEmbedding::FixtureDefinition || e->newer(it) != ShowEmbedding::ComputerNewer)
+            continue;
+        OlderInUse o;
+        o.name = it.manufacturer + QLatin1Char(' ') + it.model;
+        o.impact = e->definitionImpact(it.key());
+        o.fixtures = o.impact.fixtures;
+        o.fingerprint = it.sha256.toUtf8() + it.computerSha.toUtf8();
+        o.embeddedKey = it.key();
+        if (!o.fixtures.isEmpty())
+            out << o;
+    }
+    return out;
 }
 
 Impact impactOf(Doc *doc, const Candidate &c)
