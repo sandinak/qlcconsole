@@ -9380,7 +9380,9 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
             // each change on stage at once; Cancel puts it back.
             int start = 100;
             QVariantList have;
-            if (currentValues(cueId, rowTarget, KeyDimmer, &have) && !have.isEmpty())
+            // None yet: Apply sets what the picker shows, moved or not.
+            const bool set = currentValues(cueId, rowTarget, KeyDimmer, &have) && !have.isEmpty();
+            if (set)
                 start = qBound(0, qRound(have.first().toInt() * 100.0 / 255.0), 100);
             QWidget *box = new QWidget;
             QHBoxLayout *h = new QHBoxLayout(box);
@@ -9398,9 +9400,9 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
             h->addWidget(slider, 1);
             h->addWidget(spin);
             std::shared_ptr<PickerPreview> pv = std::make_shared<PickerPreview>(m_st);
-            auto show = [this, cueId, layerId, target, spin, start, pv]() {
+            auto show = [this, cueId, layerId, target, spin, start, set, pv]() {
                 const int pc = spin->value();
-                pv->show(pc == start, [&]() {
+                pv->show(set && pc == start, [&]() {
                     const quint32 pid = valuePalette(cueId, layerId, target, QLCPalette::Dimmer,
                                                      { qBound(0, qRound(pc * 255.0 / 100.0), 255) },
                                                      tr("%1%").arg(pc));
@@ -9418,12 +9420,16 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
             // Opens at the colour the layer plays now (not white), with the
             // stage swatches; each change shows on stage, Cancel reverts.
             QColor start(Qt::white);
+            bool set = false;           // none yet: Apply sets the one shown
             QVariantList have;
             if (currentValues(cueId, rowTarget, KeyColour, &have) && !have.isEmpty())
             {
                 QColor rgb, wauv;
                 if (QLCPalette::stringToColor(have.first().toString(), rgb, wauv) && rgb.isValid())
+                {
                     start = rgb;
+                    set = true;
+                }
             }
             QColorDialog *picker = new QColorDialog(start);
             picker->setObjectName("stPickerColour");
@@ -9431,11 +9437,11 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
             picker->setOptions(QColorDialog::NoButtons | QColorDialog::DontUseNativeDialog);
             StageColourPicker::install(picker);
             std::shared_ptr<PickerPreview> pv = std::make_shared<PickerPreview>(m_st);
-            auto show = [this, cueId, layerId, target, picker, start, pv]() {
+            auto show = [this, cueId, layerId, target, picker, start, set, pv]() {
                 const QColor c = picker->currentColor();
                 if (!c.isValid())
                     return;
-                pv->show(c.rgb() == start.rgb(), [&]() {
+                pv->show(set && c.rgb() == start.rgb(), [&]() {
                     // A swatch that needs the extra emitters (Blacklight:
                     // UV) carries them.
                     const QColor emitters = StageColourPicker::emittersFor(c);

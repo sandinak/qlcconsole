@@ -957,7 +957,8 @@ Each row shows its value, where it comes from, and four controls:
   - **Level…** (Dimmer) or **Colour…** (Colour): a value you pick, in a
     strip that opens at the bottom of the Show Tree (inside the window,
     never behind it). It opens **at the value the layer plays now** (a Blue
-    layer opens on blue, a 50% one at 50%), and the stage shows each change
+    layer opens on blue, a 50% one at 50%; with none yet, 100% or white, which
+    **Apply** sets), and the stage shows each change
     as you make it; the Colour picker carries the **stage swatches**
     (Flesh, Blacklight, the fluorescents, Tungsten...). **Apply** or Return
     keeps it, as one undo step, and reuses a palette that already plays that
