@@ -351,10 +351,10 @@ QList<QPair<quint64, ControlOwners::Owner>> ControlOwners::owned(Doc *doc)
             Owner o;
             o.kind = Pmj;
             o.index = int(ch);
-            o.thing = tr("the PMJ Black 1's %1").arg(name);
+            o.thing = tr("the PMJ Blackout X1's %1").arg(name);
             o.where = tr("PMJ overlay");
             o.movable = false;
-            o.fixedWhy = tr("The PMJ Black 1's controls come with its profile and can't be moved: "
+            o.fixedWhy = tr("The PMJ Blackout X1's controls come with its profile and can't be moved: "
                             "patch the board with another profile to use them for something else.");
             o.fix = tr("fixed by the PMJ profile; clear the other one");
             out << qMakePair(controlKey(u, ch), o);

@@ -56,6 +56,8 @@ private slots:
     void aFixturePastTheUniverseLimitIsRefused();
     void searchOnlineFindsInstallsAndSelectsAFixture();
     void searchOnlineRefusesAFileThatIsNotTheListedOne();
+    void searchByMakerAndModelSelectsWhatItFetched();
+    void searchOnlineLive();
 
 private:
     Doc* m_doc;

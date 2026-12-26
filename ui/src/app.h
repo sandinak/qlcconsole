@@ -554,9 +554,8 @@ public:
     static QList<QPair<int, QString> > themeChoices();
 
     /** The footer's optional chips, each shown or hidden for this computer
-     *  (QSettings workspace/showFooter*): set by a right-click on the footer
-     *  (footerChipMenu()) or in Settings ▸ Appearance -- one setting, so the
-     *  two never disagree. */
+     *  (QSettings workspace/showFooter*): set in View ▸ Footer;
+     *  a right-click on the chip hides it (footerItemMenu()). */
     enum FooterChip { FooterLoad, FooterPower, FooterGrandMaster, FooterSpeedMasters };
     bool footerChipShown(FooterChip chip) const;
     void setFooterChipShown(FooterChip chip, bool on);
@@ -565,11 +564,15 @@ public:
     static int footerChipFeature(FooterChip chip);
     /** Shown on this computer and its feature on for the open show. */
     bool footerChipWanted(FooterChip chip) const;
-    /** The footer's right-click: a tick for each chip, and Tabs &
-     *  Features…. Opened at @p globalPos when @p exec. */
     /** The Load chip, clicked: the heaviest running functions (measured while open) */
     void showLoadBreakdown();
-    class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
+    /** The id of the footer item (its chip or icon) at @p pos on the
+     *  status bar; empty for the bare footer. */
+    QString footerItemAt(const QPoint &pos) const;
+    /** A footer item's right-click: its own actions (Review, the control
+     *  surfaces), then Hide; a safety chip says it can't be hidden. Opened
+     *  at @p globalPos when @p exec. Null for no such item. */
+    class QMenu *footerItemMenu(const QString &id, const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
 
@@ -751,17 +754,18 @@ public slots:
     /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
      *  the patch lock's button, a board's Design / Operate key): it always
      *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
-     *  asks there (Keep Running / Stop the Show and Edit), a show locked
-     *  with a PIN asks for its PIN: one question, never two. */
+     *  asks there (Keep Running / Stop the Show and Edit), a show set
+     *  to ask for its PIN there (locksDesign()) asks for that: one question, never two. */
     void slotModeDesignAsked();
     void slotModeToggle();
     /** Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as
      *  in Operate with the lock off. From Design: the questions going live
      *  asks (programmer edits, Teaching), not Before the House Opens; from
-     *  Operate: the show's PIN if it has one. */
+     *  Operate: the show's PIN if Design asks for it. */
     void slotModeRehearsal();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
-        Teaching's question on the console (the PIN still applies). */
+        Teaching's question on the console (any PIN the show has is
+        asked for on the console). */
     void slotModeToggleFromWeb();
     void slotModeChanged(Doc::Mode mode);
 
@@ -1801,7 +1805,7 @@ private:
     double m_loadStallMs = 0.0;
     QLabel* m_statusPowerLabel = nullptr;
     // Whether the engine-load / power-estimate / GM-fader footer chips are
-    // shown at all, set in Settings ▸ Appearance and persisted
+    // shown at all, set in View ▸ Footer and persisted
     // (workspace/showFooterLoad, workspace/showFooterPower,
     // workspace/showFooterGM). Independent of whether a chip currently has
     // anything to show (e.g. Power only ever appears once an estimate exists).

@@ -541,11 +541,13 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     auto cleanup = qScopeGuard([this]() {
         ShowSettingsDialog::setTestMode(false);
         ShowSettingsDialog::testAnswers().clear();
+        m_app->doc()->operateSettings()->setLockDesign(false);
         m_app->doc()->operateSettings()->setPin(QString());     // always: a PIN left behind asks in every later test
         if (m_app->doc()->mode() == Doc::Operate)
             m_app->slotModeDesign();
     });
     doc->operateSettings()->setPin("2468");
+    doc->operateSettings()->setLockDesign(true);
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     ShowSettingsDialog::testAnswers() = { "1111" };

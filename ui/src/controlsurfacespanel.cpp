@@ -131,7 +131,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
             tr("Open the Virtual Console's Settings on the Grand Master page: press Choose or "
                "Auto Detect, then move the fader.") } },
         { QStringLiteral("pmj"),
-          { tr("PMJ Black 1"),
+          { tr("PMJ Blackout X1"),
             tr("Its faders, encoders and buttons work by themselves once it is patched with the PMJ Black 1 "
                "profile. Go and Back are the Run tab's GO and Back."),
             tr("Set Up…"),

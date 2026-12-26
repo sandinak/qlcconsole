@@ -578,6 +578,82 @@ void XTouchOne_Test::theTwoStops()
     QCOMPARE(sysEx(QByteArray::fromHex("F00000661472")).last(), QByteArray::fromHex("F000006614720707070707070707F7"));
 }
 
+/* STOP goes down first and the double-GO guard holds it, right after a GO:
+   "STOP held. Press it again." must not stand beside a stopped show. */
+void XTouchOne_Test::aStopThatWorkedTakesItsWordsDown()
+{
+    const quint32 u = plug();
+    QVERIFY(u != UINT_MAX);
+    const quint32 chaserId = cues({ QStringLiteral("Doors"), QStringLiteral("Chorus"), QStringLiteral("Bows") });
+    D *desk = m_doc->deskRecord();
+    ShowControl *sc = m_doc->showControl();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    qint64 now = 50000;
+    desk->setClock([&now]() { return now; });
+    sc->setGuardClock([&now]() { return now; });
+    const auto letGo = qScopeGuard([sc]() { sc->setGuardClock(ShowControl::GuardClock()); });
+    sc->setGoGuardMs(ShowControl::defaultGoGuardMs());      // the app's own; a bare Doc has none
+    m_doc->setMode(Doc::Operate);
+    Function *list = m_doc->function(chaserId);
+    QSignalSpy refused(desk, &D::refused);
+    QSignalSpy answered(desk, &D::answered);
+    const QString held = QStringLiteral("X-Touch One: STOP held by the double-GO guard. Press it again.");
+    auto goThenHeldStop = [&]() {
+        now += 5000;
+        QVERIFY(m_board->tap(QStringLiteral("Play")));
+        tick();
+        QVERIFY(list->isRunning());
+        now += 300;
+        refused.clear();
+        answered.clear();
+        QVERIFY(m_board->press(QStringLiteral("Stop")));
+        tick();
+        QVERIFY(list->isRunning());
+        QCOMPARE(refused.count(), 1);
+        QCOMPARE(refused.first().first().toString(), held);
+        QVERIFY(!sc->heldNotice().isEmpty());
+        QCOMPARE(answered.count(), 0);          // it still has to be pressed again
+    };
+
+    // Its other key: everything stops, and nothing asks for STOP any more.
+    goThenHeldStop();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(m_board->press(QStringLiteral("Fast Forward")));
+    tick();
+    QVERIFY(keeper->emergencyStopped() && !list->isRunning());
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first().toString(), held);
+    QCOMPARE(sc->heldNotice(), QString());      // the Run tab's, the phone's
+    QVERIFY(m_board->release(QStringLiteral("Stop")));
+    QVERIFY(m_board->release(QStringLiteral("Fast Forward")));
+
+    // The keyboard's stop does as well.
+    goThenHeldStop();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(m_board->release(QStringLiteral("Stop")));
+    QVERIFY(sc->allOff(ShowControl::RouteKey));
+    tick();
+    QVERIFY(keeper->emergencyStopped());
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first().toString(), held);
+
+    // STOP pressed again, as it asked: the cue list is let go of, and only that stands.
+    goThenHeldStop();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(m_board->release(QStringLiteral("Stop")));
+    now += 1500;
+    QVERIFY(m_board->tap(QStringLiteral("Stop")));
+    tick();
+    QVERIFY(!list->isRunning() && !keeper->emergencyStopped());
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered.first().first().toString(), held);
+    QCOMPARE(refused.count(), 2);
+    QVERIFY(refused.last().first().toString().contains(QStringLiteral("cue list released")));
+}
+
 void XTouchOne_Test::whatHasNoJobDoesNothing()
 {
     const quint32 u = plug();

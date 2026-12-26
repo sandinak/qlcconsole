@@ -2715,8 +2715,9 @@ stick pushed up and to the right:
   control does what the map says.
 - **It is the controller's own mapping.** The labels come from the
   controller profile's roles (see **Controllers** below), not from a fixed
-  picture: another make of pad is drawn the same way with its own names
-  (Cross, Circle, R1, Options…), and a control its profile does not have is
+  picture: a DualShock 4 and a DualSense are drawn in their own shape with
+  their own names (Cross, Circle, R1, Options…), any other make as an Xbox
+  pad with its own names, and a control its profile does not have is
   greyed and marked *not on this controller*. The Guide button is not
   used. The triggers step focus calls (they say so when calls are being
   run), the left stick click is the second reference (in focus calls, the

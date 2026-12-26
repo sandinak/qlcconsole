@@ -541,7 +541,7 @@ QString blindEditReason(ShowTreeController *st, quint32 fid, WhyOn::Line *l)
     if (!lit)
         return QString();
     l->cueId = cueId;
-    return WhyOn::tr("Cue %1 is being edited blind (Operate): the edit reaches the stage only on GO")
+    return WhyOn::tr("Cue %1 is being edited in Operate: the edit reaches the stage only on GO")
             .arg(st->cueLabel(*list, list->indexOf(cueId)));
 }
 
@@ -1570,7 +1570,7 @@ QString darkClause(Doc *doc, const WhyOn::Line &l, const QString &it, const QStr
             return WhyOn::tr("%1 is skipped tonight, so its look never played").arg(cueRef(doc, l.cueId));
         case K::Solo: return WhyOn::tr("Solo is on, so only another layer plays");
         case K::BlindEdit:
-            return WhyOn::tr("%1 is being edited blind, and the edit reaches the stage on GO").arg(cueRef(doc, l.cueId));
+            return WhyOn::tr("%1 is being edited, and the edit reaches the stage on GO").arg(cueRef(doc, l.cueId));
         case K::Nothing: return WhyOn::tr("nothing sets %1").arg(it);
         case K::Shutter: return WhyOn::tr("%1 shutter is closed").arg(their);
         case K::ColourBlack: return WhyOn::tr("%1 colour is at black").arg(their);

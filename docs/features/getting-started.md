@@ -242,13 +242,17 @@ Control Surfaces…**, first in the Control menu.
 
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
-- **Set PIN…**: a PIN of 4 to 8 digits. In Operate, going back to Design
-  (the mode button, the footer switch, Control ▸ Design, ⌘F12) asks for
-  it, and Live Edit is off. Use it to keep a running show safe from a
-  curious click at the desk: a school concert, a lobby left running.
-  **Change PIN…** and **Remove PIN** ask for the current PIN first.
-  Untick **Going back to Design asks for the PIN** to keep the PIN for
-  Teaching mode only.
+- **Set PIN…**: a PIN of 4 to 8 digits, for phones, Teaching mode and
+  unlocking the patch. **Change PIN…** and **Remove PIN** ask for the
+  current PIN first. A PIN alone never holds you in Operate.
+- **Going back to Design asks for the PIN**: off until you tick it, and
+  only for a show with a PIN. Leaving Operate for Design or Rehearsal
+  (the mode button, the footer switch, Control ▸ Design, ⌘F12) then asks
+  for the PIN, and Live Edit is off. Use it to keep a running show safe
+  from a curious click at the desk: a school concert, a lobby left
+  running. Shows saved before this was off by default open with it off.
+  The web page's Design / Operate toggle asks for the PIN, on this
+  computer, whenever the show has one.
 - **Allow GO from the phone Run page**: web access serves a Run page for
   a phone or tablet (see [The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
   Off in every show until you tick it; with a PIN set, the page asks for
@@ -329,8 +333,10 @@ The measurements, charts and method are on the
    | warning triangle | Hazards, move in black |
    | disk | Saved / unsaved |
 
-   **View ▸ Footer** lists every chip with its icon: untick one to put it
-   away on this computer, **Reset Footer** brings them all back. The chips
+   **View ▸ Footer** lists every chip with its icon: tick one to show it,
+   untick it to put it away on this computer; **Reset Footer** brings them
+   all back. Right-click a chip in the footer and choose **Hide** to put
+   that one away. The chips
    that report a safety state (Ready / Not ready, hazards, Edit Live, the
    Pad, overrides, test mode, a desk that is not patched) and the
    **STUDENT** mark are greyed and ticked: they are always shown. When the
@@ -377,23 +383,23 @@ Operate**, or **-p**).
 | | Design | Operate |
 |---|---|---|
 | The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
-| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
+| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Off the stage, which keeps the show until a GO, or **Play Live** in the Workbench |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
 | A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
-| Going back to the other mode | — | Asks for the show's PIN when one is set |
+| Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
 both. Going back to Design always asks first (0.7): with nothing running,
 *Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
-all and **Keep Running** stays. A show locked with a PIN asks for the PIN
-instead. The phone's toggle (web access) skips the *Go back to Design?*
+all and **Keep Running** stays. A show set to ask for its PIN there asks
+for that instead. The phone's toggle (web access) skips the *Go back to Design?*
 question: nobody may be at the console to answer it. A board's
 **SHIFT + Design/Operate** skips it too when nothing is running (the
 Shift held with the key is the confirmation); a running show or a PIN
-still asks. See [Running the show](#running-the-show) and
+set to be asked for there still asks. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
 
 ### Rehearsal mode
@@ -546,8 +552,8 @@ Some things have no switch:
 
 - **A live state is never hidden.** The Grand Master below full, or a
   speed master away from its tempo, is said in the footer (**GM 30%**,
-  **Speed 1 ×0.50**) while its own chip is put away, by the feature or by
-  the footer's right-click. A venue applied keeps its chip with Venues off:
+  **Speed 1 ×0.50**) while its own chip is put away, by the feature or
+  hidden from the footer. A venue applied keeps its chip with Venues off:
   turning Venues off while one is applied asks first (**Clear the Venue
   and Turn Off**, **Keep It Applied** or **Cancel**), and the dialog's
   Venues row says which venue is applied. Cleared, its corrections leave
@@ -685,14 +691,17 @@ while something holds the rig, **MTC** once a timecode source is picked,
 the **power estimate** for a show with its power set up, and **Load** if
 you turn it on.
 
-**Right-click the footer** to show or hide its chips: **Grand Master**,
-**Speed Masters**, **Power Estimate** and **Engine Load** (off at first).
-This is this computer's choice, the same one as **Settings ▸ Appearance ▸
-Footer**, so the two always agree. A chip whose feature is off for the show
-is greyed there, with where to turn it back on; **Tabs & Features…** at
-the foot of the menu opens that page ([Features](#features)). Chips with a
-menu of their own (Review, the venue) keep it. In Classic QLC+ it offers
-only the Grand Master, the one of the four Classic's footer shows.
+**View ▸ Footer** shows and hides the footer's chips. To hide one where it
+stands, right-click it and choose **Hide**: the menu is about that chip only
+(Review and the control surfaces have their own actions above it), and
+**View ▸ Footer** brings it back. A chip that reports a safety state can't
+be hidden, and its menu says so. **Engine load** is off at first. The choice
+is this computer's, not the show's. In **View ▸ Footer**, a chip whose
+feature is off for the show is greyed and says *off for this show*
+([Features](#features) turns it on), and one that is ticked but has nothing
+to say yet reads *nothing to show now*. In Classic QLC+ the menu
+leaves out the chips Classic's footer never shows (speed masters, power
+estimate, engine load, next cue and timecode).
 
 **The footer** says whether the show is ready to run: **Ready**, or **Not
 ready (N)** in red — click it for the list (unpatched or clashing
@@ -952,7 +961,7 @@ says, whatever this is set to.
   times slower, and the screen lags behind.
 - In the Rig Overview, **Quality: Fast** draws a frame in about half the
   time of **Smooth**, and hiding layers you don't need leaves less to draw.
-- The footer's **Load** (right-click the footer and tick **Engine Load**) shows how much of each 20 ms DMX tick the show uses; as
+- The footer's **Load** (tick **Engine Load** in **View ▸ Footer**) shows how much of each 20 ms DMX tick the show uses; as
   it nears the whole tick, the output can't keep time and starts to
   stutter. Click the chip to see which running functions cost the most
   (milliseconds per tick and share); click one to open it, click away to

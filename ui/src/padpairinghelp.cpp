@@ -24,11 +24,14 @@
 #include <QScrollArea>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <climits>
 
 #include "padpairinghelp.h"
 #include "doc.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
+#include "ioplugincache.h"
+#include "qlcioplugin.h"
 #include "statecolours.h"
 
 namespace
@@ -195,6 +198,30 @@ QStringList PadPairingHelp::steps(const QString &kind, Platform platform)
     return list;
 }
 
+bool PadPairingHelp::isKindHere(const Doc *doc, const QString &kind)
+{
+    if (doc == nullptr || doc->ioPluginCache() == nullptr || kind.isEmpty())
+        return false;
+    for (QLCIOPlugin *plugin : doc->ioPluginCache()->plugins())
+    {
+        if (plugin == nullptr || (plugin->capabilities() & QLCIOPlugin::Input) == 0)
+            continue;
+        const QStringList lines = plugin->inputs();
+        for (int l = 0; l < lines.size(); ++l)
+            if (kindOfLine(plugin, quint32(l)) == kind)
+                return true;
+    }
+    return false;
+}
+
+QString PadPairingHelp::kindOfLine(QLCIOPlugin *plugin, quint32 line)
+{
+    if (plugin == nullptr || plugin->inputConnectionInfo(line).isEmpty())
+        return QString();       // no game controller
+    const QString kind = plugin->inputDeviceKind(line);
+    return !kind.isEmpty() ? kind : kindOf(plugin->inputs().value(int(line)), QString());
+}
+
 PadPairingHelp *PadPairingHelp::open(Doc *doc, QWidget *parent, quint32 universe,
                                      const QString &device, const QString &kind)
 {
@@ -326,9 +353,17 @@ void PadPairingHelp::updateStatus()
     m_offerPlugin.clear();
     m_offerDevice.clear();
     InputPatch *ip = iom->inputPatch(m_universe);
-    const bool here = ip != nullptr && ip->isPatched();
+    bool here = ip != nullptr && ip->isPatched();
     QString text;
-    if (here)
+    if (m_universe == UINT_MAX)
+    {
+        // Asked for a kind of pad, not for one the show waits for: any of that kind.
+        const QString pad = shortName(m_kind);
+        here = isKindHere(m_doc, m_kind);
+        text = here ? tr("✓ %1 connected. You can close this.").arg(pad)
+                    : tr("No %1 is connected.").arg(pad);
+    }
+    else if (here)
         text = tr("✓ %1 is connected (universe %2). You can close this.")
                    .arg(ip->inputName()).arg(m_universe + 1);
     else

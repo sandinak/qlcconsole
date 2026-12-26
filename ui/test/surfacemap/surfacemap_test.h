@@ -131,6 +131,9 @@ private slots:
      *  says on it that X10 + X9 together stop, alone it does not. */
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
+    void theXTouchIsDrawnToScale();
+    void aKeyWithAJobStandsOutFromOneWithout();
+    void gameControllersAreDrawnWithNoneHere();
     /** A board's level meters on its drawing (the owner 12-25): in Show
      *  Tree mode each printed meter is lit as the board lights its own,
      *  strip by strip from what its layer puts out (BoardTransport::
@@ -233,6 +236,7 @@ private slots:
     void aMovedFaderKeepsItsName();
     void theOneChipNamesTheBoardNotItsPort();
     void aMissingBoardTheShowUsesTurnsTheChipRed();
+    void anotherDesksBoardIsNamedQuietly();
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
     void theBoardsTabRendersEachKindOfRow();
@@ -288,6 +292,11 @@ private slots:
      *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
      *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
     void theXTouchOffersItsLabelStripsOnce();
+    /** The nanoKONTROL2 plugged in: drawn, its GO and Back keys offer their strip, and Print Key
+     *  Labels says which tape and which side of the keys; on tape one label a key is the keys with
+     *  a job only. The MaizeDMX's rows are printed on request (its spacing not measured: said) and
+     *  never offered. With QLC_SHOT_DIR, the board's map and the dialog. */
+    void theNanoKontrol2AndTheMaizeDmxPrintTheirStrips();
     void theXTouchOffersNewStripsWhenAKeysJobChanges();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();

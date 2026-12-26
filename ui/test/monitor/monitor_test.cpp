@@ -197,6 +197,7 @@
 #include "qlcfixturedefcache.h"
 #include <QFileInfo>
 #include "../common/dragpos.h"
+#include "../../../engine/test/common/resource_paths.h"
 #include "blockingview.h"
 #include "blocking.h"
 #include "masklenswidget.h"
@@ -15411,6 +15412,77 @@ void Monitor_Test::everyColourModelTheEngineDefinesIsRead()
     delete doc;
 }
 
+void Monitor_Test::aCmyMoverIsDrawnThroughItsWheelInBothViews()
+{
+    /* A real one: the Rivale's wheel is Open (white) at 0, so the plot took
+       the wheel for the colour and drew its cyan white; the rig view read the
+       flags alone, so a red slot there was drawn white. */
+    Doc *doc = new Doc(this);
+    QVERIFY(doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR)));
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef("Ayrton", "Rivale Profile");
+    QVERIFY(def != nullptr);
+    QLCFixtureMode *mode = def->mode("Standard");
+    QVERIFY(mode != nullptr);
+    Fixture *fx = new Fixture(doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc->addFixture(fx));
+
+    auto channelOf = [&](const char *name) {
+        for (quint32 c = 0; c < fx->channels(); ++c)
+            if (mode->channel(c)->name() == QLatin1String(name))
+                return c;
+        return QLCChannel::invalid();
+    };
+    const quint32 cyan = channelOf("Cyan");
+    const quint32 dimmer = channelOf("Dimmer");
+    const quint32 wheel = channelOf("Color Wheel");
+    QVERIFY(cyan != QLCChannel::invalid());
+    QVERIFY(dimmer != QLCChannel::invalid());
+    QVERIFY(wheel != QLCChannel::invalid());
+    int red = -1;
+    for (int v = 0; v < 256 && red < 0; ++v)
+    {
+        const QLCCapability *cap = mode->channel(wheel)->searchCapability(uchar(v));
+        const QColor c = QLCPalette::capabilityColour(cap);
+        if (c.isValid() && c.red() > 200 && c.green() < 60 && c.blue() < 60)
+            red = v;
+    }
+    QVERIFY(red > 0);
+
+    MonitorFixtureItem item(doc, fx->id());
+    auto both = [&](int cyanValue, int wheelValue, QColor *plot, QColor *rig) {
+        QByteArray v(int(fx->channels()), 0);
+        v[int(dimmer)] = char(255);
+        v[int(cyan)] = char(cyanValue);
+        v[int(wheel)] = char(wheelValue);
+        fx->setChannelValues(v);
+        item.slotUpdateValues();
+        *plot = item.m_heads.first()->m_color;
+        uchar dim = 0;
+        return fixtureLiveState(fx, v, *rig, dim);
+    };
+    QColor plot, rig;
+
+    // Cyan flag in, wheel open: cyan.
+    QVERIFY(both(255, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() < 20 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, wheel open: white.
+    QVERIFY(both(0, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 235 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, the red slot: red.
+    QVERIFY(both(0, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 200 && c.green() < 60 && c.blue() < 60, qPrintable(c.name()));
+    // Cyan behind red: next to nothing gets through.
+    QVERIFY(both(255, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.value() < 60, qPrintable(c.name()));
+
+    delete doc;
+}
+
 void Monitor_Test::pixelBarDrawsEachPixelInItsOwnColour()
 {
     /* A pixel bar is not one colour. Reducing every head to a single
@@ -21053,6 +21125,114 @@ void Monitor_Test::aBeamPastTheEndOfTheCycStillWashesIt()
         QCOMPARE(greenNear(QVector3D(6.0f, 0.5f, 2.5f)), 0);
     }
     delete doc;
+}
+
+/* "There's some almost heat interference on the risers when the lights all
+   light it together": the cells of a pool that straddled an edge were left out
+   whole, so a pool ended in saw teeth short of the edge, and the teeth crawled
+   as the beam moved. Every point the light reaches is lit, up to the edges and
+   round the shade one riser throws on the next, as the beam swings across. */
+void Monitor_Test::aPoolRunsRightUpToARisersEdges()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(10.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    // Three risers side by side, the middle one taller, as a band's are.
+    struct { float x, w, h; } risers[] = { { 1.0f, 2.6f, 0.4f }, { 3.6f, 2.8f, 0.8f }, { 6.4f, 2.6f, 0.4f } };
+    const float foot = 0.5f;
+    QVector<float> tops;
+    for (const auto &r : risers)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(r.x); p->setOriginY(1.0f);
+        p->setWidth(r.w); p->setDepth(2.0f); p->setHeight(r.h);
+        tops << props->platformBaseZ(p->id()) + p->height();
+        QVERIFY(tops.last() > foot + 0.3f);
+    }
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1000, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(0.0, 45.0);
+    v.reload();
+
+    // Every 4 cm of what faces the eye: the tops, the faces under them, the deck.
+    QVector<QVector3D> spots;
+    for (int i = 0; i < 3; ++i)
+        for (float x = risers[i].x + 0.02f; x < risers[i].x + risers[i].w; x += 0.04f)
+        {
+            for (float y = 1.02f; y < 3.0f; y += 0.04f)
+                spots << QVector3D(x, y, tops[i]);
+            for (float z = foot + 0.02f; z < tops[i]; z += 0.04f)
+                spots << QVector3D(x, 3.0f, z);
+        }
+    for (float x = 0.02f; x < 10.0f; x += 0.04f)
+        for (float y = 3.02f; y < 8.0f; y += 0.04f)
+            spots << QVector3D(x, y, foot);
+
+    /* Swung across from straight ahead and from either end, where the tall
+       riser shades the low ones; and from almost over the faces, which such a
+       beam only grazes. */
+    const double half = qDegreesToRadians(14.0);
+    int asked = 0, dark = 0, atEdge = 0;
+    QString where;
+    struct { float x, y; } lamps[] = { { 0.5f, 6.0f }, { 5.0f, 6.0f }, { 9.5f, 6.0f },
+                                      { 0.5f, 3.2f }, { 5.0f, 3.2f }, { 9.5f, 3.2f } };
+    for (const auto &lamp : lamps)
+        for (int step = 0; step < 6; ++step)
+        {
+            const QVector3D apex(lamp.x, lamp.y, 5.0f);
+            const QVector3D aim(2.6f + 0.93f * step, 2.9f + 0.05f * step, 1.1f);
+            const QVector3D dir = (aim - apex).normalized();
+            QImage img(v.size(), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::black);
+            {
+                QPainter p(&img);
+                v.drawBeamCone(p, apex, dir, half, QColor(0, 255, 0), 1.0, 0.0, nullptr);
+            }
+            for (const QVector3D &q : std::as_const(spots))
+            {
+                const QVector3D ray = (q - apex).normalized();
+                if (QVector3D::dotProduct(ray, dir) < qCos(half * 0.8))
+                    continue;                               // near the rim or outside
+                if (qAbs(v.beamThrow(apex, ray) - double((q - apex).length())) > 1e-3)
+                    continue;                               // in another riser's shade
+                ++asked;
+                if (qGreen(img.pixel(v.w2s(q).toPoint())) >= 60)
+                    continue;
+                // A shadow's own edge may fall within the pixel.
+                bool edge = false;
+                for (const QVector3D &o : { QVector3D(0.012f, 0, 0), QVector3D(-0.012f, 0, 0),
+                                            QVector3D(0, 0.012f, 0), QVector3D(0, -0.012f, 0),
+                                            QVector3D(0, 0, 0.012f), QVector3D(0, 0, -0.012f) })
+                {
+                    const bool face = q.y() == 3.0f;        // along the surface only
+                    if (face ? o.y() != 0.0f : o.z() != 0.0f)
+                        continue;
+                    const QVector3D beside = q + o;
+                    const double run = v.beamThrow(apex, (beside - apex).normalized());
+                    edge = edge || qAbs(run - double((beside - apex).length())) > 0.05;
+                }
+                if (edge)
+                {
+                    ++atEdge;
+                    continue;
+                }
+                ++dark;
+                if (where.size() < 200)
+                    where += QString(" (%1 %2 %3 from %4/%5)").arg(q.x()).arg(q.y()).arg(q.z())
+                                .arg(lamp.x).arg(step);
+            }
+        }
+    QVERIFY(asked > 10000);
+    /* A third of them were dark. What is left is a pixel at a riser's foot,
+       or a riser's corner that pokes into one cell and none of its corners. */
+    QVERIFY2(dark < asked / 150 && atEdge < asked / 500,
+             qPrintable(QString("%1 of %2 lit points are dark, %3 more on a shadow's edge:%4")
+                        .arg(dark).arg(asked).arg(atEdge).arg(where)));
 }
 
 void Monitor_Test::rotatingASelectionTurnsItAboutItsMiddle()

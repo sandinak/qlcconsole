@@ -139,6 +139,9 @@ public:
     /** The band lit for a moment: Open in Workbench answered, even with
      *  the same thing already in it. */
     void flashDockBand();
+    /** Blind went on or off (Design's mute, Operate's view): the words and
+     *  the blue follow. */
+    void blindChanged();
 
     /** The layer rows. */
     ProgrammingOutline *rows() const { return m_rows; }
@@ -379,6 +382,7 @@ private:
     void fitDesigner();
     /** The header, the add bar and the overview, as the stack now is. */
     void updateHeader();
+    void updateDockBand();
     void updateAddBar();
     void updateOverview();
     void updateScenePage();

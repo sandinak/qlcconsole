@@ -5,9 +5,12 @@ confirmed from the web and need a look at the unit.
 
 ## 1. What the PMJ Black 1's keys are
 
-**Not pinned down.** No public page for "Black 1" was found. The maker is
-PMJ Controller S.L. (pmjcontroller.es), and its catalogue lists no Black 1.
-That is probably an older or private-run unit.
+**Pinned down 2026-12-25 (the owner):** the board is PMJ Controller's
+[Blackout X1](https://pmjcontroller.es/producto/blackout-x1/). Its page lists
+54 Cherry MX Red keys, 11 Alps faders and 4 Bourns encoders in a case 279 mm
+wide, 302 long and 73 high. The app shows it as the PMJ Blackout X1; its input
+profile keeps the name PMJ Black 1, which saved shows hold. The rest of this
+section was written before that was known.
 
 What the maker's sibling boards say:
 - The MidiKey page (also OpenDeck-based) lists **Cherry MX Red** switches with
@@ -18,8 +21,8 @@ What the maker's sibling boards say:
   ordinary keyboard-unit caps.
 - The PMJ pages give no keycap profile, material or per-key size.
 
-The repo gives no hardware hint. `PMJ-Black-1.layout.json` is a schematic
-(buttons 0.9 x 0.8 grid units) and the docs only discuss roles and LEDs.
+The repo gives no hardware hint. `PMJ-Black-1.layout.json` was a schematic
+then (to scale since 2026-12-25) and the docs only discuss roles and LEDs.
 
 So the working assumption is **MX stem, 1u caps (about 18 x 18 mm top, 18.5 to
 19 mm pitch), caps removable**. VERIFY on the unit:

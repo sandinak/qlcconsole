@@ -145,6 +145,11 @@ private:
     void fitRows();
     /** Every row as tall as its words, never lower than its pickers. */
     void fitRowHeights();
+    /** The light's column gives room, down to its longest word, so that no
+     *  word of what a control fires is cut. */
+    void fitLight();
+    /** The longest word in @p column, with a cell's margins. */
+    int widestWord(int column) const;
 
 private:
     Doc *m_doc;
@@ -162,6 +167,8 @@ private:
     /** The board listed alone, while m_oneBoard; else the whole table. */
     quint32 m_board = 0xFFFFFFFF;
     bool m_fitQueued = false;
+    int m_lightWidth = 0;           ///< the light's column with room enough
+    int m_lightFitAt = 0;           ///< the table's width fitLight() last fitted
     bool m_oneBoard = false;
     QPointer<SurfaceMapView> m_view;
     QLabel *m_last;

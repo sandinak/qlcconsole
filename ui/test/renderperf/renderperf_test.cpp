@@ -1287,6 +1287,96 @@ void RenderPerf_Test::anIdleRigWithFrostAndNoStrobeDrawsNothing()
 #endif
 }
 
+/* Where a gobo's pool lands is kept while the beam stays put, and its rays are
+   asked only of what stands in the beam: the picture is the same, to the
+   pixel, as with every ray thrown afresh at everything -- the heads moving,
+   still, and still with another gobo turned in. */
+void RenderPerf_Test::keptGoboPoolsDrawTheSamePicture()
+{
+    Doc doc(nullptr, 2);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(14, 8, 14));
+    // Risers, one of them turned, a flight of steps, and a cyc behind.
+    struct { float x, y, w, d, h, turn; } decks[] = { { 1.0f, 1.0f, 4.0f, 2.0f, 0.4f, 0.0f },
+                                                      { 5.0f, 1.0f, 4.0f, 2.0f, 0.8f, 0.0f },
+                                                      { 9.5f, 2.0f, 3.0f, 2.0f, 0.6f, 30.0f } };
+    for (const auto &k : decks)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(k.x); p->setOriginY(k.y);
+        p->setWidth(k.w); p->setDepth(k.d); p->setHeight(k.h); p->setRotation(k.turn);
+    }
+    StagePlatform *steps = props->addPlatform();
+    steps->setSteps(4, 0.2f, 0.35f, 2.0f);
+    steps->setOriginX(5.0f); steps->setOriginY(3.2f);
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(7.0f); cyc->setOriginY(0.4f); cyc->setWidth(12.0f); cyc->setHeight(5.0f);
+
+    const QList<Fixture *> rig = featureRig(&doc, 12, featureValues(15, 15, 0, 0));
+    for (int i = 0; i < rig.size(); ++i)
+        props->setFixturePosition(rig.at(i)->id(), 0, 0,
+                                  QVector3D(float(1500 + (i % 6) * 2000), i < 6 ? 2500.0f : 4500.0f, 5.0f));
+    auto look = [&](int step, int gobo) {
+        for (int i = 0; i < rig.size(); ++i)
+        {
+            QByteArray v = featureValues(gobo, 15, 0, 0);
+            v[0] = char((i * 37 + step * 13) & 0xff);
+            v[1] = char(90 + ((i * 23 + step * 7) % 76));
+            rig.at(i)->setOwnChannelValues(v);
+        }
+    };
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(900, 560);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setBeams(true);
+    v.m_gpuWanted = false;                  // the CPU's picture: exact everywhere
+    v.m_supersample = 1;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);       // there at once
+    auto restore = qScopeGuard([moveSpeedWas]() {
+        StructureStudioView::setMoveSpeed(moveSpeedWas);
+        StructureStudioView::s_referenceThrows = false;
+    });
+    auto frame = [&](bool reference) {
+        StructureStudioView::s_referenceThrows = reference;
+        v.m_liveDirty = true;
+        v.repaint();
+        return v.grab().toImage();
+    };
+    int kept = 0, cut = 0;
+    QStringList wrong;
+    struct { int step, gobo; } looks[] = { { 0, 15 }, { 0, 15 }, { 0, 25 }, { 1, 25 }, { 2, 45 }, { 2, 35 }, { 3, 5 } };
+    QList<QImage> fast;                     // in a row, so what is kept is used
+    for (const auto &l : looks)
+    {
+        look(l.step, l.gobo);
+        fast << frame(false);
+        for (const auto &m : std::as_const(v.m_beamMeshes))
+        {
+            kept += l.gobo != 5;
+            cut += int(m.edge.size());
+        }
+    }
+    for (int i = 0; i < fast.size(); ++i)
+    {
+        look(looks[i].step, looks[i].gobo);
+        if (frame(true) != fast.at(i))
+            wrong << QString::number(i);
+    }
+    v.setLiveValues(false);
+    QVERIFY2(wrong.isEmpty(), qPrintable("looks drawn otherwise: " + wrong.join(", ")));
+    QVERIFY2(fast.at(1) != fast.at(2), "another gobo, the same picture");
+    QVERIFY2(kept > 20 && cut > 1000, qPrintable(QString("%1 meshes, %2 corners cut").arg(kept).arg(cut)));
+}
+
 /* Nothing asserted (see the class comment). QLC_PERF_REPS scales the
    frames (default 1: a quick pass for the gate). */
 void RenderPerf_Test::cpuPerFrame()

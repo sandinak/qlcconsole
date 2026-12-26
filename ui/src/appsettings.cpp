@@ -118,7 +118,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
 
     // --- Appearance: this computer's, not the show's. Same settings the
     // View menu used to set (workspace/theme, workspace/tabLabelMode,
-    // workspace/showFooter*, the speed masters' beat). Applied on OK.
+    // the speed masters' beat). Applied on OK.
     {
         QGroupBox *winGroup = new QGroupBox(tr("Window"), appearancePage);
         QFormLayout *winForm = new QFormLayout(winGroup);
@@ -174,35 +174,13 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         QGroupBox *footGroup = new QGroupBox(tr("Footer"), appearancePage);
         footGroup->setObjectName(QStringLiteral("settingsFooter"));
         QVBoxLayout *footLayout = new QVBoxLayout(footGroup);
-        const struct { App::FooterChip chip; const char *name; const char *label; } chips[] = {
-            { App::FooterLoad,         "settingsFooterLoad",         QT_TR_NOOP("Show the engine load") },
-            { App::FooterPower,        "settingsFooterPower",        QT_TR_NOOP("Show the power estimate") },
-            { App::FooterGrandMaster,  "settingsFooterGrandMaster",  QT_TR_NOOP("Show the grand master") },
-            { App::FooterSpeedMasters, "settingsFooterSpeedMasters", QT_TR_NOOP("Show the speed masters") } };
-        /* The same setting as the footer's right-click (Q293): it is named
-           first, as the quicker way. */
-        QLabel *footHint = new QLabel(tr("Right-click the footer to show or hide a chip; the same "
-                                         "choice as here."), footGroup);
+        // Which chips show is chosen in one place, View ▸ Footer.
+        QLabel *footHint = new QLabel(tr("Choose what the footer shows in View ▸ Footer. Right-click "
+                                         "an item in the footer to hide it."), footGroup);
         footHint->setObjectName(QStringLiteral("settingsFooterHint"));
         footHint->setWordWrap(true);
         footHint->setStyleSheet(QStringLiteral("color: gray;"));
         footLayout->addWidget(footHint);
-        for (const auto &c : chips)
-        {
-            QCheckBox *box = new QCheckBox(tr(c.label), footGroup);
-            box->setObjectName(QString::fromLatin1(c.name));
-            box->setChecked(m_app->footerChipShown(c.chip));
-            const ShowFeatures::Feature f = ShowFeatures::Feature(App::footerChipFeature(c.chip));
-            if (!ShowFeatures::isOn(f))
-            {
-                // Off for the show: its switch is the one that brings it back.
-                box->setEnabled(false);
-                box->setToolTip(tr("%1 is off for this show: View ▸ Workspace ▸ Tabs & Features…")
-                                    .arg(ShowFeatures::label(f)));
-            }
-            footLayout->addWidget(box);
-            m_footerChecks.insert(int(c.chip), box);
-        }
         QFormLayout *beatForm = new QFormLayout();
         m_beatStyleCombo = new QComboBox(footGroup);
         m_beatStyleCombo->setObjectName(QStringLiteral("settingsFooterBeatStyle"));
@@ -1053,9 +1031,6 @@ void AppSettings::accept()
         MenuSections::setColoured(m_menuSectionsCheck->isChecked());
     if (m_shiftClickCheck->isChecked() != m_app->shiftClickBreaksOut())
         m_app->setShiftClickBreaksOut(m_shiftClickCheck->isChecked());
-    for (auto it = m_footerChecks.constBegin(); it != m_footerChecks.constEnd(); ++it)
-        if (it.value()->isChecked() != m_app->footerChipShown(App::FooterChip(it.key())))
-            m_app->setFooterChipShown(App::FooterChip(it.key()), it.value()->isChecked());
     const auto style = SpeedMasterButton::BeatStyle(m_beatStyleCombo->currentData().toInt());
     const auto when = SpeedMastersFooter::BeatWhen(m_beatWhenCombo->currentData().toInt());
     if (style != SpeedMastersFooter::beatStyle() || when != SpeedMastersFooter::beatWhen())
