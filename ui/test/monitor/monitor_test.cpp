@@ -21230,9 +21230,78 @@ void Monitor_Test::aPoolRunsRightUpToARisersEdges()
     QVERIFY(asked > 10000);
     /* A third of them were dark. What is left is a pixel at a riser's foot,
        or a riser's corner that pokes into one cell and none of its corners. */
-    QVERIFY2(dark < asked / 150 && atEdge < asked / 500,
+    QVERIFY2(dark < asked / 1000 && atEdge < asked / 5000,
              qPrintable(QString("%1 of %2 lit points are dark, %3 more on a shadow's edge:%4")
                         .arg(dark).arg(asked).arg(atEdge).arg(where)));
+}
+
+void Monitor_Test::aPoolGoesRoundARisersCorner()
+{
+    /* A riser's corner is where three things meet, and it can poke into the
+       middle of a cell of the pool: its top was dark there, and its shadow on
+       the floor had its corner cut off. */
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StagePlatform *riser = props->addPlatform();
+    riser->setOriginX(4.0f); riser->setOriginY(1.0f);
+    riser->setWidth(3.0f); riser->setDepth(3.0f); riser->setHeight(0.4f);
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1100, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(30.0, 60.0);            // the floor past its end is seen too
+    v.reload();
+
+    // Every 2 cm round the top's far corner, on it and on the floor beside it.
+    QVector<QVector3D> spots;
+    for (float x = 6.51f; x < 7.5f; x += 0.02f)
+        for (float y = 1.01f; y < 1.6f; y += 0.02f)
+            spots << QVector3D(x, y, x < 7.0f ? 0.4f : 0.0f);
+
+    const double half = qDegreesToRadians(14.0);
+    int lit = 0, shaded = 0, dark = 0, bright = 0;
+    QString where;
+    for (int step = 0; step < 60; ++step)
+    {
+        const QVector3D apex(5.4f + 0.02f * (step % 7), 1.0f + 0.05f * (step % 11), 5.0f);
+        const QVector3D aim(6.6f + 0.013f * step, 1.2f + 0.007f * step, 0.4f);
+        const QVector3D dir = (aim - apex).normalized();
+        QImage img(v.size(), QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::black);
+        {
+            QPainter p(&img);
+            v.drawBeamCone(p, apex, dir, half, QColor(0, 255, 0), 1.0, 0.0, nullptr);
+        }
+        auto reached = [&](const QVector3D &q) {
+            return qAbs(v.beamThrow(apex, (q - apex).normalized()) - double((q - apex).length())) < 1e-3;
+        };
+        for (const QVector3D &q : std::as_const(spots))
+        {
+            if (QVector3D::dotProduct((q - apex).normalized(), dir) < qCos(half * 0.8))
+                continue;                                   // near the rim or outside
+            const bool is = reached(q);
+            // Not within a pixel or two of a shadow's edge, or of the riser's own.
+            bool edge = qAbs(q.x() - 7.0f) < 0.02f || q.y() < 1.02f;
+            for (const QVector3D &o : { QVector3D(0.02f, 0, 0), QVector3D(-0.02f, 0, 0),
+                                        QVector3D(0, 0.02f, 0), QVector3D(0, -0.02f, 0) })
+                edge = edge || reached(q + o) != is;
+            if (edge)
+                continue;
+            const int here = qGreen(img.pixel(v.w2s(q).toPoint()));
+            ++(is ? lit : shaded);
+            const bool wrong = is ? here < 60 : here > 20;
+            if (!wrong)
+                continue;
+            ++(is ? dark : bright);
+            if (where.size() < 200)
+                where += QString(" (%1 %2 %3 at %4: %5)").arg(q.x()).arg(q.y()).arg(q.z()).arg(step).arg(here);
+        }
+    }
+    const QString said = QString("%1 of %2 lit points are dark, %3 of %4 shaded ones lit:%5")
+                         .arg(dark).arg(lit).arg(bright).arg(shaded).arg(where);
+    QVERIFY2(lit > 5000 && shaded > 1000, qPrintable(said));
+    QVERIFY2(dark == 0 && bright == 0, qPrintable(said));
 }
 
 void Monitor_Test::rotatingASelectionTurnsItAboutItsMiddle()

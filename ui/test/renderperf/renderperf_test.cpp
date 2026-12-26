@@ -1392,9 +1392,10 @@ void RenderPerf_Test::aPoolLeavesNoSeamInARisersCorner()
         p->setOriginX(k.x); p->setOriginY(1.0f);
         p->setWidth(3.0f); p->setDepth(3.0f); p->setHeight(k.h);
     }
-    // One head over the low riser, near enough straight down to light both.
-    const QList<Fixture *> rig = featureRig(&doc, 1, featureValues(5, 15, 0, 0));
-    props->setFixturePosition(rig.first()->id(), 0, 0, QVector3D(4600.0f, 2400.0f, 5.0f));
+    // Over the low riser: a head for the corner and one for the back edge, in turn.
+    const QList<Fixture *> rig = featureRig(&doc, 2, featureValues(5, 15, 0, 0));
+    props->setFixturePosition(rig.at(0)->id(), 0, 0, QVector3D(4600.0f, 2400.0f, 5.0f));
+    props->setFixturePosition(rig.at(1)->id(), 0, 0, QVector3D(5400.0f, 1000.0f, 5.0f));
 
     StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
     v.resize(1100, 700);
@@ -1414,36 +1415,48 @@ void RenderPerf_Test::aPoolLeavesNoSeamInARisersCorner()
     StructureStudioView::setMoveSpeed(false);       // there at once
     auto restore = qScopeGuard([moveSpeedWas]() { StructureStudioView::setMoveSpeed(moveSpeedWas); });
 
-    int asked = 0, dark = 0;
-    for (int step = 0; step < 40; ++step)
+    // The corner, and the back edge of the low riser with the lit floor behind.
+    const QPair<QVector3D, QVector3D> lines[] = {
+        { QVector3D(4.0f, 1.2f, 0.4f), QVector3D(4.0f, 3.8f, 0.4f) },
+        { QVector3D(4.2f, 1.0f, 0.4f), QVector3D(6.8f, 1.0f, 0.4f) } };
+    int asked[2] = { 0, 0 }, dark[2] = { 0, 0 };
+    for (int step = 0; step < 80; ++step)
     {
         QByteArray values = featureValues(5, 15, 0, 0);
-        values[0] = char(step * 6);
-        values[1] = char(124 + step % 8);
-        rig.first()->setOwnChannelValues(values);
+        values[0] = char(step * 3);
+        values[1] = char(124 + step / 2 % 8);
+        rig.at(step % 2)->setOwnChannelValues(values);
+        rig.at(1 - step % 2)->setOwnChannelValues(featureValues(5, 15, 0, 0, 0));
         v.m_liveDirty = true;
         const QImage img = v.grab().toImage();
         const qreal dpr = img.devicePixelRatio();
-        const QPointF from = v.w2s(QVector3D(4.0f, 1.2f, 0.4f)) * dpr, to = v.w2s(QVector3D(4.0f, 3.8f, 0.4f)) * dpr;
-        const int n = int(QLineF(from, to).length()) * 2;
-        for (int i = 0; i <= n; ++i)
+        for (int l = 0; l < 2; ++l)
         {
-            // Across the corner: lit on either side, is it dark between?
-            const QPoint at = (from + (to - from) * i / n).toPoint();
-            const int left = qGreen(img.pixel(at - QPoint(4, 0))), right = qGreen(img.pixel(at + QPoint(4, 0)));
-            if (qMin(left, right) < 90)
-                continue;
-            ++asked;
-            int least = 255;
-            for (int dx = -2; dx <= 2; ++dx)
-                least = qMin(least, qGreen(img.pixel(at + QPoint(dx, 0))));
-            dark += least < qMin(left, right) - 25;
+            const QPointF from = v.w2s(lines[l].first) * dpr, to = v.w2s(lines[l].second) * dpr;
+            const QPointF along = (to - from) / QLineF(from, to).length();
+            // Across the edge, by the screen's axis it runs less along.
+            const QPoint over = qAbs(along.x()) > qAbs(along.y()) ? QPoint(0, 1) : QPoint(1, 0);
+            const int n = int(QLineF(from, to).length()) * 2;
+            for (int i = 0; i <= n; ++i)
+            {
+                // Lit on either side: is it dark between?
+                const QPoint at = (from + (to - from) * i / n).toPoint();
+                const int least = qMin(qGreen(img.pixel(at - over * 4)), qGreen(img.pixel(at + over * 4)));
+                if (least < 90)
+                    continue;
+                ++asked[l];
+                int here = 255;
+                for (int k = -2; k <= 2; ++k)
+                    here = qMin(here, qGreen(img.pixel(at + over * k)));
+                dark[l] += here < least - 25;
+            }
         }
     }
     v.setLiveValues(false);
-    QVERIFY2(asked > 1000, qPrintable(QString("only %1 lit points").arg(asked)));
-    QVERIFY2(dark == 0, qPrintable(QString("%1 of %2 points in the corner are darker than both sides")
-                                   .arg(dark).arg(asked)));
+    const QString said = QString("%1 of %2 points in the corner and %3 of %4 on the back edge are darker than both sides")
+                         .arg(dark[0]).arg(asked[0]).arg(dark[1]).arg(asked[1]);
+    QVERIFY2(asked[0] > 1000 && asked[1] > 1000, qPrintable(said));
+    QVERIFY2(dark[0] == 0 && dark[1] == 0, qPrintable(said));
 }
 
 /* Nothing asserted (see the class comment). QLC_PERF_REPS scales the
