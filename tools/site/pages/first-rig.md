@@ -14,13 +14,13 @@ for about $230.
 **A computer you have:** a Mac with macOS 12 or later, 64-bit Windows 10 or
 11, or a 64-bit Linux PC, with a free USB port.
 
-| Part | Our suggestion | About |
-|---|---|---|
-| USB DMX interface | DMXking ultraDMX MAX, 3-pin | $110 |
-| 4 LED par lights | Chauvet DJ SlimPAR 56 ILS | $400 |
-| 1 DMX cable, 25 ft | Accu-Cable, 3-pin | $17 |
-| 3 DMX cables, 10 ft | Accu-Cable, 3-pin | $42 |
-| 1 DMX terminator | Accu-Cable T Pack, 3-pin | $13 |
+| Part | About |
+|---|---|
+| **USB DMX interface:** DMXking ultraDMX MAX, 3-pin | $110 |
+| **4 LED par lights:** Chauvet DJ SlimPAR 56 ILS | $400 |
+| **1 DMX cable, 25 ft:** Accu-Cable, 3-pin | $17 |
+| **3 DMX cables, 10 ft:** Accu-Cable, 3-pin | $42 |
+| **1 DMX terminator:** Accu-Cable T Pack, 3-pin | $13 |
 
 US prices from December 2026, before tax and shipping. qlcconsole itself is
 [free](/download/). It doesn't run on tablets or most Chromebooks.
@@ -78,12 +78,12 @@ cable on every one, and someone who has done it before.
 
 Each par listens to seven channels, so each one starts seven after the last.
 
-| Light | Mode | Address |
-|---|---|---|
-| Par 1 | 7-CH | 1 |
-| Par 2 | 7-CH | 8 |
-| Par 3 | 7-CH | 15 |
-| Par 4 | 7-CH | 22 |
+| Light, in 7-CH mode | Address |
+|---|---|
+| Par 1 | 1 |
+| Par 2 | 8 |
+| Par 3 | 15 |
+| Par 4 | 22 |
 
 On the back of a SlimPAR 56 ILS, press **MENU** until it shows **7-CH**, then
 **ENTER**. Use **UP** and **DOWN** to set the address, then **ENTER**.
