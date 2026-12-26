@@ -37,6 +37,7 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "inputoutputmap.h"
+#include "channelmodifier.h"
 #include "genericfader.h"
 #include "fadechannel.h"
 #include "qlcpalette.h"
@@ -102,6 +103,7 @@ void ShutterAutoOpen_Test::cleanup()
     m_doc->clearContents();
     m_doc->shutterAutoOpen()->rebuild();
     // Each test starts from a clear universe.
+    m_uni->setChannelModifier(ushort(m_shutter), nullptr);
     m_uni->reset();
     for (int i = 0; i < 4; i++)
         frame();
@@ -226,6 +228,50 @@ void ShutterAutoOpen_Test::anExplicitShutterWins()
     QCOMPARE(frame(), 70);
     QCOMPARE(frame(), 70);
     m_uni->dismissFader(fader);
+}
+
+void ShutterAutoOpen_Test::theOpenValueGoesThroughTheModifier()
+{
+    const int open = ShutterAutoOpen::openValue(m_spot->channel(quint32(m_shutter - 20)));
+    ChannelModifier half, upsideDown;
+    half.setModifierMap({ { uchar(0), uchar(0) }, { uchar(255), uchar(127) } });
+    upsideDown.setModifierMap({ { uchar(0), uchar(255) }, { uchar(255), uchar(0) } });
+    QVERIFY(int(half.getValue(uchar(open))) != open);
+
+    for (ChannelModifier *mod : { &half, &upsideDown })
+    {
+        m_uni->setChannelModifier(ushort(m_shutter), mod);
+        const int modified = mod->getValue(uchar(open));
+
+        // Opened by a look ...
+        QSharedPointer<GenericFader> look = m_uni->requestFader();
+        put(m_doc, look, m_uni, m_dimmer, 255);
+        put(m_doc, look, m_uni, m_shutter, uchar(open));
+        QCOMPARE(frame(), modified);
+        m_uni->dismissFader(look);
+        m_uni->reset();
+        for (int i = 0; i < 4; i++)
+            frame();
+        m_uni->setChannelModifier(ushort(m_shutter), mod);  // reset() took it off
+        QCOMPARE(frame(), int(mod->getValue(0)));
+
+        // ... and by the app: the same value, frame after frame.
+        QSharedPointer<GenericFader> level = m_uni->requestFader();
+        put(m_doc, level, m_uni, m_dimmer, 255);
+        QSignalSpy spy(m_uni, &Universe::universeWritten);
+        for (int i = 0; i < 3; i++)
+            QCOMPARE(frame(), modified);
+        QVERIFY(spy.count() >= 1);
+        QCOMPARE(int(uchar(spy.last().at(1).toByteArray().at(m_shutter))), modified);
+
+        // Taken off while it is open, it is what the definition says again.
+        m_uni->setChannelModifier(ushort(m_shutter), nullptr);
+        QCOMPARE(frame(), open);
+        m_uni->dismissFader(level);
+        m_uni->reset();
+        for (int i = 0; i < 4; i++)
+            frame();
+    }
 }
 
 void ShutterAutoOpen_Test::aHeadWithNoLevelIsUntouched()

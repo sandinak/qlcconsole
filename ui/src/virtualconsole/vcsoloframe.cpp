@@ -96,6 +96,7 @@ bool VCSoloFrame::copyFrom(const VCWidget* widget)
         return false;
 
     setSoloframeMixing(frame->soloframeMixing());
+    setExcludeMonitoredFunctions(frame->excludeMonitoredFunctions());
 
     return VCFrame::copyFrom(widget);
 }

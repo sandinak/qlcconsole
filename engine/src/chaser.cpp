@@ -60,11 +60,25 @@ Chaser::Chaser(Doc *doc)
     connect(doc, SIGNAL(functionRemoved(quint32)),
             this, SLOT(slotFunctionRemoved(quint32)));
 
+    connect(this, SIGNAL(changed(quint32)), this, SLOT(slotRunnerChanged()));
+
     m_startupAction.m_action = ChaserNoAction;
     m_startupAction.m_masterIntensity = 1.0;
     m_startupAction.m_stepIntensity = 1.0;
     m_startupAction.m_fadeMode = FromFunction;
     m_startupAction.m_stepIndex = -1;
+}
+
+void Chaser::slotRunnerChanged()
+{
+    /* An edit of a running list, on the main thread. The runner's steps are
+       the MasterTimer's: it walks, adds and deletes them in write(), and
+       deletes the runner itself in postRun(), both under this lock. Told
+       without it, an edit that landed in a tick read or deleted a step (or
+       the runner) in use. */
+    QMutexLocker runnerLocker(&m_runnerMutex);
+    if (m_runner != NULL)
+        m_runner->slotChaserChanged();
 }
 
 Chaser::~Chaser()
@@ -268,7 +282,7 @@ QList <ChaserStep> Chaser::steps() const
     return m_steps;
 }
 
-int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs) const
+int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs, quint32 *intoCueMs) const
 {
     // Timer-thread hot path (show clock, every tick per running chaser): walk the
     // cumulative dwell under the step lock WITHOUT copying m_steps.
@@ -285,8 +299,12 @@ int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs) const
         const quint32 raw = common ? commonDur : m_steps.at(s).duration;
         const quint32 dwell =
             (raw == 0 || raw == Function::infiniteSpeed()) ? untimedCueMs : raw;
-        if (localMs < acc + dwell)
+        if (localMs < acc + dwell || s == count - 1)
+        {
+            if (intoCueMs != nullptr)
+                *intoCueMs = localMs - acc;
             return s;
+        }
         acc += dwell;
     }
     return count - 1;               // past the last cue: clamp (block stop ends it)
@@ -1312,6 +1330,8 @@ void Chaser::createRunner(quint32 startTime)
         QMutexLocker stepListLocker(&m_stepListMutex);
         m_runner = new ChaserRunner(doc(), this, startTime);
     }
+    // slotRunnerChanged() tells it, under m_runnerMutex.
+    disconnect(this, SIGNAL(changed(quint32)), m_runner, SLOT(slotChaserChanged()));
     m_runner->moveToThread(QCoreApplication::instance()->thread());
     /* No QObject parent: this runs on the MasterTimer thread, and parenting
        it to the GUI-thread Chaser (and unparenting it in postRun's delete)

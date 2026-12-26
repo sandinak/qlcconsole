@@ -415,6 +415,20 @@ namespace ShowTree
         /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
          *  "200", "#<head cue id>"). Saved as ScopeKey=. */
         QString scopeKey;
+        /** A cue's hit: its number there, the 1 of "1.1.2.H1". Given when it
+         *  is made (one more than the highest at that cue) and its own from
+         *  then on: another hit deleted or moved, or a new order, never
+         *  changes it. A hit of a list, a production or everywhere goes by its
+         *  name; its number is the 4 of the "Hit 4" it reads as with none. Saved as Hit=, which an older build
+         *  ignores and drops: read back, they count from the top again. */
+        int hitNo = 0;
+        /** A hit that is not a cue's (a song's, a list's, a production's,
+         *  everywhere's): the number of the show's hit button that fires it
+         *  (HitButtons::showHit()). Its own from the first on: another added,
+         *  deleted or moved never changes it. Two that could be live at one
+         *  time never have the same; two in different songs may. Saved as
+         *  Button=, which an older build ignores and drops. */
+        int hitButton = 0;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
          *  it waits for Sub GO. After the cue's own look (0.7): the first

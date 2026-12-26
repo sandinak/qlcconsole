@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QComboBox>
 #include <QSignalBlocker>
+#include <QTabWidget>
 #include <QSpinBox>
 #include <QLabel>
 #include <QStandardItemModel>
@@ -36,7 +37,6 @@
 #include "fixturefields.h"
 #include "qlcphysical.h"
 #include "fixturerest.h"
-#include <QInputDialog>
 #include "wledfixture.h"
 #include "rigowner.h"
 #include "fixturegroup.h"
@@ -45,6 +45,7 @@
 #include "wleddevicewrite.h"
 #include "powerprofiledialog.h"
 #include "showsettingsdialog.h"
+#include "crewcalls.h"
 #include "outputrulekeeper.h"
 #include "lightcontrols.h"
 #include "monitor.h"
@@ -66,6 +67,7 @@
 #include "stringanchorsdialog.h"
 #include "freestringhandles.h"
 #include "measurementunits.h"
+#include "hazardlimitsdialog.h"
 #include <QDialog>
 
 namespace
@@ -73,6 +75,9 @@ namespace
 /* "mixed": an extra item a combo shows while the fixtures differ, gone once
    one is chosen. Its data is -99 in every role a combo here reads. */
 const int MixedData = -99;
+
+/** Moved by's entries that aren't a crew station's id */
+enum MovedBy { MovedByStations = -2, MovedByMotor = -1, MovedByNobody = 0 };
 
 void comboMixed(QComboBox *cb, bool mixed)
 {
@@ -233,8 +238,13 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
                              "and disarmed at a stop -- Burst (flame, CO2, confetti, sparkulars, pyro) fires "
                              "only while the spotter holds Hazard hold; Running (fog, haze, a 3R+ laser) once "
                              "the spotter has armed it, until their Hazard kill. Auto is guessed from its "
-                             "definition, name and plot symbol."));
+                             "definition, name and plot symbol. A fixture its definition makes a hazard can "
+                             "only be made more hazardous here."));
     form->addRow(tr("Behaves as:"), m_behaves);
+    m_behavesWhy = new QLabel(parent);
+    m_behavesWhy->setObjectName(QStringLiteral("fixtureBehavesWhy"));
+    m_behavesWhy->setWordWrap(true);
+    form->addRow(QString(), m_behavesWhy);
     connect(m_behaves, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         if (m_loading || m_fids.isEmpty() || comboIsMixed(m_behaves))
             return;
@@ -243,25 +253,37 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
             return;
         const int b = v.toInt();
         Doc *doc = m_monitor->m_doc;
-        /* A 3R+ laser as a Light: its class typed, for each such laser. */
-        if (b == int(Fixture::LightBehaviour))
-        {
-            foreach (quint32 fid, m_fids)
-            {
-                const Fixture *fx = doc->fixture(fid);
-                const QLCPhysical::LaserClass lc = FixtureRest::laserClass(fx);
-                if (fx != nullptr && QLCPhysical::isHazardousLaserClass(lc)
-                    && !confirmLaserAsLight(m_parent, fx->name(), QLCPhysical::laserClassToString(lc)))
-                {
-                    reload();           // back to what it was
-                    return;
-                }
-            }
-        }
         emit aboutToEdit(QStringLiteral("behavesAs"));
         foreach (quint32 fid, m_fids)
             if (Fixture *fx = doc->fixture(fid))
                 fx->setBehaviourSetting(b);     // changed() -> the rules, the lists
+        finishEdit();
+    });
+
+    /* A curtain pulled by hand: its cue calls the crew instead of saying
+       it moved. One list: a motor, or a person at each crew station. */
+    m_movedBy = new QComboBox(parent);
+    m_movedBy->setObjectName(QStringLiteral("fixtureMovedBy"));
+    m_movedBy->setToolTip(tr("A motor: the cue moves it. A person: the cue calls the move on the Run tab and on the "
+                             "crew station's phone, and it counts as moved once somebody presses Done. GO never "
+                             "waits for that."));
+    form->addRow(tr("Moved by:"), m_movedBy);
+    connect(m_movedBy, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
+        if (m_loading || m_fids.isEmpty() || comboIsMixed(m_movedBy))
+            return;
+        const int to = m_movedBy->currentData(Qt::UserRole).toInt();
+        Doc *doc = m_monitor->m_doc;
+        if (to == MovedByStations)
+        {
+            reload();               // back to what it was; the page may add a station
+            ShowSettingsDialog::openPage(doc, m_parent, ShowSettingsDialog::Crew);
+            reload();
+            return;
+        }
+        emit aboutToEdit(QStringLiteral("movedBy"));
+        foreach (quint32 fid, m_fids)
+            if (Fixture *fx = doc->fixture(fid))
+                fx->setMovedByPerson(to != MovedByMotor, to > 0 ? quint32(to) : 0);
         finishEdit();
     });
 
@@ -287,6 +309,29 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
     m_spotters->setToolTip(tr("A hazard fires only while every spotter on its list holds it (Burst) or has "
                               "armed it (Running)."));
     form->addRow(tr("Spotters:"), m_spotters);
+
+    /* What else a hazard carries: a Burst limit, an LSO, how far to keep
+       clear, notes. Its own dialog: set on OK, its own undo step. */
+    m_limits = new QWidget(parent);
+    m_limits->setObjectName(QStringLiteral("fixtureHazardLimits"));
+    {
+        QHBoxLayout *ll = new QHBoxLayout(m_limits);
+        ll->setContentsMargins(0, 0, 0, 0);
+        m_limitsText = new QLabel(m_limits);
+        m_limitsText->setObjectName(QStringLiteral("fixtureHazardLimitsText"));
+        m_limitsText->setTextFormat(Qt::PlainText);
+        m_limitsText->setWordWrap(true);
+        ll->addWidget(m_limitsText, 1);
+        m_limitsEdit = new QPushButton(tr("Edit Limits…"), m_limits);
+        m_limitsEdit->setObjectName(QStringLiteral("fixtureEditHazardLimits"));
+        connect(m_limitsEdit, &QPushButton::clicked, this, [this]() {
+            HazardLimitsDialog dlg(m_monitor->m_doc, m_fids, m_parent->window());
+            dlg.exec();
+            reload();
+        });
+        ll->addWidget(m_limitsEdit, 0, Qt::AlignTop);
+    }
+    form->addRow(tr("Hazard limits:"), m_limits);
 
     /* WHAT it is mounted on: how it sits ("Top", "Inside") says nothing about
        what it sits on. */
@@ -745,7 +790,7 @@ void FixtureFields::setPowerCompact()
 void FixtureFields::hideAll()
 {
     for (QWidget *w : { static_cast<QWidget *>(m_look), static_cast<QWidget *>(m_owner),
-                        static_cast<QWidget *>(m_behaves), m_spotters,
+                        static_cast<QWidget *>(m_behaves), static_cast<QWidget *>(m_movedBy), m_spotters, m_limits,
                         static_cast<QWidget *>(m_mountOn), static_cast<QWidget *>(m_towerPos),
                         static_cast<QWidget *>(m_colour), static_cast<QWidget *>(m_orientation),
                         static_cast<QWidget *>(m_face), static_cast<QWidget *>(m_placement),
@@ -818,7 +863,11 @@ void FixtureFields::moveDmx()
     const quint32 uni = quint32(m_dmxUni->value() - 1);
     const quint32 addr = quint32(m_dmxAddr->value() - 1);
     if (uni == fx->universe() && addr == fx->address())
+    {
+        // Put back where it is: an earlier "Not moved" no longer holds.
+        m_dmxNote->hide();
         return;
+    }
     /* A Teaching show asks first, as the Fixture Manager does; declined, the
        boxes go back to where the fixture is. */
     if (!ShowSettingsDialog::confirmPatchChange(doc, m_dmxBox, tr("Move %1 to U %2, address %3")
@@ -843,6 +892,36 @@ void FixtureFields::moveDmx()
     if (m_monitor->m_graphicsView != nullptr)
         m_monitor->m_graphicsView->updateFixture(fx->id());
     finishEdit();
+}
+
+bool FixtureFields::commitDmx()
+{
+    if (m_fids.size() != 1)
+        return true;
+    const quint32 fid = m_fids.first();
+    const Fixture *fx = m_monitor->m_doc->fixture(fid);
+    if (fx == nullptr || !fx->isPatched())
+        return true;
+    {
+        // Both, then one move: not to the new universe at the old address.
+        const QSignalBlocker bu(m_dmxUni), ba(m_dmxAddr);
+        m_dmxUni->interpretText();
+        m_dmxAddr->interpretText();
+    }
+    moveDmx();
+    fx = m_monitor->m_doc->fixture(fid);
+    if (fx == nullptr || (quint32(m_dmxUni->value() - 1) == fx->universe()
+                          && quint32(m_dmxAddr->value() - 1) == fx->address()))
+        return true;
+    // Refused: the reason is by the boxes, so show them.
+    for (QWidget *w = m_dmxBox; w != nullptr; w = w->parentWidget())
+        if (QTabWidget *tabs = qobject_cast<QTabWidget *>(w))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i)->isAncestorOf(m_dmxBox))
+                    tabs->setCurrentIndex(i);
+    m_dmxAddr->setFocus();
+    m_dmxAddr->selectAll();
+    return false;
 }
 
 void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
@@ -925,14 +1004,65 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
         const QSignalBlocker block(m_behaves);
         m_behaves->clear();
         m_behaves->addItem(tr("Auto (%1)").arg(Fixture::behaviourName(FixtureRest::defaultBehaviour(fx))), -1);
+        /* What every fixture here may be: never less than its definition says
+           (FixtureRest::declaredBehaviour()). The rest are listed, greyed. */
+        int least = -1;
+        foreach (quint32 f, m_fids)
+        {
+            const int d = FixtureRest::declaredBehaviour(doc->fixture(f));
+            if (d == int(Fixture::HazardBurstBehaviour) || least < 0)
+                least = d;
+        }
         foreach (Fixture::Behaviour b, Fixture::behaviours())
+        {
             m_behaves->addItem(Fixture::behaviourName(b), int(b));
+            const bool allowed = least < 0 || b == Fixture::HazardBurstBehaviour || int(b) == least;
+            if (QStandardItemModel *items = qobject_cast<QStandardItemModel *>(m_behaves->model()))
+                items->item(m_behaves->count() - 1)->setEnabled(allowed);
+        }
+        QString why;
+        if (FixtureRest::behaviourRefused(fx))
+            why = tr("Not followed: its definition makes it a %1.")
+                      .arg(Fixture::behaviourName(FixtureRest::behaviour(fx)));
+        else if (HazardMarks::isUnclassedLaser(fx->fixtureDef(), fx->fixtureMode()))
+            why = tr("A laser with no laser class in its definition counts as a hazard. If its label says "
+                     "1 to 2M, set that in the Fixture Editor.");
+        else if (least >= 0)
+            why = tr("Set by its definition. To change that, edit the definition or a copy of it.");
+        m_behavesWhy->setText(why);
         m_behaves->setCurrentIndex(qMax(0, m_behaves->findData(fx->behaviourSetting(), Qt::UserRole)));
         comboMixed(m_behaves, differs([doc, fx](quint32 f) {
             const Fixture *o = doc->fixture(f);
             return o != nullptr && o->behaviourSetting() == fx->behaviourSetting(); }));
     }
     row(m_behaves, true);
+    row(m_behavesWhy, !m_behavesWhy->text().isEmpty());
+
+    // Moved by: only for machinery (all of a selection).
+    {
+        bool machinery = true;
+        foreach (quint32 fid, m_fids)
+            machinery = machinery && FixtureRest::behaviour(doc->fixture(fid)) == Fixture::MachineryBehaviour;
+        if (machinery)
+        {
+            const QSignalBlocker block(m_movedBy);
+            m_movedBy->clear();
+            m_movedBy->addItem(tr("A motor"), int(MovedByMotor));
+            foreach (const CrewCalls::Station &s, doc->crewCalls()->stations())
+                m_movedBy->addItem(tr("A person: %1").arg(s.name), int(s.id));
+            m_movedBy->addItem(tr("A person, no crew station"), int(MovedByNobody));
+            m_movedBy->addItem(tr("Crew Stations…"), int(MovedByStations));
+            const int station = fx->isMovedByPerson() ? int(fx->movedByStation()) : int(MovedByMotor);
+            const int at = m_movedBy->findData(station, Qt::UserRole);
+            // A station removed since calls nobody.
+            m_movedBy->setCurrentIndex(at >= 0 ? at : m_movedBy->findData(int(MovedByNobody), Qt::UserRole));
+            comboMixed(m_movedBy, differs([doc, fx](quint32 f) {
+                const Fixture *o = doc->fixture(f);
+                return o != nullptr && o->isMovedByPerson() == fx->isMovedByPerson()
+                       && o->movedByStation() == fx->movedByStation(); }));
+        }
+        row(m_movedBy, machinery);
+    }
 
     // A hazard's spotters (H1): every one on its list holds (arms) it.
     {
@@ -945,6 +1075,19 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
                                                    : k->spotterNames(list));
         }
         row(m_spotters, hazard);
+        if (hazard)
+        {
+            const QString says = HazardLimitsDialog::words(doc, fx->id());
+            m_limitsText->setText(
+                differs([doc, says](quint32 f) { return HazardLimitsDialog::words(doc, f) == says; })
+                    ? tr("— mixed —") : says.isEmpty() ? tr("None of its own") : says);
+            const bool design = doc->mode() == Doc::Design;
+            m_limitsEdit->setEnabled(design);
+            m_limitsEdit->setToolTip(design ? tr("A burst limit, a laser safety officer, how far to keep clear, and "
+                                                 "notes for the crew.")
+                                            : tr("Press Design to change them."));
+        }
+        row(m_limits, hazard);
     }
 
     m_mountOn->setText(many ? tr("%1 (and %n more)", "", m_fids.size() - 1)
@@ -1810,33 +1953,4 @@ void FixtureFields::writeSegmentsFor(bool freeString)
                               : WledDeviceWrite::confirmSegments(m_parent, name, ip, segments, existing,
                                                                  freeString);
     }, reverse);
-}
-
-namespace
-{
-std::function<QString(const QString &)> s_laserConfirm;
-}
-
-void FixtureFields::setLaserConfirm(const std::function<QString(const QString &)> &answer)
-{
-    s_laserConfirm = answer;
-}
-
-bool FixtureFields::confirmLaserAsLight(QWidget *parent, const QString &fixtureName, const QString &laserClass)
-{
-    QString typed;
-    if (s_laserConfirm)
-        typed = s_laserConfirm(laserClass);
-    else
-    {
-        bool ok = false;
-        typed = QInputDialog::getText(parent, tr("Treat a Class %1 laser as a light?").arg(laserClass),
-                                      tr("%1 is a Class %2 laser. As a Light, every preview, edit and "
-                                         "Locate can fire it, and Show Review lists it.\n\n"
-                                         "Type %2 to treat it as a Light:").arg(fixtureName, laserClass),
-                                      QLineEdit::Normal, QString(), &ok);
-        if (!ok)
-            return false;
-    }
-    return typed.trimmed().compare(laserClass, Qt::CaseInsensitive) == 0;
 }

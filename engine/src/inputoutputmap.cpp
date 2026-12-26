@@ -182,8 +182,16 @@ bool InputOutputMap::applyBlackout(bool blackout)
 
     m_blackout = blackout;
 
+    // Before any frame goes out without it: letting go never fires a laser.
+    if (blackout == false)
+    {
+        foreach (Universe *universe, m_universeArray)
+            universe->cutAfterBlackout();
+    }
+
     foreach (Universe *universe, m_universeArray)
     {
+        universe->setNewPatchBlackout(blackout);
         for (int i = 0; i < universe->outputPatchesCount(); i++)
         {
             OutputPatch *op = universe->outputPatch(i);
@@ -246,6 +254,8 @@ bool InputOutputMap::setOutputInhibited(bool inhibit)
     if (m_outputInhibited == inhibit)
         return false;
 
+    if (inhibit)
+        emit outputInhibiting();
     m_outputInhibited = inhibit;
     /* Show only (R7-4): Blind ending starts a new session (OutputRuleKeeper)
        before anything is sent -- a GO taken in Blind was checked on
@@ -343,6 +353,7 @@ bool InputOutputMap::addUniverse(quint32 id)
                 // In Blind: inhibited from its first frame, as the others are.
                 uni->setInhibitOutput(m_outputInhibited);
                 uni->setLoadHold(m_loadHold);
+                uni->setNewPatchBlackout(m_blackout);
                 connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
                 watchShowOnly(uni);
                 m_universeArray.append(uni);
@@ -357,6 +368,7 @@ bool InputOutputMap::addUniverse(quint32 id)
         uni->setHazardFastPath(&m_hazardFast);
         uni->setInhibitOutput(m_outputInhibited);
         uni->setLoadHold(m_loadHold);
+        uni->setNewPatchBlackout(m_blackout);
         connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
         watchShowOnly(uni);
         m_universeArray.append(uni);
@@ -2411,6 +2423,20 @@ bool InputOutputMap::sendFeedBack(quint32 universe, quint32 channel, uchar value
     return sendFeedBackNow(universe, channel, value, params);
 }
 
+bool InputOutputMap::sendMeter(quint32 universe, quint32 channel, uchar value)
+{
+    if (universe >= universesCount() || isSetupHeld(universe) || isFeedbackGoing(universe))
+        return false;
+    // A returning board is spoken to with its lights first; the meters wait for the next tick.
+    if (m_holdCount.load() > 0 && isFeedbackHeld(universe))
+        return false;
+    OutputPatch *patch = m_universeArray.at(universe)->feedbackPatch();
+    if (patch == NULL || !patch->isPatched())
+        return false;
+    patch->plugin()->sendFeedBack(universe, patch->output(), channel, value, QVariant());
+    return true;
+}
+
 bool InputOutputMap::isFeedbackHeld(quint32 universe) const
 {
     QMutexLocker locker(&m_feedbackMutex);
@@ -2530,6 +2556,10 @@ bool InputOutputMap::sendFeedBackNow(quint32 universe, quint32 channel, uchar va
     if (patch != NULL && patch->isPatched())
     {
         patch->plugin()->sendFeedBack(universe, patch->output(), channel, value, params);
+        // One control the board sends as several (the X-Touch One's fader): right on each.
+        if (const InputPatch *in = m_universeArray.at(universe)->inputPatch())
+            for (quint32 twin : in->feedbackTwins(channel))
+                patch->plugin()->sendFeedBack(universe, patch->output(), twin, value, params);
         {
             QMutexLocker locker(&m_feedbackMutex);
             m_lastFeedback.insert((quint64(universe) << 32) | channel, value);
@@ -2981,6 +3011,53 @@ int InputOutputMap::lineForSameBoard(QLCIOPlugin *plugin, const Universe::Offlin
     return best;
 }
 
+bool InputOutputMap::isInputHere(quint32 universe) const
+{
+    const InputPatch *ip = universe < universesCount() ? inputPatch(universe) : NULL;
+    return ip != NULL && ip->plugin() != NULL;
+}
+
+bool InputOutputMap::keptInput(quint32 universe, Universe::OfflinePatch *kept) const
+{
+    if (universe >= universesCount() || isInputHere(universe))
+        return false;
+    const Universe *uni = m_universeArray.at(universe);
+    if (uni == NULL || uni->hasInputSlot())
+        return false;
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty())
+        {
+            if (kept != NULL)
+                *kept = op;
+            return true;
+        }
+    return false;
+}
+
+QString InputOutputMap::boardProfileName(quint32 universe) const
+{
+    if (universe >= universesCount())
+        return QString();
+    if (const InputPatch *ip = inputPatch(universe))
+        if (ip->plugin() != NULL || !ip->profileName().isEmpty())
+            return ip->profileName();
+    Universe::OfflinePatch kept;
+    return keptInput(universe, &kept) ? kept.profile : QString();
+}
+
+QLCInputProfile *InputOutputMap::boardProfile(quint32 universe) const
+{
+    if (universe >= universesCount())
+        return NULL;
+    if (const InputPatch *ip = inputPatch(universe))
+        if (ip->plugin() != NULL || ip->profile() != NULL)
+            return ip->profile();
+    Universe::OfflinePatch kept;
+    if (!keptInput(universe, &kept) || kept.profile.isEmpty())
+        return NULL;
+    return const_cast<InputOutputMap *>(this)->profile(kept.profile);
+}
+
 int InputOutputMap::adoptSameBoards()
 {
     IODeferral io;
@@ -3005,6 +3082,7 @@ int InputOutputMap::adoptSameBoards()
             Universe::OfflinePatch chosen = rec;
             chosen.uid = plugin->inputs().value(line);
             chosen.line = quint32(line);
+            emit keptInputAdopted(i, rec.plugin, rec.uid, quint32(line));
             uni->removeOfflinePatch(k);
             loadPatch(i, chosen);
             adopted++;
@@ -3253,12 +3331,16 @@ void InputOutputMap::keepOneOf(QLCInputProfile *have, QLCInputProfile *prof)
     m_shadowed << rec;
 }
 
-QStringList InputOutputMap::shadowedProfileNotes() const
+QStringList InputOutputMap::shadowedProfileNotes(bool patchedOnly) const
 {
+    QStringList here;
+    for (quint32 u = 0; u < universesCount(); ++u)
+        if (const InputPatch *ip = inputPatch(u))
+            here << ip->profileName();
     QStringList out;
     for (const ShadowedProfile &s : m_shadowed)
     {
-        if (!s.builtInUsed)
+        if (!s.builtInUsed || (patchedOnly && !here.contains(s.name)))
             continue;
         out << tr("Your copy of the %1 profile (%2) is older than the one built in: it lacks "
                   "controls the board's map draws (%3). The built-in one is used; your file is "

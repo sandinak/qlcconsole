@@ -71,6 +71,7 @@ class Doc;
 #define KXMLFixtureStageLook        QStringLiteral("StageLook")
 #define KXMLFixtureOutputRules      QStringLiteral("OutputRules")
 #define KXMLFixtureBehavesAs        QStringLiteral("BehavesAs")
+#define KXMLFixtureMovedBy          QStringLiteral("MovedBy")
 #define KXMLFixtureHazardKeep       QStringLiteral("HazardKeep")
 #define KXMLFixtureOwner            QStringLiteral("Owner")
 #define KXMLFixtureRdmUid           QStringLiteral("RdmUid")
@@ -463,6 +464,23 @@ public:
      *  Returns NULL if no modifier has been assigned */
     ChannelModifier *channelModifier(quint32 idx) const;
 
+    /** Every channel's modifier, by channel */
+    QMap<quint32, ChannelModifier *> channelModifiers() const { return m_channelModifiers; }
+
+    /** The channels whose modifier is only a name here: no file on this
+     *  computer and no copy in the show (ChannelModifier::isMissing()).
+     *  Until it is back their values go out unchanged. */
+    QList<quint32> missingModifierChannels() const;
+
+    /** What full is on @p idx before its modifier: its definition's steady
+     *  top (QLCChannel::dimmerCeiling()), or with a modifier the highest value
+     *  it still keeps at or under that top. So a modifier that already does
+     *  the limiting ("LED - No strobe") gets 255: limited once, not twice. */
+    uchar levelCeiling(quint32 idx) const;
+
+    /** A level (0-255) as the value to give channel @p idx. */
+    uchar levelToValue(quint32 idx, uchar level) const;
+
 protected:
     /** Find and store channel numbers (pan, tilt, intensity) */
     void findChannels();
@@ -744,6 +762,17 @@ public:
     void setBehaviourSetting(int behaviour);
     bool behaviourOverridden() const { return behaviourSetting() >= 0; }
 
+    /** Machinery a person moves (a curtain pulled by hand), not a motor:
+     *  its cue calls the move to crew station @a station (CrewCalls; 0:
+     *  nobody chosen yet), and it is where it was called to only once
+     *  somebody says so (StageMachines). Saved as
+     *  <MovedBy Station="1">Person</MovedBy>; an older build skips it and
+     *  takes it for a motor's. Main thread. */
+    bool isMovedByPerson() const { return m_movedByPerson; }
+    quint32 movedByStation() const { return m_movedByStation; }
+    /** Set it (by a motor: no station); emits changed() when it differs */
+    void setMovedByPerson(bool person, quint32 station = 0);
+
     /** Hazard workflow H3, the one pin: what this unit kept of a type row
      *  it left -- a Burst limit (ms, 0: none) and the need for a laser
      *  safety officer -- as its own. Saved in its <Fixture> element
@@ -754,6 +783,14 @@ public:
     bool hasHazardKeep() const { return m_keepLimitMs > 0 || m_keepLso; }
     /** Set it (0 / false: none); emits changed() when it differs */
     void setHazardKeep(uint limitMs, bool lso);
+
+    /** How far everyone keeps clear of this hazard, millimetres (shown
+     *  through MeasurementUnits; 0: not said), and words for the crew
+     *  (permit, PPE, fuel). Words only: they gate nothing. Saved with
+     *  <HazardKeep>. Main thread. */
+    double hazardClearanceMm() const { return m_hazardClearanceMm; }
+    QString hazardNotes() const { return m_hazardNotes; }
+    void setHazardWords(double clearanceMm, const QString &notes);
 
     /** Every behaviour, in the order a picker lists them */
     static QList<Behaviour> behaviours();
@@ -799,8 +836,12 @@ public:
 protected:
     void invalidateGuess() { m_guessEpoch.store(0, std::memory_order_relaxed); }
     std::atomic<int> m_behaviour { -1 };
+    bool m_movedByPerson = false;
+    quint32 m_movedByStation = 0;
     uint m_keepLimitMs = 0;
     bool m_keepLso = false;
+    double m_hazardClearanceMm = 0.0;
+    QString m_hazardNotes;
     mutable std::atomic<int> m_guess { -1 };
     mutable std::atomic<quint32> m_guessEpoch { 0 };
     static std::atomic<quint32> s_guessEpoch;

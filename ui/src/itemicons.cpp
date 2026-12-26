@@ -179,6 +179,9 @@ private:
     QIcon m_base;
 };
 
+/** The hazard's H, on an icon and on a cue's row */
+const QColor kHazardFill(200, 50, 40);
+
 /** A fixture's behaviour (board Q351) and Park, as letters on its icon:
  *  M (machinery), 1 (one-shot), S (switch), H (hazard) in a square at the
  *  bottom left; P (parked) at the top right. Letters, so they read without
@@ -1070,7 +1073,7 @@ QIcon behaviourBadged(const QIcon &base, const Fixture *fixture)
             // A hazer or fogger too: its icon says what it is, the H that
             // it stays off until the spotter lets it fire (053p review).
             letter = QLatin1Char('H');
-            fill = QColor(200, 50, 40);
+            fill = kHazardFill;
             break;
         case Fixture::LightBehaviour:
         default: break;
@@ -1081,6 +1084,14 @@ QIcon behaviourBadged(const QIcon &base, const Fixture *fixture)
     if (letter.isNull() && !parked)
         return base;
     return QIcon(new LetterBadgeEngine(base, letter, fill, parked));
+}
+
+void paintHazardMark(QPainter *painter, const QRectF &box)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    LetterBadgeEngine::badge(painter, box, QLatin1Char('H'), kHazardFill);
+    painter->restore();
 }
 
 QIcon autoLookIcon(const Fixture *fixture)

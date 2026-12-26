@@ -172,6 +172,54 @@ void Scenery_Test::aWallIsMetOnItsFaceAndOnItsTop()
     QVERIFY(!s.rayHit(QVector3D(0.3f, 0.08f, 3.0f), QVector3D(0.0f, 0.0f, -1.0f), t));
 }
 
+void Scenery_Test::aPieceLaidOutOnceIsMetByEveryRay()
+{
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        Scenery s(quint32(kind), nullptr);
+        cyc(s);
+        s.setRotation(float(kind) * 35.0f);
+        if (kind == 1 || kind == 3)
+            s.setBow(1.5f);
+        if (kind == 2)
+            s.setOutline(Scenery::RoundedU);
+        if (kind == 3)
+            s.setThickness(0.3f);
+        const double half = double(s.thickness()) / 2.0;
+        const Scenery::RayTarget laid(s);
+        int met = 0;
+        for (int i = 1; i < 40; ++i)
+            for (int k = 1; k < 6; ++k)
+            {
+                // From half a metre off its face, straight at it.
+                const double u = -1.0 + i / 20.0;
+                const QVector3D at = s.pointAt(u, k, half);
+                const QPointF n = s.normalAt(u);
+                const QVector3D out(float(n.x()), float(n.y()), 0.0f);
+                double t = 0.0, alone = 0.0;
+                QVector3D facing;
+                QVERIFY2(laid.hit(at + out * 0.5f, -out, t, 1.0, &facing),
+                         qPrintable(QString("kind %1, u %2, height %3").arg(kind).arg(u).arg(k)));
+                QVERIFY2(nearPt(t, 0.5, 0.06), qPrintable(QString("kind %1, u %2: %3 m").arg(kind).arg(u).arg(t)));
+                QVERIFY(QVector3D::dotProduct(facing, out) > 0.8f);
+                QVERIFY(s.rayHit(at + out * 0.5f, -out, alone, 1.0));
+                QCOMPARE(t, alone);
+                QVERIFY(!laid.hit(at + out * 0.5f, out, t, 0.5));      // the other way
+                QVERIFY(!laid.hit(at + out * 0.5f, -out, t, 0.4));     // lands first
+                ++met;
+            }
+        QCOMPARE(met, 195);
+        // It stands alone: the piece moved, and what was laid out did not.
+        const QVector3D at = s.pointAt(0.0, 2.0, half);
+        const QPointF n = s.normalAt(0.0);
+        const QVector3D out(float(n.x()), float(n.y()), 0.0f);
+        s.setOriginX(200.0f);
+        double t = 0.0;
+        QVERIFY(laid.hit(at + out * 0.5f, -out, t, 1.0));
+        QVERIFY(!s.rayHit(at + out * 0.5f, -out, t, 1.0));
+    }
+}
+
 void Scenery_Test::anOpenCurtainHangsOnlyAtItsEnds()
 {
     Scenery s(0);

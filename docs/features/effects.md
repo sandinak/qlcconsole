@@ -155,6 +155,11 @@ in Build ▸ Effects (**Runs ▸**):
   waits for Go). With neither, the effect's own length applies. Set a
   time to fix it.
 
+**Matrix Zips** and **Matrix Strobe** count instead: with Length on auto,
+Once is one zip or one flash, and N times is that many. The first starts at
+the GO or the press, on the beat or free, and the pixels end dark. Set a
+Length and it repeats for that long, as before.
+
 On a **WLED's own effect** (picked from the WLED tab), the WLED fixtures
 run the effect themselves, and Runs sets how long they run it: Once is one
 run's Length, not one cycle of the effect. A WLED effect that keeps
@@ -185,18 +190,24 @@ then holds its floor or releases. Looping, the spread stays an offset in
 the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
-A **Toggle** button on a hit that carries a Once or N times effect plays
-it again when you press after it has finished: the hit stays on, and it
-breathes again. A press while it is still playing turns the hit off, as
-for any Toggle. So to turn such a hit off after its breath has ended,
-press once to start the next breath and press again during it (or use a
-Stop all button). **Flash** breathes on every press as before, and a hit
-with no one-shot is on and off as ever.
+**A hit that carries a Once or N times effect lets go by itself** when the
+run is over (all of them, if it has several), in Design and Operate,
+whatever fired it: a console key, a button, the pad. The cue is back, and
+the next press plays the hit again. At the end makes no difference there:
+the effect keeps its last frame until the hit is off. A press on a
+**Toggle** while it is still playing turns the hit off, as for any Toggle.
+A hit whose effect loops ends by itself too, after its
+[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
+until you let go. A button or key
+on a look or a collection that is no hit stays on after the run, and the
+next press plays it again.
 
 Each new start of what carries the effect plays a Once or N times effect
 again from its start. That includes a cue's **GO** (also the next cue
 copied from this one, sharing its effect), a hit fired again, and a
-chaser step. A cue that only **tracks** the layer through, setting
+chaser step. If the last wave is still on its way out, it can finish while
+the new one starts ([When the next cue comes early](#when-the-next-cue-comes-early)).
+A cue that only **tracks** the layer through, setting
 nothing of its own on it, leaves the effect as it is: a breath that has
 finished stays on its floor.
 
@@ -224,6 +235,60 @@ them.
 
 A run that has ended stops working: a held or released effect costs
 nothing while the cue goes on.
+
+### When the next cue comes early
+
+You press GO while an effect is still playing. What happens to it depends
+on the kind of effect:
+
+| Effect | On the next GO |
+|---|---|
+| **A wave**: Breathe, Dimmer Phaser, Color Phaser, Warm Cool, and the amber, UV, iris and zoom pulses | Can finish the wave it is in, while the next cue starts on GO |
+| **No clear end**: a chase, fire, sparkle | Fades out with the cue |
+| **Moves heads**: orbit, sweep, ballyhoo | Stops with its cue, and the heads go to the next cue's position |
+
+![Two waves going out from the center, the second GO pressed at one second. Set to Finish the wave, the first runs out to the end lights while the second starts. Set to Start over, the first is cut off at the GO](../images/early-go-waves.png)
+
+**A wave can finish.** Say a Breathe goes out from the center, once, in two
+cues in a row, and you call the second cue early. The first wave carries on
+out to the last light, and the second leaves the center on your GO. Nothing
+waits. Where the two waves meet on a light, the brighter one shows, so no
+light dips or jumps. With a color wave, a light keeps the first wave's color
+until the second wave reaches it.
+
+**On the next GO:**, on the wave's **Timing** tab, chooses. A new effect
+has the setting marked *new*:
+
+| Runs | Choices |
+|---|---|
+| **Once**, **N times** | **Finish the wave** (*new*) or **Start over** |
+| **Loop** | **Stop with the cue** (*new*) or **Finish the wave** |
+
+**Finish the wave** means every wave already on its way runs out to the last
+light, and no new one starts behind it. Of N times, the repeats that haven't
+begun are dropped. A loop that the next cue plays too just carries on.
+
+An effect saved before 0.7 is on **Start over** (**Stop with the cue** on
+Loop), so a show you already have plays as it did until you change it. 0.6
+ignores the setting and always starts over.
+
+**The next cue still wins.** If it gives those lights a different look, it
+takes them on its own fade and the wave doesn't hold them. Stopping the cue
+list stops the wave too, and [**Replay**](show-tree.md#seeing-it-on-the-rig)
+cuts it, so the cue you replay plays from its start with nothing left over.
+After an iris or a zoom pulse, a light the next cue doesn't light still goes
+out on the cue's fade: the pulse finishes, but it doesn't keep the light on.
+
+**An effect with no clear end fades out.** There is no last step to wait
+for, so these effects don't have the setting. They go out over the next
+cue's fade, or at once if it has none
+([Effects fade in and out with the cue](show-tree.md#effects)).
+
+**Heads never run on.** An effect that moves heads never outlasts its cue.
+From wherever they are, with no jump, the heads go to the next cue's
+position on the cue's fade in. If that position look has a fade time, delay
+or curve of its own ([Fade curves and delays](show-tree.md#fade-curves-and-delays)),
+the heads follow those.
 
 ### Make a layer
 
@@ -384,6 +449,7 @@ colour. Once the look has stopped, starting it again spreads it again.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the spell to reach the last light (6) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, lights are reached a little early or late at random and glow faintly in the colour just before (0.2) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target are reached together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own. Not for a spell in from Stage Left or Stage Right |
 | **Flash** | How bright and white a light flashes as the spell reaches it (0.5) |
 | **Seed** | The same seed gives the same ragged front every run (1) |
 
@@ -628,6 +694,7 @@ instead.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the fire to reach the farthest head (8) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, heads catch a little early or late at random and kindle with a faint ember just before (0.3) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target catch together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own |
 | **Flare** | How bright and white a head flares as it catches (0.6) |
 | **Colours** | **Fire**, the fire's own colours (the default); or **Front and Behind**, the look's first colour as the front and its second as the backfill behind it |
 | **Front Width** | Front and Behind: seconds each head holds the front's colour before the backfill reaches it (1.5; 0.1 to 20) |
@@ -810,8 +877,16 @@ step, so the chase is not offered for it.
 | **Lights** | All on the same pattern, or each laser a step on from the last |
 
 Only the pattern is set. Turning the laser on, its colour and its size stay
-with the scene's other looks, and a hazardous laser still needs its hold
-before it lights ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+with the scene's other looks.
+
+**It never steps a laser that is a hazard**, armed or not: a hazard takes
+only the levels its cue sets, never an effect's
+([Hazards and arming](fixture-manager.md#hazards-and-arming)). That is a
+laser of class 3R or above, and one whose definition gives no class, as
+none of the bundled ones do. Where the label says class 1 to 2M, set
+**Laser class** on the definition's Hazard tab and the chase runs. For the
+others, set the pattern in each cue; Show Review lists the cues where an
+effect is on a hazard (**FIX-24**).
 
 ## Pixels and grids
 
@@ -1095,8 +1170,8 @@ beat** chooses how the beat shows: a **Blink**, a **Bar across each beat**
 beat**, and **Show the beat** chooses when: **Only while something on it
 plays** (the default: a look, chase or effect on that master, or on one
 following it, is running), or **Always**. Click one to open this window at
-that master. Right-click the footer and untick **Speed Masters** to put
-them away (the same as **Settings ▸ Appearance ▸ Show the speed masters**). With more than eight in use the names are
+that master. Untick **Speed Masters** in **View ▸ Footer** to put
+them away (or right-click them and choose **Hide**). With more than eight in use the names are
 shortened (an unnamed one shows its number, "S9"); the tooltip has it all.
 
 **What runs on a master** — choose **Speed** in any of these; the

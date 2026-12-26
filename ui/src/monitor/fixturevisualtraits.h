@@ -282,6 +282,16 @@ double starTurnRate(const Fixture *fx, const QByteArray &vals);
  *          callers can fall back to their static appearance. */
 bool fixtureLiveState(Fixture *fx, QColor &colour, uchar &dimmer);
 
+/** What is left of @p light behind a colour wheel's @p slot: white takes
+ *  nothing away; no colour (or black, a macro's "off") filters nothing. The
+ *  plot and the rig view both draw a CMY head's wheel by it. */
+QColor lightThroughSlot(const QColor &light, const QColor &slot);
+
+/** Whether @p ch picks a colour slot in the beam (a wheel, a macro): not a
+ *  CMY flag, a ring round the head, or a CTO flag, whose one capability is
+ *  named for the colour it reaches fully in. */
+bool isColourSlotChannel(const QLCChannel *ch);
+
 /** The beam's finishing touches read from a fixture's live channels: frost,
  *  colour temperature (CTO / CTB / CCT), a closed shutter and a strobe. Shared
  *  by the Rig Overview and, for the strobe, the plot's 2D items. */

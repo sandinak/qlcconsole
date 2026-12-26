@@ -95,6 +95,7 @@ public:
         QSizeF mm;          //!< the real key (the label's cut)
         QSizeF cover;       //!< the whole cap, for a full cover; the key's when not given
         QSizeF pitch;       //!< one key's start to the next, across and down; empty: not given
+        bool screen = false; //!< a key on a touch screen: it takes no tape
         QPointF at;         //!< the drawing's centre, grid units (the grid a sheet keeps)
         int group = -1;     //!< the layout's size rule it came from (a sheet keeps a group's grid)
     };
@@ -113,6 +114,12 @@ public:
         double pitchMm = 0;         //!< one key's centre to the next
         double bandMm = 0;          //!< the printed names' height; 0: not measured
         bool measured = false;      //!< the spacing was measured on the board, not taken off the drawing
+        QString place;              //!< "above" or "below" the keys; empty: over the names beside them
+        int tapeMm = 0;             //!< the tape its row takes (keys.json "tapeMm"); 0: the one chosen
+        /** The key above each (keys.json "upper"): a second line, ▲ its words
+         *  over ▼ this row's; empty: one line. A key with none has an empty face. */
+        QList<Key> upper;
+        bool twoLines() const { return !upper.isEmpty(); }
     };
     /** One control as the legend card draws it. */
     struct Cell
@@ -232,6 +239,18 @@ public:
     static QString stripText(const Key &key);
     /** The strips of @p pages, the same strip of two pages once. */
     static QList<Strip> stripsOf(const QList<Page> &pages);
+    /** The tape @p strip is printed on: its row's own (a narrow gap's 9 mm), else @p chosenMm. */
+    static int tapeFor(const Strip &strip, int chosenMm);
+    /** @p strips by the tape each takes, @p chosenMm's first, so a print is one tape swap a width. */
+    static QList<QPair<int, QList<Strip>>> byTape(const QList<Strip> &strips, int chosenMm);
+    /** Which tape to load for which rows ("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: SAVE to ENTER."). */
+    static QString loadLine(const QList<Strip> &strips, int chosenMm);
+    /** Where the strips of a board with its names on the keys go ("Stick these
+     *  just above their keys: S 1 to S 8."); empty when they go over names
+     *  printed beside the keys. */
+    static QString placeLine(const QList<Strip> &strips);
+    /** What each strip says, by row ("F1 to F8" -> its keys' words), to tell a reprint by. */
+    static QHash<QString, QStringList> stripWords(const QList<Strip> &strips);
     /** One strip on tape: as long as the row, @p tapeMm's printable width
      *  high, @p kTapeDpi, black on white, a cut line at each end and a tick
      *  between keys at the edges. */
@@ -275,8 +294,13 @@ public:
      *  (the default when the board has any), else one label a key. */
     bool rowStrips() const;
     void setRowStrips(bool on);
-    /** The strips that would be made, of the page chosen (every page's, once). */
+    /** The strips that would be made, of the page chosen (every page's, once),
+     *  the rows of one tape together (SurfaceKeyLabels::byTape()). */
     QList<SurfaceKeyLabels::Strip> strips() const;
+    /** Only these rows (a reprint of the ones whose keys changed); empty: every row. */
+    void setOnlyRows(const QStringList &rows);
+    /** Which tape to load for which rows (SurfaceKeyLabels::loadLine()). */
+    QString loadLine() const;
     /** The keys that would be labelled, of the page chosen (all pages for a sheet). */
     QList<SurfaceKeyLabels::Key> keys() const;
     /** The words the dialog says of the sizes ("Keys: 14 mm x 13 mm ..."). */
@@ -299,8 +323,16 @@ private slots:
     void slotPrint();
 
 private:
+    /** The strips made: what they say kept on this computer (LabelStripOffer::notePrinted()). */
+    void notePrinted() const;
+    /** Print @p strips on @p printer, set up for their tape. */
+    bool printStrips(QPrinter *printer, const QList<SurfaceKeyLabels::Strip> &strips, int mm, QString *error);
+
     QList<SurfaceKeyLabels::Page> m_pages;
     QString m_title;
+    QString m_profile;
+    QString m_mode;
+    QStringList m_onlyRows;
     QComboBox *m_stock;
     QComboBox *m_tapeKind;
     QLabel *m_tapeKindLabel;
@@ -341,13 +373,29 @@ public:
     /** Asked for @p profile on this computer (no "Don't Ask Again" or print yet). */
     static bool due(const QString &profile);
     static QString settingKey(const QString &profile);
+    /** Where what the printed strips say is kept (stripWords() by row, with the board's mode). */
+    static QString wordsKey(const QString &profile);
+    /** The board's mode its keys' words were read in ("" when it has none). */
+    static QString modeOf(Doc *doc, quint32 universe);
+    /** @p strips were printed (or saved): what they say, kept for this computer. */
+    static void notePrinted(const QString &profile, const QString &mode, const QList<SurfaceKeyLabels::Strip> &strips);
+    /** Since the strips were printed, the keys whose job changed, in words
+     *  ("LATCH: Hazard arm, was Hazard hold"); @p rows gets the rows to print
+     *  again. Rows read in another mode of the board are not compared. */
+    static QStringList changes(const QString &profile, const QString &mode,
+                               const QList<SurfaceKeyLabels::Strip> &now, QStringList *rows = nullptr);
 
     LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
 
-    /** The strips the board needs. */
+    /** The strips the board needs, of the rows whose spacing is known: a
+     *  row not measured yet (keys.json "pitchMm") is never offered, only
+     *  printed on request from Print Key Labels. */
     QList<SurfaceKeyLabels::Strip> strips() const;
     Answer answer() const { return m_answer; }
     const SurfaceMapView *view() const { return m_view; }
+    /** A reprint: the strips were printed and these keys' jobs changed since (empty: the first offer). */
+    QStringList changedKeys() const { return m_changed; }
+    QStringList changedRows() const { return m_changedRows; }
 
 public slots:
     /** Opens Print Key Labels on the strips (12 mm tape) and asks no more. */
@@ -358,6 +406,8 @@ public slots:
 private:
     QString m_profile;
     SurfaceMapView *m_view;
+    QStringList m_changed;
+    QStringList m_changedRows;
     Answer m_answer = Pending;
 };
 

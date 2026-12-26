@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMimeData>
 #include <QPushButton>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QMap>
@@ -94,6 +95,8 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
     , m_doc(doc)
     , m_view(view)
 {
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);      // the keys stay here after a drag from it
     QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 
@@ -138,8 +141,24 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
         // Once a show is read: reload() skips while it is (see there).
         connect(m_doc, &Doc::loaded, this, [this]() { reload(); });
     }
+    /* And to the plot, whoever put a light on it or took one off. Opening a
+       show and undo empty the plot and fill it again: a list made in between
+       named every placed light as waiting, and stayed that way. */
+    if (m_view != NULL)
+        connect(m_view, &MonitorGraphicsView::plottedFixturesChanged, this, &MonitorInventoryPanel::queueReload);
 
     reload();
+}
+
+void MonitorInventoryPanel::queueReload()
+{
+    if (m_reloadQueued)
+        return;
+    m_reloadQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_reloadQueued = false;
+        reload();
+    });
 }
 
 void MonitorInventoryPanel::reload()

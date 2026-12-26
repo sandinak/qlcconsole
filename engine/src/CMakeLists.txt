@@ -41,10 +41,13 @@ add_library(${module_name} SHARED
     surfaceratings.cpp surfaceratings.h
     spotterstatus.cpp spotterstatus.h
     p1mscreen.cpp p1mscreen.h
+    cuescreen.cpp cuescreen.h
     opendecklink.cpp opendecklink.h
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h
     boardlogfile.cpp boardlogfile.h
+    hazardrecord.cpp hazardrecord.h
+    hazardsenttoday.cpp hazardsenttoday.h
     surfaceautopatch.cpp surfaceautopatch.h
     pageset.cpp pageset.h
     surfacepages.cpp surfacepages.h
@@ -52,10 +55,13 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
+    hitbuttons.cpp hitbuttons.h
     crewcalls.cpp crewcalls.h
+    readycheck.cpp readycheck.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
@@ -81,6 +87,8 @@ add_library(${module_name} SHARED
     inputslots.cpp
     patchundo.cpp patchundo.h
     hazardfastpath.h
+    hazardinputtap.cpp hazardinputtap.h
+    showclock.cpp showclock.h
     inputpatch.cpp inputpatch.h
     iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
@@ -95,6 +103,7 @@ add_library(${module_name} SHARED
     palettenaming.cpp palettenaming.h
     patchlist.cpp patchlist.h
     cuesheet.cpp cuesheet.h
+    phonesheet.cpp phonesheet.h
     cueresume.cpp cueresume.h
     xlsxwriter.cpp xlsxwriter.h
     csvfield.h
@@ -102,12 +111,14 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecontroller.cpp showtreecontroller.h
+    showtreereplay.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp
     showtreepresses.cpp
     showtreehits.cpp
     showtreeblocking.cpp
+    showtreemoves.cpp
     showtreeproductions.cpp
     showtreesubcues.cpp
     showtreesubcueconvert.cpp
@@ -122,6 +133,7 @@ add_library(${module_name} SHARED
     showtreereusable.cpp
     showtreemodel.cpp showtreemodel.h
     spreadlayer.cpp spreadlayer.h
+    mirrorpairs.cpp mirrorpairs.h
     linecurve.cpp linecurve.h
     areacover.cpp areacover.h
     linespread.cpp linespread.h
@@ -157,6 +169,7 @@ add_library(${module_name} SHARED
     stand.cpp stand.h
     tower.cpp tower.h
     performerfill.cpp performerfill.h
+    stagepoints.cpp stagepoints.h
     stagetarget.cpp stagetarget.h
     candleremote.cpp candleremote.h
     presses.cpp presses.h
@@ -173,6 +186,7 @@ add_library(${module_name} SHARED
     qlcclipboard.cpp qlcclipboard.h
     legacysettings.cpp legacysettings.h
     qlcfile.cpp qlcfile.h
+    hazardmarks.cpp hazardmarks.h
     qlcfixturedef.cpp qlcfixturedef.h
     qlcfixturedefcache.cpp qlcfixturedefcache.h
     qlcfixturehead.cpp qlcfixturehead.h

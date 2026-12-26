@@ -93,9 +93,9 @@ A show has one PIN (Show Settings, [Show settings](getting-started.md#show-setti
 With a PIN set, **turning Teaching mode off**, **letting real output
 through** and letting show control through (or sending it in Blind again) ask for it. A wrong PIN leaves things as they were.
 
-The PIN also locks Design in Operate, as it always did. Untick **Going back to
-Design asks for the PIN** to use the PIN for Teaching only: that is how a
-handout is made, so a student can still leave Operate.
+The PIN doesn't lock Design in Operate unless you tick **Going back to Design
+asks for the PIN** (off by default). A handout is always made with it off, so
+a student can still leave Operate.
 
 The PIN is saved as a salted hash. It keeps students from switching Teaching
 mode off by accident or on a whim. It is **not a lock**: the show is a plain

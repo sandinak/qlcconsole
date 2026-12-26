@@ -20,14 +20,105 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "shutterautoopen.h"
+#include "headlayout.h"
+#include "qlccapability.h"
+#include "qlcfixturehead.h"
 
 #include <QSet>
+
+bool CueOutput::LightChannel::darkAt(uchar value) const
+{
+    for (const QPair<uchar, uchar> &r : dark)
+        if (value >= r.first && value <= r.second)
+            return true;
+    return false;
+}
+
+/** The slots of @p ch that turn a colour ring off. */
+static QVector<QPair<uchar, uchar> > offRanges(const QLCChannel *ch)
+{
+    QVector<QPair<uchar, uchar> > ranges;
+    for (const QLCCapability *cap : ch->capabilities())
+    {
+        const QColor c = QLCPalette::capabilityColour(cap);
+        if (c.isValid() && c.value() == 0)
+            ranges.append(qMakePair(cap->min(), cap->max()));
+    }
+    return ranges;
+}
+
+QVector<CueOutput::LightChannel> CueOutput::lightChannels(const Fixture *fxi)
+{
+    QVector<LightChannel> out;
+    if (fxi == nullptr)
+        return out;
+    const QVector<QPair<uchar, uchar> > down { qMakePair(uchar(0), DARK_LEVEL) };
+    const quint32 master = fxi->masterIntensityChannel();
+    if (master != QLCChannel::invalid())
+    {
+        out.append({ master, down, false });
+        return out;
+    }
+    const QLCFixtureMode *mode = fxi->fixtureMode();
+    if (mode == nullptr || !fxi->hasDimmer())
+        return out;
+
+    for (int h = 0; h < mode->heads().size(); ++h)
+    {
+        QVector<LightChannel> dimmers, colours;
+        const QList<quint32> channels = mode->heads().at(h).channels();
+        for (quint32 c : channels)
+        {
+            const QLCChannel *ch = fxi->channel(c);
+            if (ch == nullptr || ch->group() != QLCChannel::Intensity || ch->controlByte() != QLCChannel::MSB)
+                continue;
+            (ch->colour() == QLCChannel::NoColour ? dimmers : colours).append({ c, down, false });
+        }
+        out += dimmers.isEmpty() ? colours : dimmers;
+    }
+
+    /* A mover's colour ring (the LEDs round the lens, on one channel of
+       named colours): it shows whatever the dimmer says, so a head with its
+       ring on is seen to move. A head of its own, or a channel named one. */
+    const bool moves = fxi->channelNumber(QLCChannel::Pan, QLCChannel::MSB) != QLCChannel::invalid()
+                    || fxi->channelNumber(QLCChannel::Tilt, QLCChannel::MSB) != QLCChannel::invalid();
+    for (quint32 c = 0; moves && c < fxi->channels(); ++c)
+    {
+        const QLCChannel *ch = fxi->channel(c);
+        if (ch == nullptr || ch->group() != QLCChannel::Colour || ch->controlByte() != QLCChannel::MSB)
+            continue;
+        const QString name = ch->name().toLower();
+        const int head = mode->headForChannel(c);
+        if (!name.contains(QLatin1String("circle")) && !name.contains(QLatin1String("ring"))
+            && !name.contains(QLatin1String("halo"))
+            && (head < 0 || HeadKinds::typeOf(mode, head) != QLatin1String("Ring")))
+            continue;
+        const QVector<QPair<uchar, uchar> > off = offRanges(ch);
+        if (!off.isEmpty())
+            out.append({ c, off, true });
+    }
+    return out;
+}
+
+/** Sorts @p value on @p channel into @p fc: its light, or the rest. */
+static void addTo(CueOutput::FixtureCue &fc, const QVector<CueOutput::LightChannel> &light,
+                  quint32 channel, uchar value)
+{
+    for (const CueOutput::LightChannel &l : light)
+        if (l.channel == channel)
+        {
+            const uchar level = l.ring ? uchar(l.darkAt(value) ? 0 : 255) : value;
+            fc.intensity = qMax(fc.intensity, level);
+            return;
+        }
+    fc.nonIntensity.insert(channel, value);
+}
 
 bool CueOutput::lightsFixture(const Fixture *fxi, const FixtureCue &fc)
 {
     if (fxi == nullptr)
         return false;
-    const bool hasDimmer = fxi->masterIntensityChannel() != QLCChannel::invalid();
+    const bool hasDimmer = !lightChannels(fxi).isEmpty();
     const QVector<quint32> shutters = ShutterAutoOpen::closingShutters(fxi);
     if (!hasDimmer && shutters.isEmpty())
         return false;                   // nothing that says lit or dark
@@ -238,15 +329,10 @@ QHash<quint32, CueOutput::FixtureCue> CueOutput::computeCues(Doc *doc, quint32 f
                 Fixture *fxi = doc->fixture(fx.key());
                 if (fxi == nullptr)
                     continue;
-                const quint32 master = fxi->masterIntensityChannel();
+                const QVector<LightChannel> light = lightChannels(fxi);
                 FixtureCue &fc = result[fx.key()];
                 for (auto c = fx.value().constBegin(); c != fx.value().constEnd(); ++c)
-                {
-                    if (master != QLCChannel::invalid() && c.key() == master)
-                        fc.intensity = qMax(fc.intensity, c.value());
-                    else
-                        fc.nonIntensity.insert(c.key(), c.value());
-                }
+                    addTo(fc, light, c.key(), c.value());
                 touched.insert(fx.key());
             }
         }
@@ -271,15 +357,10 @@ QHash<quint32, CueOutput::FixtureCue> CueOutput::computeCues(Doc *doc, quint32 f
             continue;
 
         FixtureCue fc;
-        const quint32 master = fxi->masterIntensityChannel();
+        const QVector<LightChannel> light = lightChannels(fxi);
         const QHash<quint32, uchar> &chMap = it.value();
         for (auto cit = chMap.constBegin(); cit != chMap.constEnd(); ++cit)
-        {
-            if (master != QLCChannel::invalid() && cit.key() == master)
-                fc.intensity = cit.value();
-            else
-                fc.nonIntensity.insert(cit.key(), cit.value());
-        }
+            addTo(fc, light, cit.key(), cit.value());
         fc.lit = lightsFixture(fxi, fc);
         result.insert(it.key(), fc);
     }

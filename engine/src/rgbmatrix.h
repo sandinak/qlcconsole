@@ -346,7 +346,7 @@ private:
     void checkEngineCreation();
 
     GenericFader::ChannelRef getFader(Universe *universe, quint32 fixtureID, quint32 channel);
-    void updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime);
+    void updateFaderValues(FadeChannel *fc, uchar value, uint fadeTime, uint fadeOutTime);
 
     /** Update FadeChannels when $map has changed since last time */
     void updateMapChannels(const RGBMap& map, const FixtureGroup* grp, QList<Universe *> universes);

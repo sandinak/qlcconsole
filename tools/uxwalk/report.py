@@ -192,8 +192,8 @@ def check_units(rec, ctx):
 
 # Submenus that list the show's own things (its groups, layers, folders,
 # recent files): their items are names the person gave, not the app's words.
-DATA_MENUS = re.compile(r"Open Recent|New from Template|Recent|Add to Group|Move to Layer|Move to Folder"
-                        r"|▸ Selection$|Used By|Add to Circuit|Put Back|Remove from Fixture Group")
+DATA_MENUS = re.compile(r"Open Recent|New from Template|Recent|Add to Group|Move to (?:Plot )?Layer|Move to Folder"
+                        r"|Add to (Another )?(Fixture|Stage) Group|All in Fixture Group|Used By|Add to Circuit|Put Back|Remove from Fixture Group")
 SKIP_TITLE_MENUS = DATA_MENUS
 
 
@@ -476,9 +476,9 @@ def check_flows(rec, ctx):
 TOOLTIP_OK = {"UX-10"}
 
 # UX-10: macOS's native menu has no column for a second or unbound key, so
-# App::menuTextWithKeys() writes them into the text there ("Undo (⌘Z / ⌥⌫)",
-# New's "(⇧⌘N)"), on purpose; anywhere else the shortcut is the action's.
-NATIVE_KEYS = re.compile(r"^(?:Undo|Redo|New)\b[^()]* \([⇧⌥⌃⌘][^()]*\)$")
+# App::menuTextWithKeys() writes them into the text there ("Undo (⌘Z / ⌥⌫)"),
+# on purpose; anywhere else the shortcut is the action's.
+NATIVE_KEYS = re.compile(r"^(?:Undo|Redo)\b[^()]* \([⇧⌥⌃⌘][^()]*\)$")
 # UX-11: a bare "Remove" on the button beside a list's Add (it has a tooltip
 # saying what is taken out) is the list-editor convention; the rule is about
 # a menu item that destroys.

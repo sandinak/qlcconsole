@@ -103,6 +103,7 @@ private slots:
     void theFollowSpotEditorSaysWhatItIsDoing();
     void aFastStrobeSaysToPostAWarning();
     void aWavesLengthIsOneCycle();
+    void aWaveSaysWhatTheNextGoDoes();
     /** Fire Spread's Colours: Fire, its Front and Behind settings greyed
      *  until Front and Behind is chosen. */
     void fireSpreadOffersFrontAndBehindColours();

@@ -10,12 +10,14 @@
 */
 
 #include <QList>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include "inputoutputmap.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "fixturerest.h"
 #include "effectinstance.h"
 #include "outputrulekeeper.h"
@@ -28,6 +30,10 @@
 #include "mastertimer.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showcontrol.h"
+#include "showtreecontroller.h"
+#include "programmercontroller.h"
+#include "lastlookeffect.h"
 
 bool FixtureRest::makesAtmosphere(const Fixture *fx)
 {
@@ -80,6 +86,32 @@ bool FixtureRest::takesStrobe(const Fixture *fx, bool lasers)
         if (ch != nullptr && (ch->group() == QLCChannel::Intensity
                               || (ch->group() == QLCChannel::Colour && ch->colour() != QLCChannel::NoColour)))
             return true;
+    return false;
+}
+
+bool FixtureRest::laserDarkAtZero(const Fixture *fx)
+{
+    if (fx == nullptr || fx->fixtureMode() == nullptr)
+        return false;
+    static const QRegularExpression dark(
+        QStringLiteral("\\b(black ?out|closed|no beam|no light|(laser|beam|light|output) (shut )?off|shut off)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression led(QStringLiteral("\\bled"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression source(QStringLiteral("laser|colou?r|mode"), QRegularExpression::CaseInsensitiveOption);
+    for (const QLCChannel *ch : fx->fixtureMode()->channels())
+    {
+        // Another lamp in the same housing says nothing of the laser.
+        if (ch == nullptr || ch->name().contains(led) || ch->controlByte() != QLCChannel::MSB)
+            continue;
+        const QLCCapability *zero = ch->searchCapability(uchar(0));
+        const QString says = zero != nullptr ? zero->name().trimmed() : QString();
+        if (says.contains(dark) && !says.contains(led))
+            return true;
+        if (says.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0 && ch->name().contains(source))
+            return true;
+        if (ch->group() == QLCChannel::Intensity)
+            return true;
+    }
     return false;
 }
 
@@ -186,12 +218,11 @@ bool drivesScenery(const Fixture *fx)
 }
 }
 
-QLCPhysical::LaserClass FixtureRest::laserClass(const Fixture *fx)
+namespace
 {
-    if (fx == nullptr)
-        return QLCPhysical::NoLaserClass;
-    /* The unit's own label first (Fixture Properties' Laser class: 1, 2,
-       3R, 3B, 4), then its definition's. */
+/** The unit's own label (Fixture Properties' Laser class: 1, 2, 3R, 3B, 4) */
+QLCPhysical::LaserClass unitLaserClass(const Fixture *fx)
+{
     if (Doc *doc = qobject_cast<Doc *>(fx->parent()))
         if (doc->monitorProperties() != nullptr)
             switch (doc->monitorProperties()->fixtureRigProps(fx->id()).laserClass)
@@ -203,10 +234,88 @@ QLCPhysical::LaserClass FixtureRest::laserClass(const Fixture *fx)
                 case 5: return QLCPhysical::LaserClass4;
                 default: break;
             }
+    return QLCPhysical::NoLaserClass;
+}
+}
+
+QLCPhysical::LaserClass FixtureRest::laserClass(const Fixture *fx)
+{
+    if (fx == nullptr)
+        return QLCPhysical::NoLaserClass;
+    const QLCPhysical::LaserClass unit = unitLaserClass(fx);
+    if (QLCPhysical::isHazardousLaserClass(unit))
+        return unit;
+    QLCPhysical::LaserClass def = QLCPhysical::NoLaserClass;
     if (fx->fixtureMode() != nullptr)
-        return fx->fixtureMode()->physical().laserClass();
-    return fx->fixtureDef() != nullptr ? fx->fixtureDef()->physical().laserClass()
-                                       : QLCPhysical::NoLaserClass;
+        def = fx->fixtureMode()->physical().laserClass();
+    else if (fx->fixtureDef() != nullptr)
+        def = fx->fixtureDef()->physical().laserClass();
+    if (QLCPhysical::isHazardousLaserClass(def))
+        return def;
+    if (def == QLCPhysical::NoLaserClass && isLaser(fx))
+        return QLCPhysical::LaserClassUnknown;
+    return unit != QLCPhysical::NoLaserClass ? unit : def;
+}
+
+HazardMarks FixtureRest::declaredHazard(const Fixture *fx)
+{
+    if (fx == nullptr)
+        return HazardMarks();
+    HazardMarks out = HazardMarks::declaredBy(fx->fixtureDef(), fx->fixtureMode());
+    if (!out.isHazard() && QLCPhysical::isHazardousLaserClass(unitLaserClass(fx)))
+        out.kind = HazardMarks::Running;
+    return out;
+}
+
+int FixtureRest::declaredBehaviour(const Fixture *fx)
+{
+    switch (declaredHazard(fx).kind)
+    {
+        case HazardMarks::Burst:   return int(Fixture::HazardBurstBehaviour);
+        case HazardMarks::Running: return int(Fixture::HazardRunningBehaviour);
+        case HazardMarks::NoHazard:
+        default:                   return -1;
+    }
+}
+
+namespace
+{
+/** @p b, or what is declared when that is stricter: a Burst over a Running
+ *  over anything that is no hazard. */
+Fixture::Behaviour atLeast(int declared, Fixture::Behaviour b)
+{
+    if (declared < 0 || b == Fixture::HazardBurstBehaviour)
+        return b;
+    return Fixture::Behaviour(declared);
+}
+}
+
+bool FixtureRest::behaviourRefused(const Fixture *fx)
+{
+    if (fx == nullptr || !fx->behaviourOverridden())
+        return false;
+    const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
+    return atLeast(declaredBehaviour(fx), set) != set;
+}
+
+bool FixtureRest::canCauseOutput(const Fixture *fx, quint32 channel, int value)
+{
+    if (fx == nullptr || !isHazard(fx))
+        return false;
+    const QLCChannel *ch = fx->channel(channel);
+    return ch == nullptr || declaredHazard(fx).canCauseOutput(ch->name(), value);
+}
+
+uchar FixtureRest::hazardOffValue(const Fixture *fx, quint32 channel, bool *known)
+{
+    const QLCChannel *ch = fx != nullptr ? fx->channel(channel) : nullptr;
+    if (ch == nullptr)
+    {
+        if (known != nullptr)
+            *known = false;
+        return 0;
+    }
+    return uchar(declaredHazard(fx).offValue(ch->name(), known));
 }
 
 namespace
@@ -228,7 +337,8 @@ Fixture::Behaviour FixtureRest::guessBehaviour(const Fixture *fx)
 
 namespace
 {
-Fixture::Behaviour guessUncached(const Fixture *fx)
+/** From its name, its type and the plot */
+Fixture::Behaviour guessFromName(const Fixture *fx)
 {
     using namespace FixtureRest;
     // Scenery: the plot's word for it first, then what it is called.
@@ -280,6 +390,19 @@ Fixture::Behaviour guessUncached(const Fixture *fx)
         return Fixture::SwitchBehaviour;
     return Fixture::LightBehaviour;
 }
+
+Fixture::Behaviour guessUncached(const Fixture *fx)
+{
+    const Fixture::Behaviour guess = guessFromName(fx);
+    const int declared = FixtureRest::declaredBehaviour(fx);
+    if (declared < 0)
+        return guess;
+    /* Its own marks say which kind it is. A laser class, or the other copy
+       of the definition, only says it is at least a Running one: a Burst by
+       its name stays the stricter Burst. */
+    const bool marked = fx->fixtureDef() != nullptr && fx->fixtureDef()->hazardMarks().isHazard();
+    return marked ? Fixture::Behaviour(declared) : atLeast(declared, guess);
+}
 }
 
 Fixture::Behaviour FixtureRest::guessHazardKind(const Fixture *fx)
@@ -318,7 +441,7 @@ Fixture::Behaviour FixtureRest::defaultBehaviour(const Fixture *fx)
         {
             OutputRuleKeeper::HazardType t;
             if (k->hazardTypeOf(fx, &t) && Fixture::isHazardBehaviour(t.kind))
-                return Fixture::Behaviour(t.kind);
+                return atLeast(declaredBehaviour(fx), Fixture::Behaviour(t.kind));
         }
     return guessBehaviour(fx);
 }
@@ -327,16 +450,11 @@ Fixture::Behaviour FixtureRest::behaviour(const Fixture *fx)
 {
     if (fx == nullptr)
         return Fixture::LightBehaviour;
-    // The unit's own word first, then its type's row, then the definition's.
+    /* The unit's own word first, then its type's row, then the definition's
+       -- and never less than the definition declares: the unit can only be
+       made more hazardous (owner, 2026-12-23). */
     const int set = fx->behaviourSetting();
-    return set >= 0 ? Fixture::Behaviour(set) : defaultBehaviour(fx);
-}
-
-bool FixtureRest::isHazardousLaserAsLight(const Fixture *fx)
-{
-    return fx != nullptr && fx->behaviourOverridden()
-        && fx->behaviourSetting() == int(Fixture::LightBehaviour)
-        && QLCPhysical::isHazardousLaserClass(laserClass(fx));
+    return set >= 0 ? atLeast(declaredBehaviour(fx), Fixture::Behaviour(set)) : defaultBehaviour(fx);
 }
 
 bool FixtureRest::isHazard(const Fixture *fx)
@@ -371,13 +489,15 @@ bool FixtureRest::holdsPositionAt(const Doc *doc, quint32 universeAddress)
 
 namespace
 {
-/** restValue() with whether @p fx is a hazard worked out once (a stop
- *  walks every channel of every fixture). */
-uchar restValueOf(const Fixture *fx, quint32 channel, bool off)
+/** restValue() with whether @p fx is a hazard, and its marks, worked out once
+ *  (a stop walks every channel of every fixture). */
+uchar restValueOf(const Fixture *fx, quint32 channel, bool off, const HazardMarks &marks)
 {
     const QLCChannel *ch = fx != nullptr ? fx->channel(channel) : nullptr;
     if (ch == nullptr)
         return 0;
+    if (off && marks.isHazard())
+        return uchar(marks.offValue(ch->name()));
     if (off || FixtureRest::isAtmosphereChannel(ch))
         return 0;
     return ch->defaultValue();
@@ -391,7 +511,8 @@ bool restsOff(const Fixture *fx)
 
 uchar FixtureRest::restValue(const Fixture *fx, quint32 channel)
 {
-    return restValueOf(fx, channel, fx != nullptr && restsOff(fx));
+    const bool off = fx != nullptr && restsOff(fx);
+    return restValueOf(fx, channel, off, off ? declaredHazard(fx) : HazardMarks());
 }
 
 int FixtureRest::putAllAtRest(Doc *doc)
@@ -411,6 +532,7 @@ int FixtureRest::putAllAtRest(Doc *doc)
             continue;
         const quint32 base = fx->universeAddress();
         const bool off = restsOff(fx);
+        const HazardMarks marks = off ? declaredHazard(fx) : HazardMarks();
         for (quint32 i = 0; i < fx->channels(); ++i)
         {
             const quint32 abs = base + i;
@@ -422,7 +544,7 @@ int FixtureRest::putAllAtRest(Doc *doc)
                swing every head across the stage. */
             if (holdsPosition(fx->channel(i)))
                 continue;
-            unis.at(uni)->setChannelDefaultValue(ushort(abs & 511), restValueOf(fx, i, off));
+            unis.at(uni)->setChannelDefaultValue(ushort(abs & 511), restValueOf(fx, i, off, marks));
             ++written;
         }
     }
@@ -445,19 +567,35 @@ bool anyFadingOut(Doc *doc)
     return false;
 }
 
+/** Something started since the stop: a function running with a source. One the
+ *  stop asked to end has none, and is only waiting for the timer's next tick
+ *  (on a busy machine that can be a while). */
+bool anyStartedSince(Doc *doc)
+{
+    for (const Function *f : doc->functions())
+        if (f != nullptr && f->isRunning() && !f->sources().isEmpty())
+            return true;
+    return false;
+}
+
 /** At rest again once the last fade out is over -- a fading fader still
  *  writes the value it is leaving -- unless a cue started in the meantime:
  *  it owns the stage again. Gives up after @p triesLeft looks. */
 void restWhenFadedOut(Doc *doc, int triesLeft)
 {
     QTimer::singleShot(4 * int(MasterTimer::tick()), doc, [doc, triesLeft]() {
-        if (doc->masterTimer()->runningFunctions() > 0)
+        const bool running = doc->masterTimer()->runningFunctions() > 0;
+        if (running && anyStartedSince(doc))
             return;
-        if (anyFadingOut(doc) && triesLeft > 0)
+        if ((running || anyFadingOut(doc)) && triesLeft > 0)
         {
             restWhenFadedOut(doc, triesLeft - 1);
             return;
         }
+        // Move in black still holds the next cue's colours and gobos until it
+        // looks again: written after the rest, they stayed up.
+        if (doc->programmer() != nullptr)
+            doc->programmer()->letGoOfMoveInBlack();
         FixtureRest::putAllAtRest(doc);
     });
 }
@@ -484,6 +622,15 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
     // And every curtain where it is, mid-move too, before its cue lets go.
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
         rules->holdStageMachinery();
+    // A timeline this ends takes no look to hold.
+    if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
+        rules->noteStopAll();
+    // Design and Rehearsal: each cue list keeps its place, as with Stop.
+    if (doc->showControl() != nullptr)
+        doc->showControl()->keepPlaces();
+    // What holds lights up with nothing playing goes with the rest, over the
+    // same fade.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
     MasterTimer *mt = doc->masterTimer();
     // Both return once every function has stopped; their faders may still
     // be fading out (a scene's own fade out, or this one).
@@ -491,7 +638,24 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
         mt->stopAllFunctions();
     else
         mt->fadeAndStopAll(fadeMs);
+    // Again: a timeline that ended by itself in between.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
+    // The Show Tree's cue in edit stays off too, until it is asked for.
+    if (doc->showTree() != nullptr)
+        doc->showTree()->holdForStop();
     restAfterStop(doc);
+}
+
+void FixtureRest::letGoOfHolds(Doc *doc, uint fadeMs)
+{
+    if (doc == nullptr)
+        return;
+    if (doc->programmer() != nullptr)
+        doc->programmer()->setHighlightActive(false, fadeMs);
+    if (doc->lastLook() != nullptr)
+        doc->lastLook()->keepOnly(doc->outputRuleKeeper() != nullptr
+                                      ? doc->outputRuleKeeper()->stageMachineryHeldIds() : QSet<quint32>(),
+                                  fadeMs);
 }
 
 void FixtureRest::restAfterStop(Doc *doc)

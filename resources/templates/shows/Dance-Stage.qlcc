@@ -1,0 +1,914 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE Workspace>
+<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="ShowTreeView">
+ <Creator>
+  <Name>qlcconsole</Name>
+  <Version>4.14.4+qlcconsole</Version>
+  <Author>qlcconsole</Author>
+ </Creator>
+ <Engine>
+  <InputOutputMap>
+   <BeatGenerator BeatType="Disabled" BPM="0" />
+   <Universe Name="Side light" ID="0" />
+   <Universe Name="Front, tops and cyc" ID="1" />
+   <Universe Name="Moving lights" ID="2" />
+  </InputOutputMap>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>0</ID>
+   <Name>Shin 1 SR</Name>
+   <Universe>0</Universe>
+   <Address>0</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>1</ID>
+   <Name>Mid 1 SR</Name>
+   <Universe>0</Universe>
+   <Address>5</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>2</ID>
+   <Name>Head 1 SR</Name>
+   <Universe>0</Universe>
+   <Address>10</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>3</ID>
+   <Name>Shin 1 SL</Name>
+   <Universe>0</Universe>
+   <Address>15</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>4</ID>
+   <Name>Mid 1 SL</Name>
+   <Universe>0</Universe>
+   <Address>20</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>5</ID>
+   <Name>Head 1 SL</Name>
+   <Universe>0</Universe>
+   <Address>25</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>6</ID>
+   <Name>Shin 2 SR</Name>
+   <Universe>0</Universe>
+   <Address>30</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>7</ID>
+   <Name>Mid 2 SR</Name>
+   <Universe>0</Universe>
+   <Address>35</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>8</ID>
+   <Name>Head 2 SR</Name>
+   <Universe>0</Universe>
+   <Address>40</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>9</ID>
+   <Name>Shin 2 SL</Name>
+   <Universe>0</Universe>
+   <Address>45</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>10</ID>
+   <Name>Mid 2 SL</Name>
+   <Universe>0</Universe>
+   <Address>50</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>11</ID>
+   <Name>Head 2 SL</Name>
+   <Universe>0</Universe>
+   <Address>55</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>12</ID>
+   <Name>Shin 3 SR</Name>
+   <Universe>0</Universe>
+   <Address>60</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>13</ID>
+   <Name>Mid 3 SR</Name>
+   <Universe>0</Universe>
+   <Address>65</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>14</ID>
+   <Name>Head 3 SR</Name>
+   <Universe>0</Universe>
+   <Address>70</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>15</ID>
+   <Name>Shin 3 SL</Name>
+   <Universe>0</Universe>
+   <Address>75</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>16</ID>
+   <Name>Mid 3 SL</Name>
+   <Universe>0</Universe>
+   <Address>80</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot jr</Model>
+   <Mode>5-Channel</Mode>
+   <ID>17</ID>
+   <Name>Head 3 SL</Name>
+   <Universe>0</Universe>
+   <Address>85</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>18</ID>
+   <Name>Front 1</Name>
+   <Universe>1</Universe>
+   <Address>0</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>19</ID>
+   <Name>Front 2</Name>
+   <Universe>1</Universe>
+   <Address>5</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>20</ID>
+   <Name>Front 3</Name>
+   <Universe>1</Universe>
+   <Address>10</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>21</ID>
+   <Name>Front 4</Name>
+   <Universe>1</Universe>
+   <Address>15</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>22</ID>
+   <Name>Front 5</Name>
+   <Universe>1</Universe>
+   <Address>20</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource Spot</Model>
+   <Mode>5-Channel</Mode>
+   <ID>23</ID>
+   <Name>Front 6</Name>
+   <Universe>1</Universe>
+   <Address>25</Address>
+   <StageLook>Ellipsoidal</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>24</ID>
+   <Name>Top US 1</Name>
+   <Universe>1</Universe>
+   <Address>30</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>25</ID>
+   <Name>Top US 2</Name>
+   <Universe>1</Universe>
+   <Address>38</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>26</ID>
+   <Name>Top US 3</Name>
+   <Universe>1</Universe>
+   <Address>46</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>27</ID>
+   <Name>Top US 4</Name>
+   <Universe>1</Universe>
+   <Address>54</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>28</ID>
+   <Name>Top US 5</Name>
+   <Universe>1</Universe>
+   <Address>62</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>29</ID>
+   <Name>Top CS 1</Name>
+   <Universe>1</Universe>
+   <Address>70</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>30</ID>
+   <Name>Top CS 2</Name>
+   <Universe>1</Universe>
+   <Address>78</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>31</ID>
+   <Name>Top CS 3</Name>
+   <Universe>1</Universe>
+   <Address>86</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>32</ID>
+   <Name>Top CS 4</Name>
+   <Universe>1</Universe>
+   <Address>94</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>33</ID>
+   <Name>Top CS 5</Name>
+   <Universe>1</Universe>
+   <Address>102</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>34</ID>
+   <Name>Top DS 1</Name>
+   <Universe>1</Universe>
+   <Address>110</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>35</ID>
+   <Name>Top DS 2</Name>
+   <Universe>1</Universe>
+   <Address>118</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>36</ID>
+   <Name>Top DS 3</Name>
+   <Universe>1</Universe>
+   <Address>126</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>37</ID>
+   <Name>Top DS 4</Name>
+   <Universe>1</Universe>
+   <Address>134</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>American DJ</Manufacturer>
+   <Model>12P Hex Pearl</Model>
+   <Mode>8 Channel</Mode>
+   <ID>38</ID>
+   <Name>Top DS 5</Name>
+   <Universe>1</Universe>
+   <Address>142</Address>
+   <StageLook>LedPar</StageLook>
+   <Channels>8</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>39</ID>
+   <Name>Cyc 1</Name>
+   <Universe>1</Universe>
+   <Address>150</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>40</ID>
+   <Name>Cyc 2</Name>
+   <Universe>1</Universe>
+   <Address>155</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>41</ID>
+   <Name>Cyc 3</Name>
+   <Universe>1</Universe>
+   <Address>160</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>42</ID>
+   <Name>Cyc 4</Name>
+   <Universe>1</Universe>
+   <Address>165</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>43</ID>
+   <Name>Cyc 5</Name>
+   <Universe>1</Universe>
+   <Address>170</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>ETC</Manufacturer>
+   <Model>ColorSource CYC</Model>
+   <Mode>5-Channel</Mode>
+   <ID>44</ID>
+   <Name>Cyc 6</Name>
+   <Universe>1</Universe>
+   <Address>175</Address>
+   <StageLook>CycStrip</StageLook>
+   <Channels>5</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>Chauvet</Manufacturer>
+   <Model>Rogue R1 Spot</Model>
+   <Mode>16 Channel</Mode>
+   <ID>45</ID>
+   <Name>Mover 1</Name>
+   <Universe>2</Universe>
+   <Address>0</Address>
+   <Channels>16</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>Chauvet</Manufacturer>
+   <Model>Rogue R1 Spot</Model>
+   <Mode>16 Channel</Mode>
+   <ID>46</ID>
+   <Name>Mover 2</Name>
+   <Universe>2</Universe>
+   <Address>16</Address>
+   <Channels>16</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>Chauvet</Manufacturer>
+   <Model>Rogue R1 Spot</Model>
+   <Mode>16 Channel</Mode>
+   <ID>47</ID>
+   <Name>Mover 3</Name>
+   <Universe>2</Universe>
+   <Address>32</Address>
+   <Channels>16</Channels>
+  </Fixture>
+  <Fixture>
+   <Manufacturer>Chauvet</Manufacturer>
+   <Model>Rogue R1 Spot</Model>
+   <Mode>16 Channel</Mode>
+   <ID>48</ID>
+   <Name>Mover 4</Name>
+   <Universe>2</Universe>
+   <Address>48</Address>
+   <Channels>16</Channels>
+  </Fixture>
+  <FixtureGroup ID="0">
+   <Name>Side Light</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="9" />
+   <Head X="0" Y="0" Fixture="14">0</Head>
+   <Head X="1" Y="0" Fixture="17">0</Head>
+   <Head X="0" Y="1" Fixture="13">0</Head>
+   <Head X="1" Y="1" Fixture="16">0</Head>
+   <Head X="0" Y="2" Fixture="12">0</Head>
+   <Head X="1" Y="2" Fixture="15">0</Head>
+   <Head X="0" Y="3" Fixture="8">0</Head>
+   <Head X="1" Y="3" Fixture="11">0</Head>
+   <Head X="0" Y="4" Fixture="7">0</Head>
+   <Head X="1" Y="4" Fixture="10">0</Head>
+   <Head X="0" Y="5" Fixture="6">0</Head>
+   <Head X="1" Y="5" Fixture="9">0</Head>
+   <Head X="0" Y="6" Fixture="2">0</Head>
+   <Head X="1" Y="6" Fixture="5">0</Head>
+   <Head X="0" Y="7" Fixture="1">0</Head>
+   <Head X="1" Y="7" Fixture="4">0</Head>
+   <Head X="0" Y="8" Fixture="0">0</Head>
+   <Head X="1" Y="8" Fixture="3">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="1">
+   <Name>Sides SR</Name>
+   <Path>Sides</Path>
+   <Size X="3" Y="3" />
+   <Head X="0" Y="0" Fixture="14">0</Head>
+   <Head X="1" Y="0" Fixture="8">0</Head>
+   <Head X="2" Y="0" Fixture="2">0</Head>
+   <Head X="0" Y="1" Fixture="13">0</Head>
+   <Head X="1" Y="1" Fixture="7">0</Head>
+   <Head X="2" Y="1" Fixture="1">0</Head>
+   <Head X="0" Y="2" Fixture="12">0</Head>
+   <Head X="1" Y="2" Fixture="6">0</Head>
+   <Head X="2" Y="2" Fixture="0">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="2">
+   <Name>Sides SL</Name>
+   <Path>Sides</Path>
+   <Size X="3" Y="3" />
+   <Head X="0" Y="0" Fixture="17">0</Head>
+   <Head X="1" Y="0" Fixture="11">0</Head>
+   <Head X="2" Y="0" Fixture="5">0</Head>
+   <Head X="0" Y="1" Fixture="16">0</Head>
+   <Head X="1" Y="1" Fixture="10">0</Head>
+   <Head X="2" Y="1" Fixture="4">0</Head>
+   <Head X="0" Y="2" Fixture="15">0</Head>
+   <Head X="1" Y="2" Fixture="9">0</Head>
+   <Head X="2" Y="2" Fixture="3">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="3">
+   <Name>Shins</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="12">0</Head>
+   <Head X="1" Y="0" Fixture="15">0</Head>
+   <Head X="0" Y="1" Fixture="6">0</Head>
+   <Head X="1" Y="1" Fixture="9">0</Head>
+   <Head X="0" Y="2" Fixture="0">0</Head>
+   <Head X="1" Y="2" Fixture="3">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="4">
+   <Name>Mids</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="13">0</Head>
+   <Head X="1" Y="0" Fixture="16">0</Head>
+   <Head X="0" Y="1" Fixture="7">0</Head>
+   <Head X="1" Y="1" Fixture="10">0</Head>
+   <Head X="0" Y="2" Fixture="1">0</Head>
+   <Head X="1" Y="2" Fixture="4">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="5">
+   <Name>Heads</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="14">0</Head>
+   <Head X="1" Y="0" Fixture="17">0</Head>
+   <Head X="0" Y="1" Fixture="8">0</Head>
+   <Head X="1" Y="1" Fixture="11">0</Head>
+   <Head X="0" Y="2" Fixture="2">0</Head>
+   <Head X="1" Y="2" Fixture="5">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="6">
+   <Name>Wing 1</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="2">0</Head>
+   <Head X="1" Y="0" Fixture="5">0</Head>
+   <Head X="0" Y="1" Fixture="1">0</Head>
+   <Head X="1" Y="1" Fixture="4">0</Head>
+   <Head X="0" Y="2" Fixture="0">0</Head>
+   <Head X="1" Y="2" Fixture="3">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="7">
+   <Name>Wing 2</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="8">0</Head>
+   <Head X="1" Y="0" Fixture="11">0</Head>
+   <Head X="0" Y="1" Fixture="7">0</Head>
+   <Head X="1" Y="1" Fixture="10">0</Head>
+   <Head X="0" Y="2" Fixture="6">0</Head>
+   <Head X="1" Y="2" Fixture="9">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="8">
+   <Name>Wing 3</Name>
+   <Path>Sides</Path>
+   <Size X="2" Y="3" />
+   <Head X="0" Y="0" Fixture="14">0</Head>
+   <Head X="1" Y="0" Fixture="17">0</Head>
+   <Head X="0" Y="1" Fixture="13">0</Head>
+   <Head X="1" Y="1" Fixture="16">0</Head>
+   <Head X="0" Y="2" Fixture="12">0</Head>
+   <Head X="1" Y="2" Fixture="15">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="9">
+   <Name>Front Light</Name>
+   <Path>Front</Path>
+   <Size X="6" Y="1" />
+   <Head X="0" Y="0" Fixture="18">0</Head>
+   <Head X="1" Y="0" Fixture="19">0</Head>
+   <Head X="2" Y="0" Fixture="20">0</Head>
+   <Head X="3" Y="0" Fixture="21">0</Head>
+   <Head X="4" Y="0" Fixture="22">0</Head>
+   <Head X="5" Y="0" Fixture="23">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="10">
+   <Name>Tops</Name>
+   <Path>Tops</Path>
+   <Size X="5" Y="3" />
+   <Head X="0" Y="0" Fixture="24">0</Head>
+   <Head X="1" Y="0" Fixture="25">0</Head>
+   <Head X="2" Y="0" Fixture="26">0</Head>
+   <Head X="3" Y="0" Fixture="27">0</Head>
+   <Head X="4" Y="0" Fixture="28">0</Head>
+   <Head X="0" Y="1" Fixture="29">0</Head>
+   <Head X="1" Y="1" Fixture="30">0</Head>
+   <Head X="2" Y="1" Fixture="31">0</Head>
+   <Head X="3" Y="1" Fixture="32">0</Head>
+   <Head X="4" Y="1" Fixture="33">0</Head>
+   <Head X="0" Y="2" Fixture="34">0</Head>
+   <Head X="1" Y="2" Fixture="35">0</Head>
+   <Head X="2" Y="2" Fixture="36">0</Head>
+   <Head X="3" Y="2" Fixture="37">0</Head>
+   <Head X="4" Y="2" Fixture="38">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="11">
+   <Name>Tops US</Name>
+   <Path>Tops</Path>
+   <Size X="5" Y="1" />
+   <Head X="0" Y="0" Fixture="24">0</Head>
+   <Head X="1" Y="0" Fixture="25">0</Head>
+   <Head X="2" Y="0" Fixture="26">0</Head>
+   <Head X="3" Y="0" Fixture="27">0</Head>
+   <Head X="4" Y="0" Fixture="28">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="12">
+   <Name>Tops CS</Name>
+   <Path>Tops</Path>
+   <Size X="5" Y="1" />
+   <Head X="0" Y="0" Fixture="29">0</Head>
+   <Head X="1" Y="0" Fixture="30">0</Head>
+   <Head X="2" Y="0" Fixture="31">0</Head>
+   <Head X="3" Y="0" Fixture="32">0</Head>
+   <Head X="4" Y="0" Fixture="33">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="13">
+   <Name>Tops DS</Name>
+   <Path>Tops</Path>
+   <Size X="5" Y="1" />
+   <Head X="0" Y="0" Fixture="34">0</Head>
+   <Head X="1" Y="0" Fixture="35">0</Head>
+   <Head X="2" Y="0" Fixture="36">0</Head>
+   <Head X="3" Y="0" Fixture="37">0</Head>
+   <Head X="4" Y="0" Fixture="38">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="14">
+   <Name>Cyc Lights</Name>
+   <Path>Cyc</Path>
+   <Size X="6" Y="1" />
+   <Head X="0" Y="0" Fixture="39">0</Head>
+   <Head X="1" Y="0" Fixture="40">0</Head>
+   <Head X="2" Y="0" Fixture="41">0</Head>
+   <Head X="3" Y="0" Fixture="42">0</Head>
+   <Head X="4" Y="0" Fixture="43">0</Head>
+   <Head X="5" Y="0" Fixture="44">0</Head>
+  </FixtureGroup>
+  <FixtureGroup ID="15">
+   <Name>Movers</Name>
+   <Path>Movers</Path>
+   <Size X="4" Y="1" />
+   <Head X="0" Y="0" Fixture="45">0</Head>
+   <Head X="1" Y="0" Fixture="46">0</Head>
+   <Head X="2" Y="0" Fixture="47">0</Head>
+   <Head X="3" Y="0" Fixture="48">0</Head>
+  </FixtureGroup>
+  <Palette ID="0" Type="Color" Name="White" Value="#ffffff000000" />
+  <Palette ID="1" Type="Color" Name="Warm White" Value="#ffc982000000" />
+  <Palette ID="2" Type="Color" Name="Red" Value="#ff0000000000" />
+  <Palette ID="3" Type="Color" Name="Amber" Value="#ffb000000000" />
+  <Palette ID="4" Type="Color" Name="Yellow" Value="#ffff00000000" />
+  <Palette ID="5" Type="Color" Name="Green" Value="#00ff00000000" />
+  <Palette ID="6" Type="Color" Name="Cyan" Value="#00ffff000000" />
+  <Palette ID="7" Type="Color" Name="Blue" Value="#0000ff000000" />
+  <Palette ID="8" Type="Color" Name="Lavender" Value="#b48cff000000" />
+  <Palette ID="9" Type="Color" Name="Magenta" Value="#ff00ff000000" />
+  <Palette ID="10" Type="Color" Name="Flesh" Value="#ffcdaa000000" />
+  <Palette ID="11" Type="Dimmer" Name="Full" Value="255" />
+  <Palette ID="12" Type="Dimmer" Name="75%" Value="191" />
+  <Palette ID="13" Type="Dimmer" Name="Half" Value="128" />
+  <Palette ID="14" Type="Dimmer" Name="25%" Value="64" />
+  <Palette ID="15" Type="Dimmer" Name="10%" Value="26" />
+  <Palette ID="16" Type="Dimmer" Name="Out" Value="0" />
+  <Palette ID="17" Type="Shutter" Name="Open" Value="0" />
+  <Palette ID="18" Type="Aim" Name="Aim Center" StageTarget="0" />
+  <Palette ID="19" Type="Aim" Name="Aim DS Center" StageTarget="1" />
+  <Palette ID="20" Type="Aim" Name="Aim US Center" StageTarget="2" />
+  <Palette ID="21" Type="Aim" Name="Aim DSR" StageTarget="3" />
+  <Palette ID="22" Type="Aim" Name="Aim DSL" StageTarget="4" />
+  <Palette ID="23" Type="Aim" Name="Aim Center Line" StageTarget="5" />
+  <Monitor DisplayMode="1" ShowLabels="0" SnapDivisions="1">
+   <Grid Width="60" Height="24" Depth="56" Units="1" />
+   <FxItem ID="0" XPos="2438.400" YPos="8534.400" ZPos="0.457" LayerId="4" />
+   <FxItem ID="1" XPos="2438.400" YPos="8534.400" ZPos="1.524" LayerId="4" />
+   <FxItem ID="2" XPos="2438.400" YPos="8534.400" ZPos="2.591" LayerId="4" />
+   <FxItem ID="3" XPos="15849.600" YPos="8534.400" ZPos="0.457" LayerId="4" />
+   <FxItem ID="4" XPos="15849.600" YPos="8534.400" ZPos="1.524" LayerId="4" />
+   <FxItem ID="5" XPos="15849.600" YPos="8534.400" ZPos="2.591" LayerId="4" />
+   <FxItem ID="6" XPos="2438.400" YPos="6096.000" ZPos="0.457" LayerId="4" />
+   <FxItem ID="7" XPos="2438.400" YPos="6096.000" ZPos="1.524" LayerId="4" />
+   <FxItem ID="8" XPos="2438.400" YPos="6096.000" ZPos="2.591" LayerId="4" />
+   <FxItem ID="9" XPos="15849.600" YPos="6096.000" ZPos="0.457" LayerId="4" />
+   <FxItem ID="10" XPos="15849.600" YPos="6096.000" ZPos="1.524" LayerId="4" />
+   <FxItem ID="11" XPos="15849.600" YPos="6096.000" ZPos="2.591" LayerId="4" />
+   <FxItem ID="12" XPos="2438.400" YPos="3657.600" ZPos="0.457" LayerId="4" />
+   <FxItem ID="13" XPos="2438.400" YPos="3657.600" ZPos="1.524" LayerId="4" />
+   <FxItem ID="14" XPos="2438.400" YPos="3657.600" ZPos="2.591" LayerId="4" />
+   <FxItem ID="15" XPos="15849.600" YPos="3657.600" ZPos="0.457" LayerId="4" />
+   <FxItem ID="16" XPos="15849.600" YPos="3657.600" ZPos="1.524" LayerId="4" />
+   <FxItem ID="17" XPos="15849.600" YPos="3657.600" ZPos="2.591" LayerId="4" />
+   <FxItem ID="18" XPos="4267.200" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="19" XPos="6217.920" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="20" XPos="8168.640" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="21" XPos="10119.360" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="22" XPos="12070.080" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="23" XPos="14020.800" YPos="15240.000" ZPos="5.791" LayerId="4" />
+   <FxItem ID="24" XPos="4267.200" YPos="3352.800" ZPos="5.791" LayerId="4" />
+   <FxItem ID="25" XPos="6705.600" YPos="3352.800" ZPos="5.791" LayerId="4" />
+   <FxItem ID="26" XPos="9144.000" YPos="3352.800" ZPos="5.791" LayerId="4" />
+   <FxItem ID="27" XPos="11582.400" YPos="3352.800" ZPos="5.791" LayerId="4" />
+   <FxItem ID="28" XPos="14020.800" YPos="3352.800" ZPos="5.791" LayerId="4" />
+   <FxItem ID="29" XPos="4267.200" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="30" XPos="6705.600" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="31" XPos="9144.000" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="32" XPos="11582.400" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="33" XPos="14020.800" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="34" XPos="4267.200" YPos="8229.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="35" XPos="6705.600" YPos="8229.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="36" XPos="9144.000" YPos="8229.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="37" XPos="11582.400" YPos="8229.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="38" XPos="14020.800" YPos="8229.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="39" XPos="3962.400" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="40" XPos="6035.040" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="41" XPos="8107.680" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="42" XPos="10180.320" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="43" XPos="12252.960" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="44" XPos="14325.600" YPos="2133.600" ZPos="5.791" LayerId="4" />
+   <FxItem ID="45" XPos="5486.400" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="46" XPos="7924.800" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="47" XPos="10363.200" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <FxItem ID="48" XPos="12801.600" YPos="5791.200" ZPos="5.791" LayerId="4" />
+   <MonitorLayer ID="0" Name="Stage" Visible="1" Labels="0" Order="0" />
+   <MonitorLayer ID="1" Name="House" Visible="1" Labels="0" Order="1" />
+   <MonitorLayer ID="2" Name="Scenery" Visible="1" Labels="0" Order="2" />
+   <MonitorLayer ID="3" Name="Rigging" Visible="1" Labels="0" Order="3" />
+   <MonitorLayer ID="4" Name="Lights" Visible="1" Labels="0" Order="4" />
+   <MonitorLayer ID="5" Name="Targets" Visible="1" Labels="0" Order="5" />
+   <ActiveLayer ID="4" />
+   <HouseArea ID="0" Name="House floor" Kind="Flat" X="0.000" Y="10.973" W="18.288" D="6.096" Z="-1.067" />
+   <StagePlatform ID="0" Name="Stage Deck" OriginX="0.000" OriginY="0.000" Width="18.288" Depth="10.973" Height="0.000" Color="#1b1b1f" Locked="true" LayerId="0" />
+   <Pipe ID="0" Name="FOH Pipe" Orientation="1" OriginX="1.829" OriginY="15.240" BaseZ="5.791" Length="14.630" RunAngle="0.000" Diameter="0.048" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="1" Name="Electric 1" Orientation="1" OriginX="3.048" OriginY="8.230" BaseZ="5.791" Length="12.192" RunAngle="0.000" Diameter="0.048" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="2" Name="Electric 2" Orientation="1" OriginX="3.048" OriginY="5.791" BaseZ="5.791" Length="12.192" RunAngle="0.000" Diameter="0.048" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="3" Name="Electric 3" Orientation="1" OriginX="3.048" OriginY="3.353" BaseZ="5.791" Length="12.192" RunAngle="0.000" Diameter="0.048" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="4" Name="Electric 4" Orientation="1" OriginX="3.048" OriginY="2.134" BaseZ="5.791" Length="12.192" RunAngle="0.000" Diameter="0.048" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="5" Name="Boom 1 SR" Orientation="0" OriginX="2.438" OriginY="8.534" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="6" Name="Boom 1 SL" Orientation="0" OriginX="15.850" OriginY="8.534" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="7" Name="Boom 2 SR" Orientation="0" OriginX="2.438" OriginY="6.096" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="8" Name="Boom 2 SL" Orientation="0" OriginX="15.850" OriginY="6.096" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="9" Name="Boom 3 SR" Orientation="0" OriginX="2.438" OriginY="3.658" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Pipe ID="10" Name="Boom 3 SL" Orientation="0" OriginX="15.850" OriginY="3.658" BaseZ="0.000" Length="3.048" Diameter="0.048" BaseRadius="0.250" Color="#8a8d94" LayerId="3" />
+   <Scenery ID="0" Name="Cyc" Kind="0" OriginX="9.144" OriginY="0.610" Width="13.411" Height="5.486" Color="#e2e4ec" LayerId="2" />
+   <Scenery ID="1" Name="Leg 1 SR" Kind="3" OriginX="2.438" OriginY="9.296" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="2" Name="Leg 1 SL" Kind="3" OriginX="15.850" OriginY="9.296" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="3" Name="Border 1" Kind="4" OriginX="9.144" OriginY="9.144" Width="14.630" Height="1.219" Color="#141418" Bottom="4.877" LayerId="2" />
+   <Scenery ID="4" Name="Leg 2 SR" Kind="3" OriginX="2.438" OriginY="6.858" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="5" Name="Leg 2 SL" Kind="3" OriginX="15.850" OriginY="6.858" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="6" Name="Border 2" Kind="4" OriginX="9.144" OriginY="6.706" Width="14.630" Height="1.219" Color="#141418" Bottom="4.877" LayerId="2" />
+   <Scenery ID="7" Name="Leg 3 SR" Kind="3" OriginX="2.438" OriginY="4.420" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="8" Name="Leg 3 SL" Kind="3" OriginX="15.850" OriginY="4.420" Width="1.829" Height="5.486" Color="#141418" LayerId="2" />
+   <Scenery ID="9" Name="Border 3" Kind="4" OriginX="9.144" OriginY="4.267" Width="14.630" Height="1.219" Color="#141418" Bottom="4.877" LayerId="2" />
+   <StageTarget ID="0" Name="Center" X="9.144" Y="6.096" Z="0.000" Color="#ffb400" Kind="person" PersonHeight="1.650" LayerId="5" />
+   <StageTarget ID="1" Name="DS Center" X="9.144" Y="8.839" Z="0.000" Color="#ffb400" Kind="person" PersonHeight="1.650" LayerId="5" />
+   <StageTarget ID="2" Name="US Center" X="9.144" Y="3.048" Z="0.000" Color="#ffb400" Kind="person" PersonHeight="1.650" LayerId="5" />
+   <StageTarget ID="3" Name="DSR" X="5.486" Y="8.534" Z="0.000" Color="#ffb400" Kind="person" PersonHeight="1.650" LayerId="5" />
+   <StageTarget ID="4" Name="DSL" X="12.802" Y="8.534" Z="0.000" Color="#ffb400" Kind="person" PersonHeight="1.650" LayerId="5" />
+   <StageTarget ID="5" Name="Center Line" X="9.144" Y="6.096" Z="0.000" Color="#3cb4ff" Kind="line" LayerId="5">
+    <LinePoint X="-4.267" Y="0.000" Z="0.000" />
+    <LinePoint X="4.267" Y="0.000" Z="0.000" />
+   </StageTarget>
+   <FixtureRig FID="0" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="5" BoomOfs="0.457" BoomAng="0.0" PanZero="270.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="1" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="5" BoomOfs="1.524" BoomAng="0.0" PanZero="270.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="2" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="5" BoomOfs="2.591" BoomAng="0.0" PanZero="270.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="3" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="6" BoomOfs="0.457" BoomAng="0.0" PanZero="90.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="4" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="6" BoomOfs="1.524" BoomAng="0.0" PanZero="90.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="5" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="6" BoomOfs="2.591" BoomAng="0.0" PanZero="90.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="6" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="7" BoomOfs="0.457" BoomAng="0.0" PanZero="270.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="7" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="7" BoomOfs="1.524" BoomAng="0.0" PanZero="270.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="8" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="7" BoomOfs="2.591" BoomAng="0.0" PanZero="270.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="9" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="8" BoomOfs="0.457" BoomAng="0.0" PanZero="90.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="10" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="8" BoomOfs="1.524" BoomAng="0.0" PanZero="90.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="11" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="8" BoomOfs="2.591" BoomAng="0.0" PanZero="90.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="12" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="9" BoomOfs="0.457" BoomAng="0.0" PanZero="270.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="13" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="9" BoomOfs="1.524" BoomAng="0.0" PanZero="270.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="14" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="9" BoomOfs="2.591" BoomAng="0.0" PanZero="270.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="15" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="10" BoomOfs="0.457" BoomAng="0.0" PanZero="90.0" AimDown="-1.2" Lens="36.0" />
+   <FixtureRig FID="16" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="10" BoomOfs="1.524" BoomAng="0.0" PanZero="90.0" AimDown="3.6" Lens="36.0" />
+   <FixtureRig FID="17" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="10" BoomOfs="2.591" BoomAng="0.0" PanZero="90.0" AimDown="10.6" Lens="36.0" />
+   <FixtureRig FID="18" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="2.438" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="19" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="4.389" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="20" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="6.340" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="21" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="8.291" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="22" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="10.241" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="23" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="0" BoomOfs="12.192" BoomAng="0.0" PanZero="180.0" AimDown="30.0" Lens="36.0" />
+   <FixtureRig FID="24" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="3" BoomOfs="1.219" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="25" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="3" BoomOfs="3.658" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="26" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="3" BoomOfs="6.096" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="27" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="3" BoomOfs="8.534" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="28" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="3" BoomOfs="10.973" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="29" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="1.219" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="30" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="3.658" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="31" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="6.096" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="32" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="8.534" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="33" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="10.973" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="34" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="1" BoomOfs="1.219" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="35" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="1" BoomOfs="3.658" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="36" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="1" BoomOfs="6.096" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="37" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="1" BoomOfs="8.534" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="38" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="1" BoomOfs="10.973" BoomAng="0.0" PanZero="180.0" AimDown="87.0" />
+   <FixtureRig FID="39" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="0.914" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="40" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="2.987" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="41" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="5.060" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="42" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="7.132" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="43" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="9.205" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="44" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="4" BoomOfs="11.278" BoomAng="0.0" PanZero="180.0" AimDown="65.6" />
+   <FixtureRig FID="45" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="2.438" BoomAng="0.0" PanZero="0.0" />
+   <FixtureRig FID="46" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="4.877" BoomAng="0.0" PanZero="0.0" />
+   <FixtureRig FID="47" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="7.315" BoomAng="0.0" PanZero="0.0" />
+   <FixtureRig FID="48" Truss="4294967295" Offset="0.000" Mounting="TopHung" Boom="2" BoomOfs="9.754" BoomAng="0.0" PanZero="0.0" />
+  </Monitor>
+ </Engine>
+</Workspace>

@@ -21,6 +21,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QTimeZone>
 
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
@@ -112,6 +113,20 @@ bool FixtureIndex::parse(const QByteArray &json, QString *error)
     m_sources = sources;
     m_generated = root.value(QStringLiteral("generated")).toString();
     return true;
+}
+
+QDateTime FixtureIndex::generatedAt() const
+{
+    QDateTime t = QDateTime::fromString(m_generated, Qt::ISODate);
+    if (t.isValid())
+        t.setTimeZone(QTimeZone::UTC);
+    return t;
+}
+
+bool FixtureIndex::isStale(const QDateTime &now, int days) const
+{
+    const QDateTime t = generatedAt();
+    return !t.isValid() || t.addDays(days) < now;
 }
 
 QString FixtureIndex::sourceLabel(const QString &source)

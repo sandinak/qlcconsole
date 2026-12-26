@@ -47,7 +47,7 @@ public:
     void setTime(QDateTime time) { m_time = time; }
     QDateTime time() const { return m_time; }
 
-    /** Sorting operator */
+    /** Sorting operator: by the time of day */
     bool operator<(const VCClockSchedule& sch) const;
 
     /** Load & Save */
@@ -107,7 +107,14 @@ public:
 private:
     ClockType m_clocktype;
     QList<VCClockSchedule>m_scheduleList;
-    int m_scheduleIndex;
+
+    /** Start every schedule due after @from, up to and including @to. A tick
+     *  that comes late misses none; after a longer gap (the computer slept)
+     *  what is past stays past, as it does before going into Operate. */
+    void runSchedules(const QDateTime &from, const QDateTime &to);
+
+    /** Up to when the schedules have been looked at, since Operate */
+    QDateTime m_scheduledTo;
 
 private:
     FunctionParent functionParent() const;
@@ -177,8 +184,8 @@ protected slots:
     void slotInputValueChanged(quint32 universe, quint32 channel, uchar value) override;
 
 private:
-    quint32 m_playLatestValue;
-    quint32 m_resetLatestValue;
+    quint32 m_playLatestValue = 0;
+    quint32 m_resetLatestValue = 0;
 
     /*********************************************************************
      * Clipboard

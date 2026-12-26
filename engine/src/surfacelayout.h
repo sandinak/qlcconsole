@@ -109,8 +109,14 @@ public:
         QString sub;
         /** "band": [x, y, w, h] in grid units: where a mixer board's fader
          *  has its name written (the strip's job), clear of the slot; empty
-         *  (a null rect): the top of the fader itself. */
+         *  (a null rect): the top of the fader itself. On a key: where the
+         *  board prints its name, under it (the X-Touch's): its job is
+         *  written there, as a tape strip over the name would, and the key
+         *  is its real size. */
         QRectF band;
+        /** "cap": the one side of the key that is cut round ("left", "right",
+         *  "up", "down": the X-Touch's bank and arrow keys); empty: none. */
+        QString cap;
         /** "sensor": a touch sensor, not a key (a fader's own, no cap of
          *  its own to press): not counted among the keys. */
         bool sensor = false;
@@ -126,27 +132,40 @@ public:
      *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
      *  Kinds: key, layer (its "colour" hex), panel, meter, strip (a touch
      *  strip's LED column). "local": a key
-     *  that works inside the board only, drawn dashed. */
+     *  that works inside the board only, drawn dashed. A meter's
+     *  "segments": its LEDs (the X-Touch's 8, the P1-M's 12, the default),
+     *  the top one red; the meters, left to right, are strips 1-8's. */
     struct Printed
     {
         QString kind;
         QString face;
         QRectF rect;
         QColor colour;
+        /** "shape": "round": a round key. */
+        bool round = false;
+        /** "band": where its name is written, as a control's; none: on it. */
+        QRectF band;
         bool local = false;
+        int segments = 12;
     };
 
     /** What the maker publishes about the board (its manual: "published":
      *  {"source": "...", "widthMm": 405, "heightMm": 204, "counts":
      *  {"fader": 8, ...}}). selfTest() holds the drawing to it: each count
      *  of the drawing equals the maker's, the drawing's shape is the
-     *  board's within 2%. */
+     *  board's within 2%. "drawnMm": [263, 251] when the drawing is only a
+     *  part of that size (the PMJ's control plate, without its sloped
+     *  front): the shape is then held to it. */
     struct Published
     {
         QString source;
         double widthMm = 0;
         double heightMm = 0;
+        /** What the drawing covers; empty: the whole board. */
+        QSizeF drawnMm;
         QHash<QString, int> counts;
+        /** The size the drawing stands for, in mm. */
+        QSizeF sizeMm() const { return drawnMm.isEmpty() ? QSizeF(widthMm, heightMm) : drawnMm; }
         /** The maker's size is known (a board with no published size is
          *  held to its counts only). */
         bool isValid() const { return widthMm > 0 && heightMm > 0; }
@@ -195,7 +214,26 @@ public:
          *  strips have Behringer's backlight colours too (the strip state
          *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
         QString displayColour;
+        /** "meters": "mcu": a level meter per strip that Mackie Control
+         *  channel pressure lights (the X-Touch's eight LEDs, the P1-M's
+         *  twelve): each strip's live output there (boardtransportmeters.cpp). */
+        bool mcuMeters = false;
         int count() const { return int(faders.size()); }
+    };
+
+    /** A control the board sends as several ("folds": [{"ch": 513, "others":
+     *  [4609, ...], "lamp": "first"}]): the X-Touch One has one fader, but
+     *  speaks as whichever of a Mackie desk's eight strips (or its master)
+     *  its own CHANNEL, BANK, SELECT and MASTER keys last chose, and says
+     *  nothing of the choice. Heard on any of @a others it is @a channel
+     *  (InputPatch), and what @a channel is sent goes to all of them, so the
+     *  board has it right on every strip -- with @a lampFirst, to @a channel
+     *  only (a SELECT lit on all eight would choose for the board). */
+    struct Fold
+    {
+        quint32 channel = 0xFFFFFFFF;
+        QList<quint32> others;
+        bool lampFirst = false;
     };
 
     /** A named page of operating labels (the surface pages design: "Colour",
@@ -226,6 +264,10 @@ public:
      *  the key label sheets); 0: not known. Measured off the board's
      *  published size, to be checked with a rule. */
     double unitMm() const { return m_unitMm; }
+    /** A fader cap's real size, across and along the slot ("faderCapMm":
+     *  [14, 24]), on a board drawn true to scale: the fader is drawn as its
+     *  slot with that cap. Empty: not given, the plain marker. */
+    QSizeF faderCapMm() const { return m_faderCapMm; }
 
     /** What a printed key label is stuck on ("keys": {"surface": ...}):
      *  Frosted: a backlit pad under a frosted cover (the APC pads), so a
@@ -269,6 +311,14 @@ public:
         QList<quint32> channels;
         double pitchMm = 0;
         double bandMm = 0;
+        int tapeMm = 0;     ///< the tape the row takes (a narrow gap: 9); 0: the one chosen
+        /** The row above, key over key (its names' gap too small for a strip):
+         *  printed as a second line on this one, ▲ over ▼. Empty: one line. */
+        QList<quint32> upper;
+        /** "place": where the tape goes when the names are printed on the
+         *  keys and not beside them (the nanoKONTROL2's S): "above" or
+         *  "below" the keys. Empty: over the names printed beside them. */
+        QString place;
     };
     const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */
@@ -326,6 +376,21 @@ public:
     /** "timecodeDisplay": "mcu": a Mackie Control timecode display (CC 64-73)
      *  and two-letter assignment display (CC 74-75). */
     bool mcuTimecode() const { return m_mcuTimecode; }
+    /** The controls the board sends as several; empty: none (every board
+     *  but the X-Touch One). */
+    const QList<Fold> &folds() const { return m_folds; }
+    /** "cueDisplay": {"kind": "mcu", "colour": "xtouch", "redrawKeys": [...]}:
+     *  the board's one scribble strip and its time display say the next cue
+     *  and the one playing (CueScreen). The keys are the board's own, which
+     *  may write on that screen themselves: it is sent again after them. */
+    bool showsCues() const { return m_showsCues; }
+    bool cueScreenHasColour() const { return m_cueScreenColour; }
+    const QList<quint32> &cueScreenRedrawKeys() const { return m_cueScreenRedraw; }
+    /** "wrongMode": {"channels": [...], "say": "..."}: channels the board
+     *  sends only in a mode of its own this layout is not for, and what to
+     *  say when one is heard (DeskRecord). */
+    const QList<quint32> &wrongModeChannels() const { return m_wrongModeChannels; }
+    QString wrongModeWords() const { return m_wrongModeWords; }
     /** The Encoder bank preset (EncoderBank::presetKeys()) the board is set
      *  up with when the show has no Encoder bank yet; empty: none. */
     QString encoderPreset() const { return m_encoderPreset; }
@@ -436,12 +501,19 @@ public:
     /** The built-in layout of input profile @p profileName; invalid when
      *  the type has none (the map falls back to the list rows). */
     static SurfaceLayout forProfile(const QString &profileName);
+    /** What the board of input profile @p profileName is called on screen:
+     *  the profile's name, or its drawing's where the maker calls it something
+     *  else (the profile "PMJ Black 1" is the PMJ Blackout X1).  Shows and
+     *  settings keep the profile's name; never compare this one. */
+    static QString boardName(const QString &profileName);
     /** Every built-in layout file (resource paths). */
     static QStringList builtInFiles();
     /** The shipped surface type profile @p fileName ("PMJ-Black-1.qxi"),
      *  as built into the engine: its resource path, to read with
      *  QLCInputProfile::loader(). The installed copy may be a user's. */
     static QString builtInTypePath(const QString &fileName);
+    /** Every one of them, by path. */
+    static QStringList builtInTypes();
 
     /** Every problem of this layout against @p profile: a channel of the
      *  profile not placed, or placed twice; a channel the profile lacks;
@@ -472,6 +544,7 @@ private:
     QString m_guardedRelease;
     QSizeF m_size;
     double m_unitMm = 0;
+    QSizeF m_faderCapMm;
     KeySurface m_keySurface = SurfaceUnknown;
     QList<KeySize> m_keySizes;
     QList<LabelStrip> m_labelStrips;
@@ -488,6 +561,12 @@ private:
     QHash<QString, quint32> m_transport;
     QMap<quint32, QString> m_modeKeys;
     bool m_mcuTimecode = false;
+    QList<Fold> m_folds;
+    bool m_showsCues = false;
+    bool m_cueScreenColour = false;
+    QList<quint32> m_cueScreenRedraw;
+    QList<quint32> m_wrongModeChannels;
+    QString m_wrongModeWords;
     QString m_encoderPreset;
     QList<QColor> m_lampColours;
     LampLevels m_ledLevels;

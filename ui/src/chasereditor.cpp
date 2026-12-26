@@ -38,6 +38,7 @@
 #include <QSettings>
 #include <QDebug>
 #include <QUrl>
+#include <algorithm>
 #include <QAction>
 
 #include "functioneditorguard.h"
@@ -61,6 +62,7 @@
 #include "doc.h"
 #include "qlceventpos.h"
 #include "showtreecontroller.h"
+#include "contextmenus.h"
 
 #define SETTINGS_GEOMETRY "chasereditor/geometry"
 #define PROP_STEP Qt::UserRole
@@ -214,40 +216,14 @@ ChaserEditor::ChaserEditor(QWidget* parent, Chaser* chaser, Doc* doc, bool liveM
        chase a step (or a sub-cue row) is. */
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QList<int> rows;
-        for (QTreeWidgetItem *it : m_tree->selectedItems())
-            rows << m_tree->indexOfTopLevelItem(it);
-        const int chaseRow = topLevelIndex(m_tree->itemAt(pos));
-        Chaser *chase = m_chaser->subCueChase(chaseRow);
-        if (rows.isEmpty() && chase == NULL)
-            return;
-        QMenu menu(this);
-        QAction *skip = NULL, *use = NULL, *edit = NULL;
-        if (!rows.isEmpty())
-        {
-            skip = menu.addAction(rows.count() == 1 ? tr("Skip This Step")
-                                                    : tr("Skip %1 Steps").arg(rows.count()));
-            use = menu.addAction(rows.count() == 1 ? tr("Use This Step")
-                                                   : tr("Use %1 Steps").arg(rows.count()));
-        }
-        if (chase != NULL)
-        {
-            if (!menu.isEmpty())
-                menu.addSeparator();
-            edit = menu.addAction(tr("Edit Chase “%1”…").arg(chase->name()));
-        }
-        QAction *picked = menu.exec(m_tree->viewport()->mapToGlobal(pos));
-        if (picked != NULL && picked == edit)
-        {
-            editSubCueChase(chaseRow);
-            return;
-        }
-        if (picked == NULL || (picked != skip && picked != use))
-            return;
-        for (int row : rows)
-            m_chaser->setStepSkipped(row, picked == skip);
-        updateTree();
-        m_doc->setModified();
+        // Not on the stack: opening a function replaces this editor, its child.
+        QMenu *menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        fillStepMenu(menu, m_tree->itemAt(pos));
+        if (menu->isEmpty())
+            delete menu;
+        else
+            menu->popup(m_tree->viewport()->mapToGlobal(pos));
     });
     QLineEdit *cueList = new QLineEdit(m_chaser->cueListNumber(), this);
     cueList->setObjectName(QStringLiteral("chaserCueList"));
@@ -1433,22 +1409,70 @@ int ChaserEditor::topLevelIndex(QTreeWidgetItem *item) const
 
 void ChaserEditor::editSubCueChase(int index)
 {
-    Chaser *chase = m_chaser->subCueChase(index);
-    if (chase == NULL)
+    if (Chaser *chase = m_chaser->subCueChase(index))
+        Workbench::openFrom(this, chase->id());
+}
+
+/* A step's menu: this chase's own on top, then the menu of the function the
+   step plays, as everywhere (docs/design/CONTEXT_MENUS.md). A sub-cue row
+   is of the chase it is in. */
+void ChaserEditor::fillStepMenu(QMenu *out, QTreeWidgetItem *clicked)
+{
+    if (m_chaser.isNull() || m_locked)
         return;
-    // Queued: opening it replaces this editor, which mustn't go while one of
-    // its own slots is still running. In the Workbench this editor is in,
-    // ↩ back here; anywhere else, in Build's.
-    const quint32 id = chase->id();
-    QPointer<Workbench> bench;
-    for (QWidget *p = parentWidget(); p != NULL && bench.isNull(); p = p->parentWidget())
-        bench = qobject_cast<Workbench *>(p);
-    QTimer::singleShot(0, qApp, [bench, id]() {
-        if (!bench.isNull())
-            bench->open(id);
-        else
-            ProgrammingManager::openFunction(id);
-    });
+    const int at = topLevelIndex(clicked);
+    QList<int> rows;
+    for (QTreeWidgetItem *it : m_tree->selectedItems())
+        if (it->parent() == NULL)
+            rows << m_tree->indexOfTopLevelItem(it);
+    std::sort(rows.begin(), rows.end());
+    const bool subCue = clicked != NULL && clicked->parent() != NULL;
+    if (subCue)
+        rows.clear();
+    if (rows.isEmpty() && !subCue)
+        return;
+
+    out->setToolTipsVisible(true);
+    ContextMenu menu(out);
+    if (!rows.isEmpty())
+    {
+        const int n = int(rows.count());
+        const auto skip = [this, rows](bool on) {
+            for (int row : rows)
+                m_chaser->setStepSkipped(row, on);
+            updateTree();
+            m_doc->setModified();
+        };
+        menu.add(ContextMenu::Place, n == 1 ? tr("Skip This Step") : tr("Skip %1 Steps").arg(n),
+                 [skip]() { skip(true); }, QStringLiteral("chaserSkipSteps"));
+        menu.add(ContextMenu::Place, n == 1 ? tr("Use This Step") : tr("Use %1 Steps").arg(n),
+                 [skip]() { skip(false); }, QStringLiteral("chaserUseSteps"));
+        menu.addRemoval(n == 1 ? tr("Remove Step") : tr("Remove %1 Steps").arg(n),
+                        [this]() { slotRemoveClicked(); }, QStringLiteral("chaserRemoveSteps"))
+            ->setToolTip(tr("Take it out of this chase; the function itself stays"));
+    }
+    // A sequence's steps are all its one bound scene: nothing of their own.
+    if (m_chaser->type() == Function::ChaserType)
+    {
+        QList<quint32> ids;
+        if (at >= 0 && (subCue || rows.contains(at)))
+            ids << stepAtIndex(at).fid;
+        for (int row : std::as_const(rows))
+            if (!ids.contains(stepAtIndex(row).fid))
+                ids << stepAtIndex(row).fid;
+        ContextMenus::FunctionPlace place;
+        place.parent = this;
+        place.editable = !m_liveMode && std::none_of(ids.begin(), ids.end(), [this](quint32 id) {
+            return m_doc->showTree() != NULL && m_doc->showTree()->isGenerated(id);
+        });
+        place.open = [this](quint32 id) { Workbench::openFrom(this, id); };
+        place.changed = [this]() {
+            if (!m_chaser.isNull())
+                updateTree(true);
+        };
+        ContextMenus::function(menu, m_doc, ids, place);
+    }
+    menu.finish();
 }
 
 void ChaserEditor::updateSubCueItems(QTreeWidgetItem *item, const ChaserStep &step)

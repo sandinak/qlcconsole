@@ -72,6 +72,10 @@ public:
     // DMXSource
     void writeDMX(MasterTimer *timer, QList<Universe*> universes) override;
 
+    /** STOP ALL: every effect ends now, one already fading out with its look
+     *  too, with no fade. Main thread. */
+    void stopAtOnce();
+
 public slots:
     void slotFunctionStarted(quint32 fid);
     void slotFunctionStopped(quint32 fid);
@@ -85,6 +89,14 @@ public slots:
      *  none (a collection's scenes are looked through), 0 at least one is
      *  still running, 1 every one has finished. Main thread. */
     int oneShotState(quint32 fid) const;
+    /** Whether function @p fid has an effect that ends by itself (Runs Once,
+     *  N times), running or not (a collection's scenes are looked through). */
+    bool hasOneShot(quint32 fid) const;
+
+    /** One cycle of the longest looping wave function @p fid plays now, in
+     *  ms (a Breathe: floor to floor); 0 when it plays none. Main thread. */
+    int cycleMs(quint32 fid) const;
+
     /** Start the finished Once / N-times effects of @p fid again -- a toggle
      *  button pressed after its breath ended. Returns true when any restarted. */
     bool restartOneShots(quint32 fid);
@@ -106,6 +118,11 @@ public slots:
      *  without recreating it (preserves JS state). Main thread only. No-op if the
      *  palette has no running instance. */
     void updateEffectParams(quint32 paletteId);
+
+    /** Play effect @p paletteId again from its start, its scene staying up:
+     *  one that ends (Once, N times), playing only for an editor's preview.
+     *  False for any other. Main thread. */
+    bool refireForEdit(quint32 paletteId);
 
     /** Scenes held off stage (the Show Tree's preview over a running list,
      *  ShowTreeController::runHeldOffStage()): an effect playing only for
@@ -207,6 +224,8 @@ private slots:
     void slotPrepareQuit();
 
 signals:
+    /** A run that ends (Once, N times) ended this tick, its last frame out. */
+    void runsEnded();
     /** failures() changed. */
     void failuresChanged();
     /** Effect @p paletteId's engine started (or came back from releasing). */
@@ -217,12 +236,42 @@ signals:
     void overridesChanged(quint32 paletteId);
 
 private:
-    void createInstancesForScene(quint32 sceneId);
+    /** @p leftOnly: a running scene started again -- only the effects whose
+     *  wave there has just left (slotFunctionStartedAgain()). */
+    void createInstancesForScene(quint32 sceneId, bool leftOnly = false);
     /** A follow spot's live Framing / Width on Subject onto its look. */
     void syncFollowSizesLive(EffectInstance *inst);
+    /** An editor's preview plays @p inst, and no run does. */
+    bool onlyPreviewed(const EffectInstance *inst) const;
     /** @a release false: an edit, not a scene leaving -- no release fade,
-     *  so the old script is never picked up again by the create after. */
-    void destroyInstancesForScene(quint32 sceneId, bool release = true);
+     *  so the old script is never picked up again by the create after.
+     *  @a mayFinish: a wave set to finish (EffectInstance::finishesEarlyGo())
+     *  may play its tail out. @a only: that instance alone. */
+    void destroyInstancesForScene(quint32 sceneId, bool release = true, bool mayFinish = false,
+                                  const EffectInstance *only = nullptr);
+
+    /*********************************************************************
+     * An early GO: a wave's tail finishes (QLCPalette::earlyGo())
+     *********************************************************************/
+    /** What becomes of the scenes a wave has left behind, each tick: let go
+     *  of when the wave is done, when nothing took over (a Stop), or when
+     *  what did puts another look on its heads. */
+    void settleTails();
+    /** Whether @p inst may play on in @p sceneId, which has left: a newer
+     *  wave of its kind took over, or the new cue leaves its heads alone. */
+    bool mayFinishIn(const EffectInstance *inst, quint32 sceneId) const;
+    /** The newest engine of @p script after @p inst that plays any of
+     *  @p fixtures now (not a tail); null: none. */
+    const EffectInstance *newerWave(const EffectInstance *inst, const QSet<quint32> &fixtures) const;
+    /** The engine a starting scene's effect @p paletteId would join: of
+     *  several (a tail's look started again), one on its fixtures first. */
+    EffectInstance *engineFor(quint32 paletteId, const Scene *scene) const;
+    /** One effect palette, or one kind of wave and the tail before it, on
+     *  the same channels: one write each -- the brighter level, and the
+     *  newer wave's colour once it has reached the head. @p from: where each
+     *  published instance's writes start in @p writes, in order. */
+    static void joinTails(const QList<const EffectInstance *> &insts, const QList<int> &from,
+                          QList<EffectInstance::DmxWrite> &writes, const Doc *doc);
 
     /** Collect every live instance's DMX writes into m_publishedWrites, which is
      *  the ONLY thing writeDMX() (MasterTimer thread) reads. Main thread only. */
@@ -237,6 +286,7 @@ private:
     /** Drives the ticks by hand (instanceForPalette(), slotTick()); a
      *  friend, not a test-side `#define private public`. */
     friend class PixelBoxes_Test;
+    friend class SteppedShow;
     friend class FireSpreadPerf_Test;
 
     /** Destroy the parked engine for @p paletteId, if any. */
@@ -244,6 +294,8 @@ private:
 
     Doc *m_doc;
     EffectScriptCache m_cache;
+    /** hasOneShot(): whether a script runs once by itself, by its path. */
+    mutable QHash<QString, bool> m_oneShotScripts;
     EffectPresetCache m_presetCache;
 
     QTimer m_tickTimer;
@@ -357,6 +409,24 @@ private:
     QHash<int, QSharedPointer<GenericFader>> m_faders; // key = universe index (| kHeldFader)
     /** m_faders' key bit for a universe's held fader (Show only) */
     static constexpr int kHeldFader = 0x10000;
+    /** The key's bits for the universe itself */
+    static constexpr int kUniverseMask = 0xFFFF;
+    /** The key's bits from here up: the override hit's place (DmxWrite::over),
+     *  whose effects have faders of their own over the hit's values */
+    static constexpr int kOverShift = 17;
+    /** Places before they start again from 1 (what the key has room for) */
+    static constexpr int kOverPlaces = 0x3FFF;
+
+    /** Give each effect played by an override hit (Universe::HitOverride) that
+     *  hit's place, a later one for each hit fired. Main thread, under
+     *  m_instanceMutex. */
+    void placeOverHits();
+    QHash<quint32, int> m_overPlaces;       ///< override hits on (function id) -> place
+    int m_overPlace = 0;                    ///< the last place given
+
+    /** Every scene @p inst plays is started by the show's hits and nothing else. */
+    bool playsForHitsOnly(const EffectInstance *inst) const;
+    QSet<quint32> m_hitFunctions;           ///< the hits' functions, as of the last effect started
 
     /** Last followspot beam position (pan/tilt degrees) per fixture, captured
      *  from the most recent Operate-mode tick.  Persists across scene
