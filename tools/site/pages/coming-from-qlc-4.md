@@ -85,7 +85,7 @@ fixture definitions and scripts with the show.
   playback.
 - **Web access** answers only on this computer until you add
   **--web-bind**.
-- **Always open a show with -o** on the command line.
+- **From a command line,** open a show with **-o**.
 
 Every workflow mapped old to new, and every difference, in
 [Coming from QLC+ 4](https://github.com/sandinak/qlcconsole/blob/main/docs/features/coming-from-qlc4.md)

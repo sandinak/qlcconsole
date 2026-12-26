@@ -5,7 +5,7 @@ menu_order: 12
 parent: getting-started
 ---
 For people who learned on Obsidian ONYX, on a console or a PC. Groups,
-presets and tracking cuelists are all here under other names. An ONYX show
+presets and tracking cuelists are all here, some under other names. An ONYX show
 file doesn't import, so the show is made again.
 
 ## ONYX words, and where they are here

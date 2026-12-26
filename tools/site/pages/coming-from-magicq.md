@@ -5,7 +5,7 @@ menu_order: 10
 parent: getting-started
 ---
 For people who learned on ChamSys MagicQ, on a desk or a PC. Groups,
-palettes and cue stacks are all here under other names. A MagicQ show file
+palettes and cue stacks are all here, some under other names. A MagicQ show file
 doesn't import, so the show is made again.
 
 ## MagicQ words, and where they are here

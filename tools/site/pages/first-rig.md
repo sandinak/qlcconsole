@@ -33,7 +33,8 @@ from the same maker, on several shows.
 #### Spend less
 
 - **Start with one light.** Buy the interface, one par and the 25 ft cable.
-  Everything below works the same, and you can add lights later.
+  Below, set **Quantity** to 1 and skip the steps for the other pars. Add the
+  terminator when you add lights.
 - **Use lights you have.** Any light with a DMX input will do. Look
   for its model in the app's list.
 - **Buying another par?** Look for DMX in and out, a display to set its
@@ -106,7 +107,7 @@ On the back of a SlimPAR 56 ILS, press **MENU** until it shows **7-CH**, then
 
     ![The channel map in Test: Par 1's red and dimmer at 255](../assets/first-rig-test.png)
 
-5. **Par 1 turns red.** Try channels 8 and 14 for Par 2. Press **Test** again
+5. **Par 1 turns red.** The app calls it Par #1. Try channels 8 and 14 for Par 2. Press **Test** again
    to let everything go.
 
 ## Make two cues and press GO
@@ -118,13 +119,16 @@ On the back of a SlimPAR 56 ILS, press **MENU** until it shows **7-CH**, then
    name it `01-First`, **OK**.
 3. **+ Cue**, type `Blue`, press Return. In the Library on the left, open
    **All ▸ Groups** and drag **Pars** onto the dashed box.
-4. Click **Pars** under the cue. On its **Colour** row, **⋯ ▸ Colour…**, pick
-   a blue, **Apply**. On its **Dimmer** row, **⋯ ▸ Level…**, type `80`,
+4. Click **Pars** under the cue. Its settings open on the right. On the **Colour** row, **⋯ ▸ Colour…**, pick
+   a blue, **Apply**. On the **Dimmer** row, **⋯ ▸ Level…**, type `80`,
    **Apply**. The lights turn blue. A light needs both a colour and a level.
-5. Click the cue **1.0.0 Blue**, then **+ Cue**, and name it `Warm`. Set its
-   **Fade in** to `3`.
+5. Click the cue **1.0.0 Blue**, then **+ Cue**, and name it `Warm`. On the right,
+   set its **Fade in** to `3`.
 6. Open **1.0.1 Warm** in the tree and click its grey **Pars** row: grey means
    it carries on from the cue before. Set its **Colour** to orange.
+
+    ![The Show Tree: the Pars row under 1.0.1 Warm is picked, its Colour row is on the right, and the colour picker below is on orange](../assets/first-rig-colour.png)
+
 7. **Run** tab: press **GO** for blue, and **GO** again to fade to orange over
    three seconds.
 8. **File ▸ Save As…** to keep it.
@@ -147,8 +151,8 @@ More in [Troubleshooting](../../../docs/features/troubleshooting.md).
 ## Where to go next
 
 - **Learn to light a song:** [the course](/course/) starts with no rig at all.
-- **More pars:** carry on down the same line, to about 32 lights and 512
-  channels.
+- **More pars:** carry on down the same line, to about 32 lights or 512
+  channels, whichever comes first.
 - **Lights with an IP address, or more than one line:**
   [Art-Net and sACN nodes](/features/art-net-nodes/).
 - **LED strings and props:** [WLED](/features/wled/).
