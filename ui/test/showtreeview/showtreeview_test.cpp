@@ -13760,6 +13760,69 @@ void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
     QVERIFY(button(h2) == nullptr);
 }
 
+/* The owner on the X-Touch, 2026-12-26: "we might need to hilight which it
+   is about to go on next drop". With a key given Fire Hit, the HITS button
+   of the one it fires next has GO's next outline and its tip names the key;
+   a press of the key moves it on. With no key that has the job, none is. */
+void ShowTreeView_Test::theHitFireHitTakesNextIsOutlined()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(100, "Low"))));
+    const quint32 h1 = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    const quint32 h2 = st->addHit(ShowTree::HitScope::Cue, c1, "Ooh");
+    st->setLayerLook(h1, st->addLayer(h1, tgt), st->lookForPalette(dimmer(255, "Full")));
+    st->setLayerLook(h2, st->addLayer(h2, tgt), st->lookForPalette(dimmer(200, "Most")));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto button = [&view](quint32 hit) -> QToolButton * {
+        for (QToolButton *b : view.findChildren<QToolButton *>(QStringLiteral("stHit%1").arg(hit)))
+            if (b->isVisible())
+                return b;
+        return nullptr;
+    };
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+    st->pickCue(c1);
+    settleDmx(m_doc);
+    QTRY_VERIFY(button(h1) != nullptr && button(h2) != nullptr);
+    const QString outline = StateColours::outlineStyle(StateColours::Standby, 2);
+    const QString plainTip = button(h1)->toolTip();
+    // No key has Fire Hit: neither is marked.
+    QVERIFY(cm->fireHitControls().isEmpty());
+    QVERIFY(!button(h1)->styleSheet().contains(outline));
+    QVERIFY(!button(h2)->styleSheet().contains(outline));
+
+    // A key given Fire Hit: H1 is next, at once.
+    cm->setBinding(ControlMap::Binding(0, 7, ControlMap::job(ControlMap::FireHitTarget), ControlMap::Momentary));
+    QCOMPARE(st->nextHitToFire(), h1);
+    QVERIFY2(button(h1)->styleSheet().contains(outline), qPrintable(button(h1)->styleSheet()));
+    QVERIFY(!button(h2)->styleSheet().contains(outline));
+    QVERIFY2(button(h1)->toolTip().startsWith(ShowTreeView::tr("%1 fires this hit next.").arg(ShowTreeView::tr("Fire Hit"))),
+             qPrintable(button(h1)->toolTip()));
+    QVERIFY(button(h1)->toolTip().endsWith(plainTip));
+    QCOMPARE(button(h2)->toolTip().contains(ShowTreeView::tr("fires this hit next")), false);
+    // The key pressed: H1 fires, the outline moves to H2.
+    cm->handleInput(0, 7, 255);
+    settleDmx(m_doc);
+    QCOMPARE(st->nextHitToFire(), h2);
+    QVERIFY(!button(h1)->styleSheet().contains(outline));
+    QVERIFY2(button(h2)->styleSheet().contains(outline), qPrintable(button(h2)->styleSheet()));
+    QCOMPARE(button(h1)->toolTip(), plainTip);
+    if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+        view.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/hit-buttons-next.png"));
+    cm->handleInput(0, 7, 0);
+    // The key's job taken away: none marked.
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::FireHitTarget)));
+    QVERIFY(!button(h1)->styleSheet().contains(outline));
+    QVERIFY(!button(h2)->styleSheet().contains(outline));
+}
+
 void ShowTreeView_Test::theLiveCueHasABar()
 {
     FixtureGroup *towers = group("Towers", 0, 2);

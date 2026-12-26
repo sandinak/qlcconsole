@@ -76,6 +76,7 @@
 #include <memory>
 #include <vector>
 #include "showtreecontroller.h"
+#include "../common/steppedshow.h"
 #include "layerrides.h"
 #include "outputrulekeeper.h"
 #include "fixturegroup.h"
@@ -12096,6 +12097,209 @@ void SurfaceSim_Test::layersVPotTurnsTheWholeLayer()
     QVERIFY2(lastSaid(said).contains(QStringLiteral("hazard")), qPrintable(lastSaid(said)));
 }
 
+namespace
+{
+/* A light of one channel (a plain dimmer) at @p address, in a group of its
+   own, and the Show Tree target that is that group. */
+ShowTree::Target oneLight(Doc *doc, const QString &name, quint32 address)
+{
+    Fixture *f = new Fixture(doc);
+    f->setName(name);
+    f->setUniverse(0);
+    f->setAddress(address);
+    f->setChannels(1);
+    doc->addFixture(f);
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName(name);
+    doc->addFixtureGroup(g);
+    g->assignFixture(f->id());
+    ShowTree::Target t;
+    t.groups << g->id();
+    return t;
+}
+
+QLCPalette *fullPalette(Doc *doc)
+{
+    for (QLCPalette *p : doc->palettes())
+        if (p->name() == QLatin1String("Full"))
+            return p;
+    return nullptr;
+}
+}
+
+/* The owner on the real X-Touch, 2026-12-26: a hit's meter "doesn't appear
+   to match timing". It went dark the moment the hit stopped, while its
+   lights still faded out (a hit's looks keep their faders on the universe
+   until they are dark). Frame by frame from the press to the end of its
+   fade out, a hit's strip reads what its lights put out. */
+void SurfaceSim_Test::aHitsMeterLastsAsLongAsItsLights()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    bt->holdMeterTimer(true);
+    const auto meterTimer = qScopeGuard([bt]() { bt->holdMeterTimer(false); });
+    QLCPalette *full = fullPalette(m_doc);
+    QVERIFY(full != nullptr);
+    // A spot cue 1 leaves dark, and a hit of cue 1 on it: up in 200 ms, held 300, out in 600.
+    const ShowTree::Target spot = oneLight(m_doc, QStringLiteral("Spot"), 50);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
+    QVERIFY(hit != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(hit, st->addLayer(hit, spot), st->lookForPalette(full->id())));
+    ShowTree::Cue c = *st->cue(hit);
+    c.fadeIn = 200;
+    c.hold = 300;
+    c.fadeOut = 600;
+    QVERIFY(st->setCue(c));
+    const Function *fn = m_doc->function(st->lookFunction(hit));
+    QVERIFY(fn != nullptr);
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    int hs = -1;
+    for (int s = 0; s < 8 && hs < 0; ++s)
+        if (bt->stripHit(u, s) == hit)
+            hs = s;
+    QVERIFY2(hs >= 0, "the hit has no strip");
+
+    SteppedShow show(m_doc);
+    Universe *uni = m_doc->inputOutputMap()->universe(0);
+    QVERIFY(uni != nullptr);
+    show.wait(200);
+    bt->meterTick();
+    QCOMPARE(bt->meterLevels(u).at(hs), 0);             // not fired: dark
+    QCOMPARE(int(uchar(uni->preGMValues().at(50))), 0);
+
+    QVERIFY(st->pressHit(hit));
+    st->releaseHit(hit);
+    int up = 0, tail = 0;
+    bool stopped = false;
+    QStringList wrong;
+    for (int i = 0; i < 100; ++i)                       // 2 s: in, held, out, dark
+    {
+        show.step();
+        bt->meterTick();
+        const int out = int(uchar(uni->preGMValues().at(50)));
+        const int meter = bt->meterLevels(u).at(hs);
+        stopped = stopped || (up > 0 && !fn->isRunning());
+        up += out > 0 ? 1 : 0;
+        tail += stopped && out > 0 ? 1 : 0;
+        if (meter != out)
+            wrong << QStringLiteral("%1 ms: out %2, meter %3").arg((i + 1) * int(MasterTimer::tick())).arg(out).arg(meter);
+    }
+    QVERIFY2(stopped, "the hit never ended by itself");
+    QVERIFY2(tail >= 10, qPrintable(QStringLiteral("only %1 frames of fade out after it stopped").arg(tail)));
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong.mid(0, 6).join(QStringLiteral("; "))));
+    QCOMPARE(bt->meterLevels(u).at(hs), 0);             // out: dark again
+}
+
+/* The owner, 2026-12-26: "we might need to hilight which it is about to go on
+   next". A key with the Fire Hit job (the cue's hits in turn from H1, or the
+   one picked) names the hit it fires next: on that hit's strip in place of
+   its level, and on the display ("ALT H2"), whichever page the strips are on.
+   A key light can't be dimmed in Mackie Control. With no key that has the
+   job (the X-Touch's own MARKER to DROP are H1 to H4), nothing says "next". */
+void SurfaceSim_Test::theHitFireHitTakesNextIsNamedOnItsStripAndTheDisplay()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const int kCues = 62, kAlt = 201 - 128;
+    QLCPalette *full = fullPalette(m_doc);
+    QVERIFY(full != nullptr);
+    const ShowTree::CueList *list = st->cueList(cm->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    quint32 hits[2];
+    int k = 0;
+    for (const QString &name : { QStringLiteral("Stab"), QStringLiteral("Rise") })
+    {
+        hits[k] = st->addHit(ShowTree::HitScope::Cue, c1, name);
+        QVERIFY(hits[k] != ShowTree::invalidId());
+        const ShowTree::Target t = oneLight(m_doc, name, quint32(50 + k));
+        QVERIFY(st->setLayerLook(hits[k], st->addLayer(hits[k], t), st->lookForPalette(full->id())));
+        ++k;
+    }
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    int strip[2] = { -1, -1 };
+    for (int s = 0; s < 8; ++s)
+        for (int i = 0; i < 2; ++i)
+            if (bt->stripHit(u, s) == hits[i])
+                strip[i] = s;
+    QVERIFY(strip[0] >= 0 && strip[1] >= 0);
+    auto shown = [&xt](const QString &text) {
+        const QString want = text.leftJustified(10, QLatin1Char(' '), true);
+        for (int i = 0; i < 10; ++i)
+            if (xt.lamp(quint32(73 - i)) != int(BoardTransport::mcuSegment(want.at(i))))
+                return false;
+        return true;
+    };
+
+    // No key has Fire Hit: each hit's strip says its level, the display nothing.
+    QVERIFY(cm->fireHitControls().isEmpty());
+    QStringList lower = xtStripLine(m_stub, 1);
+    QCOMPARE(lower.value(strip[0]), QStringLiteral("100%"));
+    QCOMPARE(lower.value(strip[1]), QStringLiteral("100%"));
+    QVERIFY(shown(QString()));
+
+    // ALT given Fire Hit: H1 is next, by ALT's name, on its strip and the display.
+    cm->setBinding(ControlMap::Binding(u, 201, ControlMap::job(ControlMap::FireHitTarget), ControlMap::Momentary));
+    QCOMPARE(cm->fireHitControls().size(), 1);
+    QCOMPARE(bt->fireHitFace(u), QStringLiteral("ALT"));
+    QCOMPARE(st->nextHitToFire(), hits[0]);
+    bt->refreshAll();
+    settle();
+    lower = xtStripLine(m_stub, 1);
+    QCOMPARE(lower.value(strip[0]), QStringLiteral("ALT"));
+    QCOMPARE(lower.value(strip[1]), QStringLiteral("100%"));
+    QVERIFY2(shown(QStringLiteral("ALT H1")), "the display does not say ALT H1");
+
+    // ALT pressed: H1 fires, H2 is next, at once (no refresh asked for).
+    QVERIFY(xtKey(xt, kAlt));
+    settle();
+    QCOMPARE(st->nextHitToFire(), hits[1]);
+    lower = xtStripLine(m_stub, 1);
+    QCOMPARE(lower.value(strip[0]), QStringLiteral("100%"));
+    QCOMPARE(lower.value(strip[1]), QStringLiteral("ALT"));
+    QVERIFY2(shown(QStringLiteral("ALT H2")), "the display does not say ALT H2");
+    QVERIFY(xtKey(xt, kAlt));
+    settle();
+    QCOMPARE(st->nextHitToFire(), hits[0]);             // round to H1 again
+    QVERIFY(shown(QStringLiteral("ALT H1")));
+
+    // A Fire Hit key on no board (it takes the job from ALT): "NEXT" on the strip, the display too.
+    cm->setBinding(ControlMap::Binding(u + 50, 7, ControlMap::job(ControlMap::FireHitTarget), ControlMap::Momentary));
+    QCOMPARE(cm->fireHitControls().size(), 1);
+    QCOMPARE(bt->fireHitFace(u), QString());
+    QCOMPARE(bt->fireHitKeyName(u), BoardTransport::tr("NEXT"));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xtStripLine(m_stub, 1).value(strip[0]), BoardTransport::tr("NEXT"));
+    QVERIFY(shown(BoardTransport::tr("NEXT") + QStringLiteral(" H1")));
+
+    // Cues mode: no hits on the strips, the display blank.
+    QVERIFY(xtKey(xt, kCues));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(shown(QString()));
+}
+
+
 /* Spare-keys plan step 4 (owner OK 12-18): OUTPUTS puts the open layer's
    effect on the faders straight from the cue's layers; the jog swaps the
    effect for the next of its kind, live; each swap undoes the one before
@@ -12250,22 +12454,30 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     QCOMPARE(lv.at(4), -1);                     // a spare strip
     QList<QPair<int, int>> m = meters();
     QVERIFY2(!m.contains(qMakePair(-1, 3)), "a meter went out as three bytes");
-    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });  // 0xD: the top LED under the red one
-    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
+    QCOMPARE(sentTo(m, ds), QList<int>{ 12 });  // 0xC, 100 %: the top LED under the red one (0xD lit the red one)
+    QCOMPARE(sentTo(m, ws), QList<int>{ 12 });
     QCOMPARE(sentTo(m, hs), QList<int>{ 0 });   // dark, once (whatever lit it before: Logic's)
     QCOMPARE(sentTo(m, hits), QList<int>{ 0 });
     QCOMPARE(sentTo(m, 4), QList<int>{ 0 });
 
-    // Held there: nothing again until the board would let it fall (180 ms), then each lit one.
-    now += 100;
-    bt->meterTick();
-    QVERIFY(meters().isEmpty());
-    now += BoardTransport::kMeterKeepMs - 100;
-    bt->meterTick();
-    m = meters();
-    QCOMPARE(sentTo(m, ds), QList<int>{ 13 });
-    QCOMPARE(sentTo(m, ws), QList<int>{ 13 });
-    QCOMPARE(m.size(), 2);
+    /* Held there: each lit one again on every tick, the dark ones not. The
+       board lets a meter fall by itself: sent 200 ms apart, each held
+       meter's top light blinked on the owner's X-Touch (2026-12-26). */
+    QVERIFY(BoardTransport::kMeterTickMs <= 100);
+    for (int tick = 0; tick < 3; ++tick)
+    {
+        now += BoardTransport::kMeterTickMs;
+        bt->meterTick();
+        m = meters();
+        QCOMPARE(sentTo(m, ds), QList<int>{ 12 });
+        QCOMPARE(sentTo(m, ws), QList<int>{ 12 });
+        QCOMPARE(m.size(), 2);
+    }
+    // A level that reads 0 % on the strip is dark; any more lights the first LED.
+    QCOMPARE(int(BoardTransport::mcuMeterValue(0)), 0);
+    QCOMPARE(int(BoardTransport::mcuMeterValue(1)), 0);
+    QCOMPARE(int(BoardTransport::mcuMeterValue(2)), 1);
+    QCOMPARE(int(BoardTransport::mcuMeterValue(255)), 12);
 
     // The hit fired: its strip reads its lights while it plays; stopped, dark again.
     hitFn->start(m_doc->masterTimer(), FunctionParent::master());
@@ -12273,7 +12485,7 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     QVERIFY(hitFn->isRunning());
     bt->meterTick();
     QCOMPARE(bt->meterLevels(u).at(hits), 255);
-    QCOMPARE(sentTo(meters(), hits), QList<int>{ 13 });
+    QCOMPARE(sentTo(meters(), hits), QList<int>{ 12 });
     hitFn->stop(FunctionParent::master());
     dimLevel(m_doc);
     QVERIFY(!hitFn->isRunning());
@@ -12301,7 +12513,7 @@ void SurfaceSim_Test::aStripsMeterIsWhatItsLayerPutsOutNow()
     QCOMPARE(int(BoardTransport::mcuMeterValue(64)), 3);
     m = meters();
     QCOMPARE(sentTo(m, ds), QList<int>{ 3 });
-    QVERIFY(sentTo(m, ws).isEmpty());           // unchanged, not due yet
+    QCOMPARE(sentTo(m, ws), QList<int>{ 12 });  // unchanged: again, as on every tick
     QCOMPARE(xt.lampMessages(513u + 4096u * ds), motorBefore);
 
     // AUX: the colour V-Pots; the wash's meter is its red now, the V-Pot's push: its green (none).

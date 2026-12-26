@@ -1395,12 +1395,16 @@ void ShowTreeController::hitTurnTaken()
     m_turn = hitTurnIn(hits) + 1;
     m_turnHits = hits;
     m_turnCue = m_previewCue;
+    emit hitTurnChanged();
 }
 
 void ShowTreeController::restartHitTurn()
 {
+    if (m_turnHits.isEmpty() && m_turn == 0)
+        return;
     m_turnHits.clear();
     m_turn = 0;
+    emit hitTurnChanged();
 }
 
 QString ShowTreeController::noHitText() const

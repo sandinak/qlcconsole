@@ -560,6 +560,13 @@ public:
     /** Retrieve a modifiable list of the currently active faders */
     QList<QSharedPointer<GenericFader> > faders();
 
+    /** Whether a fader of one of @p functionIds (its parent function) is
+     *  on this universe still -- a scene that has stopped keeps its fader
+     *  while it fades out -- in @p has. False, @p has as it was, when the
+     *  faders are being worked this moment: nothing waited for (a board's
+     *  meter, on the main thread, BoardTransport::meterTick()). */
+    bool tryHasFadersOf(const QSet<quint32> &functionIds, bool *has);
+
     /** Set every running fader with $functionID as parent,
      *  to the requested pause state */
     void setFaderPause(quint32 functionID, bool enable);

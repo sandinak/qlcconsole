@@ -352,6 +352,8 @@ private slots:
        for a hazard's or a muted layer, never in the Board Log, never
        waiting for a frame being built; dark again back in Cues. */
     void aStripsMeterIsWhatItsLayerPutsOutNow();
+    void aHitsMeterLastsAsLongAsItsLights();
+    void theHitFireHitTakesNextIsNamedOnItsStripAndTheDisplay();
     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the

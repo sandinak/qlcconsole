@@ -2483,7 +2483,9 @@ public:
      *  Operate and after a GO: the armed hits (armedTier()). */
     QList<quint32> hitsToFire() const;
     /** The one a press fires now, and taken: the next press has the one
-     *  after it. Another cue in edit, or a Replay, starts at H1 again. */
+     *  after it. Another cue in edit, or a Replay, starts at H1 again.
+     *  hitTurnChanged() when a press takes it or the turn starts again;
+     *  previewChanged() when another cue (or a hit) is picked. */
     quint32 nextHitToFire() const;
     void hitTurnTaken();
     void restartHitTurn();
@@ -2557,6 +2559,9 @@ signals:
     void editedCueChanged();
     /** Record Moves in Cue went on or off. */
     void recordingMovesChanged();
+    /** Fire Hit's turn moved on (hitTurnTaken()) or started again
+     *  (restartHitTurn()): nextHitToFire() may be another hit. */
+    void hitTurnChanged();
     /** setPreviewTargetMove() showed a target elsewhere, or let go of it. */
     void previewTargetMovesChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops

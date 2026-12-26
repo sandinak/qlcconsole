@@ -162,13 +162,60 @@ QString BoardTransport::hitMarker(quint32 universe, int strip) const
         return QString();
     if (st->isPreviewHitMuted(hit))
         return tr("MUTE");
+    /* The one the Fire Hit key fires next (owner 2026-12-26: "we might need
+       to highlight which it is about to go on next drop"): its key's name in
+       place of its level, which its fader still shows. A key light can't be
+       dimmed in Mackie Control (off, flashing or on), and the X-Touch's
+       inverted line never showed (bench XB11). */
+    const QString key = st->nextHitToFire() == hit ? fireHitKeyName(universe) : QString();
     const int level = hitLevel(hit);
-    if (level < 0)
+    if (key.isEmpty() && level < 0)
         return tr("NoDim");
-    QString text = QStringLiteral("%1%").arg(qRound(level * 100.0 / 255.0));
+    QString text = !key.isEmpty() ? key : QStringLiteral("%1%").arg(qRound(level * 100.0 / 255.0));
     if (m_hitRides.contains(hit))
         text += QLatin1Char('*');
     return text;
+}
+
+QString BoardTransport::fireHitFace(quint32 universe) const
+{
+    ControlMap *cm = m_doc->controlMap();
+    const SurfaceLayout l = layoutOf(universe);
+    if (cm == nullptr || !l.isValid())
+        return QString();
+    for (const ControlMap::Binding &b : cm->fireHitControls())
+        if (b.universe == universe)
+        {
+            const QString face = l.faceHeardOn(b.channel).trimmed().toUpper();
+            if (!face.isEmpty())
+                return face.left(5);
+        }
+    return QString();
+}
+
+QString BoardTransport::fireHitKeyName(quint32 universe) const
+{
+    const QString face = fireHitFace(universe);
+    if (!face.isEmpty())
+        return face;
+    ControlMap *cm = m_doc->controlMap();
+    return cm != nullptr && !cm->fireHitControls().isEmpty() ? tr("NEXT") : QString();
+}
+
+QString BoardTransport::nextHitText(quint32 universe) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || !isEditMode(mode(universe)))
+        return QString();
+    const quint32 hit = st->nextHitToFire();
+    const QString key = hit != kNone ? fireHitKeyName(universe) : QString();
+    if (key.isEmpty())
+        return QString();
+    // A cue's hit by its number ("H2"); any other by its name, as the display can show it.
+    QString which = st->hitNumber(hit);
+    if (which.isEmpty())
+        which = st->hitName(hit).simplified();
+    return (key + QLatin1Char(' ') + which).left(10);
 }
 
 void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value)

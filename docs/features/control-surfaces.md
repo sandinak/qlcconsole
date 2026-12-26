@@ -954,7 +954,7 @@ Status are **this show's**.
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit stays up while the key is held, whatever the hit's own Toggle, and always for its **Hold**; then it ends by itself: a look that stays on is a sub-cue's job. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
 | **Fire Hit ▸ The cue's H1** to **H10**, **Show hit 1** to **10** | Always that hit, while the key is held: the board's [hit keys](show-control.md#hit-buttons), changed for this show. The key that had it is free. **All Hit Keys Back to Default** undoes them all. | Dim with a hit to play, bright while it plays, dark with none. |
-| **Fire Hit ▸ The cue's hits in turn** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). No board has it from the start: each hit has [its own button](show-control.md#hit-buttons). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
+| **Fire Hit ▸ The cue's hits in turn** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. The one it fires next is named on the X-Touch ([Show Tree mode](#show-tree-mode-audio-track), *Which hit goes next*) and outlined among the Show Tree's hit buttons. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). No board has it from the start: each hit has [its own button](show-control.md#hit-buttons). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -2032,6 +2032,18 @@ has a strip (**H1** first), yellow, its name on top and its level below;
 page over with **BANK** / **CHANNEL** to reach them. Yellow in Cues mode
 means a strip being given a group, and reads *push*: that is another mode.
 
+**Which hit goes next.** The X-Touch's **MARKER**, **NUDGE**, **CYCLE**
+and **DROP** are always **H1** to **H4** ([Hit buttons](show-control.md#hit-buttons)),
+so none of them takes turns. Give a key **Fire Hit ▸ The cue's hits in
+turn** and the hit it fires next is named: its strip says the key's name
+in place of its level (*ALT*; *NEXT* when the key is on another device),
+the fader still showing the level, and the display reads *ALT H2*
+whichever page the strips are on, a song's or the show's hit too (a hit
+with no strip). After each press it moves to the one after, and to **H1**
+when another cue is picked; the Show Tree's hit buttons outline the same
+one. A key can't be dimmed on a Mackie board (its light is off, blinking
+or on), so the name stands in for a dim key.
+
 - **SEL** picks the hit (lit). **SEL** again, or **▼**, goes into it: the
   hit is selected in the Show Tree and its layers are the strips. Selecting
   a hit never plays it. **▲** goes back to its cue, with the hit still
@@ -2080,15 +2092,17 @@ effect flickers its meter, a layer fading in climbs). With **AUX** up (the
 colour V-Pots) the meter is the colour part the strip's lower line names:
 the brightest red of the layer's lights, say. Inside a layer each light's
 strip shows that light, and at its colour parts each part. A hit's strip
-is dark until the hit fires, then shows its lights while it plays.
+is dark until the hit fires, then shows its lights while it plays and on
+down through its fade out, frame by frame as the stage has them; while the
+cue lights the same lights, it shows the cue's level after the hit.
 Nothing shows on a hazard's layer (a meter never says a hazard is out),
 stage machinery, a target's move, a layer muted or quiet while another is
 soloed, an effect's settings, or in Cues, Timeline and Speed mode. Two
 layers that share a light both show it: the output does not say which
-layer lit it. The board's top (red) light is never lit; on a mixer it
-means clipping.
+layer lit it. A level that reads 0 % leaves the meter dark. The board's
+top (red) light is never lit; on a mixer it means clipping.
 
-The meters read the output ten times a second and never wait for it, so
+The meters read the output twenty times a second and never wait for it, so
 they never hold up a key, **GO** or Blackout. They are not written in the
 Board Log, which would fill in seconds: it says when the meters go on and
 off, and how long the longest reading took. The iCON P1-M lights its

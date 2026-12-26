@@ -89,6 +89,7 @@
 #include "fadetimespin.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
+#include "controlmap.h"
 #include "showtreecommand.h"
 #include "operationregistry.h"
 #ifdef QLC_AI_ASSIST
@@ -3801,6 +3802,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(vc, &VenueCorrections::houseRigChanged, this, [this]() { buildTree(); });
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
+    // A Fire Hit press took the next hit: its button's outline moves to the one after.
+    connect(m_st, &ShowTreeController::hitTurnChanged, this, &ShowTreeView::updateHitButtons);
+    // A key given Fire Hit, or one that lost it: whether a button is outlined.
+    if (m_doc->controlMap() != nullptr)
+        connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, &ShowTreeView::updateHitButtons);
     connect(m_doc->showControl(), &ShowControl::wentToStart, this, &ShowTreeView::listWentToStart);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
     // Settings ▸ Show Tree ▸ Preview in Design: where a pick plays to start

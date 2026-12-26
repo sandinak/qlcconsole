@@ -1651,6 +1651,9 @@ private:
     QList<ContextBar> m_contextBars;
     /** The cue in edit's hits, a button each on the context bars. */
     void updateHitButtons();
+    /** The key that fires the next hit (ControlMap's Fire Hit job), as its
+     *  board prints it ("DROP"); empty: no key has the job. */
+    QString fireHitKey() const;
     QStringList m_hitButtonsSig;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
