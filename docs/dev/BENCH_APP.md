@@ -61,8 +61,8 @@ to `/Applications` on each host.
 
 `install-bench-app.sh` refuses an app named `qlcconsole.app`, an app with the
 real bundle id, and one whose binaries do not carry its own settings name. It
-only ever replaces an older copy of the same bench app (kept as
-`<name>.prev`), and fails if `/Applications/qlcconsole.app` changed (inode or
+only ever replaces an older copy of the same bench app (kept in
+`<name>-prev.noindex/`, named by build, where Spotlight doesn't offer it), and fails if `/Applications/qlcconsole.app` changed (inode or
 time) during the install. `install-bench-app.sh --selftest` checks all of that
 against a scratch folder.
 

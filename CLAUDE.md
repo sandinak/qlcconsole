@@ -206,14 +206,15 @@ build/main/qlcconsole -o test-workspaces/surfacetesting.qxw
 - **`make rc HOSTS="dink kronk local"`** — a **test** build for our own
   Macs: HEAD (committed, holding a freshly fetched origin/main) built,
   Developer ID signed, **not notarized**, installed as
-  `/Applications/qlcconsole.app` on each host over ssh (old one → `.prev`;
+  `/Applications/qlcconsole.app` on each host over ssh (old one →
+  `qlcconsole-prev.noindex/`, which Spotlight skips;
   refuses while it runs there). Testing never waits on Apple: a copy over
   ssh has no quarantine flag. `make install-test HOSTS=…` re-installs the
   current `~/qlcconsole.app`. Publishes nothing.
 - **`make dmg`** — `platforms/macos/make-release.sh`: the signed,
   notarized, stapled universal DMG of a committed HEAD into `dist/` (+
   `dist/SHA256SUMS`); replaces `~/qlcconsole.app` (old one →
-  `~/qlcconsole.app.prev`). Publishes nothing. No tests, ccache, kept build dir;
+  `~/qlcconsole-prev.noindex/`). Publishes nothing. No tests, ccache, kept build dir;
   `make dmg ARCH=native` = arm64-only DMG for our own Macs, never a release.
   Notarization submits and then polls (`platforms/macos/notarize-lib.sh`;
   notarytool's own `--wait` crashed twice): a crash or blip is ridden out, a

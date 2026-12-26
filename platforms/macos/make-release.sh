@@ -3,7 +3,7 @@
 # signed, notarized, stapled universal DMG of HEAD.
 #
 #   package-local.sh   universal Release build -> ~/qlcconsole.app (the old
-#                      one kept as ~/qlcconsole.app.prev) + an ad-hoc DMG
+#                      one kept in ~/qlcconsole-prev.noindex/) + an ad-hoc DMG
 #   sign-notarize.sh   Developer ID sign, notarize (qlc-notary), staple the
 #                      app; rebuild, sign, notarize and staple the DMG
 #   then               dist/SHA256SUMS for that DMG, and a Gatekeeper check
@@ -76,7 +76,7 @@ if pgrep -f "^$APP/Contents/MacOS/" >/dev/null; then
   exit 1
 fi
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && exit 0
-echo "  ~/qlcconsole.app will be replaced (backup: ~/qlcconsole.app.prev)"
+echo "  ~/qlcconsole.app will be replaced (backup: in ~/qlcconsole-prev.noindex/)"
 
 step "Build + bundle (package-local.sh)"
 REPO="$REPO" "$REPO/platforms/macos/package-local.sh"
@@ -128,7 +128,7 @@ fi
 echo
 echo "DMG:        $DMG"
 echo "SHA256SUMS: $REPO/dist/SHA256SUMS"
-echo "Installed:  $APP  (previous: $APP.prev)"
+echo "Installed:  $APP  (previous: in ${APP%.app}-prev.noindex/)"
 echo "/Applications/qlcconsole.app is untouched. To update it: quit qlcconsole, then"
 echo "  open \"$DMG\"   and drag qlcconsole onto Applications (Replace), or"
 echo "  rm -rf /Applications/qlcconsole.app && ditto \"$APP\" /Applications/qlcconsole.app"
