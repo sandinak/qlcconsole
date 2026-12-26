@@ -81,16 +81,11 @@ NAV = [
             ("PMJ Blackout X1", _BOARD + "pmj-black-1/"),
             ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
     ("Learn", "/getting-started/", [
-        ("Getting started", "/getting-started/"),
-        ("Coming from another system", "/getting-started/coming-from/", [
+        ("Getting started", "/getting-started/", [
             ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
             ("Coming from Eos", "/getting-started/coming-from-eos/"),
             ("Coming from QLab", "/getting-started/coming-from-qlab/"),
-            ("Coming from grandMA3", "/getting-started/coming-from-grandma3/"),
-            ("Coming from MagicQ", "/getting-started/coming-from-magicq/"),
-            ("Coming from Avolites Titan", "/getting-started/coming-from-avolites-titan/"),
-            ("Coming from ONYX", "/getting-started/coming-from-onyx/"),
-            ("Coming from Lightkey", "/getting-started/coming-from-lightkey/")]),
+            ("Coming from another system", "/getting-started/coming-from/")]),
         ("Course", "/course/", [
             ("Level 0: Lighting concepts", _COURSE + "level-0/"),
             ("Level 1: Basics", _COURSE + "level-1/"),
