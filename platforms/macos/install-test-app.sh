@@ -10,8 +10,11 @@
 # Mac. The app (default ~/qlcconsole.app, as package-local.sh +
 # `NOTARIZE=0 sign-notarize.sh` leave it) is zipped with ditto, sent over
 # ssh, unpacked there, checked with codesign, and moved into place; the app
-# it replaces is kept as /Applications/qlcconsole.app.prev (one generation;
-# Finder and LaunchServices don't take that for an app). It refuses a host
+# it replaces is kept as /Applications/qlcconsole-prev.noindex/
+# qlcconsole-<build>.app.prev (one generation). Spotlight skips a folder named
+# .noindex: a .prev beside the app was offered there, and the owner opened an
+# old build by mistake (2026-12-26). LaunchServices doesn't take .app.prev for
+# an app. It refuses a host
 # where qlcconsole is running.
 #
 # Why no notarization: a file copied over ssh carries no quarantine flag, so
@@ -49,9 +52,19 @@ if [ "$VERIFY" = 1 ] && ! codesign --verify --deep --strict "\$T/\$N" 2>&1; then
     echo "  codesign does not verify it: not installed"; rm -rf "\$T"; exit 1
 fi
 mkdir -p "\$A" || exit 1
-rm -rf "\$A/\$N.prev"
-[ -d "\$A/\$N" ] && { mv "\$A/\$N" "\$A/\$N.prev" || { rm -rf "\$T"; exit 1; }; }
-mv "\$T/\$N" "\$A/\$N" || { echo "  could not move it into \$A"; [ -d "\$A/\$N.prev" ] && mv "\$A/\$N.prev" "\$A/\$N"; rm -rf "\$T"; exit 1; }
+K="\$A/qlcconsole-prev.noindex"; O=""
+if [ -d "\$A/\$N" ]; then
+    o=\$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "\$A/\$N/Contents/Info.plist" 2>/dev/null)
+    case "\$o" in ''|*[!0-9A-Za-z.-]*) o=unknown ;; esac
+    O="\$K/qlcconsole-\$o.app.prev"
+    mkdir -p "\$K" && rm -rf "\$O" && mv "\$A/\$N" "\$O" || { echo "  could not keep the old app in \$K"; rm -rf "\$T"; exit 1; }
+fi
+mv "\$T/\$N" "\$A/\$N" || { echo "  could not move it into \$A"; [ -n "\$O" ] && mv "\$O" "\$A/\$N"; rm -rf "\$T"; exit 1; }
+# One generation: older ones go only now that the new app is in.
+if [ -n "\$O" ]; then
+    for p in "\$K"/qlcconsole-*.app.prev; do [ "\$p" = "\$O" ] || rm -rf "\$p"; done
+    echo "  kept the old one as \$O"
+fi
 rm -rf "\$T"
 P="\$A/\$N/Contents/Info.plist"
 v=\$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "\$P" 2>/dev/null)
@@ -92,9 +105,13 @@ selftest() {
     /usr/libexec/PlistBuddy -c "Add CFBundleShortVersionString string 9.9.9" -c "Add CFBundleVersion string 4242" \
         "$tmp/src/qlcconsole.app/Contents/Info.plist" >/dev/null
     mkdir -p "$tmp/Apps/qlcconsole.app/Contents"; echo old > "$tmp/Apps/qlcconsole.app/Contents/old"
+    /usr/libexec/PlistBuddy -c "Add CFBundleVersion string 4100" "$tmp/Apps/qlcconsole.app/Contents/Info.plist" >/dev/null
+    mkdir -p "$tmp/Apps/qlcconsole-prev.noindex/qlcconsole-4000.app.prev"
     out=$(APPS_DIR="$tmp/Apps" VERIFY=0 "$0" --app "$tmp/src/qlcconsole.app" local 2>&1)
     printf '%s' "$out" | grep -q "9.9.9 (4242)" && ok "installs and says the version" || no "installs and says the version: $out"
-    [ -f "$tmp/Apps/qlcconsole.app.prev/Contents/old" ] && ok "keeps the old one as .prev" || no "keeps the old one as .prev"
+    [ -f "$tmp/Apps/qlcconsole-prev.noindex/qlcconsole-4100.app.prev/Contents/old" ] && ok "keeps the old one, named by build, where Spotlight doesn't look" || no "keeps the old one: $out"
+    [ ! -e "$tmp/Apps/qlcconsole-prev.noindex/qlcconsole-4000.app.prev" ] && ok "one generation: the one before it is gone" || no "the one before it is still there"
+    [ "$(ls "$tmp/Apps" | tr '\n' ' ')" = "qlcconsole-prev.noindex qlcconsole.app " ] && ok "nothing else is left beside the app" || no "left beside the app: $(ls "$tmp/Apps")"
     [ -f "$tmp/Apps/qlcconsole.app/Contents/Info.plist" ] && ok "the new one is in place" || no "the new one is in place"
     out=$(APPS_DIR="$tmp/Apps" "$0" --app "$tmp/src/qlcconsole.app" local 2>&1)
     [ $? -ne 0 ] && [ -f "$tmp/Apps/qlcconsole.app/Contents/Info.plist" ] && ok "an unsigned app is refused and nothing moves" \
@@ -111,7 +128,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --app) shift; APP="${1:?--app needs a path}" ;;
         --self-test) selftest; exit $? ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         -*) echo >&2 "install-test-app.sh: unknown option '$1'"; exit 2 ;;
         *) HOSTS+=("$1") ;;
     esac

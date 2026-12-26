@@ -12,9 +12,10 @@
 #
 # ~/qlcconsole.app is replaced as a side effect: `cmake --install` writes the
 # bundle there (variables.cmake, QLC_MACOS_BUNDLE). The one it replaces is
-# kept as ~/qlcconsole.app.prev (one generation; an extension Finder and
-# LaunchServices don't take for an app). Restore with
-#   rm -rf ~/qlcconsole.app && mv ~/qlcconsole.app.prev ~/qlcconsole.app
+# kept as ~/qlcconsole-prev.noindex/qlcconsole-<build>.app.prev (one
+# generation; Spotlight skips a .noindex folder, and LaunchServices doesn't
+# take .app.prev for an app). Restore with
+#   rm -rf ~/qlcconsole.app && mv ~/qlcconsole-prev.noindex/qlcconsole-*.app.prev ~/qlcconsole.app
 # It refuses to run while that app is open.
 #
 # The DMG is made without driving Finder (create-dmg --skip-jenkins): it holds
@@ -160,11 +161,17 @@ if [ -n "${CC_BEFORE:-}" ]; then
   echo "  ccache over this build: $((h1 - h0)) hits, $((m1 - m0)) misses (cache: ${CCACHE_DIR:-default})"
 fi
 
-step "3/7 Install into ~/qlcconsole.app (fresh; the old one -> qlcconsole.app.prev)"
+step "3/7 Install into ~/qlcconsole.app (fresh; the old one -> qlcconsole-prev.noindex/)"
 if [ -d "$APP" ]; then
-  rm -rf "$APP.prev"
-  mv "$APP" "$APP.prev"
-  echo "  kept the previous app as $APP.prev"
+  PREV_DIR="${APP%.app}-prev.noindex"
+  PREV_BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist" 2>/dev/null || true)
+  case "$PREV_BUILD" in ''|*[!0-9A-Za-z.-]*) PREV_BUILD=unknown ;; esac
+  PREV="$PREV_DIR/$(basename "${APP%.app}")-$PREV_BUILD.app.prev"
+  mkdir -p "$PREV_DIR"
+  rm -rf "$PREV"
+  mv "$APP" "$PREV"
+  for p in "$PREV_DIR/$(basename "${APP%.app}")"-*.app.prev; do [ "$p" = "$PREV" ] || rm -rf "$p"; done
+  echo "  kept the previous app as $PREV"
 fi
 cmake --install "$BUILD"
 

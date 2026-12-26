@@ -64,13 +64,13 @@ help:
 	echo "  make bench-rc HOSTS=...   a bench build BESIDE qlcconsole.app (docs/dev/BENCH_APP.md)"; \
 	echo "                  A TEST build of a committed HEAD that holds origin/main: built"; \
 	echo "                  (no DMG), Developer ID signed, NOT notarized, installed as"; \
-	echo "                  /Applications/qlcconsole.app on each host over ssh (old -> .prev)."; \
+	echo "                  /Applications/qlcconsole.app on each host over ssh (old -> qlcconsole-prev.noindex/)."; \
 	echo "                  For testing on our own Macs; publish nothing from it."; \
 	echo "  make install-test HOSTS=\"...\"  install ~/qlcconsole.app as it is on those hosts."; \
 	echo "  make dmg        The signed release DMG of a committed HEAD: universal Release build"; \
 	echo "                  (build-universal/), Developer ID sign, notarize (qlc-notary), staple;"; \
 	echo "                  dist/qlcconsole-$$v-universal-<date>-<rev>.dmg + dist/SHA256SUMS."; \
-	echo "                  REPLACES ~/qlcconsole.app (old one -> ~/qlcconsole.app.prev);"; \
+	echo "                  REPLACES ~/qlcconsole.app (old one -> ~/qlcconsole-prev.noindex/);"; \
 	echo "                  /Applications is never touched. Tags and publishes nothing."; \
 	echo "                  Ends with 'make release-check' on the new DMG (RELEASE_CHECK=0 skips)."; \
 	echo "  make dmg ARCH=native  The same for this Apple silicon Mac only: arm64, no x86_64 slice,"; \

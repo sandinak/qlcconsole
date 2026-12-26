@@ -9,7 +9,8 @@
 # bench.app"). It never touches qlcconsole.app: it refuses an app named
 # qlcconsole.app, one whose bundle id is the real app's, or one built without
 # its own settings, and it never moves, replaces or deletes anything but an
-# older copy of the same bench app (kept as "<name>.prev"). No HOST: this Mac.
+# older copy of the same bench app (kept in "<name>-prev.noindex/", named by
+# build, where Spotlight doesn't offer it; one generation). No HOST: this Mac.
 # HOST: a name from gate-hosts.conf or an ssh destination.
 set -euo pipefail
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,8 +50,18 @@ if pgrep -f "^$d/$n/Contents/MacOS/" >/dev/null; then echo "  $n is running: qui
 before=""; [ -e "$d/qlcconsole.app" ] && before=$(stat -f '%i %m' "$d/qlcconsole.app")
 mkdir "$d/.bench-new.$$" && ditto -x -k "$z" "$d/.bench-new.$$" || { echo "  could not unpack into $d"; exit 1; }
 [ -d "$d/.bench-new.$$/$n" ] || { echo "  the zip holds no $n"; exit 1; }
-if [ -d "$d/$n" ]; then rm -rf "$d/$n.prev"; mv "$d/$n" "$d/$n.prev"; echo "  kept the previous bench app as $n.prev"; fi
-mv "$d/.bench-new.$$/$n" "$d/$n"
+s="${n%.app}"; k="$d/$s-prev.noindex"; o=""
+if [ -d "$d/$n" ]; then
+    b=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$d/$n/Contents/Info.plist" 2>/dev/null)
+    case "$b" in ''|*[!0-9A-Za-z.-]*) b=unknown ;; esac
+    o="$k/$s-$b.app.prev"
+    mkdir -p "$k" && rm -rf "$o" && mv "$d/$n" "$o" || { echo "  could not keep the previous bench app in $k"; exit 1; }
+fi
+mv "$d/.bench-new.$$/$n" "$d/$n" || { echo "  could not move it into $d"; [ -n "$o" ] && mv "$o" "$d/$n"; exit 1; }
+if [ -n "$o" ]; then
+    for p in "$k/$s"-*.app.prev; do [ "$p" = "$o" ] || rm -rf "$p"; done
+    echo "  kept the previous bench app as $o"
+fi
 if [ "${VERIFY:-1}" = 1 ]; then codesign --verify --deep --strict "$d/$n" || { echo "  codesign verify FAILED"; exit 1; }; fi
 after=""; [ -e "$d/qlcconsole.app" ] && after=$(stat -f '%i %m' "$d/qlcconsole.app")
 [ "$before" = "$after" ] || { echo "  ERROR: qlcconsole.app changed"; exit 1; }
@@ -102,14 +113,15 @@ selftest() {
     printf '%s' "$out" | grep -q "9.9.9 (4242); qlcconsole.app untouched" && ok "installs beside, says the version" || no "installs beside: $out"
     [ -f "$tmp/Apps/qlcconsole X-Touch bench.app/Contents/Info.plist" ] && ok "the bench app is in place" || no "the bench app is in place"
     out=$(APPS_DIR="$tmp/Apps" VERIFY=0 "$0" --app "$tmp/src/qlcconsole X-Touch bench.app" local 2>&1)
-    [ -d "$tmp/Apps/qlcconsole X-Touch bench.app.prev" ] && ok "a second install keeps the first as .prev" || no "keeps .prev: $out"
+    [ -d "$tmp/Apps/qlcconsole X-Touch bench-prev.noindex/qlcconsole X-Touch bench-4242.app.prev" ] && [ ! -e "$tmp/Apps/qlcconsole X-Touch bench.app.prev" ] \
+        && ok "a second install keeps the first, named by build, where Spotlight doesn't look" || no "keeps the first: $out"
     out=$(APPS_DIR="$tmp/Apps" VERIFY=0 "$0" --app "$tmp/src/qlcconsole.app" local 2>&1) && no "refuses qlcconsole.app" \
         || { printf '%s' "$out" | grep -q "real app's name" && ok "refuses an app named qlcconsole.app" || no "refuses qlcconsole.app: $out"; }
     out=$(APPS_DIR="$tmp/Apps" VERIFY=0 "$0" --app "$tmp/src/qlcconsole fake bench.app" local 2>&1) && no "refuses the real id" \
         || { printf '%s' "$out" | grep -q "real app's bundle id" && ok "refuses the real app's bundle id" || no "refuses the real id: $out"; }
     [ "$snap" = "$(cd "$tmp/Apps" && find qlcconsole.app -type f -exec shasum {} + | sort; stat -f '%i %m' qlcconsole.app)" ] \
         && ok "qlcconsole.app is byte-identical, same inode and time" || no "qlcconsole.app changed"
-    [ ! -e "$tmp/Apps/qlcconsole.app.prev" ] && ok "no qlcconsole.app.prev was made" || no "a qlcconsole.app.prev appeared"
+    [ ! -e "$tmp/Apps/qlcconsole.app.prev" ] && [ ! -e "$tmp/Apps/qlcconsole-prev.noindex" ] && ok "no copy of qlcconsole.app was made" || no "a copy of qlcconsole.app appeared"
     rm -rf "$tmp"
     [ $fails = 0 ] && echo "selftest: all passed" || echo "selftest: $fails failed"
     return $fails
@@ -120,7 +132,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --app) shift; APP="${1:?--app needs a path}" ;;
         --selftest) CHECK_SETTINGS=0 selftest; exit $? ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) HOSTS+=("$1") ;;
     esac
     shift

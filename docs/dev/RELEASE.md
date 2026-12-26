@@ -78,7 +78,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
   sign-notarize.sh`: steps 0-3, no Apple round trip) and installs it as
   `/Applications/qlcconsole.app` on each host (`install-test-app.sh`: ditto zip
   over ssh, codesign verified there, the old one kept as
-  `/Applications/qlcconsole.app.prev`, refused while qlcconsole runs there).
+  `/Applications/qlcconsole-prev.noindex/qlcconsole-<build>.app.prev`, refused while qlcconsole runs there).
   A host is a `gate-hosts.conf` name, an ssh destination, or `local`. Not
   notarized and never published: a copy over ssh carries no quarantine flag,
   so Gatekeeper never looks at it. `make install-test HOSTS=…` installs the
@@ -90,7 +90,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make dmg` — `platforms/macos/make-release.sh`: `package-local.sh` +
   `sign-notarize.sh` on a committed HEAD, then `dist/SHA256SUMS` and a
   Gatekeeper check. It **replaces `~/qlcconsole.app`**, keeping the old one
-  as `~/qlcconsole.app.prev`, and leaves `/Applications` alone (open the DMG
+  as `~/qlcconsole-prev.noindex/qlcconsole-<build>.app.prev`, and leaves `/Applications` alone (open the DMG
   and drag to update that one). No gate, no tag, nothing published. The DMG
   is made without driving Finder (`create-dmg --skip-jenkins`: a plain
   window, no background layout); `DMG_FINDER=1` brings back the laid-out
