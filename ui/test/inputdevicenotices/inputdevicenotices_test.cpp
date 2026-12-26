@@ -683,6 +683,22 @@ void InputDeviceNotices_Test::aDeviceStillMissingAfterAWakeIsSaidAgain()
     QCOMPARE(said.count(), 3);
 }
 
+void InputDeviceNotices_Test::anotherAppOnABoardIsSaid()
+{
+    InputDeviceNotices notices(m_doc);
+    notices.setSettleTime(60000);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    emit ss->boardTaken(1, QStringLiteral("X-Touch: Logic Pro is using this board too"), true);
+    emit ss->boardTaken(1, QStringLiteral("X-Touch: another app connected"), false);
+    emit ss->boardGivenBack(1, QStringLiteral("X-Touch: Logic Pro quit"));
+    QCOMPARE(said.count(), 3);
+    QCOMPARE(said.at(0), QVariantList({ QStringLiteral("X-Touch: Logic Pro is using this board too"), true }));
+    QCOMPARE(said.at(1).at(1).toBool(), false);
+    QCOMPARE(said.at(2), QVariantList({ QStringLiteral("X-Touch: Logic Pro quit"), false }));
+}
+
 void InputDeviceNotices_Test::anIgnoredStopDumpIsSaid()
 {
     DeskJobs jobs(m_doc);           // universe 2: STOP on 10, GO of Main on 11

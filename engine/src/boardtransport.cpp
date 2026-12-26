@@ -72,6 +72,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
            so a LATCH held as the cable went is let go (as ControlMap's Shift). */
         connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) {
             m_shift.remove(u);
+            m_asked[u].start();     // it may ask for its host by itself as it starts
             /* A board just plugged back (bench X28): its USB port is up before
                its firmware listens, so the lights, scribble strips and motors
                sent the moment the port opened can fall on deaf ears. Sent
@@ -2140,6 +2141,9 @@ void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QSt
             return;
         InputOutputMap *map = self->m_doc->inputOutputMap();
         OutputPatch *fb = map->feedbackPatch(universe);
+        // A device query held until the board spoke: asked now, not when it was queued.
+        if (msg.size() == 7 && msg.at(5) == 0x00)
+            self->m_asked[universe].start();
         const bool can = fb != nullptr && fb->plugin() != nullptr && fb->output() != QLCIOPlugin::invalidLine();
         const bool ok = can && fb->plugin()->sendShowControl(fb->output(), msg, QString(), 0);
         if (SurfaceSetup *ss = self->m_doc->surfaceSetup())
@@ -2155,8 +2159,18 @@ void BoardTransport::mcuHello(quint32 universe)
     OutputPatch *fb = m_doc->inputOutputMap()->feedbackPatch(universe);
     if (fb == nullptr || fb->plugin() == nullptr || fb->output() == QLCIOPlugin::invalidLine())
         return;
+    m_asked[universe].start();
     mcuSysEx(universe, QByteArray::fromHex("F000006614" "00" "F7"),
              tr("Mackie Control device query: is the board there?"));
+}
+
+bool BoardTransport::askedLately(quint32 universe) const
+{
+    // Held until it speaks (a replug): what it says first answers this app.
+    if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->isFeedbackHeld(universe))
+        return true;
+    const auto it = m_asked.constFind(universe);
+    return it != m_asked.constEnd() && it->isValid() && it->elapsed() < m_askedMs;
 }
 
 QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
