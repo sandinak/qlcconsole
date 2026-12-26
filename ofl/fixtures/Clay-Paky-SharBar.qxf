@@ -1,0 +1,667 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/clay-paky/sharbar</Name>
+  <Version>1.3.2</Version>
+  <Author>remyzik, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>Clay Paky</Manufacturer>
+ <Model>SharBar</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="9">Color temperature control deactivated</Capability>
+  <Capability Min="10" Max="255">Color temperature 8000…2500K</Capability>
+ </Channel>
+ <Channel Name="Color Macro">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="10" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="11" Max="11" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="12" Max="12" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="13" Max="13" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="14" Max="14" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="15" Max="15" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="16" Max="16">White 7000K (7000K)</Capability>
+  <Capability Min="17" Max="17">White 3700K (3700K)</Capability>
+  <Capability Min="18" Max="18">White 5000K (5000K)</Capability>
+  <Capability Min="19" Max="19" Preset="ColorMacro" Res1="#000000">Black</Capability>
+  <Capability Min="20" Max="22">Medium Yellow</Capability>
+  <Capability Min="23" Max="26">Straw Tint</Capability>
+  <Capability Min="27" Max="28">Surprise Peach</Capability>
+  <Capability Min="29" Max="29">Fire</Capability>
+  <Capability Min="30" Max="30">Medium Amber</Capability>
+  <Capability Min="31" Max="31">Gold Amber</Capability>
+  <Capability Min="32" Max="34">Dark Amber</Capability>
+  <Capability Min="35" Max="44">Sunrise Red</Capability>
+  <Capability Min="45" Max="45">Light Pink</Capability>
+  <Capability Min="46" Max="48">Medium Pink</Capability>
+  <Capability Min="49" Max="61">Pink Carnation</Capability>
+  <Capability Min="62" Max="67">Light Lavender</Capability>
+  <Capability Min="68" Max="77">Lavender</Capability>
+  <Capability Min="78" Max="88">Sky Blue</Capability>
+  <Capability Min="89" Max="99">Just Blue</Capability>
+  <Capability Min="100" Max="109">Dark Yellow Green</Capability>
+  <Capability Min="110" Max="111">Spring Yellow</Capability>
+  <Capability Min="112" Max="112">Light Amber</Capability>
+  <Capability Min="113" Max="113">Straw</Capability>
+  <Capability Min="114" Max="114">Deep Amber</Capability>
+  <Capability Min="115" Max="116">Orange</Capability>
+  <Capability Min="117" Max="117">Light Rose</Capability>
+  <Capability Min="118" Max="118">English Rose</Capability>
+  <Capability Min="119" Max="119">Light Salmon</Capability>
+  <Capability Min="120" Max="120">Middle Rose</Capability>
+  <Capability Min="121" Max="122">Dark Pink</Capability>
+  <Capability Min="123" Max="124">Magenta</Capability>
+  <Capability Min="125" Max="125">Peacock Blue</Capability>
+  <Capability Min="126" Max="126">Medium Blue Green</Capability>
+  <Capability Min="127" Max="127">Steel Blue</Capability>
+  <Capability Min="128" Max="128">Light Blue</Capability>
+  <Capability Min="129" Max="130">Dark Blue</Capability>
+  <Capability Min="131" Max="133">Leaf Green</Capability>
+  <Capability Min="134" Max="135">Dark Green</Capability>
+  <Capability Min="136" Max="137">Mauve</Capability>
+  <Capability Min="138" Max="141">Bright Pink</Capability>
+  <Capability Min="142" Max="144">Medium Blue</Capability>
+  <Capability Min="145" Max="145">Deep Golden Amber</Capability>
+  <Capability Min="146" Max="146">Pale Lavender</Capability>
+  <Capability Min="147" Max="148">Special Lavender</Capability>
+  <Capability Min="149" Max="150">Primary Green</Capability>
+  <Capability Min="151" Max="156">Bright Blue</Capability>
+  <Capability Min="157" Max="161">Apricot</Capability>
+  <Capability Min="162" Max="167">Pale Gold</Capability>
+  <Capability Min="168" Max="171">Deep Orange</Capability>
+  <Capability Min="172" Max="173">Bastard Amber</Capability>
+  <Capability Min="174" Max="174">Flame Red</Capability>
+  <Capability Min="175" Max="178">Daylight Blue</Capability>
+  <Capability Min="179" Max="179">Lilac Tint</Capability>
+  <Capability Min="180" Max="183">Deep Lavender</Capability>
+  <Capability Min="184" Max="190">Dark Steel Blue</Capability>
+  <Capability Min="191" Max="206">Congo Blue</Capability>
+  <Capability Min="207" Max="207">Alice Blue</Capability>
+  <Capability Min="208" Max="208">Dirty White</Capability>
+  <Capability Min="209" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="3" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="4" Max="69" Preset="StrobeFreqRange" Res1="1" Res2="20">Strobe 1…20Hz</Capability>
+  <Capability Min="70" Max="74" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="75" Max="140" Preset="PulseFreqRange" Res1="0.5" Res2="20">Pulse strobe 0.5…20Hz</Capability>
+  <Capability Min="141" Max="206" Preset="PulseFreqRange" Res1="24" Res2="0.5">Pulse strobe 24…0.5Hz</Capability>
+  <Capability Min="207" Max="211" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="212" Max="224" Preset="StrobeRandom">Random strobe slow</Capability>
+  <Capability Min="225" Max="237" Preset="StrobeRandom">Random strobe 50% speed</Capability>
+  <Capability Min="238" Max="250" Preset="StrobeRandom">Random strobe fast</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityMasterDimmerFine"/>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Function">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="102">No function</Capability>
+  <Capability Min="103" Max="105">Enable pixel engine</Capability>
+  <Capability Min="106" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="25">No function</Capability>
+  <Capability Min="26" Max="76" Preset="ResetZoom">Zoom reset (hold 5s)</Capability>
+  <Capability Min="77" Max="127" Preset="ResetPanTilt">Pan / tilt reset (hold 5s)</Capability>
+  <Capability Min="128" Max="255" Preset="ResetAll">Complete reset (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Pixel Macro">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="31">Pixel macro 1</Capability>
+  <Capability Min="32" Max="47">Pixel macro 2</Capability>
+  <Capability Min="48" Max="63">Pixel macro 3</Capability>
+  <Capability Min="64" Max="79">Pixel macro 4</Capability>
+  <Capability Min="80" Max="95">Pixel macro 5</Capability>
+  <Capability Min="96" Max="111">Pixel macro 6</Capability>
+  <Capability Min="112" Max="127">Pixel macro 7</Capability>
+  <Capability Min="128" Max="143">Pixel macro 8</Capability>
+  <Capability Min="144" Max="159">Pixel macro 9</Capability>
+  <Capability Min="160" Max="175">Pixel macro 10</Capability>
+  <Capability Min="176" Max="191">Pixel macro 11</Capability>
+  <Capability Min="192" Max="207">Pixel macro 12</Capability>
+  <Capability Min="208" Max="223">Pixel macro 13</Capability>
+  <Capability Min="224" Max="239">Pixel macro 14</Capability>
+  <Capability Min="240" Max="255">Pixel macro 15</Capability>
+ </Channel>
+ <Channel Name="Pixel Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="FastToSlow">Effect speed fast…slow</Capability>
+ </Channel>
+ <Channel Name="Pixel Macro Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Mirror Macro">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="31">Mirror macro 1</Capability>
+  <Capability Min="32" Max="47">Mirror macro 2</Capability>
+  <Capability Min="48" Max="63">Mirror macro 3</Capability>
+  <Capability Min="64" Max="79">Mirror macro 4</Capability>
+  <Capability Min="80" Max="95">Mirror macro 5</Capability>
+  <Capability Min="96" Max="111">Mirror macro 6</Capability>
+  <Capability Min="112" Max="127">Mirror macro 7</Capability>
+  <Capability Min="128" Max="143">Mirror macro 8</Capability>
+  <Capability Min="144" Max="159">Mirror macro 9</Capability>
+  <Capability Min="160" Max="175">Mirror macro 10</Capability>
+  <Capability Min="176" Max="191">Mirror macro 11</Capability>
+  <Capability Min="192" Max="207">Mirror macro 12</Capability>
+  <Capability Min="208" Max="223">Mirror macro 13</Capability>
+  <Capability Min="224" Max="239">Mirror macro 14</Capability>
+  <Capability Min="240" Max="255">Mirror macro 15</Capability>
+ </Channel>
+ <Channel Name="Mirror Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="FastToSlow">Effect speed fast…slow</Capability>
+ </Channel>
+ <Channel Name="Mirror Macro Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Pan 1" Preset="PositionPan"/>
+ <Channel Name="Pan 2" Preset="PositionPan"/>
+ <Channel Name="Pan 3" Preset="PositionPan"/>
+ <Channel Name="Pan 4" Preset="PositionPan"/>
+ <Channel Name="Pan 5" Preset="PositionPan"/>
+ <Channel Name="Pan 6" Preset="PositionPan"/>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Red 5" Preset="IntensityRed"/>
+ <Channel Name="Red 6" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Green 5" Preset="IntensityGreen"/>
+ <Channel Name="Green 6" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue 5" Preset="IntensityBlue"/>
+ <Channel Name="Blue 6" Preset="IntensityBlue"/>
+ <Channel Name="White 1" Preset="IntensityWhite"/>
+ <Channel Name="White 2" Preset="IntensityWhite"/>
+ <Channel Name="White 3" Preset="IntensityWhite"/>
+ <Channel Name="White 4" Preset="IntensityWhite"/>
+ <Channel Name="White 5" Preset="IntensityWhite"/>
+ <Channel Name="White 6" Preset="IntensityWhite"/>
+ <Mode Name="Standard">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Head>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Shape">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Channel Number="24">Pixel Macro</Channel>
+  <Channel Number="25">Pixel Macro Speed</Channel>
+  <Channel Number="26">Pixel Macro Offset</Channel>
+  <Channel Number="27">Mirror Macro</Channel>
+  <Channel Number="28">Mirror Macro Speed</Channel>
+  <Channel Number="29">Mirror Macro Offset</Channel>
+  <Head>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Standard + Pixel RGB">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Channel Number="24">Red 1</Channel>
+  <Channel Number="25">Green 1</Channel>
+  <Channel Number="26">Blue 1</Channel>
+  <Channel Number="27">Red 2</Channel>
+  <Channel Number="28">Green 2</Channel>
+  <Channel Number="29">Blue 2</Channel>
+  <Channel Number="30">Red 3</Channel>
+  <Channel Number="31">Green 3</Channel>
+  <Channel Number="32">Blue 3</Channel>
+  <Channel Number="33">Red 4</Channel>
+  <Channel Number="34">Green 4</Channel>
+  <Channel Number="35">Blue 4</Channel>
+  <Channel Number="36">Red 5</Channel>
+  <Channel Number="37">Green 5</Channel>
+  <Channel Number="38">Blue 5</Channel>
+  <Channel Number="39">Red 6</Channel>
+  <Channel Number="40">Green 6</Channel>
+  <Channel Number="41">Blue 6</Channel>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Shape + Pixel RGB">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Channel Number="24">Pixel Macro</Channel>
+  <Channel Number="25">Pixel Macro Speed</Channel>
+  <Channel Number="26">Pixel Macro Offset</Channel>
+  <Channel Number="27">Mirror Macro</Channel>
+  <Channel Number="28">Mirror Macro Speed</Channel>
+  <Channel Number="29">Mirror Macro Offset</Channel>
+  <Channel Number="30">Red 1</Channel>
+  <Channel Number="31">Green 1</Channel>
+  <Channel Number="32">Blue 1</Channel>
+  <Channel Number="33">Red 2</Channel>
+  <Channel Number="34">Green 2</Channel>
+  <Channel Number="35">Blue 2</Channel>
+  <Channel Number="36">Red 3</Channel>
+  <Channel Number="37">Green 3</Channel>
+  <Channel Number="38">Blue 3</Channel>
+  <Channel Number="39">Red 4</Channel>
+  <Channel Number="40">Green 4</Channel>
+  <Channel Number="41">Blue 4</Channel>
+  <Channel Number="42">Red 5</Channel>
+  <Channel Number="43">Green 5</Channel>
+  <Channel Number="44">Blue 5</Channel>
+  <Channel Number="45">Red 6</Channel>
+  <Channel Number="46">Green 6</Channel>
+  <Channel Number="47">Blue 6</Channel>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Standard + Pixel RGBW">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Channel Number="24">Red 1</Channel>
+  <Channel Number="25">Green 1</Channel>
+  <Channel Number="26">Blue 1</Channel>
+  <Channel Number="27">White 1</Channel>
+  <Channel Number="28">Red 2</Channel>
+  <Channel Number="29">Green 2</Channel>
+  <Channel Number="30">Blue 2</Channel>
+  <Channel Number="31">White 2</Channel>
+  <Channel Number="32">Red 3</Channel>
+  <Channel Number="33">Green 3</Channel>
+  <Channel Number="34">Blue 3</Channel>
+  <Channel Number="35">White 3</Channel>
+  <Channel Number="36">Red 4</Channel>
+  <Channel Number="37">Green 4</Channel>
+  <Channel Number="38">Blue 4</Channel>
+  <Channel Number="39">White 4</Channel>
+  <Channel Number="40">Red 5</Channel>
+  <Channel Number="41">Green 5</Channel>
+  <Channel Number="42">Blue 5</Channel>
+  <Channel Number="43">White 5</Channel>
+  <Channel Number="44">Red 6</Channel>
+  <Channel Number="45">Green 6</Channel>
+  <Channel Number="46">Blue 6</Channel>
+  <Channel Number="47">White 6</Channel>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Shape + Pixel RGBW">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Macro</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Dimmer</Channel>
+  <Channel Number="12">Dimmer fine</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Tilt</Channel>
+  <Channel Number="15">Tilt fine</Channel>
+  <Channel Number="16">Pan 1</Channel>
+  <Channel Number="17">Pan 2</Channel>
+  <Channel Number="18">Pan 3</Channel>
+  <Channel Number="19">Pan 4</Channel>
+  <Channel Number="20">Pan 5</Channel>
+  <Channel Number="21">Pan 6</Channel>
+  <Channel Number="22">Function</Channel>
+  <Channel Number="23">Reset</Channel>
+  <Channel Number="24">Pixel Macro</Channel>
+  <Channel Number="25">Pixel Macro Speed</Channel>
+  <Channel Number="26">Pixel Macro Offset</Channel>
+  <Channel Number="27">Mirror Macro</Channel>
+  <Channel Number="28">Mirror Macro Speed</Channel>
+  <Channel Number="29">Mirror Macro Offset</Channel>
+  <Channel Number="30">Red 1</Channel>
+  <Channel Number="31">Green 1</Channel>
+  <Channel Number="32">Blue 1</Channel>
+  <Channel Number="33">White 1</Channel>
+  <Channel Number="34">Red 2</Channel>
+  <Channel Number="35">Green 2</Channel>
+  <Channel Number="36">Blue 2</Channel>
+  <Channel Number="37">White 2</Channel>
+  <Channel Number="38">Red 3</Channel>
+  <Channel Number="39">Green 3</Channel>
+  <Channel Number="40">Blue 3</Channel>
+  <Channel Number="41">White 3</Channel>
+  <Channel Number="42">Red 4</Channel>
+  <Channel Number="43">Green 4</Channel>
+  <Channel Number="44">Blue 4</Channel>
+  <Channel Number="45">White 4</Channel>
+  <Channel Number="46">Red 5</Channel>
+  <Channel Number="47">Green 5</Channel>
+  <Channel Number="48">Blue 5</Channel>
+  <Channel Number="49">White 5</Channel>
+  <Channel Number="50">Red 6</Channel>
+  <Channel Number="51">Green 6</Channel>
+  <Channel Number="52">Blue 6</Channel>
+  <Channel Number="53">White 6</Channel>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="6× 30W RGBW LED (Osram Ostar Stage II LE RTDUW S2WN)" Lumens="0" ColourTemperature="6000"/>
+  <Dimensions Weight="15" Width="1000" Height="263" Depth="170"/>
+  <Lens Name="Other" DegreesMin="2" DegreesMax="12"/>
+  <Focus Type="Head" PanMax="60" TiltMax="240"/>
+  <Layout Width="6" Height="1"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="300"/>
+ </Physical>
+</FixtureDefinition>

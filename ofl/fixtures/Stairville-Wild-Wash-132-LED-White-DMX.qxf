@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/stairville/wild-wash-132-led-white-dmx</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Stairville</Manufacturer>
+ <Model>Wild Wash 132 LED White DMX</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…510ms</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe Advanced">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="33" Preset="PulseSlowToFast">Random pulse strobe slow…fast</Capability>
+  <Capability Min="34" Max="56" Preset="RampUpSlowToFast">Random ramp up strobe slow…fast</Capability>
+  <Capability Min="57" Max="79" Preset="RampDownSlowToFast">Random ramp down strobe slow…fast</Capability>
+  <Capability Min="80" Max="102" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="103" Max="127">Spikes strobe effect 5…1s</Capability>
+  <Capability Min="128" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">Sound sensitivity off</Capability>
+  <Capability Min="6" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Mode Name="1-channel">
+  <Channel Number="0">Strobe</Channel>
+ </Mode>
+ <Mode Name="2-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+ </Mode>
+ <Mode Name="3-channel 1">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+ </Mode>
+ <Mode Name="3-channel 2">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Shutter / Strobe Advanced</Channel>
+  <Channel Number="2">Sound Sensitivity</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="132× 0.2W cold white LED" Lumens="0" ColourTemperature="6000"/>
+  <Dimensions Weight="1.05" Width="310" Height="70" Depth="70"/>
+  <Lens Name="Other" DegreesMin="75" DegreesMax="75"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="30"/>
+ </Physical>
+</FixtureDefinition>

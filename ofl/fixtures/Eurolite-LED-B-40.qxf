@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-b-40</Name>
+  <Version>1.3.2</Version>
+  <Author>Charlélie Desmet, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED B-40</Model>
+ <Type>Laser</Type>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="15">Red / Red / Red</Capability>
+  <Capability Min="16" Max="26">Green / Green / Green</Capability>
+  <Capability Min="27" Max="37">Blue / Blue / Blue</Capability>
+  <Capability Min="38" Max="48">White / White / White</Capability>
+  <Capability Min="49" Max="59">Red / Green / Blue</Capability>
+  <Capability Min="60" Max="70">Red / Green / White</Capability>
+  <Capability Min="71" Max="81">Red / Blue / White</Capability>
+  <Capability Min="82" Max="92">Green / Blue / White</Capability>
+  <Capability Min="93" Max="103">Yellow / Pink / Light Red</Capability>
+  <Capability Min="104" Max="114">Yellow / Cyan / Light Green</Capability>
+  <Capability Min="115" Max="125">Pink / Cyan / Light Blue</Capability>
+  <Capability Min="126" Max="136">Light Red / Light Green / Light Blue</Capability>
+  <Capability Min="137" Max="147">Yellow / Yellow / Yellow</Capability>
+  <Capability Min="148" Max="158">Pink / Pink / Pink</Capability>
+  <Capability Min="159" Max="169">Light Red / Light Red / Light Red</Capability>
+  <Capability Min="170" Max="180">Cyan / Cyan / Cyan</Capability>
+  <Capability Min="181" Max="191">Light Green / Light Green / Light Green</Capability>
+  <Capability Min="192" Max="202">Light Blue / Light Blue / Light Blue</Capability>
+  <Capability Min="203" Max="213">White / White / White</Capability>
+  <Capability Min="214" Max="224">Light Yellow / Light Yellow / Light Yellow</Capability>
+  <Capability Min="225" Max="235">Light Cyan / Light Cyan / Light Cyan</Capability>
+  <Capability Min="236" Max="246">White / Light Cyan / Light Yellow</Capability>
+  <Capability Min="247" Max="255">Full White / Full White / Full White</Capability>
+ </Channel>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Laser">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="46" Preset="ColorMacro" Res1="#ff0000">Laser Red</Capability>
+  <Capability Min="47" Max="87" Preset="ColorMacro" Res1="#00ff00">Laser Green</Capability>
+  <Capability Min="88" Max="128" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Laser Red + Green</Capability>
+  <Capability Min="129" Max="169" Preset="ColorDoubleMacro" Res1="#800000" Res2="#00ff00">Laser Red Strobe + Green</Capability>
+  <Capability Min="170" Max="210" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#008000">Laser Red + Green Strobe</Capability>
+  <Capability Min="211" Max="255" Preset="ColorDoubleMacro" Res1="#800000" Res2="#008000">Laser Red + Green Strobe alternating</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="40">Program 1</Capability>
+  <Capability Min="41" Max="76">Program 2</Capability>
+  <Capability Min="77" Max="112">Program 3</Capability>
+  <Capability Min="113" Max="148">Program 4</Capability>
+  <Capability Min="149" Max="184">Program 5</Capability>
+  <Capability Min="185" Max="220">Program 6</Capability>
+  <Capability Min="221" Max="255">Program 7</Capability>
+ </Channel>
+ <Channel Name="Auto Programs Speed">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="250" Preset="SlowToFast">Effect speed slow…fast</Capability>
+  <Capability Min="251" Max="255">Sound control</Capability>
+ </Channel>
+ <Channel Name="Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="127" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="128" Max="128" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="129" Max="255" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="LED Group 1 Red" Preset="IntensityRed"/>
+ <Channel Name="LED Group 2 Red" Preset="IntensityRed"/>
+ <Channel Name="LED Group 3 Red" Preset="IntensityRed"/>
+ <Channel Name="LED Red" Preset="IntensityRed"/>
+ <Channel Name="LED Group 1 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED Group 2 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED Group 3 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED Green" Preset="IntensityGreen"/>
+ <Channel Name="LED Group 1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED Group 2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED Group 3 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED Group 1 White" Preset="IntensityWhite"/>
+ <Channel Name="LED Group 2 White" Preset="IntensityWhite"/>
+ <Channel Name="LED Group 3 White" Preset="IntensityWhite"/>
+ <Channel Name="LED White" Preset="IntensityWhite"/>
+ <Channel Name="LED Group 1 Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+  <Capability Min="251" Max="255">Strobe sound-controlled</Capability>
+ </Channel>
+ <Channel Name="LED Group 2 Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+  <Capability Min="251" Max="255">Strobe sound-controlled</Capability>
+ </Channel>
+ <Channel Name="LED Group 3 Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+  <Capability Min="251" Max="255">Strobe sound-controlled</Capability>
+ </Channel>
+ <Channel Name="LED Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+  <Capability Min="251" Max="255">Strobe sound-controlled</Capability>
+ </Channel>
+ <Channel Name="Laser Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+  <Capability Min="251" Max="255">Strobe sound-controlled</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Auto Programs</Channel>
+  <Channel Number="1">Auto Programs Speed</Channel>
+  <Channel Number="2">Rotation</Channel>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">LED Red</Channel>
+  <Channel Number="1">LED Green</Channel>
+  <Channel Number="2">LED Blue</Channel>
+  <Channel Number="3">LED White</Channel>
+  <Channel Number="4">Color Presets</Channel>
+  <Channel Number="5">Master Dimmer</Channel>
+  <Channel Number="6">LED Strobe</Channel>
+  <Channel Number="7">Laser</Channel>
+  <Channel Number="8">Laser Strobe</Channel>
+  <Channel Number="9">Rotation</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="22 Channel">
+  <Channel Number="0">LED Group 1 Red</Channel>
+  <Channel Number="1">LED Group 1 Green</Channel>
+  <Channel Number="2">LED Group 1 Blue</Channel>
+  <Channel Number="3">LED Group 1 White</Channel>
+  <Channel Number="4">LED Group 1 Strobe</Channel>
+  <Channel Number="5">LED Group 2 Red</Channel>
+  <Channel Number="6">LED Group 2 Green</Channel>
+  <Channel Number="7">LED Group 2 Blue</Channel>
+  <Channel Number="8">LED Group 2 White</Channel>
+  <Channel Number="9">LED Group 2 Strobe</Channel>
+  <Channel Number="10">LED Group 3 Red</Channel>
+  <Channel Number="11">LED Group 3 Green</Channel>
+  <Channel Number="12">LED Group 3 Blue</Channel>
+  <Channel Number="13">LED Group 3 White</Channel>
+  <Channel Number="14">LED Group 3 Strobe</Channel>
+  <Channel Number="15">Color Presets</Channel>
+  <Channel Number="16">Master Dimmer</Channel>
+  <Channel Number="17">Laser</Channel>
+  <Channel Number="18">Laser Strobe</Channel>
+  <Channel Number="19">Auto Programs</Channel>
+  <Channel Number="20">Auto Programs Speed</Channel>
+  <Channel Number="21">Rotation</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="5× 8W QCL RGBW LEDs, red laser (650nm, 95.88mW), green laser (532nm, 39.44mW)" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4" Width="310" Height="310" Depth="390"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="5" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="65"/>
+ </Physical>
+</FixtureDefinition>

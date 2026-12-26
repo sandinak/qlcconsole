@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/litegear/s2-litemat-2l</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>LiteGear</Manufacturer>
+ <Model>S2 LiteMat 2L</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Dimmer 2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2 fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Temperature fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Color Temperature</Capability>
+ </Channel>
+ <Channel Name="Color Temperature 2" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Temperature 2 fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Color Temperature 2</Capability>
+ </Channel>
+ <Mode Name="Single 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+ </Mode>
+ <Mode Name="Single 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+ </Mode>
+ <Mode Name="Double 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Dimmer 2</Channel>
+  <Channel Number="3">Color Temperature 2</Channel>
+ </Mode>
+ <Mode Name="Double 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Dimmer 2</Channel>
+  <Channel Number="5">Dimmer 2 fine</Channel>
+  <Channel Number="6">Color Temperature 2</Channel>
+  <Channel Number="7">Color Temperature 2 fine</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="5470" ColourTemperature="0"/>
+  <Dimensions Weight="1.6" Width="1016" Height="292" Depth="23"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/litecraft/washx-432-sw</Name>
+  <Version>1.3.2</Version>
+  <Author>Julian Vogel</Author>
+ </Creator>
+ <Manufacturer>Litecraft</Manufacturer>
+ <Model>WashX.432 sw</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="204">Color temperature 3000…6400K</Capability>
+  <Capability Min="205" Max="255" Preset="ColorMacro" Res1="#ffffff">LEDs 100%</Capability>
+ </Channel>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Cold White" Preset="IntensityWhite"/>
+ <Channel Name="Warm White" Preset="IntensityWhite"/>
+ <Mode Name="2-channel Macro + Dimmer">
+  <Channel Number="0">Color Temperature</Channel>
+  <Channel Number="1">Intensity</Channel>
+ </Mode>
+ <Mode Name="2-channel Cold White + Warm White">
+  <Channel Number="0">Cold White</Channel>
+  <Channel Number="1">Warm White</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="432x Multichip LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.5" Width="370" Height="227" Depth="113"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="120"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/tomshine/3-led-par-light-rgbuv</Name>
+  <Version>1.3.2</Version>
+  <Author>Paul Rogalski</Author>
+ </Creator>
+ <Manufacturer>Tomshine</Manufacturer>
+ <Model>3 LED Par Light RGBUV</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Special Functions">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="50">Static Color</Capability>
+  <Capability Min="51" Max="100" Preset="Alias">
+   Color jump
+   <Alias Mode="8-channel" Channel="No Function" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="101" Max="150" Preset="Alias">
+   Color fade
+   <Alias Mode="8-channel" Channel="No Function" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="151" Max="200">Color jump sound-controlled</Capability>
+  <Capability Min="201" Max="255" Preset="Alias">
+   Strobe
+   <Alias Mode="8-channel" Channel="No Function" With="Strobe Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="39" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="40" Max="49" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="50" Max="59" Preset="ColorMacro" Res1="#008000">Green</Capability>
+  <Capability Min="60" Max="69" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="70" Max="79" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="80" Max="89" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="90" Max="99" Preset="ColorMacro" Res1="#800080">Purple</Capability>
+  <Capability Min="100" Max="109" Preset="ColorMacro" Res1="#ffc0cb">Pink</Capability>
+  <Capability Min="110" Max="119" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#008000">Red + Green</Capability>
+  <Capability Min="120" Max="129" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red + Blue</Capability>
+  <Capability Min="130" Max="139" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#800080">Red + UV</Capability>
+  <Capability Min="140" Max="149" Preset="ColorDoubleMacro" Res1="#008000" Res2="#0000ff">Green + Blue</Capability>
+  <Capability Min="150" Max="159" Preset="ColorDoubleMacro" Res1="#008000" Res2="#800080">Green + UV</Capability>
+  <Capability Min="160" Max="169" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#800080">Blue + UV</Capability>
+  <Capability Min="170" Max="179">Red + Green + UV</Capability>
+  <Capability Min="180" Max="189">Red + Blue + UV</Capability>
+  <Capability Min="190" Max="199">Green + Blue + UV</Capability>
+  <Capability Min="200" Max="209">Red + Green + Blue</Capability>
+  <Capability Min="210" Max="255">Red + Green + Blue + UV</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Strobe speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="No Function" Preset="NoFunction"/>
+ <Mode Name="8-channel">
+  <Channel Number="0">Special Functions</Channel>
+  <Channel Number="1">Color Presets</Channel>
+  <Channel Number="2">No Function</Channel>
+  <Channel Number="3">Dimmer</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">UV</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="3x 4W LED (RGBUV)" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="0.595" Width="140" Height="140" Depth="140"/>
+  <Lens Name="Other" DegreesMin="40" DegreesMax="40"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="15"/>
+ </Physical>
+</FixtureDefinition>

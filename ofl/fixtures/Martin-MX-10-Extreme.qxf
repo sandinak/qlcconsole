@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/martin/mx-10-extreme</Name>
+  <Version>1.3.2</Version>
+  <Author>Ken Harris, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Martin</Manufacturer>
+ <Model>MX-10 Extreme</Model>
+ <Type>Scanner</Type>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="19" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="20" Max="49" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="50" Max="72" Preset="StrobeFastToSlow">Strobe fast…slow</Capability>
+  <Capability Min="73" Max="79" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="80" Max="99" Preset="PulseFastToSlow">Pulse strobe fast…slow (Opening pulse)</Capability>
+  <Capability Min="100" Max="119" Preset="PulseFastToSlow">Pulse strobe fast…slow (Closing pulse)</Capability>
+  <Capability Min="120" Max="127" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="128" Max="147" Preset="StrobeRandom">Random strobe fast</Capability>
+  <Capability Min="148" Max="167" Preset="StrobeRandom">Random strobe 50% speed</Capability>
+  <Capability Min="168" Max="187" Preset="StrobeRandom">Random strobe slow</Capability>
+  <Capability Min="188" Max="190" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="191" Max="193">Random pulse strobe fast (Opening pulse)</Capability>
+  <Capability Min="194" Max="196">Random pulse strobe slow (Opening pulse)</Capability>
+  <Capability Min="197" Max="199">Random pulse strobe fast (Closing pulse)</Capability>
+  <Capability Min="200" Max="202">Random pulse strobe slow (Closing pulse)</Capability>
+  <Capability Min="203" Max="207" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="208" Max="217" Preset="ResetGobo">Reset; if this command is disabled in the menu, it can be executed only if the CTC filter, prism with no rotation, and open gobo are selected (hold 5s)</Capability>
+  <Capability Min="218" Max="227" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="228" Max="237" Preset="LampOn">Lamp on</Capability>
+  <Capability Min="238" Max="247" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="248" Max="255" Preset="LampOff">Lamp off; if this command is disabled in the menu, it can be executed only if the CTC filter, prism with no rotation, and open gobo are selected (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="1" Max="11">Open … CTC</Capability>
+  <Capability Min="12" Max="12">CTC</Capability>
+  <Capability Min="13" Max="23">CTC … Yellow 603</Capability>
+  <Capability Min="24" Max="24" Preset="ColorMacro" Res1="#ffff00">Yellow 603</Capability>
+  <Capability Min="25" Max="35" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#5badff">Yellow 603 … Blue 104</Capability>
+  <Capability Min="36" Max="36" Preset="ColorMacro" Res1="#5badff">Blue 104</Capability>
+  <Capability Min="37" Max="47" Preset="ColorDoubleMacro" Res1="#5badff" Res2="#ff80ca">Blue 104 … Pink 312</Capability>
+  <Capability Min="48" Max="48" Preset="ColorMacro" Res1="#ff80ca">Pink 312</Capability>
+  <Capability Min="49" Max="59" Preset="ColorDoubleMacro" Res1="#ff80ca" Res2="#00ff00">Pink 312 … Green 206</Capability>
+  <Capability Min="60" Max="60" Preset="ColorMacro" Res1="#00ff00">Green 206</Capability>
+  <Capability Min="61" Max="71" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#0000aa">Green 206 … Blue 108</Capability>
+  <Capability Min="72" Max="72" Preset="ColorMacro" Res1="#0000aa">Blue 108</Capability>
+  <Capability Min="73" Max="83" Preset="ColorDoubleMacro" Res1="#0000aa" Res2="#ff0000">Blue 108 … Red 301</Capability>
+  <Capability Min="84" Max="84" Preset="ColorMacro" Res1="#ff0000">Red 301</Capability>
+  <Capability Min="85" Max="95" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ff00ff">Red 301 … Magenta 507</Capability>
+  <Capability Min="96" Max="96" Preset="ColorMacro" Res1="#ff00ff">Magenta 507</Capability>
+  <Capability Min="97" Max="107" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#0000ff">Magenta 507 … Blue 101</Capability>
+  <Capability Min="108" Max="108" Preset="ColorMacro" Res1="#0000ff">Blue 101</Capability>
+  <Capability Min="109" Max="119" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ffaa00">Blue 101 … Orange 306</Capability>
+  <Capability Min="120" Max="120" Preset="ColorMacro" Res1="#ffaa00">Orange 306</Capability>
+  <Capability Min="121" Max="131" Preset="ColorDoubleMacro" Res1="#ffaa00" Res2="#1dff00">Orange 306 … Dark green</Capability>
+  <Capability Min="132" Max="132" Preset="ColorMacro" Res1="#1dff00">Dark green</Capability>
+  <Capability Min="133" Max="143" Preset="ColorDoubleMacro" Res1="#1dff00" Res2="#9200ff">Dark green … Purple 502</Capability>
+  <Capability Min="144" Max="144" Preset="ColorMacro" Res1="#9200ff">Purple 502</Capability>
+  <Capability Min="145" Max="155" Preset="ColorDoubleMacro" Res1="#9200ff" Res2="#ffffff">Purple 502 … Open</Capability>
+  <Capability Min="156" Max="159" Preset="ColorMacro" Res1="#9200ff">Purple 502</Capability>
+  <Capability Min="160" Max="163" Preset="ColorMacro" Res1="#1dff00">Dark green</Capability>
+  <Capability Min="164" Max="167" Preset="ColorMacro" Res1="#ffaa00">Orange 306</Capability>
+  <Capability Min="168" Max="171" Preset="ColorMacro" Res1="#0000ff">Blue 101</Capability>
+  <Capability Min="172" Max="175" Preset="ColorMacro" Res1="#ff00ff">Magenta 507</Capability>
+  <Capability Min="176" Max="179" Preset="ColorMacro" Res1="#ff0000">Red 301</Capability>
+  <Capability Min="180" Max="183" Preset="ColorMacro" Res1="#0000aa">Blue 108</Capability>
+  <Capability Min="184" Max="187" Preset="ColorMacro" Res1="#00ff00">Green 206</Capability>
+  <Capability Min="188" Max="191" Preset="ColorMacro" Res1="#ff80ca">Pink 312</Capability>
+  <Capability Min="192" Max="195" Preset="ColorMacro" Res1="#5badff">Blue 104</Capability>
+  <Capability Min="196" Max="199" Preset="ColorMacro" Res1="#ffff00">Yellow 603</Capability>
+  <Capability Min="200" Max="203">CTC</Capability>
+  <Capability Min="204" Max="207" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="208" Max="226" Preset="RotationClockwiseFastToSlow">Color Wheel rotation CW fast…slow</Capability>
+  <Capability Min="227" Max="245" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+  <Capability Min="246" Max="248">Random color fast</Capability>
+  <Capability Min="249" Max="251">Random color 50% speed</Capability>
+  <Capability Min="252" Max="255">Random color slow</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="4" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="5" Max="9" Preset="GoboMacro">Gobo Eclipse</Capability>
+  <Capability Min="10" Max="14" Preset="GoboMacro">Gobo Shark bar</Capability>
+  <Capability Min="15" Max="19" Preset="GoboMacro">Gobo Phat fan</Capability>
+  <Capability Min="20" Max="24" Preset="GoboMacro">Gobo Tail spin</Capability>
+  <Capability Min="25" Max="29" Preset="GoboMacro">Gobo Sun</Capability>
+  <Capability Min="30" Max="34" Preset="GoboMacro">Gobo Triangle</Capability>
+  <Capability Min="35" Max="39" Preset="GoboMacro">Gobo Oriental fire</Capability>
+  <Capability Min="40" Max="44" Preset="GoboMacro">Gobo Paint mix</Capability>
+  <Capability Min="45" Max="49" Preset="Alias">
+   Open
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="50" Max="54" Preset="Alias">
+   Gobo Eclipse
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="55" Max="59" Preset="Alias">
+   Gobo Shark bar
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="60" Max="64" Preset="Alias">
+   Gobo Phat fan
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="65" Max="69" Preset="Alias">
+   Gobo Tail spin
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="70" Max="74" Preset="Alias">
+   Gobo Sun
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="75" Max="79" Preset="Alias">
+   Gobo Triangle
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="80" Max="84" Preset="Alias">
+   Gobo Oriental fire
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="85" Max="89" Preset="Alias">
+   Gobo Paint mix
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="90" Max="104" Preset="Alias">
+   Gobo Oriental fire shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="105" Max="119" Preset="Alias">
+   Gobo Triangle shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="120" Max="134" Preset="Alias">
+   Gobo Sun shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="135" Max="149" Preset="Alias">
+   Gobo Tail spin shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="150" Max="164" Preset="Alias">
+   Gobo Phat fan shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="165" Max="179" Preset="Alias">
+   Gobo Shark bar shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="180" Max="194" Preset="Alias">
+   Gobo Eclipse shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="195" Max="209" Preset="Alias">
+   Open shake slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="210" Max="232" Preset="Alias">
+   Gobo Wheel rotation CW slow…fast
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+  <Capability Min="233" Max="255" Preset="Alias">
+   Gobo Wheel rotation CCW fast…slow
+   <Alias Mode="13-channel" Channel="Gobo Indexing" With="Gobo Rotation"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Gobo Indexing" Preset="GoboWheel"/>
+ <Channel Name="Gobo Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="2" Preset="RotationStop">Gobo Wheel rotation stop</Capability>
+  <Capability Min="3" Max="127" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+  <Capability Min="128" Max="253" Preset="RotationCounterClockwiseFastToSlow">Gobo Wheel rotation CCW fast…slow</Capability>
+  <Capability Min="254" Max="255" Preset="RotationStop">Gobo Wheel rotation stop</Capability>
+ </Channel>
+ <Channel Name="Focus" Preset="BeamFocusFarNear"/>
+ <Channel Name="Prism">
+  <Group Byte="0">Prism</Group>
+  <Capability Min="0" Max="19" Preset="PrismEffectOff">No function</Capability>
+  <Capability Min="20" Max="79" Preset="PrismEffectOn">Prism CCW fast…slow (3-facet)</Capability>
+  <Capability Min="80" Max="89" Preset="PrismEffectOn">Prism stop (3-facet)</Capability>
+  <Capability Min="90" Max="149" Preset="PrismEffectOn">Prism CW slow…fast (3-facet)</Capability>
+  <Capability Min="150" Max="215" Preset="PrismEffectOff">No function</Capability>
+  <Capability Min="216" Max="220">Prism Macro 1</Capability>
+  <Capability Min="221" Max="225">Prism Macro 2</Capability>
+  <Capability Min="226" Max="230">Prism Macro 3</Capability>
+  <Capability Min="231" Max="235">Prism Macro 4</Capability>
+  <Capability Min="236" Max="240">Prism Macro 5</Capability>
+  <Capability Min="241" Max="245">Prism Macro 6</Capability>
+  <Capability Min="246" Max="250">Prism Macro 7</Capability>
+  <Capability Min="251" Max="255">Prism Macro 8</Capability>
+ </Channel>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="2">Pan/tilt movement fast (Tracking)</Capability>
+  <Capability Min="3" Max="245" Preset="FastToSlow">Pan/tilt movement fast…slow</Capability>
+  <Capability Min="246" Max="248">Pan/tilt movement slow (Tracking, PTSP NORM (menu override))</Capability>
+  <Capability Min="249" Max="251">Pan/tilt movement fast (Tracking, PTSP FAST (menu override))</Capability>
+  <Capability Min="252" Max="255">Blackout while moving</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="2">Tracking mode; only for Dimmer, Focus, Color, Gobo Indexing</Capability>
+  <Capability Min="3" Max="245">Speed; only for Dimmer, Focus, Color, Gobo Indexing fast…slow</Capability>
+  <Capability Min="246" Max="248">Tracking/Normal, SCUT OFF (menu override); only for Color, Gobo Selection</Capability>
+  <Capability Min="249" Max="251">Tracking/Normal, SCUT ON (menu override); only for Color, Gobo Selection</Capability>
+  <Capability Min="252" Max="255">Blackout while moving</Capability>
+ </Channel>
+ <Mode Name="13-channel">
+  <Channel Number="0">Shutter / Strobe</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Color Wheel</Channel>
+  <Channel Number="3">Gobo Wheel</Channel>
+  <Channel Number="4">Gobo Indexing</Channel>
+  <Channel Number="5">Focus</Channel>
+  <Channel Number="6">Prism</Channel>
+  <Channel Number="7">Pan</Channel>
+  <Channel Number="8">Pan fine</Channel>
+  <Channel Number="9">Tilt</Channel>
+  <Channel Number="10">Tilt fine</Channel>
+  <Channel Number="11">Pan/Tilt Speed</Channel>
+  <Channel Number="12">Effect Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Philips MSD 250/2 (250W discharge lamp)" Lumens="3757" ColourTemperature="8500"/>
+  <Dimensions Weight="22" Width="340" Height="315" Depth="735"/>
+  <Lens Name="Other" DegreesMin="18" DegreesMax="18"/>
+  <Focus Type="Mirror" PanMax="230" TiltMax="75"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="360"/>
+ </Physical>
+</FixtureDefinition>

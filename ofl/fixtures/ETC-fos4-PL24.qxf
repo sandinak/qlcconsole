@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/etc/fos4PL24</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>ETC</Manufacturer>
+ <Model>fos/4 PL24</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Deep Red" Preset="IntensityRed"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Lime" Preset="IntensityLime"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Indigo" Preset="IntensityIndigo"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="1" Max="40" Preset="StrobeFreqRange" Res1="1" Res2="40">Strobe 1…40Hz (Dark Strobe)</Capability>
+  <Capability Min="41" Max="80" Preset="StrobeFreqRange" Res1="1" Res2="40">Strobe 1…40Hz (Bright Strobe)</Capability>
+  <Capability Min="81" Max="120">Pulse strobe</Capability>
+  <Capability Min="121" Max="160">Pulse strobe (Random)</Capability>
+  <Capability Min="161" Max="200">Spikes strobe effect (Flicker)</Capability>
+  <Capability Min="201" Max="240" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="241" Max="254" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="255" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">Incandescent</Capability>
+  <Capability Min="10" Max="19">Linear</Capability>
+  <Capability Min="20" Max="29">Incandescent Red Shift</Capability>
+  <Capability Min="30" Max="39">Linear Red Shift</Capability>
+  <Capability Min="40" Max="255">Reserved</Capability>
+ </Channel>
+ <Channel Name="Fan">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="9">Fan auto</Capability>
+  <Capability Min="10" Max="19" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="20" Max="249" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="250" Max="255">Fan auto</Capability>
+ </Channel>
+ <Channel Name="Mix">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Full Studio</Capability>
+  <Capability Min="1" Max="254">Linear interpolation from Studio to RGB</Capability>
+  <Capability Min="255" Max="255">Full RGB</Capability>
+ </Channel>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="0">Color temperature 3200K</Capability>
+  <Capability Min="1" Max="165">Color temperature 1900…6000K</Capability>
+  <Capability Min="166" Max="254">Color temperature 6050…10450K</Capability>
+  <Capability Min="255" Max="255">Color temperature 5600K</Capability>
+ </Channel>
+ <Channel Name="Tint">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="0">Tint 0</Capability>
+  <Capability Min="1" Max="127">Tint 10…0</Capability>
+  <Capability Min="128" Max="128">Tint 0</Capability>
+  <Capability Min="129" Max="255">Tint 0…-10</Capability>
+ </Channel>
+ <Channel Name="Tuning">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="49">Brightest</Capability>
+  <Capability Min="50" Max="99">Hybrid</Capability>
+  <Capability Min="100" Max="149">Spectral</Capability>
+  <Capability Min="150" Max="255">Reserved</Capability>
+ </Channel>
+ <Mode Name="Direct">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Deep Red</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Lime</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Cyan</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">Indigo</Channel>
+  <Channel Number="9">Strobe</Channel>
+  <Channel Number="10">Dimmer Curve</Channel>
+  <Channel Number="11">Fan</Channel>
+ </Mode>
+ <Mode Name="Expanded">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Tint</Channel>
+  <Channel Number="3">Tuning</Channel>
+  <Channel Number="4">Mix</Channel>
+  <Channel Number="5">Red</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">Strobe</Channel>
+  <Channel Number="9">Dimmer Curve</Channel>
+  <Channel Number="10">Fan</Channel>
+ </Mode>
+ <Mode Name="Studio">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Tint</Channel>
+  <Channel Number="3">Tuning</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Dimmer Curve</Channel>
+  <Channel Number="6">Fan</Channel>
+ </Mode>
+ <Mode Name="3 Ch RGB">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="Intensity">
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="35.8" Width="610" Height="610" Depth="631"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="1600"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/prolights/polar3000</Name>
+  <Version>1.3.2</Version>
+  <Author>TAP</Author>
+ </Creator>
+ <Manufacturer>Prolights</Manufacturer>
+ <Model>POLAR3000</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="40">Auto 1</Capability>
+  <Capability Min="41" Max="70">Auto 2</Capability>
+  <Capability Min="71" Max="100">Auto 3</Capability>
+  <Capability Min="101" Max="130">Auto 4</Capability>
+  <Capability Min="131" Max="160">Auto 5</Capability>
+  <Capability Min="161" Max="190">Auto 6</Capability>
+  <Capability Min="191" Max="220">Auto 7</Capability>
+  <Capability Min="221" Max="255">Auto 0</Capability>
+ </Channel>
+ <Channel Name="Auto Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer Mode">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="51">Menu setting dimmer mode</Capability>
+  <Capability Min="52" Max="101">Dimmer mode off</Capability>
+  <Capability Min="102" Max="152">Dimmer mode 1</Capability>
+  <Capability Min="153" Max="203">Dimmer mode 2</Capability>
+  <Capability Min="204" Max="255">Dimmer mode 3</Capability>
+ </Channel>
+ <Channel Name="Dimmer 1" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 3" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 4" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 5" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 6" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer Master" Preset="IntensityMasterDimmer"/>
+ <Mode Name="3-channel">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Dimmer Mode</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Dimmer 1</Channel>
+  <Channel Number="1">Dimmer 2</Channel>
+  <Channel Number="2">Dimmer 3</Channel>
+  <Channel Number="3">Dimmer 4</Channel>
+  <Channel Number="4">Dimmer 5</Channel>
+  <Channel Number="5">Dimmer 6</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Auto Programs</Channel>
+  <Channel Number="3">Auto Speed</Channel>
+  <Channel Number="4">Dimmer Mode</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Dimmer 1</Channel>
+  <Channel Number="1">Dimmer 2</Channel>
+  <Channel Number="2">Dimmer 3</Channel>
+  <Channel Number="3">Dimmer 4</Channel>
+  <Channel Number="4">Dimmer 5</Channel>
+  <Channel Number="5">Dimmer 6</Channel>
+  <Channel Number="6">Auto Programs</Channel>
+  <Channel Number="7">Auto Speed</Channel>
+  <Channel Number="8">Dimmer Master</Channel>
+  <Channel Number="9">Strobe</Channel>
+  <Channel Number="10">Dimmer Mode</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>8</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="882x0.5W SMD LEDs" Lumens="0" ColourTemperature="6500"/>
+  <Dimensions Weight="4.5" Width="455" Height="221" Depth="80"/>
+  <Lens Name="Other" DegreesMin="120" DegreesMax="120"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="6" Height="1"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="462"/>
+ </Physical>
+</FixtureDefinition>

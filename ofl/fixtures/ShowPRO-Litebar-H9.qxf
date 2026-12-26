@@ -1,0 +1,603 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showpro/litebar-h9</Name>
+  <Version>1.3.2</Version>
+  <Author>dywilson, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>ShowPRO</Manufacturer>
+ <Model>Litebar H9</Model>
+ <Type>LED Bar (Beams)</Type>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="51">Default dimmer speed set from menu</Capability>
+  <Capability Min="52" Max="101">Dimmer speed mode off</Capability>
+  <Capability Min="102" Max="152">Dimmer speed mode 1 fast</Capability>
+  <Capability Min="153" Max="203">Dimmer speed mode 2 50%</Capability>
+  <Capability Min="204" Max="255">Dimmer speed mode 3 slow</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="14">No function</Capability>
+  <Capability Min="15" Max="255">Color preset</Capability>
+ </Channel>
+ <Channel Name="Effects">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="63" Preset="Alias">
+   Pulse strobe (0–100%)
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="64" Max="95" Preset="Alias">
+   Pulse strobe (100–0%)
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="96" Max="114" Preset="Alias">
+   Pulse strobe (100–0-100%)
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="115" Max="122" Preset="Alias">
+   Auto program 2
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="123" Max="130" Preset="Alias">
+   Auto program 3
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="131" Max="138" Preset="Alias">
+   Auto program 4
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="139" Max="146" Preset="Alias">
+   Auto program 5
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="147" Max="154" Preset="Alias">
+   Auto program 6
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="155" Max="162" Preset="Alias">
+   Auto program 7
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="163" Max="170" Preset="Alias">
+   Auto program 8
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="171" Max="178" Preset="Alias">
+   Auto program 9
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="179" Max="186" Preset="Alias">
+   Auto program 10
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="187" Max="194" Preset="Alias">
+   Auto program 11
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="195" Max="202" Preset="Alias">
+   Auto program 12
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="203" Max="210" Preset="Alias">
+   Auto program 13
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="211" Max="218" Preset="Alias">
+   Auto program 14
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="219" Max="226" Preset="Alias">
+   Auto program 1 (cycles through programs 2-14)
+   <Alias Mode="11-channel" Channel="Strobe" With="Effect Speed"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="227" Max="255" Preset="Alias">
+   Sound-active mode
+   <Alias Mode="11-channel" Channel="Strobe" With="Sound Sensitivity"/>
+   <Alias Mode="23-channel" Channel="Strobe" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">Sound sensitivity off</Capability>
+  <Capability Min="11" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Red Segment 1" Preset="IntensityRed"/>
+ <Channel Name="Red Segment 2" Preset="IntensityRed"/>
+ <Channel Name="Red Segment 3" Preset="IntensityRed"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Green Segment 1" Preset="IntensityGreen"/>
+ <Channel Name="Green Segment 2" Preset="IntensityGreen"/>
+ <Channel Name="Green Segment 3" Preset="IntensityGreen"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="Blue Segment 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue Segment 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue Segment 3" Preset="IntensityBlue"/>
+ <Channel Name="Amber Master" Preset="IntensityAmber"/>
+ <Channel Name="Amber Segment 1" Preset="IntensityAmber"/>
+ <Channel Name="Amber Segment 2" Preset="IntensityAmber"/>
+ <Channel Name="Amber Segment 3" Preset="IntensityAmber"/>
+ <Channel Name="White Master" Preset="IntensityWhite"/>
+ <Channel Name="White Segment 1" Preset="IntensityWhite"/>
+ <Channel Name="White Segment 2" Preset="IntensityWhite"/>
+ <Channel Name="White Segment 3" Preset="IntensityWhite"/>
+ <Channel Name="UV Master" Preset="IntensityUV"/>
+ <Channel Name="UV Segment 1" Preset="IntensityUV"/>
+ <Channel Name="UV Segment 2" Preset="IntensityUV"/>
+ <Channel Name="UV Segment 3" Preset="IntensityUV"/>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Amber Master</Channel>
+  <Channel Number="4">White Master</Channel>
+  <Channel Number="5">UV Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Amber Master</Channel>
+  <Channel Number="4">White Master</Channel>
+  <Channel Number="5">UV Master</Channel>
+  <Channel Number="6">Dimmer</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Dimmer Speed</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Amber Master</Channel>
+  <Channel Number="4">White Master</Channel>
+  <Channel Number="5">UV Master</Channel>
+  <Channel Number="6">Color Macros</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Effects</Channel>
+  <Channel Number="9">Dimmer</Channel>
+  <Channel Number="10">Dimmer Speed</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="18-channel">
+  <Channel Number="0">Red Segment 1</Channel>
+  <Channel Number="1">Green Segment 1</Channel>
+  <Channel Number="2">Blue Segment 1</Channel>
+  <Channel Number="3">Amber Segment 1</Channel>
+  <Channel Number="4">White Segment 1</Channel>
+  <Channel Number="5">UV Segment 1</Channel>
+  <Channel Number="6">Red Segment 2</Channel>
+  <Channel Number="7">Green Segment 2</Channel>
+  <Channel Number="8">Blue Segment 2</Channel>
+  <Channel Number="9">Amber Segment 2</Channel>
+  <Channel Number="10">White Segment 2</Channel>
+  <Channel Number="11">UV Segment 2</Channel>
+  <Channel Number="12">Red Segment 3</Channel>
+  <Channel Number="13">Green Segment 3</Channel>
+  <Channel Number="14">Blue Segment 3</Channel>
+  <Channel Number="15">Amber Segment 3</Channel>
+  <Channel Number="16">White Segment 3</Channel>
+  <Channel Number="17">UV Segment 3</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="23-channel">
+  <Channel Number="0">Red Segment 1</Channel>
+  <Channel Number="1">Green Segment 1</Channel>
+  <Channel Number="2">Blue Segment 1</Channel>
+  <Channel Number="3">Amber Segment 1</Channel>
+  <Channel Number="4">White Segment 1</Channel>
+  <Channel Number="5">UV Segment 1</Channel>
+  <Channel Number="6">Red Segment 2</Channel>
+  <Channel Number="7">Green Segment 2</Channel>
+  <Channel Number="8">Blue Segment 2</Channel>
+  <Channel Number="9">Amber Segment 2</Channel>
+  <Channel Number="10">White Segment 2</Channel>
+  <Channel Number="11">UV Segment 2</Channel>
+  <Channel Number="12">Red Segment 3</Channel>
+  <Channel Number="13">Green Segment 3</Channel>
+  <Channel Number="14">Blue Segment 3</Channel>
+  <Channel Number="15">Amber Segment 3</Channel>
+  <Channel Number="16">White Segment 3</Channel>
+  <Channel Number="17">UV Segment 3</Channel>
+  <Channel Number="18">Color Macros</Channel>
+  <Channel Number="19">Strobe</Channel>
+  <Channel Number="20">Effects</Channel>
+  <Channel Number="21">Dimmer</Channel>
+  <Channel Number="22">Dimmer Speed</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="9× 10W RGBAW+UV LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.2" Width="1000" Height="56" Depth="168"/>
+  <Lens Name="Other" DegreesMin="29" DegreesMax="29"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="9" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="77"/>
+ </Physical>
+</FixtureDefinition>

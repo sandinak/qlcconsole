@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-dj/megastrobe-fx12</Name>
+  <Version>1.3.2</Version>
+  <Author>Tryll, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>Chauvet DJ</Manufacturer>
+ <Model>Megastrobe FX12</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Shutter Basic">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="3">No function</Capability>
+  <Capability Min="4" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="26">Strobe 0…26Hz</Capability>
+ </Channel>
+ <Channel Name="Shutter">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="15" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="16" Max="32" Preset="Alias">
+   Strobe sound-controlled
+   <Alias Mode="5-channel" Channel="Shutter Speed" With="Shutter Speed Sound Sensitivity"/>
+  </Capability>
+  <Capability Min="33" Max="49">Pulse strobe (Asynchronous)</Capability>
+  <Capability Min="50" Max="66">Ramp up strobe (Asynchronous)</Capability>
+  <Capability Min="67" Max="83">Ramp down strobe (Asynchronous)</Capability>
+  <Capability Min="84" Max="100">Ramp up and down strobe (Asynchronous)</Capability>
+  <Capability Min="101" Max="117">Strobe (Asynchronous)</Capability>
+  <Capability Min="118" Max="134" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="135" Max="151">Pulse strobe (Synchronous - Pulse 1)</Capability>
+  <Capability Min="152" Max="168">Pulse strobe (Synchronous - Pulse 2)</Capability>
+  <Capability Min="169" Max="185">Ramp up strobe (Synchronous)</Capability>
+  <Capability Min="186" Max="202">Ramp down strobe (Synchronous)</Capability>
+  <Capability Min="203" Max="219">Ramp up and down strobe (Synchronous)</Capability>
+  <Capability Min="220" Max="236">Strobe (Synchronous)</Capability>
+  <Capability Min="237" Max="255" Preset="ShutterClose">Shutter closed</Capability>
+ </Channel>
+ <Channel Name="Shutter Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Strobe speed 0…26Hz</Capability>
+ </Channel>
+ <Channel Name="Program Speed Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity 0…100%</Capability>
+ </Channel>
+ <Channel Name="Shutter Speed Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity 0…100%</Capability>
+ </Channel>
+ <Channel Name="Pixels">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Pixel control</Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="48">No function</Capability>
+  <Capability Min="49" Max="64" Preset="Alias">
+   Auto Program 1
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="65" Max="80" Preset="Alias">
+   Auto Program 2
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="81" Max="96" Preset="Alias">
+   Auto Program 3
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="97" Max="112" Preset="Alias">
+   Auto Program 4
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="113" Max="128" Preset="Alias">
+   Auto Program 5
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="129" Max="144" Preset="Alias">
+   Auto Program 6
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="145" Max="160" Preset="Alias">
+   Auto Program 7
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="161" Max="176" Preset="Alias">
+   Auto Program 8
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="177" Max="192" Preset="Alias">
+   Auto Program 9
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="193" Max="208" Preset="Alias">
+   Auto Program 10
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="209" Max="224" Preset="Alias">
+   Auto Program 11
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="225" Max="240" Preset="Alias">
+   Auto Program 12
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed"/>
+  </Capability>
+  <Capability Min="241" Max="255" Preset="Alias">
+   Sound Active
+   <Alias Mode="5-channel" Channel="Pixels" With="Program Speed Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Shutter Effects">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Shutter Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Strobe speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer 1" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 3" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 4" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 5" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 6" Preset="IntensityDimmer"/>
+ <Mode Name="2-channel">
+  <Channel Number="0">Shutter Basic</Channel>
+  <Channel Number="1">Dimmer</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Shutter</Channel>
+  <Channel Number="2">Shutter Speed</Channel>
+  <Channel Number="3">Pixels</Channel>
+  <Channel Number="4">Auto Programs</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Dimmer 1</Channel>
+  <Channel Number="1">Dimmer 2</Channel>
+  <Channel Number="2">Dimmer 3</Channel>
+  <Channel Number="3">Dimmer 4</Channel>
+  <Channel Number="4">Dimmer 5</Channel>
+  <Channel Number="5">Dimmer 6</Channel>
+  <Channel Number="6">Shutter Effects</Channel>
+  <Channel Number="7">Shutter Effect Speed</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.9" Width="350" Height="171" Depth="98"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="6" Height="2"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="66"/>
+ </Physical>
+</FixtureDefinition>

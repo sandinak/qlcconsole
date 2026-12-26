@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/hazebase/base-hazer-pro</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Hazebase</Manufacturer>
+ <Model>base*hazer*pro</Model>
+ <Type>Hazer</Type>
+ <Channel Name="Haze">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Haze off…strong</Capability>
+ </Channel>
+ <Channel Name="Fan">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Mode Name="2-channel">
+  <Channel Number="0">Haze</Channel>
+  <Channel Number="1">Fan</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="18" Width="594" Height="185" Depth="540"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="1500"/>
+ </Physical>
+</FixtureDefinition>

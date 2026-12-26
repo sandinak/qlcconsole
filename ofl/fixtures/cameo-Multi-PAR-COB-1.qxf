@@ -1,0 +1,436 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/multi-par-cob-1</Name>
+  <Version>1.3.2</Version>
+  <Author>Pascal Frank</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Multi PAR COB 1</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="23" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="24" Max="31" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="32" Max="39" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="40" Max="47" Preset="ColorMacro" Res1="#ffff00">Red+Green</Capability>
+  <Capability Min="48" Max="55" Preset="ColorMacro" Res1="#00ffff">Green+Blue</Capability>
+  <Capability Min="56" Max="63" Preset="ColorMacro" Res1="#ff00ff">Red+Blue</Capability>
+  <Capability Min="64" Max="71" Preset="ColorMacro" Res1="#ffffff">Red+Green+Blue</Capability>
+  <Capability Min="72" Max="79">Color 1</Capability>
+  <Capability Min="80" Max="87">Color 2</Capability>
+  <Capability Min="88" Max="95">Color 3</Capability>
+  <Capability Min="96" Max="103">Color 4</Capability>
+  <Capability Min="104" Max="111">Color 5</Capability>
+  <Capability Min="112" Max="119">Color 6</Capability>
+  <Capability Min="120" Max="127">Color 7</Capability>
+  <Capability Min="128" Max="135">Color 8</Capability>
+  <Capability Min="136" Max="143" Preset="Alias">
+   Dream
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="144" Max="151" Preset="Alias">
+   Meteor
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="152" Max="159" Preset="Alias">
+   Fade
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="160" Max="167" Preset="Alias">
+   Change
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="168" Max="175" Preset="Alias">
+   Flow 1
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="176" Max="183" Preset="Alias">
+   Flow 2
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="184" Max="191" Preset="Alias">
+   Flow 3
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="192" Max="199" Preset="Alias">
+   Flow 4
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="200" Max="207" Preset="Alias">
+   Flow 5
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="208" Max="215" Preset="Alias">
+   Flow 6
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="216" Max="223" Preset="Alias">
+   Flow 7
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="224" Max="231" Preset="Alias">
+   Flow 8
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="232" Max="239" Preset="Alias">
+   Flow 9
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="240" Max="255" Preset="Alias">
+   Music control
+   <Alias Mode="8-Channel" Channel="Master Dimmer" With="Sound Sensitivity"/>
+   <Alias Mode="17-Channel" Channel="Master Dimmer" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound / Strobe">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="128">Sound sensitivity low…high</Capability>
+  <Capability Min="129" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Power Out 1">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Off</Capability>
+  <Capability Min="128" Max="255">On</Capability>
+ </Channel>
+ <Channel Name="Power Out 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Off</Capability>
+  <Capability Min="128" Max="255">On</Capability>
+ </Channel>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Red 1+2" Preset="IntensityRed"/>
+ <Channel Name="Red 3+4" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Green 1+2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3+4" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="Blue 1+2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3+4" Preset="IntensityBlue"/>
+ <Channel Name="Color Macros 1">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">Blackout</Capability>
+  <Capability Min="5" Max="36" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="37" Max="73" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="74" Max="110" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="111" Max="147" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="148" Max="184" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="185" Max="221" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="222" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Color Macros 2">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">Blackout</Capability>
+  <Capability Min="5" Max="36" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="37" Max="73" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="74" Max="110" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="111" Max="147" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="148" Max="184" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="185" Max="221" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="222" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Color Macros 3">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">Blackout</Capability>
+  <Capability Min="5" Max="36" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="37" Max="73" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="74" Max="110" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="111" Max="147" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="148" Max="184" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="185" Max="221" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="222" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Color Macros 4">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">Blackout</Capability>
+  <Capability Min="5" Max="36" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="37" Max="73" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="74" Max="110" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="111" Max="147" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="148" Max="184" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="185" Max="221" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="222" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Mode Name="3-Channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="4-Channel">
+  <Channel Number="0">Color Macros 1</Channel>
+  <Channel Number="1">Color Macros 2</Channel>
+  <Channel Number="2">Color Macros 3</Channel>
+  <Channel Number="3">Color Macros 4</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="5-Channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Power Out 1</Channel>
+  <Channel Number="4">Power Out 2</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="6-Channel">
+  <Channel Number="0">Red 1+2</Channel>
+  <Channel Number="1">Green 1+2</Channel>
+  <Channel Number="2">Blue 1+2</Channel>
+  <Channel Number="3">Red 3+4</Channel>
+  <Channel Number="4">Green 3+4</Channel>
+  <Channel Number="5">Blue 3+4</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="7-Channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Master Dimmer</Channel>
+  <Channel Number="4">Sound / Strobe</Channel>
+  <Channel Number="5">Power Out 1</Channel>
+  <Channel Number="6">Power Out 2</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="8-Channel">
+  <Channel Number="0">Macros</Channel>
+  <Channel Number="1">Master Dimmer</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Red Master</Channel>
+  <Channel Number="4">Green Master</Channel>
+  <Channel Number="5">Blue Master</Channel>
+  <Channel Number="6">Power Out 1</Channel>
+  <Channel Number="7">Power Out 2</Channel>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="12-Channel">
+  <Channel Number="0">Red 1</Channel>
+  <Channel Number="1">Green 1</Channel>
+  <Channel Number="2">Blue 1</Channel>
+  <Channel Number="3">Red 2</Channel>
+  <Channel Number="4">Green 2</Channel>
+  <Channel Number="5">Blue 2</Channel>
+  <Channel Number="6">Red 3</Channel>
+  <Channel Number="7">Green 3</Channel>
+  <Channel Number="8">Blue 3</Channel>
+  <Channel Number="9">Red 4</Channel>
+  <Channel Number="10">Green 4</Channel>
+  <Channel Number="11">Blue 4</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="17-Channel">
+  <Channel Number="0">Macros</Channel>
+  <Channel Number="1">Master Dimmer</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Red 1</Channel>
+  <Channel Number="4">Green 1</Channel>
+  <Channel Number="5">Blue 1</Channel>
+  <Channel Number="6">Red 2</Channel>
+  <Channel Number="7">Green 2</Channel>
+  <Channel Number="8">Blue 2</Channel>
+  <Channel Number="9">Red 3</Channel>
+  <Channel Number="10">Green 3</Channel>
+  <Channel Number="11">Blue 3</Channel>
+  <Channel Number="12">Red 4</Channel>
+  <Channel Number="13">Green 4</Channel>
+  <Channel Number="14">Blue 4</Channel>
+  <Channel Number="15">Power Out 1</Channel>
+  <Channel Number="16">Power Out 2</Channel>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="RGB COB LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="9" Width="1005" Height="258" Depth="80"/>
+  <Lens Name="Fesnel Lens" DegreesMin="25" DegreesMax="50"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="120"/>
+ </Physical>
+</FixtureDefinition>

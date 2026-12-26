@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/flash-professional/led-par-64-cob-300w-rgbwauv</Name>
+  <Version>1.3.2</Version>
+  <Author>Jeppe Toftdahl cohrt</Author>
+ </Creator>
+ <Manufacturer>Flash Professional</Manufacturer>
+ <Model>LED PAR 64 COB 300W RGBWAUV</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="11">No function</Capability>
+  <Capability Min="12" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="20">Strobe 1…20Hz</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Macro">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="39">Macro 1</Capability>
+  <Capability Min="40" Max="59">Macro 2</Capability>
+  <Capability Min="60" Max="79">Macro 3</Capability>
+  <Capability Min="80" Max="99">Macro 4</Capability>
+  <Capability Min="100" Max="119">Color 1</Capability>
+  <Capability Min="120" Max="139">Color 2</Capability>
+  <Capability Min="140" Max="159">Color 3</Capability>
+  <Capability Min="160" Max="179">Color 4</Capability>
+  <Capability Min="180" Max="199">Color 5</Capability>
+  <Capability Min="200" Max="219">Color 6</Capability>
+  <Capability Min="220" Max="239">Color 7</Capability>
+  <Capability Min="240" Max="255">Sound Mode</Capability>
+ </Channel>
+ <Channel Name="Color Change">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="39">Color jump (Color 1)</Capability>
+  <Capability Min="40" Max="59">Color jump (Color 2)</Capability>
+  <Capability Min="60" Max="79">Color jump (Color 3)</Capability>
+  <Capability Min="80" Max="99">Color jump (Color 4)</Capability>
+  <Capability Min="100" Max="119">Color jump (Color 5)</Capability>
+  <Capability Min="120" Max="139">Color jump (Color 6)</Capability>
+  <Capability Min="140" Max="159">Color jump (Color 7)</Capability>
+  <Capability Min="160" Max="179">Color jump (Color 8)</Capability>
+  <Capability Min="180" Max="199">Color jump (Color 9)</Capability>
+  <Capability Min="200" Max="219">Color jump (Color 10)</Capability>
+  <Capability Min="220" Max="239">Color jump (Color 11)</Capability>
+  <Capability Min="240" Max="255">Color jump (Color 12)</Capability>
+ </Channel>
+ <Mode Name="8-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Amber</Channel>
+  <Channel Number="7">UV</Channel>
+ </Mode>
+ <Mode Name="10-channel 1">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Amber</Channel>
+  <Channel Number="7">UV</Channel>
+  <Channel Number="8">Macro</Channel>
+  <Channel Number="9">Color Change</Channel>
+ </Mode>
+ <Mode Name="10-channel 2">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Macro</Channel>
+  <Channel Number="7">Color Change</Channel>
+  <Channel Number="8">Amber</Channel>
+  <Channel Number="9">UV</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="300W COB RGBAUV LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.4" Width="270" Height="280" Depth="240"/>
+  <Lens Name="Other" DegreesMin="37" DegreesMax="37"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="354"/>
+ </Physical>
+</FixtureDefinition>

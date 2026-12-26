@@ -1,0 +1,938 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/clay-paky/alpha-spot-qwo-800</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Clay Paky</Manufacturer>
+ <Model>Alpha Spot QWO 800</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Cyan" Default="255" Preset="IntensityCyan"/>
+ <Channel Name="Magenta" Default="255" Preset="IntensityMagenta"/>
+ <Channel Name="Yellow" Default="255" Preset="IntensityYellow"/>
+ <Channel Name="CTO" Preset="ColorCTOMixer"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="1" Max="14" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#ee262d">Open … Red</Capability>
+  <Capability Min="15" Max="15" Preset="ColorMacro" Res1="#ee262d">Red</Capability>
+  <Capability Min="16" Max="29" Preset="ColorDoubleMacro" Res1="#ee262d" Res2="#f1c136">Red … CTO (2600K)</Capability>
+  <Capability Min="30" Max="30" Preset="ColorMacro" Res1="#f1c136">CTO (2600K)</Capability>
+  <Capability Min="31" Max="44" Preset="ColorDoubleMacro" Res1="#f1c136" Res2="#08954d">CTO (2600K) … Green</Capability>
+  <Capability Min="45" Max="45" Preset="ColorMacro" Res1="#08954d">Green</Capability>
+  <Capability Min="46" Max="59" Preset="ColorDoubleMacro" Res1="#08954d" Res2="#87cf34">Green … Light Green</Capability>
+  <Capability Min="60" Max="60" Preset="ColorMacro" Res1="#87cf34">Light Green</Capability>
+  <Capability Min="61" Max="74" Preset="ColorDoubleMacro" Res1="#87cf34" Res2="#8566ba">Light Green … Lavender</Capability>
+  <Capability Min="75" Max="75" Preset="ColorMacro" Res1="#8566ba">Lavender</Capability>
+  <Capability Min="76" Max="89" Preset="ColorDoubleMacro" Res1="#8566ba" Res2="#69c981">Lavender … Aquamarine</Capability>
+  <Capability Min="90" Max="90" Preset="ColorMacro" Res1="#69c981">Aquamarine</Capability>
+  <Capability Min="91" Max="104" Preset="ColorDoubleMacro" Res1="#69c981" Res2="#f47327">Aquamarine … Orange</Capability>
+  <Capability Min="105" Max="105" Preset="ColorMacro" Res1="#f47327">Orange</Capability>
+  <Capability Min="106" Max="119" Preset="ColorDoubleMacro" Res1="#f47327" Res2="#2e52ab">Orange … Blue</Capability>
+  <Capability Min="120" Max="120" Preset="ColorMacro" Res1="#2e52ab">Blue</Capability>
+  <Capability Min="121" Max="127" Preset="ColorDoubleMacro" Res1="#2e52ab" Res2="#ffffff">Blue … Open</Capability>
+  <Capability Min="128" Max="190" Preset="FastToSlow">Color Wheel rotation -5…0rpm</Capability>
+  <Capability Min="191" Max="192" Preset="RotationStop">Color Wheel rotation stop</Capability>
+  <Capability Min="193" Max="255" Preset="FastToSlow">Color Wheel rotation 5…0rpm</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="1">Random Macro Color (only for Macro Effects)</Capability>
+  <Capability Min="2" Max="3" Preset="ColorMacro" Res1="#e6b0ab">Med Bastard Amber</Capability>
+  <Capability Min="4" Max="5" Preset="ColorMacro" Res1="#e0dc00">Med Yellow</Capability>
+  <Capability Min="6" Max="7" Preset="ColorMacro" Res1="#b40000">Bright Red</Capability>
+  <Capability Min="8" Max="9" Preset="ColorMacro" Res1="#6c1cbe">Lavender</Capability>
+  <Capability Min="10" Max="11" Preset="ColorMacro" Res1="#8eb4dd">Pale Blue</Capability>
+  <Capability Min="12" Max="13" Preset="ColorMacro" Res1="#0060cd">Sky Blue</Capability>
+  <Capability Min="14" Max="15" Preset="ColorMacro" Res1="#ff00ff">Tokyo Blue</Capability>
+  <Capability Min="16" Max="17" Preset="ColorMacro" Res1="#002cbd">Just Blue</Capability>
+  <Capability Min="18" Max="19" Preset="ColorMacro" Res1="#9ed64d">Lime Green</Capability>
+  <Capability Min="20" Max="21" Preset="ColorMacro" Res1="#006d21">Dark Yellow Green</Capability>
+  <Capability Min="22" Max="23" Preset="ColorMacro" Res1="#d6dc2d">Spring Yellow</Capability>
+  <Capability Min="24" Max="25" Preset="ColorMacro" Res1="#e8d100">Yellow</Capability>
+  <Capability Min="26" Max="27" Preset="ColorMacro" Res1="#f1c45b">Light Amber</Capability>
+  <Capability Min="28" Max="29" Preset="ColorMacro" Res1="#d7d1b9">Straw</Capability>
+  <Capability Min="30" Max="31" Preset="ColorMacro" Res1="#f7af00">Deep Amber</Capability>
+  <Capability Min="32" Max="33" Preset="ColorMacro" Res1="#ef7f00">Orange</Capability>
+  <Capability Min="34" Max="35" Preset="ColorMacro" Res1="#b70000">Primary Red</Capability>
+  <Capability Min="36" Max="37" Preset="ColorMacro" Res1="#f980a9">Light Rose</Capability>
+  <Capability Min="38" Max="39" Preset="ColorMacro" Res1="#eda18e">English Rose</Capability>
+  <Capability Min="40" Max="41" Preset="ColorMacro" Res1="#f892b1">Light Salmon</Capability>
+  <Capability Min="42" Max="43" Preset="ColorMacro" Res1="#ec47b6">Dark Pink</Capability>
+  <Capability Min="44" Max="45" Preset="ColorMacro" Res1="#00afbe">Peacock Blue</Capability>
+  <Capability Min="46" Max="47" Preset="ColorMacro" Res1="#008192">Medium Blue Green</Capability>
+  <Capability Min="48" Max="49" Preset="ColorMacro" Res1="#53bddf">Steel Blue</Capability>
+  <Capability Min="50" Max="51" Preset="ColorMacro" Res1="#003987">Light Blue</Capability>
+  <Capability Min="52" Max="53" Preset="ColorMacro" Res1="#0000a8">Dark Blue</Capability>
+  <Capability Min="54" Max="55" Preset="ColorMacro" Res1="#100092">Deep Blue</Capability>
+  <Capability Min="56" Max="57" Preset="ColorMacro" Res1="#53d655">Leaf Green</Capability>
+  <Capability Min="58" Max="59" Preset="ColorMacro" Res1="#00cb60">Fern Green</Capability>
+  <Capability Min="60" Max="61" Preset="ColorMacro" Res1="#7e008f">Mauve</Capability>
+  <Capability Min="62" Max="63" Preset="ColorMacro" Res1="#cc009e">Bright Pink</Capability>
+  <Capability Min="64" Max="65" Preset="ColorMacro" Res1="#00b0bd">Marine Blue</Capability>
+  <Capability Min="66" Max="67" Preset="ColorMacro" Res1="#004eb6">Medium Blue</Capability>
+  <Capability Min="68" Max="69" Preset="ColorMacro" Res1="#e57852">Golden Amber</Capability>
+  <Capability Min="70" Max="71" Preset="ColorMacro" Res1="#e30000">Deep Golden Amber</Capability>
+  <Capability Min="72" Max="73" Preset="ColorMacro" Res1="#af95cb">Pale Lavender</Capability>
+  <Capability Min="74" Max="75" Preset="ColorMacro" Res1="#8472db">Special Lavender</Capability>
+  <Capability Min="76" Max="77" Preset="ColorMacro" Res1="#afdc8f">Pale Green</Capability>
+  <Capability Min="78" Max="79" Preset="ColorMacro" Res1="#53d655">Light Green</Capability>
+  <Capability Min="80" Max="81" Preset="ColorMacro" Res1="#007100">Primary Green</Capability>
+  <Capability Min="82" Max="83" Preset="ColorMacro" Res1="#007ad1">Bright Blue</Capability>
+  <Capability Min="84" Max="85" Preset="ColorMacro" Res1="#eb9b6f">Apricot</Capability>
+  <Capability Min="86" Max="87" Preset="ColorMacro" Res1="#bd006b">Bright Rose</Capability>
+  <Capability Min="88" Max="89" Preset="ColorMacro" Res1="#f2b6b4">Pale Gold</Capability>
+  <Capability Min="90" Max="91" Preset="ColorMacro" Res1="#f2b6b4">Pale Rose</Capability>
+  <Capability Min="92" Max="93" Preset="ColorMacro" Res1="#f95891">Pink</Capability>
+  <Capability Min="94" Max="95" Preset="ColorMacro" Res1="#df6300">Deep Orange</Capability>
+  <Capability Min="96" Max="97" Preset="ColorMacro" Res1="#edc3c4">Bastard Amber</Capability>
+  <Capability Min="98" Max="99" Preset="ColorMacro" Res1="#e2001f">Flame Red</Capability>
+  <Capability Min="100" Max="101" Preset="ColorMacro" Res1="#0077d8">Daylight Blue</Capability>
+  <Capability Min="102" Max="103" Preset="ColorMacro" Res1="#beb1d6">Lilac Tint</Capability>
+  <Capability Min="104" Max="105" Preset="ColorMacro" Res1="#996ebb">Deep Lavender</Capability>
+  <Capability Min="106" Max="107" Preset="ColorMacro" Res1="#0092c8">Lagoon Blue</Capability>
+  <Capability Min="108" Max="109" Preset="ColorMacro" Res1="#f09e00">Chrome Orange</Capability>
+  <Capability Min="110" Max="111" Preset="ColorMacro" Res1="#6000c5">Dark Lavender</Capability>
+  <Capability Min="112" Max="113" Preset="ColorMacro" Res1="#ff00ff">Congo Blue</Capability>
+  <Capability Min="114" Max="115" Preset="ColorMacro" Res1="#004fbf">Alice Blue</Capability>
+  <Capability Min="116" Max="117" Preset="ColorMacro" Res1="#6a92cd">Full CTB</Capability>
+  <Capability Min="118" Max="119" Preset="ColorMacro" Res1="#99b2db">1/2 CTB</Capability>
+  <Capability Min="120" Max="121" Preset="ColorMacro" Res1="#bac3de">1/4 CTB</Capability>
+  <Capability Min="122" Max="123" Preset="ColorMacro" Res1="#e7a36d">Full CTO (Full CT Orange)</Capability>
+  <Capability Min="124" Max="125" Preset="ColorMacro" Res1="#e5bda0">1/2 CTO</Capability>
+  <Capability Min="126" Max="127" Preset="ColorMacro" Res1="#e6c8bf">1/4 CTO</Capability>
+  <Capability Min="128" Max="129" Preset="ColorMacro" Res1="#d8a5ce">Minus Green</Capability>
+  <Capability Min="130" Max="131" Preset="ColorMacro" Res1="#dcbdd8">Half Minus Green</Capability>
+  <Capability Min="132" Max="133" Preset="ColorMacro" Res1="#79a7d7">3/4 CTB</Capability>
+  <Capability Min="134" Max="135" Preset="ColorMacro" Res1="#deb182">3/4 CTO</Capability>
+  <Capability Min="136" Max="137" Preset="ColorMacro" Res1="#00a796">Jade</Capability>
+  <Capability Min="138" Max="139" Preset="ColorMacro" Res1="#53d655">Mallard Green</Capability>
+  <Capability Min="140" Max="141" Preset="ColorMacro" Res1="#854bb8">Fuchsia Pink</Capability>
+  <Capability Min="142" Max="143" Preset="ColorMacro" Res1="#0083cf">Glacier BLue (Glacier Blue)</Capability>
+  <Capability Min="144" Max="145" Preset="ColorMacro" Res1="#00aadc">Lighter Blue</Capability>
+  <Capability Min="146" Max="147" Preset="ColorMacro" Res1="#ddc29a">Half CT Straw</Capability>
+  <Capability Min="148" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe" Default="104">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="3" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="4" Max="103" Preset="StrobeFreqRange" Res1="1" Res2="12">Strobe 1…12Hz</Capability>
+  <Capability Min="104" Max="107" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="108" Max="207" Preset="PulseFreqRange" Res1="0.1" Res2="10">Pulse strobe 0.1…10Hz</Capability>
+  <Capability Min="208" Max="212" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="213" Max="251" Preset="StrobeFreqRange" Res1="0.1" Res2="10">Random strobe 0.1…10Hz</Capability>
+  <Capability Min="252" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Iris" Default="128">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="131">Iris closed…open</Capability>
+  <Capability Min="132" Max="171" Preset="SlowToFast">Iris Strobe 0.1…10Hz</Capability>
+  <Capability Min="172" Max="211" Preset="SlowToFast">Iris RampDown 0.1…10Hz</Capability>
+  <Capability Min="212" Max="251" Preset="SlowToFast">Iris RampUp 0.1…10Hz</Capability>
+  <Capability Min="252" Max="255">Iris open</Capability>
+ </Channel>
+ <Channel Name="Static Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="7" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="8" Max="15" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="16" Max="23" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="24" Max="31" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="32" Max="39" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="40" Max="47" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="48" Max="55" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="56" Max="63" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="64" Max="71" Preset="GoboMacro">Gobo 8</Capability>
+  <Capability Min="72" Max="113" Preset="RotationCounterClockwiseFastToSlow">Static Gobo Wheel rotation -100…-5rpm</Capability>
+  <Capability Min="114" Max="117" Preset="RotationStop">Static Gobo Wheel rotation stop</Capability>
+  <Capability Min="118" Max="159" Preset="RotationClockwiseSlowToFast">Static Gobo Wheel rotation 5…100rpm</Capability>
+  <Capability Min="160" Max="171" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="172" Max="183" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="184" Max="195" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="196" Max="207" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="208" Max="219" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="220" Max="231" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="232" Max="243" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+  <Capability Min="244" Max="255" Preset="GoboShakeMacro">Gobo 8 shake slow…fast</Capability>
+ </Channel>
+ <Channel Name="Rotating Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="16" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="17" Max="32" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="33" Max="48" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="49" Max="64" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="65" Max="81" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="82" Max="97" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="98" Max="113" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="114" Max="129" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="130" Max="147" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="148" Max="165" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="166" Max="183" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="184" Max="201" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="202" Max="219" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="220" Max="237" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="238" Max="255" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0" Preset="RotationIndexed">Gobo stencil rotation 0°</Capability>
+  <Capability Min="1" Max="20" Preset="RotationIndexed">Gobo stencil rotation 0…90°</Capability>
+  <Capability Min="21" Max="21" Preset="RotationIndexed">Gobo stencil rotation 90°</Capability>
+  <Capability Min="22" Max="41" Preset="RotationIndexed">Gobo stencil rotation 90…180°</Capability>
+  <Capability Min="42" Max="42" Preset="RotationIndexed">Gobo stencil rotation 180°</Capability>
+  <Capability Min="43" Max="62" Preset="RotationIndexed">Gobo stencil rotation 180…270°</Capability>
+  <Capability Min="63" Max="63" Preset="RotationIndexed">Gobo stencil rotation 270°</Capability>
+  <Capability Min="64" Max="83" Preset="RotationIndexed">Gobo stencil rotation 270…360°</Capability>
+  <Capability Min="84" Max="84" Preset="RotationIndexed">Gobo stencil rotation 360°</Capability>
+  <Capability Min="85" Max="104" Preset="RotationIndexed">Gobo stencil rotation 360…450°</Capability>
+  <Capability Min="105" Max="105" Preset="RotationIndexed">Gobo stencil rotation 450°</Capability>
+  <Capability Min="106" Max="126" Preset="RotationIndexed">Gobo stencil rotation 450…540°</Capability>
+  <Capability Min="127" Max="127" Preset="RotationIndexed">Gobo stencil rotation 540°</Capability>
+  <Capability Min="128" Max="190" Preset="RotationClockwiseFastToSlow">Gobo stencil rotation 180…0.0367rpm</Capability>
+  <Capability Min="191" Max="192" Preset="RotationStop">Gobo stencil rotation stop</Capability>
+  <Capability Min="193" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo stencil rotation -0.0367…-180rpm</Capability>
+ </Channel>
+ <Channel Name="Gobo Rotation fine" Preset="GoboIndexFine"/>
+ <Channel Name="Prism">
+  <Group Byte="0">Prism</Group>
+  <Capability Min="0" Max="127" Preset="PrismEffectOff">No function</Capability>
+  <Capability Min="128" Max="255" Preset="PrismEffectOn">Prism (3 facet)</Capability>
+ </Channel>
+ <Channel Name="Prism Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0" Preset="RotationIndexed">Prism rotation 0°</Capability>
+  <Capability Min="1" Max="20" Preset="RotationIndexed">Prism rotation 0…90°</Capability>
+  <Capability Min="21" Max="21" Preset="RotationIndexed">Prism rotation 90°</Capability>
+  <Capability Min="22" Max="41" Preset="RotationIndexed">Prism rotation 90…180°</Capability>
+  <Capability Min="42" Max="42" Preset="RotationIndexed">Prism rotation 180°</Capability>
+  <Capability Min="43" Max="62" Preset="RotationIndexed">Prism rotation 180…270°</Capability>
+  <Capability Min="63" Max="63" Preset="RotationIndexed">Prism rotation 270°</Capability>
+  <Capability Min="64" Max="83" Preset="RotationIndexed">Prism rotation 270…360°</Capability>
+  <Capability Min="84" Max="84" Preset="RotationIndexed">Prism rotation 360°</Capability>
+  <Capability Min="85" Max="104" Preset="RotationIndexed">Prism rotation 360…450°</Capability>
+  <Capability Min="105" Max="105" Preset="RotationIndexed">Prism rotation 450°</Capability>
+  <Capability Min="106" Max="126" Preset="RotationIndexed">Prism rotation 450…540°</Capability>
+  <Capability Min="127" Max="127" Preset="RotationIndexed">Prism rotation 540°</Capability>
+  <Capability Min="128" Max="190" Preset="RotationCounterClockwiseFastToSlow">Prism rotation -120…-0.05rpm</Capability>
+  <Capability Min="191" Max="192" Preset="RotationStop">Prism rotation stop</Capability>
+  <Capability Min="193" Max="255" Preset="RotationClockwiseSlowToFast">Prism rotation 0.05…120rpm</Capability>
+ </Channel>
+ <Channel Name="Frost">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Frost 0…100%</Capability>
+ </Channel>
+ <Channel Name="Animation Disk">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Animation Disk insertion 0…100%</Capability>
+ </Channel>
+ <Channel Name="Animation Disk Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="124" Preset="RotationCounterClockwiseFastToSlow">Animation Disk rotation -120…-0.0733rpm</Capability>
+  <Capability Min="125" Max="125" Preset="RotationStop">Animation Disk rotation stop</Capability>
+  <Capability Min="126" Max="255" Preset="RotationClockwiseSlowToFast">Animation Disk rotation 0.0733…120rpm</Capability>
+ </Channel>
+ <Channel Name="Focus" Preset="BeamFocusFarNear"/>
+ <Channel Name="Focus fine" Preset="BeamFocusFine"/>
+ <Channel Name="Zoom" Default="128" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Autofocus Distance">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="6">Autofocus off</Capability>
+  <Capability Min="7" Max="9">Focus 3m</Capability>
+  <Capability Min="10" Max="12">Focus 4m</Capability>
+  <Capability Min="13" Max="14">Focus 5m</Capability>
+  <Capability Min="15" Max="17">Focus 6m</Capability>
+  <Capability Min="18" Max="19">Focus 7m</Capability>
+  <Capability Min="20" Max="22">Focus 8m</Capability>
+  <Capability Min="23" Max="25">Focus 9m</Capability>
+  <Capability Min="26" Max="27">Focus 10m</Capability>
+  <Capability Min="28" Max="255" Preset="NearToFar">Focus 10…100m</Capability>
+ </Channel>
+ <Channel Name="Autofocus Adjust" Default="128">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="127" Preset="NearToFar">Focus -100…0% distance</Capability>
+  <Capability Min="128" Max="128">Focus 0% distance</Capability>
+  <Capability Min="129" Max="255" Preset="NearToFar">Focus 0…100% distance</Capability>
+ </Channel>
+ <Channel Name="Effects">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="7">Macro off</Capability>
+  <Capability Min="8" Max="11">Stand by</Capability>
+  <Capability Min="12" Max="15">Stand by black</Capability>
+  <Capability Min="16" Max="27">Macro 1</Capability>
+  <Capability Min="28" Max="39">Macro 2</Capability>
+  <Capability Min="40" Max="51">Macro 3</Capability>
+  <Capability Min="52" Max="63">Macro 4</Capability>
+  <Capability Min="64" Max="75">Macro 5</Capability>
+  <Capability Min="76" Max="87">Macro 6</Capability>
+  <Capability Min="88" Max="99">Macro 7</Capability>
+  <Capability Min="100" Max="111">Macro 8</Capability>
+  <Capability Min="112" Max="135">Stand by black</Capability>
+  <Capability Min="136" Max="147">Random Macro 1</Capability>
+  <Capability Min="148" Max="159">Random Macro 2</Capability>
+  <Capability Min="160" Max="171">Random Macro 3</Capability>
+  <Capability Min="172" Max="183">Random Macro 4</Capability>
+  <Capability Min="184" Max="195">Random Macro 5</Capability>
+  <Capability Min="196" Max="207">Random Macro 6</Capability>
+  <Capability Min="208" Max="219">Random Macro 7</Capability>
+  <Capability Min="220" Max="231">Random Macro 8</Capability>
+  <Capability Min="232" Max="255">Stand by black</Capability>
+ </Channel>
+ <Channel Name="Pan" Default="128" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="128" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Function">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="11">No function</Capability>
+  <Capability Min="12" Max="24">Pan Tilt Fast</Capability>
+  <Capability Min="25" Max="37">Pan Tilt Normal</Capability>
+  <Capability Min="38" Max="50">Dimmer Curve Conventional</Capability>
+  <Capability Min="51" Max="62">Dimmer Curve Linear</Capability>
+  <Capability Min="63" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="25">No function</Capability>
+  <Capability Min="26" Max="76" Preset="ResetEffects">Effects Reset (hold 5s)</Capability>
+  <Capability Min="77" Max="127" Preset="ResetPanTilt">Pan/Tilt Reset (hold 5s)</Capability>
+  <Capability Min="128" Max="255" Preset="ResetAll">Complete Reset (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Lamp Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="25">No function</Capability>
+  <Capability Min="26" Max="100" Preset="LampOff">Lamp Off (hold 5s)</Capability>
+  <Capability Min="101" Max="179">No function</Capability>
+  <Capability Min="180" Max="255" Preset="LampOn">Lamp On (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Pan/Tilt Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Pan/tilt movement 0s</Capability>
+  <Capability Min="1" Max="1">Pan/tilt movement 0.2s</Capability>
+  <Capability Min="2" Max="2">Pan/tilt movement 0.4s</Capability>
+  <Capability Min="3" Max="3">Pan/tilt movement 0.6s</Capability>
+  <Capability Min="4" Max="4">Pan/tilt movement 0.8s</Capability>
+  <Capability Min="5" Max="5">Pan/tilt movement 1s</Capability>
+  <Capability Min="6" Max="6">Pan/tilt movement 1.2s</Capability>
+  <Capability Min="7" Max="7">Pan/tilt movement 1.4s</Capability>
+  <Capability Min="8" Max="8">Pan/tilt movement 1.6s</Capability>
+  <Capability Min="9" Max="9">Pan/tilt movement 1.8s</Capability>
+  <Capability Min="10" Max="10">Pan/tilt movement 2s</Capability>
+  <Capability Min="11" Max="11">Pan/tilt movement 2.2s</Capability>
+  <Capability Min="12" Max="12">Pan/tilt movement 2.4s</Capability>
+  <Capability Min="13" Max="13">Pan/tilt movement 2.6s</Capability>
+  <Capability Min="14" Max="14">Pan/tilt movement 2.8s</Capability>
+  <Capability Min="15" Max="15">Pan/tilt movement 3s</Capability>
+  <Capability Min="16" Max="16">Pan/tilt movement 3.2s</Capability>
+  <Capability Min="17" Max="17">Pan/tilt movement 3.4s</Capability>
+  <Capability Min="18" Max="18">Pan/tilt movement 3.6s</Capability>
+  <Capability Min="19" Max="19">Pan/tilt movement 3.8s</Capability>
+  <Capability Min="20" Max="20">Pan/tilt movement 4s</Capability>
+  <Capability Min="21" Max="21">Pan/tilt movement 4.2s</Capability>
+  <Capability Min="22" Max="22">Pan/tilt movement 4.4s</Capability>
+  <Capability Min="23" Max="23">Pan/tilt movement 4.6s</Capability>
+  <Capability Min="24" Max="24">Pan/tilt movement 4.8s</Capability>
+  <Capability Min="25" Max="25">Pan/tilt movement 5s</Capability>
+  <Capability Min="26" Max="26">Pan/tilt movement 5.2s</Capability>
+  <Capability Min="27" Max="27">Pan/tilt movement 5.4s</Capability>
+  <Capability Min="28" Max="28">Pan/tilt movement 5.6s</Capability>
+  <Capability Min="29" Max="29">Pan/tilt movement 5.8s</Capability>
+  <Capability Min="30" Max="30">Pan/tilt movement 6s</Capability>
+  <Capability Min="31" Max="31">Pan/tilt movement 6.2s</Capability>
+  <Capability Min="32" Max="32">Pan/tilt movement 6.4s</Capability>
+  <Capability Min="33" Max="33">Pan/tilt movement 6.6s</Capability>
+  <Capability Min="34" Max="34">Pan/tilt movement 6.8s</Capability>
+  <Capability Min="35" Max="35">Pan/tilt movement 7s</Capability>
+  <Capability Min="36" Max="36">Pan/tilt movement 7.2s</Capability>
+  <Capability Min="37" Max="37">Pan/tilt movement 7.4s</Capability>
+  <Capability Min="38" Max="38">Pan/tilt movement 7.6s</Capability>
+  <Capability Min="39" Max="39">Pan/tilt movement 7.8s</Capability>
+  <Capability Min="40" Max="40">Pan/tilt movement 8s</Capability>
+  <Capability Min="41" Max="41">Pan/tilt movement 8.2s</Capability>
+  <Capability Min="42" Max="42">Pan/tilt movement 8.4s</Capability>
+  <Capability Min="43" Max="43">Pan/tilt movement 8.6s</Capability>
+  <Capability Min="44" Max="44">Pan/tilt movement 8.8s</Capability>
+  <Capability Min="45" Max="45">Pan/tilt movement 9s</Capability>
+  <Capability Min="46" Max="46">Pan/tilt movement 9.2s</Capability>
+  <Capability Min="47" Max="47">Pan/tilt movement 9.4s</Capability>
+  <Capability Min="48" Max="48">Pan/tilt movement 9.6s</Capability>
+  <Capability Min="49" Max="49">Pan/tilt movement 9.8s</Capability>
+  <Capability Min="50" Max="50">Pan/tilt movement 10s</Capability>
+  <Capability Min="51" Max="51">Pan/tilt movement 10.2s</Capability>
+  <Capability Min="52" Max="52">Pan/tilt movement 10.4s</Capability>
+  <Capability Min="53" Max="53">Pan/tilt movement 10.6s</Capability>
+  <Capability Min="54" Max="55">Pan/tilt movement 11s</Capability>
+  <Capability Min="56" Max="57">Pan/tilt movement 12s</Capability>
+  <Capability Min="58" Max="59">Pan/tilt movement 13s</Capability>
+  <Capability Min="60" Max="62">Pan/tilt movement 14s</Capability>
+  <Capability Min="63" Max="64">Pan/tilt movement 15s</Capability>
+  <Capability Min="65" Max="67">Pan/tilt movement 16s</Capability>
+  <Capability Min="68" Max="69">Pan/tilt movement 17s</Capability>
+  <Capability Min="70" Max="72">Pan/tilt movement 18s</Capability>
+  <Capability Min="73" Max="74">Pan/tilt movement 19s</Capability>
+  <Capability Min="75" Max="77">Pan/tilt movement 20s</Capability>
+  <Capability Min="78" Max="80">Pan/tilt movement 21s</Capability>
+  <Capability Min="81" Max="82">Pan/tilt movement 22s</Capability>
+  <Capability Min="83" Max="85">Pan/tilt movement 23s</Capability>
+  <Capability Min="86" Max="87">Pan/tilt movement 24s</Capability>
+  <Capability Min="88" Max="90">Pan/tilt movement 25s</Capability>
+  <Capability Min="91" Max="92">Pan/tilt movement 26s</Capability>
+  <Capability Min="93" Max="95">Pan/tilt movement 27s</Capability>
+  <Capability Min="96" Max="97">Pan/tilt movement 28s</Capability>
+  <Capability Min="98" Max="100">Pan/tilt movement 29s</Capability>
+  <Capability Min="101" Max="103">Pan/tilt movement 30s</Capability>
+  <Capability Min="104" Max="105">Pan/tilt movement 31s</Capability>
+  <Capability Min="106" Max="108">Pan/tilt movement 32s</Capability>
+  <Capability Min="109" Max="110">Pan/tilt movement 33s</Capability>
+  <Capability Min="111" Max="113">Pan/tilt movement 34s</Capability>
+  <Capability Min="114" Max="115">Pan/tilt movement 35s</Capability>
+  <Capability Min="116" Max="118">Pan/tilt movement 36s</Capability>
+  <Capability Min="119" Max="120">Pan/tilt movement 37s</Capability>
+  <Capability Min="121" Max="123">Pan/tilt movement 38s</Capability>
+  <Capability Min="124" Max="126">Pan/tilt movement 39s</Capability>
+  <Capability Min="127" Max="128">Pan/tilt movement 40s</Capability>
+  <Capability Min="129" Max="131">Pan/tilt movement 41s</Capability>
+  <Capability Min="132" Max="133">Pan/tilt movement 42s</Capability>
+  <Capability Min="134" Max="136">Pan/tilt movement 43s</Capability>
+  <Capability Min="137" Max="138">Pan/tilt movement 44s</Capability>
+  <Capability Min="139" Max="141">Pan/tilt movement 45s</Capability>
+  <Capability Min="142" Max="143">Pan/tilt movement 46s</Capability>
+  <Capability Min="144" Max="146">Pan/tilt movement 47s</Capability>
+  <Capability Min="147" Max="148">Pan/tilt movement 48s</Capability>
+  <Capability Min="149" Max="151">Pan/tilt movement 49s</Capability>
+  <Capability Min="152" Max="154">Pan/tilt movement 50s</Capability>
+  <Capability Min="155" Max="156">Pan/tilt movement 51s</Capability>
+  <Capability Min="157" Max="159">Pan/tilt movement 52s</Capability>
+  <Capability Min="160" Max="161">Pan/tilt movement 53s</Capability>
+  <Capability Min="162" Max="164">Pan/tilt movement 54s</Capability>
+  <Capability Min="165" Max="166">Pan/tilt movement 55s</Capability>
+  <Capability Min="167" Max="169">Pan/tilt movement 56s</Capability>
+  <Capability Min="170" Max="171">Pan/tilt movement 57s</Capability>
+  <Capability Min="172" Max="174">Pan/tilt movement 58s</Capability>
+  <Capability Min="175" Max="177">Pan/tilt movement 59s</Capability>
+  <Capability Min="178" Max="179">Pan/tilt movement 60s</Capability>
+  <Capability Min="180" Max="182">Pan/tilt movement 65s</Capability>
+  <Capability Min="183" Max="184">Pan/tilt movement 70s</Capability>
+  <Capability Min="185" Max="187">Pan/tilt movement 75s</Capability>
+  <Capability Min="188" Max="189">Pan/tilt movement 80s</Capability>
+  <Capability Min="190" Max="192">Pan/tilt movement 85s</Capability>
+  <Capability Min="193" Max="194">Pan/tilt movement 90s</Capability>
+  <Capability Min="195" Max="197">Pan/tilt movement 95s</Capability>
+  <Capability Min="198" Max="199">Pan/tilt movement 100s</Capability>
+  <Capability Min="200" Max="202">Pan/tilt movement 110s</Capability>
+  <Capability Min="203" Max="205">Pan/tilt movement 120s</Capability>
+  <Capability Min="206" Max="207">Pan/tilt movement 130s</Capability>
+  <Capability Min="208" Max="210">Pan/tilt movement 140s</Capability>
+  <Capability Min="211" Max="212">Pan/tilt movement 150s</Capability>
+  <Capability Min="213" Max="215">Pan/tilt movement 160s</Capability>
+  <Capability Min="216" Max="217">Pan/tilt movement 170s</Capability>
+  <Capability Min="218" Max="220">Pan/tilt movement 180s</Capability>
+  <Capability Min="221" Max="222">Pan/tilt movement 190s</Capability>
+  <Capability Min="223" Max="225">Pan/tilt movement 200s</Capability>
+  <Capability Min="226" Max="228">Pan/tilt movement 210s</Capability>
+  <Capability Min="229" Max="230">Pan/tilt movement 220s</Capability>
+  <Capability Min="231" Max="233">Pan/tilt movement 230s</Capability>
+  <Capability Min="234" Max="235">Pan/tilt movement 240s</Capability>
+  <Capability Min="236" Max="238">Pan/tilt movement 250s</Capability>
+  <Capability Min="239" Max="240">Pan/tilt movement 260s</Capability>
+  <Capability Min="241" Max="243">Pan/tilt movement 270s</Capability>
+  <Capability Min="244" Max="245">Pan/tilt movement 280s</Capability>
+  <Capability Min="246" Max="248">Pan/tilt movement 290s</Capability>
+  <Capability Min="249" Max="250">Pan/tilt movement 300s</Capability>
+  <Capability Min="251" Max="254">Pan/tilt movement 310s</Capability>
+  <Capability Min="255" Max="255">Follow cue Data</Capability>
+ </Channel>
+ <Channel Name="Color Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Time 0s</Capability>
+  <Capability Min="1" Max="1">Time 0.2s</Capability>
+  <Capability Min="2" Max="2">Time 0.4s</Capability>
+  <Capability Min="3" Max="3">Time 0.6s</Capability>
+  <Capability Min="4" Max="4">Time 0.8s</Capability>
+  <Capability Min="5" Max="5">Time 1s</Capability>
+  <Capability Min="6" Max="6">Time 1.2s</Capability>
+  <Capability Min="7" Max="7">Time 1.4s</Capability>
+  <Capability Min="8" Max="8">Time 1.6s</Capability>
+  <Capability Min="9" Max="9">Time 1.8s</Capability>
+  <Capability Min="10" Max="10">Time 2s</Capability>
+  <Capability Min="11" Max="11">Time 2.2s</Capability>
+  <Capability Min="12" Max="12">Time 2.4s</Capability>
+  <Capability Min="13" Max="13">Time 2.6s</Capability>
+  <Capability Min="14" Max="14">Time 2.8s</Capability>
+  <Capability Min="15" Max="15">Time 3s</Capability>
+  <Capability Min="16" Max="16">Time 3.2s</Capability>
+  <Capability Min="17" Max="17">Time 3.4s</Capability>
+  <Capability Min="18" Max="18">Time 3.6s</Capability>
+  <Capability Min="19" Max="19">Time 3.8s</Capability>
+  <Capability Min="20" Max="20">Time 4s</Capability>
+  <Capability Min="21" Max="21">Time 4.2s</Capability>
+  <Capability Min="22" Max="22">Time 4.4s</Capability>
+  <Capability Min="23" Max="23">Time 4.6s</Capability>
+  <Capability Min="24" Max="24">Time 4.8s</Capability>
+  <Capability Min="25" Max="25">Time 5s</Capability>
+  <Capability Min="26" Max="26">Time 5.2s</Capability>
+  <Capability Min="27" Max="27">Time 5.4s</Capability>
+  <Capability Min="28" Max="28">Time 5.6s</Capability>
+  <Capability Min="29" Max="29">Time 5.8s</Capability>
+  <Capability Min="30" Max="30">Time 6s</Capability>
+  <Capability Min="31" Max="31">Time 6.2s</Capability>
+  <Capability Min="32" Max="32">Time 6.4s</Capability>
+  <Capability Min="33" Max="33">Time 6.6s</Capability>
+  <Capability Min="34" Max="34">Time 6.8s</Capability>
+  <Capability Min="35" Max="35">Time 7s</Capability>
+  <Capability Min="36" Max="36">Time 7.2s</Capability>
+  <Capability Min="37" Max="37">Time 7.4s</Capability>
+  <Capability Min="38" Max="38">Time 7.6s</Capability>
+  <Capability Min="39" Max="39">Time 7.8s</Capability>
+  <Capability Min="40" Max="40">Time 8s</Capability>
+  <Capability Min="41" Max="41">Time 8.2s</Capability>
+  <Capability Min="42" Max="42">Time 8.4s</Capability>
+  <Capability Min="43" Max="43">Time 8.6s</Capability>
+  <Capability Min="44" Max="44">Time 8.8s</Capability>
+  <Capability Min="45" Max="45">Time 9s</Capability>
+  <Capability Min="46" Max="46">Time 9.2s</Capability>
+  <Capability Min="47" Max="47">Time 9.4s</Capability>
+  <Capability Min="48" Max="48">Time 9.6s</Capability>
+  <Capability Min="49" Max="49">Time 9.8s</Capability>
+  <Capability Min="50" Max="50">Time 10s</Capability>
+  <Capability Min="51" Max="51">Time 10.2s</Capability>
+  <Capability Min="52" Max="52">Time 10.4s</Capability>
+  <Capability Min="53" Max="53">Time 10.6s</Capability>
+  <Capability Min="54" Max="55">Time 11s</Capability>
+  <Capability Min="56" Max="57">Time 12s</Capability>
+  <Capability Min="58" Max="59">Time 13s</Capability>
+  <Capability Min="60" Max="62">Time 14s</Capability>
+  <Capability Min="63" Max="64">Time 15s</Capability>
+  <Capability Min="65" Max="67">Time 16s</Capability>
+  <Capability Min="68" Max="69">Time 17s</Capability>
+  <Capability Min="70" Max="72">Time 18s</Capability>
+  <Capability Min="73" Max="74">Time 19s</Capability>
+  <Capability Min="75" Max="77">Time 20s</Capability>
+  <Capability Min="78" Max="80">Time 21s</Capability>
+  <Capability Min="81" Max="82">Time 22s</Capability>
+  <Capability Min="83" Max="85">Time 23s</Capability>
+  <Capability Min="86" Max="87">Time 24s</Capability>
+  <Capability Min="88" Max="90">Time 25s</Capability>
+  <Capability Min="91" Max="92">Time 26s</Capability>
+  <Capability Min="93" Max="95">Time 27s</Capability>
+  <Capability Min="96" Max="97">Time 28s</Capability>
+  <Capability Min="98" Max="100">Time 29s</Capability>
+  <Capability Min="101" Max="103">Time 30s</Capability>
+  <Capability Min="104" Max="105">Time 31s</Capability>
+  <Capability Min="106" Max="108">Time 32s</Capability>
+  <Capability Min="109" Max="110">Time 33s</Capability>
+  <Capability Min="111" Max="113">Time 34s</Capability>
+  <Capability Min="114" Max="115">Time 35s</Capability>
+  <Capability Min="116" Max="118">Time 36s</Capability>
+  <Capability Min="119" Max="120">Time 37s</Capability>
+  <Capability Min="121" Max="123">Time 38s</Capability>
+  <Capability Min="124" Max="126">Time 39s</Capability>
+  <Capability Min="127" Max="128">Time 40s</Capability>
+  <Capability Min="129" Max="131">Time 41s</Capability>
+  <Capability Min="132" Max="133">Time 42s</Capability>
+  <Capability Min="134" Max="136">Time 43s</Capability>
+  <Capability Min="137" Max="138">Time 44s</Capability>
+  <Capability Min="139" Max="141">Time 45s</Capability>
+  <Capability Min="142" Max="143">Time 46s</Capability>
+  <Capability Min="144" Max="146">Time 47s</Capability>
+  <Capability Min="147" Max="148">Time 48s</Capability>
+  <Capability Min="149" Max="151">Time 49s</Capability>
+  <Capability Min="152" Max="154">Time 50s</Capability>
+  <Capability Min="155" Max="156">Time 51s</Capability>
+  <Capability Min="157" Max="159">Time 52s</Capability>
+  <Capability Min="160" Max="161">Time 53s</Capability>
+  <Capability Min="162" Max="164">Time 54s</Capability>
+  <Capability Min="165" Max="166">Time 55s</Capability>
+  <Capability Min="167" Max="169">Time 56s</Capability>
+  <Capability Min="170" Max="171">Time 57s</Capability>
+  <Capability Min="172" Max="174">Time 58s</Capability>
+  <Capability Min="175" Max="177">Time 59s</Capability>
+  <Capability Min="178" Max="179">Time 60s</Capability>
+  <Capability Min="180" Max="182">Time 65s</Capability>
+  <Capability Min="183" Max="184">Time 70s</Capability>
+  <Capability Min="185" Max="187">Time 75s</Capability>
+  <Capability Min="188" Max="189">Time 80s</Capability>
+  <Capability Min="190" Max="192">Time 85s</Capability>
+  <Capability Min="193" Max="194">Time 90s</Capability>
+  <Capability Min="195" Max="197">Time 95s</Capability>
+  <Capability Min="198" Max="199">Time 100s</Capability>
+  <Capability Min="200" Max="202">Time 110s</Capability>
+  <Capability Min="203" Max="205">Time 120s</Capability>
+  <Capability Min="206" Max="207">Time 130s</Capability>
+  <Capability Min="208" Max="210">Time 140s</Capability>
+  <Capability Min="211" Max="212">Time 150s</Capability>
+  <Capability Min="213" Max="215">Time 160s</Capability>
+  <Capability Min="216" Max="217">Time 170s</Capability>
+  <Capability Min="218" Max="220">Time 180s</Capability>
+  <Capability Min="221" Max="222">Time 190s</Capability>
+  <Capability Min="223" Max="225">Time 200s</Capability>
+  <Capability Min="226" Max="228">Time 210s</Capability>
+  <Capability Min="229" Max="230">Time 220s</Capability>
+  <Capability Min="231" Max="233">Time 230s</Capability>
+  <Capability Min="234" Max="235">Time 240s</Capability>
+  <Capability Min="236" Max="238">Time 250s</Capability>
+  <Capability Min="239" Max="240">Time 260s</Capability>
+  <Capability Min="241" Max="243">Time 270s</Capability>
+  <Capability Min="244" Max="245">Time 280s</Capability>
+  <Capability Min="246" Max="248">Time 290s</Capability>
+  <Capability Min="249" Max="250">Time 300s</Capability>
+  <Capability Min="251" Max="254">Time 310s</Capability>
+  <Capability Min="255" Max="255">Follow cue Data</Capability>
+ </Channel>
+ <Channel Name="Beam Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Time 0s</Capability>
+  <Capability Min="1" Max="1">Time 0.2s</Capability>
+  <Capability Min="2" Max="2">Time 0.4s</Capability>
+  <Capability Min="3" Max="3">Time 0.6s</Capability>
+  <Capability Min="4" Max="4">Time 0.8s</Capability>
+  <Capability Min="5" Max="5">Time 1s</Capability>
+  <Capability Min="6" Max="6">Time 1.2s</Capability>
+  <Capability Min="7" Max="7">Time 1.4s</Capability>
+  <Capability Min="8" Max="8">Time 1.6s</Capability>
+  <Capability Min="9" Max="9">Time 1.8s</Capability>
+  <Capability Min="10" Max="10">Time 2s</Capability>
+  <Capability Min="11" Max="11">Time 2.2s</Capability>
+  <Capability Min="12" Max="12">Time 2.4s</Capability>
+  <Capability Min="13" Max="13">Time 2.6s</Capability>
+  <Capability Min="14" Max="14">Time 2.8s</Capability>
+  <Capability Min="15" Max="15">Time 3s</Capability>
+  <Capability Min="16" Max="16">Time 3.2s</Capability>
+  <Capability Min="17" Max="17">Time 3.4s</Capability>
+  <Capability Min="18" Max="18">Time 3.6s</Capability>
+  <Capability Min="19" Max="19">Time 3.8s</Capability>
+  <Capability Min="20" Max="20">Time 4s</Capability>
+  <Capability Min="21" Max="21">Time 4.2s</Capability>
+  <Capability Min="22" Max="22">Time 4.4s</Capability>
+  <Capability Min="23" Max="23">Time 4.6s</Capability>
+  <Capability Min="24" Max="24">Time 4.8s</Capability>
+  <Capability Min="25" Max="25">Time 5s</Capability>
+  <Capability Min="26" Max="26">Time 5.2s</Capability>
+  <Capability Min="27" Max="27">Time 5.4s</Capability>
+  <Capability Min="28" Max="28">Time 5.6s</Capability>
+  <Capability Min="29" Max="29">Time 5.8s</Capability>
+  <Capability Min="30" Max="30">Time 6s</Capability>
+  <Capability Min="31" Max="31">Time 6.2s</Capability>
+  <Capability Min="32" Max="32">Time 6.4s</Capability>
+  <Capability Min="33" Max="33">Time 6.6s</Capability>
+  <Capability Min="34" Max="34">Time 6.8s</Capability>
+  <Capability Min="35" Max="35">Time 7s</Capability>
+  <Capability Min="36" Max="36">Time 7.2s</Capability>
+  <Capability Min="37" Max="37">Time 7.4s</Capability>
+  <Capability Min="38" Max="38">Time 7.6s</Capability>
+  <Capability Min="39" Max="39">Time 7.8s</Capability>
+  <Capability Min="40" Max="40">Time 8s</Capability>
+  <Capability Min="41" Max="41">Time 8.2s</Capability>
+  <Capability Min="42" Max="42">Time 8.4s</Capability>
+  <Capability Min="43" Max="43">Time 8.6s</Capability>
+  <Capability Min="44" Max="44">Time 8.8s</Capability>
+  <Capability Min="45" Max="45">Time 9s</Capability>
+  <Capability Min="46" Max="46">Time 9.2s</Capability>
+  <Capability Min="47" Max="47">Time 9.4s</Capability>
+  <Capability Min="48" Max="48">Time 9.6s</Capability>
+  <Capability Min="49" Max="49">Time 9.8s</Capability>
+  <Capability Min="50" Max="50">Time 10s</Capability>
+  <Capability Min="51" Max="51">Time 10.2s</Capability>
+  <Capability Min="52" Max="52">Time 10.4s</Capability>
+  <Capability Min="53" Max="53">Time 10.6s</Capability>
+  <Capability Min="54" Max="55">Time 11s</Capability>
+  <Capability Min="56" Max="57">Time 12s</Capability>
+  <Capability Min="58" Max="59">Time 13s</Capability>
+  <Capability Min="60" Max="62">Time 14s</Capability>
+  <Capability Min="63" Max="64">Time 15s</Capability>
+  <Capability Min="65" Max="67">Time 16s</Capability>
+  <Capability Min="68" Max="69">Time 17s</Capability>
+  <Capability Min="70" Max="72">Time 18s</Capability>
+  <Capability Min="73" Max="74">Time 19s</Capability>
+  <Capability Min="75" Max="77">Time 20s</Capability>
+  <Capability Min="78" Max="80">Time 21s</Capability>
+  <Capability Min="81" Max="82">Time 22s</Capability>
+  <Capability Min="83" Max="85">Time 23s</Capability>
+  <Capability Min="86" Max="87">Time 24s</Capability>
+  <Capability Min="88" Max="90">Time 25s</Capability>
+  <Capability Min="91" Max="92">Time 26s</Capability>
+  <Capability Min="93" Max="95">Time 27s</Capability>
+  <Capability Min="96" Max="97">Time 28s</Capability>
+  <Capability Min="98" Max="100">Time 29s</Capability>
+  <Capability Min="101" Max="103">Time 30s</Capability>
+  <Capability Min="104" Max="105">Time 31s</Capability>
+  <Capability Min="106" Max="108">Time 32s</Capability>
+  <Capability Min="109" Max="110">Time 33s</Capability>
+  <Capability Min="111" Max="113">Time 34s</Capability>
+  <Capability Min="114" Max="115">Time 35s</Capability>
+  <Capability Min="116" Max="118">Time 36s</Capability>
+  <Capability Min="119" Max="120">Time 37s</Capability>
+  <Capability Min="121" Max="123">Time 38s</Capability>
+  <Capability Min="124" Max="126">Time 39s</Capability>
+  <Capability Min="127" Max="128">Time 40s</Capability>
+  <Capability Min="129" Max="131">Time 41s</Capability>
+  <Capability Min="132" Max="133">Time 42s</Capability>
+  <Capability Min="134" Max="136">Time 43s</Capability>
+  <Capability Min="137" Max="138">Time 44s</Capability>
+  <Capability Min="139" Max="141">Time 45s</Capability>
+  <Capability Min="142" Max="143">Time 46s</Capability>
+  <Capability Min="144" Max="146">Time 47s</Capability>
+  <Capability Min="147" Max="148">Time 48s</Capability>
+  <Capability Min="149" Max="151">Time 49s</Capability>
+  <Capability Min="152" Max="154">Time 50s</Capability>
+  <Capability Min="155" Max="156">Time 51s</Capability>
+  <Capability Min="157" Max="159">Time 52s</Capability>
+  <Capability Min="160" Max="161">Time 53s</Capability>
+  <Capability Min="162" Max="164">Time 54s</Capability>
+  <Capability Min="165" Max="166">Time 55s</Capability>
+  <Capability Min="167" Max="169">Time 56s</Capability>
+  <Capability Min="170" Max="171">Time 57s</Capability>
+  <Capability Min="172" Max="174">Time 58s</Capability>
+  <Capability Min="175" Max="177">Time 59s</Capability>
+  <Capability Min="178" Max="179">Time 60s</Capability>
+  <Capability Min="180" Max="182">Time 65s</Capability>
+  <Capability Min="183" Max="184">Time 70s</Capability>
+  <Capability Min="185" Max="187">Time 75s</Capability>
+  <Capability Min="188" Max="189">Time 80s</Capability>
+  <Capability Min="190" Max="192">Time 85s</Capability>
+  <Capability Min="193" Max="194">Time 90s</Capability>
+  <Capability Min="195" Max="197">Time 95s</Capability>
+  <Capability Min="198" Max="199">Time 100s</Capability>
+  <Capability Min="200" Max="202">Time 110s</Capability>
+  <Capability Min="203" Max="205">Time 120s</Capability>
+  <Capability Min="206" Max="207">Time 130s</Capability>
+  <Capability Min="208" Max="210">Time 140s</Capability>
+  <Capability Min="211" Max="212">Time 150s</Capability>
+  <Capability Min="213" Max="215">Time 160s</Capability>
+  <Capability Min="216" Max="217">Time 170s</Capability>
+  <Capability Min="218" Max="220">Time 180s</Capability>
+  <Capability Min="221" Max="222">Time 190s</Capability>
+  <Capability Min="223" Max="225">Time 200s</Capability>
+  <Capability Min="226" Max="228">Time 210s</Capability>
+  <Capability Min="229" Max="230">Time 220s</Capability>
+  <Capability Min="231" Max="233">Time 230s</Capability>
+  <Capability Min="234" Max="235">Time 240s</Capability>
+  <Capability Min="236" Max="238">Time 250s</Capability>
+  <Capability Min="239" Max="240">Time 260s</Capability>
+  <Capability Min="241" Max="243">Time 270s</Capability>
+  <Capability Min="244" Max="245">Time 280s</Capability>
+  <Capability Min="246" Max="248">Time 290s</Capability>
+  <Capability Min="249" Max="250">Time 300s</Capability>
+  <Capability Min="251" Max="254">Time 310s</Capability>
+  <Capability Min="255" Max="255">Follow cue Data</Capability>
+ </Channel>
+ <Channel Name="Gobo Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Time 0s</Capability>
+  <Capability Min="1" Max="1">Time 0.2s</Capability>
+  <Capability Min="2" Max="2">Time 0.4s</Capability>
+  <Capability Min="3" Max="3">Time 0.6s</Capability>
+  <Capability Min="4" Max="4">Time 0.8s</Capability>
+  <Capability Min="5" Max="5">Time 1s</Capability>
+  <Capability Min="6" Max="6">Time 1.2s</Capability>
+  <Capability Min="7" Max="7">Time 1.4s</Capability>
+  <Capability Min="8" Max="8">Time 1.6s</Capability>
+  <Capability Min="9" Max="9">Time 1.8s</Capability>
+  <Capability Min="10" Max="10">Time 2s</Capability>
+  <Capability Min="11" Max="11">Time 2.2s</Capability>
+  <Capability Min="12" Max="12">Time 2.4s</Capability>
+  <Capability Min="13" Max="13">Time 2.6s</Capability>
+  <Capability Min="14" Max="14">Time 2.8s</Capability>
+  <Capability Min="15" Max="15">Time 3s</Capability>
+  <Capability Min="16" Max="16">Time 3.2s</Capability>
+  <Capability Min="17" Max="17">Time 3.4s</Capability>
+  <Capability Min="18" Max="18">Time 3.6s</Capability>
+  <Capability Min="19" Max="19">Time 3.8s</Capability>
+  <Capability Min="20" Max="20">Time 4s</Capability>
+  <Capability Min="21" Max="21">Time 4.2s</Capability>
+  <Capability Min="22" Max="22">Time 4.4s</Capability>
+  <Capability Min="23" Max="23">Time 4.6s</Capability>
+  <Capability Min="24" Max="24">Time 4.8s</Capability>
+  <Capability Min="25" Max="25">Time 5s</Capability>
+  <Capability Min="26" Max="26">Time 5.2s</Capability>
+  <Capability Min="27" Max="27">Time 5.4s</Capability>
+  <Capability Min="28" Max="28">Time 5.6s</Capability>
+  <Capability Min="29" Max="29">Time 5.8s</Capability>
+  <Capability Min="30" Max="30">Time 6s</Capability>
+  <Capability Min="31" Max="31">Time 6.2s</Capability>
+  <Capability Min="32" Max="32">Time 6.4s</Capability>
+  <Capability Min="33" Max="33">Time 6.6s</Capability>
+  <Capability Min="34" Max="34">Time 6.8s</Capability>
+  <Capability Min="35" Max="35">Time 7s</Capability>
+  <Capability Min="36" Max="36">Time 7.2s</Capability>
+  <Capability Min="37" Max="37">Time 7.4s</Capability>
+  <Capability Min="38" Max="38">Time 7.6s</Capability>
+  <Capability Min="39" Max="39">Time 7.8s</Capability>
+  <Capability Min="40" Max="40">Time 8s</Capability>
+  <Capability Min="41" Max="41">Time 8.2s</Capability>
+  <Capability Min="42" Max="42">Time 8.4s</Capability>
+  <Capability Min="43" Max="43">Time 8.6s</Capability>
+  <Capability Min="44" Max="44">Time 8.8s</Capability>
+  <Capability Min="45" Max="45">Time 9s</Capability>
+  <Capability Min="46" Max="46">Time 9.2s</Capability>
+  <Capability Min="47" Max="47">Time 9.4s</Capability>
+  <Capability Min="48" Max="48">Time 9.6s</Capability>
+  <Capability Min="49" Max="49">Time 9.8s</Capability>
+  <Capability Min="50" Max="50">Time 10s</Capability>
+  <Capability Min="51" Max="51">Time 10.2s</Capability>
+  <Capability Min="52" Max="52">Time 10.4s</Capability>
+  <Capability Min="53" Max="53">Time 10.6s</Capability>
+  <Capability Min="54" Max="55">Time 11s</Capability>
+  <Capability Min="56" Max="57">Time 12s</Capability>
+  <Capability Min="58" Max="59">Time 13s</Capability>
+  <Capability Min="60" Max="62">Time 14s</Capability>
+  <Capability Min="63" Max="64">Time 15s</Capability>
+  <Capability Min="65" Max="67">Time 16s</Capability>
+  <Capability Min="68" Max="69">Time 17s</Capability>
+  <Capability Min="70" Max="72">Time 18s</Capability>
+  <Capability Min="73" Max="74">Time 19s</Capability>
+  <Capability Min="75" Max="77">Time 20s</Capability>
+  <Capability Min="78" Max="80">Time 21s</Capability>
+  <Capability Min="81" Max="82">Time 22s</Capability>
+  <Capability Min="83" Max="85">Time 23s</Capability>
+  <Capability Min="86" Max="87">Time 24s</Capability>
+  <Capability Min="88" Max="90">Time 25s</Capability>
+  <Capability Min="91" Max="92">Time 26s</Capability>
+  <Capability Min="93" Max="95">Time 27s</Capability>
+  <Capability Min="96" Max="97">Time 28s</Capability>
+  <Capability Min="98" Max="100">Time 29s</Capability>
+  <Capability Min="101" Max="103">Time 30s</Capability>
+  <Capability Min="104" Max="105">Time 31s</Capability>
+  <Capability Min="106" Max="108">Time 32s</Capability>
+  <Capability Min="109" Max="110">Time 33s</Capability>
+  <Capability Min="111" Max="113">Time 34s</Capability>
+  <Capability Min="114" Max="115">Time 35s</Capability>
+  <Capability Min="116" Max="118">Time 36s</Capability>
+  <Capability Min="119" Max="120">Time 37s</Capability>
+  <Capability Min="121" Max="123">Time 38s</Capability>
+  <Capability Min="124" Max="126">Time 39s</Capability>
+  <Capability Min="127" Max="128">Time 40s</Capability>
+  <Capability Min="129" Max="131">Time 41s</Capability>
+  <Capability Min="132" Max="133">Time 42s</Capability>
+  <Capability Min="134" Max="136">Time 43s</Capability>
+  <Capability Min="137" Max="138">Time 44s</Capability>
+  <Capability Min="139" Max="141">Time 45s</Capability>
+  <Capability Min="142" Max="143">Time 46s</Capability>
+  <Capability Min="144" Max="146">Time 47s</Capability>
+  <Capability Min="147" Max="148">Time 48s</Capability>
+  <Capability Min="149" Max="151">Time 49s</Capability>
+  <Capability Min="152" Max="154">Time 50s</Capability>
+  <Capability Min="155" Max="156">Time 51s</Capability>
+  <Capability Min="157" Max="159">Time 52s</Capability>
+  <Capability Min="160" Max="161">Time 53s</Capability>
+  <Capability Min="162" Max="164">Time 54s</Capability>
+  <Capability Min="165" Max="166">Time 55s</Capability>
+  <Capability Min="167" Max="169">Time 56s</Capability>
+  <Capability Min="170" Max="171">Time 57s</Capability>
+  <Capability Min="172" Max="174">Time 58s</Capability>
+  <Capability Min="175" Max="177">Time 59s</Capability>
+  <Capability Min="178" Max="179">Time 60s</Capability>
+  <Capability Min="180" Max="182">Time 65s</Capability>
+  <Capability Min="183" Max="184">Time 70s</Capability>
+  <Capability Min="185" Max="187">Time 75s</Capability>
+  <Capability Min="188" Max="189">Time 80s</Capability>
+  <Capability Min="190" Max="192">Time 85s</Capability>
+  <Capability Min="193" Max="194">Time 90s</Capability>
+  <Capability Min="195" Max="197">Time 95s</Capability>
+  <Capability Min="198" Max="199">Time 100s</Capability>
+  <Capability Min="200" Max="202">Time 110s</Capability>
+  <Capability Min="203" Max="205">Time 120s</Capability>
+  <Capability Min="206" Max="207">Time 130s</Capability>
+  <Capability Min="208" Max="210">Time 140s</Capability>
+  <Capability Min="211" Max="212">Time 150s</Capability>
+  <Capability Min="213" Max="215">Time 160s</Capability>
+  <Capability Min="216" Max="217">Time 170s</Capability>
+  <Capability Min="218" Max="220">Time 180s</Capability>
+  <Capability Min="221" Max="222">Time 190s</Capability>
+  <Capability Min="223" Max="225">Time 200s</Capability>
+  <Capability Min="226" Max="228">Time 210s</Capability>
+  <Capability Min="229" Max="230">Time 220s</Capability>
+  <Capability Min="231" Max="233">Time 230s</Capability>
+  <Capability Min="234" Max="235">Time 240s</Capability>
+  <Capability Min="236" Max="238">Time 250s</Capability>
+  <Capability Min="239" Max="240">Time 260s</Capability>
+  <Capability Min="241" Max="243">Time 270s</Capability>
+  <Capability Min="244" Max="245">Time 280s</Capability>
+  <Capability Min="246" Max="248">Time 290s</Capability>
+  <Capability Min="249" Max="250">Time 300s</Capability>
+  <Capability Min="251" Max="254">Time 310s</Capability>
+  <Capability Min="255" Max="255">Follow cue Data</Capability>
+ </Channel>
+ <Mode Name="Standard 32-channel">
+  <Channel Number="0">Cyan</Channel>
+  <Channel Number="1">Magenta</Channel>
+  <Channel Number="2">Yellow</Channel>
+  <Channel Number="3">CTO</Channel>
+  <Channel Number="4">Color Wheel</Channel>
+  <Channel Number="5">Color Macros</Channel>
+  <Channel Number="6">Shutter / Strobe</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Dimmer fine</Channel>
+  <Channel Number="9">Iris</Channel>
+  <Channel Number="10">Static Gobo Wheel</Channel>
+  <Channel Number="11">Rotating Gobo Wheel</Channel>
+  <Channel Number="12">Gobo Rotation</Channel>
+  <Channel Number="13">Gobo Rotation fine</Channel>
+  <Channel Number="14">Prism</Channel>
+  <Channel Number="15">Prism Rotation</Channel>
+  <Channel Number="16">Frost</Channel>
+  <Channel Number="17">Animation Disk</Channel>
+  <Channel Number="18">Animation Disk Rotation</Channel>
+  <Channel Number="19">Focus</Channel>
+  <Channel Number="20">Focus fine</Channel>
+  <Channel Number="21">Zoom</Channel>
+  <Channel Number="22">Autofocus Distance</Channel>
+  <Channel Number="23">Autofocus Adjust</Channel>
+  <Channel Number="24">Effects</Channel>
+  <Channel Number="25">Pan</Channel>
+  <Channel Number="26">Pan fine</Channel>
+  <Channel Number="27">Tilt</Channel>
+  <Channel Number="28">Tilt fine</Channel>
+  <Channel Number="29">Function</Channel>
+  <Channel Number="30">Reset</Channel>
+  <Channel Number="31">Lamp Control</Channel>
+ </Mode>
+ <Mode Name="Vector 36-channel">
+  <Channel Number="0">Cyan</Channel>
+  <Channel Number="1">Magenta</Channel>
+  <Channel Number="2">Yellow</Channel>
+  <Channel Number="3">CTO</Channel>
+  <Channel Number="4">Color Wheel</Channel>
+  <Channel Number="5">Color Macros</Channel>
+  <Channel Number="6">Shutter / Strobe</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Dimmer fine</Channel>
+  <Channel Number="9">Iris</Channel>
+  <Channel Number="10">Static Gobo Wheel</Channel>
+  <Channel Number="11">Rotating Gobo Wheel</Channel>
+  <Channel Number="12">Gobo Rotation</Channel>
+  <Channel Number="13">Gobo Rotation fine</Channel>
+  <Channel Number="14">Prism</Channel>
+  <Channel Number="15">Prism Rotation</Channel>
+  <Channel Number="16">Frost</Channel>
+  <Channel Number="17">Animation Disk</Channel>
+  <Channel Number="18">Animation Disk Rotation</Channel>
+  <Channel Number="19">Focus</Channel>
+  <Channel Number="20">Focus fine</Channel>
+  <Channel Number="21">Zoom</Channel>
+  <Channel Number="22">Autofocus Distance</Channel>
+  <Channel Number="23">Autofocus Adjust</Channel>
+  <Channel Number="24">Effects</Channel>
+  <Channel Number="25">Pan</Channel>
+  <Channel Number="26">Pan fine</Channel>
+  <Channel Number="27">Tilt</Channel>
+  <Channel Number="28">Tilt fine</Channel>
+  <Channel Number="29">Function</Channel>
+  <Channel Number="30">Reset</Channel>
+  <Channel Number="31">Lamp Control</Channel>
+  <Channel Number="32">Pan/Tilt Time</Channel>
+  <Channel Number="33">Color Time</Channel>
+  <Channel Number="34">Beam Time</Channel>
+  <Channel Number="35">Gobo Time</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="MSR Platinum 35 discharge lamp" Lumens="54500" ColourTemperature="7750"/>
+  <Dimensions Weight="30" Width="385" Height="405" Depth="650"/>
+  <Lens Name="Other" DegreesMin="11" DegreesMax="55"/>
+  <Focus Type="Head" PanMax="540" TiltMax="250"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="1200"/>
+ </Physical>
+</FixtureDefinition>

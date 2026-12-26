@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/martin/rush-mh-2-wash</Name>
+  <Version>1.3.2</Version>
+  <Author>novasfronteiras.co</Author>
+ </Creator>
+ <Manufacturer>Martin</Manufacturer>
+ <Model>Rush MH 2 Wash</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Electronic Shutter Effect">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="19" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="20" Max="49" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="50" Max="64" Preset="StrobeFastToSlow">Strobe fast…slow</Capability>
+  <Capability Min="65" Max="69" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="70" Max="84" Preset="RampUpFastToSlow">Ramp up strobe fast…slow</Capability>
+  <Capability Min="85" Max="89" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="90" Max="104" Preset="RampDownFastToSlow">Ramp down strobe fast…slow</Capability>
+  <Capability Min="105" Max="109" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="110" Max="124" Preset="StrobeRandomFastToSlow">Random strobe fast…slow</Capability>
+  <Capability Min="125" Max="129" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="130" Max="144" Preset="RampUpFastToSlow">Random ramp up strobe fast…slow</Capability>
+  <Capability Min="145" Max="149" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="150" Max="164" Preset="RampDownFastToSlow">Random ramp down strobe fast…slow</Capability>
+  <Capability Min="165" Max="169" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="170" Max="184" Preset="FastToSlow">Burst strobe effect fast…slow (burst pulse)</Capability>
+  <Capability Min="185" Max="189" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="190" Max="204" Preset="FastToSlow">Random burst strobe effect fast…slow (burst pulse)</Capability>
+  <Capability Min="205" Max="209" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="210" Max="224" Preset="PulseFastToSlow">Pulse strobe fast…slow (sine wave)</Capability>
+  <Capability Min="225" Max="229" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="230" Max="244" Preset="FastToSlow">Burst strobe effect fast…slow</Capability>
+  <Capability Min="245" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Fixture Control Settings">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="14" Preset="ResetAll">Reset entire fixture</Capability>
+  <Capability Min="15" Max="94">No function</Capability>
+  <Capability Min="95" Max="99">Enable blackout during P/T movement</Capability>
+  <Capability Min="100" Max="104">No function</Capability>
+  <Capability Min="105" Max="109">Disable blackout during P/T movement</Capability>
+  <Capability Min="110" Max="114">Fast dimming, unrestricted effects speed</Capability>
+  <Capability Min="115" Max="119">No function</Capability>
+  <Capability Min="120" Max="124">Smooth dimming, slightly reduced effects speed</Capability>
+  <Capability Min="125" Max="249">Illuminate display</Capability>
+  <Capability Min="250" Max="255">Stand-alone</Capability>
+ </Channel>
+ <Channel Name="Color Wheel Effect">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="14" Preset="ColorMacro" Res1="#ffb4a5">LEE 790 - Moroccan pink</Capability>
+  <Capability Min="15" Max="19" Preset="ColorMacro" Res1="#ff92a3">LEE 157 - Pink</Capability>
+  <Capability Min="20" Max="24" Preset="ColorMacro" Res1="#ff3787">LEE 332 - Special rose pink</Capability>
+  <Capability Min="25" Max="29" Preset="ColorMacro" Res1="#ff64c8">LEE 328 - Follies pink</Capability>
+  <Capability Min="30" Max="34" Preset="ColorMacro" Res1="#cd6ed7">LEE 345 - Fuchsia pink</Capability>
+  <Capability Min="35" Max="39" Preset="ColorMacro" Res1="#be8cf0">LEE 194 - Surprise pink</Capability>
+  <Capability Min="40" Max="44" Preset="ColorMacro" Res1="#5000aa">LEE 181 - Congo blue</Capability>
+  <Capability Min="45" Max="49" Preset="ColorMacro" Res1="#0000b4">LEE 071 - Tokyo blue</Capability>
+  <Capability Min="50" Max="54" Preset="ColorMacro" Res1="#005fbe">LEE 120 - Deep blue</Capability>
+  <Capability Min="55" Max="59" Preset="ColorMacro" Res1="#3c8cd2">LEE 079 - Just blue</Capability>
+  <Capability Min="60" Max="64" Preset="ColorMacro" Res1="#00a0dc">LEE 132 - Medium blue</Capability>
+  <Capability Min="65" Max="69" Preset="ColorMacro" Res1="#91bef5">LEE 200 - Double CT blue</Capability>
+  <Capability Min="70" Max="74" Preset="ColorMacro" Res1="#7dd2f5">LEE 161 - Slate blue</Capability>
+  <Capability Min="75" Max="79" Preset="ColorMacro" Res1="#c3e1fa">LEE 201 - Full CT blue</Capability>
+  <Capability Min="80" Max="84" Preset="ColorMacro" Res1="#d7f0ff">LEE 202 - Half CT blue</Capability>
+  <Capability Min="85" Max="89" Preset="ColorMacro" Res1="#b4faf5">LEE 117 - Steel blue</Capability>
+  <Capability Min="90" Max="94" Preset="ColorMacro" Res1="#61e8e3">LEE 353 - Lighter blue</Capability>
+  <Capability Min="95" Max="99" Preset="ColorMacro" Res1="#00e1eb">LEE 118 - Light blue</Capability>
+  <Capability Min="100" Max="104" Preset="ColorMacro" Res1="#00c8b9">LEE 116 - Medium blue green</Capability>
+  <Capability Min="105" Max="109" Preset="ColorMacro" Res1="#00dc78">LEE 124 - Dark green</Capability>
+  <Capability Min="110" Max="114" Preset="ColorMacro" Res1="#4bc300">LEE 139 - Primary green</Capability>
+  <Capability Min="115" Max="119" Preset="ColorMacro" Res1="#5adc5a">LEE 089 - Moss green</Capability>
+  <Capability Min="120" Max="124" Preset="ColorMacro" Res1="#78fa6e">LEE 122 - Fern green</Capability>
+  <Capability Min="125" Max="129" Preset="ColorMacro" Res1="#aaff00">LEE 738 - JAS green</Capability>
+  <Capability Min="130" Max="134" Preset="ColorMacro" Res1="#dcff64">LEE 088 - Lime green</Capability>
+  <Capability Min="135" Max="139" Preset="ColorMacro" Res1="#f5ff00">LEE 100 - Spring yellow</Capability>
+  <Capability Min="140" Max="144" Preset="ColorMacro" Res1="#ffdc00">LEE 104 - Deep amber</Capability>
+  <Capability Min="145" Max="149" Preset="ColorMacro" Res1="#ffbe00">LEE 179 - Chrome orange</Capability>
+  <Capability Min="150" Max="154" Preset="ColorMacro" Res1="#ffa000">LEE 105 - Orange</Capability>
+  <Capability Min="155" Max="159" Preset="ColorMacro" Res1="#ff8c32">LEE 021 - Gold amber</Capability>
+  <Capability Min="160" Max="164" Preset="ColorMacro" Res1="#ff7600">LEE 778 - Millennium gold</Capability>
+  <Capability Min="165" Max="169" Preset="ColorMacro" Res1="#ff5f00">LEE 135 - Deep golden amber</Capability>
+  <Capability Min="170" Max="174" Preset="ColorMacro" Res1="#ff3200">LEE 164 - Flame red</Capability>
+  <Capability Min="175" Max="179">No function</Capability>
+  <Capability Min="180" Max="201" Preset="FastToSlow">Color jump fast…slow</Capability>
+  <Capability Min="202" Max="207">Color jump stop</Capability>
+  <Capability Min="208" Max="229" Preset="SlowToFast">Color jump reverse slow…fast</Capability>
+  <Capability Min="230" Max="234">No function</Capability>
+  <Capability Min="235" Max="239">Color jump fast (random color)</Capability>
+  <Capability Min="240" Max="244">Color jump 50% speed (random color)</Capability>
+  <Capability Min="245" Max="249">Color jump slow (random color)</Capability>
+  <Capability Min="250" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Mode Name="Standard">
+  <Channel Number="0">Electronic Shutter Effect</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Pan</Channel>
+  <Channel Number="3">Pan fine</Channel>
+  <Channel Number="4">Tilt</Channel>
+  <Channel Number="5">Tilt fine</Channel>
+  <Channel Number="6">Fixture Control Settings</Channel>
+  <Channel Number="7">Color Wheel Effect</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Green</Channel>
+  <Channel Number="10">Blue</Channel>
+  <Channel Number="11">White</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="7 x 10 W RGBW Cree MC-E LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="5.7" Width="258" Height="305" Depth="156"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="540" TiltMax="180"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="125"/>
+ </Physical>
+</FixtureDefinition>

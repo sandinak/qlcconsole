@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/tiptop-stage-light/3-10w-battery-led-wedge-par</Name>
+  <Version>1.3.2</Version>
+  <Author>DJMaxone.de</Author>
+ </Creator>
+ <Manufacturer>TIPTOP Stage Light</Manufacturer>
+ <Model>3*10W Battery LED WEDGE PAR</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Program">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="50">Strobe</Capability>
+  <Capability Min="51" Max="100">Color jump</Capability>
+  <Capability Min="101" Max="150">Color Dimmer</Capability>
+  <Capability Min="151" Max="200">Color Change</Capability>
+  <Capability Min="201" Max="255">Sound control</Capability>
+ </Channel>
+ <Channel Name="Function speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Program</Channel>
+  <Channel Number="6">Function speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="3× 10W RGBW LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="0.35" Width="118" Height="105" Depth="114"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="36"/>
+ </Physical>
+</FixtureDefinition>

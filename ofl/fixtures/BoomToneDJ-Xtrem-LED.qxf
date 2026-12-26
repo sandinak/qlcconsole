@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/boomtonedj/xtrem-led</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann, Tsunoo</Author>
+ </Creator>
+ <Manufacturer>BoomToneDJ</Manufacturer>
+ <Model>Xtrem LED</Model>
+ <Type>Flower</Type>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">Custom control</Capability>
+  <Capability Min="1" Max="33" Preset="Alias">
+   Auto show 1
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="34" Max="67" Preset="Alias">
+   Auto show 2
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="68" Max="101" Preset="Alias">
+   Auto show 3
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="102" Max="135" Preset="Alias">
+   Auto show 4
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="136" Max="169" Preset="Alias">
+   Auto show 5
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="170" Max="203" Preset="Alias">
+   Auto show 6
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="204" Max="237" Preset="Alias">
+   Auto show 7
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+  <Capability Min="238" Max="255" Preset="Alias">
+   Sound mode
+   <Alias Mode="Combined" Channel="Moon Flower Speed" With="Motor Speed"/>
+   <Alias Mode="Combined" Channel="Color" With="Show Speed"/>
+   <Alias Mode="Combined" Channel="Color Strobe/Effect Speed" With="No Function"/>
+   <Alias Mode="Combined" Channel="Motor Speed" With="No Function 2"/>
+   <Alias Mode="Combined" Channel="Strobe" With="No Function 3"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Moon Flower Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="1" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Strobe/Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="28" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="29" Max="57" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="58" Max="86" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="87" Max="115" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red + Green</Capability>
+  <Capability Min="116" Max="144" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red + Blue</Capability>
+  <Capability Min="145" Max="173" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#0000ff">Green + Blue</Capability>
+  <Capability Min="174" Max="202">Red + Green + Blue</Capability>
+  <Capability Min="203" Max="231">Color jump 135bpm (cycle through the colors above)</Capability>
+  <Capability Min="232" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+ </Channel>
+ <Channel Name="Motor Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="1" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Show Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Mode (fixed to 0)">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">Custom control</Capability>
+  <Capability Min="1" Max="33">Auto show 1</Capability>
+  <Capability Min="34" Max="67">Auto show 2</Capability>
+  <Capability Min="68" Max="101">Auto show 3</Capability>
+  <Capability Min="102" Max="135">Auto show 4</Capability>
+  <Capability Min="136" Max="169">Auto show 5</Capability>
+  <Capability Min="170" Max="203">Auto show 6</Capability>
+  <Capability Min="204" Max="237">Auto show 7</Capability>
+  <Capability Min="238" Max="255">Sound mode</Capability>
+ </Channel>
+ <Channel Name="No Function" Preset="NoFunction"/>
+ <Channel Name="No Function 2" Preset="NoFunction"/>
+ <Channel Name="No Function 3" Preset="NoFunction"/>
+ <Mode Name="Custom control">
+  <Channel Number="0">Mode (fixed to 0)</Channel>
+  <Channel Number="1">Moon Flower Speed</Channel>
+  <Channel Number="2">Color</Channel>
+  <Channel Number="3">Color Strobe/Effect Speed</Channel>
+  <Channel Number="4">Motor Speed</Channel>
+  <Channel Number="5">Strobe</Channel>
+ </Mode>
+ <Mode Name="Auto">
+  <Channel Number="0">Mode</Channel>
+  <Channel Number="1">Motor Speed</Channel>
+  <Channel Number="2">Show Speed</Channel>
+ </Mode>
+ <Mode Name="Combined">
+  <Channel Number="0">Mode</Channel>
+  <Channel Number="1">Moon Flower Speed</Channel>
+  <Channel Number="2">Color</Channel>
+  <Channel Number="3">Color Strobe/Effect Speed</Channel>
+  <Channel Number="4">Motor Speed</Channel>
+  <Channel Number="5">Strobe</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="2x 9W RGB LEDs, 36x White LEDs, 64x R/G/B LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.4" Width="245" Height="240" Depth="245"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

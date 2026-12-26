@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/lightmaxx/led-blinder-4</Name>
+  <Version>1.3.2</Version>
+  <Author>Leon Dietrich</Author>
+ </Creator>
+ <Manufacturer>lightmaXX</Manufacturer>
+ <Model>LED Blinder 4</Model>
+ <Type>Other</Type>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="70" Preset="SlowToFast">on-off-iterate slow…fast</Capability>
+  <Capability Min="71" Max="140" Preset="SlowToFast">fade-iterate slow…fast</Capability>
+  <Capability Min="141" Max="200" Preset="SlowToFast">fade rotated slow…fast</Capability>
+  <Capability Min="201" Max="255" Preset="SlowToFast">on-off rotated slow…fast</Capability>
+ </Channel>
+ <Channel Name="No function" Preset="NoFunction"/>
+ <Channel Name="Intensity 1" Preset="IntensityDimmer"/>
+ <Channel Name="Intensity 2" Preset="IntensityDimmer"/>
+ <Channel Name="Intensity 3" Preset="IntensityDimmer"/>
+ <Channel Name="Intensity 4" Preset="IntensityDimmer"/>
+ <Mode Name="8-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Effect</Channel>
+  <Channel Number="3">No function</Channel>
+  <Channel Number="4">Intensity 1</Channel>
+  <Channel Number="5">Intensity 2</Channel>
+  <Channel Number="6">Intensity 3</Channel>
+  <Channel Number="7">Intensity 4</Channel>
+  <Head>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.5" Width="195" Height="315" Depth="315"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="2" Height="2"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="210"/>
+ </Physical>
+</FixtureDefinition>

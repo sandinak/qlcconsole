@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/stairville/wild-wash-648-led-white-dmx</Name>
+  <Version>1.3.2</Version>
+  <Author>Paul Rogalski</Author>
+ </Creator>
+ <Manufacturer>Stairville</Manufacturer>
+ <Model>Wild Wash 648 LED White DMX</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…510ms</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe Advanced">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="33" Preset="PulseSlowToFast">Random pulse strobe slow…fast</Capability>
+  <Capability Min="34" Max="56" Preset="RampUpSlowToFast">Random ramp up strobe slow…fast</Capability>
+  <Capability Min="57" Max="79" Preset="RampDownSlowToFast">Random ramp down strobe slow…fast</Capability>
+  <Capability Min="80" Max="102" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="103" Max="127">Spikes strobe effect 5…1s</Capability>
+  <Capability Min="128" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Strobe Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="10">No function</Capability>
+  <Capability Min="11" Max="255">Automatic strobe programs with alternating segments</Capability>
+ </Channel>
+ <Channel Name="Strobe Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="255" Preset="SlowToFast">Speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">Sound sensitivity off</Capability>
+  <Capability Min="6" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Dimmer 1" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 3" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 4" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer Master" Preset="IntensityMasterDimmer"/>
+ <Mode Name="1-channel">
+  <Channel Number="0">Strobe</Channel>
+ </Mode>
+ <Mode Name="2-channel">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="3-channel 1">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="3-channel 2">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Shutter / Strobe Advanced</Channel>
+  <Channel Number="2">Sound Sensitivity</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Shutter / Strobe Advanced</Channel>
+  <Channel Number="2">Strobe Programs</Channel>
+  <Channel Number="3">Strobe Program Speed</Channel>
+  <Channel Number="4">Sound Sensitivity</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+  <Channel Number="3">Dimmer 1</Channel>
+  <Channel Number="4">Dimmer 2</Channel>
+  <Channel Number="5">Dimmer 3</Channel>
+  <Channel Number="6">Dimmer 4</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>6</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="648× 0.2W cold white LED" Lumens="0" ColourTemperature="6000"/>
+  <Dimensions Weight="3.25" Width="335" Height="182" Depth="93"/>
+  <Lens Name="Other" DegreesMin="75" DegreesMax="75"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="130"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/visual-effects-inc/v-250-1-novascan</Name>
+  <Version>1.3.2</Version>
+  <Author>Tony Tascioglu, Ken Harris</Author>
+ </Creator>
+ <Manufacturer>Visual Effects Inc</Manufacturer>
+ <Model>V-250-1 NovaScan</Model>
+ <Type>Scanner</Type>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="17" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="18" Max="35" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="36" Max="53" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="54" Max="71" Preset="ColorMacro" Res1="#8000ff">Magenta</Capability>
+  <Capability Min="72" Max="89" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="90" Max="107" Preset="ColorMacro" Res1="#ff8000">Orange</Capability>
+  <Capability Min="108" Max="125" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="126" Max="143" Preset="ColorMacro" Res1="#ff80ff">Pink</Capability>
+  <Capability Min="144" Max="161" Preset="ColorMacro" Res1="#80ff80">Lite Green</Capability>
+  <Capability Min="162" Max="179" Preset="ColorMacro" Res1="#00ffff">Lite Blue</Capability>
+  <Capability Min="180" Max="197" Preset="ColorMacro" Res1="#ff4000">Lite Red</Capability>
+  <Capability Min="198" Max="215" Preset="ColorMacro" Res1="#ffff80">Lite Yellow</Capability>
+  <Capability Min="216" Max="233" Preset="ColorMacro" Res1="#ff80ff">Lite Magenta</Capability>
+  <Capability Min="234" Max="251" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff0000">Blue/Red</Capability>
+  <Capability Min="252" Max="255" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ffff00">Green/Yellow</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="17" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="18" Max="35" Preset="GoboMacro">Gobo 3 Hole</Capability>
+  <Capability Min="36" Max="53" Preset="GoboMacro">Gobo Pie</Capability>
+  <Capability Min="54" Max="71" Preset="GoboMacro">Gobo Bullseye</Capability>
+  <Capability Min="72" Max="89" Preset="GoboMacro">Gobo Flowers</Capability>
+  <Capability Min="90" Max="107" Preset="GoboMacro">Gobo Barbells</Capability>
+  <Capability Min="108" Max="125" Preset="GoboMacro">Gobo Spokes</Capability>
+  <Capability Min="126" Max="143" Preset="GoboMacro">Gobo Atom</Capability>
+  <Capability Min="144" Max="161" Preset="GoboMacro">Gobo Zigzag</Capability>
+  <Capability Min="162" Max="179" Preset="GoboMacro">Gobo X</Capability>
+  <Capability Min="180" Max="197" Preset="GoboMacro">Gobo Bubbles</Capability>
+  <Capability Min="198" Max="215" Preset="GoboMacro">Gobo Arrows</Capability>
+  <Capability Min="216" Max="233" Preset="GoboMacro">Gobo Diamonds</Capability>
+  <Capability Min="234" Max="251" Preset="GoboMacro">Gobo Pyramid</Capability>
+  <Capability Min="252" Max="255" Preset="GoboMacro">Gobo Lines</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="14" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="15" Max="29" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="30" Max="250" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Mode Name="DMX">
+  <Channel Number="0">Color Wheel</Channel>
+  <Channel Number="1">Gobo Wheel</Channel>
+  <Channel Number="2">Shutter / Strobe</Channel>
+  <Channel Number="3">Pan</Channel>
+  <Channel Number="4">Tilt</Channel>
+  <Channel Number="5">Dimmer</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="EL C 24V 250W (Halogen)" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8.2" Width="546" Height="267" Depth="203"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Mirror" PanMax="180" TiltMax="90"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="250"/>
+ </Physical>
+</FixtureDefinition>

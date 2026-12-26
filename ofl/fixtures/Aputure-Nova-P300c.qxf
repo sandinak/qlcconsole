@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/aputure/nova-p300c</Name>
+  <Version>1.3.2</Version>
+  <Author>Peter Zuiderent, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Aputure</Manufacturer>
+ <Model>Nova P300c</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="CCT" Preset="ColorCTCMixer"/>
+ <Channel Name="Gel CCT">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="126">Color temperature 3200K</Capability>
+  <Capability Min="127" Max="255">Color temperature 5600K</Capability>
+ </Channel>
+ <Channel Name="CCT &lt;-> RGB">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">crossfade to color</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Green/Magenta Point">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="11">-1.0</Capability>
+  <Capability Min="12" Max="120">-0.9 … -0.1</Capability>
+  <Capability Min="121" Max="132">0</Capability>
+  <Capability Min="133" Max="241">0.1 … 0.9</Capability>
+  <Capability Min="242" Max="255">1.0</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">1° … 360°</Capability>
+ </Channel>
+ <Channel Name="Saturation" Preset="IntensityDimmer"/>
+ <Channel Name="CCT &lt;-> HSI">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Cross Fade To Color</Capability>
+ </Channel>
+ <Channel Name="Gel R/L">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">Generic</Capability>
+  <Capability Min="10" Max="29">L</Capability>
+  <Capability Min="30" Max="59">R</Capability>
+  <Capability Min="60" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Gel Series">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">R-Col.corr/L-Col.corr</Capability>
+  <Capability Min="10" Max="19">R-Cal color/L-Cal.Filter</Capability>
+  <Capability Min="20" Max="29">R-Storaro/L-600 Series</Capability>
+  <Capability Min="30" Max="39">R-Cinelux/L-Cosmetic</Capability>
+  <Capability Min="40" Max="49">R-Backup/L-700 Series</Capability>
+  <Capability Min="50" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Gel Model">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Gel Model selection (dependent on Gel R/L and Gel Series)</Capability>
+ </Channel>
+ <Channel Name="Source">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="1">Tungsten Bulb</Capability>
+  <Capability Min="2" Max="3">Incandescent</Capability>
+  <Capability Min="4" Max="5">Halogeen</Capability>
+  <Capability Min="6" Max="7">Antique Bulb</Capability>
+  <Capability Min="8" Max="9">Warm Antique Bulb</Capability>
+  <Capability Min="10" Max="11">Christmas lights</Capability>
+  <Capability Min="12" Max="13">Night Light</Capability>
+  <Capability Min="14" Max="15">Infrared Heat Lamp</Capability>
+  <Capability Min="16" Max="17">Grow Light</Capability>
+  <Capability Min="18" Max="19">CFL Soft White</Capability>
+  <Capability Min="20" Max="21">CFL Bright White</Capability>
+  <Capability Min="22" Max="23">CFL Cool White</Capability>
+  <Capability Min="24" Max="25">CFL Daylight</Capability>
+  <Capability Min="26" Max="27">Cool White 1</Capability>
+  <Capability Min="28" Max="29">Cool White 2</Capability>
+  <Capability Min="30" Max="31">Cool White 3</Capability>
+  <Capability Min="32" Max="33">Warm White</Capability>
+  <Capability Min="34" Max="35">CFL BlackLight</Capability>
+  <Capability Min="36" Max="37">HMI</Capability>
+  <Capability Min="38" Max="39">High Presure Sodium</Capability>
+  <Capability Min="40" Max="41">Low Presure Sodium</Capability>
+  <Capability Min="42" Max="43">Mercury Vapor</Capability>
+  <Capability Min="44" Max="45">Metal Halyde</Capability>
+  <Capability Min="46" Max="47">Ceramic</Capability>
+  <Capability Min="48" Max="49">Carbon Arc</Capability>
+  <Capability Min="50" Max="51">Xenon</Capability>
+  <Capability Min="52" Max="53">Candle</Capability>
+  <Capability Min="54" Max="55">Gas Fire</Capability>
+  <Capability Min="56" Max="57">Sun Direct</Capability>
+  <Capability Min="58" Max="59">Sun Overcast</Capability>
+  <Capability Min="60" Max="61">Sun Blue Hour</Capability>
+  <Capability Min="62" Max="63">Mobile Phone</Capability>
+  <Capability Min="64" Max="65">Computer Monitor</Capability>
+  <Capability Min="66" Max="67">Electroluminescence</Capability>
+  <Capability Min="68" Max="69">Blow Torch</Capability>
+  <Capability Min="70" Max="71">Road Flare</Capability>
+  <Capability Min="72" Max="73">Amber Caution</Capability>
+  <Capability Min="74" Max="75">Green Traffic Light</Capability>
+  <Capability Min="76" Max="77">Yellow Traffic Light</Capability>
+  <Capability Min="78" Max="79">Red Traffic Light</Capability>
+  <Capability Min="80" Max="81">Blue Glow Stick</Capability>
+  <Capability Min="82" Max="83">Green Glow Stick</Capability>
+  <Capability Min="84" Max="85">Red Glow Stick</Capability>
+  <Capability Min="86" Max="87">Yellow Glow Stick</Capability>
+  <Capability Min="88" Max="89">Pink Glow Stick</Capability>
+  <Capability Min="90" Max="91">Violet Glow Stick</Capability>
+  <Capability Min="92" Max="255">Backup</Capability>
+ </Channel>
+ <Channel Name="X">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0 … 0.8</Capability>
+ </Channel>
+ <Channel Name="Y">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0 … 0.8</Capability>
+ </Channel>
+ <Channel Name="Effect">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">Club Lights</Capability>
+  <Capability Min="10" Max="19">Paperazzi</Capability>
+  <Capability Min="20" Max="29">Lightning</Capability>
+  <Capability Min="30" Max="39">TV</Capability>
+  <Capability Min="40" Max="49">Candle</Capability>
+  <Capability Min="50" Max="59">Fire</Capability>
+  <Capability Min="60" Max="69">Strobe</Capability>
+  <Capability Min="70" Max="79">Explosion</Capability>
+  <Capability Min="80" Max="89">Faulty Bulb</Capability>
+  <Capability Min="90" Max="99">Pulsing</Capability>
+  <Capability Min="100" Max="109">Welding</Capability>
+  <Capability Min="110" Max="119">Cop Car</Capability>
+  <Capability Min="120" Max="129">Color Chase</Capability>
+  <Capability Min="130" Max="139">Party Lights</Capability>
+  <Capability Min="140" Max="149">Fireworks</Capability>
+  <Capability Min="150" Max="255">Backup</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 1">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 3">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 4">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 5">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 6">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 7">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Channel Name="Effect Parameter 8">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Dependent on Effect</Capability>
+ </Channel>
+ <Mode Name="CCT&amp;RGB">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Green/Magenta Point</Channel>
+  <Channel Number="3">CCT &lt;-&gt; RGB</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+ </Mode>
+ <Mode Name="CCT">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Green/Magenta Point</Channel>
+ </Mode>
+ <Mode Name="CCT&amp;HSI">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Green/Magenta Point</Channel>
+  <Channel Number="3">CCT &lt;-&gt; HSI</Channel>
+  <Channel Number="4">Hue</Channel>
+  <Channel Number="5">Saturation</Channel>
+ </Mode>
+ <Mode Name="GEL">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Gel CCT</Channel>
+  <Channel Number="2">Gel R/L</Channel>
+  <Channel Number="3">Gel Series</Channel>
+  <Channel Number="4">Gel Model</Channel>
+ </Mode>
+ <Mode Name="HSI">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Hue</Channel>
+  <Channel Number="2">Saturation</Channel>
+ </Mode>
+ <Mode Name="Source">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Source</Channel>
+ </Mode>
+ <Mode Name="RGB">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+ </Mode>
+ <Mode Name="X-Y">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">X</Channel>
+  <Channel Number="2">Y</Channel>
+ </Mode>
+ <Mode Name="Effect">
+  <Channel Number="0">Effect</Channel>
+  <Channel Number="1">Intensity</Channel>
+  <Channel Number="2">Effect Parameter 1</Channel>
+  <Channel Number="3">Effect Parameter 2</Channel>
+  <Channel Number="4">Effect Parameter 3</Channel>
+  <Channel Number="5">Effect Parameter 4</Channel>
+  <Channel Number="6">Effect Parameter 5</Channel>
+  <Channel Number="7">Effect Parameter 6</Channel>
+  <Channel Number="8">Effect Parameter 7</Channel>
+  <Channel Number="9">Effect Parameter 8</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="10.35" Width="562" Height="457" Depth="166"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="300"/>
+ </Physical>
+</FixtureDefinition>

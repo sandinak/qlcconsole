@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/american-dj/vizi-q-wash7</Name>
+  <Version>1.3.2</Version>
+  <Author>Rey Victor, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>American DJ</Manufacturer>
+ <Model>Vizi Q Wash7</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="4" Preset="ColorMacro" Res1="#7affef">Turquoise</Capability>
+  <Capability Min="5" Max="8" Preset="ColorMacro" Res1="#7affba">Aquamarine</Capability>
+  <Capability Min="9" Max="12" Preset="ColorMacro" Res1="#76ff91">Malachite Green</Capability>
+  <Capability Min="13" Max="16" Preset="ColorMacro" Res1="#97ff7d">Mint Green</Capability>
+  <Capability Min="17" Max="20" Preset="ColorMacro" Res1="#b6ff76">Reef</Capability>
+  <Capability Min="21" Max="24" Preset="ColorMacro" Res1="#e7ff7d">Honeysuckle</Capability>
+  <Capability Min="25" Max="28" Preset="ColorMacro" Res1="#fff676">Sunny</Capability>
+  <Capability Min="29" Max="32" Preset="ColorMacro" Res1="#ffd473">Dandelion</Capability>
+  <Capability Min="33" Max="36" Preset="ColorMacro" Res1="#ffbb76">Apricot</Capability>
+  <Capability Min="37" Max="40" Preset="ColorMacro" Res1="#ff9a73">Light Salmon</Capability>
+  <Capability Min="41" Max="44" Preset="ColorMacro" Res1="#ff8575">Salmon</Capability>
+  <Capability Min="45" Max="48" Preset="ColorMacro" Res1="#ff6f74">Begonia</Capability>
+  <Capability Min="49" Max="52" Preset="ColorMacro" Res1="#ff7da4">Tickle Me Pink</Capability>
+  <Capability Min="53" Max="56" Preset="ColorMacro" Res1="#ff88ca">Princess Perfume</Capability>
+  <Capability Min="57" Max="60" Preset="ColorMacro" Res1="#ff8bf1">Light Fuchsia Pink</Capability>
+  <Capability Min="61" Max="64" Preset="ColorMacro" Res1="#f388ff">Fuchsia Pink</Capability>
+  <Capability Min="65" Max="68" Preset="ColorMacro" Res1="#d382ff">Heliotrope</Capability>
+  <Capability Min="69" Max="72" Preset="ColorMacro" Res1="#b185ff">Pale Violet</Capability>
+  <Capability Min="73" Max="76" Preset="ColorMacro" Res1="#8876ff">Violet Blue</Capability>
+  <Capability Min="77" Max="80" Preset="ColorMacro" Res1="#7688ff">Cornflower Blue</Capability>
+  <Capability Min="81" Max="84" Preset="ColorMacro" Res1="#6aaaff">Sky Blue</Capability>
+  <Capability Min="85" Max="88" Preset="ColorMacro" Res1="#76d1ff">Maya Blue</Capability>
+  <Capability Min="89" Max="92" Preset="ColorMacro" Res1="#76efff">Star Explosion Blue</Capability>
+  <Capability Min="93" Max="96" Preset="ColorMacro" Res1="#c1ffb8">Tea Green</Capability>
+  <Capability Min="97" Max="100" Preset="ColorMacro" Res1="#fffdbf">Very Pale Yellow</Capability>
+  <Capability Min="101" Max="104" Preset="ColorMacro" Res1="#ffccba">Apricot</Capability>
+  <Capability Min="105" Max="108" Preset="ColorMacro" Res1="#ffb3d2">Lavender Pink</Capability>
+  <Capability Min="109" Max="112" Preset="ColorMacro" Res1="#ffbafc">Brilliant Lavender</Capability>
+  <Capability Min="113" Max="116" Preset="ColorMacro" Res1="#bcb3ff">Vodka</Capability>
+  <Capability Min="117" Max="120" Preset="ColorMacro" Res1="#8f48ff">Lavender Indigo</Capability>
+  <Capability Min="121" Max="124" Preset="ColorMacro" Res1="#b3c7ff">Pale Cornflower Blue</Capability>
+  <Capability Min="125" Max="128" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="129" Max="132" Preset="ColorMacro" Res1="#ffce8f">Peach Orange</Capability>
+  <Capability Min="133" Max="136" Preset="ColorMacro" Res1="#feb199">Mona Lisa</Capability>
+  <Capability Min="137" Max="140" Preset="ColorMacro" Res1="#fec08a">Chardonnayapprox</Capability>
+  <Capability Min="141" Max="144" Preset="ColorMacro" Res1="#fea562">Atomic Tangerine</Capability>
+  <Capability Min="145" Max="148" Preset="ColorMacro" Res1="#fe7900">Orange</Capability>
+  <Capability Min="149" Max="152" Preset="ColorMacro" Res1="#b01100">Bright Red</Capability>
+  <Capability Min="153" Max="156" Preset="ColorMacro" Res1="#60000b">Rosewood</Capability>
+  <Capability Min="157" Max="160" Preset="ColorMacro" Res1="#ea8bab">Carissma</Capability>
+  <Capability Min="161" Max="164" Preset="ColorMacro" Res1="#e00561">Razzmatazz</Capability>
+  <Capability Min="165" Max="168" Preset="ColorMacro" Res1="#af4dad">Fuchsia Pink</Capability>
+  <Capability Min="169" Max="172" Preset="ColorMacro" Res1="#7782c7">Blue Marguerite</Capability>
+  <Capability Min="173" Max="176" Preset="ColorMacro" Res1="#93a4d4">Polo Blue</Capability>
+  <Capability Min="177" Max="180" Preset="ColorMacro" Res1="#5802a3">Purple</Capability>
+  <Capability Min="181" Max="184" Preset="ColorMacro" Res1="#002656">Prussian Blue</Capability>
+  <Capability Min="185" Max="188" Preset="ColorMacro" Res1="#008ed0">Lochmara</Capability>
+  <Capability Min="189" Max="192" Preset="ColorMacro" Res1="#3494d1">Curious Blue</Capability>
+  <Capability Min="193" Max="196" Preset="ColorMacro" Res1="#0186c9">Blue</Capability>
+  <Capability Min="197" Max="200" Preset="ColorMacro" Res1="#0091d4">Cerulean</Capability>
+  <Capability Min="201" Max="204" Preset="ColorMacro" Res1="#0079c0">Ocean Boat Blue</Capability>
+  <Capability Min="205" Max="208" Preset="ColorMacro" Res1="#0081b8">Star Command Blue</Capability>
+  <Capability Min="209" Max="212" Preset="ColorMacro" Res1="#005373">Dark Cerulean</Capability>
+  <Capability Min="213" Max="216" Preset="ColorMacro" Res1="#0061a6">Endeavour</Capability>
+  <Capability Min="217" Max="220" Preset="ColorMacro" Res1="#0164a7">Medium Persian Blue</Capability>
+  <Capability Min="221" Max="224" Preset="ColorMacro" Res1="#002856">Prussian Blue</Capability>
+  <Capability Min="225" Max="228" Preset="ColorMacro" Res1="#d1dbb6">Green Mist</Capability>
+  <Capability Min="229" Max="232" Preset="ColorMacro" Res1="#2aa555">Eucalyptus</Capability>
+  <Capability Min="233" Max="236" Preset="ColorMacro" Res1="#002e23">Burnham</Capability>
+  <Capability Min="237" Max="240" Preset="ColorMacro" Res1="#086bde">Science Blue</Capability>
+  <Capability Min="241" Max="244" Preset="ColorMacro" Res1="#6b9ce7">Cornflower Blue</Capability>
+  <Capability Min="245" Max="248" Preset="ColorMacro" Res1="#a5c6f7">Perano</Capability>
+  <Capability Min="249" Max="252" Preset="ColorMacro" Res1="#0000bd">Dark Blue</Capability>
+  <Capability Min="253" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe" Default="48">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="31" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="32" Max="63" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="64" Max="95" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="96" Max="127" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="128" Max="159" Preset="PulseSlowToFast">Pulse strobe slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="192" Max="223" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityMasterDimmerFine"/>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="20">Program 1</Capability>
+  <Capability Min="21" Max="40">Program 2</Capability>
+  <Capability Min="41" Max="60">Program 3</Capability>
+  <Capability Min="61" Max="80">Program 4</Capability>
+  <Capability Min="81" Max="100">Program 5</Capability>
+  <Capability Min="101" Max="120">Program 6</Capability>
+  <Capability Min="121" Max="140">Program 7</Capability>
+  <Capability Min="141" Max="160">Program 8</Capability>
+  <Capability Min="161" Max="180">Program 9</Capability>
+  <Capability Min="181" Max="200">Program 10</Capability>
+  <Capability Min="201" Max="220">Program 11</Capability>
+  <Capability Min="221" Max="240">Program 12</Capability>
+  <Capability Min="241" Max="250">Program 13</Capability>
+  <Capability Min="251" Max="255">Program 14</Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Program Fade">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Effect duration instant</Capability>
+  <Capability Min="1" Max="255">Effect duration short…long</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="20">Standard</Capability>
+  <Capability Min="21" Max="40">Stage</Capability>
+  <Capability Min="41" Max="60">TV</Capability>
+  <Capability Min="61" Max="80">Architectural</Capability>
+  <Capability Min="81" Max="100">Theatre</Capability>
+  <Capability Min="101" Max="255">Default Dimmer Setting</Capability>
+ </Channel>
+ <Channel Name="Pan/Tilt Speed" Default="255">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="225" Preset="FastToSlow">Pan/tilt movement fast…slow</Capability>
+  <Capability Min="226" Max="235">Blackout by movement</Capability>
+  <Capability Min="236" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Maintenance Functions">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="79">No function</Capability>
+  <Capability Min="80" Max="84" Preset="ResetAll">All motor reset</Capability>
+  <Capability Min="85" Max="99">No function</Capability>
+  <Capability Min="100" Max="119">Internal Program 1</Capability>
+  <Capability Min="120" Max="139">Internal Program 2</Capability>
+  <Capability Min="140" Max="159">Internal Program 3</Capability>
+  <Capability Min="160" Max="179">Internal Program 4</Capability>
+  <Capability Min="180" Max="199">Internal Program 5</Capability>
+  <Capability Min="200" Max="219">Internal Program 6</Capability>
+  <Capability Min="220" Max="239">Internal Program 7</Capability>
+  <Capability Min="240" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Red All" Preset="IntensityRed"/>
+ <Channel Name="Red Center" Preset="IntensityRed"/>
+ <Channel Name="Red Outer" Preset="IntensityRed"/>
+ <Channel Name="Green All" Preset="IntensityGreen"/>
+ <Channel Name="Green Center" Preset="IntensityGreen"/>
+ <Channel Name="Green Outer" Preset="IntensityGreen"/>
+ <Channel Name="Blue All" Preset="IntensityBlue"/>
+ <Channel Name="Blue Center" Preset="IntensityBlue"/>
+ <Channel Name="Blue Outer" Preset="IntensityBlue"/>
+ <Channel Name="White All" Preset="IntensityWhite"/>
+ <Channel Name="White Center" Preset="IntensityWhite"/>
+ <Channel Name="White Outer" Preset="IntensityWhite"/>
+ <Mode Name="17-channel Basic">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Red All</Channel>
+  <Channel Number="3">Green All</Channel>
+  <Channel Number="4">Blue All</Channel>
+  <Channel Number="5">White All</Channel>
+  <Channel Number="6">Color Macros</Channel>
+  <Channel Number="7">Shutter / Strobe</Channel>
+  <Channel Number="8">Dimmer</Channel>
+  <Channel Number="9">Dimmer fine</Channel>
+  <Channel Number="10">Zoom</Channel>
+  <Channel Number="11">Auto Programs</Channel>
+  <Channel Number="12">Program Speed</Channel>
+  <Channel Number="13">Program Fade</Channel>
+  <Channel Number="14">Dimmer Curve</Channel>
+  <Channel Number="15">Pan/Tilt Speed</Channel>
+  <Channel Number="16">Maintenance Functions</Channel>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="19-channel Standard">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Red All</Channel>
+  <Channel Number="5">Green All</Channel>
+  <Channel Number="6">Blue All</Channel>
+  <Channel Number="7">White All</Channel>
+  <Channel Number="8">Color Macros</Channel>
+  <Channel Number="9">Shutter / Strobe</Channel>
+  <Channel Number="10">Dimmer</Channel>
+  <Channel Number="11">Dimmer fine</Channel>
+  <Channel Number="12">Zoom</Channel>
+  <Channel Number="13">Auto Programs</Channel>
+  <Channel Number="14">Program Speed</Channel>
+  <Channel Number="15">Program Fade</Channel>
+  <Channel Number="16">Dimmer Curve</Channel>
+  <Channel Number="17">Pan/Tilt Speed</Channel>
+  <Channel Number="18">Maintenance Functions</Channel>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="23-channel Extended">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Red Center</Channel>
+  <Channel Number="5">Green Center</Channel>
+  <Channel Number="6">Blue Center</Channel>
+  <Channel Number="7">White Center</Channel>
+  <Channel Number="8">Red Outer</Channel>
+  <Channel Number="9">Green Outer</Channel>
+  <Channel Number="10">Blue Outer</Channel>
+  <Channel Number="11">White Outer</Channel>
+  <Channel Number="12">Color Macros</Channel>
+  <Channel Number="13">Shutter / Strobe</Channel>
+  <Channel Number="14">Dimmer</Channel>
+  <Channel Number="15">Dimmer fine</Channel>
+  <Channel Number="16">Zoom</Channel>
+  <Channel Number="17">Auto Programs</Channel>
+  <Channel Number="18">Program Speed</Channel>
+  <Channel Number="19">Program Fade</Channel>
+  <Channel Number="20">Dimmer Curve</Channel>
+  <Channel Number="21">Pan/Tilt Speed</Channel>
+  <Channel Number="22">Maintenance Functions</Channel>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8.5" Width="284" Height="412" Depth="202"/>
+  <Lens Name="Other" DegreesMin="7" DegreesMax="58"/>
+  <Focus Type="Head" PanMax="630" TiltMax="320"/>
+  <Layout Width="5" Height="3"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="280"/>
+ </Physical>
+</FixtureDefinition>

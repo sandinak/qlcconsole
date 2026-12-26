@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/audibax/boston-60</Name>
+  <Version>1.3.2</Version>
+  <Author>Saúl, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Audibax</Manufacturer>
+ <Model>Boston 60</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="139">Open … Color 7</Capability>
+  <Capability Min="140" Max="255" Preset="RotationClockwiseSlowToFast">Color Wheel rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="63" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="64" Max="127" Preset="GoboMacro">Gobo 1 … Gobo 7</Capability>
+  <Capability Min="128" Max="255" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe Speed" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="59">No function</Capability>
+  <Capability Min="60" Max="84">Auto Mode 3</Capability>
+  <Capability Min="85" Max="109">Auto Mode 2</Capability>
+  <Capability Min="110" Max="134">Auto Mode 1</Capability>
+  <Capability Min="135" Max="159">Auto Mode 0</Capability>
+  <Capability Min="160" Max="184">Sound Mode 3</Capability>
+  <Capability Min="185" Max="209">Sound Mode 2</Capability>
+  <Capability Min="210" Max="234">Sound Mode 1</Capability>
+  <Capability Min="235" Max="255">Sound Mode 0</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="249">No function</Capability>
+  <Capability Min="250" Max="255" Preset="ResetAll">Reset (hold 5s)</Capability>
+ </Channel>
+ <Mode Name="9-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Color Wheel</Channel>
+  <Channel Number="3">Gobo Wheel</Channel>
+  <Channel Number="4">Strobe Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Pan/Tilt Speed</Channel>
+  <Channel Number="7">Auto Programs</Channel>
+  <Channel Number="8">Reset</Channel>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Color Wheel</Channel>
+  <Channel Number="5">Gobo Wheel</Channel>
+  <Channel Number="6">Strobe Speed</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Pan/Tilt Speed</Channel>
+  <Channel Number="9">Auto Programs</Channel>
+  <Channel Number="10">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="60W White LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.5" Width="155" Height="235" Depth="145"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="540" TiltMax="270"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="80"/>
+ </Physical>
+</FixtureDefinition>

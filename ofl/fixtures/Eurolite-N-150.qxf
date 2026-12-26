@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/n-150</Name>
+  <Version>1.3.2</Version>
+  <Author>Matthias Naumann</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>N-150</Model>
+ <Type>Smoke</Type>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="13">Fog off</Capability>
+  <Capability Min="14" Max="127">Fog (Select volume on channel 2)</Capability>
+  <Capability Min="128" Max="231">Timer mode</Capability>
+  <Capability Min="232" Max="255">Fog strong</Capability>
+ </Channel>
+ <Channel Name="Fog Volume">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="70">Fog output off</Capability>
+  <Capability Min="71" Max="75">Fog output 20% (permanent)</Capability>
+  <Capability Min="76" Max="100">Fog output 30% (50sec)</Capability>
+  <Capability Min="101" Max="125">Fog output 40% (43sec)</Capability>
+  <Capability Min="126" Max="150">Fog output 50% (34sec)</Capability>
+  <Capability Min="151" Max="175">Fog output 60% (29sec)</Capability>
+  <Capability Min="176" Max="200">Fog output 70% (25sec)</Capability>
+  <Capability Min="201" Max="225">Fog output 80% (23sec)</Capability>
+  <Capability Min="226" Max="245">Fog output 90% (21sec)</Capability>
+  <Capability Min="246" Max="255">Fog output 100% (20sec)</Capability>
+ </Channel>
+ <Channel Name="Timer Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="5">Time 1s</Capability>
+  <Capability Min="6" Max="29">Time 13s</Capability>
+  <Capability Min="30" Max="54">Time 33s</Capability>
+  <Capability Min="55" Max="79">Time 53s</Capability>
+  <Capability Min="80" Max="104">Time 73s</Capability>
+  <Capability Min="105" Max="129">Time 92s</Capability>
+  <Capability Min="130" Max="154">Time 112s</Capability>
+  <Capability Min="155" Max="179">Time 131s</Capability>
+  <Capability Min="180" Max="204">Time 151s</Capability>
+  <Capability Min="205" Max="229">Time 170s</Capability>
+  <Capability Min="230" Max="254">Time 190s</Capability>
+  <Capability Min="255" Max="255">Time 200s</Capability>
+ </Channel>
+ <Channel Name="Timer Interval">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="5">Time 1s</Capability>
+  <Capability Min="6" Max="29">Time 13s</Capability>
+  <Capability Min="30" Max="54">Time 33s</Capability>
+  <Capability Min="55" Max="79">Time 53s</Capability>
+  <Capability Min="80" Max="104">Time 73s</Capability>
+  <Capability Min="105" Max="129">Time 92s</Capability>
+  <Capability Min="130" Max="154">Time 112s</Capability>
+  <Capability Min="155" Max="179">Time 131s</Capability>
+  <Capability Min="180" Max="204">Time 151s</Capability>
+  <Capability Min="205" Max="229">Time 170s</Capability>
+  <Capability Min="230" Max="254">Time 190s</Capability>
+  <Capability Min="255" Max="255">Time 200s</Capability>
+ </Channel>
+ <Mode Name="4-channel">
+  <Channel Number="0">Mode</Channel>
+  <Channel Number="1">Fog Volume</Channel>
+  <Channel Number="2">Timer Duration</Channel>
+  <Channel Number="3">Timer Interval</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="15" Width="300" Height="240" Depth="670"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="1500"/>
+ </Physical>
+</FixtureDefinition>

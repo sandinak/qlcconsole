@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/dedolight/dled4-bi</Name>
+  <Version>1.3.2</Version>
+  <Author>Jean-François Losson</Author>
+ </Creator>
+ <Manufacturer>Dedolight</Manufacturer>
+ <Model>DLED4-BI</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Mode Name="DT4-BI-DMX">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Bicolor 40W LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.3" Width="109" Height="200" Depth="100"/>
+  <Lens Name="Other" DegreesMin="4" DegreesMax="60"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="47"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-dj/freedom-h1</Name>
+  <Version>1.3.2</Version>
+  <Author>JD</Author>
+ </Creator>
+ <Manufacturer>Chauvet DJ</Manufacturer>
+ <Model>Freedom H1</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="25">Strobe 0…25Hz</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="30" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffff00">Red … Yellow</Capability>
+  <Capability Min="31" Max="50" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Yellow … Green</Capability>
+  <Capability Min="51" Max="70" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#00ffff">Green … Cyan</Capability>
+  <Capability Min="71" Max="90" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#0000ff">Cyan … Blue</Capability>
+  <Capability Min="91" Max="110" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff00ff">Blue … Pink</Capability>
+  <Capability Min="111" Max="130" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#ff0000">Pink … Red</Capability>
+  <Capability Min="131" Max="150" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red … White</Capability>
+  <Capability Min="151" Max="170" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#0000ff">White … Blue</Capability>
+  <Capability Min="171" Max="200" Preset="ColorMacro" Res1="#ffdf80">RGBA</Capability>
+  <Capability Min="201" Max="205">Color 1</Capability>
+  <Capability Min="206" Max="210">Color 2</Capability>
+  <Capability Min="211" Max="215">Color 3</Capability>
+  <Capability Min="216" Max="220">Color 4</Capability>
+  <Capability Min="221" Max="225">Color 5</Capability>
+  <Capability Min="226" Max="230">Color 6</Capability>
+  <Capability Min="231" Max="235">Color 7</Capability>
+  <Capability Min="236" Max="240">Color 8</Capability>
+  <Capability Min="241" Max="245">Color 9</Capability>
+  <Capability Min="246" Max="250">Color 10</Capability>
+  <Capability Min="251" Max="255">Color 11</Capability>
+ </Channel>
+ <Channel Name="Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="60">Auto program 1</Capability>
+  <Capability Min="61" Max="120">Auto program 2</Capability>
+  <Capability Min="121" Max="180">Auto program 3</Capability>
+  <Capability Min="181" Max="240">Auto program 4</Capability>
+  <Capability Min="241" Max="255" Preset="Alias">
+   Sound-active program
+   <Alias Mode="12-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">Sound sensitivity off</Capability>
+  <Capability Min="11" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Dimmer Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="51">Preset dimmer speed from display menu</Capability>
+  <Capability Min="52" Max="101">Dimmer speed off</Capability>
+  <Capability Min="102" Max="152">Dimmer speed fast</Capability>
+  <Capability Min="153" Max="203">Dimmer speed medium</Capability>
+  <Capability Min="204" Max="255">Dimmer speed slow</Capability>
+ </Channel>
+ <Mode Name="12-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Color Macros</Channel>
+  <Channel Number="9">Programs</Channel>
+  <Channel Number="10">Program Speed</Channel>
+  <Channel Number="11">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Strobe</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="1× 10W RGBAW+UV LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="0.7" Width="75" Height="139" Depth="97"/>
+  <Lens Name="Other" DegreesMin="21" DegreesMax="32"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="35"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/kino-flo/celeb-led-201-dmx</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>Kino Flo</Manufacturer>
+ <Model>Celeb LED 201 DMX</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="22">Color temperature 2700…3030K</Capability>
+  <Capability Min="23" Max="32">Color temperature 3045…3171K</Capability>
+  <Capability Min="33" Max="114">Color temperature 3185…4400K</Capability>
+  <Capability Min="115" Max="119">Color temperature 4415…4471K</Capability>
+  <Capability Min="120" Max="181">Color temperature 4485…5400K</Capability>
+  <Capability Min="182" Max="186">Color temperature 5415…5471K</Capability>
+  <Capability Min="187" Max="249">Color temperature 5485…6415K</Capability>
+  <Capability Min="250" Max="255">Color temperature 6430…6500K</Capability>
+ </Channel>
+ <Mode Name="DIMMING + CCT">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6.8" Width="610" Height="360" Depth="130"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

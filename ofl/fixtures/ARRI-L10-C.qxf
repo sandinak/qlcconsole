@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/arri/l10-c</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>ARRI</Manufacturer>
+ <Model>L10-C</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Temperature fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Color Temperature</Capability>
+ </Channel>
+ <Channel Name="Green-Magenta Point">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">Neutral</Capability>
+  <Capability Min="11" Max="20">Full minus green</Capability>
+  <Capability Min="21" Max="119">-99%…-1%</Capability>
+  <Capability Min="120" Max="145">Neutral</Capability>
+  <Capability Min="146" Max="244">1%…99%</Capability>
+  <Capability Min="245" Max="255">Full plus green</Capability>
+ </Channel>
+ <Channel Name="Green-Magenta Point 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="19">Neutral</Capability>
+  <Capability Min="20" Max="39">Full minus green</Capability>
+  <Capability Min="40" Max="117">-99%…-1%</Capability>
+  <Capability Min="118" Max="156">Neutral</Capability>
+  <Capability Min="157" Max="234">1%…99%</Capability>
+  <Capability Min="235" Max="255">Full plus green</Capability>
+ </Channel>
+ <Channel Name="Green-Magenta Point fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Green-Magenta Point 2</Capability>
+ </Channel>
+ <Channel Name="Cross Fade to Color">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">White … RGBW/HSI color</Capability>
+ </Channel>
+ <Channel Name="Cross Fade to Color fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Cross Fade to Color</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…360°</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…100%</Capability>
+ </Channel>
+ <Channel Name="Saturation fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Saturation</Capability>
+ </Channel>
+ <Mode Name="P01: CCT &amp; RGBW 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Cross Fade to Color</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">White</Channel>
+ </Mode>
+ <Mode Name="P02: CCT 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="P03: CCT &amp; HSI 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Cross Fade to Color</Channel>
+  <Channel Number="4">Hue</Channel>
+  <Channel Number="5">Saturation</Channel>
+ </Mode>
+ <Mode Name="P04: RGBW 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+ </Mode>
+ <Mode Name="P05: HSI 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Hue</Channel>
+  <Channel Number="2">Saturation</Channel>
+ </Mode>
+ <Mode Name="P06: CCT &amp; RGBW 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point 2</Channel>
+  <Channel Number="5">Green-Magenta Point fine</Channel>
+  <Channel Number="6">Cross Fade to Color</Channel>
+  <Channel Number="7">Cross Fade to Color fine</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Red fine</Channel>
+  <Channel Number="10">Green</Channel>
+  <Channel Number="11">Green fine</Channel>
+  <Channel Number="12">Blue</Channel>
+  <Channel Number="13">Blue fine</Channel>
+  <Channel Number="14">White</Channel>
+  <Channel Number="15">White fine</Channel>
+ </Mode>
+ <Mode Name="P07: CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point 2</Channel>
+  <Channel Number="5">Green-Magenta Point fine</Channel>
+ </Mode>
+ <Mode Name="P08: CCT &amp; HSI 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point 2</Channel>
+  <Channel Number="5">Green-Magenta Point fine</Channel>
+  <Channel Number="6">Cross Fade to Color</Channel>
+  <Channel Number="7">Cross Fade to Color fine</Channel>
+  <Channel Number="8">Hue</Channel>
+  <Channel Number="9">Hue fine</Channel>
+  <Channel Number="10">Saturation</Channel>
+  <Channel Number="11">Saturation fine</Channel>
+ </Mode>
+ <Mode Name="P09: RGBW 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+ </Mode>
+ <Mode Name="P10: HSI 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Hue</Channel>
+  <Channel Number="3">Hue fine</Channel>
+  <Channel Number="4">Saturation</Channel>
+  <Channel Number="5">Saturation fine</Channel>
+ </Mode>
+ <Mode Name="P11: CCT &amp; RGBW 8/16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+  <Channel Number="5">Cross Fade to Color</Channel>
+  <Channel Number="6">Red</Channel>
+  <Channel Number="7">Red fine</Channel>
+  <Channel Number="8">Green</Channel>
+  <Channel Number="9">Green fine</Channel>
+  <Channel Number="10">Blue</Channel>
+  <Channel Number="11">Blue fine</Channel>
+  <Channel Number="12">White</Channel>
+  <Channel Number="13">White fine</Channel>
+ </Mode>
+ <Mode Name="P12: CCT 8/16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="P13: CCT &amp; HSI 8/16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+  <Channel Number="5">Cross Fade to Color</Channel>
+  <Channel Number="6">Hue</Channel>
+  <Channel Number="7">Hue fine</Channel>
+  <Channel Number="8">Saturation</Channel>
+  <Channel Number="9">Saturation fine</Channel>
+ </Mode>
+ <Mode Name="P14: RGBW 8/16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+ </Mode>
+ <Mode Name="P15: HSI 8/16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Hue</Channel>
+  <Channel Number="3">Hue fine</Channel>
+  <Channel Number="4">Saturation</Channel>
+  <Channel Number="5">Saturation fine</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="19" Width="428" Height="395" Depth="745"/>
+  <Lens Name="Other" DegreesMin="15" DegreesMax="50"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="510"/>
+ </Physical>
+</FixtureDefinition>

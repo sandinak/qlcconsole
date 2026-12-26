@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/aputure/ls-300x</Name>
+  <Version>1.3.2</Version>
+  <Author>Peter Zuiderent, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Aputure</Manufacturer>
+ <Model>LS 300x</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="CCT Control">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="195">Color temperature 2700…6500K</Capability>
+  <Capability Min="196" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Frequency Control">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="19">1</Capability>
+  <Capability Min="20" Max="39">2</Capability>
+  <Capability Min="40" Max="59">3</Capability>
+  <Capability Min="60" Max="79">4</Capability>
+  <Capability Min="80" Max="99">5</Capability>
+  <Capability Min="100" Max="119">6</Capability>
+  <Capability Min="120" Max="139">7</Capability>
+  <Capability Min="140" Max="159">8</Capability>
+  <Capability Min="160" Max="179">9</Capability>
+  <Capability Min="180" Max="199">10</Capability>
+  <Capability Min="200" Max="219">R</Capability>
+  <Capability Min="220" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Mode Selection">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Manual Mode</Capability>
+  <Capability Min="128" Max="255">FX Mode</Capability>
+ </Channel>
+ <Channel Name="FX Control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">Paparazzi</Capability>
+  <Capability Min="20" Max="39">Fireworks</Capability>
+  <Capability Min="40" Max="59">Faulty Bulb</Capability>
+  <Capability Min="60" Max="79">Lightning</Capability>
+  <Capability Min="80" Max="99">TV</Capability>
+  <Capability Min="100" Max="119">Pulsing</Capability>
+  <Capability Min="120" Max="139">Strobe</Capability>
+  <Capability Min="140" Max="159">Explosion</Capability>
+  <Capability Min="160" Max="179">Fire</Capability>
+  <Capability Min="180" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Start Trigger">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Start Point</Capability>
+  <Capability Min="1" Max="127">Single Trigger</Capability>
+  <Capability Min="128" Max="255">Cycle Mode (Lightning)</Capability>
+ </Channel>
+ <Mode Name="Default">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT Control</Channel>
+  <Channel Number="2">Frequency Control</Channel>
+  <Channel Number="3">Mode Selection</Channel>
+  <Channel Number="4">FX Control</Channel>
+  <Channel Number="5">Start Trigger</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="11.4" Width="298" Height="216" Depth="345"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="300"/>
+ </Physical>
+</FixtureDefinition>

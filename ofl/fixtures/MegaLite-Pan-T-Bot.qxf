@@ -1,0 +1,1660 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/mega-lite/pan-t-bot</Name>
+  <Version>1.3.2</Version>
+  <Author>Ryan Goodwin</Author>
+ </Creator>
+ <Manufacturer>MegaLite</Manufacturer>
+ <Model>Pan T Bot</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Shutter Macros">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="1">No function</Capability>
+  <Capability Min="2" Max="12">Macro 1</Capability>
+  <Capability Min="13" Max="23">Macro 2</Capability>
+  <Capability Min="24" Max="34">Macro 3</Capability>
+  <Capability Min="35" Max="45">Macro 4</Capability>
+  <Capability Min="46" Max="56">Macro 5</Capability>
+  <Capability Min="57" Max="67">Macro 6</Capability>
+  <Capability Min="68" Max="78">Macro 7</Capability>
+  <Capability Min="79" Max="89">Macro 8</Capability>
+  <Capability Min="90" Max="100">Macro 9</Capability>
+  <Capability Min="101" Max="111">Macro 10</Capability>
+  <Capability Min="112" Max="122">Macro 11</Capability>
+  <Capability Min="123" Max="133">Macro 12</Capability>
+  <Capability Min="134" Max="144">Macro 13</Capability>
+  <Capability Min="145" Max="155">Macro 14</Capability>
+  <Capability Min="156" Max="166">Macro 15</Capability>
+  <Capability Min="167" Max="177">Macro 16</Capability>
+  <Capability Min="178" Max="188">Macro 17</Capability>
+  <Capability Min="189" Max="199">Macro 18</Capability>
+  <Capability Min="200" Max="210">Macro 19</Capability>
+  <Capability Min="211" Max="221">Macro 20</Capability>
+  <Capability Min="222" Max="232">Macro 21</Capability>
+  <Capability Min="233" Max="255">Macro 22</Capability>
+ </Channel>
+ <Channel Name="Shutter Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="1">No function</Capability>
+  <Capability Min="2" Max="12">Macro 1</Capability>
+  <Capability Min="13" Max="23">Macro 2</Capability>
+  <Capability Min="24" Max="34">Macro 3</Capability>
+  <Capability Min="35" Max="45">Macro 4</Capability>
+  <Capability Min="46" Max="56">Macro 5</Capability>
+  <Capability Min="57" Max="67">Macro 6</Capability>
+  <Capability Min="68" Max="78">Macro 7</Capability>
+  <Capability Min="79" Max="89">Macro 8</Capability>
+  <Capability Min="90" Max="100">Macro 9</Capability>
+  <Capability Min="101" Max="111">Macro 10</Capability>
+  <Capability Min="112" Max="122">Macro 11</Capability>
+  <Capability Min="123" Max="133">Macro 12</Capability>
+  <Capability Min="134" Max="144">Macro 13</Capability>
+  <Capability Min="145" Max="155">Macro 14</Capability>
+  <Capability Min="156" Max="166">Macro 15</Capability>
+  <Capability Min="167" Max="177">Macro 16</Capability>
+  <Capability Min="178" Max="188">Macro 17</Capability>
+  <Capability Min="189" Max="199">Macro 18</Capability>
+  <Capability Min="200" Max="210">Macro 19</Capability>
+  <Capability Min="211" Max="221">Macro 20</Capability>
+  <Capability Min="222" Max="232">Macro 21</Capability>
+  <Capability Min="233" Max="255">Macro 22</Capability>
+ </Channel>
+ <Channel Name="Color Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Alpha Numeric Display">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="1">No function</Capability>
+  <Capability Min="2" Max="6">0</Capability>
+  <Capability Min="7" Max="12">1</Capability>
+  <Capability Min="13" Max="18">2</Capability>
+  <Capability Min="19" Max="24">3</Capability>
+  <Capability Min="25" Max="30">4</Capability>
+  <Capability Min="31" Max="36">5</Capability>
+  <Capability Min="37" Max="42">6</Capability>
+  <Capability Min="43" Max="48">7</Capability>
+  <Capability Min="49" Max="54">8</Capability>
+  <Capability Min="55" Max="60">9</Capability>
+  <Capability Min="61" Max="66">A</Capability>
+  <Capability Min="67" Max="72">B</Capability>
+  <Capability Min="73" Max="78">C</Capability>
+  <Capability Min="79" Max="84">D</Capability>
+  <Capability Min="85" Max="90">E</Capability>
+  <Capability Min="91" Max="96">F</Capability>
+  <Capability Min="97" Max="102">G</Capability>
+  <Capability Min="103" Max="108">H</Capability>
+  <Capability Min="109" Max="114">I</Capability>
+  <Capability Min="115" Max="120">J</Capability>
+  <Capability Min="121" Max="126">K</Capability>
+  <Capability Min="127" Max="132">L</Capability>
+  <Capability Min="133" Max="138">M</Capability>
+  <Capability Min="139" Max="144">N</Capability>
+  <Capability Min="145" Max="150">O</Capability>
+  <Capability Min="151" Max="156">P</Capability>
+  <Capability Min="157" Max="162">Q</Capability>
+  <Capability Min="163" Max="168">R</Capability>
+  <Capability Min="169" Max="174">S</Capability>
+  <Capability Min="175" Max="180">T</Capability>
+  <Capability Min="181" Max="186">U</Capability>
+  <Capability Min="187" Max="192">V</Capability>
+  <Capability Min="193" Max="198">W</Capability>
+  <Capability Min="199" Max="204">X</Capability>
+  <Capability Min="205" Max="210">Y</Capability>
+  <Capability Min="211" Max="216">Z</Capability>
+  <Capability Min="217" Max="222">Right Arrow</Capability>
+  <Capability Min="223" Max="228">Down Arrow</Capability>
+  <Capability Min="229" Max="234">Up Arrow</Capability>
+  <Capability Min="235" Max="255">Left Arrow</Capability>
+ </Channel>
+ <Channel Name="Background Red" Preset="IntensityRed"/>
+ <Channel Name="Background Green" Preset="IntensityGreen"/>
+ <Channel Name="Background Blue" Preset="IntensityBlue"/>
+ <Channel Name="White Macros">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="1">No function</Capability>
+  <Capability Min="2" Max="19">Macro 1</Capability>
+  <Capability Min="20" Max="39">Macro 2</Capability>
+  <Capability Min="40" Max="59">Macro 3</Capability>
+  <Capability Min="60" Max="89">Macro 4</Capability>
+  <Capability Min="90" Max="109">Macro 5</Capability>
+  <Capability Min="110" Max="139">Macro 6</Capability>
+  <Capability Min="140" Max="159">Macro 7</Capability>
+  <Capability Min="160" Max="189">Macro 8</Capability>
+  <Capability Min="190" Max="209">Macro 9</Capability>
+  <Capability Min="210" Max="239">Macro 10</Capability>
+  <Capability Min="240" Max="255">Macro 11</Capability>
+ </Channel>
+ <Channel Name="White Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="127">No function</Capability>
+  <Capability Min="128" Max="255" Preset="ResetAll">Fixture Reset</Capability>
+ </Channel>
+ <Channel Name="C1 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C2 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C3 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C4 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C5 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C6 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C7 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C8 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C9 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C10 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C11 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C12 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C13 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C14 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C15 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C16 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C17 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C18 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C19 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C20 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C21 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C22 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C23 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C24 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C25 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C26 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C27 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C28 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C29 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C30 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C31 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C32 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C33 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C34 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C35 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C36 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C37 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C38 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C39 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C40 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C41 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C42 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C43 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C44 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C45 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C46 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C47 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C48 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C49 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C50 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C51 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C52 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C53 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C54 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C55 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C56 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C57 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C58 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C59 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C60 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C61 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C62 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C63 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C64 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C65 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C66 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C67 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C68 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C69 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C70 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C71 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C72 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C73 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C74 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C75 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C76 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C77 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C78 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C79 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C80 Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="RGB Red Intensity" Preset="IntensityRed"/>
+ <Channel Name="C1 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C2 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C3 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C4 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C5 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C6 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C7 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C8 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C9 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C10 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C11 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C12 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C13 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C14 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C15 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C16 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C17 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C18 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C19 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C20 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C21 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C22 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C23 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C24 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C25 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C26 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C27 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C28 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C29 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C30 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C31 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C32 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C33 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C34 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C35 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C36 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C37 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C38 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C39 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C40 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C41 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C42 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C43 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C44 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C45 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C46 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C47 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C48 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C49 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C50 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C51 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C52 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C53 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C54 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C55 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C56 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C57 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C58 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C59 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C60 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C61 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C62 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C63 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C64 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C65 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C66 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C67 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C68 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C69 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C70 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C71 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C72 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C73 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C74 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C75 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C76 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C77 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C78 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C79 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C80 Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="RGB Green Intensity" Preset="IntensityGreen"/>
+ <Channel Name="C1 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C2 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C3 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C4 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C5 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C6 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C7 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C8 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C9 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C10 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C11 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C12 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C13 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C14 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C15 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C16 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C17 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C18 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C19 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C20 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C21 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C22 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C23 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C24 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C25 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C26 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C27 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C28 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C29 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C30 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C31 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C32 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C33 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C34 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C35 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C36 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C37 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C38 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C39 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C40 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C41 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C42 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C43 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C44 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C45 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C46 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C47 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C48 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C49 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C50 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C51 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C52 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C53 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C54 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C55 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C56 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C57 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C58 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C59 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C60 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C61 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C62 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C63 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C64 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C65 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C66 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C67 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C68 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C69 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C70 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C71 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C72 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C73 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C74 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C75 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C76 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C77 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C78 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C79 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="C80 Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="RGB Blue Intensity" Preset="IntensityBlue"/>
+ <Channel Name="W1 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W2 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W3 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W4 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W5 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W6 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W7 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W8 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W9 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="W10 Intensity" Preset="IntensityWhite"/>
+ <Channel Name="White Intensity" Preset="IntensityWhite"/>
+ <Channel Name="RGB Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="127" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="128" Max="170" Preset="PulseSlowToFast">Pulse strobe slow…fast</Capability>
+  <Capability Min="171" Max="213" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="214" Max="255" Preset="StrobeRandomSlowToFast">Random strobe slow…fast (Individual pixel Strobe)</Capability>
+ </Channel>
+ <Channel Name="White Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="127" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="128" Max="170" Preset="PulseSlowToFast">Pulse strobe slow…fast</Capability>
+  <Capability Min="171" Max="213" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="214" Max="255" Preset="StrobeRandomSlowToFast">Random strobe slow…fast (Individual pixel Strobe)</Capability>
+ </Channel>
+ <Mode Name="23-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">RGB Red Intensity</Channel>
+  <Channel Number="7">RGB Green Intensity</Channel>
+  <Channel Number="8">RGB Blue Intensity</Channel>
+  <Channel Number="9">RGB Strobe</Channel>
+  <Channel Number="10">Shutter Macros</Channel>
+  <Channel Number="11">Shutter Macro Speed</Channel>
+  <Channel Number="12">Color Macros</Channel>
+  <Channel Number="13">Color Macro Speed</Channel>
+  <Channel Number="14">Alpha Numeric Display</Channel>
+  <Channel Number="15">Background Red</Channel>
+  <Channel Number="16">Background Green</Channel>
+  <Channel Number="17">Background Blue</Channel>
+  <Channel Number="18">White Intensity</Channel>
+  <Channel Number="19">White Strobe</Channel>
+  <Channel Number="20">White Macros</Channel>
+  <Channel Number="21">White Macro Speed</Channel>
+  <Channel Number="22">Control</Channel>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="256-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Control</Channel>
+  <Channel Number="6">W1 Intensity</Channel>
+  <Channel Number="7">W2 Intensity</Channel>
+  <Channel Number="8">W3 Intensity</Channel>
+  <Channel Number="9">W4 Intensity</Channel>
+  <Channel Number="10">W5 Intensity</Channel>
+  <Channel Number="11">W6 Intensity</Channel>
+  <Channel Number="12">W7 Intensity</Channel>
+  <Channel Number="13">W8 Intensity</Channel>
+  <Channel Number="14">W9 Intensity</Channel>
+  <Channel Number="15">W10 Intensity</Channel>
+  <Channel Number="16">C1 Red Intensity</Channel>
+  <Channel Number="17">C1 Green Intensity</Channel>
+  <Channel Number="18">C1 Blue Intensity</Channel>
+  <Channel Number="19">C2 Red Intensity</Channel>
+  <Channel Number="20">C2 Green Intensity</Channel>
+  <Channel Number="21">C2 Blue Intensity</Channel>
+  <Channel Number="22">C3 Red Intensity</Channel>
+  <Channel Number="23">C3 Green Intensity</Channel>
+  <Channel Number="24">C3 Blue Intensity</Channel>
+  <Channel Number="25">C4 Red Intensity</Channel>
+  <Channel Number="26">C4 Green Intensity</Channel>
+  <Channel Number="27">C4 Blue Intensity</Channel>
+  <Channel Number="28">C5 Red Intensity</Channel>
+  <Channel Number="29">C5 Green Intensity</Channel>
+  <Channel Number="30">C5 Blue Intensity</Channel>
+  <Channel Number="31">C6 Red Intensity</Channel>
+  <Channel Number="32">C6 Green Intensity</Channel>
+  <Channel Number="33">C6 Blue Intensity</Channel>
+  <Channel Number="34">C7 Red Intensity</Channel>
+  <Channel Number="35">C7 Green Intensity</Channel>
+  <Channel Number="36">C7 Blue Intensity</Channel>
+  <Channel Number="37">C8 Red Intensity</Channel>
+  <Channel Number="38">C8 Green Intensity</Channel>
+  <Channel Number="39">C8 Blue Intensity</Channel>
+  <Channel Number="40">C9 Red Intensity</Channel>
+  <Channel Number="41">C9 Green Intensity</Channel>
+  <Channel Number="42">C9 Blue Intensity</Channel>
+  <Channel Number="43">C10 Red Intensity</Channel>
+  <Channel Number="44">C10 Green Intensity</Channel>
+  <Channel Number="45">C10 Blue Intensity</Channel>
+  <Channel Number="46">C11 Red Intensity</Channel>
+  <Channel Number="47">C11 Green Intensity</Channel>
+  <Channel Number="48">C11 Blue Intensity</Channel>
+  <Channel Number="49">C12 Red Intensity</Channel>
+  <Channel Number="50">C12 Green Intensity</Channel>
+  <Channel Number="51">C12 Blue Intensity</Channel>
+  <Channel Number="52">C13 Red Intensity</Channel>
+  <Channel Number="53">C13 Green Intensity</Channel>
+  <Channel Number="54">C13 Blue Intensity</Channel>
+  <Channel Number="55">C14 Red Intensity</Channel>
+  <Channel Number="56">C14 Green Intensity</Channel>
+  <Channel Number="57">C14 Blue Intensity</Channel>
+  <Channel Number="58">C15 Red Intensity</Channel>
+  <Channel Number="59">C15 Green Intensity</Channel>
+  <Channel Number="60">C15 Blue Intensity</Channel>
+  <Channel Number="61">C16 Red Intensity</Channel>
+  <Channel Number="62">C16 Green Intensity</Channel>
+  <Channel Number="63">C16 Blue Intensity</Channel>
+  <Channel Number="64">C17 Red Intensity</Channel>
+  <Channel Number="65">C17 Green Intensity</Channel>
+  <Channel Number="66">C17 Blue Intensity</Channel>
+  <Channel Number="67">C18 Red Intensity</Channel>
+  <Channel Number="68">C18 Green Intensity</Channel>
+  <Channel Number="69">C18 Blue Intensity</Channel>
+  <Channel Number="70">C19 Red Intensity</Channel>
+  <Channel Number="71">C19 Green Intensity</Channel>
+  <Channel Number="72">C19 Blue Intensity</Channel>
+  <Channel Number="73">C20 Red Intensity</Channel>
+  <Channel Number="74">C20 Green Intensity</Channel>
+  <Channel Number="75">C20 Blue Intensity</Channel>
+  <Channel Number="76">C21 Red Intensity</Channel>
+  <Channel Number="77">C21 Green Intensity</Channel>
+  <Channel Number="78">C21 Blue Intensity</Channel>
+  <Channel Number="79">C22 Red Intensity</Channel>
+  <Channel Number="80">C22 Green Intensity</Channel>
+  <Channel Number="81">C22 Blue Intensity</Channel>
+  <Channel Number="82">C23 Red Intensity</Channel>
+  <Channel Number="83">C23 Green Intensity</Channel>
+  <Channel Number="84">C23 Blue Intensity</Channel>
+  <Channel Number="85">C24 Red Intensity</Channel>
+  <Channel Number="86">C24 Green Intensity</Channel>
+  <Channel Number="87">C24 Blue Intensity</Channel>
+  <Channel Number="88">C25 Red Intensity</Channel>
+  <Channel Number="89">C25 Green Intensity</Channel>
+  <Channel Number="90">C25 Blue Intensity</Channel>
+  <Channel Number="91">C26 Red Intensity</Channel>
+  <Channel Number="92">C26 Green Intensity</Channel>
+  <Channel Number="93">C26 Blue Intensity</Channel>
+  <Channel Number="94">C27 Red Intensity</Channel>
+  <Channel Number="95">C27 Green Intensity</Channel>
+  <Channel Number="96">C27 Blue Intensity</Channel>
+  <Channel Number="97">C28 Red Intensity</Channel>
+  <Channel Number="98">C28 Green Intensity</Channel>
+  <Channel Number="99">C28 Blue Intensity</Channel>
+  <Channel Number="100">C29 Red Intensity</Channel>
+  <Channel Number="101">C29 Green Intensity</Channel>
+  <Channel Number="102">C29 Blue Intensity</Channel>
+  <Channel Number="103">C30 Red Intensity</Channel>
+  <Channel Number="104">C30 Green Intensity</Channel>
+  <Channel Number="105">C30 Blue Intensity</Channel>
+  <Channel Number="106">C31 Red Intensity</Channel>
+  <Channel Number="107">C31 Green Intensity</Channel>
+  <Channel Number="108">C31 Blue Intensity</Channel>
+  <Channel Number="109">C32 Red Intensity</Channel>
+  <Channel Number="110">C32 Green Intensity</Channel>
+  <Channel Number="111">C32 Blue Intensity</Channel>
+  <Channel Number="112">C33 Red Intensity</Channel>
+  <Channel Number="113">C33 Green Intensity</Channel>
+  <Channel Number="114">C33 Blue Intensity</Channel>
+  <Channel Number="115">C34 Red Intensity</Channel>
+  <Channel Number="116">C34 Green Intensity</Channel>
+  <Channel Number="117">C34 Blue Intensity</Channel>
+  <Channel Number="118">C35 Red Intensity</Channel>
+  <Channel Number="119">C35 Green Intensity</Channel>
+  <Channel Number="120">C35 Blue Intensity</Channel>
+  <Channel Number="121">C36 Red Intensity</Channel>
+  <Channel Number="122">C36 Green Intensity</Channel>
+  <Channel Number="123">C36 Blue Intensity</Channel>
+  <Channel Number="124">C37 Red Intensity</Channel>
+  <Channel Number="125">C37 Green Intensity</Channel>
+  <Channel Number="126">C37 Blue Intensity</Channel>
+  <Channel Number="127">C38 Red Intensity</Channel>
+  <Channel Number="128">C38 Green Intensity</Channel>
+  <Channel Number="129">C38 Blue Intensity</Channel>
+  <Channel Number="130">C39 Red Intensity</Channel>
+  <Channel Number="131">C39 Green Intensity</Channel>
+  <Channel Number="132">C39 Blue Intensity</Channel>
+  <Channel Number="133">C40 Red Intensity</Channel>
+  <Channel Number="134">C40 Green Intensity</Channel>
+  <Channel Number="135">C40 Blue Intensity</Channel>
+  <Channel Number="136">C41 Red Intensity</Channel>
+  <Channel Number="137">C41 Green Intensity</Channel>
+  <Channel Number="138">C41 Blue Intensity</Channel>
+  <Channel Number="139">C42 Red Intensity</Channel>
+  <Channel Number="140">C42 Green Intensity</Channel>
+  <Channel Number="141">C42 Blue Intensity</Channel>
+  <Channel Number="142">C43 Red Intensity</Channel>
+  <Channel Number="143">C43 Green Intensity</Channel>
+  <Channel Number="144">C43 Blue Intensity</Channel>
+  <Channel Number="145">C44 Red Intensity</Channel>
+  <Channel Number="146">C44 Green Intensity</Channel>
+  <Channel Number="147">C44 Blue Intensity</Channel>
+  <Channel Number="148">C45 Red Intensity</Channel>
+  <Channel Number="149">C45 Green Intensity</Channel>
+  <Channel Number="150">C45 Blue Intensity</Channel>
+  <Channel Number="151">C46 Red Intensity</Channel>
+  <Channel Number="152">C46 Green Intensity</Channel>
+  <Channel Number="153">C46 Blue Intensity</Channel>
+  <Channel Number="154">C47 Red Intensity</Channel>
+  <Channel Number="155">C47 Green Intensity</Channel>
+  <Channel Number="156">C47 Blue Intensity</Channel>
+  <Channel Number="157">C48 Red Intensity</Channel>
+  <Channel Number="158">C48 Green Intensity</Channel>
+  <Channel Number="159">C48 Blue Intensity</Channel>
+  <Channel Number="160">C49 Red Intensity</Channel>
+  <Channel Number="161">C49 Green Intensity</Channel>
+  <Channel Number="162">C49 Blue Intensity</Channel>
+  <Channel Number="163">C50 Red Intensity</Channel>
+  <Channel Number="164">C50 Green Intensity</Channel>
+  <Channel Number="165">C50 Blue Intensity</Channel>
+  <Channel Number="166">C51 Red Intensity</Channel>
+  <Channel Number="167">C51 Green Intensity</Channel>
+  <Channel Number="168">C51 Blue Intensity</Channel>
+  <Channel Number="169">C52 Red Intensity</Channel>
+  <Channel Number="170">C52 Green Intensity</Channel>
+  <Channel Number="171">C52 Blue Intensity</Channel>
+  <Channel Number="172">C53 Red Intensity</Channel>
+  <Channel Number="173">C53 Green Intensity</Channel>
+  <Channel Number="174">C53 Blue Intensity</Channel>
+  <Channel Number="175">C54 Red Intensity</Channel>
+  <Channel Number="176">C54 Green Intensity</Channel>
+  <Channel Number="177">C54 Blue Intensity</Channel>
+  <Channel Number="178">C55 Red Intensity</Channel>
+  <Channel Number="179">C55 Green Intensity</Channel>
+  <Channel Number="180">C55 Blue Intensity</Channel>
+  <Channel Number="181">C56 Red Intensity</Channel>
+  <Channel Number="182">C56 Green Intensity</Channel>
+  <Channel Number="183">C56 Blue Intensity</Channel>
+  <Channel Number="184">C57 Red Intensity</Channel>
+  <Channel Number="185">C57 Green Intensity</Channel>
+  <Channel Number="186">C57 Blue Intensity</Channel>
+  <Channel Number="187">C58 Red Intensity</Channel>
+  <Channel Number="188">C58 Green Intensity</Channel>
+  <Channel Number="189">C58 Blue Intensity</Channel>
+  <Channel Number="190">C59 Red Intensity</Channel>
+  <Channel Number="191">C59 Green Intensity</Channel>
+  <Channel Number="192">C59 Blue Intensity</Channel>
+  <Channel Number="193">C60 Red Intensity</Channel>
+  <Channel Number="194">C60 Green Intensity</Channel>
+  <Channel Number="195">C60 Blue Intensity</Channel>
+  <Channel Number="196">C61 Red Intensity</Channel>
+  <Channel Number="197">C61 Green Intensity</Channel>
+  <Channel Number="198">C61 Blue Intensity</Channel>
+  <Channel Number="199">C62 Red Intensity</Channel>
+  <Channel Number="200">C62 Green Intensity</Channel>
+  <Channel Number="201">C62 Blue Intensity</Channel>
+  <Channel Number="202">C63 Red Intensity</Channel>
+  <Channel Number="203">C63 Green Intensity</Channel>
+  <Channel Number="204">C63 Blue Intensity</Channel>
+  <Channel Number="205">C64 Red Intensity</Channel>
+  <Channel Number="206">C64 Green Intensity</Channel>
+  <Channel Number="207">C64 Blue Intensity</Channel>
+  <Channel Number="208">C65 Red Intensity</Channel>
+  <Channel Number="209">C65 Green Intensity</Channel>
+  <Channel Number="210">C65 Blue Intensity</Channel>
+  <Channel Number="211">C66 Red Intensity</Channel>
+  <Channel Number="212">C66 Green Intensity</Channel>
+  <Channel Number="213">C66 Blue Intensity</Channel>
+  <Channel Number="214">C67 Red Intensity</Channel>
+  <Channel Number="215">C67 Green Intensity</Channel>
+  <Channel Number="216">C67 Blue Intensity</Channel>
+  <Channel Number="217">C68 Red Intensity</Channel>
+  <Channel Number="218">C68 Green Intensity</Channel>
+  <Channel Number="219">C68 Blue Intensity</Channel>
+  <Channel Number="220">C69 Red Intensity</Channel>
+  <Channel Number="221">C69 Green Intensity</Channel>
+  <Channel Number="222">C69 Blue Intensity</Channel>
+  <Channel Number="223">C70 Red Intensity</Channel>
+  <Channel Number="224">C70 Green Intensity</Channel>
+  <Channel Number="225">C70 Blue Intensity</Channel>
+  <Channel Number="226">C71 Red Intensity</Channel>
+  <Channel Number="227">C71 Green Intensity</Channel>
+  <Channel Number="228">C71 Blue Intensity</Channel>
+  <Channel Number="229">C72 Red Intensity</Channel>
+  <Channel Number="230">C72 Green Intensity</Channel>
+  <Channel Number="231">C72 Blue Intensity</Channel>
+  <Channel Number="232">C73 Red Intensity</Channel>
+  <Channel Number="233">C73 Green Intensity</Channel>
+  <Channel Number="234">C73 Blue Intensity</Channel>
+  <Channel Number="235">C74 Red Intensity</Channel>
+  <Channel Number="236">C74 Green Intensity</Channel>
+  <Channel Number="237">C74 Blue Intensity</Channel>
+  <Channel Number="238">C75 Red Intensity</Channel>
+  <Channel Number="239">C75 Green Intensity</Channel>
+  <Channel Number="240">C75 Blue Intensity</Channel>
+  <Channel Number="241">C76 Red Intensity</Channel>
+  <Channel Number="242">C76 Green Intensity</Channel>
+  <Channel Number="243">C76 Blue Intensity</Channel>
+  <Channel Number="244">C77 Red Intensity</Channel>
+  <Channel Number="245">C77 Green Intensity</Channel>
+  <Channel Number="246">C77 Blue Intensity</Channel>
+  <Channel Number="247">C78 Red Intensity</Channel>
+  <Channel Number="248">C78 Green Intensity</Channel>
+  <Channel Number="249">C78 Blue Intensity</Channel>
+  <Channel Number="250">C79 Red Intensity</Channel>
+  <Channel Number="251">C79 Green Intensity</Channel>
+  <Channel Number="252">C79 Blue Intensity</Channel>
+  <Channel Number="253">C80 Red Intensity</Channel>
+  <Channel Number="254">C80 Green Intensity</Channel>
+  <Channel Number="255">C80 Blue Intensity</Channel>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+  </Head>
+  <Head>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+  </Head>
+  <Head>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+  </Head>
+  <Head>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+  </Head>
+  <Head>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+  </Head>
+  <Head>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+  </Head>
+  <Head>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+  </Head>
+  <Head>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+  </Head>
+  <Head>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+  </Head>
+  <Head>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+  </Head>
+  <Head>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+  </Head>
+  <Head>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+  </Head>
+  <Head>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+  </Head>
+  <Head>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+   <Channel>72</Channel>
+  </Head>
+  <Head>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+   <Channel>75</Channel>
+  </Head>
+  <Head>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>78</Channel>
+  </Head>
+  <Head>
+   <Channel>79</Channel>
+   <Channel>80</Channel>
+   <Channel>81</Channel>
+  </Head>
+  <Head>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>85</Channel>
+   <Channel>86</Channel>
+   <Channel>87</Channel>
+  </Head>
+  <Head>
+   <Channel>88</Channel>
+   <Channel>89</Channel>
+   <Channel>90</Channel>
+  </Head>
+  <Head>
+   <Channel>91</Channel>
+   <Channel>92</Channel>
+   <Channel>93</Channel>
+  </Head>
+  <Head>
+   <Channel>94</Channel>
+   <Channel>95</Channel>
+   <Channel>96</Channel>
+  </Head>
+  <Head>
+   <Channel>97</Channel>
+   <Channel>98</Channel>
+   <Channel>99</Channel>
+  </Head>
+  <Head>
+   <Channel>100</Channel>
+   <Channel>101</Channel>
+   <Channel>102</Channel>
+  </Head>
+  <Head>
+   <Channel>103</Channel>
+   <Channel>104</Channel>
+   <Channel>105</Channel>
+  </Head>
+  <Head>
+   <Channel>106</Channel>
+   <Channel>107</Channel>
+   <Channel>108</Channel>
+  </Head>
+  <Head>
+   <Channel>109</Channel>
+   <Channel>110</Channel>
+   <Channel>111</Channel>
+  </Head>
+  <Head>
+   <Channel>112</Channel>
+   <Channel>113</Channel>
+   <Channel>114</Channel>
+  </Head>
+  <Head>
+   <Channel>115</Channel>
+   <Channel>116</Channel>
+   <Channel>117</Channel>
+  </Head>
+  <Head>
+   <Channel>118</Channel>
+   <Channel>119</Channel>
+   <Channel>120</Channel>
+  </Head>
+  <Head>
+   <Channel>121</Channel>
+   <Channel>122</Channel>
+   <Channel>123</Channel>
+  </Head>
+  <Head>
+   <Channel>124</Channel>
+   <Channel>125</Channel>
+   <Channel>126</Channel>
+  </Head>
+  <Head>
+   <Channel>127</Channel>
+   <Channel>128</Channel>
+   <Channel>129</Channel>
+  </Head>
+  <Head>
+   <Channel>130</Channel>
+   <Channel>131</Channel>
+   <Channel>132</Channel>
+  </Head>
+  <Head>
+   <Channel>133</Channel>
+   <Channel>134</Channel>
+   <Channel>135</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>10</Channel>
+  </Head>
+  <Head>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>13</Channel>
+  </Head>
+  <Head>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>136</Channel>
+   <Channel>137</Channel>
+   <Channel>138</Channel>
+  </Head>
+  <Head>
+   <Channel>139</Channel>
+   <Channel>140</Channel>
+   <Channel>141</Channel>
+  </Head>
+  <Head>
+   <Channel>142</Channel>
+   <Channel>143</Channel>
+   <Channel>144</Channel>
+  </Head>
+  <Head>
+   <Channel>145</Channel>
+   <Channel>146</Channel>
+   <Channel>147</Channel>
+  </Head>
+  <Head>
+   <Channel>148</Channel>
+   <Channel>149</Channel>
+   <Channel>150</Channel>
+  </Head>
+  <Head>
+   <Channel>151</Channel>
+   <Channel>152</Channel>
+   <Channel>153</Channel>
+  </Head>
+  <Head>
+   <Channel>154</Channel>
+   <Channel>155</Channel>
+   <Channel>156</Channel>
+  </Head>
+  <Head>
+   <Channel>157</Channel>
+   <Channel>158</Channel>
+   <Channel>159</Channel>
+  </Head>
+  <Head>
+   <Channel>160</Channel>
+   <Channel>161</Channel>
+   <Channel>162</Channel>
+  </Head>
+  <Head>
+   <Channel>163</Channel>
+   <Channel>164</Channel>
+   <Channel>165</Channel>
+  </Head>
+  <Head>
+   <Channel>166</Channel>
+   <Channel>167</Channel>
+   <Channel>168</Channel>
+  </Head>
+  <Head>
+   <Channel>169</Channel>
+   <Channel>170</Channel>
+   <Channel>171</Channel>
+  </Head>
+  <Head>
+   <Channel>172</Channel>
+   <Channel>173</Channel>
+   <Channel>174</Channel>
+  </Head>
+  <Head>
+   <Channel>175</Channel>
+   <Channel>176</Channel>
+   <Channel>177</Channel>
+  </Head>
+  <Head>
+   <Channel>178</Channel>
+   <Channel>179</Channel>
+   <Channel>180</Channel>
+  </Head>
+  <Head>
+   <Channel>181</Channel>
+   <Channel>182</Channel>
+   <Channel>183</Channel>
+  </Head>
+  <Head>
+   <Channel>184</Channel>
+   <Channel>185</Channel>
+   <Channel>186</Channel>
+  </Head>
+  <Head>
+   <Channel>187</Channel>
+   <Channel>188</Channel>
+   <Channel>189</Channel>
+  </Head>
+  <Head>
+   <Channel>190</Channel>
+   <Channel>191</Channel>
+   <Channel>192</Channel>
+  </Head>
+  <Head>
+   <Channel>193</Channel>
+   <Channel>194</Channel>
+   <Channel>195</Channel>
+  </Head>
+  <Head>
+   <Channel>196</Channel>
+   <Channel>197</Channel>
+   <Channel>198</Channel>
+  </Head>
+  <Head>
+   <Channel>199</Channel>
+   <Channel>200</Channel>
+   <Channel>201</Channel>
+  </Head>
+  <Head>
+   <Channel>202</Channel>
+   <Channel>203</Channel>
+   <Channel>204</Channel>
+  </Head>
+  <Head>
+   <Channel>205</Channel>
+   <Channel>206</Channel>
+   <Channel>207</Channel>
+  </Head>
+  <Head>
+   <Channel>208</Channel>
+   <Channel>209</Channel>
+   <Channel>210</Channel>
+  </Head>
+  <Head>
+   <Channel>211</Channel>
+   <Channel>212</Channel>
+   <Channel>213</Channel>
+  </Head>
+  <Head>
+   <Channel>214</Channel>
+   <Channel>215</Channel>
+   <Channel>216</Channel>
+  </Head>
+  <Head>
+   <Channel>217</Channel>
+   <Channel>218</Channel>
+   <Channel>219</Channel>
+  </Head>
+  <Head>
+   <Channel>220</Channel>
+   <Channel>221</Channel>
+   <Channel>222</Channel>
+  </Head>
+  <Head>
+   <Channel>223</Channel>
+   <Channel>224</Channel>
+   <Channel>225</Channel>
+  </Head>
+  <Head>
+   <Channel>226</Channel>
+   <Channel>227</Channel>
+   <Channel>228</Channel>
+  </Head>
+  <Head>
+   <Channel>229</Channel>
+   <Channel>230</Channel>
+   <Channel>231</Channel>
+  </Head>
+  <Head>
+   <Channel>232</Channel>
+   <Channel>233</Channel>
+   <Channel>234</Channel>
+  </Head>
+  <Head>
+   <Channel>235</Channel>
+   <Channel>236</Channel>
+   <Channel>237</Channel>
+  </Head>
+  <Head>
+   <Channel>238</Channel>
+   <Channel>239</Channel>
+   <Channel>240</Channel>
+  </Head>
+  <Head>
+   <Channel>241</Channel>
+   <Channel>242</Channel>
+   <Channel>243</Channel>
+  </Head>
+  <Head>
+   <Channel>244</Channel>
+   <Channel>245</Channel>
+   <Channel>246</Channel>
+  </Head>
+  <Head>
+   <Channel>247</Channel>
+   <Channel>248</Channel>
+   <Channel>249</Channel>
+  </Head>
+  <Head>
+   <Channel>250</Channel>
+   <Channel>251</Channel>
+   <Channel>252</Channel>
+  </Head>
+  <Head>
+   <Channel>253</Channel>
+   <Channel>254</Channel>
+   <Channel>255</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="960× RGB 0.5W + 300× White 1W LEDs" Lumens="28595" ColourTemperature="6670"/>
+  <Dimensions Weight="16.3" Width="622" Height="193" Depth="368"/>
+  <Lens Name="Other" DegreesMin="40" DegreesMax="89"/>
+  <Focus Type="Head" PanMax="540" TiltMax="270"/>
+  <Layout Width="10" Height="9"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="590"/>
+ </Physical>
+</FixtureDefinition>

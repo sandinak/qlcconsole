@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/hive/wasp-100-c</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>Hive Lighting</Manufacturer>
+ <Model>Wasp 100-C</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="CCT" Preset="ColorCTCMixer"/>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…360°</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…100%</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Pre-Mixed Color">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="15" Preset="ColorMacro" Res1="#f20dcc">Violet Glow Stick</Capability>
+  <Capability Min="16" Max="21" Preset="ColorMacro" Res1="#f9066b">Pink Glow Stick</Capability>
+  <Capability Min="22" Max="27" Preset="ColorMacro" Res1="#daec13">Yellow Glow Stick</Capability>
+  <Capability Min="28" Max="34" Preset="ColorMacro" Res1="#ff0000">Red Glow Stick</Capability>
+  <Capability Min="35" Max="41" Preset="ColorMacro" Res1="#00fff7">Green Glow Stick</Capability>
+  <Capability Min="42" Max="46" Preset="ColorMacro" Res1="#0055ff">Blue Glow Stick</Capability>
+  <Capability Min="47" Max="52" Preset="ColorMacro" Res1="#f2330d">Red Traffic Light</Capability>
+  <Capability Min="53" Max="58" Preset="ColorMacro" Res1="#b9f20d">Yellow Traffic Light</Capability>
+  <Capability Min="59" Max="64" Preset="ColorMacro" Res1="#03fcf4">Green Traffic Light</Capability>
+  <Capability Min="65" Max="70" Preset="ColorMacro" Res1="#f2cc0d">Amber Caution</Capability>
+  <Capability Min="71" Max="76" Preset="ColorMacro" Res1="#ec1313">Road Flare</Capability>
+  <Capability Min="77" Max="82" Preset="ColorMacro" Res1="#0da6f2">Blowtorch</Capability>
+  <Capability Min="83" Max="88" Preset="ColorMacro" Res1="#04f3fb">Luminescence</Capability>
+  <Capability Min="89" Max="94" Preset="ColorMacro" Res1="#99666f">Computer Monitor</Capability>
+  <Capability Min="95" Max="100" Preset="ColorMacro" Res1="#7b738c">Mobile Phone</Capability>
+  <Capability Min="101" Max="106" Preset="ColorMacro" Res1="#667f99">Sun Blue Hour</Capability>
+  <Capability Min="107" Max="112" Preset="ColorMacro" Res1="#8c8073">Sun Overcast</Capability>
+  <Capability Min="113" Max="123" Preset="ColorMacro" Res1="#808080">Sun Direct</Capability>
+  <Capability Min="124" Max="130" Preset="ColorMacro" Res1="#8c737b">Gas Light</Capability>
+  <Capability Min="131" Max="136" Preset="ColorMacro" Res1="#aabf40">Candlelight</Capability>
+  <Capability Min="137" Max="142" Preset="ColorMacro" Res1="#919966">Antique Bulb</Capability>
+  <Capability Min="143" Max="148" Preset="ColorMacro" Res1="#889966">Warm Antique Bulb</Capability>
+  <Capability Min="149" Max="154" Preset="ColorMacro" Res1="#848c73">Christmas Lights</Capability>
+  <Capability Min="155" Max="160" Preset="ColorMacro" Res1="#69705c">Night Light</Capability>
+  <Capability Min="161" Max="166" Preset="ColorMacro" Res1="#cc2200">Heat Lamp</Capability>
+  <Capability Min="167" Max="177" Preset="ColorMacro" Res1="#26d9bb">Grow Light</Capability>
+  <Capability Min="178" Max="184" Preset="ColorMacro" Res1="#86797b">Tungsten Bulb</Capability>
+  <Capability Min="185" Max="190" Preset="ColorMacro" Res1="#808080">Incandescent</Capability>
+  <Capability Min="191" Max="196" Preset="ColorMacro" Res1="#867d79">Halogen</Capability>
+  <Capability Min="197" Max="202" Preset="ColorMacro" Res1="#666f99">HMI</Capability>
+  <Capability Min="203" Max="208" Preset="ColorMacro" Res1="#dbf20d">High Pressure Sodium Vapor</Capability>
+  <Capability Min="209" Max="214" Preset="ColorMacro" Res1="#e5e619">Low Pressure Sodium Vapor</Capability>
+  <Capability Min="215" Max="220" Preset="ColorMacro" Res1="#59a6a6">Mercury Vapor</Capability>
+  <Capability Min="221" Max="225" Preset="ColorMacro" Res1="#59a699">Metal Halide</Capability>
+  <Capability Min="226" Max="230" Preset="ColorMacro" Res1="#996666">Ceramic</Capability>
+  <Capability Min="231" Max="235" Preset="ColorMacro" Res1="#84738c">Carbon Arc</Capability>
+  <Capability Min="236" Max="240" Preset="ColorMacro" Res1="#84738c">Xenon</Capability>
+  <Capability Min="241" Max="245" Preset="ColorMacro" Res1="#5500ff">Blacklight</Capability>
+  <Capability Min="246" Max="250" Preset="ColorMacro" Res1="#609f67">Cool White Fluorescent</Capability>
+  <Capability Min="251" Max="255" Preset="ColorMacro" Res1="#609f67">Warm White Fluorescent</Capability>
+ </Channel>
+ <Channel Name="Gel Color">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="20">Full +Green Daylight</Capability>
+  <Capability Min="21" Max="30">1/2 +Green Daylight</Capability>
+  <Capability Min="31" Max="40">1/4 +Green Daylight</Capability>
+  <Capability Min="41" Max="50">1/8 +Green Daylight</Capability>
+  <Capability Min="51" Max="60">Full +Green Tungsten</Capability>
+  <Capability Min="61" Max="70">1/2 +Green Tungsten</Capability>
+  <Capability Min="71" Max="80">1/4 +Green Tungsten</Capability>
+  <Capability Min="81" Max="90">1/8 +Green Tungsten</Capability>
+  <Capability Min="91" Max="100">Full -Green Daylight</Capability>
+  <Capability Min="101" Max="110">1/2 -Green Daylight</Capability>
+  <Capability Min="111" Max="120">1/4 -Green Daylight</Capability>
+  <Capability Min="121" Max="130">1/8 -Green Daylight</Capability>
+  <Capability Min="131" Max="140">Full -Green Tungsten</Capability>
+  <Capability Min="141" Max="150">1/2 -Green Tungsten</Capability>
+  <Capability Min="151" Max="160">1/4 -Green Tungsten</Capability>
+  <Capability Min="161" Max="170">1/8 -Green Tungsten</Capability>
+  <Capability Min="171" Max="180">Full CTS Daylight</Capability>
+  <Capability Min="181" Max="190">1/2 CTS Daylight</Capability>
+  <Capability Min="191" Max="200">1/4 CTS Daylight</Capability>
+  <Capability Min="201" Max="210">1/8 CTS Daylight</Capability>
+  <Capability Min="211" Max="220">Full CTS Tungsten</Capability>
+  <Capability Min="221" Max="230">1/2 CTS Tungsten</Capability>
+  <Capability Min="231" Max="240">1/4 CTS Tungsten</Capability>
+  <Capability Min="241" Max="255">1/8 CTS Tungsten</Capability>
+ </Channel>
+ <Channel Name="Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="28">Police Car 1</Capability>
+  <Capability Min="29" Max="46">Police Car 2</Capability>
+  <Capability Min="47" Max="64">Emergency 1</Capability>
+  <Capability Min="65" Max="82">Emergency 2</Capability>
+  <Capability Min="83" Max="100">Emergency 3</Capability>
+  <Capability Min="101" Max="118">Club Lights</Capability>
+  <Capability Min="119" Max="136">Paparazzi</Capability>
+  <Capability Min="137" Max="154">Color Chase</Capability>
+  <Capability Min="155" Max="172">Fire</Capability>
+  <Capability Min="173" Max="190">Fireworks</Capability>
+  <Capability Min="191" Max="208">Pulsing</Capability>
+  <Capability Min="209" Max="226">TV</Capability>
+  <Capability Min="227" Max="255">Lightning</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="HSI">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Hue</Channel>
+ </Mode>
+ <Mode Name="RGB+CCT">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+ </Mode>
+ <Mode Name="FX+">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Hue</Channel>
+  <Channel Number="4">Pre-Mixed Color</Channel>
+  <Channel Number="5">Gel Color</Channel>
+  <Channel Number="6">Effect</Channel>
+  <Channel Number="7">Effect Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.1" Width="100" Height="100" Depth="199"/>
+  <Lens Name="Other" DegreesMin="13" DegreesMax="180"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="75"/>
+ </Physical>
+</FixtureDefinition>

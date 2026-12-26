@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/explo/x2-wave-flamer</Name>
+  <Version>1.3.2</Version>
+  <Author>Gloryfire</Author>
+ </Creator>
+ <Manufacturer>Explo</Manufacturer>
+ <Model>X2 Wave Flamer</Model>
+ <Type>Effect</Type>
+ <Channel Name="Angle" Default="128" Preset="PositionTilt"/>
+ <Channel Name="Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Ignition">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="253">No ignition</Capability>
+  <Capability Min="254" Max="255">Single ignition</Capability>
+ </Channel>
+ <Channel Name="Opening Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="254">Time 0…2540ms</Capability>
+  <Capability Min="255" Max="255">Time long (permanent, stops at the latest of 2500ms)</Capability>
+ </Channel>
+ <Channel Name="Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">No function</Capability>
+  <Capability Min="3" Max="5">-105°, single ignition short flame 110ms</Capability>
+  <Capability Min="6" Max="7">-90°, single ignition short flame 110ms</Capability>
+  <Capability Min="8" Max="10">-75°, single ignition short flame 110ms</Capability>
+  <Capability Min="11" Max="12">-60°, single ignition short flame 110ms</Capability>
+  <Capability Min="13" Max="15">-45°, single ignition short flame 110ms</Capability>
+  <Capability Min="16" Max="17">-30°, single ignition short flame 110ms</Capability>
+  <Capability Min="18" Max="20">-15°, single ignition short flame 110ms</Capability>
+  <Capability Min="21" Max="22">0°, single ignition short flame 110ms</Capability>
+  <Capability Min="23" Max="25">15°, single ignition short flame 110ms</Capability>
+  <Capability Min="26" Max="28">30°, single ignition short flame 110ms</Capability>
+  <Capability Min="29" Max="30">45°, single ignition short flame 110ms</Capability>
+  <Capability Min="31" Max="33">60°, single ignition short flame 110ms</Capability>
+  <Capability Min="34" Max="35">75°, single ignition short flame 110ms</Capability>
+  <Capability Min="36" Max="38">90°, single ignition short flame 110ms</Capability>
+  <Capability Min="39" Max="40">105°, single ignition short flame 110ms</Capability>
+  <Capability Min="41" Max="43">-105°, single ignition long flame 410ms</Capability>
+  <Capability Min="44" Max="45">-90°, single ignition long flame 410ms</Capability>
+  <Capability Min="46" Max="48">-75°, single ignition long flame 410ms</Capability>
+  <Capability Min="49" Max="50">-60°, single ignition long flame 410ms</Capability>
+  <Capability Min="51" Max="53">-45°, single ignition long flame 410ms</Capability>
+  <Capability Min="54" Max="56">-30°, single ignition long flame 410ms</Capability>
+  <Capability Min="57" Max="58">-15°, single ignition long flame 410ms</Capability>
+  <Capability Min="59" Max="61">0°, single ignition long flame 410ms</Capability>
+  <Capability Min="62" Max="63">15°, single ignition long flame 410ms</Capability>
+  <Capability Min="64" Max="66">30°, single ignition long flame 410ms</Capability>
+  <Capability Min="67" Max="68">45°, single ignition long flame 410ms</Capability>
+  <Capability Min="69" Max="71">60°, single ignition long flame 410ms</Capability>
+  <Capability Min="72" Max="73">75°, single ignition long flame 410ms</Capability>
+  <Capability Min="74" Max="76">90°, single ignition long flame 410ms</Capability>
+  <Capability Min="77" Max="79">105°, single ignition long flame 410ms</Capability>
+  <Capability Min="80" Max="81">Step sequence from 1-15, short flame 2.4s</Capability>
+  <Capability Min="82" Max="84">Step sequence from 15-1, short flame 2.4s</Capability>
+  <Capability Min="85" Max="86">Step sequence 5&gt;8&gt;11, short flame 0.58s</Capability>
+  <Capability Min="87" Max="89">Step sequence 11&gt;8&gt;5, short flame 0.58s</Capability>
+  <Capability Min="90" Max="91">Step sequence 6&gt;10, short flame 0.39s</Capability>
+  <Capability Min="92" Max="94">Step sequence 10&gt;6, short flame 0.39s</Capability>
+  <Capability Min="95" Max="96">Step sequence 4&gt;6&gt;8&gt;10&gt;12, short flame 0.9s</Capability>
+  <Capability Min="97" Max="99">Step sequence 12&gt;10&gt;8&gt;6&gt;4, short flame 0.9s</Capability>
+  <Capability Min="100" Max="101">Step sequence 8&gt;6&gt;10&gt;4&gt;12, short flame 1s</Capability>
+  <Capability Min="102" Max="104">Step sequence 8&gt;10&gt;6&gt;12&gt;4, short flame 1s</Capability>
+  <Capability Min="105" Max="107">Step sequence from 1-15, long flame 6.89s</Capability>
+  <Capability Min="108" Max="109">Step sequence from 15-1, long flame 6.89s</Capability>
+  <Capability Min="110" Max="112">Step sequence 5&gt;8&gt;11, long flame 1.48s</Capability>
+  <Capability Min="113" Max="114">Step sequence 11&gt;8&gt;5, long flame 1.48s</Capability>
+  <Capability Min="115" Max="117">Step sequence 6&gt;10, long flame 0.99s</Capability>
+  <Capability Min="118" Max="119">Step sequence 10&gt;6, long flame 0.99s</Capability>
+  <Capability Min="120" Max="122">Step sequence 4&gt;6&gt;8&gt;10&gt;12, long flame 2.4s</Capability>
+  <Capability Min="123" Max="124">Step sequence 12&gt;10&gt;8&gt;6&gt;4, long flame 2.4s</Capability>
+  <Capability Min="125" Max="127">Step sequence 8&gt;6&gt;10&gt;4&gt;12, long flame 2.53s</Capability>
+  <Capability Min="128" Max="130">Step sequence 8&gt;16&gt;12&gt;4, long flame 2.53s</Capability>
+  <Capability Min="131" Max="132">Wave sequence 5&gt;11, middle 1.79s</Capability>
+  <Capability Min="133" Max="135">Wave sequence 11&gt;5, middle 1.79s</Capability>
+  <Capability Min="136" Max="137">BIG wave sequence 1&gt;15, long 3.93s</Capability>
+  <Capability Min="138" Max="140">BIG wave sequence 15&gt;1, long 3.93s</Capability>
+  <Capability Min="141" Max="142">Wave sequence 8&gt;1, middle 2.26s</Capability>
+  <Capability Min="143" Max="145">Wave sequence 8&gt;15, middle 2.26s</Capability>
+  <Capability Min="146" Max="147">Wave sequence 1&gt;8, middle 2.26s</Capability>
+  <Capability Min="148" Max="150">Wave sequence 15&gt;8, middle 2.26s</Capability>
+  <Capability Min="151" Max="152">Wave sequence 8&gt;11, short 1.19s</Capability>
+  <Capability Min="153" Max="155">Wave sequence 8&gt;5, short 1.19s</Capability>
+  <Capability Min="156" Max="158">Wave sequence 5&gt;8, short 1.19s</Capability>
+  <Capability Min="159" Max="160">Wave sequence 11&gt;8, short 1.19s</Capability>
+  <Capability Min="161" Max="163">Step sequence 2&gt;14, short flame 0.48s</Capability>
+  <Capability Min="164" Max="165">Step sequence 14&gt;2, short flame 0.48s</Capability>
+  <Capability Min="166" Max="168">Step sequence 2&gt;14, long flame 1.23s</Capability>
+  <Capability Min="169" Max="170">Step sequence 14&gt;2, long flame 1.23s</Capability>
+  <Capability Min="171" Max="173">Unknown</Capability>
+  <Capability Min="174" Max="175">Unknown</Capability>
+  <Capability Min="176" Max="178">Unknown</Capability>
+  <Capability Min="179" Max="181">Unknown</Capability>
+  <Capability Min="182" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Mode">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="49">Test Mode</Capability>
+  <Capability Min="50" Max="200">Armed Mode</Capability>
+  <Capability Min="201" Max="255">Test Mode</Capability>
+ </Channel>
+ <Mode Name="6-Channel">
+  <Channel Number="0">Angle</Channel>
+  <Channel Number="1">Speed</Channel>
+  <Channel Number="2">Ignition</Channel>
+  <Channel Number="3">Opening Time</Channel>
+  <Channel Number="4">Programs</Channel>
+  <Channel Number="5">Mode</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="27" Width="335" Height="365" Depth="560"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="0" TiltMax="210"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="350"/>
+ </Physical>
+</FixtureDefinition>

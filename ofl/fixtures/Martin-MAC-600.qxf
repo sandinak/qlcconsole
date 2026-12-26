@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/martin/mac-600</Name>
+  <Version>1.3.2</Version>
+  <Author>Karl Humbug</Author>
+ </Creator>
+ <Manufacturer>Martin</Manufacturer>
+ <Model>MAC 600</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Shutter / Strobe / Reset / Lamp">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="19" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="20" Max="49" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="50" Max="112" Preset="StrobeFreqRange" Res1="8" Res2="0">Strobe 8…0Hz</Capability>
+  <Capability Min="113" Max="115" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="116" Max="122" Preset="ShutterOpen">Shutter open (Reduced lamp power (MAC 600 E))</Capability>
+  <Capability Min="123" Max="127" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="128" Max="147" Preset="StrobeRandom">Random strobe fast</Capability>
+  <Capability Min="148" Max="167" Preset="StrobeRandom">Random strobe 50% speed</Capability>
+  <Capability Min="168" Max="207" Preset="StrobeRandom">Random strobe slow</Capability>
+  <Capability Min="208" Max="217" Preset="ResetAll">Reset fixture</Capability>
+  <Capability Min="218" Max="227" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="228" Max="237" Preset="LampOn">Lamp power on</Capability>
+  <Capability Min="238" Max="247" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="248" Max="255" Preset="LampOff">Lamp power off (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Magenta" Preset="IntensityMagenta"/>
+ <Channel Name="Yellow" Preset="IntensityYellow"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="40">Open … Color 1</Capability>
+  <Capability Min="41" Max="80">Color 1 … Color 2</Capability>
+  <Capability Min="81" Max="120">Color 2 … Color 3</Capability>
+  <Capability Min="121" Max="160">Color 3 … Color 4</Capability>
+  <Capability Min="161" Max="165">Color 4</Capability>
+  <Capability Min="166" Max="170">Color 3</Capability>
+  <Capability Min="171" Max="175">Color 2</Capability>
+  <Capability Min="176" Max="180">Color 1</Capability>
+  <Capability Min="181" Max="185" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="186" Max="214" Preset="RotationClockwiseFastToSlow">Color Wheel rotation CW fast…slow</Capability>
+  <Capability Min="215" Max="243" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+  <Capability Min="244" Max="247">Color jump fast</Capability>
+  <Capability Min="248" Max="251">Color jump 50% speed</Capability>
+  <Capability Min="252" Max="255">Color jump slow</Capability>
+ </Channel>
+ <Channel Name="Beam Shaper 1">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255">Blade 1 insertion out…in (Beam shaper left…right)</Capability>
+ </Channel>
+ <Channel Name="Beam Shaper 2">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">No function</Capability>
+  <Capability Min="3" Max="170">Blade 2 insertion out…in (Beam shaper left…right)</Capability>
+  <Capability Min="171" Max="255">Frost high</Capability>
+ </Channel>
+ <Channel Name="Pan" Default="128" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="128" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="128" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="128" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="2">Tracking (default speed)</Capability>
+  <Capability Min="3" Max="245" Preset="FastToSlow">Pan/tilt movement fast…slow</Capability>
+  <Capability Min="246" Max="248">Pan/tilt movement slow (Tracking)</Capability>
+  <Capability Min="249" Max="251">Pan/tilt movement fast (Tracking)</Capability>
+  <Capability Min="252" Max="255">Pan/tilt movement fast (Blackout while moving)</Capability>
+ </Channel>
+ <Channel Name="Dimmer / CMY / Color Wheel / Beam Shaper speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="2">Tracking (default speed)</Capability>
+  <Capability Min="3" Max="239" Preset="FastToSlow">Speed fast…slow</Capability>
+  <Capability Min="240" Max="242">Tracking, studio mode off</Capability>
+  <Capability Min="243" Max="245">Tracking, studio mode on</Capability>
+  <Capability Min="246" Max="248">Tracking, shortcuts off</Capability>
+  <Capability Min="249" Max="251">Tracking, shortcuts on</Capability>
+  <Capability Min="252" Max="255">Speed fast (Blackout while moving)</Capability>
+ </Channel>
+ <Mode Name="DMX1 (10-channel)">
+  <Channel Number="0">Shutter / Strobe / Reset / Lamp</Channel>
+  <Channel Number="1">Intensity</Channel>
+  <Channel Number="2">Cyan</Channel>
+  <Channel Number="3">Magenta</Channel>
+  <Channel Number="4">Yellow</Channel>
+  <Channel Number="5">Color Wheel</Channel>
+  <Channel Number="6">Beam Shaper 1</Channel>
+  <Channel Number="7">Beam Shaper 2</Channel>
+  <Channel Number="8">Pan</Channel>
+  <Channel Number="9">Tilt</Channel>
+ </Mode>
+ <Mode Name="DMX2 (12-channel)">
+  <Channel Number="0">Shutter / Strobe / Reset / Lamp</Channel>
+  <Channel Number="1">Intensity</Channel>
+  <Channel Number="2">Cyan</Channel>
+  <Channel Number="3">Magenta</Channel>
+  <Channel Number="4">Yellow</Channel>
+  <Channel Number="5">Color Wheel</Channel>
+  <Channel Number="6">Beam Shaper 1</Channel>
+  <Channel Number="7">Beam Shaper 2</Channel>
+  <Channel Number="8">Pan</Channel>
+  <Channel Number="9">Pan fine</Channel>
+  <Channel Number="10">Tilt</Channel>
+  <Channel Number="11">Tilt fine</Channel>
+ </Mode>
+ <Mode Name="DMX3 (12-channel)">
+  <Channel Number="0">Shutter / Strobe / Reset / Lamp</Channel>
+  <Channel Number="1">Intensity</Channel>
+  <Channel Number="2">Cyan</Channel>
+  <Channel Number="3">Magenta</Channel>
+  <Channel Number="4">Yellow</Channel>
+  <Channel Number="5">Color Wheel</Channel>
+  <Channel Number="6">Beam Shaper 1</Channel>
+  <Channel Number="7">Beam Shaper 2</Channel>
+  <Channel Number="8">Pan</Channel>
+  <Channel Number="9">Tilt</Channel>
+  <Channel Number="10">Pan/Tilt Speed</Channel>
+  <Channel Number="11">Dimmer / CMY / Color Wheel / Beam Shaper speed</Channel>
+ </Mode>
+ <Mode Name="DMX4 (14-channel)">
+  <Channel Number="0">Shutter / Strobe / Reset / Lamp</Channel>
+  <Channel Number="1">Intensity</Channel>
+  <Channel Number="2">Cyan</Channel>
+  <Channel Number="3">Magenta</Channel>
+  <Channel Number="4">Yellow</Channel>
+  <Channel Number="5">Color Wheel</Channel>
+  <Channel Number="6">Beam Shaper 1</Channel>
+  <Channel Number="7">Beam Shaper 2</Channel>
+  <Channel Number="8">Pan</Channel>
+  <Channel Number="9">Pan fine</Channel>
+  <Channel Number="10">Tilt</Channel>
+  <Channel Number="11">Tilt fine</Channel>
+  <Channel Number="12">Pan/Tilt Speed</Channel>
+  <Channel Number="13">Dimmer / CMY / Color Wheel / Beam Shaper speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Osram HSR-575/2" Lumens="21500" ColourTemperature="6000"/>
+  <Dimensions Weight="31.5" Width="481" Height="610" Depth="456"/>
+  <Lens Name="Fresnel" DegreesMin="25" DegreesMax="25"/>
+  <Focus Type="Head" PanMax="440" TiltMax="306"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="750"/>
+ </Physical>
+</FixtureDefinition>

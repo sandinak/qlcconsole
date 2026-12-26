@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/boomtonedj/par-56-rgb-led</Name>
+  <Version>1.3.2</Version>
+  <Author>Ludovic, ZGen</Author>
+ </Creator>
+ <Manufacturer>BoomToneDJ</Manufacturer>
+ <Model>PAR-56-RGB-LED</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="100">Color jump</Capability>
+  <Capability Min="101" Max="150" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="151" Max="200">Sound active mode 1</Capability>
+  <Capability Min="201" Max="255">Sound active mode 2</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Mode</Channel>
+  <Channel Number="6">Effect Speed</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Blue</Channel>
+  <Channel Number="2">Green</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="153× 5mm LEDs (51× red, 51× green, 51× blue)" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.7" Width="222" Height="222" Depth="295"/>
+  <Lens Name="Other" DegreesMin="25" DegreesMax="25"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="12"/>
+ </Physical>
+</FixtureDefinition>

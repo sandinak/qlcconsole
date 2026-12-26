@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/mega-led-lighting/zoom-360</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Mega LED Lighting</Manufacturer>
+ <Model>ZOOM 360</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="User Colors" Preset="ColorMacro"/>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="25">Strobe 1…25Hz</Capability>
+ </Channel>
+ <Channel Name="Effects">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="25">Start controller handspike</Capability>
+  <Capability Min="26" Max="50">Turn off controller handspike</Capability>
+  <Capability Min="51" Max="90">Program color selection switch</Capability>
+  <Capability Min="91" Max="130" Preset="Alias">
+   Color pulse
+   <Alias Mode="16-channel" Channel="Color Macros" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="131" Max="170" Preset="Alias">
+   Color jump
+   <Alias Mode="16-channel" Channel="Color Macros" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="171" Max="210" Preset="Alias">
+   Color fade
+   <Alias Mode="16-channel" Channel="Color Macros" With="Effect Speed"/>
+  </Capability>
+  <Capability Min="211" Max="250">Inside mode 1</Capability>
+  <Capability Min="251" Max="255">Sound mode</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="20" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffff00">Red … Yellow</Capability>
+  <Capability Min="21" Max="40" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Yellow … Green</Capability>
+  <Capability Min="41" Max="60" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#00ffff">Green … Cyan</Capability>
+  <Capability Min="61" Max="80" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#0000ff">Cyan … Blue</Capability>
+  <Capability Min="81" Max="100" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff00ff">Blue … Magenta</Capability>
+  <Capability Min="101" Max="120" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#ff0000">Magenta … Red</Capability>
+  <Capability Min="121" Max="140" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red … White</Capability>
+  <Capability Min="141" Max="160" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#0000ff">White … Blue</Capability>
+  <Capability Min="161" Max="170" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="171" Max="200" Preset="ColorMacro" Res1="#000000">Black</Capability>
+  <Capability Min="201" Max="205">Color mix 1 (R242 G204 B5 W227)</Capability>
+  <Capability Min="206" Max="210">Color mix 2 (R242 G215 B5 W227)</Capability>
+  <Capability Min="211" Max="215">Color mix 3 (R255 G255 B50 W255)</Capability>
+  <Capability Min="216" Max="220">Color mix 4 (R255 G255 B90 W255)</Capability>
+  <Capability Min="221" Max="225">Color mix 5 (R255 G255 B118 W255)</Capability>
+  <Capability Min="226" Max="230">Color mix 6 (R255 G255 B132 W255)</Capability>
+  <Capability Min="231" Max="235">Color mix 7 (R2 55 G255 B151 W255)</Capability>
+  <Capability Min="236" Max="240">Color mix 8 (R255 G255 B171 W255)</Capability>
+  <Capability Min="241" Max="245">Color mix 9 (R255 G255 B185 W255)</Capability>
+  <Capability Min="246" Max="250">Color mix 10 (R255 G255 B197 W255)</Capability>
+  <Capability Min="251" Max="255">Color mix 11 (R255 G255 B234 W255)</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="ID Code">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">ID 1</Capability>
+  <Capability Min="20" Max="29">ID 2</Capability>
+  <Capability Min="30" Max="39">ID 3</Capability>
+  <Capability Min="40" Max="49">ID 4</Capability>
+  <Capability Min="50" Max="59">ID 5</Capability>
+  <Capability Min="60" Max="69">ID 6</Capability>
+  <Capability Min="70" Max="79">ID 7</Capability>
+  <Capability Min="80" Max="89">ID 8</Capability>
+  <Capability Min="90" Max="99">ID 9</Capability>
+  <Capability Min="100" Max="109">ID 10</Capability>
+  <Capability Min="110" Max="119">ID 11</Capability>
+  <Capability Min="120" Max="129">ID 12</Capability>
+  <Capability Min="130" Max="139">ID 13</Capability>
+  <Capability Min="140" Max="149">ID 14</Capability>
+  <Capability Min="150" Max="159">ID 15</Capability>
+  <Capability Min="160" Max="169">ID 16</Capability>
+  <Capability Min="170" Max="179">ID 17</Capability>
+  <Capability Min="180" Max="189">ID 18</Capability>
+  <Capability Min="190" Max="199">ID 19</Capability>
+  <Capability Min="200" Max="209">ID 20</Capability>
+  <Capability Min="210" Max="219">ID 21</Capability>
+  <Capability Min="220" Max="229">ID 22</Capability>
+  <Capability Min="230" Max="239">ID 23</Capability>
+  <Capability Min="240" Max="249">ID 24</Capability>
+  <Capability Min="250" Max="255">ID 25</Capability>
+ </Channel>
+ <Mode Name="16-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">User Colors</Channel>
+  <Channel Number="6">Pan</Channel>
+  <Channel Number="7">Tilt</Channel>
+  <Channel Number="8">Pan fine</Channel>
+  <Channel Number="9">Tilt fine</Channel>
+  <Channel Number="10">Pan/Tilt Speed</Channel>
+  <Channel Number="11">Zoom</Channel>
+  <Channel Number="12">Strobe</Channel>
+  <Channel Number="13">Effects</Channel>
+  <Channel Number="14">Color Macros</Channel>
+  <Channel Number="15">ID Code</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">User Colors</Channel>
+  <Channel Number="6">Pan</Channel>
+  <Channel Number="7">Tilt</Channel>
+  <Channel Number="8">Pan fine</Channel>
+  <Channel Number="9">Tilt fine</Channel>
+  <Channel Number="10">Pan/Tilt Speed</Channel>
+  <Channel Number="11">Zoom</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="36x RBWA LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="10" Width="350" Height="460" Depth="220"/>
+  <Lens Name="Other" DegreesMin="10" DegreesMax="60"/>
+  <Focus Type="Head" PanMax="630" TiltMax="270"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="420"/>
+ </Physical>
+</FixtureDefinition>

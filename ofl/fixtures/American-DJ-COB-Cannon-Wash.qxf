@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/american-dj/cob-cannon-wash</Name>
+  <Version>1.3.2</Version>
+  <Author>Travis Versher</Author>
+ </Creator>
+ <Manufacturer>American DJ</Manufacturer>
+ <Model>COB Cannon Wash</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0" Preset="ColorMacro" Res1="#000000">Black</Capability>
+  <Capability Min="1" Max="4" Preset="ColorMacro" Res1="#82ffbd">Color 2</Capability>
+  <Capability Min="5" Max="8" Preset="ColorMacro" Res1="#82ff85">Color 3</Capability>
+  <Capability Min="9" Max="12" Preset="ColorMacro" Res1="#7eff5b">Color 4</Capability>
+  <Capability Min="13" Max="16" Preset="ColorMacro" Res1="#a1ff43">Color 5</Capability>
+  <Capability Min="17" Max="20" Preset="ColorMacro" Res1="#c1ff3f">Color 6</Capability>
+  <Capability Min="21" Max="24" Preset="ColorMacro" Res1="#f6ff43">Color 7</Capability>
+  <Capability Min="25" Max="28" Preset="ColorMacro" Res1="#ffe73b">Color 8</Capability>
+  <Capability Min="29" Max="32" Preset="ColorMacro" Res1="#ffc639">Color 9</Capability>
+  <Capability Min="33" Max="36" Preset="ColorMacro" Res1="#ffac3b">Color 10</Capability>
+  <Capability Min="37" Max="40" Preset="ColorMacro" Res1="#ff8c39">Color 11</Capability>
+  <Capability Min="41" Max="44" Preset="ColorMacro" Res1="#ff763c">Color 12</Capability>
+  <Capability Min="45" Max="48" Preset="ColorMacro" Res1="#ff613c">Color 13</Capability>
+  <Capability Min="49" Max="52" Preset="ColorMacro" Res1="#ff6e65">Color 14</Capability>
+  <Capability Min="53" Max="56" Preset="ColorMacro" Res1="#ff7785">Color 15</Capability>
+  <Capability Min="57" Max="60" Preset="ColorMacro" Res1="#ff7aab">Color 16</Capability>
+  <Capability Min="61" Max="64" Preset="ColorMacro" Res1="#ff7dc4">Color 17</Capability>
+  <Capability Min="65" Max="68" Preset="ColorMacro" Res1="#ff89e6">Color 18</Capability>
+  <Capability Min="69" Max="72" Preset="ColorMacro" Res1="#f09dff">Color 19</Capability>
+  <Capability Min="73" Max="76" Preset="ColorMacro" Res1="#b187ff">Color 20</Capability>
+  <Capability Min="77" Max="80" Preset="ColorMacro" Res1="#9a9eff">Color 21</Capability>
+  <Capability Min="81" Max="84" Preset="ColorMacro" Res1="#86c6ff">Color 22</Capability>
+  <Capability Min="85" Max="88" Preset="ColorMacro" Res1="#9afdff">Color 23</Capability>
+  <Capability Min="89" Max="92" Preset="ColorMacro" Res1="#87ffdf">Color 24</Capability>
+  <Capability Min="93" Max="96" Preset="ColorMacro" Res1="#d4ff65">Color 25</Capability>
+  <Capability Min="97" Max="100" Preset="ColorMacro" Res1="#ffe560">Color 26</Capability>
+  <Capability Min="101" Max="104" Preset="ColorMacro" Res1="#ffb55d">Color 27</Capability>
+  <Capability Min="105" Max="108" Preset="ColorMacro" Res1="#ff9d79">Color 28</Capability>
+  <Capability Min="109" Max="112" Preset="ColorMacro" Res1="#ffa39f">Color 29</Capability>
+  <Capability Min="113" Max="116" Preset="ColorMacro" Res1="#ffd5e1">Color 30</Capability>
+  <Capability Min="117" Max="120" Preset="ColorMacro" Res1="#ffd5e1">Color 31</Capability>
+  <Capability Min="121" Max="124" Preset="ColorMacro" Res1="#fffcec">Color 32</Capability>
+  <Capability Min="125" Max="128" Preset="ColorMacro" Res1="#ffdf80">Color 33</Capability>
+  <Capability Min="129" Max="132" Preset="ColorMacro" Res1="#ffce8f">Color 34</Capability>
+  <Capability Min="133" Max="136" Preset="ColorMacro" Res1="#feb199">Color 35</Capability>
+  <Capability Min="137" Max="140" Preset="ColorMacro" Res1="#fec08a">Color 36</Capability>
+  <Capability Min="141" Max="144" Preset="ColorMacro" Res1="#fea562">Color 37</Capability>
+  <Capability Min="145" Max="148" Preset="ColorMacro" Res1="#fe7900">Color 38</Capability>
+  <Capability Min="149" Max="152" Preset="ColorMacro" Res1="#b01100">Color 39</Capability>
+  <Capability Min="153" Max="156" Preset="ColorMacro" Res1="#60000b">Color 40</Capability>
+  <Capability Min="157" Max="160" Preset="ColorMacro" Res1="#ea8bab">Color 41</Capability>
+  <Capability Min="161" Max="164" Preset="ColorMacro" Res1="#e00561">Color 42</Capability>
+  <Capability Min="165" Max="168" Preset="ColorMacro" Res1="#af4dad">Color 43</Capability>
+  <Capability Min="169" Max="172" Preset="ColorMacro" Res1="#7782c7">Color 44</Capability>
+  <Capability Min="173" Max="176" Preset="ColorMacro" Res1="#93a4d4">Color 45</Capability>
+  <Capability Min="177" Max="180" Preset="ColorMacro" Res1="#5802a3">Color 46</Capability>
+  <Capability Min="181" Max="184" Preset="ColorMacro" Res1="#002656">Color 47</Capability>
+  <Capability Min="185" Max="188" Preset="ColorMacro" Res1="#008ed0">Color 48</Capability>
+  <Capability Min="189" Max="192" Preset="ColorMacro" Res1="#3494d1">Color 49</Capability>
+  <Capability Min="193" Max="196" Preset="ColorMacro" Res1="#0186c9">Color 50</Capability>
+  <Capability Min="197" Max="200" Preset="ColorMacro" Res1="#0091d4">Color 51</Capability>
+  <Capability Min="201" Max="204" Preset="ColorMacro" Res1="#0079c0">Color 52</Capability>
+  <Capability Min="205" Max="208" Preset="ColorMacro" Res1="#0081b8">Color 53</Capability>
+  <Capability Min="209" Max="212" Preset="ColorMacro" Res1="#005373">Color 54</Capability>
+  <Capability Min="213" Max="216" Preset="ColorMacro" Res1="#0061a6">Color 55</Capability>
+  <Capability Min="217" Max="220" Preset="ColorMacro" Res1="#0164a7">Color 56</Capability>
+  <Capability Min="221" Max="224" Preset="ColorMacro" Res1="#002856">Color 57</Capability>
+  <Capability Min="225" Max="228" Preset="ColorMacro" Res1="#d1dbb6">Color 58</Capability>
+  <Capability Min="229" Max="232" Preset="ColorMacro" Res1="#2aa555">Color 59</Capability>
+  <Capability Min="233" Max="236" Preset="ColorMacro" Res1="#002e23">Color 60</Capability>
+  <Capability Min="237" Max="240" Preset="ColorMacro" Res1="#086bde">Color 61</Capability>
+  <Capability Min="241" Max="244" Preset="ColorMacro" Res1="#6b9ce7">Color 62</Capability>
+  <Capability Min="245" Max="248" Preset="ColorMacro" Res1="#a5c6f7">Color 63</Capability>
+  <Capability Min="249" Max="252" Preset="ColorMacro" Res1="#0000bd">Color 64</Capability>
+  <Capability Min="253" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="31" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="32" Max="63" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="64" Max="95" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="96" Max="127" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="128" Max="159" Preset="PulseSlowToFast">Pulse strobe slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="192" Max="223" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Master Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Dimmer Curves">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="20">Standard</Capability>
+  <Capability Min="21" Max="40">Stage</Capability>
+  <Capability Min="41" Max="60">TV</Capability>
+  <Capability Min="61" Max="80">Architectural</Capability>
+  <Capability Min="81" Max="100">Theatre</Capability>
+  <Capability Min="101" Max="255">Default to Unit Setting</Capability>
+ </Channel>
+ <Channel Name="Program Selection Mode">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="51">Dimming mode</Capability>
+  <Capability Min="52" Max="102">Color Macro mode</Capability>
+  <Capability Min="103" Max="153" Preset="Alias">
+   Color Change mode
+   <Alias Mode="9-channel" Channel="Color Macros" With="Color Change Programs"/>
+   <Alias Mode="10-channel" Channel="Color Macros" With="Color Change Programs"/>
+  </Capability>
+  <Capability Min="154" Max="204" Preset="Alias">
+   Color Fade mode
+   <Alias Mode="9-channel" Channel="Color Macros" With="Color Fade Programs"/>
+   <Alias Mode="10-channel" Channel="Color Macros" With="Color Fade Programs"/>
+  </Capability>
+  <Capability Min="205" Max="255" Preset="Alias">
+   Sound active mode
+   <Alias Mode="9-channel" Channel="Color Macros" With="Sound Active Programs"/>
+   <Alias Mode="10-channel" Channel="Color Macros" With="Sound Active Programs"/>
+   <Alias Mode="9-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+   <Alias Mode="10-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Color Change Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">Color jump (Program 1)</Capability>
+  <Capability Min="16" Max="31">Color jump (Program 2)</Capability>
+  <Capability Min="32" Max="47">Color jump (Program 3)</Capability>
+  <Capability Min="48" Max="63">Color jump (Program 4)</Capability>
+  <Capability Min="64" Max="79">Color jump (Program 5)</Capability>
+  <Capability Min="80" Max="95">Color jump (Program 6)</Capability>
+  <Capability Min="96" Max="111">Color jump (Program 7)</Capability>
+  <Capability Min="112" Max="127">Color jump (Program 8)</Capability>
+  <Capability Min="128" Max="143">Color jump (Program 9)</Capability>
+  <Capability Min="144" Max="159">Color jump (Program 10)</Capability>
+  <Capability Min="160" Max="175">Color jump (Program 11)</Capability>
+  <Capability Min="176" Max="191">Color jump (Program 12)</Capability>
+  <Capability Min="192" Max="207">Color jump (Program 13)</Capability>
+  <Capability Min="208" Max="223">Color jump (Program 14)</Capability>
+  <Capability Min="224" Max="239">Color jump (Program 15)</Capability>
+  <Capability Min="240" Max="255">Color jump (Program 16)</Capability>
+ </Channel>
+ <Channel Name="Color Fade Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 1)</Capability>
+  <Capability Min="16" Max="31" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 2)</Capability>
+  <Capability Min="32" Max="47" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 3)</Capability>
+  <Capability Min="48" Max="63" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 4)</Capability>
+  <Capability Min="64" Max="79" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 5)</Capability>
+  <Capability Min="80" Max="95" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 6)</Capability>
+  <Capability Min="96" Max="111" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 7)</Capability>
+  <Capability Min="112" Max="127" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 8)</Capability>
+  <Capability Min="128" Max="143" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 9)</Capability>
+  <Capability Min="144" Max="159" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 10)</Capability>
+  <Capability Min="160" Max="175" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 11)</Capability>
+  <Capability Min="176" Max="191" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 12)</Capability>
+  <Capability Min="192" Max="207" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 13)</Capability>
+  <Capability Min="208" Max="223" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 14)</Capability>
+  <Capability Min="224" Max="239" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 15)</Capability>
+  <Capability Min="240" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Program 16)</Capability>
+ </Channel>
+ <Channel Name="Sound Active Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">Color jump sound-controlled (Program 1)</Capability>
+  <Capability Min="16" Max="31">Color jump sound-controlled (Program 2)</Capability>
+  <Capability Min="32" Max="47">Color jump sound-controlled (Program 3)</Capability>
+  <Capability Min="48" Max="63">Color jump sound-controlled (Program 4)</Capability>
+  <Capability Min="64" Max="79">Color jump sound-controlled (Program 5)</Capability>
+  <Capability Min="80" Max="95">Color jump sound-controlled (Program 6)</Capability>
+  <Capability Min="96" Max="111">Color jump sound-controlled (Program 7)</Capability>
+  <Capability Min="112" Max="127">Color jump sound-controlled (Program 8)</Capability>
+  <Capability Min="128" Max="143">Color jump sound-controlled (Program 9)</Capability>
+  <Capability Min="144" Max="159">Color jump sound-controlled (Program 10)</Capability>
+  <Capability Min="160" Max="175">Color jump sound-controlled (Program 11)</Capability>
+  <Capability Min="176" Max="191">Color jump sound-controlled (Program 12)</Capability>
+  <Capability Min="192" Max="207">Color jump sound-controlled (Program 13)</Capability>
+  <Capability Min="208" Max="223">Color jump sound-controlled (Program 14)</Capability>
+  <Capability Min="224" Max="239">Color jump sound-controlled (Program 15)</Capability>
+  <Capability Min="240" Max="255">Color jump sound-controlled (Program 16)</Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Color Macros</Channel>
+  <Channel Number="1">Shutter / Strobe</Channel>
+  <Channel Number="2">Master Dimmer</Channel>
+ </Mode>
+ <Mode Name="4-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Master Dimmer</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Shutter / Strobe</Channel>
+  <Channel Number="5">Master Dimmer</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Shutter / Strobe</Channel>
+  <Channel Number="5">Master Dimmer</Channel>
+  <Channel Number="6">Dimmer Curves</Channel>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Shutter / Strobe</Channel>
+  <Channel Number="5">Master Dimmer</Channel>
+  <Channel Number="6">Program Selection Mode</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Program Speed</Channel>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">Shutter / Strobe</Channel>
+  <Channel Number="5">Master Dimmer</Channel>
+  <Channel Number="6">Program Selection Mode</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Program Speed</Channel>
+  <Channel Number="9">Dimmer Curves</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="150W RGBA COB LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.1" Width="415" Height="245" Depth="192"/>
+  <Lens Name="Other" DegreesMin="80" DegreesMax="80"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="132"/>
+ </Physical>
+</FixtureDefinition>

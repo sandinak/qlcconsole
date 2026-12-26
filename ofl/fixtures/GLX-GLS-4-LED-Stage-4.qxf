@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/glx/gls-4-led-stage-4</Name>
+  <Version>1.3.2</Version>
+  <Author>Andrea Beppiani</Author>
+ </Creator>
+ <Manufacturer>GLX</Manufacturer>
+ <Model>GLS-4 LED Stage 4</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">Off</Capability>
+  <Capability Min="10" Max="29">Program 1</Capability>
+  <Capability Min="30" Max="49">Program 2</Capability>
+  <Capability Min="50" Max="59">Program 3</Capability>
+  <Capability Min="60" Max="69">No function</Capability>
+  <Capability Min="70" Max="89">Program 4</Capability>
+  <Capability Min="90" Max="109">Program 5</Capability>
+  <Capability Min="110" Max="129">Program 6</Capability>
+  <Capability Min="130" Max="149">Program 7</Capability>
+  <Capability Min="150" Max="169">Program 8</Capability>
+  <Capability Min="170" Max="189">Program 9</Capability>
+  <Capability Min="190" Max="209">Program 10</Capability>
+  <Capability Min="210" Max="229">Program 11</Capability>
+  <Capability Min="230" Max="249">Auto Mode: Internal Programs</Capability>
+  <Capability Min="250" Max="255">Sound controlled Mode</Capability>
+ </Channel>
+ <Channel Name="Dimmer">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="9">Intensity off</Capability>
+  <Capability Min="10" Max="255">Intensity 0…100%</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="255" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+ </Channel>
+ <Channel Name="Spot 1 Red" Preset="IntensityRed"/>
+ <Channel Name="Spot 2 Red" Preset="IntensityRed"/>
+ <Channel Name="Spot 3 Red" Preset="IntensityRed"/>
+ <Channel Name="Spot 4 Red" Preset="IntensityRed"/>
+ <Channel Name="Spot 1 Green" Preset="IntensityGreen"/>
+ <Channel Name="Spot 2 Green" Preset="IntensityGreen"/>
+ <Channel Name="Spot 3 Green" Preset="IntensityGreen"/>
+ <Channel Name="Spot 4 Green" Preset="IntensityGreen"/>
+ <Channel Name="Spot 1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Spot 2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Spot 3 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Spot 4 Blue" Preset="IntensityBlue"/>
+ <Mode Name="15-channel">
+  <Channel Number="0">Auto Programs</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Spot 1 Red</Channel>
+  <Channel Number="4">Spot 1 Green</Channel>
+  <Channel Number="5">Spot 1 Blue</Channel>
+  <Channel Number="6">Spot 2 Red</Channel>
+  <Channel Number="7">Spot 2 Green</Channel>
+  <Channel Number="8">Spot 2 Blue</Channel>
+  <Channel Number="9">Spot 3 Red</Channel>
+  <Channel Number="10">Spot 3 Green</Channel>
+  <Channel Number="11">Spot 3 Blue</Channel>
+  <Channel Number="12">Spot 4 Red</Channel>
+  <Channel Number="13">Spot 4 Green</Channel>
+  <Channel Number="14">Spot 4 Blue</Channel>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8" Width="1110" Height="295" Depth="55"/>
+  <Lens Name="Other" DegreesMin="25" DegreesMax="25"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="50"/>
+ </Physical>
+</FixtureDefinition>

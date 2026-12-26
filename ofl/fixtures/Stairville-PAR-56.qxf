@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/stairville/par-56</Name>
+  <Version>1.3.2</Version>
+  <Author>Moritz A. Vieli</Author>
+ </Creator>
+ <Manufacturer>Stairville</Manufacturer>
+ <Model>PAR 56</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="63">RGB Control</Capability>
+  <Capability Min="64" Max="127" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (7 color fades)</Capability>
+  <Capability Min="128" Max="191">Color jump (7 color changes)</Capability>
+  <Capability Min="192" Max="255">Color jump (3 color changes)</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="100" Preset="FastToSlow">Effect speed fast…slow</Capability>
+  <Capability Min="101" Max="150">No function</Capability>
+  <Capability Min="151" Max="255">Effect speed fast (Speed control by the device)</Capability>
+ </Channel>
+ <Mode Name="5-channel">
+  <Channel Number="0">Mode</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Effect Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.4" Width="295" Height="225" Depth="225"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="16"/>
+ </Physical>
+</FixtureDefinition>

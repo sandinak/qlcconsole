@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-professional/rogue-r1-wash</Name>
+  <Version>1.3.2</Version>
+  <Author>Ken Harris, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Chauvet Professional</Manufacturer>
+ <Model>Rogue R1 Wash</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Shutter">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="19" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="20" Max="24" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="25" Max="64" Preset="StrobeFreqRange" Res1="20" Res2="0">Strobe 20…0Hz</Capability>
+  <Capability Min="65" Max="69" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="70" Max="84" Preset="RampDownFastToSlow">Ramp down strobe fast…slow</Capability>
+  <Capability Min="85" Max="89" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="90" Max="104" Preset="RampUpFastToSlow">Ramp up strobe fast…slow</Capability>
+  <Capability Min="105" Max="109" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="110" Max="124" Preset="StrobeRandomFastToSlow">Random strobe fast…slow</Capability>
+  <Capability Min="125" Max="129" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="130" Max="144" Preset="RampDownFastToSlow">Random ramp down strobe fast…slow</Capability>
+  <Capability Min="145" Max="149" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="150" Max="164" Preset="RampUpFastToSlow">Random ramp up strobe fast…slow</Capability>
+  <Capability Min="165" Max="169" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="170" Max="184" Preset="PulseFastToSlow">Pulse strobe fast…slow</Capability>
+  <Capability Min="185" Max="189" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="190" Max="204">Random pulse strobe</Capability>
+  <Capability Min="205" Max="209" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="210" Max="224" Preset="FastToSlow">Ramp up and down strobe fast…slow</Capability>
+  <Capability Min="225" Max="229" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="230" Max="244" Preset="PulseFastToSlow">Pulse strobe fast…slow</Capability>
+  <Capability Min="245" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="9" Preset="ColorMacro" Res1="#ffffff">Color 1 = White</Capability>
+  <Capability Min="10" Max="14" Preset="ColorMacro" Res1="#ffeb34">Color 2</Capability>
+  <Capability Min="15" Max="19" Preset="ColorMacro" Res1="#d68630">Color 3</Capability>
+  <Capability Min="20" Max="24" Preset="ColorMacro" Res1="#ff002c">Color 4</Capability>
+  <Capability Min="25" Max="29" Preset="ColorMacro" Res1="#ff3b71">Color 5</Capability>
+  <Capability Min="30" Max="34" Preset="ColorMacro" Res1="#ff8adb">Color 6</Capability>
+  <Capability Min="35" Max="39" Preset="ColorMacro" Res1="#e2afe2">Color 7</Capability>
+  <Capability Min="40" Max="44" Preset="ColorMacro" Res1="#2801ff">Color 8</Capability>
+  <Capability Min="45" Max="49" Preset="ColorMacro" Res1="#0000ff">Color 9</Capability>
+  <Capability Min="50" Max="54" Preset="ColorMacro" Res1="#004eff">Color 10</Capability>
+  <Capability Min="55" Max="59" Preset="ColorMacro" Res1="#00c7ff">Color 11</Capability>
+  <Capability Min="60" Max="64" Preset="ColorMacro" Res1="#00ffea">Color 12</Capability>
+  <Capability Min="65" Max="69" Preset="ColorMacro" Res1="#95f6ff">Color 13</Capability>
+  <Capability Min="70" Max="74" Preset="ColorMacro" Res1="#89ffe3">Color 14</Capability>
+  <Capability Min="75" Max="79" Preset="ColorMacro" Res1="#d5dcde">Color 15</Capability>
+  <Capability Min="80" Max="84" Preset="ColorMacro" Res1="#dbe8af">Color 16</Capability>
+  <Capability Min="85" Max="89" Preset="ColorMacro" Res1="#cdffc7">Color 17</Capability>
+  <Capability Min="90" Max="94" Preset="ColorMacro" Res1="#73ffa5">Color 18</Capability>
+  <Capability Min="95" Max="99" Preset="ColorMacro" Res1="#06ff8f">Color 19</Capability>
+  <Capability Min="100" Max="104" Preset="ColorMacro" Res1="#00ff5e">Color 20</Capability>
+  <Capability Min="105" Max="109" Preset="ColorMacro" Res1="#1dff00">Color 21</Capability>
+  <Capability Min="110" Max="114" Preset="ColorMacro" Res1="#20df00">Color 22</Capability>
+  <Capability Min="115" Max="119" Preset="ColorMacro" Res1="#4bff00">Color 23</Capability>
+  <Capability Min="120" Max="124" Preset="ColorMacro" Res1="#50e800">Color 24</Capability>
+  <Capability Min="125" Max="129" Preset="ColorMacro" Res1="#6ce200">Color 25</Capability>
+  <Capability Min="130" Max="134" Preset="ColorMacro" Res1="#91c200">Color 26</Capability>
+  <Capability Min="135" Max="139" Preset="ColorMacro" Res1="#d2ff00">Color 27</Capability>
+  <Capability Min="140" Max="144" Preset="ColorMacro" Res1="#e1e800">Color 28</Capability>
+  <Capability Min="145" Max="149" Preset="ColorMacro" Res1="#17d700">Color 29</Capability>
+  <Capability Min="150" Max="154" Preset="ColorMacro" Res1="#f7d600">Color 30</Capability>
+  <Capability Min="155" Max="159" Preset="ColorMacro" Res1="#ffa300">Color 31</Capability>
+  <Capability Min="160" Max="164" Preset="ColorMacro" Res1="#ff9800">Color 32</Capability>
+  <Capability Min="165" Max="169" Preset="ColorMacro" Res1="#ff6c00">Color 33</Capability>
+  <Capability Min="170" Max="174" Preset="ColorMacro" Res1="#ffffff">Color 34 = Full White</Capability>
+  <Capability Min="175" Max="179" Preset="ColorMacro" Res1="#000000">Closed</Capability>
+  <Capability Min="180" Max="201" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade fast…slow</Capability>
+  <Capability Min="202" Max="207">Color fade stop</Capability>
+  <Capability Min="208" Max="229" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade reverse fast…slow</Capability>
+  <Capability Min="230" Max="234" Preset="ColorMacro" Res1="#000000">Closed</Capability>
+  <Capability Min="235" Max="249" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="250" Max="255" Preset="ColorMacro" Res1="#000000">Closed</Capability>
+ </Channel>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Movement Macros">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="23">Effect 1</Capability>
+  <Capability Min="24" Max="39">Effect 2</Capability>
+  <Capability Min="40" Max="55">Effect 3</Capability>
+  <Capability Min="56" Max="71">Effect 4</Capability>
+  <Capability Min="72" Max="87">Effect 5</Capability>
+  <Capability Min="88" Max="103">Effect 6</Capability>
+  <Capability Min="104" Max="119">Effect 7</Capability>
+  <Capability Min="120" Max="135">Effect 8</Capability>
+  <Capability Min="136" Max="151">Effect 9</Capability>
+  <Capability Min="152" Max="167">Effect 10</Capability>
+  <Capability Min="168" Max="183">Effect 11</Capability>
+  <Capability Min="184" Max="199">Effect 12</Capability>
+  <Capability Min="200" Max="215">Effect 13</Capability>
+  <Capability Min="216" Max="231">Effect 14</Capability>
+  <Capability Min="232" Max="247">Effect 15</Capability>
+  <Capability Min="248" Max="255">Effect 16</Capability>
+ </Channel>
+ <Channel Name="Movement Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="FastToSlow">Effect speed fast…slow</Capability>
+ </Channel>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="14">Blackout during pan/tilt (hold 5s)</Capability>
+  <Capability Min="15" Max="19">No function</Capability>
+  <Capability Min="20" Max="24">No function</Capability>
+  <Capability Min="25" Max="29">No function</Capability>
+  <Capability Min="30" Max="34">No function</Capability>
+  <Capability Min="35" Max="39">No function</Capability>
+  <Capability Min="40" Max="44">No function</Capability>
+  <Capability Min="45" Max="49">No function</Capability>
+  <Capability Min="50" Max="54" Preset="ResetPan">Pan reset (hold 5s)</Capability>
+  <Capability Min="55" Max="59" Preset="ResetTilt">Tilt reset (hold 5s)</Capability>
+  <Capability Min="60" Max="64" Preset="ResetZoom">Zoom reset (hold 5s)</Capability>
+  <Capability Min="65" Max="69">No function</Capability>
+  <Capability Min="70" Max="74" Preset="ResetAll">All reset (hold 5s)</Capability>
+  <Capability Min="75" Max="79">No function</Capability>
+  <Capability Min="80" Max="84">Pan/Tilt movement reverse (hold 5s)</Capability>
+  <Capability Min="85" Max="89">Pan movement reverse (hold 5s)</Capability>
+  <Capability Min="90" Max="94">Tilt movement reverse (hold 5s)</Capability>
+  <Capability Min="95" Max="99">Disable Pan movement reverse (hold 5s)</Capability>
+  <Capability Min="100" Max="104">Disable Tilt movement reverse (hold 5s)</Capability>
+  <Capability Min="105" Max="109">Disable Pan/Tilt movement reverse (hold 5s)</Capability>
+  <Capability Min="110" Max="114">No function</Capability>
+  <Capability Min="115" Max="119">No function</Capability>
+  <Capability Min="120" Max="124">Eco fan (hold 5s)</Capability>
+  <Capability Min="125" Max="129">Full fan (hold 5s)</Capability>
+  <Capability Min="130" Max="134">Auto fan (hold 5s)</Capability>
+  <Capability Min="135" Max="139">Fast dimmer curve (hold 5s)</Capability>
+  <Capability Min="140" Max="144">Smooth dimmer curve (hold 5s)</Capability>
+  <Capability Min="145" Max="255">No function</Capability>
+ </Channel>
+ <Mode Name="21-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Dimmer fine</Channel>
+  <Channel Number="7">Shutter</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Red fine</Channel>
+  <Channel Number="10">Green</Channel>
+  <Channel Number="11">Green fine</Channel>
+  <Channel Number="12">Blue</Channel>
+  <Channel Number="13">Blue fine</Channel>
+  <Channel Number="14">White</Channel>
+  <Channel Number="15">White fine</Channel>
+  <Channel Number="16">Color Presets</Channel>
+  <Channel Number="17">Zoom</Channel>
+  <Channel Number="18">Movement Macros</Channel>
+  <Channel Number="19">Movement Macro Speed</Channel>
+  <Channel Number="20">Control</Channel>
+ </Mode>
+ <Mode Name="19-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Dimmer fine</Channel>
+  <Channel Number="7">Shutter</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Red fine</Channel>
+  <Channel Number="10">Green</Channel>
+  <Channel Number="11">Green fine</Channel>
+  <Channel Number="12">Blue</Channel>
+  <Channel Number="13">Blue fine</Channel>
+  <Channel Number="14">White</Channel>
+  <Channel Number="15">White fine</Channel>
+  <Channel Number="16">Color Presets</Channel>
+  <Channel Number="17">Zoom</Channel>
+  <Channel Number="18">Control</Channel>
+ </Mode>
+ <Mode Name="15-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Dimmer fine</Channel>
+  <Channel Number="7">Shutter</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Green</Channel>
+  <Channel Number="10">Blue</Channel>
+  <Channel Number="11">White</Channel>
+  <Channel Number="12">Color Presets</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Control</Channel>
+ </Mode>
+ <Mode Name="14-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Shutter</Channel>
+  <Channel Number="7">Red</Channel>
+  <Channel Number="8">Green</Channel>
+  <Channel Number="9">Blue</Channel>
+  <Channel Number="10">White</Channel>
+  <Channel Number="11">Color Presets</Channel>
+  <Channel Number="12">Zoom</Channel>
+  <Channel Number="13">Control</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="7× 15W RGBW LEDs" Lumens="2300" ColourTemperature="0"/>
+  <Dimensions Weight="5.9" Width="265" Height="354" Depth="187"/>
+  <Lens Name="Other" DegreesMin="8" DegreesMax="30"/>
+  <Focus Type="Head" PanMax="540" TiltMax="230"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="161"/>
+ </Physical>
+</FixtureDefinition>

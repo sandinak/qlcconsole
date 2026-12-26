@@ -1,0 +1,490 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/horizon-8</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>Horizon 8</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityMasterDimmerFine"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Amber fine" Preset="IntensityAmberFine"/>
+ <Channel Name="Macro Colors">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="30" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffff00">Red 100% / Green Up / Blue 0%</Capability>
+  <Capability Min="31" Max="50" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Red Down / Green 100% / Blue 0%</Capability>
+  <Capability Min="51" Max="70" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#00ffff">Red 0% / Green 100% / Blue Up</Capability>
+  <Capability Min="71" Max="90" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#0000ff">Red 0% / Green Down / Blue 100%</Capability>
+  <Capability Min="91" Max="110" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff00ff">Red Up / Green 0% / Blue 100%</Capability>
+  <Capability Min="111" Max="130" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#ff0000">Red 100% / Green 0% / Blue Down</Capability>
+  <Capability Min="131" Max="150" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red 100% / Green Up / Blue Up</Capability>
+  <Capability Min="151" Max="170" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#0000ff">Red Down / Green Down / Blue 100%</Capability>
+  <Capability Min="171" Max="200" Preset="ColorMacro" Res1="#ffeaaa">Red 100% / Green 100% / Blue 100% / White 100% / Amber 100%</Capability>
+  <Capability Min="201" Max="205" Preset="ColorMacro" Res1="#ffb87b">White 1 (3200K)</Capability>
+  <Capability Min="206" Max="210" Preset="ColorMacro" Res1="#ffbe87">White 2 (3400K)</Capability>
+  <Capability Min="211" Max="215" Preset="ColorMacro" Res1="#ffd3af">White 3 (4200K)</Capability>
+  <Capability Min="216" Max="220" Preset="ColorMacro" Res1="#ffe2ca">White 4 (4900K)</Capability>
+  <Capability Min="221" Max="225" Preset="ColorMacro" Res1="#ffefe1">White 5 (5600K)</Capability>
+  <Capability Min="226" Max="230" Preset="ColorMacro" Res1="#fff4ea">White 6 (5900K)</Capability>
+  <Capability Min="231" Max="235" Preset="ColorMacro" Res1="#fffefa">White 7 (6500K)</Capability>
+  <Capability Min="236" Max="240" Preset="ColorMacro" Res1="#edefff">White 8 (7200K)</Capability>
+  <Capability Min="241" Max="245" Preset="ColorMacro" Res1="#dde6ff">White 9 (8000K)</Capability>
+  <Capability Min="246" Max="250" Preset="ColorMacro" Res1="#d7e2ff">White 10 (8500K)</Capability>
+  <Capability Min="251" Max="255" Preset="ColorMacro" Res1="#cadaff">White 11 (10000K)</Capability>
+ </Channel>
+ <Channel Name="Clas Strobe">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">Clas Strobe 0</Capability>
+  <Capability Min="10" Max="19">Clas Strobe 1</Capability>
+  <Capability Min="20" Max="29">Clas Strobe 2</Capability>
+  <Capability Min="30" Max="39">Clas Strobe 3</Capability>
+  <Capability Min="40" Max="49">Clas Strobe 4</Capability>
+  <Capability Min="50" Max="59">Clas Strobe 5</Capability>
+  <Capability Min="60" Max="69">Clas Strobe 6</Capability>
+  <Capability Min="70" Max="79">Clas Strobe 7</Capability>
+  <Capability Min="80" Max="89">Clas Strobe 8</Capability>
+  <Capability Min="90" Max="99">Clas Strobe 9</Capability>
+  <Capability Min="100" Max="109">Clas Strobe 10</Capability>
+  <Capability Min="110" Max="119">Clas Strobe 11</Capability>
+  <Capability Min="120" Max="129">Clas Strobe 12</Capability>
+  <Capability Min="130" Max="139">Clas Strobe 13</Capability>
+  <Capability Min="140" Max="149">Clas Strobe 14</Capability>
+  <Capability Min="150" Max="159">Clas Strobe 15</Capability>
+  <Capability Min="160" Max="169">Clas Strobe 16</Capability>
+  <Capability Min="170" Max="179">Clas Strobe 17</Capability>
+  <Capability Min="180" Max="189">Clas Strobe 18</Capability>
+  <Capability Min="190" Max="199">Clas Strobe 19</Capability>
+  <Capability Min="200" Max="255">Clas Strobe 20</Capability>
+ </Channel>
+ <Channel Name="Spec Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="99" Preset="StrobeFreqRange" Res1="0" Res2="10">Strobe 0…10Hz</Capability>
+  <Capability Min="100" Max="109">No function</Capability>
+  <Capability Min="110" Max="179" Preset="SlowToFast">Lightning strobe effect 0…10Hz</Capability>
+  <Capability Min="180" Max="189">No function</Capability>
+  <Capability Min="190" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="10">Random strobe 0…10Hz</Capability>
+ </Channel>
+ <Channel Name="Auto/Custom Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="40">No function</Capability>
+  <Capability Min="41" Max="50">Auto 1</Capability>
+  <Capability Min="51" Max="60">Auto 2</Capability>
+  <Capability Min="61" Max="70">Auto 3</Capability>
+  <Capability Min="71" Max="80">Auto 4</Capability>
+  <Capability Min="81" Max="90">Auto 5</Capability>
+  <Capability Min="91" Max="100">Auto 6</Capability>
+  <Capability Min="101" Max="110">Auto 7</Capability>
+  <Capability Min="111" Max="120">Auto 8</Capability>
+  <Capability Min="121" Max="130">Auto 9</Capability>
+  <Capability Min="131" Max="140">Auto 10</Capability>
+  <Capability Min="141" Max="150" Preset="Alias">
+   Custom 1
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="151" Max="160" Preset="Alias">
+   Custom 2
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="161" Max="170" Preset="Alias">
+   Custom 3
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="171" Max="180" Preset="Alias">
+   Custom 4
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="181" Max="190" Preset="Alias">
+   Custom 5
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="191" Max="200" Preset="Alias">
+   Custom 6
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="201" Max="210" Preset="Alias">
+   Custom 7
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="211" Max="220" Preset="Alias">
+   Custom 8
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="221" Max="230" Preset="Alias">
+   Custom 9
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+  <Capability Min="231" Max="255" Preset="Alias">
+   Custom 10
+   <Alias Mode="Tour (Clas Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Red" With="Step Time"/>
+   <Alias Mode="Tour (Clas Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour (Spec Strobe)" Channel="Green" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Dimmer fine" With="Step Time"/>
+   <Alias Mode="Tour 16-bit (Clas Strobe)" Channel="Red" With="Fade Time"/>
+   <Alias Mode="Tour 16-bit (Spec Strobe)" Channel="Red" With="Fade Time"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Auto Speed Adjustment">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">Return settings</Capability>
+  <Capability Min="10" Max="29">Linear dimmer</Capability>
+  <Capability Min="30" Max="69">Non-linear dimmer speed fast</Capability>
+  <Capability Min="70" Max="129">Non-linear dimmer speed 66%</Capability>
+  <Capability Min="130" Max="189">Non-linear dimmer speed 33%</Capability>
+  <Capability Min="190" Max="255">Non-linear dimmer speed slow</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Value" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Step Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Effect duration short…long</Capability>
+ </Channel>
+ <Channel Name="Fade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Effect duration short…long</Capability>
+ </Channel>
+ <Channel Name="P1 Red" Preset="IntensityRed"/>
+ <Channel Name="P2 Red" Preset="IntensityRed"/>
+ <Channel Name="P1 Green" Preset="IntensityGreen"/>
+ <Channel Name="P2 Green" Preset="IntensityGreen"/>
+ <Channel Name="P1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="P2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="P1 White" Preset="IntensityWhite"/>
+ <Channel Name="P2 White" Preset="IntensityWhite"/>
+ <Channel Name="P1 Amber" Preset="IntensityAmber"/>
+ <Channel Name="P2 Amber" Preset="IntensityAmber"/>
+ <Mode Name="Tour (Clas Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Macro Colors</Channel>
+  <Channel Number="7">Clas Strobe</Channel>
+  <Channel Number="8">Auto/Custom Programs</Channel>
+  <Channel Number="9">Auto Speed Adjustment</Channel>
+  <Channel Number="10">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="Tour (Spec Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Macro Colors</Channel>
+  <Channel Number="7">Spec Strobe</Channel>
+  <Channel Number="8">Auto/Custom Programs</Channel>
+  <Channel Number="9">Auto Speed Adjustment</Channel>
+  <Channel Number="10">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="Tour 16-bit (Clas Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+  <Channel Number="10">Amber</Channel>
+  <Channel Number="11">Amber fine</Channel>
+  <Channel Number="12">Macro Colors</Channel>
+  <Channel Number="13">Clas Strobe</Channel>
+  <Channel Number="14">Auto/Custom Programs</Channel>
+  <Channel Number="15">Auto Speed Adjustment</Channel>
+  <Channel Number="16">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="Tour 16-bit (Spec Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+  <Channel Number="10">Amber</Channel>
+  <Channel Number="11">Amber fine</Channel>
+  <Channel Number="12">Macro Colors</Channel>
+  <Channel Number="13">Spec Strobe</Channel>
+  <Channel Number="14">Auto/Custom Programs</Channel>
+  <Channel Number="15">Auto Speed Adjustment</Channel>
+  <Channel Number="16">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="ARC1">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="AR1.D">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+ </Mode>
+ <Mode Name="ARC2">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+ </Mode>
+ <Mode Name="ARC3">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+ </Mode>
+ <Mode Name="AR3.D">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+ </Mode>
+ <Mode Name="AR3.S (Clas Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Clas Strobe</Channel>
+ </Mode>
+ <Mode Name="AR3.S (Spec Strobe)">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Spec Strobe</Channel>
+ </Mode>
+ <Mode Name="HSV">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Saturation</Channel>
+  <Channel Number="2">Value</Channel>
+ </Mode>
+ <Mode Name="PIX1">
+  <Channel Number="0">P1 Red</Channel>
+  <Channel Number="1">P1 Green</Channel>
+  <Channel Number="2">P1 Blue</Channel>
+  <Channel Number="3">P2 Red</Channel>
+  <Channel Number="4">P2 Green</Channel>
+  <Channel Number="5">P2 Blue</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="PIX3">
+  <Channel Number="0">P1 Red</Channel>
+  <Channel Number="1">P1 Green</Channel>
+  <Channel Number="2">P1 Blue</Channel>
+  <Channel Number="3">P1 White</Channel>
+  <Channel Number="4">P1 Amber</Channel>
+  <Channel Number="5">P2 Red</Channel>
+  <Channel Number="6">P2 Green</Channel>
+  <Channel Number="7">P2 Blue</Channel>
+  <Channel Number="8">P2 White</Channel>
+  <Channel Number="9">P2 Amber</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="7200" ColourTemperature="0"/>
+  <Dimensions Weight="15" Width="622" Height="299" Depth="310"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="2"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="298"/>
+ </Physical>
+</FixtureDefinition>

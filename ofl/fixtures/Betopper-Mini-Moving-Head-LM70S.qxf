@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/betopper/mini-moving-head-lm70s</Name>
+  <Version>1.3.2</Version>
+  <Author>MARK ALLEMANG, James Fry, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Betopper</Manufacturer>
+ <Model>Mini Moving Head LM70S</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer / Strobe" Default="255">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="7" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="8" Max="134">Intensity off…bright</Capability>
+  <Capability Min="135" Max="239" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+  <Capability Min="240" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="31" Preset="ColorDoubleMacro" Res1="#80ff00" Res2="#ff0000">Yellow-green through yellow and orange to red</Capability>
+  <Capability Min="32" Max="95" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#0000ff">Magenta through violet to blue</Capability>
+  <Capability Min="96" Max="127" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#00ffff">Blue to cyan</Capability>
+  <Capability Min="128" Max="150" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#e0ffe0">Green, paling</Capability>
+  <Capability Min="151" Max="195" Preset="ColorMacro" Res1="#ffffff">Near white</Capability>
+  <Capability Min="196" Max="231" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#8000ff">White through lavender to violet</Capability>
+  <Capability Min="232" Max="255">Color jump</Capability>
+ </Channel>
+ <Channel Name="Color Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed 0.4…3Hz</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="22">Auto 1</Capability>
+  <Capability Min="23" Max="37">Auto 2</Capability>
+  <Capability Min="38" Max="53">Auto 3</Capability>
+  <Capability Min="54" Max="67">Auto 4</Capability>
+  <Capability Min="68" Max="82">Auto 5</Capability>
+  <Capability Min="83" Max="97">Auto 6</Capability>
+  <Capability Min="98" Max="112">Auto 7</Capability>
+  <Capability Min="113" Max="127">Auto 8</Capability>
+  <Capability Min="128" Max="142">Sound 1</Capability>
+  <Capability Min="143" Max="157">Sound 2</Capability>
+  <Capability Min="158" Max="172">Sound 3</Capability>
+  <Capability Min="173" Max="187">Sound 4</Capability>
+  <Capability Min="188" Max="202">Sound 5</Capability>
+  <Capability Min="203" Max="217">Sound 6</Capability>
+  <Capability Min="218" Max="232">Sound 7</Capability>
+  <Capability Min="233" Max="255">Sound 8</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="149">No function</Capability>
+  <Capability Min="150" Max="200" Preset="ResetAll">Reset</Capability>
+  <Capability Min="201" Max="255">No function</Capability>
+ </Channel>
+ <Mode Name="9-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Dimmer / Strobe</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Blue</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">Pan/Tilt Speed</Channel>
+  <Channel Number="8">Reset</Channel>
+ </Mode>
+ <Mode Name="14-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer / Strobe</Channel>
+  <Channel Number="6">Red</Channel>
+  <Channel Number="7">Green</Channel>
+  <Channel Number="8">Blue</Channel>
+  <Channel Number="9">White</Channel>
+  <Channel Number="10">Color Macros</Channel>
+  <Channel Number="11">Color Speed</Channel>
+  <Channel Number="12">Auto Programs</Channel>
+  <Channel Number="13">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="7× 8W RGBW LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.7" Width="175" Height="235" Depth="175"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="540" TiltMax="180"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

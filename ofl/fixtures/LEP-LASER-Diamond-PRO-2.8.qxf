@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/lep-laser/diamond-pro-2-8</Name>
+  <Version>1.3.2</Version>
+  <Author>Dirk</Author>
+ </Creator>
+ <Manufacturer>LEP-LASER</Manufacturer>
+ <Model>Diamond PRO 2.8</Model>
+ <Type>Laser</Type>
+ <Channel Name="Mode Select">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="63">Laser off</Capability>
+  <Capability Min="64" Max="127">Sound mode, shutoff after 2 sec</Capability>
+  <Capability Min="128" Max="159">Sound mode (beam patterns)</Capability>
+  <Capability Min="160" Max="191">Sound mode (graphics)</Capability>
+  <Capability Min="192" Max="255">DMX Mode</Capability>
+ </Channel>
+ <Channel Name="Pattern Selection">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">1 Line horizontal</Capability>
+  <Capability Min="1" Max="1">2 Lines horizontal stacked</Capability>
+  <Capability Min="2" Max="2">2 Lines horizontal side by side</Capability>
+  <Capability Min="3" Max="3">1 Line vertical</Capability>
+  <Capability Min="4" Max="4">2 Lines vertical side by side</Capability>
+  <Capability Min="5" Max="5">2 Lines horizontal stacked</Capability>
+  <Capability Min="6" Max="6">Swastika-like pattern</Capability>
+  <Capability Min="7" Max="7">Sinus</Capability>
+  <Capability Min="8" Max="8">2 Sinus diagonally across each other</Capability>
+  <Capability Min="9" Max="9">Cardiogram</Capability>
+  <Capability Min="10" Max="10">Rectangle pulsed line</Capability>
+  <Capability Min="11" Max="11">Square</Capability>
+  <Capability Min="12" Max="12">2 Squares diagonally across each other</Capability>
+  <Capability Min="13" Max="13">Square big</Capability>
+  <Capability Min="14" Max="14">Rectangle</Capability>
+  <Capability Min="15" Max="15">Triangle</Capability>
+  <Capability Min="16" Max="16">Maze Square</Capability>
+  <Capability Min="17" Max="17">Maze Triangle</Capability>
+  <Capability Min="18" Max="18">Yin Yang</Capability>
+  <Capability Min="19" Max="19">Half Circle up</Capability>
+  <Capability Min="20" Max="20">Big Circle</Capability>
+  <Capability Min="21" Max="21">2 Circles same center</Capability>
+  <Capability Min="22" Max="22">5 Circles form a square</Capability>
+  <Capability Min="23" Max="23">4-pointed Star</Capability>
+  <Capability Min="24" Max="24">5-pointed Star</Capability>
+  <Capability Min="25" Max="25">Pentagon</Capability>
+  <Capability Min="26" Max="26">Octagon</Capability>
+  <Capability Min="27" Max="27">3 thin Spikes</Capability>
+  <Capability Min="28" Max="28">3 thick Spikes</Capability>
+  <Capability Min="29" Max="29">5 thick Spikes</Capability>
+  <Capability Min="30" Max="30">Stars twinkling</Capability>
+  <Capability Min="31" Max="31">Diamond horizontal</Capability>
+  <Capability Min="32" Max="32">2 Diamonds vertical</Capability>
+  <Capability Min="33" Max="33">Heart</Capability>
+  <Capability Min="34" Max="34">8 lines every 45 degrees</Capability>
+  <Capability Min="35" Max="35">4 lightnings</Capability>
+  <Capability Min="36" Max="36">3 Circles</Capability>
+  <Capability Min="37" Max="37">5 Circles</Capability>
+  <Capability Min="38" Max="38">3 Fishes</Capability>
+  <Capability Min="39" Max="39">5 Lines horizontal diagonal</Capability>
+  <Capability Min="40" Max="40">8 short lines horizontal</Capability>
+  <Capability Min="41" Max="41">8 short lines vertical</Capability>
+  <Capability Min="42" Max="42">7 Big points horizontal diagonal</Capability>
+  <Capability Min="43" Max="43">7 Big points vertical diagonal</Capability>
+  <Capability Min="44" Max="44">Big Letter S</Capability>
+  <Capability Min="45" Max="45">7 Small circles vertical</Capability>
+  <Capability Min="46" Max="46">5 thin spikes</Capability>
+  <Capability Min="47" Max="47">Big circle with breaks</Capability>
+  <Capability Min="48" Max="48">Big Square with breaks</Capability>
+  <Capability Min="49" Max="49">6 lines every 60 degrees</Capability>
+  <Capability Min="50" Max="50">Tumbler</Capability>
+  <Capability Min="51" Max="51">Medium Circle</Capability>
+  <Capability Min="52" Max="52">Big Arrow Right</Capability>
+  <Capability Min="53" Max="53">Big Square</Capability>
+  <Capability Min="54" Max="54">Tongs</Capability>
+  <Capability Min="55" Max="55">Hourglass</Capability>
+  <Capability Min="56" Max="67">Small circle 1…12 Hour CW</Capability>
+  <Capability Min="68" Max="68">4 deranged arrows</Capability>
+  <Capability Min="69" Max="69">4 arrows</Capability>
+  <Capability Min="70" Max="73">Diagonal lines</Capability>
+  <Capability Min="74" Max="74">Big circle with breaks</Capability>
+  <Capability Min="75" Max="75">4 Groups of 4 Triangles</Capability>
+  <Capability Min="76" Max="76">Big Letter V</Capability>
+  <Capability Min="77" Max="77">Big Letters XY</Capability>
+  <Capability Min="78" Max="78">Sinus</Capability>
+  <Capability Min="79" Max="79">Stars Twinkling</Capability>
+  <Capability Min="80" Max="80">7 Triangles vertical</Capability>
+  <Capability Min="81" Max="81">Circle with 8 arrows</Capability>
+  <Capability Min="82" Max="82">8 Circles</Capability>
+  <Capability Min="83" Max="89">Welcome</Capability>
+  <Capability Min="90" Max="92">Stars</Capability>
+  <Capability Min="93" Max="95">Dancer</Capability>
+  <Capability Min="96" Max="98">Hearts colliding</Capability>
+  <Capability Min="99" Max="100">Tumbler growing</Capability>
+  <Capability Min="101" Max="102">Circle</Capability>
+  <Capability Min="103" Max="104">Dotted Circle</Capability>
+  <Capability Min="105" Max="106">Dancing vertical line</Capability>
+  <Capability Min="107" Max="108">Dotted horizontal line up…down</Capability>
+  <Capability Min="109" Max="114">2 Circles dancing</Capability>
+  <Capability Min="115" Max="116">Wobbly Sinus</Capability>
+  <Capability Min="117" Max="118">Dotted Sinus up…down</Capability>
+  <Capability Min="119" Max="120">2 dotted horizontal lines up…down</Capability>
+  <Capability Min="121" Max="122">2 diagonals up…down</Capability>
+  <Capability Min="123" Max="124">2 Circles dancing</Capability>
+  <Capability Min="125" Max="126">Points Sinus up…down</Capability>
+  <Capability Min="127" Max="128">2 horizontal lines revolving</Capability>
+  <Capability Min="129" Max="130">4 dotted lines dancing</Capability>
+  <Capability Min="131" Max="132">2 dancing dotted vertical lines</Capability>
+  <Capability Min="133" Max="134">2 dancing vertical sinus</Capability>
+  <Capability Min="135" Max="136">2 Lines revolving</Capability>
+  <Capability Min="137" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Strobe Effect">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeFastToSlow">Strobe fast…slow</Capability>
+ </Channel>
+ <Channel Name="Horizontal Movement">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">Horizontal beam position center</Capability>
+  <Capability Min="1" Max="42">Beam position center…right</Capability>
+  <Capability Min="43" Max="127">Beam position right…left</Capability>
+  <Capability Min="128" Max="167">Beam position left…center</Capability>
+  <Capability Min="168" Max="188" Preset="SlowToFast">Movement left…right alternating slow…fast</Capability>
+  <Capability Min="189" Max="210" Preset="SlowToFast">Movement right…left alternating slow…fast</Capability>
+  <Capability Min="211" Max="253" Preset="SlowToFast">Movement 5 Steps right…left alternating slow…fast</Capability>
+  <Capability Min="254" Max="255">Horizontal beam position center</Capability>
+ </Channel>
+ <Channel Name="Vertical Movement">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">Vertical beam position center</Capability>
+  <Capability Min="1" Max="42">Beam position center…bottom</Capability>
+  <Capability Min="43" Max="127">Beam position bottom…top</Capability>
+  <Capability Min="128" Max="167">Beam position top…center</Capability>
+  <Capability Min="168" Max="188" Preset="SlowToFast">Movement bottom…top alternating slow…fast</Capability>
+  <Capability Min="189" Max="210" Preset="SlowToFast">Movement top…bottom alternating slow…fast</Capability>
+  <Capability Min="211" Max="254" Preset="SlowToFast">Movement 5 Steps bottom…top alternating slow…fast</Capability>
+  <Capability Min="255" Max="255">Vertical beam position center</Capability>
+ </Channel>
+ <Channel Name="Zoom">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="109" Preset="SmallToBig">Zoom narrow…wide</Capability>
+  <Capability Min="110" Max="154" Preset="SlowToFast">Zoom in slow…fast</Capability>
+  <Capability Min="155" Max="204" Preset="SlowToFast">Zoom out slow…fast</Capability>
+  <Capability Min="205" Max="255" Preset="SlowToFast">Alternate zoom in/out slow…fast</Capability>
+ </Channel>
+ <Channel Name="Rotation Y-axis">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="150" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="151" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Rotation X-axis">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="150" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="151" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Rotation Z-axis">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="180" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="181" Max="217" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="218" Max="255" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Blanking">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="63">No function</Capability>
+  <Capability Min="64" Max="127">Dots visible with Pattern</Capability>
+  <Capability Min="128" Max="191">Dashed Lines</Capability>
+  <Capability Min="192" Max="255">Dots instead of Pattern</Capability>
+ </Channel>
+ <Channel Name="Wave Movement">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="255" Preset="SlowToFast">Wave overlay to Pattern slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Selection">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="5" Max="9" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="10" Max="14" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="15" Max="19" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="20" Max="24" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="25" Max="29" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="30" Max="35" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="36" Max="138">Generic</Capability>
+  <Capability Min="139" Max="164">Multi-color</Capability>
+  <Capability Min="165" Max="174" Preset="FastToSlow">Color jump fast…slow</Capability>
+  <Capability Min="175" Max="255" Preset="FastToSlow">Changing multi-color fast…slow</Capability>
+ </Channel>
+ <Mode Name="12-channel">
+  <Channel Number="0">Mode Select</Channel>
+  <Channel Number="1">Pattern Selection</Channel>
+  <Channel Number="2">Strobe Effect</Channel>
+  <Channel Number="3">Horizontal Movement</Channel>
+  <Channel Number="4">Vertical Movement</Channel>
+  <Channel Number="5">Zoom</Channel>
+  <Channel Number="6">Rotation Y-axis</Channel>
+  <Channel Number="7">Rotation X-axis</Channel>
+  <Channel Number="8">Rotation Z-axis</Channel>
+  <Channel Number="9">Blanking</Channel>
+  <Channel Number="10">Wave Movement</Channel>
+  <Channel Number="11">Color Selection</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="7" Width="334" Height="125" Depth="390"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="50"/>
+ </Physical>
+</FixtureDefinition>

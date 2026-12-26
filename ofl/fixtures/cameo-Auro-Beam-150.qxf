@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/auro-beam-150</Name>
+  <Version>1.3.2</Version>
+  <Author>Ray Tone, Ryan Goodwin</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Auro Beam 150</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Pan Continuous">
+  <Group Byte="0">Pan</Group>
+  <Capability Min="0" Max="8">No function</Capability>
+  <Capability Min="9" Max="124" Preset="RotationClockwiseFastToSlow">Pan CW fast…slow</Capability>
+  <Capability Min="125" Max="139" Preset="RotationStop">Pan stop</Capability>
+  <Capability Min="140" Max="255" Preset="RotationCounterClockwiseSlowToFast">Pan CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Tilt Continuous">
+  <Group Byte="0">Tilt</Group>
+  <Capability Min="0" Max="8">No function</Capability>
+  <Capability Min="9" Max="124" Preset="RotationClockwiseFastToSlow">Tilt CW fast…slow</Capability>
+  <Capability Min="125" Max="139" Preset="RotationStop">Tilt stop</Capability>
+  <Capability Min="140" Max="255" Preset="RotationCounterClockwiseSlowToFast">Tilt CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="33" Preset="PulseSlowToFast">Random pulse strobe slow…fast</Capability>
+  <Capability Min="34" Max="56" Preset="RampUpSlowToFast">Random ramp up strobe slow…fast</Capability>
+  <Capability Min="57" Max="79" Preset="RampDownSlowToFast">Random ramp down strobe slow…fast</Capability>
+  <Capability Min="80" Max="102" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="103" Max="127">Spikes strobe effect 5…1s</Capability>
+  <Capability Min="128" Max="249" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="250" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Strobe 2">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="249" Preset="StrobeFreqRange" Res1="0" Res2="30">Strobe 0…30Hz</Capability>
+  <Capability Min="250" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="8">No function</Capability>
+  <Capability Min="9" Max="20" Preset="ColorMacro" Res1="#ff0000">red</Capability>
+  <Capability Min="21" Max="32" Preset="ColorMacro" Res1="#00ff00">green</Capability>
+  <Capability Min="33" Max="44" Preset="ColorMacro" Res1="#0000ff">blue</Capability>
+  <Capability Min="45" Max="56" Preset="ColorMacro" Res1="#00aaff">bright blue</Capability>
+  <Capability Min="57" Max="68" Preset="ColorMacro" Res1="#00ffff">cyan</Capability>
+  <Capability Min="69" Max="80" Preset="ColorMacro" Res1="#00ffbb">turquoise</Capability>
+  <Capability Min="81" Max="92" Preset="ColorMacro" Res1="#53ff7b">cold green</Capability>
+  <Capability Min="93" Max="104" Preset="ColorMacro" Res1="#c2ff34">warm green</Capability>
+  <Capability Min="105" Max="116" Preset="ColorMacro" Res1="#ffaacc">pink</Capability>
+  <Capability Min="117" Max="128" Preset="ColorMacro" Res1="#ff00ff">magenta</Capability>
+  <Capability Min="129" Max="140" Preset="ColorMacro" Res1="#aa00ff">purple</Capability>
+  <Capability Min="141" Max="152" Preset="ColorMacro" Res1="#ffbb00">orange</Capability>
+  <Capability Min="153" Max="164" Preset="ColorMacro" Res1="#ffff00">yellow</Capability>
+  <Capability Min="165" Max="176" Preset="ColorMacro" Res1="#ffddaa">warm white</Capability>
+  <Capability Min="177" Max="188" Preset="ColorMacro" Res1="#aaddff">cold white</Capability>
+  <Capability Min="189" Max="210">Color jump</Capability>
+  <Capability Min="211" Max="232" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="233" Max="255" Preset="Alias">
+   Color jump sound-controlled
+   <Alias Mode="5-channel" Channel="Color Macro Speed" With="Color Macro Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Color Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Macro Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Auto Program">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="8">No function</Capability>
+  <Capability Min="9" Max="24">Auto Program 1</Capability>
+  <Capability Min="25" Max="40">Auto Program 2</Capability>
+  <Capability Min="41" Max="56">Auto Program 3</Capability>
+  <Capability Min="57" Max="72">Auto Program 4</Capability>
+  <Capability Min="73" Max="88">Auto Program 5</Capability>
+  <Capability Min="89" Max="104">Auto Program 6</Capability>
+  <Capability Min="105" Max="120">Auto Program 7</Capability>
+  <Capability Min="121" Max="136">Auto Program 8</Capability>
+  <Capability Min="137" Max="152">Auto Program 9</Capability>
+  <Capability Min="153" Max="168">Auto Program 10</Capability>
+  <Capability Min="169" Max="184">Auto Program 11</Capability>
+  <Capability Min="185" Max="200">Auto Program 12</Capability>
+  <Capability Min="201" Max="216">Color jump</Capability>
+  <Capability Min="217" Max="232" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="233" Max="255" Preset="Alias">
+   Sound mode (lightning pattern)
+   <Alias Mode="19-channel" Channel="Auto Program Speed" With="Auto Program Sound Sensitivity"/>
+   <Alias Mode="41-channel" Channel="Auto Program Speed" With="Auto Program Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Auto Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Auto Program Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Auto Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="8">No function</Capability>
+  <Capability Min="9" Max="23" Preset="ShutterClose">Shutter closed (Blackout)</Capability>
+  <Capability Min="24" Max="81">Movement Pattern (eight)</Capability>
+  <Capability Min="82" Max="139">Movement Pattern (ellipse)</Capability>
+  <Capability Min="140" Max="197">Movement Pattern (random)</Capability>
+  <Capability Min="198" Max="255" Preset="Alias">
+   Sound Mode
+   <Alias Mode="5-channel" Channel="Auto Mode Speed" With="Auto Mode Sound Sensitivity"/>
+   <Alias Mode="19-channel" Channel="Auto Mode Speed" With="Auto Mode Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Auto Mode Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Auto Mode Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="149">No function</Capability>
+  <Capability Min="150" Max="200" Preset="ResetMotors">Motor Reset (and blackout)</Capability>
+  <Capability Min="201" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Red 5" Preset="IntensityRed"/>
+ <Channel Name="Red 6" Preset="IntensityRed"/>
+ <Channel Name="Red 7" Preset="IntensityRed"/>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Green 5" Preset="IntensityGreen"/>
+ <Channel Name="Green 6" Preset="IntensityGreen"/>
+ <Channel Name="Green 7" Preset="IntensityGreen"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue 5" Preset="IntensityBlue"/>
+ <Channel Name="Blue 6" Preset="IntensityBlue"/>
+ <Channel Name="Blue 7" Preset="IntensityBlue"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="White 1" Preset="IntensityWhite"/>
+ <Channel Name="White 2" Preset="IntensityWhite"/>
+ <Channel Name="White 3" Preset="IntensityWhite"/>
+ <Channel Name="White 4" Preset="IntensityWhite"/>
+ <Channel Name="White 5" Preset="IntensityWhite"/>
+ <Channel Name="White 6" Preset="IntensityWhite"/>
+ <Channel Name="White 7" Preset="IntensityWhite"/>
+ <Channel Name="White Master" Preset="IntensityWhite"/>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Color Macro Speed</Channel>
+  <Channel Number="3">Auto Mode</Channel>
+  <Channel Number="4">Auto Mode Speed</Channel>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan Continuous</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt Continuous</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Red Master</Channel>
+  <Channel Number="7">Green Master</Channel>
+  <Channel Number="8">Blue Master</Channel>
+  <Channel Number="9">White Master</Channel>
+  <Channel Number="10">Strobe 2</Channel>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="19-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan Continuous</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt Continuous</Channel>
+  <Channel Number="4">Pan fine</Channel>
+  <Channel Number="5">Tilt fine</Channel>
+  <Channel Number="6">Pan/Tilt Speed</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Red Master</Channel>
+  <Channel Number="9">Green Master</Channel>
+  <Channel Number="10">Blue Master</Channel>
+  <Channel Number="11">White Master</Channel>
+  <Channel Number="12">Strobe</Channel>
+  <Channel Number="13">Color Macros</Channel>
+  <Channel Number="14">Auto Program</Channel>
+  <Channel Number="15">Auto Program Speed</Channel>
+  <Channel Number="16">Auto Mode</Channel>
+  <Channel Number="17">Auto Mode Speed</Channel>
+  <Channel Number="18">Reset</Channel>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="41-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan Continuous</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt Continuous</Channel>
+  <Channel Number="4">Pan fine</Channel>
+  <Channel Number="5">Tilt fine</Channel>
+  <Channel Number="6">Pan/Tilt Speed</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Strobe</Channel>
+  <Channel Number="9">Red 1</Channel>
+  <Channel Number="10">Green 1</Channel>
+  <Channel Number="11">Blue 1</Channel>
+  <Channel Number="12">White 1</Channel>
+  <Channel Number="13">Red 2</Channel>
+  <Channel Number="14">Green 2</Channel>
+  <Channel Number="15">Blue 2</Channel>
+  <Channel Number="16">White 2</Channel>
+  <Channel Number="17">Red 3</Channel>
+  <Channel Number="18">Green 3</Channel>
+  <Channel Number="19">Blue 3</Channel>
+  <Channel Number="20">White 3</Channel>
+  <Channel Number="21">Red 4</Channel>
+  <Channel Number="22">Green 4</Channel>
+  <Channel Number="23">Blue 4</Channel>
+  <Channel Number="24">White 4</Channel>
+  <Channel Number="25">Red 5</Channel>
+  <Channel Number="26">Green 5</Channel>
+  <Channel Number="27">Blue 5</Channel>
+  <Channel Number="28">White 5</Channel>
+  <Channel Number="29">Red 6</Channel>
+  <Channel Number="30">Green 6</Channel>
+  <Channel Number="31">Blue 6</Channel>
+  <Channel Number="32">White 6</Channel>
+  <Channel Number="33">Red 7</Channel>
+  <Channel Number="34">Green 7</Channel>
+  <Channel Number="35">Blue 7</Channel>
+  <Channel Number="36">White 7</Channel>
+  <Channel Number="37">Color Macros</Channel>
+  <Channel Number="38">Auto Program</Channel>
+  <Channel Number="39">Auto Program Speed</Channel>
+  <Channel Number="40">Reset</Channel>
+  <Head>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+  </Head>
+  <Head>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="1700" ColourTemperature="0"/>
+  <Dimensions Weight="5.5" Width="375" Height="260" Depth="180"/>
+  <Lens Name="Other" DegreesMin="12" DegreesMax="12"/>
+  <Focus Type="Head" PanMax="360" TiltMax="360"/>
+  <Layout Width="5" Height="5"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="130"/>
+ </Physical>
+</FixtureDefinition>

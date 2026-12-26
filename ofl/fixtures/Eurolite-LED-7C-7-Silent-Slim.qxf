@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-7c-7-silent-slim</Name>
+  <Version>1.3.2</Version>
+  <Author>spotlesscoder, Re:Base</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED 7C-7 Silent Slim</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe Effect">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Cold white" Preset="IntensityWhite"/>
+ <Channel Name="Warm white" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Preset Colors">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Red</Capability>
+  <Capability Min="20" Max="29">Green</Capability>
+  <Capability Min="30" Max="39">Blue</Capability>
+  <Capability Min="40" Max="49">Cold white</Capability>
+  <Capability Min="50" Max="59">Warm White</Capability>
+  <Capability Min="60" Max="69">Amber</Capability>
+  <Capability Min="70" Max="79">UV</Capability>
+  <Capability Min="80" Max="89">Yellow</Capability>
+  <Capability Min="90" Max="99">Magenta</Capability>
+  <Capability Min="100" Max="109">Cyan</Capability>
+  <Capability Min="110" Max="119">Dark Orange</Capability>
+  <Capability Min="120" Max="129">Green yellow</Capability>
+  <Capability Min="130" Max="139">Salmon</Capability>
+  <Capability Min="140" Max="149">Turquoise</Capability>
+  <Capability Min="150" Max="159">Light Green</Capability>
+  <Capability Min="160" Max="169">Orange</Capability>
+  <Capability Min="170" Max="179">Straw</Capability>
+  <Capability Min="180" Max="189">Lavender</Capability>
+  <Capability Min="190" Max="199">Light Blue</Capability>
+  <Capability Min="200" Max="209">Dark Blue</Capability>
+  <Capability Min="210" Max="255">Pink</Capability>
+ </Channel>
+ <Channel Name="Internal Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="69" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="70" Max="129" Preset="SlowToFast">Color jump slow…fast</Capability>
+  <Capability Min="130" Max="189" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade sound-controlled</Capability>
+  <Capability Min="190" Max="255">Color jump sound-controlled</Capability>
+ </Channel>
+ <Channel Name="Color temperature">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49">2700K</Capability>
+  <Capability Min="50" Max="89">3200K</Capability>
+  <Capability Min="90" Max="129">4300K</Capability>
+  <Capability Min="130" Max="169">5600K</Capability>
+  <Capability Min="170" Max="209">6500K</Capability>
+  <Capability Min="210" Max="255">8000K</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe Effect</Channel>
+  <Channel Number="2">Preset Colors</Channel>
+  <Channel Number="3">Internal Programs</Channel>
+  <Channel Number="4">Color temperature</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Cold white</Channel>
+  <Channel Number="4">Warm white</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">UV</Channel>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Cold white</Channel>
+  <Channel Number="4">Warm white</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Master Dimmer</Channel>
+  <Channel Number="8">Strobe Effect</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe Effect</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Cold white</Channel>
+  <Channel Number="6">Warm white</Channel>
+  <Channel Number="7">Amber</Channel>
+  <Channel Number="8">UV</Channel>
+  <Channel Number="9">Preset Colors</Channel>
+  <Channel Number="10">Internal Programs</Channel>
+  <Channel Number="11">Color temperature</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.4" Width="220" Height="255" Depth="110"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="45"/>
+ </Physical>
+</FixtureDefinition>

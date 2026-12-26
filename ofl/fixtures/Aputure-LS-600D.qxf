@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/aputure/ls-600d</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>Aputure</Manufacturer>
+ <Model>LS 600D</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Effects">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">Paparazzi</Capability>
+  <Capability Min="20" Max="39">Fireworks</Capability>
+  <Capability Min="40" Max="59">Faulty bulb</Capability>
+  <Capability Min="60" Max="79">Lightning</Capability>
+  <Capability Min="80" Max="99">TV</Capability>
+  <Capability Min="100" Max="119">Pulsing</Capability>
+  <Capability Min="120" Max="139">Strobe</Capability>
+  <Capability Min="140" Max="159">Explosion</Capability>
+  <Capability Min="160" Max="255">Reserved</Capability>
+ </Channel>
+ <Channel Name="Frequency">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="19">1</Capability>
+  <Capability Min="20" Max="39">2</Capability>
+  <Capability Min="40" Max="59">3</Capability>
+  <Capability Min="60" Max="79">4</Capability>
+  <Capability Min="80" Max="99">5</Capability>
+  <Capability Min="100" Max="119">6</Capability>
+  <Capability Min="120" Max="139">7</Capability>
+  <Capability Min="140" Max="159">8</Capability>
+  <Capability Min="160" Max="179">9</Capability>
+  <Capability Min="180" Max="199">10</Capability>
+  <Capability Min="200" Max="219">Random</Capability>
+  <Capability Min="220" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Mode Selection">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Manual Mode</Capability>
+  <Capability Min="128" Max="255">FX Mode</Capability>
+ </Channel>
+ <Channel Name="Lightning">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">Stop</Capability>
+  <Capability Min="11" Max="127">Trigger</Capability>
+  <Capability Min="128" Max="255">Loop</Capability>
+ </Channel>
+ <Channel Name="Explosion">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">Stop</Capability>
+  <Capability Min="11" Max="127">Trigger</Capability>
+  <Capability Min="128" Max="255">Reserved</Capability>
+ </Channel>
+ <Mode Name="Lighting 8-bit">
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="Effect 8-bit">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Effects</Channel>
+  <Channel Number="2">Frequency</Channel>
+  <Channel Number="3">Lightning</Channel>
+  <Channel Number="4">Explosion</Channel>
+ </Mode>
+ <Mode Name="Lighting &amp; Effect 8-bit">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Mode Selection</Channel>
+  <Channel Number="2">Effects</Channel>
+  <Channel Number="3">Frequency</Channel>
+  <Channel Number="4">Lightning</Channel>
+  <Channel Number="5">Explosion</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.7" Width="308" Height="156" Depth="121"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="600"/>
+ </Physical>
+</FixtureDefinition>

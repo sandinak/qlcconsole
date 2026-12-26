@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/yuer/jade-dragon-200w-beam</Name>
+  <Version>1.3.2</Version>
+  <Author>Glenn Meader, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Yuer</Manufacturer>
+ <Model>Jade Dragon 200W Beam</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="10" Max="249" Preset="StrobeFreqRange" Res1="0.1" Res2="20">Strobe 0.1…20Hz</Capability>
+  <Capability Min="250" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="19" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="20" Max="39" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="40" Max="59" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="60" Max="79" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="80" Max="99" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="100" Max="119" Preset="ColorMacro" Res1="#ffbf00">Amber</Capability>
+  <Capability Min="120" Max="139" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="140" Max="159" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="160" Max="207" Preset="RotationClockwiseSlowToFast">Color Wheel rotation CW slow…fast</Capability>
+  <Capability Min="208" Max="255" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="5" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="6" Max="11" Preset="GoboMacro">Gobo Medium spot</Capability>
+  <Capability Min="12" Max="17" Preset="GoboMacro">Gobo Small spot</Capability>
+  <Capability Min="18" Max="23" Preset="GoboMacro">Gobo S shape</Capability>
+  <Capability Min="24" Max="29" Preset="GoboMacro">Gobo Flower</Capability>
+  <Capability Min="30" Max="35" Preset="GoboMacro">Gobo dots in a square</Capability>
+  <Capability Min="36" Max="41" Preset="GoboMacro">Gobo Broken circle</Capability>
+  <Capability Min="42" Max="47" Preset="GoboMacro">Gobo Circle of dots</Capability>
+  <Capability Min="48" Max="53" Preset="GoboMacro">Gobo 8 dot line</Capability>
+  <Capability Min="54" Max="59" Preset="GoboMacro">Gobo 11 dots</Capability>
+  <Capability Min="60" Max="65" Preset="GoboMacro">Gobo Star</Capability>
+  <Capability Min="66" Max="71" Preset="GoboMacro">Gobo 4 dots</Capability>
+  <Capability Min="72" Max="77" Preset="GoboShakeMacro" Res1="Others/open.svg">Open slot shake</Capability>
+  <Capability Min="78" Max="83" Preset="GoboShakeMacro">Gobo Medium spot slot shake</Capability>
+  <Capability Min="84" Max="89" Preset="GoboShakeMacro">Gobo Small spot slot shake</Capability>
+  <Capability Min="90" Max="95" Preset="GoboShakeMacro">Gobo S shape slot shake</Capability>
+  <Capability Min="96" Max="101" Preset="GoboShakeMacro">Gobo Flower slot shake</Capability>
+  <Capability Min="102" Max="107" Preset="GoboShakeMacro">Gobo dots in a square slot shake</Capability>
+  <Capability Min="108" Max="113" Preset="GoboShakeMacro">Gobo Broken circle slot shake</Capability>
+  <Capability Min="114" Max="119" Preset="GoboShakeMacro">Gobo Circle of dots slot shake</Capability>
+  <Capability Min="120" Max="125" Preset="GoboShakeMacro">Gobo 8 dot line slot shake</Capability>
+  <Capability Min="126" Max="131" Preset="GoboShakeMacro">Gobo 11 dots slot shake</Capability>
+  <Capability Min="132" Max="137" Preset="GoboShakeMacro">Gobo Star slot shake</Capability>
+  <Capability Min="138" Max="143" Preset="GoboShakeMacro">Gobo 4 dots slot shake</Capability>
+  <Capability Min="144" Max="199" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+  <Capability Min="200" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Prism">
+  <Group Byte="0">Prism</Group>
+  <Capability Min="0" Max="99" Preset="PrismEffectOff">No function</Capability>
+  <Capability Min="100" Max="127" Preset="PrismEffectOn">Prism</Capability>
+  <Capability Min="128" Max="255" Preset="PrismEffectOn">Prism CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Rainbow effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">No function</Capability>
+  <Capability Min="128" Max="255">Rainbow</Capability>
+ </Channel>
+ <Channel Name="Automatic">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="29">No function</Capability>
+  <Capability Min="30" Max="59">Auto 1</Capability>
+  <Capability Min="60" Max="89">Auto 2</Capability>
+  <Capability Min="90" Max="119">Auto 3</Capability>
+  <Capability Min="120" Max="149">Auto 4 slow</Capability>
+  <Capability Min="150" Max="179">Sound activated 1</Capability>
+  <Capability Min="180" Max="209">Sound activated 2</Capability>
+  <Capability Min="210" Max="239">Sound activated 3</Capability>
+  <Capability Min="240" Max="255">Sound activated 4</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="250">No function</Capability>
+  <Capability Min="251" Max="255" Preset="ResetAll">Reset (hold 5s)</Capability>
+ </Channel>
+ <Mode Name="11-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Pan/Tilt Speed</Channel>
+  <Channel Number="3">Intensity</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Color Wheel</Channel>
+  <Channel Number="6">Gobo Wheel</Channel>
+  <Channel Number="7">Prism</Channel>
+  <Channel Number="8">Rainbow effect</Channel>
+  <Channel Number="9">Automatic</Channel>
+  <Channel Number="10">Reset</Channel>
+ </Mode>
+ <Mode Name="13-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Intensity</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Wheel</Channel>
+  <Channel Number="8">Gobo Wheel</Channel>
+  <Channel Number="9">Prism</Channel>
+  <Channel Number="10">Rainbow effect</Channel>
+  <Channel Number="11">Automatic</Channel>
+  <Channel Number="12">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="200W white LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.5" Width="250" Height="375" Depth="175"/>
+  <Lens Name="Other" DegreesMin="2" DegreesMax="2"/>
+  <Focus Type="Head" PanMax="540" TiltMax="180"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="280"/>
+ </Physical>
+</FixtureDefinition>

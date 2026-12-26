@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-kls-801</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann, Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED KLS-801</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Preset programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="29" Preset="Alias">
+   Program 1
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="30" Max="49" Preset="Alias">
+   Program 2
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="50" Max="69" Preset="Alias">
+   Program 3
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="70" Max="89" Preset="Alias">
+   Program 4
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="90" Max="109" Preset="Alias">
+   Program 5
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="110" Max="129" Preset="Alias">
+   Program 6
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="130" Max="149" Preset="Alias">
+   Program 7
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="150" Max="169" Preset="Alias">
+   Program 8
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="170" Max="189" Preset="Alias">
+   Program 9
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="190" Max="209" Preset="Alias">
+   Program 10
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="210" Max="229" Preset="Alias">
+   Program 11
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="230" Max="249" Preset="Alias">
+   Automatic mode
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+  <Capability Min="250" Max="255" Preset="Alias">
+   Sound Control
+   <Alias Mode="15-channel" Channel="Red 1" With="Running Speed"/>
+   <Alias Mode="15-channel" Channel="Green 1" With="Fade Time"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="10" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Running Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Fade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Effect duration short…long</Capability>
+ </Channel>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Mode Name="15-channel">
+  <Channel Number="0">Preset programs</Channel>
+  <Channel Number="1">Master Dimmer</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Red 1</Channel>
+  <Channel Number="4">Green 1</Channel>
+  <Channel Number="5">Blue 1</Channel>
+  <Channel Number="6">Red 2</Channel>
+  <Channel Number="7">Green 2</Channel>
+  <Channel Number="8">Blue 2</Channel>
+  <Channel Number="9">Red 3</Channel>
+  <Channel Number="10">Green 3</Channel>
+  <Channel Number="11">Blue 3</Channel>
+  <Channel Number="12">Red 4</Channel>
+  <Channel Number="13">Green 4</Channel>
+  <Channel Number="14">Blue 4</Channel>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="9" Width="1200" Height="315" Depth="65"/>
+  <Lens Name="Other" DegreesMin="30" DegreesMax="30"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="130"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/dts/scena-led-150</Name>
+  <Version>1.3.2</Version>
+  <Author>Karl Humbug, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>DTS</Manufacturer>
+ <Model>Scena LED 150</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="10" Max="19" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="20" Max="29" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="30" Max="119" Preset="StrobeFreqRange" Res1="0.3" Res2="33.3">Strobe 0.3…33.3Hz</Capability>
+  <Capability Min="120" Max="149" Preset="RampUpFreqRange" Res1="0.02" Res2="8.3">Ramp up strobe 0.02…8.3Hz</Capability>
+  <Capability Min="150" Max="179" Preset="RampDownFreqRange" Res1="0.02" Res2="8.3">Ramp down strobe 0.02…8.3Hz</Capability>
+  <Capability Min="180" Max="204" Preset="StrobeRandom">Random strobe (dimmer active)</Capability>
+  <Capability Min="205" Max="229" Preset="StrobeRandom">Random strobe (dimmer inactive)</Capability>
+  <Capability Min="230" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Zoom 2" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255" Preset="ResetZoom">Zoom Motor Reset (hold 3s)</Capability>
+ </Channel>
+ <Mode Name="5-channel (PC lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.3" Width="250" Height="185" Depth="330"/>
+   <Lens Name="PC" DegreesMin="8.2" DegreesMax="70"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Shutter / Strobe</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Dimmer fine</Channel>
+  <Channel Number="3">Zoom 2</Channel>
+  <Channel Number="4">Reset</Channel>
+ </Mode>
+ <Mode Name="4-channel (PC lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.3" Width="250" Height="185" Depth="330"/>
+   <Lens Name="PC" DegreesMin="8.2" DegreesMax="70"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Shutter / Strobe</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Zoom 2</Channel>
+  <Channel Number="3">Reset</Channel>
+ </Mode>
+ <Mode Name="2-channel (PC lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.3" Width="250" Height="185" Depth="330"/>
+   <Lens Name="PC" DegreesMin="8.2" DegreesMax="70"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Zoom 2</Channel>
+ </Mode>
+ <Mode Name="5-channel (Fresnel lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.1" Width="250" Height="185" Depth="330"/>
+   <Lens Name="Fresnel" DegreesMin="12.8" DegreesMax="62"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Shutter / Strobe</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Dimmer fine</Channel>
+  <Channel Number="3">Zoom</Channel>
+  <Channel Number="4">Reset</Channel>
+ </Mode>
+ <Mode Name="4-channel (Fresnel lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.1" Width="250" Height="185" Depth="330"/>
+   <Lens Name="Fresnel" DegreesMin="12.8" DegreesMax="62"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Shutter / Strobe</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Zoom</Channel>
+  <Channel Number="3">Reset</Channel>
+ </Mode>
+ <Mode Name="2-channel (Fresnel lens)">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.1" Width="250" Height="185" Depth="330"/>
+   <Lens Name="Fresnel" DegreesMin="12.8" DegreesMax="62"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Zoom</Channel>
+ </Mode>
+ <Mode Name="1-channel">
+  <Physical>
+   <Bulb Type="150W LED" Lumens="7000" ColourTemperature="3000"/>
+   <Dimensions Weight="5.3" Width="250" Height="185" Depth="330"/>
+   <Lens Name="PC" DegreesMin="8.2" DegreesMax="70"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="5-pin" PowerConsumption="160"/>
+  </Physical>
+  <Channel Number="0">Dimmer</Channel>
+ </Mode>
+</FixtureDefinition>

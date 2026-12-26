@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/stairville/hz-200-compact-hazer</Name>
+  <Version>1.3.2</Version>
+  <Author>Paul Rogalski</Author>
+ </Creator>
+ <Manufacturer>Stairville</Manufacturer>
+ <Model>Hz-200 Compact Hazer</Model>
+ <Type>Hazer</Type>
+ <Channel Name="Haze">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Haze weak…strong</Capability>
+ </Channel>
+ <Channel Name="Fan Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="2-channel">
+  <Channel Number="0">Haze</Channel>
+  <Channel Number="1">Fan Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="7.5" Width="280" Height="242" Depth="380"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="600"/>
+ </Physical>
+</FixtureDefinition>

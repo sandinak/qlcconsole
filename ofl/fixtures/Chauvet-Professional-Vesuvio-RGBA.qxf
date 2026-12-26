@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-professional/vesuvio-rgba</Name>
+  <Version>1.3.2</Version>
+  <Author>Beerady, Luke Nelson, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Chauvet Professional</Manufacturer>
+ <Model>Vesuvio RGBA</Model>
+ <Type>Smoke</Type>
+ <Channel Name="Fog">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="11">Amber/Blue</Capability>
+  <Capability Min="12" Max="12">Amber</Capability>
+  <Capability Min="13" Max="15">Amber/Blue dim to bright</Capability>
+  <Capability Min="16" Max="16">Green</Capability>
+  <Capability Min="17" Max="19">Green/Blue dim to bright</Capability>
+  <Capability Min="20" Max="20">Amber/Green</Capability>
+  <Capability Min="21" Max="23">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="24" Max="24">Amber/Green</Capability>
+  <Capability Min="25" Max="27">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="28" Max="28">Amber/Green</Capability>
+  <Capability Min="29" Max="31">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="32" Max="32">Green</Capability>
+  <Capability Min="33" Max="35">Green/Blue dim to bright</Capability>
+  <Capability Min="36" Max="36">Amber/Green</Capability>
+  <Capability Min="37" Max="39">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="40" Max="40">Amber/Green</Capability>
+  <Capability Min="41" Max="43">Green/Blue dim to bright</Capability>
+  <Capability Min="44" Max="44">Amber/Green</Capability>
+  <Capability Min="45" Max="47">Green/Blue dim to bright</Capability>
+  <Capability Min="48" Max="48">Green</Capability>
+  <Capability Min="49" Max="51">Green/Blue dim to bright</Capability>
+  <Capability Min="52" Max="52">Amber/Green</Capability>
+  <Capability Min="53" Max="55">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="56" Max="56">Amber/Green</Capability>
+  <Capability Min="57" Max="59">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="60" Max="60">Amber/Green</Capability>
+  <Capability Min="61" Max="63">Amber/Green/Blue dim to bright</Capability>
+  <Capability Min="64" Max="64">Red</Capability>
+  <Capability Min="65" Max="67">Red/Blue dim to bright</Capability>
+  <Capability Min="68" Max="68">Red/Amber</Capability>
+  <Capability Min="69" Max="71">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="72" Max="72">Red/Amber</Capability>
+  <Capability Min="73" Max="75">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="76" Max="76">Red/Amber</Capability>
+  <Capability Min="77" Max="79">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="80" Max="80">Red/Green</Capability>
+  <Capability Min="81" Max="83">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="84" Max="84">Red/Green/Amber</Capability>
+  <Capability Min="85" Max="87">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="88" Max="88">Red/Green/Amber</Capability>
+  <Capability Min="89" Max="91">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="92" Max="92">Red/Green/Amber</Capability>
+  <Capability Min="93" Max="95">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="96" Max="96">Red/Green</Capability>
+  <Capability Min="97" Max="99">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="100" Max="100">Red/Green/Amber</Capability>
+  <Capability Min="101" Max="103">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="104" Max="104">Red/Green/Amber</Capability>
+  <Capability Min="105" Max="107">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="108" Max="108">Red/Green/Amber</Capability>
+  <Capability Min="109" Max="111">Red/Green/Amber/Blue</Capability>
+  <Capability Min="112" Max="112">Red/Green</Capability>
+  <Capability Min="113" Max="115">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="116" Max="116">Red/Green/Amber</Capability>
+  <Capability Min="117" Max="119">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="120" Max="120">Red/Green/Amber</Capability>
+  <Capability Min="121" Max="123">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="124" Max="124">Red/Green/Amber</Capability>
+  <Capability Min="125" Max="127">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="128" Max="128">Red</Capability>
+  <Capability Min="129" Max="131">Red/Blue dim to bright</Capability>
+  <Capability Min="132" Max="132">Red/Amber</Capability>
+  <Capability Min="133" Max="135">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="136" Max="136">Red/Amber</Capability>
+  <Capability Min="137" Max="139">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="140" Max="140">Red/Amber</Capability>
+  <Capability Min="141" Max="143">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="144" Max="144">Red/Green</Capability>
+  <Capability Min="145" Max="147">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="148" Max="148">Red/Green/Amber</Capability>
+  <Capability Min="149" Max="151">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="152" Max="152">Red/Green/Amber</Capability>
+  <Capability Min="153" Max="155">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="156" Max="156">Red/Green/Amber</Capability>
+  <Capability Min="157" Max="159">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="160" Max="160">Red/Green</Capability>
+  <Capability Min="161" Max="163">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="164" Max="164">Red/Green/Amber</Capability>
+  <Capability Min="165" Max="167">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="168" Max="168">Red/Green/Amber</Capability>
+  <Capability Min="169" Max="171">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="172" Max="172">Red/Green/Amber</Capability>
+  <Capability Min="173" Max="175">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="176" Max="176">Red/Green</Capability>
+  <Capability Min="177" Max="179">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="180" Max="180">Red/Green/Amber</Capability>
+  <Capability Min="181" Max="183">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="184" Max="184">Red/Green/Amber</Capability>
+  <Capability Min="185" Max="187">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="188" Max="188">Red/Green/Amber</Capability>
+  <Capability Min="189" Max="191">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="192" Max="192">Red</Capability>
+  <Capability Min="193" Max="195">Red/Blue dim to bright</Capability>
+  <Capability Min="196" Max="196">Red/Amber</Capability>
+  <Capability Min="197" Max="199">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="200" Max="200">Red/Amber</Capability>
+  <Capability Min="201" Max="203">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="204" Max="204">Red/Amber</Capability>
+  <Capability Min="205" Max="207">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="208" Max="208">Red/Green</Capability>
+  <Capability Min="209" Max="211">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="212" Max="212">Red/Green/Amber</Capability>
+  <Capability Min="213" Max="215">Red/Amber/Blue dim to bright</Capability>
+  <Capability Min="216" Max="216">Red/Green/Amber</Capability>
+  <Capability Min="217" Max="219">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="220" Max="220">Red/Green/Amber</Capability>
+  <Capability Min="221" Max="223">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="224" Max="224">Red/Green</Capability>
+  <Capability Min="225" Max="227">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="228" Max="228">Red/Green/Amber</Capability>
+  <Capability Min="229" Max="231">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="232" Max="232">Red/Green/Amber</Capability>
+  <Capability Min="233" Max="235">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="236" Max="236">Red/Green/Amber</Capability>
+  <Capability Min="237" Max="239">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="240" Max="240">Red/Green</Capability>
+  <Capability Min="241" Max="243">Red/Green/Blue dim to bright</Capability>
+  <Capability Min="244" Max="244">Red/Green/Amber</Capability>
+  <Capability Min="245" Max="247">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="248" Max="248">Red/Green/Amber</Capability>
+  <Capability Min="249" Max="251">Red/Green/Amber/Blue dim to bright</Capability>
+  <Capability Min="252" Max="252">Red/Green/Amber</Capability>
+  <Capability Min="253" Max="255">Red/Green/Amber/Blue dim to bright</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="9-channel">
+  <Channel Number="0">Fog</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Effect Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="13.6" Width="336" Height="488" Depth="231"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="1590"/>
+ </Physical>
+</FixtureDefinition>

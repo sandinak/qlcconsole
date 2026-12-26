@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/oase/varionaut-400</Name>
+  <Version>1.3.2</Version>
+  <Author>SmartCity Group s.r.o.</Author>
+ </Creator>
+ <Manufacturer>Oase</Manufacturer>
+ <Model>Varionaut 400</Model>
+ <Type>Other</Type>
+ <Channel Name="Maintenance" Default="80">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="79">Power Off</Capability>
+  <Capability Min="80" Max="90">Power On</Capability>
+  <Capability Min="91" Max="254">No function</Capability>
+  <Capability Min="255" Max="255" Preset="ResetAll">Reset</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Mode Name="Standard">
+  <Channel Number="0">Maintenance</Channel>
+  <Channel Number="1">Dimmer</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="14.59" Width="630" Height="268" Depth="213"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin IP65" PowerConsumption="730"/>
+ </Physical>
+</FixtureDefinition>

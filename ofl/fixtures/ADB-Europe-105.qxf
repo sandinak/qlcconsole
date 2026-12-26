@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/adb/europe-105</Name>
+  <Version>1.3.2</Version>
+  <Author>ameisso</Author>
+ </Creator>
+ <Manufacturer>ADB</Manufacturer>
+ <Model>Europe 105</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Intensity" Default="1" Preset="IntensityDimmer"/>
+ <Mode Name="DW 105 1000W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="26000" ColourTemperature="3200"/>
+   <Dimensions Weight="14" Width="340" Height="420" Depth="710"/>
+   <Lens Name="DS 105" DegreesMin="15" DegreesMax="38"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1000"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DW 105 1200W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="30000" ColourTemperature="3200"/>
+   <Dimensions Weight="14" Width="340" Height="420" Depth="710"/>
+   <Lens Name="DS 105" DegreesMin="15" DegreesMax="38"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1200"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DVW 105 1000W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="26000" ColourTemperature="3200"/>
+   <Dimensions Weight="13.5" Width="340" Height="420" Depth="600"/>
+   <Lens Name="DVW 105" DegreesMin="38" DegreesMax="57"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1000"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DVW 105 1200W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="30000" ColourTemperature="3200"/>
+   <Dimensions Weight="13.5" Width="340" Height="420" Depth="600"/>
+   <Lens Name="DVW 105" DegreesMin="38" DegreesMax="57"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1200"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DS 105 1000W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="26000" ColourTemperature="3200"/>
+   <Dimensions Weight="14" Width="340" Height="420" Depth="710"/>
+   <Lens Name="DS 105" DegreesMin="15" DegreesMax="38"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1000"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DS 105 1200W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="30000" ColourTemperature="3200"/>
+   <Dimensions Weight="14" Width="340" Height="420" Depth="710"/>
+   <Lens Name="DS 105" DegreesMin="15" DegreesMax="38"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1200"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DSN 105 1000W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="26000" ColourTemperature="3200"/>
+   <Dimensions Weight="15.1" Width="340" Height="420" Depth="790"/>
+   <Lens Name="DSN 105" DegreesMin="11" DegreesMax="23"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1000"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DSN 105 1200W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="30000" ColourTemperature="3200"/>
+   <Dimensions Weight="15.1" Width="340" Height="420" Depth="790"/>
+   <Lens Name="DSN 105" DegreesMin="11" DegreesMax="23"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1200"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DN 105 1000W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="26000" ColourTemperature="3200"/>
+   <Dimensions Weight="18.4" Width="360" Height="445" Depth="920"/>
+   <Lens Name="DN 105" DegreesMin="9" DegreesMax="20"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1000"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+ <Mode Name="DN 105 1200W">
+  <Physical>
+   <Bulb Type="Tungsten halogen" Lumens="30000" ColourTemperature="3200"/>
+   <Dimensions Weight="18.4" Width="360" Height="445" Depth="920"/>
+   <Lens Name="DN 105" DegreesMin="9" DegreesMax="20"/>
+   <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+   <Technical DmxConnector="Other" PowerConsumption="1200"/>
+  </Physical>
+  <Channel Number="0">Intensity</Channel>
+ </Mode>
+</FixtureDefinition>

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/blizzard/lil-g</Name>
+  <Version>1.3.2</Version>
+  <Author>Ryan Goodwin</Author>
+ </Creator>
+ <Manufacturer>Blizzard</Manufacturer>
+ <Model>Lil' G</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Movement Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="10">Strobe 1…10Hz</Capability>
+ </Channel>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="19" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="20" Max="39" Preset="ColorMacro" Res1="#ff0070">Pink</Capability>
+  <Capability Min="40" Max="59" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="60" Max="79" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="80" Max="99" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="100" Max="119" Preset="ColorMacro" Res1="#7000ff">Purple</Capability>
+  <Capability Min="120" Max="139" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="140" Max="159" Preset="ColorMacro" Res1="#ff7000">Orange</Capability>
+  <Capability Min="160" Max="207" Preset="RotationClockwiseSlowToFast">Color Wheel rotation CW slow…fast</Capability>
+  <Capability Min="208" Max="255" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="79" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="80" Max="89" Preset="GoboMacro">Gobo 8</Capability>
+  <Capability Min="90" Max="99" Preset="GoboMacro">Gobo 9</Capability>
+  <Capability Min="100" Max="109" Preset="GoboShakeMacro">Gobo 9 shake slow…fast</Capability>
+  <Capability Min="110" Max="119" Preset="GoboShakeMacro">Gobo 8 shake slow…fast</Capability>
+  <Capability Min="120" Max="129" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+  <Capability Min="130" Max="139" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="140" Max="149" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="150" Max="159" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="160" Max="169" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="170" Max="179" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="180" Max="189" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="190" Max="222" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+  <Capability Min="223" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Program">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="128">Auto Mode</Capability>
+  <Capability Min="129" Max="255">Sound Active Mode</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="254">No function</Capability>
+  <Capability Min="255" Max="255" Preset="ResetAll">Fixture Reset (hold 3s)</Capability>
+ </Channel>
+ <Mode Name="11-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Pan fine</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Movement Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Wheel</Channel>
+  <Channel Number="8">Gobo Wheel</Channel>
+  <Channel Number="9">Program</Channel>
+  <Channel Number="10">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="40W White LED" Lumens="723" ColourTemperature="0"/>
+  <Dimensions Weight="3.5" Width="201" Height="317" Depth="196"/>
+  <Lens Name="Other" DegreesMin="9" DegreesMax="9"/>
+  <Focus Type="Head" PanMax="540" TiltMax="220"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="59"/>
+ </Physical>
+</FixtureDefinition>

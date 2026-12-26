@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/outdoor-par-tri-12</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann, Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Outdoor PAR Tri 12</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Master dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Color Macro Simple">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="31" Preset="ColorMacro" Res1="#000000">Black</Capability>
+  <Capability Min="32" Max="63" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="64" Max="95" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="96" Max="127" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="128" Max="159" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="160" Max="191" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="192" Max="223" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="224" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Color Macro Advanced">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="15" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="16" Max="26" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="27" Max="37" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="38" Max="48" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="49" Max="59" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="60" Max="70" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="71" Max="80" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="81" Max="150">Color jump</Capability>
+  <Capability Min="151" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Mode Name="2-channel">
+  <Channel Number="0">Master dimmer</Channel>
+  <Channel Number="1">Color Macro Simple</Channel>
+ </Mode>
+ <Mode Name="3-channel 1">
+  <Channel Number="0">Master dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Color Macro Advanced</Channel>
+ </Mode>
+ <Mode Name="3-channel 2">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Master dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Color Macro Advanced</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="911" ColourTemperature="0"/>
+  <Dimensions Weight="4.25" Width="203" Height="203" Depth="193"/>
+  <Lens Name="Other" DegreesMin="25" DegreesMax="25"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin IP65" PowerConsumption="50"/>
+ </Physical>
+</FixtureDefinition>

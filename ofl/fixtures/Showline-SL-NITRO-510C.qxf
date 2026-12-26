@@ -1,0 +1,3107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showline/sl-nitro-510c</Name>
+  <Version>1.3.2</Version>
+  <Author>Sebastian Portilla, Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Showline</Manufacturer>
+ <Model>SL NITRO 510C</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Master Dimmer fine" Preset="IntensityMasterDimmerFine"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="6" Preset="ColorMacro" Res1="#000000">Preset 0 (off)</Capability>
+  <Capability Min="7" Max="8">Preset 1</Capability>
+  <Capability Min="9" Max="10">Preset 2</Capability>
+  <Capability Min="11" Max="12">Preset 3</Capability>
+  <Capability Min="13" Max="14">Preset 4</Capability>
+  <Capability Min="15" Max="16">Preset 5</Capability>
+  <Capability Min="17" Max="18">Preset 6</Capability>
+  <Capability Min="19" Max="20">Preset 7</Capability>
+  <Capability Min="21" Max="22">Preset 8</Capability>
+  <Capability Min="23" Max="24">Preset 9</Capability>
+  <Capability Min="25" Max="26">Preset 10</Capability>
+  <Capability Min="27" Max="28">Preset 11</Capability>
+  <Capability Min="29" Max="30">Preset 12</Capability>
+  <Capability Min="31" Max="32">Preset 13</Capability>
+  <Capability Min="33" Max="34">Preset 14</Capability>
+  <Capability Min="35" Max="36">Preset 15</Capability>
+  <Capability Min="37" Max="38">Preset 16</Capability>
+  <Capability Min="39" Max="40">Preset 17</Capability>
+  <Capability Min="41" Max="42">Preset 18</Capability>
+  <Capability Min="43" Max="44">Preset 19</Capability>
+  <Capability Min="45" Max="46">Preset 20</Capability>
+  <Capability Min="47" Max="48">Preset 21</Capability>
+  <Capability Min="49" Max="50">Preset 22</Capability>
+  <Capability Min="51" Max="52">Preset 23</Capability>
+  <Capability Min="53" Max="54">Preset 24</Capability>
+  <Capability Min="55" Max="56">Preset 25</Capability>
+  <Capability Min="57" Max="58">Preset 26</Capability>
+  <Capability Min="59" Max="60">Preset 27</Capability>
+  <Capability Min="61" Max="62">Preset 28</Capability>
+  <Capability Min="63" Max="64">Preset 29</Capability>
+  <Capability Min="65" Max="66">Preset 30</Capability>
+  <Capability Min="67" Max="68">Preset 31</Capability>
+  <Capability Min="69" Max="70" Preset="ColorMacro" Res1="#000000">CF_0 Color off</Capability>
+  <Capability Min="71" Max="72" Preset="ColorMacro" Res1="#ffffff">CF_1 White (10000K)</Capability>
+  <Capability Min="73" Max="74" Preset="ColorMacro" Res1="#ffffff">CF_2 White (8000K)</Capability>
+  <Capability Min="75" Max="76" Preset="ColorMacro" Res1="#ffffff">CF_3 White (6500K)</Capability>
+  <Capability Min="77" Max="78" Preset="ColorMacro" Res1="#ffffff">CF_4 White (5600K)</Capability>
+  <Capability Min="79" Max="80" Preset="ColorMacro" Res1="#ffffff">CF_5 White (5000K)</Capability>
+  <Capability Min="81" Max="82" Preset="ColorMacro" Res1="#ffffff">CF_6 White (4500K)</Capability>
+  <Capability Min="83" Max="84" Preset="ColorMacro" Res1="#ffffff">CF_7 White (4000K)</Capability>
+  <Capability Min="85" Max="86" Preset="ColorMacro" Res1="#ffffff">CF_8 White (3200K)</Capability>
+  <Capability Min="87" Max="88" Preset="ColorMacro" Res1="#ffffff">CF_9 White (3000K)</Capability>
+  <Capability Min="89" Max="90" Preset="ColorMacro" Res1="#ffffff">CF_10 White (2700K)</Capability>
+  <Capability Min="91" Max="92">CF_11 Moroccan Pink</Capability>
+  <Capability Min="93" Max="94">CF_12 Pink</Capability>
+  <Capability Min="95" Max="96">CF_13 Flesh Pink</Capability>
+  <Capability Min="97" Max="98">CF_14 Bright Rose</Capability>
+  <Capability Min="99" Max="100">CF_15 Follies Pink</Capability>
+  <Capability Min="101" Max="102">CF_16 Fuchsia Pink</Capability>
+  <Capability Min="103" Max="104">CF_17 Surprise Pink</Capability>
+  <Capability Min="105" Max="106">CF_18 Congo Blue</Capability>
+  <Capability Min="107" Max="108">CF_19 Blue</Capability>
+  <Capability Min="109" Max="110">CF_20 Virgin Blue</Capability>
+  <Capability Min="111" Max="112">CF_21 Midnight Maya</Capability>
+  <Capability Min="113" Max="114">CF_22 Double C.T Blue</Capability>
+  <Capability Min="115" Max="116">CF_23 Slate Blue</Capability>
+  <Capability Min="117" Max="118">CF_24 Regal Blue</Capability>
+  <Capability Min="119" Max="120">CF_25 Full C.T Blue</Capability>
+  <Capability Min="121" Max="122">CF_26 Steel Blue</Capability>
+  <Capability Min="123" Max="124">CF_27 Lighter Blue</Capability>
+  <Capability Min="125" Max="126">CF_28 Cyan</Capability>
+  <Capability Min="127" Max="128">CF_29 Marine Blue</Capability>
+  <Capability Min="129" Max="130">CF_30 Soft Green</Capability>
+  <Capability Min="131" Max="132">CF_31 Moss Green</Capability>
+  <Capability Min="133" Max="134">CF_32 Green</Capability>
+  <Capability Min="135" Max="136">CF_33 Fem Green</Capability>
+  <Capability Min="137" Max="138">CF_34 JAS Green</Capability>
+  <Capability Min="139" Max="140">CF_35 Pale Green</Capability>
+  <Capability Min="141" Max="142">CF_36 Spring Yellow</Capability>
+  <Capability Min="143" Max="144">CF_37 Yellow</Capability>
+  <Capability Min="145" Max="146">CF_38 Deep Amber</Capability>
+  <Capability Min="147" Max="148">CF_39 Chrome Orange</Capability>
+  <Capability Min="149" Max="150">CF_40 Orange</Capability>
+  <Capability Min="151" Max="152">CF_41 Magenta</Capability>
+  <Capability Min="153" Max="154">CF_42 Flame Red</Capability>
+  <Capability Min="155" Max="156">CF_43 Purple</Capability>
+  <Capability Min="157" Max="171" Preset="FastToSlow">Color jump fast…slow</Capability>
+  <Capability Min="172" Max="186" Preset="SlowToFast">Color jump reverse slow…fast</Capability>
+  <Capability Min="187" Max="201" Preset="FastToSlow">Random color fast…slow</Capability>
+  <Capability Min="202" Max="204">Chase 1</Capability>
+  <Capability Min="205" Max="207">Chase 2</Capability>
+  <Capability Min="208" Max="210">Chase 3</Capability>
+  <Capability Min="211" Max="213">Chase 4</Capability>
+  <Capability Min="214" Max="216">Chase 5</Capability>
+  <Capability Min="217" Max="219">Chase 6</Capability>
+  <Capability Min="220" Max="222">Chase 7</Capability>
+  <Capability Min="223" Max="225">Chase 8</Capability>
+  <Capability Min="226" Max="228">Chase 9</Capability>
+  <Capability Min="229" Max="231">Chase 10</Capability>
+  <Capability Min="232" Max="234">User Chase 1</Capability>
+  <Capability Min="235" Max="237">User Chase 2</Capability>
+  <Capability Min="238" Max="240">User Chase 3</Capability>
+  <Capability Min="241" Max="243">User Chase 4</Capability>
+  <Capability Min="244" Max="246">User Chase 5</Capability>
+  <Capability Min="247" Max="249">User Chase 6</Capability>
+  <Capability Min="250" Max="252">User Chase 7</Capability>
+  <Capability Min="253" Max="255">User Chase 8</Capability>
+ </Channel>
+ <Channel Name="Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="42">Ramp up strobe</Capability>
+  <Capability Min="43" Max="85">Ramp down strobe</Capability>
+  <Capability Min="86" Max="128">Ramp up and down strobe</Capability>
+  <Capability Min="129" Max="171" Preset="StrobeRandom">Random strobe</Capability>
+  <Capability Min="172" Max="173">Strobe (Top row only)</Capability>
+  <Capability Min="174" Max="175">Strobe (Bottom row only)</Capability>
+  <Capability Min="176" Max="178">Strobe (Left zone only)</Capability>
+  <Capability Min="179" Max="180">Strobe (Center zone only)</Capability>
+  <Capability Min="181" Max="182">Strobe (Right zone only)</Capability>
+  <Capability Min="183" Max="184">Strobe (Checker pattern A)</Capability>
+  <Capability Min="185" Max="186">Strobe (Checker pattern B)</Capability>
+  <Capability Min="187" Max="214">Strobe (Random zones)</Capability>
+  <Capability Min="215" Max="235">Strobe (Circle zone chase CW)</Capability>
+  <Capability Min="236" Max="255">Strobe (Circle zone chase CCW)</Capability>
+ </Channel>
+ <Channel Name="Intensity Timing" Default="255">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Time long…instant</Capability>
+ </Channel>
+ <Channel Name="Color Timing" Default="255">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Time long…instant</Capability>
+ </Channel>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="4">Default settings</Capability>
+  <Capability Min="5" Max="29">No function</Capability>
+  <Capability Min="30" Max="34">Dimmer curve linear (hold 5s)</Capability>
+  <Capability Min="35" Max="39">Dimmer curve square (hold 5s)</Capability>
+  <Capability Min="40" Max="44">Dimmer curve S-curve (hold 5s)</Capability>
+  <Capability Min="45" Max="49">Dimmer curve PL-curve (hold 5s)</Capability>
+  <Capability Min="50" Max="69">No function</Capability>
+  <Capability Min="70" Max="74">Calibration off (hold 5s)</Capability>
+  <Capability Min="75" Max="79">Calibration on (hold 5s)</Capability>
+  <Capability Min="80" Max="84">Fan auto (hold 5s)</Capability>
+  <Capability Min="85" Max="89">Fan off (hold 5s)</Capability>
+  <Capability Min="90" Max="99">No function</Capability>
+  <Capability Min="100" Max="104">Combined zone control</Capability>
+  <Capability Min="105" Max="108">Linear pattern</Capability>
+  <Capability Min="109" Max="112">Checker pattern</Capability>
+  <Capability Min="113" Max="255">Reserved</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 2 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 3 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 4 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 5 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 6 Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="All Zones Intensity" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Top Row Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Bottom Row Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Left Zone Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Center Zone Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Right Zone Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Zone 1 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 1 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 2 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 2 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 3 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 3 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 4 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 4 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 5 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 5 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 6 Red" Preset="IntensityRed"/>
+ <Channel Name="Zone 6 Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="All Zones Red" Preset="IntensityRed"/>
+ <Channel Name="All Zones Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Top Row Red" Preset="IntensityRed"/>
+ <Channel Name="Top Row Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Bottom Row Red" Preset="IntensityRed"/>
+ <Channel Name="Bottom Row Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Left Zone Red" Preset="IntensityRed"/>
+ <Channel Name="Left Zone Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Center Zone Red" Preset="IntensityRed"/>
+ <Channel Name="Center Zone Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Right Zone Red" Preset="IntensityRed"/>
+ <Channel Name="Right Zone Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Zone 1 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 1 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 2 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 2 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 3 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 3 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 4 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 4 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 5 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 5 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 6 Green" Preset="IntensityGreen"/>
+ <Channel Name="Zone 6 Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="All Zones Green" Preset="IntensityGreen"/>
+ <Channel Name="All Zones Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Top Row Green" Preset="IntensityGreen"/>
+ <Channel Name="Top Row Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Bottom Row Green" Preset="IntensityGreen"/>
+ <Channel Name="Bottom Row Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Left Zone Green" Preset="IntensityGreen"/>
+ <Channel Name="Left Zone Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Center Zone Green" Preset="IntensityGreen"/>
+ <Channel Name="Center Zone Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Right Zone Green" Preset="IntensityGreen"/>
+ <Channel Name="Right Zone Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Zone 1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 1 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 2 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 3 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 3 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 4 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 4 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 5 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 5 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 6 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Zone 6 Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="All Zones Blue" Preset="IntensityBlue"/>
+ <Channel Name="All Zones Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Top Row Blue" Preset="IntensityBlue"/>
+ <Channel Name="Top Row Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Bottom Row Blue" Preset="IntensityBlue"/>
+ <Channel Name="Bottom Row Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Left Zone Blue" Preset="IntensityBlue"/>
+ <Channel Name="Left Zone Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Center Zone Blue" Preset="IntensityBlue"/>
+ <Channel Name="Center Zone Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Right Zone Blue" Preset="IntensityBlue"/>
+ <Channel Name="Right Zone Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Zone 1 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 1 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 2 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 2 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 3 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 3 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 4 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 4 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 5 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 5 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 6 White" Preset="IntensityWhite"/>
+ <Channel Name="Zone 6 White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="All Zones White" Preset="IntensityWhite"/>
+ <Channel Name="All Zones White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Top Row White" Preset="IntensityWhite"/>
+ <Channel Name="Top Row White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Bottom Row White" Preset="IntensityWhite"/>
+ <Channel Name="Bottom Row White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Left Zone White" Preset="IntensityWhite"/>
+ <Channel Name="Left Zone White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Center Zone White" Preset="IntensityWhite"/>
+ <Channel Name="Center Zone White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Right Zone White" Preset="IntensityWhite"/>
+ <Channel Name="Right Zone White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Zone 1 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone Red Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone Red Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone Green Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone Green Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone Blue Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone Blue Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 1 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone RGB Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone RGB Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 1 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 2 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 3 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 4 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 5 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 6 White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="All Zones White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Top Row White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Bottom Row White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Left Zone White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Center Zone White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Right Zone White Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…8364ms</Capability>
+ </Channel>
+ <Channel Name="Zone 1 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 2 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 3 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 4 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 5 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Zone 6 White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="All Zones White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Top Row White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Bottom Row White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Left Zone White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Center Zone White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Channel Name="Right Zone White Strobe Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">Strobe (Single flash when intensity &gt; 5)</Capability>
+  <Capability Min="6" Max="255" Preset="SlowToFast">Strobe speed 0.5…30.488Hz</Capability>
+ </Channel>
+ <Mode Name="RGBW Full 1-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">All Zones Intensity</Channel>
+  <Channel Number="8">All Zones Red</Channel>
+  <Channel Number="9">All Zones Red fine</Channel>
+  <Channel Number="10">All Zones Green</Channel>
+  <Channel Number="11">All Zones Green fine</Channel>
+  <Channel Number="12">All Zones Blue</Channel>
+  <Channel Number="13">All Zones Blue fine</Channel>
+  <Channel Number="14">All Zones White</Channel>
+  <Channel Number="15">All Zones White fine</Channel>
+  <Channel Number="16">All Zones Red Strobe Duration</Channel>
+  <Channel Number="17">All Zones Red Strobe Rate</Channel>
+  <Channel Number="18">All Zones Green Strobe Duration</Channel>
+  <Channel Number="19">All Zones Green Strobe Rate</Channel>
+  <Channel Number="20">All Zones Blue Strobe Duration</Channel>
+  <Channel Number="21">All Zones Blue Strobe Rate</Channel>
+  <Channel Number="22">All Zones White Strobe Duration</Channel>
+  <Channel Number="23">All Zones White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Full 2-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Top Row Intensity</Channel>
+  <Channel Number="8">Top Row Red</Channel>
+  <Channel Number="9">Top Row Red fine</Channel>
+  <Channel Number="10">Top Row Green</Channel>
+  <Channel Number="11">Top Row Green fine</Channel>
+  <Channel Number="12">Top Row Blue</Channel>
+  <Channel Number="13">Top Row Blue fine</Channel>
+  <Channel Number="14">Top Row White</Channel>
+  <Channel Number="15">Top Row White fine</Channel>
+  <Channel Number="16">Top Row Red Strobe Duration</Channel>
+  <Channel Number="17">Top Row Red Strobe Rate</Channel>
+  <Channel Number="18">Top Row Green Strobe Duration</Channel>
+  <Channel Number="19">Top Row Green Strobe Rate</Channel>
+  <Channel Number="20">Top Row Blue Strobe Duration</Channel>
+  <Channel Number="21">Top Row Blue Strobe Rate</Channel>
+  <Channel Number="22">Top Row White Strobe Duration</Channel>
+  <Channel Number="23">Top Row White Strobe Rate</Channel>
+  <Channel Number="24">Bottom Row Intensity</Channel>
+  <Channel Number="25">Bottom Row Red</Channel>
+  <Channel Number="26">Bottom Row Red fine</Channel>
+  <Channel Number="27">Bottom Row Green</Channel>
+  <Channel Number="28">Bottom Row Green fine</Channel>
+  <Channel Number="29">Bottom Row Blue</Channel>
+  <Channel Number="30">Bottom Row Blue fine</Channel>
+  <Channel Number="31">Bottom Row White</Channel>
+  <Channel Number="32">Bottom Row White fine</Channel>
+  <Channel Number="33">Bottom Row Red Strobe Duration</Channel>
+  <Channel Number="34">Bottom Row Red Strobe Rate</Channel>
+  <Channel Number="35">Bottom Row Green Strobe Duration</Channel>
+  <Channel Number="36">Bottom Row Green Strobe Rate</Channel>
+  <Channel Number="37">Bottom Row Blue Strobe Duration</Channel>
+  <Channel Number="38">Bottom Row Blue Strobe Rate</Channel>
+  <Channel Number="39">Bottom Row White Strobe Duration</Channel>
+  <Channel Number="40">Bottom Row White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Full 3-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Left Zone Intensity</Channel>
+  <Channel Number="8">Left Zone Red</Channel>
+  <Channel Number="9">Left Zone Red fine</Channel>
+  <Channel Number="10">Left Zone Green</Channel>
+  <Channel Number="11">Left Zone Green fine</Channel>
+  <Channel Number="12">Left Zone Blue</Channel>
+  <Channel Number="13">Left Zone Blue fine</Channel>
+  <Channel Number="14">Left Zone White</Channel>
+  <Channel Number="15">Left Zone White fine</Channel>
+  <Channel Number="16">Left Zone Red Strobe Duration</Channel>
+  <Channel Number="17">Left Zone Red Strobe Rate</Channel>
+  <Channel Number="18">Left Zone Green Strobe Duration</Channel>
+  <Channel Number="19">Left Zone Green Strobe Rate</Channel>
+  <Channel Number="20">Left Zone Blue Strobe Duration</Channel>
+  <Channel Number="21">Left Zone Blue Strobe Rate</Channel>
+  <Channel Number="22">Left Zone White Strobe Duration</Channel>
+  <Channel Number="23">Left Zone White Strobe Rate</Channel>
+  <Channel Number="24">Center Zone Intensity</Channel>
+  <Channel Number="25">Center Zone Red</Channel>
+  <Channel Number="26">Center Zone Red fine</Channel>
+  <Channel Number="27">Center Zone Green</Channel>
+  <Channel Number="28">Center Zone Green fine</Channel>
+  <Channel Number="29">Center Zone Blue</Channel>
+  <Channel Number="30">Center Zone Blue fine</Channel>
+  <Channel Number="31">Center Zone White</Channel>
+  <Channel Number="32">Center Zone White fine</Channel>
+  <Channel Number="33">Center Zone Red Strobe Duration</Channel>
+  <Channel Number="34">Center Zone Red Strobe Rate</Channel>
+  <Channel Number="35">Center Zone Green Strobe Duration</Channel>
+  <Channel Number="36">Center Zone Green Strobe Rate</Channel>
+  <Channel Number="37">Center Zone Blue Strobe Duration</Channel>
+  <Channel Number="38">Center Zone Blue Strobe Rate</Channel>
+  <Channel Number="39">Center Zone White Strobe Duration</Channel>
+  <Channel Number="40">Center Zone White Strobe Rate</Channel>
+  <Channel Number="41">Right Zone Intensity</Channel>
+  <Channel Number="42">Right Zone Red</Channel>
+  <Channel Number="43">Right Zone Red fine</Channel>
+  <Channel Number="44">Right Zone Green</Channel>
+  <Channel Number="45">Right Zone Green fine</Channel>
+  <Channel Number="46">Right Zone Blue</Channel>
+  <Channel Number="47">Right Zone Blue fine</Channel>
+  <Channel Number="48">Right Zone White</Channel>
+  <Channel Number="49">Right Zone White fine</Channel>
+  <Channel Number="50">Right Zone Red Strobe Duration</Channel>
+  <Channel Number="51">Right Zone Red Strobe Rate</Channel>
+  <Channel Number="52">Right Zone Green Strobe Duration</Channel>
+  <Channel Number="53">Right Zone Green Strobe Rate</Channel>
+  <Channel Number="54">Right Zone Blue Strobe Duration</Channel>
+  <Channel Number="55">Right Zone Blue Strobe Rate</Channel>
+  <Channel Number="56">Right Zone White Strobe Duration</Channel>
+  <Channel Number="57">Right Zone White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+  <Head>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+  <Head>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Full 6-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Zone 1 Intensity</Channel>
+  <Channel Number="8">Zone 1 Red</Channel>
+  <Channel Number="9">Zone 1 Red fine</Channel>
+  <Channel Number="10">Zone 1 Green</Channel>
+  <Channel Number="11">Zone 1 Green fine</Channel>
+  <Channel Number="12">Zone 1 Blue</Channel>
+  <Channel Number="13">Zone 1 Blue fine</Channel>
+  <Channel Number="14">Zone 1 White</Channel>
+  <Channel Number="15">Zone 1 White fine</Channel>
+  <Channel Number="16">Zone 1 Red Strobe Duration</Channel>
+  <Channel Number="17">Zone 1 Red Strobe Rate</Channel>
+  <Channel Number="18">Zone 1 Green Strobe Duration</Channel>
+  <Channel Number="19">Zone 1 Green Strobe Rate</Channel>
+  <Channel Number="20">Zone 1 Blue Strobe Duration</Channel>
+  <Channel Number="21">Zone 1 Blue Strobe Rate</Channel>
+  <Channel Number="22">Zone 1 White Strobe Duration</Channel>
+  <Channel Number="23">Zone 1 White Strobe Rate</Channel>
+  <Channel Number="24">Zone 2 Intensity</Channel>
+  <Channel Number="25">Zone 2 Red</Channel>
+  <Channel Number="26">Zone 2 Red fine</Channel>
+  <Channel Number="27">Zone 2 Green</Channel>
+  <Channel Number="28">Zone 2 Green fine</Channel>
+  <Channel Number="29">Zone 2 Blue</Channel>
+  <Channel Number="30">Zone 2 Blue fine</Channel>
+  <Channel Number="31">Zone 2 White</Channel>
+  <Channel Number="32">Zone 2 White fine</Channel>
+  <Channel Number="33">Zone 2 Red Strobe Duration</Channel>
+  <Channel Number="34">Zone 2 Red Strobe Rate</Channel>
+  <Channel Number="35">Zone 2 Green Strobe Duration</Channel>
+  <Channel Number="36">Zone 2 Green Strobe Rate</Channel>
+  <Channel Number="37">Zone 2 Blue Strobe Duration</Channel>
+  <Channel Number="38">Zone 2 Blue Strobe Rate</Channel>
+  <Channel Number="39">Zone 2 White Strobe Duration</Channel>
+  <Channel Number="40">Zone 2 White Strobe Rate</Channel>
+  <Channel Number="41">Zone 3 Intensity</Channel>
+  <Channel Number="42">Zone 3 Red</Channel>
+  <Channel Number="43">Zone 3 Red fine</Channel>
+  <Channel Number="44">Zone 3 Green</Channel>
+  <Channel Number="45">Zone 3 Green fine</Channel>
+  <Channel Number="46">Zone 3 Blue</Channel>
+  <Channel Number="47">Zone 3 Blue fine</Channel>
+  <Channel Number="48">Zone 3 White</Channel>
+  <Channel Number="49">Zone 3 White fine</Channel>
+  <Channel Number="50">Zone 3 Red Strobe Duration</Channel>
+  <Channel Number="51">Zone 3 Red Strobe Rate</Channel>
+  <Channel Number="52">Zone 3 Green Strobe Duration</Channel>
+  <Channel Number="53">Zone 3 Green Strobe Rate</Channel>
+  <Channel Number="54">Zone 3 Blue Strobe Duration</Channel>
+  <Channel Number="55">Zone 3 Blue Strobe Rate</Channel>
+  <Channel Number="56">Zone 3 White Strobe Duration</Channel>
+  <Channel Number="57">Zone 3 White Strobe Rate</Channel>
+  <Channel Number="58">Zone 4 Intensity</Channel>
+  <Channel Number="59">Zone 4 Red</Channel>
+  <Channel Number="60">Zone 4 Red fine</Channel>
+  <Channel Number="61">Zone 4 Green</Channel>
+  <Channel Number="62">Zone 4 Green fine</Channel>
+  <Channel Number="63">Zone 4 Blue</Channel>
+  <Channel Number="64">Zone 4 Blue fine</Channel>
+  <Channel Number="65">Zone 4 White</Channel>
+  <Channel Number="66">Zone 4 White fine</Channel>
+  <Channel Number="67">Zone 4 Red Strobe Duration</Channel>
+  <Channel Number="68">Zone 4 Red Strobe Rate</Channel>
+  <Channel Number="69">Zone 4 Green Strobe Duration</Channel>
+  <Channel Number="70">Zone 4 Green Strobe Rate</Channel>
+  <Channel Number="71">Zone 4 Blue Strobe Duration</Channel>
+  <Channel Number="72">Zone 4 Blue Strobe Rate</Channel>
+  <Channel Number="73">Zone 4 White Strobe Duration</Channel>
+  <Channel Number="74">Zone 4 White Strobe Rate</Channel>
+  <Channel Number="75">Zone 5 Intensity</Channel>
+  <Channel Number="76">Zone 5 Red</Channel>
+  <Channel Number="77">Zone 5 Red fine</Channel>
+  <Channel Number="78">Zone 5 Green</Channel>
+  <Channel Number="79">Zone 5 Green fine</Channel>
+  <Channel Number="80">Zone 5 Blue</Channel>
+  <Channel Number="81">Zone 5 Blue fine</Channel>
+  <Channel Number="82">Zone 5 White</Channel>
+  <Channel Number="83">Zone 5 White fine</Channel>
+  <Channel Number="84">Zone 5 Red Strobe Duration</Channel>
+  <Channel Number="85">Zone 5 Red Strobe Rate</Channel>
+  <Channel Number="86">Zone 5 Green Strobe Duration</Channel>
+  <Channel Number="87">Zone 5 Green Strobe Rate</Channel>
+  <Channel Number="88">Zone 5 Blue Strobe Duration</Channel>
+  <Channel Number="89">Zone 5 Blue Strobe Rate</Channel>
+  <Channel Number="90">Zone 5 White Strobe Duration</Channel>
+  <Channel Number="91">Zone 5 White Strobe Rate</Channel>
+  <Channel Number="92">Zone 6 Intensity</Channel>
+  <Channel Number="93">Zone 6 Red</Channel>
+  <Channel Number="94">Zone 6 Red fine</Channel>
+  <Channel Number="95">Zone 6 Green</Channel>
+  <Channel Number="96">Zone 6 Green fine</Channel>
+  <Channel Number="97">Zone 6 Blue</Channel>
+  <Channel Number="98">Zone 6 Blue fine</Channel>
+  <Channel Number="99">Zone 6 White</Channel>
+  <Channel Number="100">Zone 6 White fine</Channel>
+  <Channel Number="101">Zone 6 Red Strobe Duration</Channel>
+  <Channel Number="102">Zone 6 Red Strobe Rate</Channel>
+  <Channel Number="103">Zone 6 Green Strobe Duration</Channel>
+  <Channel Number="104">Zone 6 Green Strobe Rate</Channel>
+  <Channel Number="105">Zone 6 Blue Strobe Duration</Channel>
+  <Channel Number="106">Zone 6 Blue Strobe Rate</Channel>
+  <Channel Number="107">Zone 6 White Strobe Duration</Channel>
+  <Channel Number="108">Zone 6 White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+  </Head>
+  <Head>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+  </Head>
+  <Head>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+  </Head>
+  <Head>
+   <Channel>75</Channel>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>78</Channel>
+   <Channel>79</Channel>
+   <Channel>80</Channel>
+   <Channel>81</Channel>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+   <Channel>84</Channel>
+   <Channel>85</Channel>
+   <Channel>86</Channel>
+   <Channel>87</Channel>
+   <Channel>88</Channel>
+   <Channel>89</Channel>
+   <Channel>90</Channel>
+   <Channel>91</Channel>
+  </Head>
+  <Head>
+   <Channel>92</Channel>
+   <Channel>93</Channel>
+   <Channel>94</Channel>
+   <Channel>95</Channel>
+   <Channel>96</Channel>
+   <Channel>97</Channel>
+   <Channel>98</Channel>
+   <Channel>99</Channel>
+   <Channel>100</Channel>
+   <Channel>101</Channel>
+   <Channel>102</Channel>
+   <Channel>103</Channel>
+   <Channel>104</Channel>
+   <Channel>105</Channel>
+   <Channel>106</Channel>
+   <Channel>107</Channel>
+   <Channel>108</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Expanded 1-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">All Zones Intensity</Channel>
+  <Channel Number="8">All Zones Red</Channel>
+  <Channel Number="9">All Zones Red fine</Channel>
+  <Channel Number="10">All Zones Green</Channel>
+  <Channel Number="11">All Zones Green fine</Channel>
+  <Channel Number="12">All Zones Blue</Channel>
+  <Channel Number="13">All Zones Blue fine</Channel>
+  <Channel Number="14">All Zones White</Channel>
+  <Channel Number="15">All Zones White fine</Channel>
+  <Channel Number="16">All Zones RGB Strobe Duration</Channel>
+  <Channel Number="17">All Zones RGB Strobe Rate</Channel>
+  <Channel Number="18">All Zones White Strobe Duration</Channel>
+  <Channel Number="19">All Zones White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Expanded 2-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Top Row Intensity</Channel>
+  <Channel Number="8">Top Row Red</Channel>
+  <Channel Number="9">Top Row Red fine</Channel>
+  <Channel Number="10">Top Row Green</Channel>
+  <Channel Number="11">Top Row Green fine</Channel>
+  <Channel Number="12">Top Row Blue</Channel>
+  <Channel Number="13">Top Row Blue fine</Channel>
+  <Channel Number="14">Top Row White</Channel>
+  <Channel Number="15">Top Row White fine</Channel>
+  <Channel Number="16">Top Row RGB Strobe Duration</Channel>
+  <Channel Number="17">Top Row RGB Strobe Rate</Channel>
+  <Channel Number="18">Top Row White Strobe Duration</Channel>
+  <Channel Number="19">Top Row White Strobe Rate</Channel>
+  <Channel Number="20">Bottom Row Intensity</Channel>
+  <Channel Number="21">Bottom Row Red</Channel>
+  <Channel Number="22">Bottom Row Red fine</Channel>
+  <Channel Number="23">Bottom Row Green</Channel>
+  <Channel Number="24">Bottom Row Green fine</Channel>
+  <Channel Number="25">Bottom Row Blue</Channel>
+  <Channel Number="26">Bottom Row Blue fine</Channel>
+  <Channel Number="27">Bottom Row White</Channel>
+  <Channel Number="28">Bottom Row White fine</Channel>
+  <Channel Number="29">Bottom Row RGB Strobe Duration</Channel>
+  <Channel Number="30">Bottom Row RGB Strobe Rate</Channel>
+  <Channel Number="31">Bottom Row White Strobe Duration</Channel>
+  <Channel Number="32">Bottom Row White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Expanded 3-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Left Zone Intensity</Channel>
+  <Channel Number="8">Left Zone Red</Channel>
+  <Channel Number="9">Left Zone Red fine</Channel>
+  <Channel Number="10">Left Zone Green</Channel>
+  <Channel Number="11">Left Zone Green fine</Channel>
+  <Channel Number="12">Left Zone Blue</Channel>
+  <Channel Number="13">Left Zone Blue fine</Channel>
+  <Channel Number="14">Left Zone White</Channel>
+  <Channel Number="15">Left Zone White fine</Channel>
+  <Channel Number="16">Left Zone RGB Strobe Duration</Channel>
+  <Channel Number="17">Left Zone RGB Strobe Rate</Channel>
+  <Channel Number="18">Left Zone White Strobe Duration</Channel>
+  <Channel Number="19">Left Zone White Strobe Rate</Channel>
+  <Channel Number="20">Center Zone Intensity</Channel>
+  <Channel Number="21">Center Zone Red</Channel>
+  <Channel Number="22">Center Zone Red fine</Channel>
+  <Channel Number="23">Center Zone Green</Channel>
+  <Channel Number="24">Center Zone Green fine</Channel>
+  <Channel Number="25">Center Zone Blue</Channel>
+  <Channel Number="26">Center Zone Blue fine</Channel>
+  <Channel Number="27">Center Zone White</Channel>
+  <Channel Number="28">Center Zone White fine</Channel>
+  <Channel Number="29">Center Zone RGB Strobe Duration</Channel>
+  <Channel Number="30">Center Zone RGB Strobe Rate</Channel>
+  <Channel Number="31">Center Zone White Strobe Duration</Channel>
+  <Channel Number="32">Center Zone White Strobe Rate</Channel>
+  <Channel Number="33">Right Zone Intensity</Channel>
+  <Channel Number="34">Right Zone Red</Channel>
+  <Channel Number="35">Right Zone Red fine</Channel>
+  <Channel Number="36">Right Zone Green</Channel>
+  <Channel Number="37">Right Zone Green fine</Channel>
+  <Channel Number="38">Right Zone Blue</Channel>
+  <Channel Number="39">Right Zone Blue fine</Channel>
+  <Channel Number="40">Right Zone White</Channel>
+  <Channel Number="41">Right Zone White fine</Channel>
+  <Channel Number="42">Right Zone RGB Strobe Duration</Channel>
+  <Channel Number="43">Right Zone RGB Strobe Rate</Channel>
+  <Channel Number="44">Right Zone White Strobe Duration</Channel>
+  <Channel Number="45">Right Zone White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW Expanded 6-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Zone 1 Intensity</Channel>
+  <Channel Number="8">Zone 1 Red</Channel>
+  <Channel Number="9">Zone 1 Red fine</Channel>
+  <Channel Number="10">Zone 1 Green</Channel>
+  <Channel Number="11">Zone 1 Green fine</Channel>
+  <Channel Number="12">Zone 1 Blue</Channel>
+  <Channel Number="13">Zone 1 Blue fine</Channel>
+  <Channel Number="14">Zone 1 White</Channel>
+  <Channel Number="15">Zone 1 White fine</Channel>
+  <Channel Number="16">Zone 1 RGB Strobe Duration</Channel>
+  <Channel Number="17">Zone 1 RGB Strobe Rate</Channel>
+  <Channel Number="18">Zone 1 White Strobe Duration</Channel>
+  <Channel Number="19">Zone 1 White Strobe Rate</Channel>
+  <Channel Number="20">Zone 2 Intensity</Channel>
+  <Channel Number="21">Zone 2 Red</Channel>
+  <Channel Number="22">Zone 2 Red fine</Channel>
+  <Channel Number="23">Zone 2 Green</Channel>
+  <Channel Number="24">Zone 2 Green fine</Channel>
+  <Channel Number="25">Zone 2 Blue</Channel>
+  <Channel Number="26">Zone 2 Blue fine</Channel>
+  <Channel Number="27">Zone 2 White</Channel>
+  <Channel Number="28">Zone 2 White fine</Channel>
+  <Channel Number="29">Zone 2 RGB Strobe Duration</Channel>
+  <Channel Number="30">Zone 2 RGB Strobe Rate</Channel>
+  <Channel Number="31">Zone 2 White Strobe Duration</Channel>
+  <Channel Number="32">Zone 2 White Strobe Rate</Channel>
+  <Channel Number="33">Zone 3 Intensity</Channel>
+  <Channel Number="34">Zone 3 Red</Channel>
+  <Channel Number="35">Zone 3 Red fine</Channel>
+  <Channel Number="36">Zone 3 Green</Channel>
+  <Channel Number="37">Zone 3 Green fine</Channel>
+  <Channel Number="38">Zone 3 Blue</Channel>
+  <Channel Number="39">Zone 3 Blue fine</Channel>
+  <Channel Number="40">Zone 3 White</Channel>
+  <Channel Number="41">Zone 3 White fine</Channel>
+  <Channel Number="42">Zone 3 RGB Strobe Duration</Channel>
+  <Channel Number="43">Zone 3 RGB Strobe Rate</Channel>
+  <Channel Number="44">Zone 3 White Strobe Duration</Channel>
+  <Channel Number="45">Zone 3 White Strobe Rate</Channel>
+  <Channel Number="46">Zone 4 Intensity</Channel>
+  <Channel Number="47">Zone 4 Red</Channel>
+  <Channel Number="48">Zone 4 Red fine</Channel>
+  <Channel Number="49">Zone 4 Green</Channel>
+  <Channel Number="50">Zone 4 Green fine</Channel>
+  <Channel Number="51">Zone 4 Blue</Channel>
+  <Channel Number="52">Zone 4 Blue fine</Channel>
+  <Channel Number="53">Zone 4 White</Channel>
+  <Channel Number="54">Zone 4 White fine</Channel>
+  <Channel Number="55">Zone 4 RGB Strobe Duration</Channel>
+  <Channel Number="56">Zone 4 RGB Strobe Rate</Channel>
+  <Channel Number="57">Zone 4 White Strobe Duration</Channel>
+  <Channel Number="58">Zone 4 White Strobe Rate</Channel>
+  <Channel Number="59">Zone 5 Intensity</Channel>
+  <Channel Number="60">Zone 5 Red</Channel>
+  <Channel Number="61">Zone 5 Red fine</Channel>
+  <Channel Number="62">Zone 5 Green</Channel>
+  <Channel Number="63">Zone 5 Green fine</Channel>
+  <Channel Number="64">Zone 5 Blue</Channel>
+  <Channel Number="65">Zone 5 Blue fine</Channel>
+  <Channel Number="66">Zone 5 White</Channel>
+  <Channel Number="67">Zone 5 White fine</Channel>
+  <Channel Number="68">Zone 5 RGB Strobe Duration</Channel>
+  <Channel Number="69">Zone 5 RGB Strobe Rate</Channel>
+  <Channel Number="70">Zone 5 White Strobe Duration</Channel>
+  <Channel Number="71">Zone 5 White Strobe Rate</Channel>
+  <Channel Number="72">Zone 6 Intensity</Channel>
+  <Channel Number="73">Zone 6 Red</Channel>
+  <Channel Number="74">Zone 6 Red fine</Channel>
+  <Channel Number="75">Zone 6 Green</Channel>
+  <Channel Number="76">Zone 6 Green fine</Channel>
+  <Channel Number="77">Zone 6 Blue</Channel>
+  <Channel Number="78">Zone 6 Blue fine</Channel>
+  <Channel Number="79">Zone 6 White</Channel>
+  <Channel Number="80">Zone 6 White fine</Channel>
+  <Channel Number="81">Zone 6 RGB Strobe Duration</Channel>
+  <Channel Number="82">Zone 6 RGB Strobe Rate</Channel>
+  <Channel Number="83">Zone 6 White Strobe Duration</Channel>
+  <Channel Number="84">Zone 6 White Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+  </Head>
+  <Head>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+  </Head>
+  <Head>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+  </Head>
+  <Head>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+   <Channel>75</Channel>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>78</Channel>
+   <Channel>79</Channel>
+   <Channel>80</Channel>
+   <Channel>81</Channel>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+   <Channel>84</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 16-Bit 1-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">All Zones Intensity</Channel>
+  <Channel Number="8">All Zones Red</Channel>
+  <Channel Number="9">All Zones Red fine</Channel>
+  <Channel Number="10">All Zones Green</Channel>
+  <Channel Number="11">All Zones Green fine</Channel>
+  <Channel Number="12">All Zones Blue</Channel>
+  <Channel Number="13">All Zones Blue fine</Channel>
+  <Channel Number="14">All Zones White</Channel>
+  <Channel Number="15">All Zones White fine</Channel>
+  <Channel Number="16">All Zones Strobe Duration</Channel>
+  <Channel Number="17">All Zones Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 16-Bit 2-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Top Row Intensity</Channel>
+  <Channel Number="8">Top Row Red</Channel>
+  <Channel Number="9">Top Row Red fine</Channel>
+  <Channel Number="10">Top Row Green</Channel>
+  <Channel Number="11">Top Row Green fine</Channel>
+  <Channel Number="12">Top Row Blue</Channel>
+  <Channel Number="13">Top Row Blue fine</Channel>
+  <Channel Number="14">Top Row White</Channel>
+  <Channel Number="15">Top Row White fine</Channel>
+  <Channel Number="16">Top Row Strobe Duration</Channel>
+  <Channel Number="17">Top Row Strobe Rate</Channel>
+  <Channel Number="18">Bottom Row Intensity</Channel>
+  <Channel Number="19">Bottom Row Red</Channel>
+  <Channel Number="20">Bottom Row Red fine</Channel>
+  <Channel Number="21">Bottom Row Green</Channel>
+  <Channel Number="22">Bottom Row Green fine</Channel>
+  <Channel Number="23">Bottom Row Blue</Channel>
+  <Channel Number="24">Bottom Row Blue fine</Channel>
+  <Channel Number="25">Bottom Row White</Channel>
+  <Channel Number="26">Bottom Row White fine</Channel>
+  <Channel Number="27">Bottom Row Strobe Duration</Channel>
+  <Channel Number="28">Bottom Row Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 16-Bit 3-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Left Zone Intensity</Channel>
+  <Channel Number="8">Left Zone Red</Channel>
+  <Channel Number="9">Left Zone Red fine</Channel>
+  <Channel Number="10">Left Zone Green</Channel>
+  <Channel Number="11">Left Zone Green fine</Channel>
+  <Channel Number="12">Left Zone Blue</Channel>
+  <Channel Number="13">Left Zone Blue fine</Channel>
+  <Channel Number="14">Left Zone White</Channel>
+  <Channel Number="15">Left Zone White fine</Channel>
+  <Channel Number="16">Left Zone Strobe Duration</Channel>
+  <Channel Number="17">Left Zone Strobe Rate</Channel>
+  <Channel Number="18">Center Zone Intensity</Channel>
+  <Channel Number="19">Center Zone Red</Channel>
+  <Channel Number="20">Center Zone Red fine</Channel>
+  <Channel Number="21">Center Zone Green</Channel>
+  <Channel Number="22">Center Zone Green fine</Channel>
+  <Channel Number="23">Center Zone Blue</Channel>
+  <Channel Number="24">Center Zone Blue fine</Channel>
+  <Channel Number="25">Center Zone White</Channel>
+  <Channel Number="26">Center Zone White fine</Channel>
+  <Channel Number="27">Center Zone Strobe Duration</Channel>
+  <Channel Number="28">Center Zone Strobe Rate</Channel>
+  <Channel Number="29">Right Zone Intensity</Channel>
+  <Channel Number="30">Right Zone Red</Channel>
+  <Channel Number="31">Right Zone Red fine</Channel>
+  <Channel Number="32">Right Zone Green</Channel>
+  <Channel Number="33">Right Zone Green fine</Channel>
+  <Channel Number="34">Right Zone Blue</Channel>
+  <Channel Number="35">Right Zone Blue fine</Channel>
+  <Channel Number="36">Right Zone White</Channel>
+  <Channel Number="37">Right Zone White fine</Channel>
+  <Channel Number="38">Right Zone Strobe Duration</Channel>
+  <Channel Number="39">Right Zone Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 16-Bit 6-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Intensity Timing</Channel>
+  <Channel Number="5">Color Timing</Channel>
+  <Channel Number="6">Control</Channel>
+  <Channel Number="7">Zone 1 Intensity</Channel>
+  <Channel Number="8">Zone 1 Red</Channel>
+  <Channel Number="9">Zone 1 Red fine</Channel>
+  <Channel Number="10">Zone 1 Green</Channel>
+  <Channel Number="11">Zone 1 Green fine</Channel>
+  <Channel Number="12">Zone 1 Blue</Channel>
+  <Channel Number="13">Zone 1 Blue fine</Channel>
+  <Channel Number="14">Zone 1 White</Channel>
+  <Channel Number="15">Zone 1 White fine</Channel>
+  <Channel Number="16">Zone 1 Strobe Duration</Channel>
+  <Channel Number="17">Zone 1 Strobe Rate</Channel>
+  <Channel Number="18">Zone 2 Intensity</Channel>
+  <Channel Number="19">Zone 2 Red</Channel>
+  <Channel Number="20">Zone 2 Red fine</Channel>
+  <Channel Number="21">Zone 2 Green</Channel>
+  <Channel Number="22">Zone 2 Green fine</Channel>
+  <Channel Number="23">Zone 2 Blue</Channel>
+  <Channel Number="24">Zone 2 Blue fine</Channel>
+  <Channel Number="25">Zone 2 White</Channel>
+  <Channel Number="26">Zone 2 White fine</Channel>
+  <Channel Number="27">Zone 2 Strobe Duration</Channel>
+  <Channel Number="28">Zone 2 Strobe Rate</Channel>
+  <Channel Number="29">Zone 3 Intensity</Channel>
+  <Channel Number="30">Zone 3 Red</Channel>
+  <Channel Number="31">Zone 3 Red fine</Channel>
+  <Channel Number="32">Zone 3 Green</Channel>
+  <Channel Number="33">Zone 3 Green fine</Channel>
+  <Channel Number="34">Zone 3 Blue</Channel>
+  <Channel Number="35">Zone 3 Blue fine</Channel>
+  <Channel Number="36">Zone 3 White</Channel>
+  <Channel Number="37">Zone 3 White fine</Channel>
+  <Channel Number="38">Zone 3 Strobe Duration</Channel>
+  <Channel Number="39">Zone 3 Strobe Rate</Channel>
+  <Channel Number="40">Zone 4 Intensity</Channel>
+  <Channel Number="41">Zone 4 Red</Channel>
+  <Channel Number="42">Zone 4 Red fine</Channel>
+  <Channel Number="43">Zone 4 Green</Channel>
+  <Channel Number="44">Zone 4 Green fine</Channel>
+  <Channel Number="45">Zone 4 Blue</Channel>
+  <Channel Number="46">Zone 4 Blue fine</Channel>
+  <Channel Number="47">Zone 4 White</Channel>
+  <Channel Number="48">Zone 4 White fine</Channel>
+  <Channel Number="49">Zone 4 Strobe Duration</Channel>
+  <Channel Number="50">Zone 4 Strobe Rate</Channel>
+  <Channel Number="51">Zone 5 Intensity</Channel>
+  <Channel Number="52">Zone 5 Red</Channel>
+  <Channel Number="53">Zone 5 Red fine</Channel>
+  <Channel Number="54">Zone 5 Green</Channel>
+  <Channel Number="55">Zone 5 Green fine</Channel>
+  <Channel Number="56">Zone 5 Blue</Channel>
+  <Channel Number="57">Zone 5 Blue fine</Channel>
+  <Channel Number="58">Zone 5 White</Channel>
+  <Channel Number="59">Zone 5 White fine</Channel>
+  <Channel Number="60">Zone 5 Strobe Duration</Channel>
+  <Channel Number="61">Zone 5 Strobe Rate</Channel>
+  <Channel Number="62">Zone 6 Intensity</Channel>
+  <Channel Number="63">Zone 6 Red</Channel>
+  <Channel Number="64">Zone 6 Red fine</Channel>
+  <Channel Number="65">Zone 6 Green</Channel>
+  <Channel Number="66">Zone 6 Green fine</Channel>
+  <Channel Number="67">Zone 6 Blue</Channel>
+  <Channel Number="68">Zone 6 Blue fine</Channel>
+  <Channel Number="69">Zone 6 White</Channel>
+  <Channel Number="70">Zone 6 White fine</Channel>
+  <Channel Number="71">Zone 6 Strobe Duration</Channel>
+  <Channel Number="72">Zone 6 Strobe Rate</Channel>
+  <Head>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+  </Head>
+  <Head>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+  </Head>
+  <Head>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+   <Channel>72</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 8-Bit 1-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Intensity Timing</Channel>
+  <Channel Number="4">Control</Channel>
+  <Channel Number="5">All Zones Intensity</Channel>
+  <Channel Number="6">All Zones Red</Channel>
+  <Channel Number="7">All Zones Green</Channel>
+  <Channel Number="8">All Zones Blue</Channel>
+  <Channel Number="9">All Zones White</Channel>
+  <Channel Number="10">All Zones Strobe Duration</Channel>
+  <Channel Number="11">All Zones Strobe Rate</Channel>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 8-Bit 2-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Intensity Timing</Channel>
+  <Channel Number="4">Control</Channel>
+  <Channel Number="5">Top Row Intensity</Channel>
+  <Channel Number="6">Top Row Red</Channel>
+  <Channel Number="7">Top Row Green</Channel>
+  <Channel Number="8">Top Row Blue</Channel>
+  <Channel Number="9">Top Row White</Channel>
+  <Channel Number="10">Top Row Strobe Duration</Channel>
+  <Channel Number="11">Top Row Strobe Rate</Channel>
+  <Channel Number="12">Bottom Row Intensity</Channel>
+  <Channel Number="13">Bottom Row Red</Channel>
+  <Channel Number="14">Bottom Row Green</Channel>
+  <Channel Number="15">Bottom Row Blue</Channel>
+  <Channel Number="16">Bottom Row White</Channel>
+  <Channel Number="17">Bottom Row Strobe Duration</Channel>
+  <Channel Number="18">Bottom Row Strobe Rate</Channel>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 8-Bit 3-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Intensity Timing</Channel>
+  <Channel Number="4">Control</Channel>
+  <Channel Number="5">Left Zone Intensity</Channel>
+  <Channel Number="6">Left Zone Red</Channel>
+  <Channel Number="7">Left Zone Green</Channel>
+  <Channel Number="8">Left Zone Blue</Channel>
+  <Channel Number="9">Left Zone White</Channel>
+  <Channel Number="10">Left Zone Strobe Duration</Channel>
+  <Channel Number="11">Left Zone Strobe Rate</Channel>
+  <Channel Number="12">Center Zone Intensity</Channel>
+  <Channel Number="13">Center Zone Red</Channel>
+  <Channel Number="14">Center Zone Green</Channel>
+  <Channel Number="15">Center Zone Blue</Channel>
+  <Channel Number="16">Center Zone White</Channel>
+  <Channel Number="17">Center Zone Strobe Duration</Channel>
+  <Channel Number="18">Center Zone Strobe Rate</Channel>
+  <Channel Number="19">Right Zone Intensity</Channel>
+  <Channel Number="20">Right Zone Red</Channel>
+  <Channel Number="21">Right Zone Green</Channel>
+  <Channel Number="22">Right Zone Blue</Channel>
+  <Channel Number="23">Right Zone White</Channel>
+  <Channel Number="24">Right Zone Strobe Duration</Channel>
+  <Channel Number="25">Right Zone Strobe Rate</Channel>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 8-Bit 6-zone">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Intensity Timing</Channel>
+  <Channel Number="4">Control</Channel>
+  <Channel Number="5">Zone 1 Intensity</Channel>
+  <Channel Number="6">Zone 1 Red</Channel>
+  <Channel Number="7">Zone 1 Green</Channel>
+  <Channel Number="8">Zone 1 Blue</Channel>
+  <Channel Number="9">Zone 1 White</Channel>
+  <Channel Number="10">Zone 1 Strobe Duration</Channel>
+  <Channel Number="11">Zone 1 Strobe Rate</Channel>
+  <Channel Number="12">Zone 2 Intensity</Channel>
+  <Channel Number="13">Zone 2 Red</Channel>
+  <Channel Number="14">Zone 2 Green</Channel>
+  <Channel Number="15">Zone 2 Blue</Channel>
+  <Channel Number="16">Zone 2 White</Channel>
+  <Channel Number="17">Zone 2 Strobe Duration</Channel>
+  <Channel Number="18">Zone 2 Strobe Rate</Channel>
+  <Channel Number="19">Zone 3 Intensity</Channel>
+  <Channel Number="20">Zone 3 Red</Channel>
+  <Channel Number="21">Zone 3 Green</Channel>
+  <Channel Number="22">Zone 3 Blue</Channel>
+  <Channel Number="23">Zone 3 White</Channel>
+  <Channel Number="24">Zone 3 Strobe Duration</Channel>
+  <Channel Number="25">Zone 3 Strobe Rate</Channel>
+  <Channel Number="26">Zone 4 Intensity</Channel>
+  <Channel Number="27">Zone 4 Red</Channel>
+  <Channel Number="28">Zone 4 Green</Channel>
+  <Channel Number="29">Zone 4 Blue</Channel>
+  <Channel Number="30">Zone 4 White</Channel>
+  <Channel Number="31">Zone 4 Strobe Duration</Channel>
+  <Channel Number="32">Zone 4 Strobe Rate</Channel>
+  <Channel Number="33">Zone 5 Intensity</Channel>
+  <Channel Number="34">Zone 5 Red</Channel>
+  <Channel Number="35">Zone 5 Green</Channel>
+  <Channel Number="36">Zone 5 Blue</Channel>
+  <Channel Number="37">Zone 5 White</Channel>
+  <Channel Number="38">Zone 5 Strobe Duration</Channel>
+  <Channel Number="39">Zone 5 Strobe Rate</Channel>
+  <Channel Number="40">Zone 6 Intensity</Channel>
+  <Channel Number="41">Zone 6 Red</Channel>
+  <Channel Number="42">Zone 6 Green</Channel>
+  <Channel Number="43">Zone 6 Blue</Channel>
+  <Channel Number="44">Zone 6 White</Channel>
+  <Channel Number="45">Zone 6 Strobe Duration</Channel>
+  <Channel Number="46">Zone 6 Strobe Rate</Channel>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+  </Head>
+  <Head>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+  </Head>
+  <Head>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Color Macros</Channel>
+  <Channel Number="2">Strobe Duration</Channel>
+  <Channel Number="3">Strobe Rate</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Control</Channel>
+ </Mode>
+ <Mode Name="Mapping 16-Bit">
+  <Channel Number="0">Zone 1 Red</Channel>
+  <Channel Number="1">Zone 1 Red fine</Channel>
+  <Channel Number="2">Zone 1 Green</Channel>
+  <Channel Number="3">Zone 1 Green fine</Channel>
+  <Channel Number="4">Zone 1 Blue</Channel>
+  <Channel Number="5">Zone 1 Blue fine</Channel>
+  <Channel Number="6">Zone 1 White</Channel>
+  <Channel Number="7">Zone 1 White fine</Channel>
+  <Channel Number="8">Zone 2 Red</Channel>
+  <Channel Number="9">Zone 2 Red fine</Channel>
+  <Channel Number="10">Zone 2 Green</Channel>
+  <Channel Number="11">Zone 2 Green fine</Channel>
+  <Channel Number="12">Zone 2 Blue</Channel>
+  <Channel Number="13">Zone 2 Blue fine</Channel>
+  <Channel Number="14">Zone 2 White</Channel>
+  <Channel Number="15">Zone 2 White fine</Channel>
+  <Channel Number="16">Zone 3 Red</Channel>
+  <Channel Number="17">Zone 3 Red fine</Channel>
+  <Channel Number="18">Zone 3 Green</Channel>
+  <Channel Number="19">Zone 3 Green fine</Channel>
+  <Channel Number="20">Zone 3 Blue</Channel>
+  <Channel Number="21">Zone 3 Blue fine</Channel>
+  <Channel Number="22">Zone 3 White</Channel>
+  <Channel Number="23">Zone 3 White fine</Channel>
+  <Channel Number="24">Zone 4 Red</Channel>
+  <Channel Number="25">Zone 4 Red fine</Channel>
+  <Channel Number="26">Zone 4 Green</Channel>
+  <Channel Number="27">Zone 4 Green fine</Channel>
+  <Channel Number="28">Zone 4 Blue</Channel>
+  <Channel Number="29">Zone 4 Blue fine</Channel>
+  <Channel Number="30">Zone 4 White</Channel>
+  <Channel Number="31">Zone 4 White fine</Channel>
+  <Channel Number="32">Zone 5 Red</Channel>
+  <Channel Number="33">Zone 5 Red fine</Channel>
+  <Channel Number="34">Zone 5 Green</Channel>
+  <Channel Number="35">Zone 5 Green fine</Channel>
+  <Channel Number="36">Zone 5 Blue</Channel>
+  <Channel Number="37">Zone 5 Blue fine</Channel>
+  <Channel Number="38">Zone 5 White</Channel>
+  <Channel Number="39">Zone 5 White fine</Channel>
+  <Channel Number="40">Zone 6 Red</Channel>
+  <Channel Number="41">Zone 6 Red fine</Channel>
+  <Channel Number="42">Zone 6 Green</Channel>
+  <Channel Number="43">Zone 6 Green fine</Channel>
+  <Channel Number="44">Zone 6 Blue</Channel>
+  <Channel Number="45">Zone 6 Blue fine</Channel>
+  <Channel Number="46">Zone 6 White</Channel>
+  <Channel Number="47">Zone 6 White fine</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="264× RGB SMD LEDs, 264× white SMD LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8" Width="390" Height="103" Depth="263"/>
+  <Lens Name="Other" DegreesMin="120" DegreesMax="120"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="3" Height="2"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="360"/>
+ </Physical>
+</FixtureDefinition>

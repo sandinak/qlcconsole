@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/zenit-z120</Name>
+  <Version>1.3.2</Version>
+  <Author>EP, Ken Harris, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Zenit Z120</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="33" Preset="PulseSlowToFast">Random pulse strobe slow…fast</Capability>
+  <Capability Min="34" Max="56" Preset="RampUpSlowToFast">Random ramp up strobe slow…fast</Capability>
+  <Capability Min="57" Max="79" Preset="RampDownSlowToFast">Random ramp down strobe slow…fast</Capability>
+  <Capability Min="80" Max="102" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="103" Max="127" Preset="SlowToFast">Burst strobe effect slow…fast</Capability>
+  <Capability Min="128" Max="250" Preset="StrobeFreqRange" Res1="1" Res2="20">Strobe 1…20Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="13" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="14" Max="21" Preset="ColorMacro" Res1="#ff7f00">Amber</Capability>
+  <Capability Min="22" Max="29" Preset="ColorMacro" Res1="#e1b341">Yellow Warm</Capability>
+  <Capability Min="30" Max="37" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="38" Max="45" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="46" Max="53" Preset="ColorMacro" Res1="#00b7ff">Turquoise</Capability>
+  <Capability Min="54" Max="61" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="62" Max="69" Preset="ColorMacro" Res1="#0000ff">Color preset</Capability>
+  <Capability Min="70" Max="77" Preset="ColorMacro" Res1="#7f00ff">Lavender</Capability>
+  <Capability Min="78" Max="85" Preset="ColorMacro" Res1="#ff00a2">Mauve</Capability>
+  <Capability Min="86" Max="93" Preset="ColorMacro" Res1="#ff00ff">Color preset</Capability>
+  <Capability Min="94" Max="101" Preset="ColorMacro" Res1="#ff70b8">Pink</Capability>
+  <Capability Min="102" Max="109" Preset="ColorMacro" Res1="#ffd8c2">Warm White</Capability>
+  <Capability Min="110" Max="117" Preset="ColorMacro" Res1="#ffffff">white</Capability>
+  <Capability Min="118" Max="125" Preset="ColorMacro" Res1="#e1faff">Cold White</Capability>
+  <Capability Min="126" Max="127">Color jump stop</Capability>
+  <Capability Min="128" Max="191" Preset="SlowToFast">Color jump slow…fast</Capability>
+  <Capability Min="192" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+ </Channel>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Zoom fine" Preset="BeamZoomFine"/>
+ <Channel Name="Settings">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="127">Dimmer response LED (hold 5s)</Capability>
+  <Capability Min="128" Max="191">Dimmer response Halogen (hold 5s)</Capability>
+  <Capability Min="192" Max="255" Preset="ResetAll">reset all functions (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="255">Color temperature 7200…3200K</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="63">Linear Dimmer Curve</Capability>
+  <Capability Min="64" Max="127">Exponential Dimmer Curve</Capability>
+  <Capability Min="128" Max="191">Logarithmic Dimmer Curve</Capability>
+  <Capability Min="192" Max="255">S-Curve Dimmer Curve</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Zoom</Channel>
+ </Mode>
+ <Mode Name="4-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Color Macros</Channel>
+  <Channel Number="3">Zoom</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Zoom</Channel>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Color Macros</Channel>
+  <Channel Number="7">Zoom</Channel>
+  <Channel Number="8">Settings</Channel>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Zoom</Channel>
+  <Channel Number="9">Zoom fine</Channel>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Color Macros</Channel>
+  <Channel Number="7">Color Temperature</Channel>
+  <Channel Number="8">Zoom</Channel>
+  <Channel Number="9">Dimmer Curve</Channel>
+  <Channel Number="10">Settings</Channel>
+ </Mode>
+ <Mode Name="17-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Red fine</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Green fine</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">Blue fine</Channel>
+  <Channel Number="9">White</Channel>
+  <Channel Number="10">White fine</Channel>
+  <Channel Number="11">Color Macros</Channel>
+  <Channel Number="12">Color Temperature</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Zoom fine</Channel>
+  <Channel Number="15">Dimmer Curve</Channel>
+  <Channel Number="16">Settings</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="1× RGBW LED" Lumens="2117" ColourTemperature="0"/>
+  <Dimensions Weight="8.3" Width="230" Height="230" Depth="300"/>
+  <Lens Name="Other" DegreesMin="7" DegreesMax="55"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="180"/>
+ </Physical>
+</FixtureDefinition>

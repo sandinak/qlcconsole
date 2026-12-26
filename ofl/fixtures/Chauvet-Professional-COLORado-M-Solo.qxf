@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-professional/colorado-m-solo</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Chauvet Professional</Manufacturer>
+ <Model>COLORado M Solo</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="30" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffff00">Red … Yellow</Capability>
+  <Capability Min="31" Max="50" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Yellow … Green</Capability>
+  <Capability Min="51" Max="70" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#00ffff">Green … Cyan</Capability>
+  <Capability Min="71" Max="90" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#0000ff">Cyan … Blue</Capability>
+  <Capability Min="91" Max="110" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff00ff">Blue … Magenta</Capability>
+  <Capability Min="111" Max="130" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#ff0000">Magenta … Red</Capability>
+  <Capability Min="131" Max="150" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red … White</Capability>
+  <Capability Min="151" Max="170" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#0000ff">White … Blue</Capability>
+  <Capability Min="171" Max="195">Full White</Capability>
+  <Capability Min="196" Max="200">White 1</Capability>
+  <Capability Min="201" Max="205">White 2</Capability>
+  <Capability Min="206" Max="210">White 3</Capability>
+  <Capability Min="211" Max="215">White 4</Capability>
+  <Capability Min="216" Max="220">White 5</Capability>
+  <Capability Min="221" Max="225">White 6</Capability>
+  <Capability Min="226" Max="230">White 7</Capability>
+  <Capability Min="231" Max="235">White  8</Capability>
+  <Capability Min="236" Max="240">White 9</Capability>
+  <Capability Min="241" Max="245">White 10</Capability>
+  <Capability Min="246" Max="250">White 11</Capability>
+  <Capability Min="251" Max="255">White 12</Capability>
+ </Channel>
+ <Channel Name="White Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="30">White 1</Capability>
+  <Capability Min="31" Max="50">White 2</Capability>
+  <Capability Min="51" Max="70">White 3</Capability>
+  <Capability Min="71" Max="90">White 4</Capability>
+  <Capability Min="91" Max="110">White 5</Capability>
+  <Capability Min="111" Max="130">White 6</Capability>
+  <Capability Min="131" Max="150">White 7</Capability>
+  <Capability Min="151" Max="170">White  8</Capability>
+  <Capability Min="171" Max="190">White 9</Capability>
+  <Capability Min="191" Max="210">White 10</Capability>
+  <Capability Min="211" Max="230">White 11</Capability>
+  <Capability Min="231" Max="255">White 12</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="99" Preset="StrobeFreqRange" Res1="0" Res2="25">Strobe 0…25Hz</Capability>
+  <Capability Min="100" Max="109">No function</Capability>
+  <Capability Min="110" Max="179" Preset="SlowToFast">Lightning strobe effect slow…fast</Capability>
+  <Capability Min="180" Max="189">No function</Capability>
+  <Capability Min="190" Max="255" Preset="StrobeRandom">Random strobe</Capability>
+ </Channel>
+ <Channel Name="Programs">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="40">No function</Capability>
+  <Capability Min="41" Max="50">Auto 1</Capability>
+  <Capability Min="51" Max="60">Auto 2</Capability>
+  <Capability Min="61" Max="70">Auto 3</Capability>
+  <Capability Min="71" Max="80">Auto 4</Capability>
+  <Capability Min="81" Max="90">Auto 5</Capability>
+  <Capability Min="91" Max="100">Auto 6</Capability>
+  <Capability Min="101" Max="110">Auto 7</Capability>
+  <Capability Min="111" Max="120">Auto 8</Capability>
+  <Capability Min="121" Max="130">Auto 9</Capability>
+  <Capability Min="131" Max="140">Auto 10</Capability>
+  <Capability Min="141" Max="150" Preset="Alias">
+   Custom 1
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="151" Max="160" Preset="Alias">
+   Custom 2
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="161" Max="170" Preset="Alias">
+   Custom 3
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="171" Max="180" Preset="Alias">
+   Custom 4
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="181" Max="190" Preset="Alias">
+   Custom 5
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="191" Max="200" Preset="Alias">
+   Custom 6
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="201" Max="210" Preset="Alias">
+   Custom 7
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="211" Max="220" Preset="Alias">
+   Custom 8
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="221" Max="230" Preset="Alias">
+   Custom 9
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+  <Capability Min="231" Max="255" Preset="Alias">
+   Custom 10
+   <Alias Mode="TOUR" Channel="Red" With="Step Duration"/>
+   <Alias Mode="TOUR" Channel="Green" With="Fade Duration"/>
+   <Alias Mode="Std. Y" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="TR16" Channel="Dimmer fine" With="Step Duration"/>
+   <Alias Mode="Std. Y" Channel="Red" With="Fade Duration"/>
+   <Alias Mode="TR16" Channel="Red" With="Fade Duration"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Auto Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast (Only when using Auto 1-10)</Capability>
+ </Channel>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Zoom 2">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="200">No function</Capability>
+  <Capability Min="201" Max="220" Preset="ResetZoom">Reset Zoom</Capability>
+  <Capability Min="221" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Dimmer Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">Preset Dimmer From Display Menu</Capability>
+  <Capability Min="10" Max="29">Linear Dimmer</Capability>
+  <Capability Min="30" Max="69">NonLinear Dimmer Curve 1 (Fastest)</Capability>
+  <Capability Min="70" Max="129">NonLinear Dimmer Curve 2</Capability>
+  <Capability Min="130" Max="189">NonLinear Dimmer Curve 3</Capability>
+  <Capability Min="190" Max="255">NonLinear Dimmer Curve 4 (Slowest)</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Step Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Effect duration long…short</Capability>
+ </Channel>
+ <Channel Name="Fade Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Effect duration long…short</Capability>
+ </Channel>
+ <Mode Name="Std. Y">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+  <Channel Number="10">Color Macros</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Channel Number="12">Programs</Channel>
+  <Channel Number="13">Auto Speed</Channel>
+  <Channel Number="14">Zoom</Channel>
+  <Channel Number="15">Zoom 2</Channel>
+  <Channel Number="16">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="TR16">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Red fine</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Green fine</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">Blue fine</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">White fine</Channel>
+  <Channel Number="10">Color Macros</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Channel Number="12">Programs</Channel>
+  <Channel Number="13">Auto Speed</Channel>
+  <Channel Number="14">Zoom</Channel>
+  <Channel Number="15">Zoom 2</Channel>
+  <Channel Number="16">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="TOUR">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Color Macros</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Programs</Channel>
+  <Channel Number="8">Auto Speed</Channel>
+  <Channel Number="9">Zoom</Channel>
+  <Channel Number="10">Zoom 2</Channel>
+  <Channel Number="11">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="SSP">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Strobe</Channel>
+  <Channel Number="6">Zoom</Channel>
+  <Channel Number="7">Zoom 2</Channel>
+  <Channel Number="8">Dimmer Speed</Channel>
+ </Mode>
+ <Mode Name="HSIC">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Hue</Channel>
+  <Channel Number="2">Hue fine</Channel>
+  <Channel Number="3">Saturation</Channel>
+  <Channel Number="4">White Color Macros</Channel>
+  <Channel Number="5">Strobe</Channel>
+  <Channel Number="6">Zoom</Channel>
+  <Channel Number="7">Zoom 2</Channel>
+  <Channel Number="8">Dimmer Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="1× 40W RGBW LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.6" Width="186" Height="135" Depth="331"/>
+  <Lens Name="Zoom" DegreesMin="4" DegreesMax="18"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin IP65" PowerConsumption="49"/>
+ </Physical>
+</FixtureDefinition>

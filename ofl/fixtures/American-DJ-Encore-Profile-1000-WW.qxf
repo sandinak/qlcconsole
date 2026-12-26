@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/american-dj/encore-profile-1000-ww</Name>
+  <Version>1.3.2</Version>
+  <Author>Gerard Fontanillas</Author>
+ </Creator>
+ <Manufacturer>American DJ</Manufacturer>
+ <Model>Encore Profile 1000 WW</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Warm White" Preset="IntensityWhite"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="14">No function</Capability>
+  <Capability Min="15" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Mode Name="1-channel">
+  <Channel Number="0">Warm White</Channel>
+ </Mode>
+ <Mode Name="2-channel">
+  <Channel Number="0">Warm White</Channel>
+  <Channel Number="1">Dimmer</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Warm White</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Strobe</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="120W warm white COB LED" Lumens="0" ColourTemperature="3200"/>
+  <Dimensions Weight="8.5" Width="250" Height="385" Depth="560"/>
+  <Lens Name="Other" DegreesMin="12" DegreesMax="30"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="144"/>
+ </Physical>
+</FixtureDefinition>
