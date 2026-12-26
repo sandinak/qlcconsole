@@ -10,6 +10,9 @@ with no network to set up. It's the simplest rig: a laptop, one cable,
 the lights. qlcconsole uses QLC+ 4's DMX USB support, so the
 interfaces QLC+ drives work the same here, on Mac, Windows and Linux.
 
+New to this? [Your first rig](/getting-started/first-rig/) goes from the
+shopping list to pressing GO.
+
 ## Tested here
 
 | Interface | Status |

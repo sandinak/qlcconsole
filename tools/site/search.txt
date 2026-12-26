@@ -47,6 +47,7 @@
 /download/ | Download free lighting software for Mac, Windows and Linux | Download the latest qlcconsole for macOS 12 or later, 64-bit Windows and Linux. Free and open source, with release notes and checksums.
 /guide/ | qlcconsole user guide | The qlcconsole user guide: the same pages as the app's own help, from your first show to patching, effects, cue lists, boards and touring.
 /getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+ and Eos users.
+/getting-started/first-rig/ | Your first DMX light rig: parts, cost and setup | Four LED pars, a USB DMX interface and a laptop: what to buy, how to wire and address it, and how to run your first two cues in qlcconsole.
 /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 to qlcconsole | Your QLC+ 4 shows open in qlcconsole. See what stays the same, what's added, and where each part of your workflow lives now.
 /getting-started/coming-from-eos/ | Coming from ETC Eos: import a show into qlcconsole | Eos words and where they are in qlcconsole, and how to bring in an Eos show's patch, groups, palettes, cue lists and subs.
 /getting-started/teachers/ | Free stage lighting course for schools | A free course that takes a high school crew from "what does lighting do?" to running a real show, with lessons, show files and teacher guides.

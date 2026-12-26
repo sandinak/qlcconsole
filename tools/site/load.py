@@ -82,6 +82,7 @@ NAV = [
             ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
     ("Learn", "/getting-started/", [
         ("Getting started", "/getting-started/", [
+            ("Your first rig", "/getting-started/first-rig/"),
             ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
             ("Coming from Eos", "/getting-started/coming-from-eos/")]),
         ("Course", "/course/", [

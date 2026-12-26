@@ -1236,6 +1236,7 @@ pages = [
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
                      + md(section(readme, "Getting started"), "README.md")
                      + '<h2 id="documentation">Where to go next</h2><ul>'
+                       '<li><a href="/getting-started/first-rig/">Your first rig</a>: four lights and a USB interface, from the shopping list to GO.</li>'
                        '<li><a href="/guide/">User guide</a>: every feature, the same pages as the in-app help.</li>'
                        f'<li><a href="{COURSE}">The course</a>: lessons from the first cue to a real show.</li>'
                        '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li></ul>')},
