@@ -146,12 +146,14 @@ protected:
     {
         // Do the model change via the signal, but DON'T let the base move rows.
         QTreeWidgetItem *at = itemAt(qlcEventPos(e));
-        if (e->source() != this)
+        const QString fixtures = QStringLiteral("application/x-qlc-fid");
+        if (e->mimeData()->hasFormat(fixtures))
         {
             /* From another list (the Inventory): the fixtures it carries,
-               not whatever happens to be selected here. */
+               not whatever happens to be selected here. Rows dragged in this
+               tree carry none. */
             QList<quint32> ids;
-            QByteArray data = e->mimeData()->data(QStringLiteral("application/x-qlc-fid"));
+            QByteArray data = e->mimeData()->data(fixtures);
             QDataStream st(&data, QIODevice::ReadOnly);
             while (!st.atEnd())
             {
