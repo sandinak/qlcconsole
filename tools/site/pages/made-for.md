@@ -35,8 +35,8 @@ the app today, with a link to where it is described.
 
 ## Show choir
 
-- **Songs are the default:** cues are numbered Show.Part.Iteration, one
-  cue list per song.
+- **Songs are the default:** cues are numbered Show.Part.Iteration, in
+  one cue list with a section per song.
 - A **follow spot** is a moving head walked with a game controller's
   sticks. [Running the show](/features/running-the-show/)
 - Each competition room is a **venue**: its house rig, outputs and focus
