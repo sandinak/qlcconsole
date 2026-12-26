@@ -13947,9 +13947,12 @@ void ShowTreeView_Test::theContextBarNeverCutsItsText()
                                  && l->visibleRegion().boundingRect().height() >= l->heightForWidth(l->width()),
                              qPrintable(QString("%1 at %2: %3 x %4, wants %5").arg(l->text()).arg(width)
                                             .arg(l->width()).arg(l->height()).arg(l->heightForWidth(l->width()))));
-            QVERIFY2(kind->height() <= 2 * kind->fontMetrics().lineSpacing() + 4,
+            // Its text, not the label: beside a taller badge or button the
+            // label is stretched to the row (Windows, 32 px for one line).
+            const int kindText = kind->heightForWidth(kind->width());
+            QVERIFY2(kindText <= 2 * kind->fontMetrics().lineSpacing() + 4,
                      qPrintable(QString("%1, font +%2%: %3 px tall, %4 wide, name %5 wide").arg(width).arg(wider)
-                                    .arg(kind->height()).arg(kind->width()).arg(name->width())));
+                                    .arg(kindText).arg(kind->width()).arg(name->width())));
             if (!shots.isEmpty() && wider == 0)
                 view.grab().save(QString("%1/context-%2-%3.png").arg(shots, mode == 0 ? "design" : "operate").arg(width));
         }
