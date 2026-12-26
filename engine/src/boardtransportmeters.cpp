@@ -265,6 +265,7 @@ void BoardTransport::meterSources(quint32 universe)
     m.specs.resize(n);
     m.sources.resize(n);
     m.stripUniverses.resize(n);
+    m.tail.resize(n);
     for (int s = 0; s < n; ++s)
     {
         /* Worked out again only when what the strip reads changed (a fader
@@ -273,6 +274,8 @@ void BoardTransport::meterSources(quint32 universe)
         if (!m.stale && spec == m.specs.at(s))
             continue;
         m.sources[s] = meterKeys(spec);
+        if (spec.gate != m.specs.at(s).gate)
+            m.tail[s] = false;      // another hit on the strip (or none): not lit by the last one's fade
         m.specs[s] = spec;
         QList<quint32> on;
         for (quint64 k : std::as_const(m.sources.at(s)))
@@ -289,8 +292,6 @@ void BoardTransport::meterSources(quint32 universe)
         m.levels << -1;
     while (m.sent.size() < n)
         m.sent << -1;
-    while (m.tail.size() < n)
-        m.tail << false;
     if (fresh)
     {
         m_meterTickMaxNs = 0;
@@ -377,35 +378,43 @@ void BoardTransport::meterTick()
             const QList<quint64> &src = m.sources.at(s);
             int level = src.isEmpty() ? -1 : 0;
             /* A hit's: while it plays, and on while its lights fade out after
-               (its looks' faders stay on the universe until they are dark; the
-               owner 12-26: the meter "doesn't appear to match timing" -- it went
-               dark at the hit's stop, its fade out still to come). */
+               (the owner 12-26: the meter "doesn't appear to match timing" --
+               it went dark at the hit's stop, its fade out still to come). A
+               look that stopped with it keeps its fader on the universe until
+               it is dark; one the cue plays too (the same look on the same
+               lights is one scene) plays on for the cue, and is not the hit's. */
             const MeterSpec &spec = m.specs.at(s);
             const Function *gf = spec.gate != kNone ? m_doc->function(spec.gate) : nullptr;
             bool open = spec.gate == kNone || (gf != nullptr && gf->isRunning());
-            if (!open && !spec.gateParts.isEmpty())
+            if (open || spec.gateParts.isEmpty())
+                m.tail[s] = open && spec.gate != kNone;
+            else if (m.tail.at(s))
             {
+                QSet<quint32> fading;
                 bool tail = false, seen = true;
-                for (quint32 u : m.stripUniverses.at(s))
+                for (quint32 fid : spec.gateParts)
+                    if (const Function *part = m_doc->function(fid))
+                    {
+                        if (part->isRunning() && part->stopped())
+                            tail = true;            // stopping this tick: its fade out next
+                        else if (!part->isRunning())
+                            fading.insert(fid);
+                    }
+                for (int i = 0; !tail && !fading.isEmpty() && i < m.stripUniverses.at(s).size(); ++i)
                 {
+                    Universe *uni = iom->universe(m.stripUniverses.at(s).at(i));
                     bool has = false;
-                    Universe *uni = iom->universe(u);
                     if (uni == nullptr)
                         continue;
-                    if (!uni->tryHasFadersOf(spec.gateParts, &has))
-                        seen = false;       // being worked this moment: as it was
-                    else if (has)
-                    {
-                        tail = true;
-                        break;
-                    }
+                    if (!uni->tryHasFadersOf(fading, &has))
+                        seen = false;               // being worked this moment: as it was
+                    else
+                        tail = has;
                 }
                 if (seen || tail)
                     m.tail[s] = tail;
                 open = m.tail.at(s);
             }
-            else
-                m.tail[s] = false;
             // Sorted by universe (meterKeys()): each frame found once, done at full.
             quint32 at = kNone;
             const uchar *frame = nullptr;

@@ -272,6 +272,8 @@ private slots:
     void theLiveCueHasABar();
     /** The cue in edit's hits are buttons on its page: held, one plays. */
     void theCuesHitsAreButtonsHeldToPlay();
+    /** The hit a Fire Hit key fires next is outlined, its tip names the key. */
+    void theHitFireHitTakesNextIsOutlined();
     void theValuePopoverNudgesThisCueOnly();
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.

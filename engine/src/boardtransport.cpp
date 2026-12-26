@@ -170,6 +170,9 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         connect(st, &ShowTreeController::changed, this, follow);
         // A Fire Hit press took the next hit: its strip and the display say the one after.
         connect(st, &ShowTreeController::hitTurnChanged, this, follow);
+        // A key given Fire Hit, or one that lost it: whether a strip names the next hit.
+        if (ControlMap *cm = qobject_cast<ControlMap *>(parent))
+            connect(cm, &ControlMap::bindingsChanged, this, follow);
         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
             QTimer::singleShot(150, this, follow);

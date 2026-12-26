@@ -378,6 +378,10 @@ it never moves when you add or delete another hit, and it never takes turns.
   tab's own hit buttons say which key plays each. The voice says a hit's name
   as it starts.
 - **On the X-Touch's Timeline mode** those four keys keep their Timeline jobs.
+- **A key that takes turns.** A key given **Fire Hit ▸ The cue's hits in turn**
+  plays H1, then H2, and round again. The hit button it plays next has an
+  outline in GO's next colour, and its tip names the key; the X-Touch names
+  it on its strip and display ([Show Tree mode](control-surfaces.md#show-tree-mode-audio-track), *Which hit goes next*).
 - **Its printed labels** say **H1** to **H4** and **Show 1**, as the drawing does
   ([Labels](control-surfaces.md#key-labels)).
 

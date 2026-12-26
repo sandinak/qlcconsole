@@ -893,7 +893,7 @@ private:
         bool stale = false;             ///< the patch changed: every strip worked out again at refresh()
         QList<int> levels;              ///< per strip: as last read (0-255, -1 nothing)
         QList<int> sent;                ///< per strip: the Mackie value last sent (-1 none)
-        QList<bool> tail;               ///< per strip: a hit's looks still fading out, as last seen
+        QList<bool> tail;               ///< per strip: a hit's lit as last seen (playing, or the looks it stopped fading out)
     };
     QHash<quint32, Meters> m_meters;
     QHash<quint32, QByteArray> m_meterFrames;   ///< universe -> its last finished frame read
