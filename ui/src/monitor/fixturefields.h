@@ -72,6 +72,9 @@ public:
      *  Placement, Angle, Tilt) move from their form to @p to, in order.
      *  They are shown and hidden there as before. */
     void movePlaceRows(QFormLayout *to);
+    /** Of those, the ones that say where it hangs, not how it sits there: what
+     *  a lock on the light holds. */
+    QList<QWidget *> placeFields() const;
 
     /** Fixture Properties: Max draw in two lines -- the field with a short
      *  status ("not measured"), the buttons under it -- the note that said

@@ -34,11 +34,14 @@ namespace ItemLock
     /** QGraphicsItem::data() key: true while the item's layer is locked. */
     static const int LayerLockedKey = 0x4C4B;
 
-    /** Drawn locked (red): its own lock, or its layer's. */
-    inline bool drawnLocked(const QGraphicsItem *item, bool ownLock)
-    {
-        return ownLock || (item != nullptr && item->data(LayerLockedKey).toBool());
-    }
+    /** QGraphicsItem::data() key: true while its own lock or its layer's
+     *  holds it, so the plot draws it faded. Never a light: a locked one can
+     *  still be picked and focused, and its output has to read. */
+    static const int FadedKey = 0x4C46;
+
+    /** How strongly a held thing is drawn: back from what can be moved, still
+     *  easy to read. */
+    static const qreal HeldOpacity = 0.6;
 
     /** What holds an object still, as flags: several can hold it at once. */
     enum Hold

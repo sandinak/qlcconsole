@@ -37,7 +37,8 @@ private slots:
      *  test workspace, from a double-click in the Fixture Manager and from
      *  its Fixture Properties… entry: on the plot or not, staged, a house
      *  light, a generic dimmer, a definition that is missing. A fixture not
-     *  on the plot has its position rows greyed. */
+     *  on the plot has its position rows greyed; so has a locked one, with a
+     *  line saying what holds it. */
     void fixturePropertiesOpensForEveryFixture_data();
     void fixturePropertiesOpensForEveryFixture();
 

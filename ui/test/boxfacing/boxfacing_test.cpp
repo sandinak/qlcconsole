@@ -752,7 +752,7 @@ void BoxFacing_Test::draggingTheArrowHeadTurnsTheFacingInOneUndoStep()
 }
 
 /* The handle is the head only -- never the body -- and only while it can
-   turn: selected, the plot and the fixture unlocked. It has its own
+   turn: selected, locked or not. It has its own
    cursor. With two selected, dragging one's head turns that one. */
 void BoxFacing_Test::theHandleIsOnlyTheHeadAndOnlyWhenItCanTurn()
 {
@@ -792,18 +792,47 @@ void BoxFacing_Test::theHandleIsOnlyTheHeadAndOnlyWhenItCanTurn()
     QCOMPARE(rig.props->fixtureRigProps(a->id()).panZeroDir, 90.0f);
     QCOMPARE(rig.props->fixtureRigProps(b->id()).panZeroDir, 0.0f);
 
-    // The plot locked: no handle, and a drag there turns nothing.
+    /* Locked -- the plot, the light itself or its layer -- it still turns: a
+       lock holds where a light hangs, and focusing it needs no unlocking. */
+    const quint32 layer = rig.props->fixtureLayer(a->id());
+    const QVector3D hung = rig.props->fixtureRigPosition(a->id());
+    const auto turnTo = [&](const QPoint &to) {
+        ia = rig.gv->fixtureItemForId(a->id());
+        rig.gv->scene()->clearSelection();
+        ia->setSelected(true);
+        const QPointF tipNow = ia->facingTip();
+        const QPointF head = tipNow + (cItem - tipNow) * (3.5 / QLineF(cItem, tipNow).length());
+        if (!ia->facingHandleShown() || !ia->onFacingHandle(head) || (ia->flags() & QGraphicsItem::ItemIsMovable))
+            return -1.0f;
+        dragOn(rig.gv->viewport(), rig.viewOf(ia->mapToScene(head)), rig.viewOf(ia->mapToScene(cItem)) + to);
+        return rig.props->fixtureRigProps(a->id()).panZeroDir;
+    };
+    rig.gv->setLayoutLocked(true);
+    QCOMPARE(turnTo(QPoint(0, -90)), 180.0f);
+    rig.gv->setLayoutLocked(false);
+    rig.gv->setItemLocked("fixture", a->id(), true);
+    QCOMPARE(turnTo(QPoint(-90, 0)), 90.0f);
+    rig.gv->setItemLocked("fixture", a->id(), false);
+    rig.gv->setLayerLocked(layer, true);
+    QCOMPARE(turnTo(QPoint(0, -90)), 180.0f);
+    // Alt-drag on its body, and the ] key: the same.
+    ia = rig.gv->fixtureItemForId(a->id());
+    const QPoint body = rig.viewOf(ia->mapToScene(cItem));
+    dragOn(rig.gv->viewport(), body, body + QPoint(-100, 0), Qt::AltModifier);
+    QCOMPARE(rig.props->fixtureRigProps(a->id()).panZeroDir, 90.0f);
+    rig.gv->scene()->clearSelection();
+    rig.gv->fixtureItemForId(a->id())->setSelected(true);
+    QCOMPARE(rig.gv->rotateSelectedItems(15.0), 1);
+    QVERIFY(rig.props->fixtureRigProps(a->id()).panZeroDir != 90.0f);
+    QCOMPARE(rig.props->fixtureRigPosition(a->id()), hung);
+
+    // In Operate a locked one is left alone.
+    rig.doc->setMode(Doc::Operate);
     ia = rig.gv->fixtureItemForId(a->id());
     ia->setSelected(true);
-    rig.gv->setLayoutLocked(true);
     QVERIFY(!ia->facingHandleShown());
-    const QPointF tip2 = ia->facingTip();
-    const QPointF head2 = tip2 + (cItem - tip2) * (3.5 / QLineF(cItem, tip2).length());
-    QVERIFY(!ia->onFacingHandle(head2));
-    dragOn(rig.gv->viewport(), rig.viewOf(ia->mapToScene(head2)),
-           rig.viewOf(ia->mapToScene(cItem)) + QPoint(0, -90));
-    QCOMPARE(rig.props->fixtureRigProps(a->id()).panZeroDir, 90.0f);
-    rig.gv->setLayoutLocked(false);
+    rig.doc->setMode(Doc::Design);
+    rig.gv->setLayerLocked(layer, false);
 }
 
 /* Fixture Properties' orientation diagram: its green arrow's head drags

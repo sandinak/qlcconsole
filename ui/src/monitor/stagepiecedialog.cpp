@@ -224,6 +224,15 @@ StagePieceDialog::StagePieceDialog(MonitorProperties *props, int piece, QWidget 
     sync();
 }
 
+QList<QWidget *> StagePieceDialog::placeFields() const
+{
+    QList<QWidget *> out;
+    for (QWidget *w : std::initializer_list<QWidget *>{ m_auto, m_value, m_curve, m_heightAuto, m_height })
+        if (w != nullptr)
+            out << w;
+    return out;
+}
+
 double StagePieceDialog::toDisplay(float metres) const
 {
     return double(metres) * (m_feet ? 1.0 / 0.3048 : 1.0);

@@ -164,19 +164,16 @@ void MonitorImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *
         painter->drawText(r, Qt::AlignCenter, QObject::tr("(image not found)"));
     }
 
-    const bool locked = ItemLock::drawnLocked(this, m_doc->monitorProperties()->image(m_id).locked);
     const bool selected = option->state & QStyle::State_Selected;
     if (selected)
         painter->setPen(QPen(QColor(80, 170, 255), 2));
-    else if (locked)
-        painter->setPen(QPen(QColor(200, 60, 60), 1));
     else
         painter->setPen(QPen(QColor(90, 90, 100), 1));
     painter->setBrush(Qt::NoBrush);
     painter->drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5));
 
     // Corner resize handles when selected (and not locked).
-    if (selected && !locked && (flags() & ItemIsMovable))
+    if (selected && (flags() & ItemIsMovable))
     {
         painter->setPen(QPen(QColor(80, 170, 255), 1));
         painter->setBrush(QColor(20, 30, 45));

@@ -3717,16 +3717,36 @@ bool StructureStudioView::boomResizeLocked(const Pipe *pipe) const
     MonitorProperties *props = m_doc->monitorProperties();
     if (props == nullptr)
         return false;
-    if (props->layoutLocked() || pipe->locked())
+    // The one this editor is of, edited anyway (setHoldsLifted()).
+    auto lifted = [this](Kind kind, quint32 id) { return m_holdsLifted && m_kind == kind && m_id == id; };
+    if (props->layoutLocked() && !m_holdsLifted)
         return true;
-    if (props->layer(pipe->layerId()).locked)
+    if (pipe->locked() && !lifted(PipeKind, pipe->id()))
+        return true;
+    if (layerHolds(pipe->layerId()))
         return true;
     if (const Stand *st = props->stand(pipe->standId()))
     {
-        if (st->locked() || props->layer(st->layerId()).locked)
+        if ((st->locked() && !lifted(StandKind, st->id())) || layerHolds(st->layerId()))
             return true;
     }
     return false;
+}
+
+bool StructureStudioView::layerHolds(quint32 layerId) const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
+    if (!props->layer(layerId).locked)
+        return false;
+    if (!m_holdsLifted)
+        return true;
+    quint32 own = UINT_MAX;
+    if (m_kind == StandKind)         { if (const Stand *s = props->stand(m_id)) own = s->layerId(); }
+    else if (m_kind == TowerKind)    { if (const Tower *t = props->tower(m_id)) own = t->layerId(); }
+    else if (m_kind == TrussKind)    { if (const Truss *t = props->truss(m_id)) own = t->layerId(); }
+    else if (m_kind == PlatformKind) { if (const StagePlatform *p = props->platform(m_id)) own = p->layerId(); }
+    else if (m_kind == PipeKind)     { if (const Pipe *p = props->pipe(m_id)) own = p->layerId(); }
+    return own != layerId;
 }
 
 bool StructureStudioView::fixtureMovementLocked(quint32 fid) const
@@ -3734,9 +3754,9 @@ bool StructureStudioView::fixtureMovementLocked(quint32 fid) const
     MonitorProperties *props = m_doc->monitorProperties();
     if (props == nullptr)
         return false;
-    if (props->layoutLocked())
+    if (props->layoutLocked() && !m_holdsLifted)
         return true;
-    if (props->layer(props->fixtureLayer(fid)).locked)
+    if (layerHolds(props->fixtureLayer(fid)))
         return true;
     /* A feature's lock holds IT on the stage, not the lights on it: its
        editor is where those are moved. A light on nothing has its own. */
@@ -10664,7 +10684,7 @@ StructureStudioView::RotateHandle StructureStudioView::rotateHandle() const
         return h;
     const quint32 fid = *m_highlight.constBegin();
     Fixture *fx = m_doc->fixture(fid);
-    if (fx == nullptr || fixtureMovementLocked(fid))
+    if (fx == nullptr)      // a lock holds where it hangs, not how it is turned
         return h;
 
     MonitorProperties *props = m_doc->monitorProperties();

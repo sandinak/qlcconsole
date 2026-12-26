@@ -703,16 +703,12 @@ void TargetItem::paint(QPainter *painter,
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     const bool selected = option->state & QStyle::State_Selected;
-    /* Always its own colour -- the one set in Edit Target. Locked (its own
-       lock or its layer's) is said by a red ring round the mark, the way
-       every other locked thing is outlined red: painting the whole target
-       red lost the colour, and a line drawn red read as the wrong colour. */
+    // Always its own colour, the one set in Edit Target, locked or not.
     const QColor col = m_target->color().isValid() ? m_target->color() : QColor(255, 180, 0);
-    const bool locked = ItemLock::drawnLocked(this, m_target->locked());
 
     if (StageTarget::isHandPropKind(m_target->kind()))
     {
-        paintHandProp(painter, selected, locked, col);
+        paintHandProp(painter, selected, col);
         return;
     }
 
@@ -770,18 +766,6 @@ void TargetItem::paint(QPainter *painter,
             painter->setPen(glowPen);
             painter->setBrush(Qt::NoBrush);
             painter->drawPath(curvePath);
-        }
-        if (locked)
-        {
-            QPainterPathStroker stroker;
-            stroker.setWidth(10.0);
-            stroker.setCapStyle(Qt::RoundCap);
-            stroker.setJoinStyle(Qt::RoundJoin);
-            QPen lockPen(QColor(200, 60, 60), 1.6);
-            lockPen.setStyle(Qt::DashLine);
-            painter->setPen(lockPen);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawPath(stroker.createStroke(curvePath).simplified());
         }
         QPen linePen(col, selected ? 3.5 : 2.5);
         linePen.setCapStyle(Qt::RoundCap);
@@ -901,16 +885,6 @@ void TargetItem::paint(QPainter *painter,
     painter->drawLine(QPointF(0, -arm), QPointF(0, -gap));
     painter->drawLine(QPointF(0,  gap), QPointF(0,  arm));
 
-    // Locked: a red dashed ring outside the mark.
-    if (locked)
-    {
-        QPen lockPen(QColor(200, 60, 60), 2.0);
-        lockPen.setStyle(Qt::DashLine);
-        painter->setPen(lockPen);
-        painter->setBrush(Qt::NoBrush);
-        painter->drawEllipse(QPointF(0, 0), double(kRadius) + 6.0, double(kRadius) + 6.0);
-    }
-
     // Selection glow ring
     if (selected)
     {
@@ -928,7 +902,7 @@ void TargetItem::setLabelShown(bool on)
         m_label->setVisible(on);
 }
 
-void TargetItem::paintHandProp(QPainter *painter, bool selected, bool locked, const QColor &col)
+void TargetItem::paintHandProp(QPainter *painter, bool selected, const QColor &col)
 {
     HandProps::Flame flame = HandProps::Flame::Unknown;
     if (m_target->kind() == StageTarget::Kind::Candle && m_doc != nullptr)
@@ -942,14 +916,6 @@ void TargetItem::paintHandProp(QPainter *painter, bool selected, bool locked, co
                                 .arg(m_target->name(), HandProps::flameText(flame));
         if (toolTip() != tip)
             setToolTip(tip);
-    }
-    if (locked)
-    {
-        QPen lockPen(QColor(200, 60, 60), 2.0);
-        lockPen.setStyle(Qt::DashLine);
-        painter->setPen(lockPen);
-        painter->setBrush(Qt::NoBrush);
-        painter->drawEllipse(QPointF(0, 0), 12.0, 12.0);
     }
     /* A flickering flame asks for its next frame only from here, so it
        moves only while a view is painting it: hidden, scrolled away or not
