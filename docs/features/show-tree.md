@@ -832,8 +832,10 @@ one onto a cue, or type its name, and the layer is on its lights.
   back. Moving things about never asks, because the lights are the same.
 - **If a fixture group has the same name** and other lights, typing the name
   asks which: `stage "Fountain SR"` or `fixture "Fountain SR"`.
-- In 0.6 the layer opens as a set of the same lights and plays, but no longer
-  follows the plot.
+- In 0.6 the layer opens as a set of the same lights, with the same colours
+  and levels. It no longer follows the plot, and an effect on it goes from one
+  light to the next instead of across the stage: two bars hung one above the
+  other run one after the other there, and together in 0.7.
 
 ### Group sets from older shows
 
