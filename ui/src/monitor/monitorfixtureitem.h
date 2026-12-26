@@ -243,6 +243,9 @@ public:
      *  What actually covers something underneath is this, not the text. */
     QRectF iconRect() const { return QRectF(0, 0, m_width, m_height); }
 
+    /** How far outside iconRect() a click still finds it, in item units. */
+    qreal clickMargin() const;
+
     /** Where the icon body (not the label) actually sits, in SCENE
      *  coordinates -- the one "where is this fixture drawn" a truss/pipe
      *  hit-test or attach should read. sceneBoundingRect().center() used to

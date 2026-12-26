@@ -140,6 +140,18 @@ void NetworkNodeItem_Test::releasingADragReportsTheDrop()
 
     QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
     release.setButton(Qt::LeftButton);
+    // A click: nothing was dragged, so nothing is dropped (it would snap).
+    QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+    press.setButton(Qt::LeftButton);
+    press.setButtons(Qt::LeftButton);
+    scene.sendEvent(node, &press);
+    scene.sendEvent(node, &release);
+    QCOMPARE(spy.count(), 0);
+
+    QGraphicsSceneMouseEvent move(QEvent::GraphicsSceneMouseMove);
+    move.setButtons(Qt::LeftButton);
+    scene.sendEvent(node, &press);
+    scene.sendEvent(node, &move);
     scene.sendEvent(node, &release);
     QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.first().first().value<NetworkNodeItem *>(), node);

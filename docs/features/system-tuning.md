@@ -130,7 +130,7 @@ command line) and turn off interrupt coalescing on the DMX network card
 | **Real-time DMX timer** ● | Set by the app: macOS gives it the same time-constraint priority audio apps use. Nothing to do. |
 | **No App Nap during Operate** | Behind other windows, or with the screen asleep, macOS slows an app's timers and its input to save power. **Run at full speed** turns this off during Operate. |
 | **Low Power Mode** ● | Lowers the processor's speed. System Settings ▸ Battery ▸ Low Power Mode: **Never**, or **Only on Battery** and keep the Mac plugged in. |
-| **Local Network permission** ● | Shown when the show has Art-Net or sACN outputs. If every one of them is failing, macOS has most likely refused the app the network: System Settings ▸ Privacy & Security ▸ Local Network, turn on qlcconsole, then quit and open the app again. |
+| **Local Network permission** ● | Shown when the show has Art-Net or sACN outputs. If every one of them is failing, macOS has most likely refused the app the network: System Settings ▸ Privacy & Security ▸ Local Network, turn on qlcconsole, then quit and open the app again. *Not available* while no output is sending (its network isn't here, or it is held): nothing shows yet whether macOS allows it. |
 
 ## Windows
 
@@ -155,7 +155,7 @@ Live, or close it while the show runs; the warning goes once a window of
 frames is on time again, or the view is closed. If the frames stay late with
 it closed, the show is more than this computer can compute in time.
 
-The footer's **Engine Load** chip (right-click the footer to turn it on) shows how long
+The footer's **Engine Load** chip (**View ▸ Footer** turns it on) shows how long
 each frame takes to compute. Late frames, when the computer held the timer
 up, are what this page reduces. Click the chip to list the running functions
 that cost the most per frame, each a click away from opening. The measurements behind it are in

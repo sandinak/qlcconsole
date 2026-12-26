@@ -43,6 +43,8 @@ void MidiPlugin::init()
     qDebug() << Q_FUNC_INFO;
 
     m_enumerator = new MidiEnumerator(this);
+    // The lines first: whoever hears configurationChanged() reads them.
+    connect(m_enumerator, &MidiEnumerator::configurationChanged, this, &MidiPlugin::numberInputs);
     connect(m_enumerator, SIGNAL(configurationChanged()),
             this, SIGNAL(configurationChanged()));
     m_enumerator->rescan();
@@ -108,12 +110,15 @@ void MidiPlugin::closeOutput(quint32 output, quint32 universe)
 {
     qDebug() << Q_FUNC_INFO;
 
+    // As closeInput(): the lamps of a board another universe has stay its own.
+    removeFromMap(universe, output, Output);
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().outputLine == output)
+            return;
+
     MidiOutputDevice* dev = outputDevice(output);
     if (dev != NULL)
-    {
-        removeFromMap(universe, output, Output);
         dev->close();
-    }
 }
 
 QStringList MidiPlugin::outputs()
@@ -205,35 +210,80 @@ MidiOutputDevice* MidiPlugin::outputDevice(quint32 output) const
  * Inputs
  *****************************************************************************/
 
+void MidiPlugin::numberInputs()
+{
+    const QList<MidiInputDevice *> devices = m_enumerator->inputDevices();
+    for (int i = 0; i < devices.size(); ++i)
+        devices.at(i)->setLine(quint32(i));
+}
+
 bool MidiPlugin::openInput(quint32 input, quint32 universe)
 {
-    Q_UNUSED(universe)
     qDebug() << "[MIDI] Open Input: " << input;
 
     MidiInputDevice* dev = inputDevice(input);
-    if (dev != NULL && dev->isOpen() == false)
+    if (dev == NULL)
+        return false;
+
+    addToMap(universe, input, Input);
+    // Open already: another universe is patched to this board too.
+    if (dev->isOpen() == true)
+        return true;
+
+    dev->setLine(input);
+    connectInput(dev, true);
+    if (dev->open() == false)
     {
-        connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
-                this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
-        connect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
-                this, SLOT(slotMtcTimeChanged(QVariant,quint32,uchar)));
-        connect(dev, SIGNAL(sysExReceived(QVariant,QByteArray)),
-                this, SLOT(slotSysExReceived(QVariant,QByteArray)));
-        addToMap(universe, input, Input);
-        return dev->open();
+        // Tried again later (InputPatch::reconnect()): never connected twice.
+        connectInput(dev, false);
+        return false;
     }
-    return false;
+    return true;
 }
 
 void MidiPlugin::closeInput(quint32 input, quint32 universe)
 {
     qDebug() << Q_FUNC_INFO;
 
+    /* Out of the map also when its board has gone: a line it no longer has
+       is not one it keeps open below. */
+    removeFromMap(universe, input, Input);
+
+    /* Another universe patched to this board still reads it. */
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().inputLine == input)
+            return;
+
     MidiInputDevice* dev = inputDevice(input);
     if (dev != NULL && dev->isOpen() == true)
     {
-        removeFromMap(universe, input, Input);
         dev->close();
+        connectInput(dev, false);
+    }
+}
+
+void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
+{
+    if (on)
+    {
+        /* The driver calls on a thread of its own, so slotValueChanged() is
+           queued and waits while the main thread is busy. Said at once too,
+           ahead of it: the spotter's Kill and Hold let go never wait. */
+        disconnect(m_atOnce.take(dev));
+        m_atOnce.insert(dev, connect(dev, &MidiInputDevice::valueChanged, this,
+                                     [this, dev](const QVariant &, ushort channel, uchar value) {
+                                         emit inputReadAtOnce(dev->line(), channel, value);
+                                     }, Qt::DirectConnection));
+        connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
+                this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
+        connect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
+                this, SLOT(slotMtcTimeChanged(QVariant,quint32,uchar)));
+        connect(dev, SIGNAL(sysExReceived(QVariant,QByteArray)),
+                this, SLOT(slotSysExReceived(QVariant,QByteArray)));
+    }
+    else
+    {
+        disconnect(m_atOnce.take(dev));
         disconnect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                    this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         disconnect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),

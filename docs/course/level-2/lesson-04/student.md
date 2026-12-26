@@ -17,6 +17,8 @@ words:
     means: "Where an effect is made: the browser, its settings, and **Try on** to pick the lights it plays on while you shape it. **Save in This Show…** keeps it for the whole show."
   - term: Sparkle / wave
     means: "Pixels flash at random like glitter / brightness travels across the lights."
+  - term: Finish
+    means: "On an early GO, the wave already crossing the stage runs out to its last light while the next cue starts."
   - term: Based on
     means: "The grey line under an effect's name: the effect it was made from. Built-in effects come with qlcconsole, **Mine** are saved on this computer, **This show** are the show's own palettes."
   - term: Its own colour
@@ -85,6 +87,16 @@ An effect comes in with its cue, so a sudden sparkle never jumps out of a slow b
 
 The sparkle runs as long as the cue plays (**Runs: Loop**, on the **Timing** tab in the Look Editor). Once and N times stop it after that many runs. A wave such as Breathe runs whole breaths: on **Once** it rises, falls and stops on its floor, and its **Length** is that one breath.
 
+**What if GO comes early?** Singers don't wait for a wave to end, so you may have to call the next cue while one is still crossing the stage.
+
+- **A wave** (Breathe, a phaser, a pulse) on Once finishes: it runs out to the last light while the next cue starts on your GO.
+- **An effect with no end** (a sparkle, a chase, fire) fades out.
+- **An effect that moves heads** stops, and the heads go to the next cue's position.
+
+The wave's **Timing** tab has the choice: **On the next GO: Finish the wave** or **Start over**.
+
+![The same two cues set each way: the first wave finishes, or is cut off at the GO](../../images/lesson-2-4/early-go-waves.png)
+
 **Stuck?** The search finds nothing: clear the box first. Nothing twinkles
 in the designer: **Try on** has no lights picked. No *Its own colour*: use
 the ⋯ on the **Dimmer effect** row. Not twinkling in the cue: drop it on
@@ -97,6 +109,8 @@ the **Steps** row, not the dashed box.
    given up for it?
 3. What does **its own colour** do on the Step Sparkle?
 4. Why make effect palettes in the song's folder, named for their job?
+5. The singer comes in early and you press GO with a Breathe wave halfway
+   across the stage. What do you want the first wave to do, and why?
 
 ## At home
 

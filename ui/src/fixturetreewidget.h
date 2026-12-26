@@ -100,9 +100,11 @@ public:
     /** Get a QTreeWidgetItem whose fixture ID is $id */
     QTreeWidgetItem* fixtureItem(quint32 id) const;
 
-    /** Show fixture @p id's current name and icon on every row that stands
+    /** Show fixture @p id's current name, icon and DMX address on every row that stands
      *  for it (a fixture can be listed under its universe and in groups),
-     *  and the icons of the groups it is in. On Doc::fixtureChanged(). */
+     *  and the icons of the groups it is in; the tree is built again, once
+     *  and a moment later, when it belongs in another place in it. On
+     *  Doc::fixtureChanged(). */
     void refreshFixtureName(quint32 id);
 
     /** The Used column of every group row again, from FixtureGroupUsage
@@ -110,6 +112,10 @@ public:
     void refreshGroupUses();
     /** The Used column's index; -1 without GroupUses */
     int usesColumn() const { return m_usesColumn; }
+
+    /** The Groups column (GroupCount), or -1; and its counts done again */
+    int groupsColumn() const { return m_groupsColumn; }
+    void refreshGroupCounts();
     /** Group row @a groupId's uses as a tooltip: by kind, the first ten
      *  names, then "and N more"; "Not used anywhere in the show" for none. */
     static QString usesToolTip(const QList<FixtureGroupUsage::Use> &uses);
@@ -251,7 +257,10 @@ public:
         BehavesAs        = 1 << 10,
         /** A "Used" column on each fixture group's row: how many places in
          *  the show use it (FixtureGroupUsage), the places in its tooltip */
-        GroupUses        = 1 << 11
+        GroupUses        = 1 << 11,
+        /** A "Groups" column on each fixture's row: how many groups it is in,
+         *  of both kinds, their names in its tooltip */
+        GroupCount       = 1 << 12
     };
 
     void setFlags(quint32 flags);
@@ -267,8 +276,12 @@ private:
     int m_modelColumn;
     int m_behavesColumn = -1;
     int m_usesColumn = -1;
+    int m_groupsColumn = -1;
     /** The Behaves as column of fixture @p fixture's row (BehavesAs) */
     void updateBehavesColumn(QTreeWidgetItem *item, const Fixture *fixture);
+    /** Universe and address as text: "025 - 030", "unpatched", a clash. */
+    void updateAddressColumns(QTreeWidgetItem *item, const Fixture *fixture);
+    bool m_rebuildQueued = false;
     /** The Used column of group row @a item (GroupUses) */
     void updateUsesColumn(QTreeWidgetItem *item, quint32 groupId);
     /** The column hidden while every fixture is a light, unparked (UX-23) */

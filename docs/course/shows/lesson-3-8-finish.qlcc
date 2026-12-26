@@ -2429,6 +2429,8 @@
    <Universe>0</Universe>
    <Address>213</Address>
    <Channels>12</Channels>
+   <ExcludeFade>11</ExcludeFade>
+   <ForcedHTP>11</ForcedHTP>
   </Fixture>
   <Fixture>
    <Manufacturer>American DJ</Manufacturer>
@@ -3107,6 +3109,8 @@
    <Universe>0</Universe>
    <Address>225</Address>
    <Channels>12</Channels>
+   <ExcludeFade>11</ExcludeFade>
+   <ForcedHTP>11</ForcedHTP>
   </Fixture>
   <Fixture>
    <Manufacturer>Branson</Manufacturer>
@@ -3117,6 +3121,8 @@
    <Universe>0</Universe>
    <Address>153</Address>
    <Channels>12</Channels>
+   <ExcludeFade>11</ExcludeFade>
+   <ForcedHTP>11</ForcedHTP>
   </Fixture>
   <Fixture>
    <Manufacturer>Branson</Manufacturer>
@@ -3127,6 +3133,8 @@
    <Universe>0</Universe>
    <Address>141</Address>
    <Channels>12</Channels>
+   <ExcludeFade>11</ExcludeFade>
+   <ForcedHTP>11</ForcedHTP>
   </Fixture>
   <Fixture>
    <Manufacturer>Warmdance</Manufacturer>

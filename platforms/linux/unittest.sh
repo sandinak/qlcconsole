@@ -254,6 +254,8 @@ list_tests()
         echo webaccess/test
         # The web pages' scripts (/run, /focus, the gamepad), in a QJSEngine.
         echo webaccess/test/pagescript
+        # The Virtual Console and Simple Desk in a browser.
+        echo webaccess/test/vcpage
     fi
     # The HID plugin: its scan and open threads (not built on Windows), and
     # on a Mac its GameController side.

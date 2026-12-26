@@ -887,6 +887,13 @@ public:
      *  while this is of the current session (S0) -- no refresh needed for
      *  a new session to hold it. */
     const std::shared_ptr<std::atomic<quint32> > &showStamp() const { return m_showStamp; }
+    /** Stage machinery: true while nothing but previews and editors' Tests
+     *  plays this function (through whatever function started it), so it
+     *  never moves a curtain (GenericFader::notACommand()). Unlike
+     *  previewGate() it knows no session: a list running from Design, on
+     *  timecode or on an auto-follow is a command. Kept as it was once its
+     *  sources are gone (stopping). Always worked out, Show only or not. */
+    const std::shared_ptr<std::atomic<bool> > &rehearsalGate() const { return m_rehearsalGate; }
     /** Bring previewGate() up to date if any function's sources (or any
      *  gate) changed since this one last looked; one atomic load
      *  otherwise. No Doc lookup: what each source is was settled when it
@@ -948,6 +955,10 @@ private:
         bool notTheShow = false;
         std::shared_ptr<std::atomic<bool> > parentGate;
         std::shared_ptr<std::atomic<quint32> > parentStamp;
+        /** The starting function's rehearsalGate(); @ref command latches
+         *  once it, or this source itself, was a deliberate command */
+        std::shared_ptr<std::atomic<bool> > parentRehearsal;
+        bool command = false;
         /** The Operate session it was stamped in (GenericFader::stampEpoch()
          *  when added; for a parent function's, latched from its gate): one
          *  from before this session is not the show */
@@ -968,6 +979,9 @@ private:
        one tick -- is ever the show by default. */
     std::shared_ptr<std::atomic<bool> > m_previewGate { std::make_shared<std::atomic<bool> >(true) };
     std::shared_ptr<std::atomic<quint32> > m_showStamp { std::make_shared<std::atomic<quint32> >(0) };
+    std::shared_ptr<std::atomic<bool> > m_rehearsalGate { std::make_shared<std::atomic<bool> >(false) };
+    /** rehearsalGate() worked out and stored; true when it changed */
+    bool storeRehearsalLocked();
     quint32 m_previewGateGen = 0xFFFFFFFF;
 
     QMutex m_stopMutex;
@@ -1166,7 +1180,7 @@ public:
 
 private:
     Universe::BlendMode m_blendMode;
-    int m_fadePriority;
+    std::atomic<int> m_fadePriority;    ///< set on the timer thread, read on the main one too
     int m_speedMaster;
     int m_inheritedSpeedMaster;
     std::atomic<int> m_inheritedFadeShape { 0 };

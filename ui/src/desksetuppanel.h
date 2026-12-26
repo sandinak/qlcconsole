@@ -52,7 +52,7 @@ class QLC_UI_EXPORT DeskSetupPanel final : public QWidget
     Q_OBJECT
 
 public:
-    /** Both: the Desk Roles and Hazards tabs (the Desk Set-Up window).
+    /** Both: the roles and the hazards, a tab each (the Desk Set-Up window).
      *  RolesOnly / HazardsOnly: one page, no tab bar of its own -- each is
      *  a tab of Connections ▸ Control surfaces. */
     enum Part { Both, RolesOnly, HazardsOnly };

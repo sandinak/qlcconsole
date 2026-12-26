@@ -124,6 +124,13 @@ SystemTuning::Probe SystemTuning::probeDoc(const Doc *doc)
                 if (plugin != QLatin1String("ArtNet") && plugin != QLatin1String("E1.31"))
                     continue;
                 p.networkOutputs++;
+                /* Kept for a network that isn't here, or held: it opens
+                   nothing, so it neither sends nor fails */
+                if (op->isPending())
+                {
+                    p.waitingOutputs++;
+                    continue;
+                }
                 p.dmxAddresses << op->outputName();
                 const QStringList problems = op->plugin()->outputProblems(op->output(), u->id());
                 if (problems.isEmpty() == false)

@@ -37,6 +37,8 @@
 #include "chaser.h"
 #include "scene.h"
 #include "doc.h"
+#include "mastertimer.h"
+#include "inputoutputmap.h"
 #undef protected
 #undef private
 
@@ -1382,6 +1384,99 @@ void ChaserRunner_Test::adjustIntensity()
    step just played from coming again walked past the last step (one step,
    or going backward) and named a step that doesn't exist; the next step
    shown as a round ends was one too. */
+void ChaserRunner_Test::aCrossfadeByHandHandsOver_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::newRow("from function") << int(Chaser::FromFunction);
+    QTest::newRow("blended") << int(Chaser::Blended);
+    QTest::newRow("crossfade") << int(Chaser::Crossfade);
+    QTest::newRow("blended crossfade") << int(Chaser::BlendedCrossfade);
+}
+
+void ChaserRunner_Test::aCrossfadeByHandHandsOver()
+{
+    QFETCH(int, mode);
+    const Chaser::FadeControlMode fade = Chaser::FadeControlMode(mode);
+    Doc doc(nullptr);
+    Chaser *list = new Chaser(&doc);
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *fxi = new Fixture(&doc);
+        fxi->setChannels(1);
+        fxi->setAddress(quint32(i));
+        doc.addFixture(fxi);
+        Scene *cue = new Scene(&doc);
+        cue->setValue(fxi->id(), 0, 200);
+        doc.addFunction(cue);
+        list->addStep(ChaserStep(cue->id()));
+    }
+    doc.addFunction(list);
+    auto after = [&doc](int ticks) {
+        QList<int> out;
+        for (int i = 0; i < ticks; ++i)
+        {
+            doc.masterTimer()->timerTick();
+            QList<Universe *> ua = doc.inputOutputMap()->claimUniverses();
+            ua.first()->processFaders();
+            out = { uchar(ua.first()->preGMValues().at(0)), uchar(ua.first()->preGMValues().at(1)),
+                    uchar(ua.first()->preGMValues().at(2)) };
+            doc.inputOutputMap()->releaseUniverses(false);
+        }
+        return out;
+    };
+    // What the Virtual Console's cue list does as its fader is moved
+    auto fader = [&](int from, int to, int percent) {
+        list->adjustStepIntensity(qreal(100 - percent) / 100.0, from, fade);
+        list->adjustStepIntensity(qreal(percent) / 100.0, to, fade);
+        if (list->runningStepsNumber() == 2 && (percent == 100 || percent == 0))
+        {
+            ChaserAction done;
+            done.m_action = ChaserStopStep;
+            done.m_stepIndex = percent == 100 ? from : to;
+            done.m_masterIntensity = done.m_stepIntensity = 1.0;
+            done.m_fadeMode = Chaser::FromFunction;
+            list->setAction(done);
+        }
+    };
+
+    list->start(doc.masterTimer(), FunctionParent::master());
+    QCOMPARE(after(3), (QList<int> { 200, 0, 0 }));
+    QCOMPARE(list->runningStepsNumber(), 1);
+    fader(0, 1, 30);
+    QCOMPARE(after(3), (QList<int> { 140, 60, 0 }));
+    QCOMPARE(list->runningStepsNumber(), 2);
+    QCOMPARE(list->currentStepIndex(), 0);              // not handed over yet
+
+    fader(0, 1, 0);                                     // thought better of it
+    QCOMPARE(after(3), (QList<int> { 200, 0, 0 }));
+    QCOMPARE(list->runningStepsNumber(), 1);
+    QCOMPARE(list->currentStepIndex(), 0);
+
+    fader(0, 1, 50);
+    QCOMPARE(after(3), (QList<int> { 100, 100, 0 }));
+    fader(0, 1, 100);
+    QCOMPARE(after(3), (QList<int> { 0, 200, 0 }));
+    QCOMPARE(list->runningStepsNumber(), 1);
+    QCOMPARE(list->currentStepIndex(), 1);
+
+    // The list turned down: the next one comes in under its level too
+    const int level = list->requestAttributeOverride(Function::Intensity, 0.5);
+    list->adjustAttribute(0.5, level);
+    QCOMPARE(after(2), (QList<int> { 0, 100, 0 }));
+    fader(1, 2, 50);
+    QCOMPARE(after(3), (QList<int> { 0, 50, 50 }));
+    list->adjustAttribute(0.2, level);    // both, half way over
+    QCOMPARE(after(3), (QList<int> { 0, 20, 20 }));
+    list->adjustAttribute(0.5, level);
+    fader(1, 2, 100);
+    QCOMPARE(after(3), (QList<int> { 0, 0, 100 }));
+
+    list->stop(FunctionParent::master());
+    QCOMPARE(after(3), (QList<int> { 0, 0, 0 }));
+}
+
 void ChaserRunner_Test::randomSingleStep()
 {
     Chaser *chaser = new Chaser(m_doc);
@@ -1422,4 +1517,4 @@ void ChaserRunner_Test::randomBackwardRound()
     m_chaser->setDirection(Function::Forward);
 }
 
-QTEST_APPLESS_MAIN(ChaserRunner_Test)
+QTEST_GUILESS_MAIN(ChaserRunner_Test)

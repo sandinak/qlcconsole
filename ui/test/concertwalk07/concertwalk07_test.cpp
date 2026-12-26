@@ -70,6 +70,7 @@
 #include "inputoutputmap.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturedef.h"
+#include "qlcphysical.h"
 #include "fixturegroup.h"
 #include "grouphead.h"
 #include "qlcpoint.h"
@@ -687,6 +688,11 @@ void buildConcertShow(Doc *doc, ConcertShow *show, Rig *rig)
         Fixture *c = place(doc, plz, "16CH", "AT1-PLZ", 1, 460, 0.0f, 500.0f, 3.0f);
         Fixture *d = place(doc, scorpion, "10-Channel", "Pattern Laser", 1, 480, 0.0f, 400.0f, 3.5f);
         QVERIFY(a && b && c && d);
+        // A class 2 for the stand-in: with none given it is a hazard, which
+        // takes only its cue's own levels, never an effect's.
+        QLCPhysical ph = d->fixtureDef()->physical();
+        ph.setLaserClass(QLCPhysical::LaserClass2);
+        d->fixtureDef()->setPhysical(ph);
         rig->lasers << a << b << c;
         rig->patternLaser << d;
     }

@@ -42,6 +42,7 @@
     <file alias="images/board-maizedmx.png">../../docs/images/board-maizedmx.png</file>
     <file alias="images/board-faderport-2.png">../../docs/images/board-faderport-2.png</file>
     <file alias="images/board-x-touch.png">../../docs/images/board-x-touch.png</file>
+    <file alias="images/board-x-touch-one.png">../../docs/images/board-x-touch-one.png</file>
     <file alias="images/board-lpd8-mk2.png">../../docs/images/board-lpd8-mk2.png</file>
     <file alias="images/board-icon-p1-m.png">../../docs/images/board-icon-p1-m.png</file>
     <file alias="images/board-pmj-black-1.png">../../docs/images/board-pmj-black-1.png</file>
@@ -51,7 +52,9 @@
     <file alias="images/before-the-house-opens.png">../../docs/images/before-the-house-opens.png</file>
     <file alias="images/connections-by-universe.png">../../docs/images/connections-by-universe.png</file>
     <file alias="images/connections-devices-tab.png">../../docs/images/connections-devices-tab.png</file>
+    <file alias="images/early-go-waves.png">../../docs/images/early-go-waves.png</file>
     <file alias="images/effects-stack-checker.png">../../docs/images/effects-stack-checker.png</file>
+    <file alias="images/fixture-editor-hazard.png">../../docs/images/fixture-editor-hazard.png</file>
     <file alias="images/fixture-manager-grid-editor.png">../../docs/images/fixture-manager-grid-editor.png</file>
     <file alias="images/fixture-manager-groups.png">../../docs/images/fixture-manager-groups.png</file>
     <file alias="images/focus-calls-dialog.png">../../docs/images/focus-calls-dialog.png</file>

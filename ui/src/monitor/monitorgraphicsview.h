@@ -23,8 +23,10 @@
 #include <climits>
 #include <QElapsedTimer>
 #include "monitorproperties.h"
+#include "plotstack.h"
 #include "showtreecontroller.h"
 #include "../qlcui_export.h"
+#include <QPointer>
 #include <QGraphicsView>
 #include <QTimer>
 #include <QDragEnterEvent>
@@ -42,6 +44,7 @@
 #include "function.h"
 #include "structureduplicate.h"
 #include "stagetarget.h"
+#include "truss.h"
 #include "shapehandles.h"
 
 class ContextMenu;
@@ -59,10 +62,12 @@ class NetworkReceiverItem;
 class NetworkRunItem;
 class QTimer;
 class TargetItem;
+class QMenu;
 class MonitorImageItem;
 class FreeStringHandles;
 struct StringAnchor;
 class Doc;
+namespace ContextMenus { struct RigPlace; }
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -398,6 +403,9 @@ public:
      *  two that did not know about the toggle put hidden fixtures straight back
      *  on the next refresh. */
     bool fixtureItemShouldBeVisible(quint32 fid) const;
+    /** Whether hazard @p fid's ring and tag are drawn though its item is
+     *  not (behind a structure's count, or fixtures not shown) */
+    bool hazardMarkedWhileHidden(quint32 fid) const;
 
     /** Hide a structure's own fixtures when they bury it, and say how many.
      *
@@ -407,7 +415,9 @@ public:
      *  STRUCTURE, per VIEW, and all-or-nothing: measure what fraction of the
      *  structure its own fixtures cover on screen, and above the threshold
      *  replace them with a count. All-or-nothing matters -- deciding fixture by
-     *  fixture would make them blink in and out as things move.
+     *  fixture would make them blink in and out as things move. Zoomed in is the
+     *  exception (fixturesPickableAtZoom()): each light with a spot of its own to
+     *  click is drawn, and the count is of the ones still hidden.
      *
      *  With "Fixtures on the rig" unchecked the badge always appears on any
      *  structure carrying fixtures, so the rig never silently loses them. */
@@ -417,7 +427,8 @@ public:
      *  Unioned, so overlapping fixtures are not counted twice. */
     double structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                           QList<quint32> *fixturesOut = nullptr,
-                                          double *stackFactorOut = nullptr) const;
+                                          double *stackFactorOut = nullptr,
+                                          QRegion *clickableOut = nullptr) const;
 
     /** Fixtures whose stored position lies outside the stage grid.
      *
@@ -571,6 +582,8 @@ public:
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
     void blockingChanged();
+    /** A move is tried part way (a board, the Show Tree): the targets only. */
+    void targetsPreviewed();
     /** Stack target readouts that would print over each other (screen px). */
     void stackTargetReadouts();
     /** The names of targets at one spot, one over the other. */
@@ -624,15 +637,50 @@ public:
     } m_lineDrag;
 
     /** Blocking (docs/design/BLOCKING.md): the targets in the blocking the
-     *  Studio shows (BlockingView), a dashed ghost at Default for each one
+     *  Studio shows (BlockingView), a dashed ghost at its home for each one
      *  moved in it, and a drag that writes the set, not Default. */
     QList<QGraphicsItem *> m_blockingGhosts;
     void updateBlockingGhosts();
-    /** Move @p moved to where their items were dropped, in set @p set. */
-    void moveTargetsInBlocking(const QList<class TargetItem *> &moved, quint32 set);
+    /** A drag of targets, by what it is for (docs/design/BLOCKING.md, "Moves
+     *  in a cue"): their homes; the open cue, while Record Moves in Cue is
+     *  on; a set picked by hand; or nothing until the person says which,
+     *  when the open cue already moves one of @p targets. */
+    enum class DragFor { Home, Cue, Set, Ask };
+    DragFor dragFor(const QList<quint32> &targets) const;
+    /** Where each target was dropped, metres, in the blocking shown. */
+    typedef QList<QPair<quint32, QVector3D>> TargetDrops;
+    TargetDrops targetDrops(const QList<class TargetItem *> &moved, quint32 set) const;
+    /** Move targets to where they were dropped: in set @p set, their homes
+     *  there, or in cue @p cue. One undo step each. */
+    void moveTargetsInBlocking(const TargetDrops &drops, quint32 set);
+    void moveTargetHomes(const TargetDrops &drops);
+    void recordTargetsInCue(const TargetDrops &drops, quint32 cue);
+    /** Run @p change on a set standing as the blocking shown does, and
+     *  record what it changed in @p cue: one step, on the plot's undo and
+     *  the Show Tree's. False when nothing changed. */
+    bool recordInCue(quint32 cue, const std::function<void(quint32 set)> &change, const QString &label = QString());
+    /** The Show Tree's last step, on the plot's undo too. */
+    void pushTreeUndo();
+    /** The cue in edit when the plot shows it (Design), else invalid. */
+    quint32 shownCue() const;
+    /** The open cue moves these: nothing is changed, and a menu at the drop
+     *  asks for the home or the cue. */
+    void askWhatDragIsFor(const TargetDrops &drops);
+    void askWhatChangeIsFor(const QList<quint32> &ids, const std::function<void()> &home,
+                            const std::function<void(quint32 cue)> &record);
+    /** Change who holds props @p ids, or put them down, where dragFor()
+     *  says: @p change is run on that blocking. */
+    void changeHold(const QList<quint32> &ids, const std::function<void(quint32 set)> &change);
+    QPointer<QMenu> m_moveAsk;
     /** Change line @p t's points in set @p set with @p edit; one undo step. */
     void editBlockedLine(StageTarget *t, quint32 set,
                          const std::function<QVector<QVector3D>(QVector<QVector3D>)> &edit);
+    /** Record line @p t with @p points in cue @p cue. */
+    void recordLineInCue(StageTarget *t, const QVector<QVector3D> &points, quint32 cue);
+    /** The open cue moves line @p t and nothing is recording: its points
+     *  stay, and a notice says why (once a drag). */
+    bool refuseLineEdit(const StageTarget *t);
+    quint32 m_lineRefused = 0xFFFFFFFF;
 
     /** Props someone holds (BLOCKING.md; monitorgraphicsview_heldprops.cpp):
      *  a staff or candle item drawn as itself, standing on the deck or in
@@ -650,6 +698,10 @@ public:
     void addOffStageItems(ContextMenu &cm, const QList<quint32> &targets);
     /** One undo step (TargetBlock): @p ids off stage in @p set, or back on. */
     bool setTargetsOffStage(const QList<quint32> &ids, quint32 set, bool off);
+public:
+    /** Record Moves in Cue on, with targets @p targets selected. False when
+     *  there is no cue to record in. */
+    bool startRecordingMoves(const QList<quint32> &targets);
     /** Switch the plot to blocking @p set and select target @p id there. */
     void moveTargetInBlocking(quint32 id, quint32 set);
     /** Whether any hand prop is held by someone (their items follow a move). */
@@ -665,7 +717,7 @@ public:
     void updateFollowSpotOverlay();
     /** The overlay's items (a ring, a label, a line a head): for tests. */
     QList<QGraphicsItem *> followSpotOverlayItems() const { return m_followItems; }
-    /** The blocking's "(Default)" rings, links and labels: for tests. */
+    /** The blocking's "(home)" rings, links and labels: for tests. */
     QList<QGraphicsItem *> blockingGhostItems() const { return m_blockingGhosts; }
     /** Keep @p item -- a label on a backing, its text a child of it -- upright
      *  as a whole while the view is turned (refreshLabelRotations()). */
@@ -685,6 +737,18 @@ public:
      *  organizational layer's visible/locked state. Call after any layer change
      *  or global-lock toggle, and at the end of each item-rebuild path. */
     void refreshItemLayerState();
+
+    /** Everything on the plot and in Plot Layers, "kind:id" ("group:3" for a
+     *  group), as the list orders it: top first (PlotStack). */
+    QStringList plotOrder() const;
+    /** Draw what the list has on top on top, and so take its clicks -- in the
+     *  Top view of a show whose list order draws. scheduleDrawOrder() does it
+     *  once, soon, after whatever is changing the plot now. */
+    void applyDrawOrder();
+    void scheduleDrawOrder();
+    /** Have an older show, drawn by kind until now, draw by its list,
+     *  its layers in the order they were left. */
+    void orderPlotByList();
 
     /** Assign every currently-selected map item (fixture / truss / platform /
      *  target / power source) to the given organizational layer, then refresh.
@@ -713,8 +777,10 @@ public:
      *  items select and move together. */
     int groupSelectedItems();
 
-    /** Ungroup every group represented in the current selection; returns the
-     *  number of items ungrouped. */
+    /** The outermost group of each thing selected, once each. */
+    QList<quint32> selectedTopGroups() const;
+    /** Delete those groups and keep what is in them, one undo step; returns
+     *  the number of items let out. A locked one stays, and says why. */
     int ungroupSelectedItems();
 
     /** Turn the selection about the vertical by @p deg (+X toward +Y, the
@@ -804,6 +870,8 @@ public:
      *  nested sub-groups). Used by the Layers tree when a group folder is
      *  clicked. */
     void selectItemsInGroup(quint32 gid);
+    /** The same, chosen by hand: whoever follows the plot's selection does */
+    void selectStageGroup(quint32 gid);
 
     /** The plot group Select Group picks for an item: the folder it is filed
      *  in (for a truss or riser, the one around its own parts group); 0 when
@@ -866,6 +934,12 @@ public:
         QList<quint32> looseFixtures;                   ///< with them: the fixture rows picked
     };
 
+    /** The plot's own way with the canon's fixture and group menu, for
+     *  @p lights: for its items, and the rows of Plot Layers. */
+    ContextMenus::RigPlace rigPlace(const QList<quint32> &lights);
+    /** Off the plot, still in the show: one undo step. */
+    void removeFixturesFromPlot(const QList<quint32> &fixtures);
+
     /** The WHOLE right-click menu for one item, identical in the plot and in
      *  the Layers list apart from the one action that says where it is. By
      *  the canon (docs/design/CONTEXT_MENUS.md): the plot's own on top --
@@ -876,14 +950,16 @@ public:
     void buildItemMenu(class QMenu *menu, const QString &kind, quint32 id,
                        const MenuPlace &place, const QPointF &scenePos = QPointF());
 
-    /** Section 3 on its own, for rows with no single item (a folder, a layer). */
-    /** @a selectionItems: the selection-shaped items go there instead
-     *  (the plot puts them under Selection ▸); null: on @a menu. */
-    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects,
-                              QList<class QAction *> *selectionItems = nullptr);
+    /** Group ▸ and Move to Plot Layer ▸ for what is selected, on a row with no
+     *  single item (a layer). */
+    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
+    /** Move to Plot Layer ▸ alone. */
+    void fillLayerMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
 
     /** What is selected on the plot, as kind/id pairs. */
     QList<QPair<QString, quint32> > selectedMapObjects() const;
+    /** Everything in Stage Group @p gid, at any level. */
+    QList<QPair<QString, quint32> > objectsInGroup(quint32 gid) const;
 
     /** Select again what selectedMapObjects() gave before items were rebuilt. */
     void keepMapSelection(const QList<QPair<QString, quint32> > &selected);
@@ -951,8 +1027,23 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
-    /** Lock / Unlock Stage Group “name” for the outermost one @p gid is in. */
+    /** Run @p change; whatever steps it records are undone together. */
+    void asOneUndo(const std::function<void()> &change);
+    /** Lock Stage Group “name” for the outermost one @p gid is in. */
     void addGroupLockAction(QMenu *menu, quint32 gid);
+    /** The outermost Stage Group @p gid is in, itself included; 0: none. */
+    quint32 outerStageGroup(quint32 gid) const;
+    /** An Unlock, by name, for each lock that holds @p objects: their plot
+     *  layers, their Stage Groups, what lights are mounted on, their own.
+     *  One is an item, several are in Unlock ▸, none adds nothing.
+     *  @p stages: those Stage Groups were picked, whole. @p wholeGroups: the
+     *  objects are the lights of fixture groups picked whole. @p mounts: say
+     *  what lights are mounted on too, and offer its editor -- a mount is no
+     *  lock, they move there. */
+    void addUnlocks(QMenu *menu, const QList<QPair<QString, quint32> > &objects,
+                    const QList<quint32> &stages = QList<quint32>(), bool wholeGroups = false, bool mounts = false);
+    /** While the whole plot is locked: a greyed line that says so. */
+    void addHeldByPlot(QMenu *menu);
     /** Lock or unlock the object itself; its layer is left as it is. */
     void setItemLocked(const QString &kind, quint32 id, bool locked);
     /** Lock or unlock a layer, as one undo step. Unlocking frees everything on
@@ -985,6 +1076,9 @@ public:
      *  and the truss's count bubble, which counts the fixtures it can see,
      *  never changed. */
     void ensureFixtureOnPlot(quint32 fid);
+
+    /** The plot layer @p kind / @p id is on; UINT_MAX when it is not drawn. */
+    quint32 objectLayer(const QString &kind, quint32 id) const;
 
     /** Reparent a set of (kind,id) items to a layer (loose, ungrouped). */
     void reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId);
@@ -1157,7 +1251,9 @@ public:
     class HazardViz *hazardViz() const { return m_hazardViz; }
 
 private:
+    static QList<QPair<QString, quint32> > objectsOf(const QList<QGraphicsItem *> &items);
     class HazardViz *m_hazardViz = nullptr;
+    class OnViewTag *m_onView = nullptr;    //!< the camera tag (OnView::now())
     /** Viewport size the grid was last fitted to. The scale is derived from
      *  the widget's dimensions, so any size we have NOT fitted to is a scale
      *  that does not match the window -- which is what "opens zoomed in" was.
@@ -1219,6 +1315,8 @@ protected:
     void applySnapToAllItems();
 
 public:
+    /** Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z in @p w are this view's undo and redo. */
+    void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
     /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
@@ -1404,18 +1502,19 @@ private:
     /** The assembly a double-click went into: a click on its parts picks
      *  one part until Escape or a click outside it. 0: none. */
     quint32 m_enteredAssembly = 0;
+    /** The rows picked are taken as they are: no assembly added around them. */
+    bool m_exactPick = false;
+    void enterPickedAssembly();
     void leaveAssembly();
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */
     QString similarKey(const QString &kind, quint32 id) const;
-    /** Select Group, in @p cm's Selection section, when the item is in one. */
-    void addSelectGroup(ContextMenu &cm, const QString &kind, quint32 id);
     /** What a menu action on (@p kind, @p id) acts on: the selection when it
      *  was right-clicked inside it, else the item alone. */
     QList<QPair<QString, quint32> > menuObjects(const QString &kind, quint32 id) const;
     /** How many things @p objects are: an assembly's parts count once. */
     int itemUnits(const QList<QPair<QString, quint32> > &objects) const;
-    /** Lock / Unlock Position, or Lock N Items for the selection: one undo. */
+    /** Lock Position, or Lock N Items for the selection: one undo. */
     void addLockAction(QMenu *menu, const QString &kind, quint32 id);
 
     /** Scene-pixel Y of the floor (Z=0) line — bottom of the grid — used as the
@@ -1430,6 +1529,10 @@ private:
 signals:
     /** A layer was shown, hidden or locked: what the plot shows changed. */
     void layerStateChanged();
+
+    /** Fixtures were put on the plot or taken off it, whoever did it: a drop,
+     *  a paste, a show opening, undo. Once per fixture, so coalesce. */
+    void plottedFixturesChanged();
 
     /** Something was pushed onto, or undone from, the undo stack. */
     void undoChanged();
@@ -1572,7 +1675,8 @@ signals:
 
 private:
     /** Aim targets may move: the plot is open, or they stay adjustable. */
-    bool targetsFreeOfPlotLock() const { return !m_layoutLocked || m_targetsAdjustableWhenLocked; }
+    bool targetsFreeOfPlotLock() const 
+    { return !m_layoutLocked || m_targetsAdjustableWhenLocked || m_recordingMoves; }
     /** A rubber band passes layer-locked objects by (they're click-through). */
     void dropLayerLockedFromRubberBand();
 
@@ -1646,6 +1750,18 @@ private:
     QHash<int, class StagePieceItem *> m_stagePieceItems;
     /** The apron's own deck, drawn as a deck but picked as the apron piece. */
     PlatformItem *m_apronDeckItem = nullptr;
+
+    /** A thing Plot Layers lists, with what draws it here (last) and what is
+     *  picked over that, and its kind's own z. */
+    struct PlotThing : PlotStack::Thing
+    {
+        double z = 0.0;
+        QList<QGraphicsItem *> items;
+    };
+    QList<PlotThing> plotThings() const;
+    bool m_drawOrderQueued = false;
+    bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
+    int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
@@ -1767,6 +1883,9 @@ private:
      *  sweep — otherwise every plain click would re-persist (and dirty) the
      *  current selection's positions for no reason. */
     QPoint m_pressViewPos;
+    /** The press has gone the drag distance with an item under it: only then
+     *  does anything move (see mouseMoveEvent()). */
+    bool m_dragBegun = false;
     quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone (or house area) being dragged
     bool m_zoneDragHouse = false;       //!< m_zoneDragId is a house area
     QList<class ZoneItem*> m_houseItems;
@@ -1794,6 +1913,18 @@ private:
     /** Whether a drag on @p item may move it: its own movable rule. */
     static bool itemDraggable(const QGraphicsItem *item);
 
+    /** Where a fixture is, whatever holds it: its position in the top view, the
+     *  one stored (height too), its mount and its Layers group. */
+    struct FixturePlace {
+        QPointF real;
+        QVector3D stored;
+        FixtureRigProps mount;
+        quint32 group = 0;
+    };
+    /** Where @p fid is now. */
+    FixturePlace fixturePlace(quint32 fid, const MonitorFixtureItem *item) const;
+    /** Put it back there. */
+    void restoreFixturePlace(quint32 fid, const FixturePlace &was);
     /** Tagged undo entry — covers fixture moves, truss moves and stage-feature
      *  pastes so that Ctrl+Z replays operations in the order they were
      *  performed. */
@@ -1821,7 +1952,7 @@ private:
         int batch = 0;
         QList<QPair<QString, quint32> > itemKeys;     ///< type == ItemMove
         QList<QPointF>                  itemOrigins;  ///< type == ItemMove, parallel
-        QHash<quint32, QPointF>   fixturePositions; ///< type == FixtureMove
+        QHash<quint32, FixturePlace> fixturePlaces; ///< type == FixtureMove
         QHash<quint32, QVector3D> trussOrigins;     ///< type == TrussMove
         QHash<quint32, QPointF>   platformOrigins;  ///< type == PlatformMove (metres)
         QHash<quint32, QPointF>   targetPositions;  ///< type == TargetMove (metres)
@@ -1842,6 +1973,8 @@ private:
         StructureDuplicate::Undo dupUndo;           ///< type == DuplicateSetup
         quint32 blockingSet = 0;                    ///< type == TargetBlock
         QHash<quint32, StageTarget::Blocked> targetBlocked; ///< type == TargetBlock
+        QHash<quint32, QHash<quint32, StageTarget::Blocked>> targetMoves; ///< TargetMove: where cues moved it
+        quint64 treeStep = 0;                       ///< a Callback that undoes this Show Tree step
     };
     bool m_patchWasLocked = false;
     std::function<void(const QByteArray &)> m_rigRestorer;
@@ -1869,10 +2002,11 @@ private:
      *  a multi-selection that was active when the user double-clicked. */
     QList<QGraphicsItem *> m_savedSelection;
     bool m_targetsAdjustableWhenLocked = false;
+    bool m_recordingMoves = false;      ///< Record Moves in Cue: the plot's lock holds homes, not a cue's moves
 
     /** Positions snapshot taken at move-start, committed to m_moveUndo on
      *  drop if anything actually moved. */
-    QHash<quint32, QPointF> m_pendingMoveUndo;
+    QHash<quint32, FixturePlace> m_pendingMoveUndo;
 
     /** Guards extendSelectionToGroups() against the re-entrant selectionChanged
      *  it triggers while adding group-mates to the selection. */
@@ -2067,6 +2201,21 @@ private:
     /** Above this fraction, a structure's fixtures are replaced by a count. */
     static constexpr double kBuryThreshold = 0.40;
 
+    /** Zoomed in at least this far (1 = the whole stage), those with room to
+     *  be clicked are drawn after all. */
+    static constexpr double kShowLightsZoom = 1.5;
+    /** Which of @p fids, on a structure that takes clicks over @p structure
+     *  (screen pixels), can each be clicked at this zoom. */
+    QSet<quint32> fixturesPickableAtZoom(const QList<quint32> &fids,
+                                         const QRegion &structure) const;
+    /** The zoom changed: recount soon, if it could matter. */
+    void scheduleCountsForZoom();
+    QSet<quint32> m_shownByZoom;        ///< crowded, but drawn at this zoom
+    bool m_anyCrowded = false;          ///< a structure is over kBuryThreshold
+    bool m_keptWhileSelected = false;   ///< one is drawn only as it is selected
+    bool m_zoomCountsPending = false;
+    double m_countsZoom = 1.0;          ///< the zoom the counts were made at
+
     /** ...or this many fixtures deep on the same footprint. Eight strips up a
      *  step's face land on ONE spot from above: their union is a single strip,
      *  so coverage alone can never speak for them, while their summed area is
@@ -2167,9 +2316,9 @@ public:
     /* Group ▸ (docs/features/lighting-studio.md "Grouping stage features"):
        the plot's own groups -- folders in Plot layers -- from a right-click
        on the plot, an object, or a Studio canvas. */
-    /** Fill @p menu (the Group submenu) for @p objects: New Group (Ctrl+G),
-     *  the groups on their layer to add them to, Remove from Group. What a
-     *  locked group, layer or plot stops is greyed with the reason. */
+    /** Fill @p menu (the Group submenu) for @p objects: GroupMenu's, as
+     *  everywhere, with Ctrl+G on the one it makes. What a locked group,
+     *  layer or plot stops is greyed with the reason. */
     void fillGroupMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
     /** Why @p objects can't go in a Stage Group together, or empty: lights
      *  in different Stage Groups or on different features would be pulled
@@ -2203,11 +2352,16 @@ public:
     /** newGroupFrom() with an automatic name, no dialog (Ctrl+G, Group ▸ New
      *  Group); emits groupCreated() so Plot layers can rename it in place. */
     quint32 newGroupNow(const QList<QPair<QString, quint32> > &objects);
+    /** A new group where group @p gid is, with that one in it, whole; its id,
+     *  or 0. One undo step; emits groupCreated(). */
+    quint32 newGroupAround(quint32 gid);
     /** Add @p objects to group @p gid; how many moved. One undo step. */
     int addToGroup(const QList<QPair<QString, quint32> > &objects, quint32 gid);
     /** Take @p objects out of the group they are in (one level out, on the
      *  same layer); how many moved. One undo step. */
     int removeFromGroup(const QList<QPair<QString, quint32> > &objects);
+    /** Take the group @p gid, whole, out of the group it is in (one level out). */
+    bool moveGroupOut(quint32 gid);
     /** The group @p kind / @p id is filed in, as Plot layers shows it. */
     quint32 filedGroupOf(const QString &kind, quint32 id) const;
 private:

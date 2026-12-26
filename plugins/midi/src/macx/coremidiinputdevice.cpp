@@ -165,7 +165,7 @@ bool CoreMidiInputDevice::open()
             m_inPort = 0;
         }
     }
-    return true;
+    return m_inPort != 0;
 }
 
 void CoreMidiInputDevice::close()

@@ -113,12 +113,12 @@ STARTED=$(grep -c 'Starting startup function' "$OUT" 2>/dev/null)
 echo "PRE_OUTPUTS_OPENED=$OPENED"
 echo "PRE_UNIVERSES_PATCHED=$PATCHED"
 echo "PRE_STARTUP_FUNCTION=$STARTED"
-[ "$OPENED" -gt 0 ] || { kill -TERM $APP 2>/dev/null; die "no ArtNet outputs opened (plugins missing? see TODO: Linux PLUGINDIR trap)"; }
+[ "$OPENED" -gt 0 ] || { kill -KILL $APP 2>/dev/null; die "no ArtNet outputs opened (plugins missing? see TODO: Linux PLUGINDIR trap)"; }
 
 PKTS=$(capture_pkts "$IFACE" "$IP" 6)
 echo "PRE_PACKETS_6S=$PKTS"
 if [ "${PKTS:-0}" -eq 0 ]; then
-    kill -TERM "$APP" 2>/dev/null
+    kill -KILL "$APP" 2>/dev/null
     die "engine is not transmitting -- a punctuality verdict here would be meaningless"
 fi
 
@@ -136,7 +136,8 @@ while [ "$(date +%s)" -lt $(( start + SECS )) ]; do
     /bin/sleep 3
 done
 elapsed=$(( $(date +%s) - start ))
-kill -TERM "$APP" 2>/dev/null; wait "$APP" 2>/dev/null
+# KILL: in Operate a TERM only writes a recovery copy, and the app runs on.
+kill -KILL "$APP" 2>/dev/null; wait "$APP" 2>/dev/null
 
 python3 - "$OUT" "$elapsed" "$cpun" "$cpusum" "$peakcpu" "$peakrss" "$PKTS" <<'PY'
 import re, sys

@@ -1076,7 +1076,7 @@ void Workbench_Test::operateRunsWhatIsLoadedAndStopsOnlyItsOwn()
     QCOMPARE(wb.m_operateFunction, a->id());
     QCOMPARE(wb.liveName(), QString("A"));
     QVERIFY(wb.m_onRig->text().contains("Live: A"));
-    QCOMPARE(wb.m_playBtn->text(), QString("Back to Blind"));
+    QCOMPARE(wb.m_playBtn->text(), QString("Take Off Stage"));
 
     // Something started elsewhere (a VC button) plays alongside.
     elsewhere->start(m_doc->masterTimer(), vcButton);
@@ -1139,7 +1139,8 @@ void Workbench_Test::operateIsBlindUntilPlayLive()
     QVERIFY(QTest::qWaitForWindowExposed(&wb));
     QSignalSpy spy(&wb, &Workbench::playLiveChanged);
     wb.load(a->id());
-    QVERIFY(wb.m_onRig->text().startsWith("Blind"));
+    // Not on stage -- "Blind" only while Blind is on (2026-12-25).
+    QVERIFY2(wb.m_onRig->text().startsWith("Not on stage"), qPrintable(wb.m_onRig->text()));
 
     // An edit while Blind: the universe keeps what the show has (0).
     a->setValue(f1, 0, 150);

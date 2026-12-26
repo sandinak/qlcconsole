@@ -1018,6 +1018,114 @@ void VCCueList_Test::submasterWorksAfterSliderModeRoundTrip()
     m_doc->inputOutputMap()->releaseUniverses(false);
 }
 
+/** Four cues, each a channel of its own at full, held until the next */
+static Chaser *fourCues(Doc *doc)
+{
+    Fixture *fxi = new Fixture(doc);
+    fxi->setUniverse(0);
+    fxi->setAddress(0);
+    fxi->setChannels(4);
+    doc->addFixture(fxi);
+
+    Chaser *chaser = new Chaser(doc);
+    chaser->setDuration(Function::infiniteSpeed());
+    for (quint32 ch = 0; ch < 4; ++ch)
+    {
+        Scene *scene = new Scene(doc);
+        scene->setValue(fxi->id(), ch, UCHAR_MAX);
+        doc->addFunction(scene);
+        chaser->addStep(ChaserStep(scene->id()));
+    }
+    doc->addFunction(chaser);
+    return chaser;
+}
+
+/** What the four channels send, a few frames on */
+static QList<int> sent(Doc *doc)
+{
+    QList<int> levels;
+    for (int i = 0; i < 4; ++i)
+    {
+        doc->masterTimer()->timerTick();
+        QList<Universe *> universes = doc->inputOutputMap()->claimUniverses();
+        universes[0]->processFaders();
+        levels.clear();
+        for (int ch = 0; ch < 4; ++ch)
+            levels << universes[0]->postGMValue(ch);
+        doc->inputOutputMap()->releaseUniverses(false);
+    }
+    return levels;
+}
+
+void VCCueList_Test::theSideFaderCrossfadesByHand()
+{
+    VCFrame *contents = VirtualConsole::instance()->contents();
+    VCCueList *cl = new VCCueList(contents, m_doc);
+    VirtualConsole::instance()->setupWidget(cl, contents);
+    cl->setSideFaderMode(VCCueList::Crossfade);
+    cl->setChaser(fourCues(m_doc)->id());
+    m_doc->showControl()->setGoGuardMs(0);
+
+    m_doc->setMode(Doc::Operate);
+    cl->slotPlayback();
+    QCOMPARE(sent(m_doc), QList<int>({255, 0, 0, 0}));
+
+    // Down: the next cue comes in as this one goes out, and takes over
+    cl->m_sideFader->setValue(60);
+    QCOMPARE(sent(m_doc), QList<int>({153, 102, 0, 0}));
+    cl->m_sideFader->setValue(20);
+    QCOMPARE(sent(m_doc), QList<int>({51, 204, 0, 0}));
+    cl->m_sideFader->setValue(0);
+    QCOMPARE(sent(m_doc), QList<int>({0, 255, 0, 0}));
+    QCOMPARE(m_doc->function(cl->chaserID())->isRunning(), true);
+
+    // Up again: on to the one after, not back
+    cl->m_sideFader->setValue(40);
+    QCOMPARE(sent(m_doc), QList<int>({0, 153, 102, 0}));
+    cl->m_sideFader->setValue(100);
+    QCOMPARE(sent(m_doc), QList<int>({0, 0, 255, 0}));
+
+    // Part way and back again: the cue that was on stays on
+    cl->m_sideFader->setValue(70);
+    QCOMPARE(sent(m_doc), QList<int>({0, 0, 179, 77}));
+    cl->m_sideFader->setValue(100);
+    QCOMPARE(sent(m_doc), QList<int>({0, 0, 255, 0}));
+
+    // GO still steps a list worked by hand
+    cl->slotNextCue();
+    QCOMPARE(sent(m_doc), QList<int>({0, 0, 0, 255}));
+}
+
+void VCCueList_Test::theSideFaderPicksCues()
+{
+    VCFrame *contents = VirtualConsole::instance()->contents();
+    VCCueList *cl = new VCCueList(contents, m_doc);
+    VirtualConsole::instance()->setupWidget(cl, contents);
+    cl->setSideFaderMode(VCCueList::Steps);
+    cl->setChaser(fourCues(m_doc)->id());
+    // Steps this close together are a double GO to the guard; not its test
+    m_doc->showControl()->setGoGuardMs(0);
+
+    m_doc->setMode(Doc::Operate);
+    cl->slotPlayback();
+    QCOMPARE(sent(m_doc), QList<int>({255, 0, 0, 0}));
+
+    // A quarter of its travel to a cue, the last at the bottom
+    cl->m_sideFader->setValue(150);
+    QCOMPARE(sent(m_doc), QList<int>({0, 255, 0, 0}));
+    cl->m_sideFader->setValue(140);
+    QCOMPARE(sent(m_doc), QList<int>({0, 255, 0, 0}));
+    cl->m_sideFader->setValue(0);
+    QCOMPARE(sent(m_doc), QList<int>({0, 0, 0, 255}));
+    cl->m_sideFader->setValue(255);
+    QCOMPARE(sent(m_doc), QList<int>({255, 0, 0, 0}));
+
+    // A GO moves the fader to the cue it's on, and starts nothing by it
+    cl->slotNextCue();
+    QCOMPARE(sent(m_doc), QList<int>({0, 255, 0, 0}));
+    QVERIFY(cl->m_sideFader->value() <= 191 && cl->m_sideFader->value() >= 128);
+}
+
 void VCCueList_Test::input()
 {
     QWidget w;

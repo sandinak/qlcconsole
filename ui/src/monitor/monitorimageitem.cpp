@@ -193,6 +193,7 @@ QVariant MonitorImageItem::itemChange(GraphicsItemChange change, const QVariant 
 void MonitorImageItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
     m_resizeCorner = 0;
+    m_dragMoved = false;
     if ((flags() & ItemIsMovable) && event->button() == Qt::LeftButton)
     {
         const int c = cornerAt(event->pos());
@@ -213,6 +214,7 @@ void MonitorImageItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 
 void MonitorImageItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
 {
+    m_dragMoved = true;
     if (m_resizeCorner != 0)
     {
         // Project the cursor offset from the centre onto the image's own (rotated)
@@ -242,5 +244,6 @@ void MonitorImageItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
     m_resizeCorner = 0;
     if (!wasResizing)
         QGraphicsItem::mouseReleaseEvent(event);
-    emit itemDropped(this);
+    if (m_dragMoved)   // a bare click (or double-click) must not store a move
+        emit itemDropped(this);
 }

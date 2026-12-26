@@ -99,7 +99,7 @@ cd build/engine/test/cuehandover && DYLD_FALLBACK_LIBRARY_PATH=../../src ./cueha
 cd build/engine/test/showtree    && DYLD_FALLBACK_LIBRARY_PATH=../../src ./showtree_test
 cd build/ui/test/showtreeview && QT_QPA_PLATFORM=offscreen \
   DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-  ./showtreeview_test.app/Contents/MacOS/showtreeview_test -platform offscreen
+  ./showtreeview_test -platform offscreen
 # dry-run the import on a COPY of a show:
 cp ~/git/qlcconsole/test-workspaces/DanceHysteria-0.5.qlcc /tmp/dh-copy.qlcc
 cd build/engine/test/showtree && QLC_SHOWTREE_IMPORT=/tmp/dh-copy.qlcc \
@@ -107,7 +107,7 @@ cd build/engine/test/showtree && QLC_SHOWTREE_IMPORT=/tmp/dh-copy.qlcc \
 # a picture of the tab on that copy:
 cd build/ui/test/showtreeview && QLC_SHOWTREE_SHOW=/tmp/dh-copy.qlcc QLC_SHOWTREE_SHOT=/tmp/st.png \
   QT_QPA_PLATFORM=offscreen DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-  ./showtreeview_test.app/Contents/MacOS/showtreeview_test pictureOfARealShow -platform offscreen
+  ./showtreeview_test pictureOfARealShow -platform offscreen
 ```
 
 The app, on a **copy** (it patches the show's outputs as usual, so DMX goes

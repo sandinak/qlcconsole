@@ -261,7 +261,7 @@ same rules.
 Plug in a board the app knows and it **sets itself up**: its profile, its
 lamps, and GO, Back, STOP and the Grand Master on its own keys, with
 **Undo** if you didn't want it. It knows the Akai APC40 mkII, APC64, APC
-mini mk2 and LPD8, the iCON P1-M, the Behringer X-Touch, the PreSonus
+mini mk2 and LPD8, the iCON P1-M, the Behringer X-Touch and X-Touch One, the PreSonus
 FaderPort 2 and the PMJ Black 1 (the MaizeDMX asks first). **Control ▸ Control Surfaces…** draws
 each board as it looks on the desk, every key labelled with its job: click
 a key to give it another, and **Print Key Labels…** makes labels to cut out
@@ -291,7 +291,7 @@ A running show is hard to change by accident, and one stop always works.
   fires only from what is started in Operate, never from Design, a
   preview, Blind or a Test button; the emergency stop cuts it at once.
 - **Design and Operate** keep a running show from being edited by
-  accident; the Workbench opens Blind in Operate.
+  accident; the Workbench opens off the stage in Operate.
 - Two GOs a moment apart play one cue. After a crash the Run tab offers
   the cue the show was on, as a standby.
 - **Before the House Opens** (Show Review) checks, on one page, that
@@ -337,8 +337,8 @@ release's **Assets**:
 **Platform status.** macOS is the primary platform and the one the show
 is run on. The Windows installer and the Linux AppImage are built by CI
 on every release, and are tested less: Windows is checked on a Windows 10
-machine only. A Raspberry Pi 5 (64-bit Debian) runs it from the `.deb`
-attached to most releases; see [RASPI.md](docs/dev/RASPI.md).
+machine only. There is no Raspberry Pi download: a Raspberry Pi 5 (64-bit
+Debian 13) can [build it from source](docs/dev/RASPI.md).
 
 Each release has a `SHA256SUMS` file to check the download against. The
 app checks GitHub for updates and installs them at quit, never during a

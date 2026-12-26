@@ -55,6 +55,9 @@
 #include "controllertestpanel.h"
 #include "controlsurfaceswindow.h"
 #include "controlsurfaceboards.h"
+#include "focuscontrolmap.h"
+#include "gamepadrole.h"
+#include "padnames.h"
 #include <QListWidget>
 #include "patchlistdialog.h"
 
@@ -706,7 +709,7 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
     QVERIFY(dlg != NULL);
     ControlSurfacesWindow *win = qobject_cast<ControlSurfacesWindow *>(dlg->window());
     QVERIFY(win != NULL && win->isVisible());
-    QCOMPARE(win->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    QCOMPARE(win->currentTab(), ControlSurfacesWindow::BoardsTab);
     // Its row picked on the Boards tab, the test on that controller.
     ControlSurfaceBoards *boards = win->boards();
     const int picked = boards->currentRow();
@@ -775,7 +778,7 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     const QString textSecond = boards->rowText(rowSecond);
     QVERIFY2(textFirst != textSecond, qPrintable(textFirst + " | " + textSecond));
     QVERIFY2(textSecond.contains("USB port 14300000"), qPrintable(textSecond));
-    QVERIFY2(textSecond.contains("Connected"), qPrintable(textSecond));
+    QCOMPARE(boards->itemOf(rowSecond)->text(1), QString());        // connected: nothing to say beside it
     QCOMPARE(boards->board(rowSecond).section, ControlSurfaceBoards::Controllers);
     QCOMPARE(boards->itemOf(rowSecond)->parent(), boards->sectionItem(ControlSurfaceBoards::Controllers));
     boards->setCurrentRow(rowSecond);
@@ -784,6 +787,9 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QLabel *known = boards->knownAsLabel(rowSecond);
     QVERIFY(known != nullptr && known->isVisibleTo(win));
     QCOMPARE(known->text(), QStringLiteral("Known as: USB port 14300000"));
+    // Which of its buttons fire hits, in one line.
+    QVERIFY(boards->hitsLabel(rowSecond)->isVisibleTo(win));
+    QVERIFY2(boards->hitsLabel(rowSecond)->text().contains("the cue's H1 to H4"), qPrintable(boards->hitsLabel(rowSecond)->text()));
     QVERIFY(boards->testButton(rowSecond) != nullptr && boards->testButton(rowSecond)->isVisibleTo(win));
 
     // All three on by default, and each switch is its own job.
@@ -839,6 +845,72 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QVERIFY(!boards->jobSwitch(away, ControllerJobs::RunCues)->isChecked());
     boards->jobSwitch(away, ControllerJobs::RunCues)->click();
     QCOMPARE(jobs->jobsOf(second), ControllerJobs::Jobs(ControllerJobs::AllJobs));
+}
+
+/* Control ▸ Control Surfaces…: the DualSense line that says what one does
+   (none here) gives way to the pad when one is connected, and the pick goes
+   with it; its drawing follows the jobs it is given. */
+void ConnectionsTree_Test::aConnectedPadTakesItsKindsLine()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    ControllerJobs *jobs = m_doc->programmer()->controllerJobs();
+    QPointer<ControlSurfacesWindow> win;
+    auto restore = qScopeGuard([stub, jobs, &win]() {
+        stub->m_connectionInfo.clear();
+        stub->m_lineDeviceKind.clear();
+        jobs->resetAll();
+        if (win != nullptr)
+            win->close();
+        QApplication::processEvents();
+    });
+    jobs->resetAll();
+    stub->m_linesAreHardware = true;
+    stub->m_lineNames = QStringList() << QStringLiteral("DualSense Wireless Controller");
+    win = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    ControlSurfaceBoards *boards = win->boards();
+    int kinds = 0, sense = -1;
+    for (int i = 0; i < boards->listedCount(); ++i)
+        if (boards->board(i).kindOnly)
+        {
+            ++kinds;
+            if (boards->board(i).kind == QLatin1String("dualsense"))
+                sense = i;
+        }
+    QCOMPARE(kinds, 3);
+    QVERIFY(sense >= boards->rowCount());
+    boards->setCurrentRow(sense);
+    QVERIFY(boards->connectButton(sense) != nullptr);
+
+    // Connected: its own line, picked, and no line of its kind beside it.
+    stub->m_connectionInfo = { { 0, QStringLiteral("Bluetooth") } };
+    stub->m_lineDeviceKind = { { 0, QStringLiteral("dualsense") } };
+    boards->refresh();
+    const int row = boards->currentRow();
+    QVERIFY(row >= 0 && row < boards->rowCount());
+    QVERIFY(boards->board(row).pad && boards->board(row).plugged && !boards->board(row).kindOnly);
+    kinds = 0;
+    for (int i = 0; i < boards->listedCount(); ++i)
+        kinds += boards->board(i).kindOnly ? 1 : 0;
+    QCOMPARE(kinds, 2);
+    QCOMPARE(boards->sectionItem(ControlSurfaceBoards::Controllers)->text(0), QStringLiteral("Game Controllers (1)"));
+    QVERIFY(boards->connectButton(row) == nullptr);
+    QVERIFY(boards->testButton(row) != nullptr);
+
+    // Its drawing says what it does with the jobs it has.
+    FocusControlMap *map = boards->padPicture(row);
+    QVERIFY(map != nullptr && map->isVisibleTo(win));
+    QCOMPARE(map->family(), PadNames::DualSense);
+    QCOMPARE(map->roleNote(GamepadRole::A), QStringLiteral("GO or hit H1"));
+    QCOMPARE(map->roleNote(GamepadRole::LeftX), QStringLiteral("Follow spot"));
+    boards->jobSwitch(row, ControllerJobs::RunCues)->click();
+    QCOMPARE(map->roleNote(GamepadRole::A), QString());
+    QCOMPARE(map->roleNote(GamepadRole::LeftX), QStringLiteral("Follow spot"));
+    // One picture at a time: the test has its own.
+    boards->testButton(row)->click();
+    QVERIFY(win->controllerTest() != nullptr);
+    QVERIFY(!map->isVisibleTo(win));
+    boards->testButton(row)->click();
+    QVERIFY(map->isVisibleTo(win));
 }
 
 void ConnectionsTree_Test::targetAliasIsShownOnTheRow()
@@ -2640,7 +2712,8 @@ void ConnectionsTree_Test::ctrlNAddsAndCtrlDDeletesAUniverseAndUndoPutsItBack()
     QVERIFY(del->shortcut().isEmpty());
     QCOMPARE(undo->shortcut(), QKeySequence(QKeySequence::Undo));
     // Connections' own: not the window's New / Dump DMX.
-    QCOMPARE(add->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    // (Shown beside Add Universe; the key is App's, App::newThing().)
+    QCOMPARE(add->shortcutContext(), Qt::WidgetShortcut);
     QCOMPARE(undo->shortcutContext(), Qt::WidgetWithChildrenShortcut);
 
     const quint32 before = io->universesCount();

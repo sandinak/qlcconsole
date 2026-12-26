@@ -337,6 +337,8 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
                QLCChannel *ch = mode->channel(wheel);
                if (ch == NULL)
                    continue;
+               if (fxiItem->m_rgb.isEmpty() && !fxiItem->m_cmy.isEmpty() && !isColourSlotChannel(ch))
+                   continue;            // a CMY head's flag, not a slot
 
                bool containsColor = false;
                for (quint32 v = 0; v < 256; ++v)
@@ -906,6 +908,19 @@ void MonitorFixtureItem::setViewTint(const QColor &color)
 
 QColor MonitorFixtureItem::computeColor(const FixtureHead *head, const QByteArray & values)
 {
+    /* CMY flags and colour wheels filter the same white beam, so both count.
+       The wheel alone used to win, and its open slot is white: a mover mixed
+       to cyan was drawn white. */
+    if (head->m_rgb.isEmpty() && head->m_cmy.count() > 0)
+    {
+        QColor light = QColor::fromCmyk(uchar(values.at(head->m_cmy.at(0))),
+                                        uchar(values.at(head->m_cmy.at(1))),
+                                        uchar(values.at(head->m_cmy.at(2))), 0).toRgb();
+        foreach (quint32 c, head->m_colorWheels)
+            light = lightThroughSlot(light, head->m_colorValues[c].at(uchar(values.at(c))));
+        return light;
+    }
+
     foreach (quint32 c, head->m_colorWheels)
     {
         const uchar val = static_cast<uchar>(values.at(c));
@@ -935,15 +950,6 @@ QColor MonitorFixtureItem::computeColor(const FixtureHead *head, const QByteArra
             r += v; g += qRound(v * 0.494);
         }
         return QColor(qMin(r, 255), qMin(g, 255), qMin(b, 255));
-    }
-
-    if (head->m_cmy.count() > 0)
-    {
-        uchar c = 0, m = 0, y = 0;
-        c = values.at(head->m_cmy.at(0));
-        m = values.at(head->m_cmy.at(1));
-        y = values.at(head->m_cmy.at(2));
-        return QColor::fromCmyk(c, m, y, 0);
     }
 
     if (m_gelColor.isValid())
@@ -1036,7 +1042,9 @@ void MonitorFixtureItem::slotUpdateValues()
     if (fxi == NULL)
         return;
 
-    QByteArray fxValues = fxi->channelValues();
+    // What goes out; in Design a hazard as its cue sets it (tagged SAFE).
+    QByteArray fxValues = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->drawnValues(fxi)
+                                                               : fxi->channelValues();
     /* Q350: held where it is while a cue is picked in Design -- drawn
        where that cue puts it (where it is, if the cue never sends it). */
     if (m_editHeld && m_doc->outputRuleKeeper() != nullptr)
@@ -1347,13 +1355,20 @@ QRectF MonitorFixtureItem::boundingRect() const
     return rect;
 }
 
+qreal MonitorFixtureItem::clickMargin() const
+{
+    return (MOVEMENT_THICKNESS + 1) / qMax(qreal(1.0), m_viewScale);
+}
+
 QPainterPath MonitorFixtureItem::shape() const
 {
     // Hit-test / selection area = the fixture body (+ movement margin and
     // label), deliberately EXCLUDING the facing arrow's reach. boundingRect()
     // is enlarged to fit the arrow for repaint, but the arrow must never steal
     // clicks from fixtures it overlaps.
-    const qreal m = MOVEMENT_THICKNESS + 1;
+    /* Zoomed in, the margin stays its few pixels on SCREEN: grown with the
+       plot, it took clicks well inside the light next to it. */
+    const qreal m = clickMargin();
     QPainterPath path;
     path.setFillRule(Qt::WindingFill);     // a turned label may overlap the body
     path.addRect(QRectF(-m, -m, m_width + 2 * m, m_height + 2 * m));
