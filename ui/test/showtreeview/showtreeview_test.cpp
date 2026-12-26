@@ -13919,6 +13919,14 @@ void ShowTreeView_Test::theContextBarNeverCutsItsText()
     const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
     st->addCue(list, -1, "Opening");
     const quint32 c2 = st->addCue(list, 0, "Verse 2");
+    // A wider font too: buildhost's took a line more than CI's (2026-12-25).
+    const QFont plain = QApplication::font();
+    auto restore = qScopeGuard([plain]() { QApplication::setFont(plain); });
+    for (int wider : { 0, 8, 15 })
+    {
+    QFont f = plain;
+    f.setStretch(100 + wider);
+    QApplication::setFont(f);
     ShowTreeView view(nullptr, m_doc);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -13939,9 +13947,10 @@ void ShowTreeView_Test::theContextBarNeverCutsItsText()
                                  && l->visibleRegion().boundingRect().height() >= l->heightForWidth(l->width()),
                              qPrintable(QString("%1 at %2: %3 x %4, wants %5").arg(l->text()).arg(width)
                                             .arg(l->width()).arg(l->height()).arg(l->heightForWidth(l->width()))));
-            QVERIFY2(kind->height() <= 3 * kind->fontMetrics().lineSpacing() + 4,
-                     qPrintable(QString("%1: %2 px tall").arg(width).arg(kind->height())));
-            if (!shots.isEmpty())
+            QVERIFY2(kind->height() <= 2 * kind->fontMetrics().lineSpacing() + 4,
+                     qPrintable(QString("%1, font +%2%: %3 px tall, %4 wide, name %5 wide").arg(width).arg(wider)
+                                    .arg(kind->height()).arg(kind->width()).arg(name->width())));
+            if (!shots.isEmpty() && wider == 0)
                 view.grab().save(QString("%1/context-%2-%3.png").arg(shots, mode == 0 ? "design" : "operate").arg(width));
         }
     }
@@ -13959,6 +13968,7 @@ void ShowTreeView_Test::theContextBarNeverCutsItsText()
         const int arrow = mib->style()->subControlRect(QStyle::CC_ToolButton, &opt, QStyle::SC_ToolButtonMenu, mib).width();
         QVERIFY2(mib->width() >= mib->fontMetrics().horizontalAdvance(mib->text()) + 2 * arrow,
                  qPrintable(QString("%1 px, arrow %2").arg(mib->width()).arg(arrow)));
+    }
     }
 }
 
