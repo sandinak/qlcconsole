@@ -33,6 +33,7 @@
 #include "fixture.h"
 #include "apputil.h"
 #include "doc.h"
+#include "treefold.h"
 
 namespace
 {
@@ -70,6 +71,7 @@ DefinitionUpdatesDialog::DefinitionUpdatesDialog(Doc *doc, QWidget *parent)
     m_tree->header()->setSectionResizeMode(ColWhat, QHeaderView::Stretch);
     m_tree->header()->setStretchLastSection(false);
     lay->addWidget(m_tree, 3);
+    TreeFoldButtons::above(m_tree);
 
     // What an update would change, for the row picked.
     m_detail = new QPlainTextEdit(this);

@@ -20,6 +20,7 @@ add_executable(${module_name} WIN32
     ../ui/src/apputil.cpp ../ui/src/apputil.h
     ../ui/src/measurementedit.cpp ../ui/src/measurementedit.h
     ../ui/src/showstatus.cpp ../ui/src/showstatus.h
+    ../ui/src/treefold.cpp ../ui/src/treefold.h
     addchannelsdialog.cpp addchannelsdialog.h addchannelsdialog.ui
     app.cpp app.h
     capabilitywizard.cpp capabilitywizard.h capabilitywizard.ui

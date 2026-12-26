@@ -36,6 +36,7 @@
 #include "qlcioplugin.h"
 #include "fixture.h"
 #include "doc.h"
+#include "treefold.h"
 
 enum
 {
@@ -78,6 +79,7 @@ RdmDevicesDialog::RdmDevicesDialog(Doc *doc, QWidget *parent)
     m_portTree->setObjectName(QStringLiteral("rdmPortTree"));
     m_portTree->setHeaderLabels({ tr("Where"), tr("Devices") });
     m_portTree->setRootIsDecorated(true);
+    TreeFoldButtons::above(m_portTree);
     m_portTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     connect(m_portTree, &QTreeWidget::itemSelectionChanged, this, &RdmDevicesDialog::slotPortChanged);
 

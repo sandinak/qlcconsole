@@ -39,6 +39,7 @@
 
 #include "functioneditorguard.h"
 #include "app.h"
+#include "treefold.h"
 #include "workbench.h"
 #include "statecolours.h"
 #include "previewkeep.h"
@@ -170,7 +171,12 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     m_rowsHint->setObjectName(QStringLiteral("workbenchHint"));
     m_rowsHint->setWordWrap(true);
     m_rowsHint->setStyleSheet(QStringLiteral("QLabel { font-style: italic; }"));
-    col->addWidget(m_rowsHint);
+    QHBoxLayout *hintRow = new QHBoxLayout;
+    hintRow->setContentsMargins(0, 0, 0, 0);
+    hintRow->addWidget(m_rowsHint, 1);
+    hintRow->addWidget(new TreeFoldButtons(m_rows, column, [this]() { m_rows->expandEverything(); },
+                                           [this]() { m_rows->collapseEverything(); }), 0, Qt::AlignTop);
+    col->addLayout(hintRow);
     m_selNote = new QLabel(column);
     m_selNote->setObjectName(QStringLiteral("workbenchSelectionNote"));
     m_selNote->setWordWrap(true);

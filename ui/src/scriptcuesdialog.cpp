@@ -28,6 +28,7 @@
 
 #include "scriptcuesdialog.h"
 #include "doc.h"
+#include "treefold.h"
 
 using namespace ShowTree;
 
@@ -85,6 +86,7 @@ ScriptCuesDialog::ScriptCuesDialog(Doc *doc, quint32 productionId, quint32 listI
     QVBoxLayout *root = new QVBoxLayout(this);
     root->addWidget(m_intro);
     root->addWidget(m_tree, 1);
+    TreeFoldButtons::above(m_tree);
     root->addWidget(m_summary);
     root->addWidget(buttons);
 

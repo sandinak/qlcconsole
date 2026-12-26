@@ -80,6 +80,7 @@
 #include "showtreeview.h"
 #include "audioeditor.h"
 #include "efxeditor.h"
+#include "treefold.h"
 #include "videoeditor.h"
 #include "showmanager.h"
 #include "timelinecues.h"
@@ -292,6 +293,7 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     // Hidden from View ▸ Functions List: kept per computer.
     m_funcTree->setVisible(QSettings().value(QStringLiteral("showmanager/functionsList"), true).toBool());
     timelineSplit->addWidget(m_funcTree);
+    TreeFoldButtons::above(m_funcTree);
     /* The viewer above the tracks (Q442): the frame under the playhead,
        playing or not. Hidden until a show has a video on its timeline. */
     m_viewerSplit = new QSplitter(Qt::Vertical, this);

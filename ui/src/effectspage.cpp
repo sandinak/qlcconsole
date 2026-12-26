@@ -36,6 +36,7 @@
 #include "rgbmatrix.h"
 #include "efx.h"
 #include "doc.h"
+#include "treefold.h"
 
 namespace
 {
@@ -96,6 +97,7 @@ EffectsPage::EffectsPage(Doc *doc, QWidget *parent)
     m_nav->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_nav->setRootIsDecorated(true);
     lv->addWidget(m_nav, 1);
+    top->insertWidget(1, new TreeFoldButtons(m_nav, left));
     connect(m_nav, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
         itemActivated(item);
     });
@@ -203,7 +205,8 @@ void EffectsPage::rebuild()
     QTreeWidgetItem *cur = m_nav->currentItem();
     int curKind = cur == nullptr ? -1 : cur->data(0, KindRole).toInt();
     quint32 curId = cur == nullptr ? 0 : cur->data(0, IdRole).toUInt();
-    if (m_selectAfterRebuild != QLCPalette::invalidId())
+    const bool made = m_selectAfterRebuild != QLCPalette::invalidId();
+    if (made)
     {
         curKind = KindPalette;
         curId = m_selectAfterRebuild;
@@ -211,6 +214,7 @@ void EffectsPage::rebuild()
     }
 
     QSignalBlocker block(m_nav);
+    const QSet<QString> shut = TreeFold::closed(m_nav);         // stay closed
     m_nav->clear();
     QFont bold = m_nav->font();
     bold.setBold(true);
@@ -318,6 +322,7 @@ void EffectsPage::rebuild()
             break;
         }
     applyFilter();
+    TreeFold::closeAgain(m_nav, shut, made ? m_nav->currentItem() : nullptr);
     block.unblock();
     // A palette just saved: show it (a fresh copy on the bench).
     if (curKind == KindPalette && m_nav->currentItem() != nullptr

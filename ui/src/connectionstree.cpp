@@ -66,6 +66,7 @@
 #include "shrinkablebar.h"
 #include "connectioneditor.h"
 #include "networkroute.h"
+#include "treefold.h"
 #include "universeoutputview.h"
 #include "testchannels.h"
 #include "patchlistdialog.h"
@@ -765,6 +766,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     bar->addWidget(m_byUniverse);
     bar->addWidget(m_showUnused);
     bar->addWidget(m_columnsButton);
+    const int foldAt = bar->count();
     bar->addSpacing(12);
     bar->addWidget(hint);
     bar->addStretch(1);
@@ -814,6 +816,8 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     bar->insertWidget(bar->indexOf(hint) + 2, m_note);
 
     m_tree = new RowTree(this);
+    bar->insertWidget(foldAt, new TreeFoldButtons(m_tree, barRow, [this]() { foldAll(true); },
+                                                  [this]() { foldAll(false); }));
     m_tree->setObjectName("connectionsTree");
     m_tree->setColumnCount(COL_COUNT);
     m_tree->setHeaderLabels(QStringList()
@@ -3082,6 +3086,23 @@ static void setExpandedDeep(QTreeWidgetItem *item, bool expanded)
             it->setExpanded(expanded);
         for (int c = 0; c < it->childCount(); c++)
             stack << it->child(c);
+    }
+}
+
+void ConnectionsTree::foldAll(bool open)
+{
+    /* Row by row, not QTreeView::expandAll(): the name column that stays put
+       and the universes folded by hand follow each row's own signal. The
+       wiring's top row stays open, as with Collapse All Below. */
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+    {
+        QTreeWidgetItem *top = m_tree->topLevelItem(i);
+        if (top->childCount() == 0)
+            continue;
+        if (top->child(0)->data(COL_NAME, ROLE_KIND).toInt() == KIND_OUTPUT_LEG)
+            top->setExpanded(open);
+        else
+            setExpandedDeep(top, open);
     }
 }
 

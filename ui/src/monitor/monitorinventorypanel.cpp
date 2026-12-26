@@ -39,6 +39,7 @@
 #include "rigowner.h"
 #include "doc.h"
 #include "itemicons.h"
+#include "treefold.h"
 
 #define ROLE_FID   (Qt::UserRole)        // a fixture leaf
 #define ROLE_MODEL (Qt::UserRole + 1)    // a model node
@@ -178,6 +179,7 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
 
     m_tree = new InventoryTree(this);
     root->addWidget(m_tree, 1);
+    head->insertWidget(1, new TreeFoldButtons(m_tree, this));     // as on Plot layers
 
     m_count = new QLabel(this);
     m_count->setWordWrap(true);

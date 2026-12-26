@@ -29,6 +29,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "cuechooser.h"
+#include "treefold.h"
 #include "doc.h"
 
 static const int kCueRole = Qt::UserRole;
@@ -57,7 +58,10 @@ CueChooser::CueChooser(Doc *doc, const QString &what, QWidget *parent)
     m_search->setAccessibleName(tr("Find a cue"));
     m_search->setClearButtonEnabled(true);
     m_search->installEventFilter(this);
-    lay->addWidget(m_search);
+    QHBoxLayout *top = new QHBoxLayout;
+    top->addWidget(m_search, 1);
+    top->addWidget(new TreeFoldButtons(m_tree, this));
+    lay->addLayout(top);
     m_tree->setObjectName(QStringLiteral("cueChooserTree"));
     m_tree->setHeaderHidden(true);
     m_tree->setAccessibleName(tr("Cues"));

@@ -61,6 +61,7 @@
 #include "scripteditor.h"
 #include "sceneeditor.h"
 #include "audioeditor.h"
+#include "treefold.h"
 #include "videoeditor.h"
 #include "showeditor.h"
 #include "collection.h"
@@ -1078,6 +1079,7 @@ void FunctionManager::initTree()
     m_tree = new FunctionsTreeWidget(m_doc, this);
     Q_ASSERT(m_hsplitter != NULL);
     m_hsplitter->addWidget(m_tree);
+    TreeFoldButtons::above(m_tree);
 
     QStringList labels;
     labels << tr("Function"); // << "Path";

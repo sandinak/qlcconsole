@@ -459,6 +459,8 @@ private:
     void addShowControlRows();
     /** The show-control branch, or nullptr. */
     class QTreeWidgetItem *showControlBranch() const;
+    /** ⊞ ⊟: every row under the wiring's, or every universe's outputs */
+    void foldAll(bool open);
     /** Mark every output row whose plugin reports trouble with where it goes
      *  (QLCIOPlugin::outputProblems()): the problem appended to Detail, in
      *  red, every problem in the tooltip. Both views end with it. */

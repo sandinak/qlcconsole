@@ -73,6 +73,7 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include <QMessageBox>
+#include "treefold.h"
 #include "universe.h"
 
 namespace
@@ -777,6 +778,7 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->popup(m_tree->viewport()->mapToGlobal(pos));
     });
+    leftLay->addWidget(new TreeFoldButtons(m_tree, m_left), 0, Qt::AlignLeft);
     leftLay->addWidget(m_tree, 1);
     FlowLayout *under = new FlowLayout(0, 6, 4);
     m_add = new QPushButton(tr("Add…"), m_left);
@@ -1472,6 +1474,7 @@ void ControlSurfaceBoards::refresh()
     const int seen = m_tree->verticalScrollBar()->value();
     {
         QSignalBlocker block(m_tree);
+        m_shut = TreeFold::closed(m_tree);      // fillTree() closes them again
         m_tree->clear();
     }
     m_current = -1;
@@ -1837,6 +1840,7 @@ void ControlSurfaceBoards::fillTree(int pick)
         m_current = pick;
         m_tree->setCurrentItem(m_rows.at(pick).item);
     }
+    TreeFold::closeAgain(m_tree, m_shut);
     fitDirection();
 }
 

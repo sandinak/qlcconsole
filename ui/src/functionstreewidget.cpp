@@ -32,6 +32,7 @@
 #include "treekeepview.h"
 #include <QScrollBar>
 #include "functionstreewidget.h"
+#include "treefold.h"
 #include "itemicons.h"
 #include "showtreecontroller.h"
 #include "cuelistclip.h"
@@ -376,6 +377,9 @@ void FunctionsTreeWidget::updateTree()
         if (it.value() && it.value()->isExpanded())
             expandedPaths.insert(it.key());
 
+    // The Show Tree's cue lists open by themselves: not when closed by hand.
+    const QSet<QString> shut = TreeFold::closed(this);
+
     clearTree();
 
     if (m_displayFilter != PalettesOnly)
@@ -409,6 +413,7 @@ void FunctionsTreeWidget::updateTree()
     for (auto it = m_foldersMap.constBegin(); it != m_foldersMap.constEnd(); ++it)
         if (it.value() && expandedPaths.contains(it.key()))
             it.value()->setExpanded(true);
+    TreeFold::closeAgain(this, shut);
 
     if (scrollWas > 0)
     {

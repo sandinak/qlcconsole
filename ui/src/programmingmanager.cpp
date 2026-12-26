@@ -52,6 +52,7 @@
 #include "effectrunsmenu.h"
 #include "effectorigin.h"
 #include "controllearndialog.h"
+#include "treefold.h"
 #include "workbenchstack.h"
 #include "paletteops.h"
 #include "usedby.h"
@@ -594,8 +595,12 @@ QWidget *ProgrammingManager::buildNavigator()
     fixGroupFilter->setObjectName(QStringLiteral("fixGroupFilter"));
     fixGroupFilter->setPlaceholderText(tr("Search fixtures & groups…"));
     fixGroupFilter->setClearButtonEnabled(true);
-    oldCol->addWidget(fixGroupFilter);
+    QHBoxLayout *fixGroupTop = new QHBoxLayout;
+    fixGroupTop->setContentsMargins(0, 0, 0, 0);
+    fixGroupTop->addWidget(fixGroupFilter, 1);
+    oldCol->addLayout(fixGroupTop);
     m_fixGroupSource = new FixtureGroupSource(m_doc, m_fixGroupPane);
+    fixGroupTop->addWidget(new TreeFoldButtons(m_fixGroupSource, m_fixGroupPane));
     m_fixGroupSource->setObjectName("programmingFixturesGroups");
     oldCol->addWidget(m_fixGroupSource, 1);
     srcCol->addWidget(m_fixGroupPane, 1);
@@ -640,18 +645,15 @@ QWidget *ProgrammingManager::buildScenesSection()
 
     // Expand all / Collapse all (also ⌘→ / ⌘←, and ⌥-click a triangle for
     // everything under it).
-    QToolButton *expandBtn = new QToolButton(page);
+    TreeFoldButtons *fold = new TreeFoldButtons(m_outline, page, [this]() { m_outline->expandEverything(); },
+                                                [this]() { m_outline->collapseEverything(); });
+    QToolButton *expandBtn = fold->expandButton();
     expandBtn->setObjectName(QStringLiteral("outlineExpandAll"));
-    expandBtn->setText(QStringLiteral("⊞"));
     expandBtn->setToolTip(tr("Expand all (⌘→). ⌥-click a triangle to open everything under it."));
-    connect(expandBtn, &QToolButton::clicked, m_outline, &ProgrammingOutline::expandEverything);
-    navToolbar->addWidget(expandBtn);
-    QToolButton *collapseBtn = new QToolButton(page);
+    QToolButton *collapseBtn = fold->collapseButton();
     collapseBtn->setObjectName(QStringLiteral("outlineCollapseAll"));
-    collapseBtn->setText(QStringLiteral("⊟"));
     collapseBtn->setToolTip(tr("Collapse all (⌘←)"));
-    connect(collapseBtn, &QToolButton::clicked, m_outline, &ProgrammingOutline::collapseEverything);
-    navToolbar->addWidget(collapseBtn);
+    navToolbar->addWidget(fold);
 
     /* + New: a scene in the selected row's folder (the button); the menu
        has a collection, a chaser, and a scene in a new folder. Here, not on
@@ -804,8 +806,12 @@ QWidget *ProgrammingManager::buildPalettesSection()
     QLineEdit *paletteFilter = new QLineEdit(palTab);
     paletteFilter->setPlaceholderText(tr("Filter…"));
     paletteFilter->setClearButtonEnabled(true);
-    palCol->addWidget(paletteFilter);
+    QHBoxLayout *palTop = new QHBoxLayout;
+    palTop->setContentsMargins(0, 0, 0, 0);
+    palTop->addWidget(paletteFilter, 1);
+    palCol->addLayout(palTop);
     m_paletteTree = new FunctionsTreeWidget(m_doc, palTab);
+    palTop->addWidget(new TreeFoldButtons(m_paletteTree, palTab));
     m_paletteTree->setObjectName("programmingPalettes");
     m_paletteTree->setDisplayFilter(FunctionsTreeWidget::PalettesOnly);
     m_paletteTree->setHeaderHidden(true);
@@ -885,6 +891,7 @@ QWidget *ProgrammingManager::buildEffectsSection()
     col->addLayout(top);
 
     m_effectsList = new EffectsList(page);
+    top->insertWidget(1, new TreeFoldButtons(m_effectsList, page));
     m_effectsList->setContextMenuPolicy(Qt::CustomContextMenu);
     m_effectsList->setEditTriggers(QAbstractItemView::EditKeyPressed);
     col->addWidget(m_effectsList, 1);
@@ -999,6 +1006,7 @@ void ProgrammingManager::rebuildEffectsNow()
     QCollator coll;
     coll.setNumericMode(true);
     coll.setCaseSensitivity(Qt::CaseInsensitive);
+    const QSet<QString> shut = TreeFold::closed(m_effectsList);     // stay closed
     m_effectsList->clear();
     QTreeWidgetItem *pals = new QTreeWidgetItem(m_effectsList, { tr("Effect palettes") });
     QTreeWidgetItem *classic = new QTreeWidgetItem(m_effectsList, { tr("QLC+ effects (EFX, RGB Matrix)") });
@@ -1078,6 +1086,7 @@ void ProgrammingManager::rebuildEffectsNow()
         if (selected.contains(key))
             (*it)->setSelected(true);
     }
+    TreeFold::closeAgain(m_effectsList, shut);
     m_effectsRebuilding = false;
 }
 

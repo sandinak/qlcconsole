@@ -29,6 +29,7 @@
 #include "fixture.h"
 #include "doc.h"
 #include "itemicons.h"
+#include "treefold.h"
 
 #define KColumnName  0
 #define KColumnType  1
@@ -50,6 +51,7 @@ AddChannelsGroup::AddChannelsGroup(QWidget* parent, Doc* doc, ChannelsGroup *gro
     Q_ASSERT(m_chansGroup != NULL);
 
     setupUi(this);
+    TreeFoldButtons::above(m_tree);
 
     m_tree->header()->setSectionHidden(KColumnID, true);
     m_tree->setSelectionMode(QAbstractItemView::MultiSelection);
@@ -145,10 +147,6 @@ AddChannelsGroup::AddChannelsGroup(QWidget* parent, Doc* doc, ChannelsGroup *gro
 
     connect(m_tree, SIGNAL(itemChanged(QTreeWidgetItem*,int)),
             this, SLOT(slotItemChecked(QTreeWidgetItem*, int)));
-    connect(m_collapseButton, SIGNAL(clicked(bool)),
-            m_tree, SLOT(collapseAll()));
-    connect(m_expandButton, SIGNAL(clicked(bool)),
-            m_tree, SLOT(expandAll()));
 }
 
 AddChannelsGroup::~AddChannelsGroup()

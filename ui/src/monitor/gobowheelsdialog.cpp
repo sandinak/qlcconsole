@@ -46,6 +46,7 @@
 #include "qlcfixturedefcache.h"
 #include "fixture.h"
 #include "doc.h"
+#include "treefold.h"
 
 #define COL_SLOT  0
 #define COL_GLASS 1
@@ -409,6 +410,7 @@ void GoboWheelsDialog::init()
     m_tree->header()->setSectionResizeMode(COL_SUGGEST, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(COL_NAME, QHeaderView::ResizeToContents);
     root->addWidget(m_tree, 1);
+    TreeFoldButtons::above(m_tree);
 
     QHBoxLayout *row = new QHBoxLayout();
     m_name = new QPushButton(tr("Name…"), this);
@@ -550,6 +552,7 @@ QString GoboWheelsDialog::effectiveImage(quint32 channel, const QLCCapability *c
 void GoboWheelsDialog::rebuild()
 {
     QScopedValueRollback<bool> building(m_building, true);
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
     Fixture *fx = m_doc->fixture(m_fid);
     if (fx == nullptr)
@@ -645,6 +648,7 @@ void GoboWheelsDialog::rebuild()
             }
         }
     }
+    TreeFold::closeAgain(m_tree, shut);
 }
 
 QStringList GoboWheelsDialog::suggestionsFor(const QLCCapability *cap, const SlotKey &key) const

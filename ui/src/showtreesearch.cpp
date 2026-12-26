@@ -40,6 +40,7 @@
 #include "showtreecontroller.h"
 #include "statecolours.h"
 #include "showtreeview.h"
+#include "treefold.h"
 
 namespace
 {
@@ -77,18 +78,17 @@ void ShowTreeView::setupTreeSearch()
                                 "It only looks: nothing is changed or played."));
     m_treeSearch->setAccessibleName(tr("Search this tree"));
     m_treeSearch->installEventFilter(this);
-    QHBoxLayout *top = new QHBoxLayout;
-    top->setContentsMargins(0, 0, 0, 0);
-    top->setSpacing(2);
-    top->addWidget(m_treeSearch, 1);
     m_needsWorkButton = new QToolButton(m_treePane);
     m_needsWorkButton->setObjectName("stNeedsWorkFilter");
     m_needsWorkButton->setCheckable(true);
     // Not a stop for the keyboard's focus on a click: the tree keeps its keys.
     m_needsWorkButton->setFocusPolicy(Qt::TabFocus);
     connect(m_needsWorkButton, &QToolButton::toggled, this, &ShowTreeView::setNeedsWorkOnly);
-    top->addWidget(m_needsWorkButton);
-    v->addLayout(top);
+    // As a list's own ⊞ ⊟ do it: every cue and layer, or down to the songs,
+    // with what is selected left in sight.
+    TreeFoldButtons *fold = new TreeFoldButtons(m_tree, m_treePane, [this]() { foldAll(true); },
+                                                [this]() { foldAll(false); });
+    v->addWidget(new TreeSearchRow(m_treeSearch, fold, m_needsWorkButton, m_treePane));
     setupNeedsWorkBar(v);
     v->addWidget(m_tree, 1);
 

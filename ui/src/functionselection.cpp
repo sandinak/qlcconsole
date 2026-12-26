@@ -31,6 +31,7 @@
 #include "functionstreewidget.h"
 #include "showtreecontroller.h"
 #include "doc.h"
+#include "treefold.h"
 
 #define KColumnName 0
 
@@ -71,6 +72,7 @@ FunctionSelection::FunctionSelection(QWidget* parent, Doc* doc)
     m_funcTree->setSortingEnabled(true);
     SortMemory::remember(m_funcTree, QStringLiteral("functionSelection"), KColumnName);
     m_treeVbox->addWidget(m_funcTree);
+    TreeFoldButtons::above(m_funcTree);
 
     QAction* action = new QAction(this);
     action->setShortcut(QKeySequence(QKeySequence::Close));
