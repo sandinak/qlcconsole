@@ -499,7 +499,11 @@ download = (STYLE + f'<h2>Latest release: {rel["name"]}</h2><p>Published {rel["p
                         section(readme, "Download and install"), flags=re.S), "README.md")
             + f'<p>Older builds and pre-releases: <a href="{GH}/releases">all releases</a>. '
               'Want something to open first? Try an <a href="/features/examples/">example show</a>, '
-              'then <a href="/getting-started/">get started</a>.</p>')
+              'then <a href="/getting-started/">get started</a>.</p>'
+              '<h2 id="source-code">Source code</h2>'
+              f'<p>qlcconsole is free software under the Apache 2.0 licence. The source code is on GitHub: '
+              f'<a href="{GH}">github.com/sandinak/qlcconsole</a>. '
+              '<a href="/about/#for-developers">For developers</a> says how to build it and run the tests.</p>')
 
 # --- Gallery: groups of pictures; load.py turns them into gallery blocks
 alts = {}
@@ -1254,6 +1258,7 @@ pages = [
      # The credits' list is Markdown inside <details>: rendered, still folded.
      "content": wrap(STYLE + md(section(readme, "Built on QLC+").replace("<details>", '<details markdown="1">'), "README.md")
                      + '<h2 id="for-developers">For developers</h2>'
+                       f'<p>The source code is on GitHub: <a href="{GH}">github.com/sandinak/qlcconsole</a>.</p>'
                        "<details><summary>Building it, the tests, and the project's own documents</summary>"
                      + md(section(readme, "For developers"), "README.md")
                      + md(section(readme, "Documentation"), "README.md") + "</details>"
