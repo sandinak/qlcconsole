@@ -16,15 +16,18 @@ and its cues call the lights by number; light cues are made again here.
 | GO, on the space bar | **GO**: Space on the **Run** tab, ⌘↩ (Ctrl+Enter) anywhere |
 | Double-GO protection | The **double-GO guard**: a second GO does nothing until the cue has begun |
 | Auto-follow | **Auto-follow after N s**, counted from the end of the cue's fade in |
-| Cues that start together | **Layers** of one cue: groups of lights, each doing one job |
-| Disarm a cue | **Skip Cue** (⌘/ or Ctrl+/): GO passes over it |
+| Auto-continue, so cues start together | **Layers** of one cue: groups of lights, each doing one job |
+| Disarm a cue | **Skip Cue** (⌘/ or Ctrl+/): GO passes over it and plays the next cue |
 | A hotkey cue | A **hit**: a look you fire by hand over the running cue |
 | A cue number | A **cue number**, in numbers and dots: 12, 12.5, 1.0.2 |
 | An instrument, a light group | A **fixture**, a **fixture group** |
 | A light cue that leaves other lights as they were | A **tracking** cue list, with **Block** and **Cue-only** when you want them |
-| Esc, to panic | **Stop all**: ⌘⇧Esc (Ctrl+Shift+Backspace). Esc on its own never stops the show |
+| Esc, to panic | **Stop all**: ⌘⇧Esc (Ctrl+Shift+Backspace). Esc on its own never stops the lights |
 
 ![The Run tab in Operate: the cue on standby in the list, what it changes, and GO, Back, Pause and Stop underneath](../../../docs/images/run-tab-standby.png)
+
+On the **Run** tab: 1 the cue on standby, 2 what it changes, 3 GO, 4 Back,
+5 Stop, 6 the show is live.
 
 ## Bring your show across
 
@@ -34,8 +37,10 @@ light cues are made again here:
 1. **Patch the fixtures** and put them in groups, as in QLab's light
    groups.
 2. **Write the cues** in the **Show Tree**, with the numbers they had in
-   QLab. Set **Numbering** to **Free numbers**.
-3. **In QLab,** put a Network cue where each Light cue was.
+   QLab. Set **Numbering** to **Free numbers**. For a number with
+   letters, such as LX12, use a plain 12 here and in the Network cue.
+3. **In QLab,** put a Network cue where each Light cue was, as
+   [below](#use-them-together).
 
 Sound and video cues stay in QLab, just as they are.
 
@@ -61,17 +66,24 @@ QLab runs the sound and video, and its cues call the lights.
 | `/stop` | Stop the cue list |
 | `/alloff` | Everything off |
 
+Esc in QLab stops QLab only: the lights stay up until `/alloff`, or
+**Stop all** here. And if two light cues come right on top of each other,
+tick **Fast** on the first, so the double-GO guard lets the second through.
+
 QLab's Network, MIDI and Timecode cues need a QLab licence, of any kind.
 Renumber your light cues and QLab still sends the old numbers, so settle
 the numbers with whoever runs sound.
 
 ### Other ways to link them
 
-- **MIDI Show Control.** A QLab MIDI cue can send GO with the cue number.
+- **MIDI Show Control.** A QLab MIDI cue can send GO with the cue number, in
+  the **Lighting** command format. Patch its MIDI port as an input here.
 - **Timecode.** A QLab Timecode cue starts the clock, and a cue list set to
   **Follow timecode** plays each cue at its time.
-- **The lights call QLab.** Turn on **QLab out**, and each GO here starts
-  the QLab cue with the same number. In QLab, allow **Control** access
+  For MIDI timecode, patch the MIDI port the same way.
+- **The lights call QLab.** Turn on **QLab out**, also under **Show control &
+  sync**, and each GO here starts the QLab cue with the same number. QLab
+  listens on port 53000. In QLab, allow **Control** access
   without a passcode in the workspace's OSC settings.
 
 On Windows, qlcconsole doesn't take MIDI Show Control GOs or MIDI timecode
