@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QDialogButtonBox>
 #include <QApplication>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -27,13 +28,16 @@
 #include <QSettings>
 #include <QLabel>
 #include <QDir>
+#include <QFileInfo>
 #include <QStatusBar>
 #include <QCheckBox>
 #include <QToolTip>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QRadioButton>
 #include <QPointer>
 #include <QtTest>
+#include <QThread>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -57,13 +61,25 @@
 #include <QListWidget>
 #include <QTableWidget>
 #include <QComboBox>
+#include "addboarddialog.h"
+#include "focuscontrolmap.h"
+#include "padpairinghelp.h"
+#include "gamepadrole.h"
+#include "controlmappanel.h"
+#include "surfacekeyline.h"
+#include "apputil.h"
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
 #include "track.h"
 #include "show.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
+#include "collection.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
+#include "mastertimer.h"
+#include "qlcpalette.h"
+#include "controllearndialog.h"
 #include "outputrulekeeper.h"
 #include "spotterstatus.h"
 #include "virtualconsole.h"
@@ -102,7 +118,9 @@
 #include <QCollator>
 #include <QImage>
 #include <QFile>
+#include <cmath>
 #include <memory>
+#include <thread>
 #include <QContextMenuEvent>
 #include "surfacekeylabels.h"
 #include "measurementunits.h"
@@ -336,6 +354,93 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
              qPrintable(QString::number(mv->minimumSizeHint().width())));
 }
 
+/* The X-Touch true to scale (0.7, his ask 2026-12-23: "more realistic layouts
+   in the boards page"): the distances he measured on the board hold on the
+   drawing, its rows are the board's, and a small key's name is under it, in
+   the gap the board prints it in, never cut, and picks its key. */
+void SurfaceMap_Test::theXTouchIsDrawnToScale()
+{
+    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, QStringLiteral("Behringer X-Touch"),
+                     profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const SurfaceLayout &lay = mv->layout();
+    auto mm = [&lay](quint32 ch) {
+        const QPointF c = lay.controls().at(lay.indexOf(ch)).rect.center();
+        return QPointF(c.x() * lay.unitMm(), c.y() * lay.unitMm());
+    };
+    auto across = [&mm](quint32 a, quint32 b) { return mm(b).x() - mm(a).x(); };
+    // Its level meters: eight, of 8 LEDs each.
+    int meters = 0;
+    for (const SurfaceLayout::Printed &p : lay.printed())
+        if (p.kind == QLatin1String("meter"))
+        {
+            ++meters;
+            QCOMPARE(p.segments, 8);
+        }
+    QCOMPARE(meters, 8);
+    auto near1 = [](double a, double b) { return qAbs(a - b) < 0.5; };
+    // Measured on the board, centre to centre.
+    QVERIFY(near1(across(182, 189), 110));      // F1 to F8
+    QVERIFY(near1(across(190, 197), 110));      // MIDI to USER
+    QVERIFY(near1(across(198, 209), 110));      // SHIFT to UNDO
+    QVERIFY(near1(across(212, 218), 110));      // MARKER to SOLO
+    QVERIFY(near1(across(168, 173), 80));       // TRACK to INST
+    QVERIFY(near1(across(152, 158), 183));      // SELECT 1 to SELECT 7
+    QVERIFY(near1(lay.controls().at(lay.indexOf(198)).rect.width() * lay.unitMm(), 9));
+    // The gaps between rows, key edge to key edge: about 5, 15 and 10 mm.
+    auto gap = [&lay](quint32 upper, quint32 lower) {
+        return (lay.controls().at(lay.indexOf(lower)).rect.top()
+                - lay.controls().at(lay.indexOf(upper)).rect.bottom()) * lay.unitMm();
+    };
+    QVERIFY2(qAbs(gap(198, 200) - 5) < 1.5, qPrintable(QString::number(gap(198, 200))));
+    QVERIFY2(qAbs(gap(200, 212) - 15) < 1.5, qPrintable(QString::number(gap(200, 212))));
+    QVERIFY2(qAbs(gap(212, 219) - 10) < 1.5, qPrintable(QString::number(gap(212, 219))));
+    // The rows as the board has them, left to right.
+    const QList<QList<quint32>> rows = {
+        { 168, 170, 172, 169, 171, 173 },               // TRACK PAN EQ SEND PLUG-IN INST
+        { 179, 190, 191, 192, 193, 194, 195, 196, 197 },// GLOBAL VIEW, MIDI to USER
+        { 182, 183, 184, 185, 186, 187, 188, 189 },
+        { 198, 199, 202, 203, 204, 208, 209 },          // SHIFT OPTION READ WRITE TRIM SAVE UNDO
+        { 200, 201, 205, 206, 207, 210, 211 },          // CONTROL ALT TOUCH LATCH GROUP CANCEL ENTER
+        { 212, 213, 214, 215, 216, 217, 218 },
+        { 219, 220, 221, 222, 223 },
+        { 174, 175 },
+        { 176, 177 } };
+    double above = 0;
+    for (const QList<quint32> &row : rows)
+    {
+        for (int i = 1; i < row.size(); ++i)
+        {
+            QVERIFY(near1(mm(row.at(i)).y(), mm(row.first()).y()));
+            QVERIFY(across(row.at(i - 1), row.at(i)) > 0);
+        }
+        QVERIFY(mm(row.first()).y() > above);
+        above = mm(row.first()).y();
+    }
+
+    for (const int width : { 744, 860, 1000, 1200, 1500 })
+    {
+        mv->resize(width, mv->heightForWidth(width));
+        mv->grab();
+        for (const SurfaceLayout::Control &c : lay.controls())
+        {
+            if (c.band.isNull())
+                continue;
+            const QString where = QStringLiteral("%1 at %2 px").arg(c.face).arg(width);
+            QVERIFY2(!mv->paintedLabel(c.channel).isEmpty(), qPrintable(where));
+            QVERIFY2(!mv->elidedLabels().contains(c.channel), qPrintable(where));
+        }
+        // A click on the name under a key picks that key.
+        const QRect key = mv->cellRect(215);
+        QTest::mouseClick(mv, Qt::LeftButton, Qt::NoModifier, QPoint(key.center().x(), key.bottom() + key.height() / 3));
+        QCOMPARE(mv->selected(), qint64(215));
+    }
+}
+
 /* The P1-M's map as pixels (SURFACE_DEFAULTS.md section 2.1, F1): eight
    faders and no ninth; a meter above each strip's keys; the 4 x 4 screen's
    sixteen panels, the five layer keys, the automation row and the one row of
@@ -425,6 +530,13 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
             panels += panelChannels.contains(int(c.channel));
         }
         QCOMPARE(panels + seen.value("panel"), 16);
+        // The strip keys are 10 mm: their names are under them, whole.
+        for (quint32 ch = 128; ch < 160; ++ch)
+        {
+            const QString where = QStringLiteral("%1 at %2 px").arg(ch).arg(width);
+            QVERIFY2(!lay.controls().at(lay.indexOf(ch)).band.isNull(), qPrintable(where));
+            QVERIFY2(!mv->paintedLabel(ch).isEmpty() && !mv->elidedLabels().contains(ch), qPrintable(where));
+        }
         // The strip keys: REC above SOLO above MUTE above SEL, right of their fader.
         for (int i = 0; i < 8; ++i)
         {
@@ -1760,6 +1872,12 @@ void SurfaceMap_Test::theApcMiniMk2IsDrawnAndAnOlderCopyIsSaid()
     sd.setNameFilters(QStringList() << QStringLiteral("*.qxi"));
     m_doc->inputOutputMap()->loadProfiles(ud);
     m_doc->inputOutputMap()->loadProfiles(sd);
+    // A board the show doesn't have is nobody's business here ...
+    hub.refresh();
+    QVERIFY(!hub.status(QStringLiteral("setup")).contains(QStringLiteral("APC40")));
+    // ... patched, it is said.
+    const quint32 u = m_doc->inputOutputMap()->universesCount() - 1;
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(u, m_stub->name(), QString(), 0, QStringLiteral("Akai APC40 mkII")));
     hub.refresh();
     const QString say = hub.status(QStringLiteral("setup"));
     QVERIFY2(say.contains(QStringLiteral("Your copy of the Akai APC40 mkII profile"))
@@ -2242,6 +2360,149 @@ bool saidContains(const QSignalSpy &spy, const QString &text)
 }
 }
 
+void SurfaceMap_Test::aBoardsMetersAreDrawnLitAsItsLayersPutOut()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    settle();
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setValue(255);
+    m_doc->addPalette(full);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
+    half->setValue(128);
+    m_doc->addPalette(half);
+    const quint32 cue = show.cues.at(1);
+    const quint32 layer = st->addLayer(cue, front);
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(full->id())));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const SurfaceLayout &lay = mv->layout();
+    QVERIFY(lay.strips().mcuMeters);
+    QList<SurfaceLayout::Printed> meters;
+    for (const SurfaceLayout::Printed &p : lay.printed())
+        if (p.kind == QLatin1String("meter"))
+            meters << p;
+    QCOMPARE(meters.size(), 8);
+    std::sort(meters.begin(), meters.end(), [](const SurfaceLayout::Printed &a, const SurfaceLayout::Printed &b) {
+        return a.rect.left() < b.rect.left();
+    });
+    QCOMPARE(meters.first().segments, 12);
+    // What the dimmer puts out after a few frames (the cue's preview running).
+    auto frames = [this]() {
+        for (int i = 0; i < 4; ++i)
+        {
+            m_doc->masterTimer()->timerTick();
+            settle();
+        }
+        return outAt(m_doc, 0);
+    };
+
+    // Cues: no meters, none drawn lit.
+    QVERIFY(!bt->showsMeters(0));
+    QCOMPARE(mv->meterLit(0), 0);
+
+    // Show Tree, the cue picked: strip 1 is its layer at Full, the rest have nothing.
+    QVERIFY(bt->setMode(0, BoardTransport::ShowTree));
+    st->pickCue(cue);
+    settle();
+    bt->refreshAll();
+    QCOMPARE(frames(), 255);
+    bt->meterTick();
+    settle();
+    QCOMPARE(bt->meterLevels(0).value(0), 255);
+    QCOMPARE(mv->meterLit(0), 11);              // all but the red one
+    QCOMPARE(mv->meterLit(1), 0);
+    // The motor faders drawn where they were sent: strip 1 at its layer's level, strip 2 parked.
+    bt->refreshAll();       // picked up at what the stage puts out (LayerRides::level())
+    settle();
+    QCOMPARE(mv->valueText(513), QStringLiteral("100 %"));
+    QCOMPARE(mv->valueText(4609), QStringLiteral("0 %"));
+    QCOMPARE(SurfaceMapView::litSegments(255, 8), 7);   // the X-Touch's 4 green + 3 orange
+    QCOMPARE(SurfaceMapView::litSegments(1, 12), 1);    // any light on: the first
+
+    // As pixels: strip 1's bottom LED lit green, its red one not; strip 2's dark.
+    const int width = 1100;
+    mv->resize(width, mv->heightForWidth(width));
+    auto ledAt = [&](const QImage &img, int strip, int k) {
+        const QRect r1 = mv->cellRect(513), r8 = mv->cellRect(29185);
+        const double s = double(r8.left() - r1.left())
+                         / (lay.controls().at(lay.indexOf(29185)).rect.left() - lay.controls().at(lay.indexOf(513)).rect.left());
+        const QPointF o(r1.left() - lay.controls().at(lay.indexOf(513)).rect.left() * s,
+                        r1.top() - lay.controls().at(lay.indexOf(513)).rect.top() * s);
+        const QRectF g = meters.at(strip).rect;
+        const QRectF r = QRectF(o.x() + g.left() * s, o.y() + g.top() * s, g.width() * s, g.height() * s).adjusted(2, 2, -2, -2);
+        const double seg = r.height() / meters.at(strip).segments;
+        return QColor(img.pixel(QPoint(int(r.center().x()), int(r.bottom() - (k + 0.5) * seg))));
+    };
+    QImage img = mv->grab().toImage();
+    QCOMPARE(ledAt(img, 0, 0), QColor(0x3d, 0xdc, 0x6a));
+    QCOMPARE(ledAt(img, 0, 10), QColor(0xff, 0x9f, 0x1c));
+    QCOMPARE(ledAt(img, 0, 11), QColor(0x6a, 0x2a, 0x2a));
+    QCOMPARE(ledAt(img, 1, 0), QColor(0x2a, 0x5a, 0x3a));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        img.save(shots + QStringLiteral("/board-meters-p1m.png"));
+
+    // The layer at half: the meter follows the output.
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(half->id())));
+    st->pickCue(cue);
+    settle();
+    QCOMPARE(frames(), 128);
+    bt->meterTick();
+    settle();
+    QCOMPARE(mv->meterLit(0), SurfaceMapView::litSegments(128, 12));
+    QVERIFY(mv->meterLit(0) > 0 && mv->meterLit(0) < 11);
+    // Its motor at half too: the value sent, not the key-light rule's (that drew 35 %).
+    bt->refreshAll();
+    settle();
+    QCOMPARE(mv->valueText(513), QStringLiteral("50 %"));
+
+    /* Drawn to scale, a cap at the end of its travel stands half its length past the fader's place:
+       all of it is painted again when the motor moves, or a slice of the old cap stays. */
+    struct Painted : public QObject
+    {
+        QRegion region;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            if (e->type() == QEvent::Paint)
+                region += static_cast<QPaintEvent *>(e)->region();
+            return false;
+        }
+    } painted;
+    maps.resize(1200, 1000);
+    maps.show();
+    settle();
+    QVERIFY(mv->isVisible());
+    mv->installEventFilter(&painted);
+    mv->noteMotor(0, 513, 0);
+    settle();
+    mv->removeEventFilter(&painted);
+    const QRect travel = mv->cellRect(513);
+    const double pxPerMm = double(travel.height()) / (lay.controls().at(lay.indexOf(513)).rect.height() * lay.unitMm());
+    const int halfCap = int(lay.faderCapMm().height() / 2 * pxPerMm);
+    QVERIFY(halfCap > 8);
+    QVERIFY(painted.region.contains(QPoint(travel.center().x(), travel.bottom() + halfCap)));
+    QVERIFY(painted.region.contains(QPoint(travel.center().x(), travel.top() - halfCap)));
+
+    // Back to Cues: every meter dark.
+    QVERIFY(bt->setMode(0, BoardTransport::Cues));
+    settle();
+    QVERIFY(!bt->showsMeters(0));
+    QCOMPARE(mv->meterLit(0), 0);
+    img = mv->grab().toImage();
+    QCOMPARE(ledAt(img, 0, 0), QColor(0x2a, 0x5a, 0x3a));
+}
+
 /* Bench R1.1-R1.4 (build 6432, dink): the X-Touch as his show has it -- its
    INT port and its EXT port each a board, the strips given groups on the
    Boards tab (fader 1 a group made after fader 2's) -- in the whole app.
@@ -2423,8 +2684,10 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     settle();
     QVERIFY(xint.release(QStringLiteral("F1")));
     settle();
-    QVERIFY2(footerSays().startsWith(QStringLiteral("Sub GO: ")), qPrintable(footerSays()));
-    QVERIFY2(footerSays().contains(QStringLiteral("isn't playing")), qPrintable(footerSays()));
+    // A press that did nothing: in amber, where it stays (FooterBar::showProblem()).
+    const QString why = footer->problemLabel()->text();
+    QVERIFY2(footer->problemLabel()->isVisible() && why.contains(QStringLiteral("Sub GO: ")), qPrintable(why));
+    QVERIFY2(why.contains(QStringLiteral("isn't playing")), qPrintable(why));
     QVERIFY2(doc->surfaceSetup()->boardLog()->text(3).contains(QStringLiteral("Footer: Sub GO: ")),
              qPrintable(doc->surfaceSetup()->boardLog()->text(3).right(600)));
 
@@ -2700,12 +2963,14 @@ void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
     QVERIFY2(offered, "a board with no Shift has no Blackout to give");
     QVERIFY2(maps.applyJob(0, pad, QStringLiteral("blackout"), &why), qPrintable(why));
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(150);
+    guard->setHoldMs(60000);    // longer than a tap takes on a busy machine
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(mini.tap(QStringLiteral("#%1").arg(pad)));
-    QTest::qWait(250);
+    settle();
+    QVERIFY2(!guard->isArming(), "a tap left the Blackout key arming");
     QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of a no-Shift board's Blackout key blacked out a show in Operate");
+    guard->setHoldMs(150);
     QVERIFY(mini.press(QStringLiteral("#%1").arg(pad)));
     QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
     QVERIFY(mini.release(QStringLiteral("#%1").arg(pad)));
@@ -2959,6 +3224,60 @@ void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
     doc->resetModified();
 }
 
+void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
+{
+    /* A tap on a guarded Blackout key, with the app slow to hear the
+       let-go: the release is read from the board but still waits in the
+       input patch when the hold's timer runs out. It must count as let go
+       (not a hold): nothing blacks out. Forced here by running the timer's
+       end before the input is delivered -- by hand, with a hold too long to
+       end by itself: 50 ms was over on a slow Mac before the key was seen to
+       arm (kronk, 2026-12-24). */
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 kBlackout = kClip11;
+    const QString key = QStringLiteral("#%1").arg(kBlackout);
+    QString why;
+    QVERIFY2(maps.applyJob(0, kBlackout, QStringLiteral("blackout"), &why), qPrintable(why));
+    settle();
+    BlackoutKeyGuard *guard = cm->blackoutGuard();
+    guard->setHoldMs(60000);
+    const auto back = qScopeGuard([this, guard]() {
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        m_doc->setMode(Doc::Design);
+    });
+    QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(!iom->blackout());
+    QVERIFY(apc.press(key));
+    apc.settle();
+    QVERIFY(guard->isArming());
+    // Read from the board, waiting in the input patch for the app's next frame.
+    QVERIFY(apc.arrive(SimMidiDevice::bytesFor(kBlackout, 0)));
+    QVERIFY(guard->isArming());
+    QVERIFY(QMetaObject::invokeMethod(guard, "slotHeld", Qt::DirectConnection));
+    QVERIFY2(!iom->blackout(), "a tap heard late made a blackout");
+    QVERIFY(!guard->isArming());
+    QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the tap was not said as one");
+    settle();
+    QVERIFY(!iom->blackout());
+    // A real hold still works.
+    guard->setHoldMs(50);
+    QVERIFY(apc.press(key));
+    QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
+    QVERIFY(apc.release(key));
+    settle();
+    QVERIFY(apc.press(key));
+    QTRY_VERIFY(!iom->blackout());
+    QVERIFY(apc.release(key));
+    settle();
+}
+
 void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
@@ -3014,12 +3333,14 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
     settle();
     QVERIFY(!iom->blackout());
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(150);
+    /* Well past the tap's 40 ms: on a loaded machine the test's own wait
+       ran past a 150 ms hold, so its "tap" was a hold (val, Intel, 12-24). */
+    guard->setHoldMs(600);
     QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(apc.tap(key(kBlackout)));
-    QTest::qWait(250);
+    QTest::qWait(700);
     QVERIFY2(!iom->blackout(), "a single press in Operate made a blackout");
     QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the refusal was not said");
     QVERIFY(apc.press(key(kBlackout)));
@@ -4005,9 +4326,11 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     menuAction(third.get(), "chipMenuLampTest")->trigger();
     QCOMPARE(log.count(), 1);
     QCOMPARE(test.count(), 1);
-    // A right-click on the chip opens the whole menu: each board a submenu, then Control Surfaces….
-    QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(4, 4), chips.chip()->mapToGlobal(QPoint(4, 4)));
-    QApplication::sendEvent(chips.chip(), &ctx);
+    // The arrow opens the whole menu: each board a submenu, then Control Surfaces….
+    // (A right-click has it too, with Hide: the footer's, AppViews_Test.)
+    QToolButton *arrow = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesMenuButton"));
+    QVERIFY(arrow != nullptr);
+    arrow->click();
     QVERIFY(chips.lastMenu() != nullptr);
     QCOMPARE(chips.lastMenu()->objectName(), QStringLiteral("footerSurfacesMenu"));
     QAction *desk = menuAction(chips.lastMenu(), "chipMenuControlSurfaces");
@@ -4051,8 +4374,8 @@ void SurfaceMap_Test::theOneChipNamesTheBoardNotItsPort()
 }
 
 /* RED (with the sign) when a board configured for this computer is missing:
-   unplugged and used by the show. One that holds only its automatic set-up is
-   not worth a word. */
+   unplugged and used by the show. One that holds only its automatic set-up
+   stands there grey, Not Connected, with no warning. */
 void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
@@ -4063,16 +4386,22 @@ void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
     QVERIFY(apc.unplug());
     settle();
     SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
-    // Default only: not listed, nothing red (and no chip at all with no other board).
+    // Default only: said quietly, no sign and nothing red.
     QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
-    QVERIFY(chips.universes().isEmpty());
-    QVERIFY(chips.chip() == nullptr);
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(chips.isQuiet());
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QVERIFY(chips.chip() != nullptr && chips.chip()->isVisibleTo(&chips));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40 (Not Connected)"));
+    QVERIFY2(!chips.chip()->styleSheet().contains(QStringLiteral("#b3261e")), qPrintable(chips.chip()->styleSheet()));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("not connected")), qPrintable(chips.hoverText()));
     // The show gives it a job: used, so missing.
     m_doc->controlMap()->setBinding(ControlMap::Binding(0, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
     settle();
     QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedUsed);
     QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(!chips.isQuiet());
     QCOMPARE(chips.state(), SurfaceChips::Missing);
     QToolButton *chip = chips.chip();
     QVERIFY(chip != nullptr && chip->isVisibleTo(&chips));
@@ -4091,6 +4420,42 @@ void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
     settle();
     QCOMPARE(chips.state(), SurfaceChips::Normal);
     QCOMPARE(chips.chip()->text(), QStringLiteral("APC40"));
+}
+
+/* The owner's X-Touch, 2026-12-25: Control surfaces ticked in View ▸ Footer
+   and nothing in the footer. A board of another desk's (never on this
+   computer), used by the show or not, is named there without a warning;
+   one said not used on this computer is not listed. */
+void SurfaceMap_Test::anotherDesksBoardIsNamedQuietly()
+{
+    const QString port = QStringLiteral("APC40 mkII");
+    SimMidiDevice apc(m_doc, m_stub, port, 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    QVERIFY(apc.unplug());
+    settle();
+    auto cleanup = qScopeGuard([port]() { SurfaceAutoPatch::setNotUsedHere(port, false); });
+    QSettings().remove(QStringLiteral("surfaces/seen/") + port);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardElsewhere);
+    SurfaceChips chips(m_doc);
+    chips.show();
+    settle();
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY(chips.isQuiet());
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QVERIFY(chips.chip() != nullptr && chips.chip()->isVisibleTo(&chips));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40 (Not Connected)"));
+
+    // Had here once, then said not used here: gone from the footer.
+    QSettings().setValue(QStringLiteral("surfaces/seen/") + port, true);
+    QVERIFY(!ap->setNotUsed(0, true).isEmpty());
+    settle();
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(chips.universes().isEmpty());
+    QVERIFY(chips.isHidden());
 }
 
 /* The menu: every board a submenu -- Map, Send to Board Again, Profile,
@@ -4174,9 +4539,9 @@ void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
     m_stub->m_hasFeedback = false;
 }
 
-/* Control ▸ Control Surfaces… ▸ Boards: every board this computer has found, one
-   row each -- its layout (the default marked), its status in words, Set Up,
-   Remove (unplugged only) and Never for This Board. */
+/* Control ▸ Control Surfaces…: every board this computer has found, one row each
+   -- its layout (the default marked), its status in words, Set Up and Never for
+   This Board -- and Remove under the list, for the one picked. */
 void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
 {
     m_stub->m_hasFeedback = true;
@@ -4198,7 +4563,8 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
         marked = marked || boards.layoutBox(0)->itemText(i).endsWith(QStringLiteral("(Default)"));
     QVERIFY2(marked, "no layout is marked (Default)");
     QVERIFY(boards.setUpButton(0)->isEnabled());
-    QVERIFY(!boards.removeButton(0)->isEnabled());           // plugged in: unplug it first
+    boards.setCurrentRow(0);
+    QVERIFY(boards.removeButton()->isEnabled());             // plugged in or not: a board of the show comes out
     QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
 
     // An unplugged board stays listed, said calmly in words (nothing is wrong), and Remove takes it out.
@@ -4211,10 +4577,18 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Not plugged in here"));
     QCOMPARE(boards.board(1).section, ControlSurfaceBoards::NotHere);
     QVERIFY(!boards.setUpButton(1)->isEnabled());
-    QVERIFY(boards.removeButton(1)->isEnabled());
-    boards.removeButton(1)->click();
+    boards.setCurrentRow(1);
+    QVERIFY(boards.removeButton()->isEnabled());
+    boards.removeButton()->click();
     QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
     QTRY_COMPARE(boards.rowCount(), 1);
+    // Undo, under the list, puts it back and picks it.
+    QVERIFY(boards.undoRemoveButton()->isVisibleTo(&boards));
+    QVERIFY2(boards.didLine()->text().contains(QStringLiteral("P1-M")), qPrintable(boards.didLine()->text()));
+    boards.undoRemoveButton()->click();
+    QTRY_COMPARE(boards.rowCount(), 2);
+    QCOMPARE(boards.board(boards.currentRow()).universe, 1u);
+    QVERIFY(!boards.undoRemoveButton()->isVisibleTo(&boards));
     m_stub->m_hasFeedback = false;
 }
 
@@ -4247,25 +4621,27 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
 
     ControlSurfaceBoards boards(m_doc);
     QCOMPARE(boards.rowCount(), 3);
-    // In the tree's order: Plugged in, Not set up, not plugged in here.
-    // Connected and set up.
-    QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
-    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
-    QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
-    QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
-    QCOMPARE(boards.board(0).section, ControlSurfaceBoards::PluggedIn);
-    // Connected, not set up.
-    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
-    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Connected, Not Set Up"));
-    QCOMPARE(boards.board(1).universe, UINT_MAX);
-    QVERIFY(boards.setUpButton(1)->isEnabled() && !boards.removeButton(1)->isEnabled());
-    QCOMPARE(boards.neverButton(1)->text(), QStringLiteral("Never for This Board"));
-    QCOMPARE(boards.board(1).section, ControlSurfaceBoards::NotSetUp);
+    // In the list's order: Connected, Not Configured; Plugged In; In This Show, Not Plugged In.
+    // Connected, not configured: its layout, Set Up and Never, and nothing to remove.
+    QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected, Not Configured"));
+    QCOMPARE(boards.board(0).universe, UINT_MAX);
+    QCOMPARE(boards.board(0).section, ControlSurfaceBoards::NotSetUp);
+    QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+    boards.setCurrentRow(0);
+    QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton()->isEnabled());
+    // Plugged in and set up.
+    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("APC40")));
+    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Connected"));
+    QCOMPARE(boards.board(1).section, ControlSurfaceBoards::PluggedIn);
+    boards.setCurrentRow(1);
+    QVERIFY(boards.setUpButton(1)->isEnabled() && boards.removeButton()->isEnabled());
     // Unplugged.
     QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("P1-M")));
     QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Not plugged in here"));
-    QVERIFY(!boards.setUpButton(2)->isEnabled() && boards.removeButton(2)->isEnabled());
     QCOMPARE(boards.board(2).section, ControlSurfaceBoards::NotHere);
+    boards.setCurrentRow(2);
+    QVERIFY(!boards.setUpButton(2)->isEnabled() && boards.removeButton()->isEnabled());
     for (int i = 0; i < 3; ++i)
         QVERIFY(boards.layoutBox(i)->count() >= 1);
 
@@ -4277,12 +4653,12 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
         {
             ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
             QVERIFY(w != nullptr);
-            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            w->resize(qMin(sz.width() - 100, 1100), qMin(sz.height() - 110, 760));
             QCoreApplication::processEvents();
             QTest::qWait(100);
             QVERIFY(w->grab().save(QStringLiteral("%1/boards-rows-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
-            // The unplugged board and the one not set up: said in words where the map would be.
-            for (int row : { 1, 2 })
+            // The one not set up, the one plugged in, the one not here (drawn too).
+            for (int row : { 0, 1, 2 })
             {
                 w->boards()->setCurrentRow(row);
                 QCoreApplication::processEvents();
@@ -4299,7 +4675,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
 
 /* A MIDI device no profile claims (an X-Touch before it had a Match: the
    board log said "Control Surfaces ▸ Boards, Set Up" and Boards listed
-   nothing) is a Boards row: Connected, Not Set Up, Set Up asks which
+   nothing) is a Boards row: Connected, Not Configured, Set Up asks which
    profile, and the pick patches it. */
 void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
 {
@@ -4327,7 +4703,7 @@ void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
     QVERIFY(boards.board(1).unknown);
     QVERIFY(boards.board(0).unknown);
     QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("Mystery Pad 9")));
-    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected, Not Set Up"));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected, Not Configured"));
     QVERIFY(boards.layoutBox(0)->count() > 1);
     QVERIFY2(!boards.setUpButton(0)->isEnabled(), "Set Up waits for a profile to be picked");
     QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
@@ -4338,8 +4714,12 @@ void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
     boards.setUpButton(0)->click();
     settle();
     QTRY_COMPARE(boards.rowCount(), 2);
-    QVERIFY(boards.board(0).universe != UINT_MAX);
-    QCOMPARE(boards.board(0).current, QStringLiteral("Akai APC Mini mk2"));
+    // Set up, it is under Plugged In, after the one still not configured.
+    QCOMPARE(boards.board(0).section, ControlSurfaceBoards::NotSetUp);
+    QCOMPARE(boards.board(1).device, QStringLiteral("Mystery Pad 9"));
+    QCOMPARE(boards.board(1).section, ControlSurfaceBoards::PluggedIn);
+    QVERIFY(boards.board(1).universe != UINT_MAX);
+    QCOMPARE(boards.board(1).current, QStringLiteral("Akai APC Mini mk2"));
     InputOutputMap::setConfirmedProfile(QStringLiteral("Mystery Pad 9"), QString());
 }
 
@@ -4360,30 +4740,34 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     ControlSurfaceBoards *boards = w->boards();
     QCOMPARE(boards->rowCount(), 2);
     QVERIFY(boards->rowText(0).contains(QStringLiteral("APC40")));
-    QVERIFY(boards->rowText(0).contains(QStringLiteral("Connected")));     // its status, in words
+    QCOMPARE(boards->itemOf(0)->text(1), QString());                       // a word beside it only when something is wrong
     SurfaceMaps *maps = w->panel()->surfaceMaps();
-    QVERIFY(maps->parentWidget() != nullptr && boards->isAncestorOf(maps));            // the map is in the Boards tab
+    QVERIFY(maps->parentWidget() != nullptr && boards->isAncestorOf(maps));            // the map is the board's Keys tab
     // The first board is picked; its map alone is shown, with no "All Boards" button.
     QCOMPARE(boards->currentRow(), 0);
     QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
     QVERIFY(maps->isBoardShown(boards->board(0).universe));
     QVERIFY(!maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->findChild<QPushButton *>(QStringLiteral("surfaceMapAllBoards%1").arg(boards->board(0).universe))->isVisibleTo(maps));
-    // The page of the picked board has the layout, Set Up and Never.
-    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
-    QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards));
+    // Its Options tab has its layout, Set Up and Never, and no other board's.
+    QCOMPARE(w->boardTabs()->tabText(0), QStringLiteral("Keys"));
+    QCOMPARE(w->boardTabs()->tabText(1), QStringLiteral("Key List"));
+    QCOMPARE(w->boardTabs()->tabText(2), QStringLiteral("Options"));
+    QVERIFY(boards->optionsPage()->isAncestorOf(boards->layoutBox(0)));
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards->optionsPage()));
+    QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards->optionsPage()));
     boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
-    QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
+    QVERIFY(boards->layoutBox(1)->isVisibleTo(boards->optionsPage()));
     // A line of the tree picks its board: the tree, the page and the map agree.
     QCOMPARE(boards->tree()->selectedItems(), QList<QTreeWidgetItem *>({ boards->itemOf(1) }));
     boards->tree()->setCurrentItem(boards->itemOf(0));
     QCOMPARE(boards->currentRow(), 0);
     QCOMPARE(boards->tree()->selectedItems(), QList<QTreeWidgetItem *>({ boards->itemOf(0) }));
     QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
-    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards->optionsPage()));
     // A section's title is not a board: picking it picks its first board.
     boards->tree()->setCurrentItem(boards->sectionItem(ControlSurfaceBoards::PluggedIn));
     QCOMPARE(boards->tree()->currentItem(), boards->itemOf(0));
@@ -4393,8 +4777,8 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
     QCOMPARE(boards->currentRow(), 0);
     // The board's own lines are in the window: Lamp Test…, Board Log… and Controller Setup….
-    QVERIFY(maps->findChild<QPushButton *>(QStringLiteral("surfaceMapOptBoardLog%1").arg(boards->board(0).universe)) != nullptr);
-    QCOMPARE(maps->findChild<QPushButton *>(QStringLiteral("surfaceMapOptSetUp%1").arg(boards->board(0).universe))->text(),
+    QVERIFY(boards->findChild<QPushButton *>(QStringLiteral("surfaceMapOptBoardLog%1").arg(boards->board(0).universe)) != nullptr);
+    QCOMPARE(boards->findChild<QPushButton *>(QStringLiteral("surfaceMapOptSetUp%1").arg(boards->board(0).universe))->text(),
              QString::fromUtf8("Controller Setup…"));
     w->close();
     QCoreApplication::processEvents();
@@ -4484,23 +4868,36 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
     QCOMPARE(boards->statusLabel(row)->text(), QStringLiteral("Not plugged in here"));
     QCOMPARE(boards->board(row).section, ControlSurfaceBoards::NotHere);
     QVERIFY(!boards->rowText(row).contains(QString::fromUtf8("\u26A0")));
-    QVERIFY(boards->rowText(row).contains(QStringLiteral("Not plugged in here")));
+    QCOMPARE(boards->itemOf(row)->text(1), QString());          // its section says it
     QTreeWidgetItem *section = boards->sectionItem(ControlSurfaceBoards::NotHere);
     QVERIFY(section != nullptr);
-    QVERIFY2(section->text(0).startsWith(QStringLiteral("This show's boards, not plugged in here")), qPrintable(section->text(0)));
+    QVERIFY2(section->text(0).startsWith(QStringLiteral("In This Show, Not Plugged In")), qPrintable(section->text(0)));
     QCOMPARE(boards->itemOf(row)->parent(), section);
 
     // Its page: its patch in one line, the show's jobs and this computer's, what the show maps on it.
     QCOMPARE(boards->patchLabel(row)->text(), QString::fromUtf8("<b>Patch:</b> MIDI · APC40 mkII · universe 3"));
     QVERIFY2(boards->jobsLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->jobsLabel(row)->text()));
-    QVERIFY(boards->mappedLabel(row) != nullptr);
-    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("What this show maps on it")),
-             qPrintable(boards->mappedLabel(row)->text()));
+
+    // Which boards belong here is this computer's to say: on its Options, once it has had the board.
+    SurfaceAutoPatch::markSeenHere(QStringLiteral("APC40 mkII"));
+    boards->refresh();
+    QVERIFY(boards->notUsedButton(row) != nullptr);
+    QVERIFY(w->boardTabs()->widget(2)->isAncestorOf(boards->notUsedButton(row)));
+    boards->notUsedButton(row)->click();
+    settle();
+    QCOMPARE(boards->notUsedButton(row)->text(), QStringLiteral("Used on This Computer"));
+    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("not used on this computer"), Qt::CaseInsensitive),
+             qPrintable(boards->statusLabel(row)->text()));
+    boards->notUsedButton(row)->click();
+    settle();
+    QVERIFY(!SurfaceAutoPatch::notUsedHere(QStringLiteral("APC40 mkII")));
 
     // Picked, its page is shown; Patch It… (its only one) goes to Connections, on universe 3's input.
     boards->setCurrentRow(row);
     QCOMPARE(boards->currentRow(), row);
-    QVERIFY(boards->mappedLabel(row)->isVisibleTo(boards));
+    // What the show maps on it is its Key List.
+    QCOMPARE(w->keyList()->visibleRows(), 1);
+    w->boardTabs()->setCurrentIndex(2);
     QSignalSpy patch(boards, &ControlSurfaceBoards::patchRequested);
     QVERIFY(boards->patchButton(row) != nullptr && boards->patchButton(row)->isVisibleTo(boards));
     int patchIts = 0;
@@ -4517,7 +4914,7 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
         QDir().mkpath(dir);
         for (const QSize &sz : { QSize(1280, 800), QSize(1470, 956) })
         {
-            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            w->resize(qMin(sz.width() - 100, 1100), qMin(sz.height() - 110, 760));
             QCoreApplication::processEvents();
             QTest::qWait(100);
             QVERIFY(w->grab().save(QStringLiteral("%1/boards-configured-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
@@ -4558,8 +4955,8 @@ bool hasKeptInput(Doc *doc, quint32 universe)
 
 /* His bench, 2026-12-07: "on the boards list .. the format shows the same
    board twice .. can we make it more tree style with a workspace to the
-   right". One tree, by section (Plugged in / Not set up / This show's
-   boards, not plugged in here); each board once in it; no table of the same
+   right". One tree, by section (Connected, Not Configured / Plugged In / In
+   This Show, Not Plugged In); each board once in it; no table of the same
    boards; a board not here said calmly (no warning sign); the one fault, a
    port two universes share, with one. Shot at three sizes and narrow. */
 void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
@@ -4582,7 +4979,8 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
     QWidget *detail = boards->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
     QVERIFY(detail != nullptr);
     for (QTableWidget *t : boards->findChildren<QTableWidget *>())
-        QVERIFY2(detail->isAncestorOf(t), qPrintable(t->objectName()));      // the map's own tables only
+        if (t->objectName() != QLatin1String("controlMapTable"))        // what keys do: Key List, Control Map, the keyboard
+            QVERIFY2(detail->isAncestorOf(t), qPrintable(t->objectName()));
     QVERIFY(boards->findChild<QWidget *>(QStringLiteral("controlSurfaceOverview")) == nullptr);
     // Three boards: the APC plugged in, the show's APC not here, the port of universes 2 and 4 once.
     QCOMPARE(boards->rowCount(), 3);
@@ -4603,6 +5001,8 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
     for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
     {
         const int row = (*it)->data(0, Qt::UserRole + 1).toInt();
+        if (row == -2 || row == -3)
+            continue;                                           // All Surfaces, Computer Keyboard
         if ((*it)->parent() == nullptr)
         {
             QCOMPARE(row, -1);                                  // a section's title
@@ -4616,24 +5016,28 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
         rows << row;
         QCOMPARE(boards->itemOf(row), *it);
     }
-    QCOMPARE(boardLines, boards->rowCount());
+    // Then a line for each kind of game controller with none here.
+    QCOMPARE(boards->listedCount(), boards->rowCount() + 3);
+    QCOMPARE(boardLines, boards->listedCount());
     // The sections, in order, each with its boards.
     QTreeWidgetItem *in = boards->sectionItem(ControlSurfaceBoards::PluggedIn);
     QTreeWidgetItem *away = boards->sectionItem(ControlSurfaceBoards::NotHere);
     QVERIFY(in != nullptr && away != nullptr);
     QVERIFY(boards->sectionItem(ControlSurfaceBoards::NotSetUp) == nullptr);   // nothing in it: not shown
-    QCOMPARE(tree->indexOfTopLevelItem(in), 0);
-    QCOMPARE(tree->indexOfTopLevelItem(away), 1);
-    QCOMPARE(in->text(0), QStringLiteral("Plugged in (1)"));
-    QCOMPARE(away->text(0), QStringLiteral("This show's boards, not plugged in here (2)"));
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("All Surfaces"));
+    QCOMPARE(tree->indexOfTopLevelItem(in), 1);
+    QCOMPARE(tree->indexOfTopLevelItem(away), 2);
+    QCOMPARE(tree->topLevelItem(tree->topLevelItemCount() - 1)->text(0), QStringLiteral("Computer Keyboard"));
+    QCOMPARE(in->text(0), QStringLiteral("Plugged In (1)"));
+    QCOMPARE(away->text(0), QStringLiteral("In This Show, Not Plugged In (2)"));
     QCOMPARE(boards->itemOf(0)->parent(), in);
-    QVERIFY(boards->rowText(0).contains(QStringLiteral("Connected")));
+    QCOMPARE(boards->itemOf(0)->text(1), QString());
     // Not here, said calmly: no warning sign on the APC not plugged in; one on the shared port.
     const int apcAway = rowOfUniverse(boards, 2);
     const int shared = rowOfUniverse(boards, 3);
     QVERIFY(apcAway >= 0 && shared >= 0);
     QCOMPARE(boards->itemOf(apcAway)->parent(), away);
-    QCOMPARE(boards->itemOf(apcAway)->text(1), QStringLiteral("Not plugged in here"));
+    QCOMPARE(boards->itemOf(apcAway)->text(1), QString());
     QVERIFY(boards->itemOf(shared)->text(1).startsWith(QString::fromUtf8("⚠")));
     // Narrow columns: the tree's lines never wrap; the patch is the workspace's, in one line.
     QVERIFY(!tree->wordWrap());
@@ -4652,7 +5056,7 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
         QDir().mkpath(dir);
         for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {
-            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            w->resize(qMin(sz.width() - 100, 1100), qMin(sz.height() - 110, 760));
             for (int row : { 0, apcAway, shared })
             {
                 boards->setCurrentRow(row);
@@ -4678,7 +5082,7 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
         shotUseDarkTheme();
         for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {
-            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            w->resize(qMin(sz.width() - 100, 1100), qMin(sz.height() - 110, 760));
             for (int row : { apcAway, shared })
             {
                 boards->setCurrentRow(row);
@@ -4802,7 +5206,7 @@ void SurfaceMap_Test::theNotConnectedWarningOpensItsBoard()
         w->close();
         QCoreApplication::processEvents();
     });
-    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    QCOMPARE(w->currentTab(), ControlSurfacesWindow::BoardsTab);
     QVERIFY(w->boards()->currentRow() >= 0);
     QCOMPARE(w->boards()->board(w->boards()->currentRow()).universe, 2u);
     QCOMPARE(w->boards()->board(w->boards()->currentRow()).device, QStringLiteral("APC40 mkII"));
@@ -4815,18 +5219,31 @@ void SurfaceMap_Test::boardSetUpLivesInTheWindowAndConnectionsPointsToIt()
 {
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
     QVERIFY(w != nullptr);
+    // All Surfaces: what is not one board's.
+    w->showTab(ControlSurfacesWindow::DeskRolesTab);
+    QCOMPARE(w->boards()->place(), ControlSurfaceBoards::AllSurfaces);
     QTabWidget *tabs = w->tabs();
+    QVERIFY(tabs->isVisible() && !w->boardTabs()->isVisible());
     QStringList names;
     for (int i = 0; i < tabs->count(); ++i)
         names << tabs->tabText(i);
-    QCOMPARE(names, QStringList() << "Boards" << "Control Map" << "Triggers and Jobs" << "Board Options" << "Desk Roles" << "Hazards");
+    QCOMPARE(names, QStringList() << "GO, STOP and Hazards" << "Control Map" << "Options");
     ControlSurfacesPanel *rows = w->panel();
-    QWidget *jobs = tabs->widget(ControlSurfacesWindow::JobsTab);
-    QWidget *options = tabs->widget(ControlSurfacesWindow::OptionsTab);
-    QVERIFY(jobs->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceEmergencyStopWhat"))));
-    QVERIFY(jobs->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceCollisionsWhat"))));
-    QVERIFY(options->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceFeedbackWhat"))));
-    QVERIFY(options->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceDevicesWhat"))));
+    w->showTab(ControlSurfacesWindow::OptionsTab);
+    QWidget *options = tabs->widget(2);
+    // Its rows are the ones a board's page and the list do not have.
+    for (const char *here : { "surfaceCollisionsWhat", "surfaceCompanionWhat" })
+        QVERIFY2(options->isAncestorOf(w->findChild<QLabel *>(QString::fromLatin1(here))), here);
+    for (const char *elsewhere : { "surfaceMapWhat", "surfaceEmergencyStopWhat", "surfaceEncoderBankWhat", "surfaceFeedbackWhat",
+                                   "surfaceDeviceSetupWhat", "surfacePadsWhat", "surfaceDevicesWhat" })
+        QVERIFY2(!w->findChild<QLabel *>(QString::fromLatin1(elsewhere))->isVisibleTo(options), elsewhere);
+    // The old window's places still open: each is a tab of All Surfaces.
+    for (const ControlSurfacesWindow::Tab tab : { ControlSurfacesWindow::ControlMapTab, ControlSurfacesWindow::OptionsTab,
+                                                  ControlSurfacesWindow::DeskRolesTab })
+    {
+        w->showTab(tab);
+        QCOMPARE(w->currentTab(), tab);
+    }
     QVERIFY(rows->setUpButton(QStringLiteral("estop")) != nullptr);
     w->close();
     QCoreApplication::processEvents();
@@ -4867,7 +5284,7 @@ void SurfaceMap_Test::everyEntryPointOpensTheOneWindow()
     QVERIFY(w != nullptr);
     // A Learn… or Set Up… asked from inside the window (a map's own) raises it, never a second.
     QCOMPARE(ControlSurfacesWindow::open(m_doc, w->panel(), ControlSurfacesWindow::DeskRolesTab), w);
-    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::DeskRolesTab));
+    QCOMPARE(w->currentTab(), ControlSurfacesWindow::DeskRolesTab);
     int windows = 0;
     for (QWidget *top : QApplication::topLevelWidgets())
         if (qobject_cast<ControlSurfacesWindow *>(top) != nullptr && top->isVisible())
@@ -4888,9 +5305,615 @@ void SurfaceMap_Test::everyEntryPointOpensTheOneWindow()
     // The chip's map click is the same window, on the Boards tab.
     // (Same parent as the button's: a window belongs to the window it was opened from.)
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, &pointer, UINT_MAX), again);
-    QCOMPARE(again->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    // With no board yet that is All Surfaces.
+    QCOMPARE(again->boards()->place(), ControlSurfaceBoards::AllSurfaces);
     again->close();
     QCoreApplication::processEvents();
+}
+
+void SurfaceMap_Test::aBoardIsAddedWithoutOneHere()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);
+    QVERIFY(boards->addButton()->isVisible() && boards->addButton()->isEnabled());
+    QVERIFY(!boards->removeButton()->isEnabled());
+    // Every type this app draws can be picked, by its name.
+    {
+        AddBoardDialog dlg(m_doc);
+        QStringList names;
+        for (int i = 0; i < dlg.list()->count(); ++i)
+            names << dlg.list()->item(i)->data(Qt::UserRole).toString();
+        QCOMPARE(names, m_doc->surfaceSetup()->autoPatch()->boardTypes());
+        QVERIFY2(names.contains(kApc) && names.contains(QStringLiteral("Behringer X-Touch")), qPrintable(names.join(", ")));
+        QVERIFY(dlg.pickedType().isEmpty());
+        QVERIFY(!dlg.findChild<QPushButton *>(QStringLiteral("addBoardAdd"))->isEnabled());
+        dlg.list()->setCurrentRow(names.indexOf(kApc));
+        QCOMPARE(dlg.pickedType(), kApc);
+        QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("addBoardAdd"))->isEnabled());
+        // A search that hides it unpicks it.
+        dlg.findChild<QLineEdit *>(QStringLiteral("addBoardSearch"))->setText(QStringLiteral("x-touch"));
+        QVERIFY(dlg.pickedType().isEmpty());
+    }
+
+    QVERIFY2(boards->addBoardOfType(kApc), qPrintable(boards->didLine()->text()));
+    settle();
+    QCOMPARE(boards->rowCount(), 1);
+    QCOMPARE(boards->currentRow(), 0);
+    const quint32 u = boards->board(0).universe;
+    QCOMPARE(boards->board(0).section, ControlSurfaceBoards::NotHere);
+    QVERIFY(m_doc->isModified());
+    // Drawn, with its type's own jobs on it, though it was never here.
+    SurfaceMaps *maps = w->panel()->surfaceMaps();
+    SurfaceMapView *view = maps->view(u);
+    QVERIFY(view != nullptr && view->isVisible());
+    QVERIFY(w->keyLine()->isVisible());
+    const quint32 pad = kClip11;
+
+    // Click a key, give it a job, and the line under the drawing says both.
+    Scene *warm = new Scene(m_doc);
+    warm->setName(QStringLiteral("Warm wash"));
+    QVERIFY(m_doc->addFunction(warm));
+    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->cellRect(pad).center());
+    QCOMPARE(view->selected(), qint64(pad));
+    QVERIFY2(w->keyLine()->text().contains(QStringLiteral("does nothing yet")), qPrintable(w->keyLine()->text()));
+    QVERIFY(w->keyLine()->changeButton()->isEnabled() && !w->keyLine()->clearButton()->isEnabled());
+    QString why;
+    QVERIFY2(maps->applyJob(u, pad, QStringLiteral("blackout"), &why), qPrintable(why));
+    settle();
+    view = maps->view(u);
+    QCOMPARE(view->selected(), qint64(pad));                 // the key stays picked while the drawing is made again
+    QVERIFY2(w->keyLine()->text().contains(QStringLiteral("Blackout")), qPrintable(w->keyLine()->text()));
+    QCOMPARE(w->keyLine()->keptLabel()->text(), QStringLiteral("This computer"));
+    QVERIFY(w->keyLine()->clearButton()->isEnabled() && w->keyLine()->undoButton()->isVisible());
+    w->keyLine()->clearButton()->click();
+    settle();
+    QVERIFY2(w->keyLine()->text().contains(QStringLiteral("does nothing yet")), qPrintable(w->keyLine()->text()));
+    w->keyLine()->undoButton()->click();
+    settle();
+    QVERIFY2(w->keyLine()->text().contains(QStringLiteral("Blackout")), qPrintable(w->keyLine()->text()));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        w->resize(1100, 760);
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+        QVERIFY(w->grab().save(dir + QStringLiteral("/added-board-key.png")));
+    }
+
+    // A second of the type is another board.
+    QVERIFY(boards->addBoardOfType(kApc));
+    settle();
+    QCOMPARE(boards->rowCount(), 2);
+    QVERIFY(boards->board(0).device != boards->board(1).device);
+
+    // Never in Operate, and Remove has Undo.
+    QVERIFY(boards->selectUniverse(u));
+    boards->removeButton()->click();
+    settle();
+    QCOMPARE(boards->rowCount(), 1);
+    QVERIFY(!boards->selectUniverse(u));
+    boards->undoRemoveButton()->click();
+    settle();
+    QCOMPARE(boards->rowCount(), 2);
+    QVERIFY(boards->selectUniverse(u));
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(!boards->addButton()->isEnabled() && !boards->removeButton()->isEnabled());
+    QVERIFY(!boards->addBoardOfType(kApc));
+    QCOMPARE(boards->rowCount(), 2);
+    m_doc->setMode(Doc::Design);
+}
+
+void SurfaceMap_Test::jobsGivenToABoardNotHereWorkWhenItComes()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    Universe::OfflinePatch op;
+    op.tag = Universe::InputPatchTag;
+    op.plugin = m_stub->name();
+    op.uid = QStringLiteral("APC40 mkII");
+    op.line = 0;
+    op.profile = kApc;
+    iom->universe(2)->addOfflinePatch(op);
+    emit iom->offlinePatchesChanged();
+
+    ControlSurfacesWindow *w = ControlSurfacesWindow::openBoard(m_doc, nullptr, 2);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    settle();
+    SurfaceMaps *maps = w->panel()->surfaceMaps();
+    QVERIFY(maps->view(2) != nullptr);
+    DeskRecord *desk = m_doc->deskRecord();
+    // Its type's GO is on it already, and one key of ours beside it.
+    QString why;
+    QVERIFY2(maps->applyJob(2, kClip11, QStringLiteral("blind"), &why), qPrintable(why));
+    settle();
+    const QString go = maps->view(2)->jobText(desk->isSet(DeskRecord::Go) ? desk->binding(DeskRecord::Go).channel : kClip11);
+    QVERIFY(!go.isEmpty());
+    const QString blind = maps->view(2)->jobText(kClip11);
+    QVERIFY2(blind.contains(QStringLiteral("Blind")), qPrintable(blind));
+    // Nothing on it fires while it is away.
+    QVERIFY(!iom->isInputHere(2));
+
+    // Plugged in: the same universe, the same jobs, nothing asked or seeded over them.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("APC40 mkII");
+    emit m_stub->configurationChanged();
+    iom->retryOfflinePatches();
+    settle();
+    QVERIFY(iom->isInputHere(2));
+    QCOMPARE(iom->boardProfileName(2), kApc);
+    QTRY_VERIFY(maps->view(2) != nullptr);
+    QCOMPARE(maps->view(2)->jobText(kClip11), blind);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).universe, 2u);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).section, ControlSurfaceBoards::PluggedIn);
+    m_stub->m_linesAreHardware = false;
+    m_stub->m_networkDmx = true;
+}
+
+void SurfaceMap_Test::aPluggedInBoardIsRemovedAndUndone()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_hasFeedback = false;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 48, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.board(0).section, ControlSurfaceBoards::PluggedIn);
+    boards.setCurrentRow(0);
+    // The right-click has the same as the buttons under the list.
+    QScopedPointer<QMenu> menu(boards.rowMenu(0));
+    QStringList acts;
+    for (const QAction *a : menu->actions())
+        if (!a->isSeparator())
+            acts << a->text();
+    QCOMPARE(acts, QStringList({ QStringLiteral("Remove"), QStringLiteral("Never for This Board"), QStringLiteral("Add…"),
+                                 QStringLiteral("Rescan") }));
+
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(!m_doc->surfaceSetup()->autoPatch()->takeOut(0));
+    QVERIFY(iom->isInputHere(0));
+    m_doc->setMode(Doc::Design);
+    settle();
+
+    boards.setCurrentRow(0);
+    boards.removeButton()->click();
+    settle();
+    QVERIFY(!iom->isInputHere(0));
+    QVERIFY(!iom->keptInput(0));
+    // What the show itself fires from it stays, and that is said.
+    QCOMPARE(m_doc->controlMap()->bindingsOn(0, 48).size(), 1);
+    QVERIFY2(boards.didLine()->text().contains(QStringLiteral("1 trigger")), qPrintable(boards.didLine()->text()));
+    // Still plugged in, so it is offered, and this computer does not set it up again by itself.
+    for (int i = 0; i < boards.rowCount(); ++i)
+        QVERIFY(boards.board(i).section != ControlSurfaceBoards::PluggedIn);
+    QVERIFY(SurfaceAutoPatch::isDeclined(QStringLiteral("APC40 mkII")));
+    boards.undoRemoveButton()->click();
+    settle();
+    QVERIFY(iom->isInputHere(0));
+    QCOMPARE(iom->boardProfileName(0), kApc);
+    QCOMPARE(m_doc->controlMap()->bindingsOn(0, 48).size(), 1);
+    QVERIFY(!SurfaceAutoPatch::isDeclined(QStringLiteral("APC40 mkII")));
+    QCOMPARE(boards.board(boards.currentRow()).section, ControlSurfaceBoards::PluggedIn);
+}
+
+void SurfaceMap_Test::theKeyListIsOneBoardsAndFlagsWhatWasDeleted()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    Scene *warm = new Scene(m_doc);
+    warm->setName(QStringLiteral("Warm wash"));
+    QVERIFY(m_doc->addFunction(warm));
+    Scene *gone = new Scene(m_doc);
+    gone->setName(QStringLiteral("Old look"));
+    QVERIFY(m_doc->addFunction(gone));
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(0, kClip11, ControlMap::function(warm->id()), ControlMap::Toggle));
+    cm->setBinding(ControlMap::Binding(0, kClip12, ControlMap::function(gone->id()), ControlMap::Toggle));
+    Scene *other = new Scene(m_doc);
+    other->setName(QStringLiteral("Warm wash, far"));
+    QVERIFY(m_doc->addFunction(other));
+    cm->setBinding(ControlMap::Binding(3, 7, ControlMap::function(other->id()), ControlMap::Toggle));       // another board's
+    ControlSurfacesWindow *w = ControlSurfacesWindow::openBoard(m_doc, nullptr, 0);
+    auto closeIt = qScopeGuard([w, this]() {
+        w->close();
+        QCoreApplication::processEvents();
+        m_stub->m_hasFeedback = false;
+    });
+    settle();
+    ControlMapPanel *list = w->keyList();
+    w->boardTabs()->setCurrentIndex(1);
+    QCOMPARE(list->board(), 0u);
+    QVERIFY(!list->deletedLine()->isVisible());
+    const int all = list->visibleRows();
+    QVERIFY(all > 2);                                       // its other keys with a job too (GO, Back...)
+    list->searchBox()->setText(QStringLiteral("warm"));
+    QCOMPARE(list->visibleRows(), 1);                       // not the other board's
+    list->searchBox()->clear();
+    QCOMPARE(list->visibleRows(), all);
+
+    // The scene goes: said on the list and, with the key picked, on the line.
+    QVERIFY(m_doc->deleteFunction(gone->id()));
+    settle();
+    // (The show may drop the trigger with the scene; then there is nothing to flag.)
+    if (cm->bindingsOn(0, kClip12).isEmpty())
+        cm->setBinding(ControlMap::Binding(0, kClip12, ControlMap::function(987654), ControlMap::Toggle));
+    settle();
+    QVERIFY(list->deletedLine()->isVisible());
+    QVERIFY(list->removeDeletedButton()->isVisible());
+    w->panel()->surfaceMaps()->view(0)->setSelected(kClip12);
+    QVERIFY2(w->keyLine()->text().contains(QStringLiteral("was deleted")), qPrintable(w->keyLine()->text()));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        w->resize(1100, 760);
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+        QVERIFY(w->grab().save(dir + QStringLiteral("/key-list-deleted.png")));
+        w->boardTabs()->setCurrentIndex(0);
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(dir + QStringLiteral("/key-line-deleted.png")));
+        w->boardTabs()->setCurrentIndex(2);
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(dir + QStringLiteral("/board-options.png")));
+        w->boardTabs()->setCurrentIndex(1);
+    }
+    // The key picked on the drawing (or pressed on the board) is the row picked here.
+    QCOMPARE(list->table()->selectionModel()->selectedRows().size(), 1);
+    QCOMPARE(list->table()->selectionModel()->selectedRows().first().data().toString(), w->panel()->surfaceMaps()->view(0)->keyName(kClip12));
+    list->removeDeletedButton()->click();
+    settle();
+    QVERIFY(cm->bindingsOn(0, kClip12).isEmpty());
+    QCOMPARE(cm->bindingsOn(0, kClip11).size(), 1);
+    QCOMPARE(cm->bindingsOn(3, 7).size(), 1);
+    QVERIFY(!list->deletedLine()->isVisible());
+}
+
+/* The Options tab counts what the drawing shows, under the owner that keeps
+   it, and follows a change; eight keys that print the same are told apart. */
+void SurfaceMap_Test::theOptionsCountTheJobsOnTheDrawing()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    QVERIFY2(boards->addBoardOfType(QStringLiteral("Behringer X-Touch")), qPrintable(boards->didLine()->text()));
+    settle();
+    const int row = boards->currentRow();
+    const quint32 u = boards->board(row).universe;
+    QVERIFY2(boards->jobsLabel(row)->text().contains(QStringLiteral("4 hit buttons")), qPrintable(boards->jobsLabel(row)->text()));
+    QVERIFY(!boards->jobsLabel(row)->text().contains(QStringLiteral("trigger")));
+    QVERIFY2(boards->computerJobsLabel(row)->text().contains(QStringLiteral("first plugged in")),
+             qPrintable(boards->computerJobsLabel(row)->text()));
+    QVERIFY(w->boardTabs()->widget(2)->isAncestorOf(boards->computerJobsLabel(row)));
+
+    // Its second SELECT key, given a scene that is then gone: counted at once, and a sign on the key.
+    SurfaceMapView *view = w->panel()->surfaceMaps()->view(u);
+    QVERIFY(view != nullptr);
+    QList<quint32> sel, rec;
+    for (const SurfaceLayout::Control &c : view->layout().controls())
+    {
+        if (c.face == QLatin1String("SEL"))
+            sel << c.channel;
+        if (c.face == QLatin1String("REC"))
+            rec << c.channel;
+    }
+    QCOMPARE(sel.size(), 8);
+    QCOMPARE(view->keyName(sel.at(1)), QStringLiteral("SEL 2"));
+    QCOMPARE(rec.size(), 9);                                // the eight strips' and the transport's own
+    QStringList names;
+    for (quint32 c : rec)
+        names << view->keyName(c);
+    QCOMPARE(names.count(QStringLiteral("REC")), 1);
+    QCOMPARE(names.count(QStringLiteral("REC 8")), 1);
+    m_doc->controlMap()->setBinding(ControlMap::Binding(u, rec.at(0), ControlMap::function(987654), ControlMap::Toggle));
+    settle();
+    QVERIFY2(boards->jobsLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->jobsLabel(row)->text()));
+    view = w->panel()->surfaceMaps()->view(u);
+    view->setSelected(rec.at(0));
+    QVERIFY2(w->keyLine()->text().startsWith(view->keyName(rec.at(0))), qPrintable(w->keyLine()->text()));
+    QVERIFY(w->keyLine()->text().contains(QStringLiteral("was deleted")));
+
+    // Clicked on the drawing, then the Key List opened: the same key, not the first trigger's.
+    view->setFocus();
+    view->setSelected(sel.at(1));
+    w->boardTabs()->setCurrentIndex(1);
+    settle();
+    QCOMPARE(view->selected(), qint64(sel.at(1)));
+    QCOMPARE(w->keyList()->table()->selectionModel()->selectedRows().size(), 1);
+    QCOMPARE(w->keyList()->table()->selectionModel()->selectedRows().first().data().toString(), QStringLiteral("SEL 2"));
+    QVERIFY(w->keyLine()->text().startsWith(QStringLiteral("SEL 2")));
+    // No button looks like the one Return presses: it presses none here.
+    for (QPushButton *b : w->findChildren<QPushButton *>())
+        QVERIFY2(b->window() != w || !b->isDefault(), qPrintable(b->text()));
+}
+
+void SurfaceMap_Test::theComputerKeyboardHasItsOwnPage()
+{
+    Scene *warm = new Scene(m_doc);
+    warm->setName(QStringLiteral("Warm wash"));
+    QVERIFY(m_doc->addFunction(warm));
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F7, Qt::NoModifier),
+                                       ControlMap::function(warm->id()), ControlMap::Toggle));
+    Scene *cold = new Scene(m_doc);
+    cold->setName(QStringLiteral("Cold wash"));
+    QVERIFY(m_doc->addFunction(cold));
+    cm->setBinding(ControlMap::Binding(3, 7, ControlMap::function(cold->id()), ControlMap::Toggle));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    QTreeWidget *tree = w->boards()->tree();
+    tree->setCurrentItem(tree->topLevelItem(tree->topLevelItemCount() - 1));
+    QCOMPARE(w->boards()->place(), ControlSurfaceBoards::ComputerKeyboard);
+    QVERIFY(w->keyboardList()->isVisible());
+    QVERIFY(!w->tabs()->isVisible() && !w->boardTabs()->isVisible());
+    QCOMPARE(w->keyboardList()->visibleRows(), 1);
+    QVERIFY(!w->boards()->removeButton()->isEnabled());
+    // All Surfaces has every trigger, this one and the board's.
+    tree->setCurrentItem(tree->topLevelItem(0));
+    QCOMPARE(w->boards()->place(), ControlSurfaceBoards::AllSurfaces);
+    QVERIFY(w->tabs()->isVisible() && !w->keyboardList()->isVisible());
+    w->showTab(ControlSurfacesWindow::ControlMapTab);
+    QCOMPARE(w->controlMap()->table()->rowCount(), 2);
+}
+
+void SurfaceMap_Test::theWindowShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    if (!AppUtil::hasAppStyle())
+        AppUtil::installAppStyle();         // its tabs are centred, as App has them
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    // One plugged in and set up, one plugged in that the show does not use, two of the show's not here.
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    m_stub->m_hasFeedback = false;
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2"), 2, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(2, KOutputNone, QString(), 0, true);
+    m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
+    settle();
+    Scene *warm = new Scene(m_doc);
+    warm->setName(QStringLiteral("Warm wash"));
+    QVERIFY(m_doc->addFunction(warm));
+    Scene *cold = new Scene(m_doc);
+    cold->setName(QStringLiteral("Cold wash"));
+    QVERIFY(m_doc->addFunction(cold));
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(0, kClip11, ControlMap::function(warm->id()), ControlMap::Toggle));
+    cm->setBinding(ControlMap::Binding(ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F7, Qt::NoModifier),
+                                       ControlMap::function(cold->id()), ControlMap::Toggle));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    QVERIFY(boards->addBoardOfType(QStringLiteral("MaizeDMX Playback Controller")));
+    QVERIFY(boards->addBoardOfType(QStringLiteral("Behringer X-Touch")));
+    settle();
+    const quint32 xt = boards->board(boards->currentRow()).universe;
+    cm->setBinding(ControlMap::Binding(xt, 128 + 60, ControlMap::function(987654), ControlMap::Toggle));
+    settle();
+    auto shoot = [w, dir](const QString &name) {
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+        return w->grab().save(QStringLiteral("%1/window-%2.png").arg(dir, name));
+    };
+    for (const QSize &sz : { QSize(1100, 760), QSize(924, 530) })
+    {
+        w->resize(sz);
+        const QString at = QStringLiteral("-%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(boards->selectUniverse(xt));
+        SurfaceMapView *view = w->panel()->surfaceMaps()->view(xt);
+        QVERIFY(view != nullptr);
+        for (const SurfaceMapView::Row &r : view->rows())
+            if (r.job.contains(QStringLiteral("H1")))
+                view->setSelected(r.channel);
+        const QStringList tabs = { QStringLiteral("keys"), QStringLiteral("key-list"), QStringLiteral("options") };
+        for (int t = 0; t < tabs.size(); ++t)
+        {
+            w->boardTabs()->setCurrentIndex(t);
+            QVERIFY(shoot(tabs.at(t) + at));
+        }
+        w->boardTabs()->setCurrentIndex(0);
+        boards->setCurrentRow(0);
+        QVERIFY(shoot(QStringLiteral("not-configured") + at));
+        QVERIFY(boards->selectUniverse(0));
+        QVERIFY(shoot(QStringLiteral("plugged-in") + at));
+        boards->pickPlace(ControlSurfaceBoards::ComputerKeyboard);
+        QVERIFY(shoot(QStringLiteral("keyboard") + at));
+        const QList<QPair<ControlSurfacesWindow::Tab, QString>> all = {
+            { ControlSurfacesWindow::DeskRolesTab, QStringLiteral("all-roles") },
+            { ControlSurfacesWindow::ControlMapTab, QStringLiteral("all-map") },
+            { ControlSurfacesWindow::OptionsTab, QStringLiteral("all-options") } };
+        for (const auto &a : all)
+        {
+            w->showTab(a.first);
+            QVERIFY(shoot(a.second + at));
+        }
+        AddBoardDialog dlg(m_doc, w);
+        dlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(dlg.grab().save(QStringLiteral("%1/window-add%2.png").arg(dir, at)));
+    }
+}
+
+/* The owner's nit 2026-12-25 (the X-Touch's keys "you can't read it doesn't look like they're
+   used"): on every drawn board, plugged in or not, narrow or wide, a key with a job is a solid cap
+   that stands out from the board, one without is hollow. Read off the pixels: the colour most of
+   the key is, against the board's. */
+void SurfaceMap_Test::aKeyWithAJobStandsOutFromOneWithout()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    auto lum = [](const QColor &c) {
+        auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double x = lum(a), y = lum(b);
+        return (qMax(x, y) + 0.05) / (qMin(x, y) + 0.05);
+    };
+    const QColor boardColour(0x26, 0x28, 0x2b);
+    int boardsSeen = 0;
+    for (const QString &type : { QStringLiteral("Behringer X-Touch"), QStringLiteral("iCON P1-M"), QStringLiteral("Akai APC40 mkII"),
+                                 QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("KORG nanoKONTROL2") })
+    {
+        ControlSurfaceBoards boards(m_doc);
+        QVERIFY2(boards.addBoardOfType(type), qPrintable(type));    // not plugged in: drawn all the same
+        settle();
+        const quint32 universe = boards.board(boards.currentRow()).universe;
+        SurfaceMaps maps(m_doc);
+        settle();
+        SurfaceMapView *mv = maps.view(universe);
+        QVERIFY2(mv != nullptr, qPrintable(type));
+        // The desk's own keys in their own colours and words, as with the board here.
+        for (const SurfaceLayout::Role &r : mv->layout().roles())
+            if (r.seed && r.role == QLatin1String("go"))
+                QCOMPARE(mv->role(r.channel), QStringLiteral("go"));
+            else if (r.seed && r.role == QLatin1String("stop"))
+                QVERIFY2(mv->jobText(r.channel).endsWith(QStringLiteral("STOP")), qPrintable(type + mv->jobText(r.channel)));
+        for (const int width : { mv->minimumSizeHint().width(), 1300 })
+        {
+            mv->setFixedSize(width, mv->heightForWidth(width));     // its layout leaves it so
+            const QImage img = mv->grab().toImage();
+            const double dpr = img.devicePixelRatio();
+            int used = 0, unused = 0;
+            for (const SurfaceLayout::Control &c : mv->layout().controls())
+            {
+                if (c.isFader() || c.turns() || c.kind == SurfaceLayout::Indicator || c.shape == SurfaceLayout::Panel)
+                    continue;
+                QHash<QRgb, int> counts;
+                const QRect in = mv->cellRect(c.channel).adjusted(4, 4, -4, -4);
+                for (int y = in.top(); y <= in.bottom(); ++y)
+                    for (int x = in.left(); x <= in.right(); ++x)
+                        ++counts[img.pixel(int((x + 0.5) * dpr), int((y + 0.5) * dpr))];
+                if (counts.isEmpty())
+                    continue;
+                QRgb most = counts.constBegin().key();
+                for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
+                    if (it.value() > counts.value(most))
+                        most = it.key();
+                const double seen = contrast(QColor(most), boardColour);
+                const QString where = QStringLiteral("%1 at %2 px: %3 (%4) is %5, %6 to 1 on the board")
+                                          .arg(type).arg(width).arg(c.face, mv->jobText(c.channel), QColor(most).name()).arg(seen);
+                if (mv->group(c.channel) == SurfaceMapView::Free)
+                {
+                    ++unused;
+                    QVERIFY2(seen < 1.3, qPrintable(where));
+                }
+                else if (!mv->isDim(c.channel))
+                {
+                    ++used;
+                    QVERIFY2(seen >= 2.0, qPrintable(where));
+                }
+            }
+            QVERIFY2(used > 0 && unused > 0, qPrintable(QStringLiteral("%1: %2 used, %3 not").arg(type).arg(used).arg(unused)));
+        }
+        ++boardsSeen;
+    }
+    QCOMPARE(boardsSeen, 5);
+}
+
+/* The owner's nit 2026-12-25 ("doesn't show the controller unless connected? I see nothing dual
+   sense and ps4"): with no pad here each kind is listed, drawn with what its buttons do, and has
+   the steps that connect it. */
+void SurfaceMap_Test::gameControllersAreDrawnWithNoneHere()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);            // none is here, and none is counted
+    QCOMPARE(boards->listedCount(), 3);
+    QTreeWidgetItem *section = boards->sectionItem(ControlSurfaceBoards::Controllers);
+    QVERIFY(section != nullptr);
+    QCOMPARE(section->text(0), QStringLiteral("Game Controllers"));
+    QStringList names;
+    for (int i = 0; i < section->childCount(); ++i)
+        names << section->child(i)->text(0);
+    QCOMPARE(names, QStringList({ QStringLiteral("DualSense (PS5)"), QStringLiteral("DualShock 4 (PS4)"), QStringLiteral("Xbox") }));
+
+    const QStringList faces = { QStringLiteral("Cross"), QStringLiteral("Cross"), QStringLiteral("A") };
+    for (int row = 0; row < 3; ++row)
+    {
+        boards->setCurrentRow(row);
+        QCOMPARE(boards->currentRow(), row);
+        QCOMPARE(boards->board(row).state, QStringLiteral("Not connected"));
+        FocusControlMap *map = boards->padPicture(row);
+        QVERIFY(map != nullptr && map->isVisibleTo(w));
+        QCOMPARE(map->family(), row == 0 ? PadNames::DualSense : row == 1 ? PadNames::DualShock4 : PadNames::Xbox);
+        QCOMPARE(map->roleNote(GamepadRole::A), QStringLiteral("GO or hit H1"));
+        QCOMPARE(map->roleNote(GamepadRole::RightTrigger), QStringLiteral("Hold for hits"));
+        QVERIFY2(boards->hitsLabel(row)->text().contains(faces.at(row)), qPrintable(boards->hitsLabel(row)->text()));
+        QVERIFY(boards->testButton(row) == nullptr);        // nothing to test
+        QPushButton *how = boards->connectButton(row);
+        QVERIFY(how != nullptr && how->isVisibleTo(w));
+        QCOMPARE(how->text(), QString::fromUtf8("How to Connect…"));
+    }
+    // How to Connect… is that kind's steps, and says no such pad is here.
+    boards->setCurrentRow(1);
+    boards->connectButton(1)->click();
+    PadPairingHelp *help = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (help == nullptr)
+            help = qobject_cast<PadPairingHelp *>(top);
+    QVERIFY(help != nullptr && help->isVisible());
+    QVERIFY2(help->windowTitle().contains(QStringLiteral("DualShock 4")), qPrintable(help->windowTitle()));
+    help->close();
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        for (const QSize &sz : { QSize(1100, 760), QSize(924, 530) })
+        {
+            w->resize(sz);
+            for (int row = 0; row < 3; ++row)
+            {
+                boards->setCurrentRow(row);
+                QTest::qWait(60);
+                QVERIFY(w->grab().save(QStringLiteral("%1/pad-%2-%3x%4.png").arg(shots).arg(row).arg(sz.width()).arg(sz.height())));
+            }
+        }
+    }
 }
 
 /* "Set up APC40 on this computer?" -- the layouts that fit with the default
@@ -5491,11 +6514,113 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
+{
+    const QString nk = QStringLiteral("KORG nanoKONTROL2");
+    auto forget = [nk]() {
+        for (const QString &p : { nk, kMaize })
+        {
+            QSettings().remove(LabelStripOffer::settingKey(p));
+            QSettings().remove(LabelStripOffer::wordsKey(p));
+        }
+    };
+    forget();
+    auto settingsBack = qScopeGuard(forget);
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    // The words are the show's hit buttons.
+    auto words = [](const QList<SurfaceKeyLabels::Strip> &strips, const QString &name) {
+        QStringList says;
+        for (const SurfaceKeyLabels::Strip &st : strips)
+            for (const SurfaceKeyLabels::Key &k : st.keys)
+                if (st.name == name)
+                    says << SurfaceKeyLabels::stripText(k);
+        return says;
+    };
+    auto numbered = [](const QString &word, int n) {
+        QStringList l;
+        for (int i = 1; i <= n; ++i)
+            l << word.arg(i);
+        return l;
+    };
+    QWidget parent;
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, nk, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the nanoKONTROL2");
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());
+    QStringList names;
+    for (const SurfaceKeyLabels::Strip &st : dlg->strips())
+        names << st.name;
+    names.sort();
+    QCOMPARE(names, QStringList({ QStringLiteral("R 1 to R 8"), QStringLiteral("REW to REC"), QStringLiteral("S 1 to S 8") }));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("S 1 to S 8")), numbered(QStringLiteral("H%1"), 8));
+    QCOMPARE(words(dlg->strips(), QStringLiteral("R 1 to R 8")), numbered(QStringLiteral("Show %1"), 8));
+    const QString stock = dlg->stockLine();
+    QVERIFY2(stock.contains(QStringLiteral("above their keys: S 1 to S 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("below their keys: R 1 to R 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("9 mm")) && stock.contains(QStringLiteral("6 mm")), qPrintable(stock));
+    QVERIFY2(!dlg->sizeLine().contains(QStringLiteral("not measured")), qPrintable(dlg->sizeLine()));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        dlg->resize(640, 380);
+        dlg->show();
+        settle();
+        QVERIFY(dlg->grab().save(dir + QStringLiteral("/nanokontrol2-print-key-labels.png")));
+        SurfaceMaps maps(m_doc);
+        maps.resize(1180, 640);
+        maps.show();
+        settle();
+        QVERIFY(maps.view(0)->grab().save(dir + QStringLiteral("/nanokontrol2-map.png")));
+    }
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, dlg->strips(), 12, &error).size()), 3);
+    }
+    // One label a key: the 16 hit buttons, GO and Back, not the 35 keys.
+    dlg->setRowStrips(false);
+    QCOMPARE(int(dlg->keys().size()), 18);
+    dlg->setTapeMm(0);
+    QCOMPARE(int(dlg->keys().size()), 35);      // a sheet still has every key
+    delete dlg;
+
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 1, kMaize,
+                        profile("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    QVERIFY(LabelStripOffer::offer(m_doc, 1, kMaize, &parent) == nullptr);
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(1);
+    QVERIFY(mv != nullptr);
+    SurfaceKeyLabelsDialog md(mv);
+    md.setTapeMm(12);
+    md.setRowStrips(true);
+    QCOMPARE(int(md.strips().size()), 2);
+    QCOMPARE(md.strips().first().name, QStringLiteral("1 to 10"));
+    QCOMPARE(words(md.strips(), QStringLiteral("1 to 10")), numbered(QStringLiteral("H%1"), 10));
+    QCOMPARE(words(md.strips(), md.strips().last().name), numbered(QStringLiteral("Show %1"), 10));
+    QVERIFY2(md.sizeLine().contains(QStringLiteral("not measured")), qPrintable(md.sizeLine()));
+    if (!dir.isEmpty())
+    {
+        QString error;
+        QCOMPARE(int(SurfaceKeyLabels::writeStripPngs(dir, md.strips(), 12, &error).size()), 2);
+    }
+}
+
 void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
 {
     const QString xt = QStringLiteral("Behringer X-Touch");
     QSettings().remove(LabelStripOffer::settingKey(xt));
-    auto settingsBack = qScopeGuard([xt]() { QSettings().remove(LabelStripOffer::settingKey(xt)); });
+    QSettings().remove(LabelStripOffer::wordsKey(xt));
+    auto settingsBack = qScopeGuard([xt]() {
+        QSettings().remove(LabelStripOffer::settingKey(xt));
+        QSettings().remove(LabelStripOffer::wordsKey(xt));
+    });
     m_stub->m_hasFeedback = true;
     auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
     SimMidiDevice board(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, xt, profile("Behringer-X-Touch.qxi"));
@@ -5511,11 +6636,35 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QStringList names;
     for (const SurfaceKeyLabels::Strip &st : strips)
         names << st.name;
-    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER") }));
+    // MARKER to SOLO too: REPLACE is this computer's Shift+Update.
+    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER"), QStringLiteral("MARKER to SOLO") }));
     // What the map gives the keys: F1's job, MIDI picking the Cues mode.
     QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
     QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
     QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
+    // The hit keys, from the show's hit buttons.
+    auto hitWords = [](const SurfaceMapView *view) {
+        QStringList words;
+        for (quint32 ch = 212; ch <= 215; ++ch)
+            words << view->briefTextNoPage(ch);
+        return words;
+    };
+    QCOMPARE(hitWords(o->view()), QStringList({ "H1", "H2", "H3", "H4" }));
+    QStringList marker;
+    for (const SurfaceKeyLabels::Key &k : strips.at(2).keys)
+        marker << SurfaceKeyLabels::stripText(k);
+    for (const char *word : { "H1", "H2", "H3", "H4" })
+        QVERIFY2(marker.contains(QLatin1String(word)), qPrintable(marker.join(QLatin1Char(','))));
+    {
+        HitButtons *hits = m_doc->hitButtons();
+        auto back = qScopeGuard([hits]() { hits->reset(); settle(); });
+        HitButtons::Changes changes;
+        changes.insert({ xt, 215 }, HitButtons::showHit(1));
+        hits->setChanges(changes, QStringList());
+        settle();
+        const_cast<SurfaceMapView *>(o->view())->refresh();     // as the board's map does on a change
+        QCOMPARE(hitWords(o->view()).last(), QStringLiteral("Show 1"));
+    }
     QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("F1 to F8")));
     // One window a board.
     QCOMPARE(LabelStripOffer::offer(m_doc, 0, xt, &parent), o.data());
@@ -5544,7 +6693,7 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QTRY_VERIFY(o.isNull());     // the dialog keeps the board's map it reads
     QVERIFY(dlg->rowStrips());
     QCOMPARE(dlg->tapeMm(), 12);
-    QCOMPARE(dlg->strips().size(), 2);
+    QCOMPARE(dlg->strips().size(), 3);
     QVERIFY(dlg->stockLine().contains(QStringLiteral("F1 to F8")));
     QVERIFY(!dlg->sizeLine().isEmpty());
     // One label a key, as before.
@@ -5570,6 +6719,144 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     delete dlg;
 }
 
+/* The owner, 2026-12-23: "does our labeling system handle that case?" -- a
+   key given another job after its strip was printed (the hazard keys on
+   LATCH, TOUCH, GROUP). What a printed strip said is kept; when a key's job
+   differs (or a row needs a strip it never had), the board offers new
+   strips for those rows only, naming the keys. A row that names a narrower
+   tape (9 mm) prints on it, after the 12 mm rows, and the print step says
+   which tape to load. The map says why each key's light is on. */
+void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
+{
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    auto clear = [xt]() {
+        QSettings().remove(LabelStripOffer::settingKey(xt));
+        QSettings().remove(LabelStripOffer::wordsKey(xt));
+    };
+    clear();
+    auto settingsBack = qScopeGuard(clear);
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice board(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, xt, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    settle();
+    QWidget parent;
+    const QString mode = LabelStripOffer::modeOf(m_doc, 0);
+
+    // Printed: what the strips said kept; offered again only when a key changes.
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    const QList<SurfaceKeyLabels::Strip> printed = o->strips();
+    QVERIFY(o->changedKeys().isEmpty());
+    o->close();
+    QTRY_VERIFY(o.isNull());
+    LabelStripOffer::notePrinted(xt, mode, printed);
+    QVERIFY(!LabelStripOffer::due(xt));
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);
+    QVERIFY(LabelStripOffer::changes(xt, mode, printed).isEmpty());
+
+    // F1's job was another when it was printed: that key named, its row offered.
+    QVariantMap kept = QSettings().value(LabelStripOffer::wordsKey(xt)).toMap();
+    QVariantMap row = kept.value(QStringLiteral("F1 to F8")).toMap();
+    QStringList words = row.value(QStringLiteral("words")).toStringList();
+    QVERIFY(!words.isEmpty());
+    const QString f1 = words.first().section(QLatin1Char('='), 0, 0);
+    words[0] = f1 + QStringLiteral("=Old job");
+    row.insert(QStringLiteral("words"), words);
+    kept.insert(QStringLiteral("F1 to F8"), row);
+    QSettings().setValue(LabelStripOffer::wordsKey(xt), kept);
+    QStringList rows;
+    const QStringList changed = LabelStripOffer::changes(xt, mode, printed, &rows);
+    QCOMPARE(rows, QStringList({ QStringLiteral("F1 to F8") }));
+    QCOMPARE(changed.size(), 1);
+    QVERIFY2(changed.first().startsWith(f1 + QStringLiteral(": ")) && changed.first().endsWith(QStringLiteral("was Old job")),
+             qPrintable(changed.first()));
+    // Read in another of the board's modes: not compared (its keys say other things there).
+    QVERIFY(LabelStripOffer::changes(xt, mode + QStringLiteral("9"), printed).isEmpty());
+
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no reprint offer");
+    QCOMPARE(o->changedRows(), rows);
+    QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("was Old job")));
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());
+    // Only the changed row.
+    QCOMPARE(dlg->strips().size(), 1);
+    QCOMPARE(dlg->strips().first().name, QStringLiteral("F1 to F8"));
+    // Saved: kept as printed, nothing to offer.
+    const QString tmp = QDir::temp().absoluteFilePath(QStringLiteral("qlc-strips-%1").arg(QCoreApplication::applicationPid()));
+    QString error;
+    QVERIFY2(dlg->savePngs(tmp, nullptr, &error), qPrintable(error));
+    QDir(tmp).removeRecursively();
+    QVERIFY(LabelStripOffer::changes(xt, mode, dlg->strips()).isEmpty());
+    delete dlg;
+
+    // A hazard key learned on LATCH: its row needs a strip now, offered.
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(desk->learn(DeskRecord::HazardArm));
+    QVERIFY(board.noteOn(1, 78, 127));
+    QVERIFY(board.noteOn(1, 78, 0));
+    settle();
+    QVERIFY(desk->isLive(DeskRecord::HazardArm));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the hazard key's row");
+    QVERIFY2(o->changedRows().contains(QStringLiteral("CONTROL to ENTER")), qPrintable(o->changedRows().join(QLatin1Char('|'))));
+    // The map says why LATCH's light is its job's, and MARKER's is kept off.
+    QVERIFY2(!o->view()->toolTipFor(206).contains(QStringLiteral("kept off")), qPrintable(o->view()->toolTipFor(206)));
+    QVERIFY2(o->view()->toolTipFor(212).contains(QStringLiteral("Another program lit it")),
+             qPrintable(o->view()->toolTipFor(212)));
+    o->never();
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);   // Don't Ask Again: no reprint either
+    desk->clear(DeskRecord::HazardArm);
+
+    // Tape a row: a narrow row's 9 mm (7 mm printed), after the 12 mm rows, said.
+    // (SAVE and ENTER are not one row on the board, owner 12-23: no such strip.)
+    const SurfaceLayout xtLayout = SurfaceLayout::forProfile(xt);
+    for (const SurfaceLayout::LabelStrip &ls : xtLayout.labelStrips())
+    {
+        QVERIFY(ls.name != QLatin1String("SAVE to ENTER"));
+        if (ls.name == QLatin1String("MARKER to SOLO"))
+            QCOMPARE(ls.tapeMm, 9);        // the 10 mm gap over the transport keys
+    }
+    QCOMPARE(SurfaceKeyLabels::printableMm(9), 7.0);
+    QVERIFY(SurfaceKeyLabels::tapeWidths().contains(9));
+    SurfaceKeyLabels::Strip a, b, c;
+    a.name = QStringLiteral("F1 to F8");
+    b.name = QStringLiteral("Narrow row");
+    b.tapeMm = 9;
+    c.name = QStringLiteral("MIDI to USER");
+    for (SurfaceKeyLabels::Strip *st : { &a, &b, &c })
+    {
+        st->pitchMm = 15.71;
+        st->lengthMm = 4 * 15.71;
+        SurfaceKeyLabels::Key k;
+        k.face = QStringLiteral("SAVE");
+        k.text = QStringLiteral("Store");
+        st->keys << k;
+        st->centresMm << 7.85;
+    }
+    const auto groups = SurfaceKeyLabels::byTape({ a, b, c }, 12);
+    QCOMPARE(groups.size(), 2);
+    QCOMPARE(groups.at(0).first, 12);
+    QCOMPARE(groups.at(0).second.size(), 2);
+    QCOMPARE(groups.at(1).first, 9);
+    QCOMPARE(SurfaceKeyLabels::loadLine({ a, b, c }, 12),
+             QStringLiteral("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: Narrow row."));
+    // The 9 mm strip is 7 mm high at the tape's 180 dpi; the 12 mm one 9 mm.
+    QCOMPARE(SurfaceKeyLabels::stripLabel(b, 12).height(), int(7.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
+    QCOMPARE(SurfaceKeyLabels::stripLabel(a, 12).height(), int(9.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
+    QStringList made = SurfaceKeyLabels::writeStripPngs(tmp, { a, b }, 12);
+    QCOMPARE(made.size(), 2);
+    QVERIFY(made.at(1).endsWith(QStringLiteral("-tape9.png")));
+    const QString pdf = tmp + QStringLiteral("/mixed.pdf");
+    QVERIFY(SurfaceKeyLabels::writeStripPdf(pdf, { a, b }, 12));
+    QVERIFY(QFileInfo(pdf).size() > 0);
+    QDir(tmp).removeRecursively();
+}
+
 void SurfaceMap_Test::siteBoardShots_data()
 {
     QTest::addColumn<QString>("port");
@@ -5578,6 +6865,8 @@ void SurfaceMap_Test::siteBoardShots_data()
     QTest::addColumn<QString>("out");
     QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch")
                              << QStringLiteral("Behringer-X-Touch.qxi") << QStringLiteral("x-touch");
+    QTest::newRow("x-touch one") << QStringLiteral("X-TOUCH ONE") << QStringLiteral("Behringer X-Touch One")
+                                 << QStringLiteral("Behringer-X-Touch-One.qxi") << QStringLiteral("x-touch-one");
     QTest::newRow("apc40") << QStringLiteral("APC40 mkII") << kApc << QStringLiteral("Akai-APC40-mkII.qxi")
                            << QStringLiteral("apc40-mkii");
     QTest::newRow("apc64") << QStringLiteral("APC64 DAW") << QStringLiteral("Akai APC64")
@@ -5629,6 +6918,469 @@ void SurfaceMap_Test::siteBoardShots()
     QVERIFY2(whole != nullptr, "no map of the board");
     QVERIFY(whole->grab().save(QStringLiteral("%1/site-board-%2.png").arg(dir, out)));
     m_stub->m_hasFeedback = false;
+}
+
+/* Assign to Control… with a board's key (the X-Touch's DROP, 2026-12-23): it
+   is pressed, assigned, kept, and fires the hit in Design, in every mode of
+   the board, for an unnamed hit too. */
+namespace
+{
+    /** Ticks of the show, the UI taking its events between them. */
+    void runTicks(Doc *doc, int n = 4)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            settle();
+            // Off the main thread, as the show's: an effect that ends takes
+            // the universes, which a tick here would still hold.
+            std::thread tick([doc]() { doc->masterTimer()->timerTick(); });
+            tick.join();
+        }
+        settle();
+    }
+}
+
+void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+{
+    /* Dink, 2026-12-23: a hit assigned to the X-Touch's DROP; the window said
+       "Free" until OK, and the key then showed nothing on stage: the hit
+       played under the cue in preview, which covered it. */
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    // DROP is the cue's H4; a hit put on it by
+    // hand is what it fires where that hit is.
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QString());
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    lookAt(hit, 255);
+    lookAt(cue, 64);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target target = ControlMap::hit(hit);
+    // An unnamed hit has something to be called by.
+    const QString name = cm->targetName(target);
+    QVERIFY2(name.contains(QLatin1Char('1')), qPrintable(name));
+    {
+        ControlLearnDialog d(m_doc, target);
+        d.show();
+        QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        QVERIFY(!ok->isEnabled());
+        QVERIFY2(d.rowOf(3, 215)->text(1).contains("H4"), qPrintable(d.rowOf(3, 215)->text(1)));
+        // The board's own in its edit modes: said on a key that is free now.
+        QVERIFY2(d.rowOf(3, 209)->text(1).startsWith("Free · the board's "), qPrintable(d.rowOf(3, 209)->text(1)));
+        QVERIFY(d.rowOf(3, 209)->text(1).contains("Show Tree and Build"));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        settle();
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        settle();
+        QCOMPARE(d.channel(), quint32(215));
+        QVERIFY(cm->binding(target) == nullptr);        // nothing is kept before OK
+        // The row and the button say so the moment it is pressed.
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (not saved until you press Assign Drop)"));
+        QCOMPARE(ok->text(), QStringLiteral("Assign Drop"));
+        QVERIFY(ok->isEnabled());
+        d.setMode(ControlMap::Momentary);
+        d.accept();
+    }
+    QVERIFY(cm->binding(target) != nullptr);
+    QCOMPARE(cm->binding(target)->channel, quint32(215));
+    {
+        ControlLearnDialog d(m_doc, target);
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (this one)"));
+    }
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    BoardTransport *bt = cm->transport();
+    for (BoardTransport::Mode m : { BoardTransport::Cues, BoardTransport::ShowTree, BoardTransport::Build })
+    {
+        QVERIFY(bt->mode(3) == m || bt->setMode(3, m));
+        settle();
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        runTicks(m_doc);
+        QVERIFY(f->isRunning());
+        QVERIFY(f->startedOnlyByPreview());     // no machinery, no hazard
+        QCOMPARE(outAt(m_doc, 0), 255);
+        QCOMPARE(st->firedHits(), QList<quint32>() << hit);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampRunning));
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        // However short the press, it is seen; then it ends by itself.
+        QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+        QVERIFY(st->firedHits().isEmpty());
+        QCOMPARE(outAt(m_doc, 0), 64);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    }
+    // A tap whose press and release arrive before the show's next tick.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    QCOMPARE(outAt(m_doc, 0), 64);
+    // The hit itself picked: not on until it is fired, and off again after.
+    st->pickCue(hit);
+    cm->setSelectedTargets({ target });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    const quint32 look = qobject_cast<const Collection *>(f)->functions().first();
+    QSignalSpy again(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
+    auto starts = [&]() {
+        int n = 0;
+        for (const QList<QVariant> &a : again)
+            n += a.first().toUInt() == look ? 1 : 0;
+        return n;
+    };
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 1 && f->isRunning()));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 255);
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    QCOMPARE(outAt(m_doc, 0), 64);
+    // A tap on it never leaves it held on.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 2));
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    // Left on (a Toggle), it goes with the cue it was fired over.
+    cm->setMode(target, ControlMap::Toggle);
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(f->isRunning());
+    st->pickCue(show.cues.at(1));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QVERIFY(st->firedHits().isEmpty());
+    const Scene *s = qobject_cast<const Scene *>(m_doc->function(look));
+    QVERIFY(s != nullptr && !s->editOverride());
+    // With the cue run by GO the hit fires for real, as before.
+    st->pickCue(cue);
+    ShowControl::Request r;
+    r.command = ShowControl::Go;
+    r.chaser = st->cueList(show.list)->chaser;
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteKey));
+    runTicks(m_doc, 8);
+    QCOMPARE(st->previewState(), ShowTreeController::PreviewState::Held);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc, 6);
+    QVERIFY(f->isRunning());
+    QVERIFY(!f->startedOnlyByPreview());
+    QCOMPARE(outAt(m_doc, 0), 255);
+}
+
+void SurfaceMap_Test::aHitKeyIsChangedOnTheDrawing()
+{
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    HitButtons *hits = m_doc->hitButtons();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 marker = 212, drop = 215, f8 = 189;
+    const QString board = QStringLiteral("Behringer X-Touch");
+    auto ticked = [&maps](quint32 ch) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.checked)
+                return j.key;
+        return QString();
+    };
+    auto offered = [&maps](quint32 ch, const char *key) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, ch))
+            if (j.key == QLatin1String(key))
+                return j.enabled;
+        return false;
+    };
+    // Out of the box: on the drawing with GO and STOP, and nothing to put back.
+    QCOMPARE(maps.view(0)->jobText(marker), HitButtons::jobText(HitButtons::cueHit(1)));
+    QCOMPARE(maps.view(0)->briefTextNoPage(drop), QStringLiteral("H4"));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+    QVERIFY(offered(marker, "none"));
+    QVERIFY(!offered(marker, "hits-default"));
+
+    // H1 on F8: MARKER lets go of it, and the press is H1's.
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hit:1")));
+    QCOMPARE(hits->job(board, f8), HitButtons::cueHit(1));
+    QCOMPARE(hits->job(board, marker), int(HitButtons::Nothing));
+    QVERIFY(cm->hitKeyOn(0, f8) != nullptr);
+    QVERIFY(cm->hitKeyOn(0, marker) == nullptr);
+    QCOMPARE(maps.view(0)->briefTextNoPage(f8), QStringLiteral("H1"));
+    QCOMPARE(ticked(f8), QStringLiteral("hit:1"));
+    QVERIFY(ticked(marker).isEmpty());
+    QVERIFY(offered(marker, "hits-default"));
+    QVERIFY(maps.undoLast());
+    QVERIFY(hits->isDefault(board));
+    QCOMPARE(ticked(marker), QStringLiteral("hit:1"));
+
+    // No job on a hit key: no hit there, and all of them back at once.
+    QVERIFY(maps.applyJob(0, drop, QStringLiteral("none")));
+    QVERIFY(cm->hitKeyOn(0, drop) == nullptr);
+    QVERIFY(maps.applyJob(0, marker, QStringLiteral("hit:102")));       // Show hit 2
+    QCOMPARE(maps.view(0)->briefTextNoPage(marker), QStringLiteral("Show 2"));
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("hits-default")));
+    QVERIFY(hits->isDefault(board));
+    QVERIFY(cm->hitKeyOn(0, drop) != nullptr);
+
+    // Never on a fader, the Shift or STOP's key, nor on a board that is played live.
+    QString why;
+    QVERIFY(!maps.applyJob(0, 198, QStringLiteral("hit:1"), &why));
+    QVERIFY2(!why.isEmpty(), "no reason given");
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(maps.applyJob(0, f8, QStringLiteral("stop"), &why) || !why.isEmpty());
+    const DeskRecord::Binding stop = desk->binding(DeskRecord::Stop);
+    QVERIFY(stop.isSet());
+    QVERIFY(!maps.applyJob(0, stop.channel, QStringLiteral("hit:1"), &why));
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, stop.channel);
+    QVERIFY(hits->isDefault(board));
+    hits->setBusking(board, true);
+    QVERIFY(!maps.applyJob(0, marker, QStringLiteral("hit:3"), &why));
+    QVERIFY2(why.contains(QStringLiteral("Busking")), qPrintable(why));
+    hits->reset();
+}
+
+void SurfaceMap_Test::defaultLayoutShots_data()
+{
+    // One at a time: a second board leaves GO, STOP and the Grand Master to the first.
+    QTest::addColumn<QString>("port");
+    QTest::addColumn<QString>("type");
+    QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch");
+    QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI") << QStringLiteral("MaizeDMX Playback Controller");
+}
+
+void SurfaceMap_Test::defaultLayoutShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QFETCH(QString, port);
+    QFETCH(QString, type);
+    QDir().mkpath(shots);
+    SimMidiDevice board(m_doc, m_stub, port, 0, type,
+                        profile(qPrintable(QString(type).replace(QLatin1Char(' '), QLatin1Char('-')) + QStringLiteral(".qxi"))));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    mv->resize(1200, mv->heightForWidth(1200));
+    QVERIFY(mv->grab().save(QStringLiteral("%1/default-%2.png").arg(shots, QLatin1String(QTest::currentDataTag()))));
+}
+
+void SurfaceMap_Test::theXTouchsHitKeysFireTheCuesHitsByNumber()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    // Marker, Nudge, Cycle, Drop: H1 to H4, the show's, no job of this Mac's.
+    for (quint32 key : { 212u, 213u, 214u, 215u })
+        QVERIFY(cm->deskJobOn(3, key) == nullptr);
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    auto lamp = [&](const char *key) {
+        return int(cm->controlLamp(3, 212 + QStringList({ "Marker", "Nudge", "Cycle", "Drop" }).indexOf(key)));
+    };
+    auto held = [&](const char *key) {
+        if (!xint.press(QString::fromUtf8(key)))
+            return -1;
+        runTicks(m_doc);
+        const int out = outAt(m_doc, 0);
+        const int lit = lamp(key);
+        xint.release(QString::fromUtf8(key));
+        for (int i = 0; i < 40; ++i)        // past the shortest a tap shows
+        {
+            QTest::qWait(10);
+            runTicks(m_doc, 1);
+        }
+        return lit == int(ControlMap::LampRunning) ? out : -2;
+    };
+    const quint32 cue = show.cues.at(0);
+    const quint32 other = show.cues.at(1);
+    lookAt(cue, 64);
+    lookAt(other, 32);
+    // No hits: dark, and a press fires nothing.
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampOff));
+    QCOMPARE(held("Marker"), -2);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("One"));
+    lookAt(one, 200);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Two")), 250);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, other, QStringLiteral("Three")), 150);
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    // Two hits: two keys lit, each its own hit however often it is pressed.
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampStandby));
+    QCOMPARE(lamp("Nudge"), int(ControlMap::LampStandby));
+    QCOMPARE(lamp("Cycle"), int(ControlMap::LampOff));
+    QCOMPARE(lamp("Drop"), int(ControlMap::LampOff));
+    QCOMPARE(held("Marker"), 200);
+    QCOMPARE(outAt(m_doc, 0), 64);          // let go: the cue is back
+    QCOMPARE(held("Marker"), 200);
+    QCOMPARE(held("Nudge"), 250);
+    QCOMPARE(held("Drop"), -2);             // no H4: nothing, never another hit
+    // Another cue: its own H1, and no H2.
+    st->pickCue(other);
+    cm->setSelectedTargets({ ControlMap::cue(other) });
+    runTicks(m_doc);
+    QCOMPARE(held("Marker"), 150);
+    QCOMPARE(lamp("Nudge"), int(ControlMap::LampOff));
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    // The board on the Timeline: those keys are the Timeline's.
+    Show *timelineShow = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(timelineShow));
+    BoardTransport::TimelineHandler timeline;
+    timeline.show = [timelineShow]() { return timelineShow; };
+    cm->transport()->setTimeline(timeline);
+    auto noTimeline = qScopeGuard([cm]() { cm->transport()->setTimeline(BoardTransport::TimelineHandler()); });
+    QVERIFY(cm->transport()->setMode(3, BoardTransport::Timeline));
+    QVERIFY(xint.press(QStringLiteral("Marker")));
+    runTicks(m_doc);
+    QVERIFY(!st->isHitOn(one));
+    QCOMPARE(outAt(m_doc, 0), 64);
+    QVERIFY(xint.release(QStringLiteral("Marker")));
+    QVERIFY(cm->transport()->setMode(3, BoardTransport::Cues));
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(held("Marker"), 200);
+    // H1 deleted: H2 stays where it was.
+    QVERIFY(st->removeCue(one));
+    runTicks(m_doc);
+    QCOMPARE(lamp("Marker"), int(ControlMap::LampOff));
+    QCOMPARE(held("Nudge"), 250);
+    // A quick tap shows for a moment, then the cue is back.
+    QVERIFY(xint.press(QStringLiteral("Nudge")));
+    QVERIFY(xint.release(QStringLiteral("Nudge")));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 250);
+    QTRY_VERIFY((runTicks(m_doc, 1), outAt(m_doc, 0) == 64));
+}
+
+void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+{
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Flash"));
+    QLCPalette *p = new QLCPalette(QLCPalette::Effect);
+    p->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("effectscripts/dimmer-phaser.js"));
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    p->setEffectParamValue(QStringLiteral("__durationMs"), 700);
+    m_doc->addPalette(p);
+    st->setLayerLook(hit, st->addLayer(hit, front), st->lookForPalette(p->id()));
+    const ControlMap::Target target = ControlMap::hit(hit);
+    cm->setBinding(ControlMap::Binding(3, 60, target, ControlMap::Momentary));
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    // The look the hit plays may be its own copy.
+    const Scene *look = qobject_cast<const Scene *>(m_doc->function(qobject_cast<const Collection *>(f)->functions().first()));
+    QVERIFY(look != nullptr && look->palettes().size() == 1);
+    p = m_doc->palette(look->palettes().first());
+    QVERIFY(p != nullptr);
+    auto tap = [&](int ticks) {
+        cm->handleInput(3, 60, 255);
+        runTicks(m_doc, ticks);
+        cm->handleInput(3, 60, 0);
+        runTicks(m_doc);
+    };
+    for (int ticks : { 0, 2 })      // let go of before the show's next tick, and after
+    {
+        QElapsedTimer t;
+        t.start();
+        tap(ticks);
+        QVERIFY(f->isRunning());
+        QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+        QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(st->firedHits().isEmpty());
+    }
+    // Tapped while the show's clock stands still for longer than a tap: it
+    // plays when the clock goes on. It was let go of before it had begun.
+    cm->handleInput(3, 60, 255);
+    cm->handleInput(3, 60, 0);
+    QTest::qWait(400);
+    runTicks(m_doc);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    QVERIFY(st->firedHits().isEmpty());
+    // Held past its end: let go of, it is over at once, and the next tap plays it again.
+    cm->handleInput(3, 60, 255);
+    for (int i = 0; i < 100; ++i)
+    {
+        QTest::qWait(10);
+        runTicks(m_doc, 1);
+    }
+    cm->handleInput(3, 60, 0);
+    QTRY_VERIFY_WITH_TIMEOUT((runTicks(m_doc, 1), !f->isRunning()), 400);
+    tap(2);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    // An effect that loops: a tap plays one cycle of it, then it is over.
+    p->setEffectParamValue(QStringLiteral("__runs"), 0);
+    QVERIFY(!st->hitPlaysToEnd(hit));
+    tap(2);
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    // A hazard: letting go always stops it.
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    for (Fixture::Behaviour b : { Fixture::HazardBurstBehaviour, Fixture::HazardRunningBehaviour,
+                                  Fixture::MachineryBehaviour })
+    {
+        show.dimmer->setBehaviourSetting(b);
+        QVERIFY(!st->hitPlaysToEnd(hit));
+        tap(2);
+        QVERIFY(!f->isRunning());
+        QVERIFY(st->pressHit(hit));
+        runTicks(m_doc);
+        st->releaseHit(hit);
+        runTicks(m_doc);
+        QVERIFY(!f->isRunning());
+    }
 }
 
 QTEST_MAIN(SurfaceMap_Test)

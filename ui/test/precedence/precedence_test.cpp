@@ -401,9 +401,7 @@ QList<Precedence_Test::Source> Precedence_Test::sources()
     }, [this]() {
         m_desk->resetChannel(uint(m_dimAt));
         m_desk->resetChannel(uint(m_panAt));
-        /* Over these three it is the 0.7 desk's own test's job
-           (docs/features/what-wins.md, step 1). */
-    }, Universe::SimpleDesk, true, true, false, { "Highlight", "Quick focus" } };
+    }, Universe::Desk, true };
 
     // Highlight: full, always
     out << Source { "Highlight", [=, this](int, int) {
@@ -459,8 +457,38 @@ int Precedence_Test::expected(const Source &first, int firstValue, const Source 
    the other way round. */
 void Precedence_Test::everyPair()
 {
-    const QList<Source> all = sources();
+    // The Simple Desk plays in Rehearsal, and only shows in Operate.
+    QList<Source> all = sources();
+    m_doc->setRehearsalMode(true);
+    checkEveryPair(all);
+    if (QTest::currentTestFailed())
+        return;
+    m_doc->setMode(Doc::Design);
     m_doc->setMode(Doc::Operate);
+    takeDeskOut(&all);
+    checkEveryPair(all);
+}
+
+/* In Operate the Simple Desk sends nothing; the rest are left in @p all */
+void Precedence_Test::takeDeskOut(QList<Source> *all)
+{
+    for (int i = 0; i < all->size(); ++i)
+        if (all->at(i).name == "Simple Desk")
+        {
+            allOff(*all);
+            QCOMPARE(sent(), 0);
+            all->at(i).on(200, 200);
+            tick(8);
+            QCOMPARE(sent(), 0);
+            all->at(i).off();
+            all->removeAt(i);
+            return;
+        }
+    QFAIL("no Simple Desk among the sources");
+}
+
+void Precedence_Test::checkEveryPair(const QList<Source> &all)
+{
     // Alone first: every one of them reaches the light.
     for (const Source &s : all)
     {
@@ -514,7 +542,7 @@ void Precedence_Test::everyPair()
 void Precedence_Test::theMastersAndTheStops()
 {
     const QList<Source> all = sources();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);          // the Simple Desk only shows in Operate
     InputOutputMap *iom = m_doc->inputOutputMap();
     const QStringList stopped { "Timeline track (Background)", "Timeline track (Override)", "Cue", "Scene started by a button", "Effect",
                                 "Hit", "Override hit", "Simple Desk", "Quick focus" };
@@ -561,7 +589,7 @@ void Precedence_Test::theMastersAndTheStops()
             QVERIFY(is("after STOP ALL", 0));
     }
 
-    // Park: over all of them (the 0.7 desk goes over it: its own test's job).
+    // Park: over all of them but the Simple Desk.
     allOff(all);
     const Source &cue = all.at(3);
     QCOMPARE(cue.name, QString("Cue"));
@@ -571,11 +599,10 @@ void Precedence_Test::theMastersAndTheStops()
     cue.off();
     for (const Source &s : all)
     {
-        if (s.name == "Simple Desk")
-            continue;
+        const int want = s.name == "Simple Desk" ? 80 : 200;
         s.on(80, 80);
         tick(6);
-        QVERIFY2(sent() == 200 && sent(m_panAt) == 200, qPrintable(s.name));
+        QVERIFY2(sent() == want && sent(m_panAt) == want, qPrintable(s.name));
         s.off();
         tick(6);
     }
@@ -690,8 +717,8 @@ void Precedence_Test::kindsOfThing()
             m_doc->programmer()->setProgrammerSelection(ids); m_doc->programmer()->setHighlightActive(true); },
           [&]() { m_doc->programmer()->setHighlightActive(false); m_doc->programmer()->setProgrammerSelection({}); } } };
     const QStringList machines { "Main curtain", "Kabuki drop", "Power relay" };
-    const QStringList hazards { "Laser threeR", "Laser four", "Laser unknown", "Flame bar", "CO2 cannon",
-                                "Confetti cannon", "Hazer" };
+    const QStringList hazards { "Laser none", "Laser threeR", "Laser four", "Laser unknown", "Flame bar",
+                                "CO2 cannon", "Confetti cannon", "Hazer" };
     const QStringList modes { "Design", "Rehearsal", "Operate" };
     for (int m = 0; m < 3; ++m)
     {
@@ -715,8 +742,10 @@ void Precedence_Test::kindsOfThing()
                 bool reaches = true;
                 if (hazards.contains(name))
                     reaches = false;                        // not armed: nothing does
-                else if (a.name == "pick cue" && m == 2)
-                    reaches = false;                        // a pick in Operate is a look, not a command
+                else if (a.name == "pick cue" && m > 0)
+                    reaches = false;                        // a pick waits for GO outside Design
+                else if (a.name == "Simple Desk" && m == 2)
+                    reaches = false;                        // it only shows in Operate
                 else if (machines.contains(name))
                     reaches = a.name != "pick cue";         // only a command moves one
                 else if (kinds.at(i).showOnly)

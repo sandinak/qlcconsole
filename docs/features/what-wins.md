@@ -27,7 +27,7 @@ it, highest first.
 
 | | What | Takes the light, or shares it? | Let go of it with |
 |---|---|---|---|
-| 1 | **Simple Desk**, in Design and Rehearsal | Takes it | Click **Simple Desk holds N** in the footer |
+| 1 | [**Simple Desk**](other-improvements.md#simple-desk-wins), in Design and Rehearsal | Takes it | Click **Simple Desk holds N** in the footer |
 | 2 | **Park** | Takes it | **Unpark** |
 | 3 | **Quick Focus**, **Refine** and focus calls | Takes it | Leave it |
 | 4 | **Flash** and **Locate** (which light is which?) | Takes it | It ends by itself |
@@ -119,25 +119,23 @@ What a thing is decides who may reach it at all.
 
 | | Design | Rehearsal | Operate |
 |---|---|---|---|
-| **A light**, or a laser of **class 1 or 2** | Everything, a cue you click too | Everything, a cue you click too | Everything but the Simple Desk and a cue you click: that waits for GO |
+| **A light**, or a laser whose definition says **class 1 to 2M** | Everything, a cue you click too | Everything but a cue you click: that waits for GO | The same, without the Simple Desk |
 | **Curtain, drape, turntable**, a **kabuki drop**, a **relay** | GO, a hit or a button you press, a slider, the Simple Desk. Never a cue you click, or Highlight | The same | The same, without the Simple Desk |
 | Anything set to **Show only** | Nothing | GO, a hit or a button you press, a slider, the Simple Desk | The same, without the Simple Desk |
-| **Laser, class 3R and up** (3a on an older US label), or class **Unknown**; **fog** and **haze** | A cue's GO, once the spotter has **armed** it | The same, or its own Simple Desk faders while **armed** | A cue's GO, once **armed** |
-| **Flame, sparks, confetti and CO₂ cannons** | A cue's GO, while the spotter **holds** | The same, or its own Simple Desk faders while the spotter **holds** | A cue's GO, while the spotter **holds** |
+| **Laser, class 3R and up** (3a on an older US label), class **Unknown** or **no class given**; **fog** and **haze** | Nothing. The rig views draw it, marked **SAFE** | A cue's GO, once every spotter has **armed** it, or its own Simple Desk faders while **armed** | A cue's GO, once **armed** |
+| **Flame, sparks, confetti and CO₂ cannons** | Nothing. The rig views draw it, marked **SAFE** | A cue's GO, while its spotters **hold**, or its own Simple Desk faders while they **hold** | A cue's GO, while they **hold** |
 
 For the last two rows nothing else gets through in any mode: not a slider, an
-override hit, an effect, Highlight or the programmer. A
-[cue's GO](fixture-manager.md#hazards-and-arming) is the only way in Design
-and Operate. In Rehearsal a unit can also be tried by hand on the **Simple
-Desk**. Its faders are locked everywhere else.
+override hit, an effect, Highlight or the programmer.
+[Hazards and arming](fixture-manager.md#hazards-and-arming) has the whole rule.
 
 - **Off always wins.** **Lock Out Hazards**, the spotter's **Hazard kill**,
   STOP ALL, Blackout, Blind coming on, a Park and setting the channel to 0
   turn a hazard off at once.
 - **A strong laser has no safe low level.** Dim is still on.
-- **Check each laser's class.** One with no class given counts as a plain
-  light, and every row above for a light applies to it. Set **Laser class** in
-  **Fixture Properties**.
+- **A laser is a hazard until its definition says otherwise.** Only a class
+  of 1, 1M, 2 or 2M in the fixture's definition makes it a light. Fixture
+  Properties can make a unit more hazardous, never less.
 
 ## If you know another version
 

@@ -32,6 +32,7 @@
 #include "monitorproperties.h"
 #include "showtreeview.h"
 #include "qlcpalette.h"
+#include "programmercontroller.h"
 #include "scenery.h"
 #include "showreviewmarker.h"
 #include "structurestudioview.h"
@@ -331,7 +332,7 @@ void ShowReviewPanel_Test::oneClickWaitsForDesignInOperate()
     m_doc->setMode(Doc::Design);
 }
 
-void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
+void ShowReviewPanel_Test::fix29MovesAnOldHazardType()
 {
     // Two CO2 jets of one type (each its own copy of the definition, as a
     // .qlcc gives them), guessed a Burst from their model's name.
@@ -362,39 +363,38 @@ void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
     QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
     QVERIFY(!k->hazardTypeOf(jets.at(0)));
 
+    // Guessed, and no row: nothing to move, and FIX-23 only says what it is.
+    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
+    {
+        QVERIFY(g.check != QLatin1String("FIX-29"));
+        if (g.check == QLatin1String("FIX-23"))
+            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
+    }
+    // An older show's row.
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(jets.at(0));
+    row.limitMs = 1500;
+    row.notes = QStringLiteral("Permit 12");
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
     ShowReviewPanel panel(m_doc);
     panel.recheck();
-    QVERIFY(panel.selectCheck("FIX-23"));
+    QVERIFY(panel.selectCheck("FIX-29"));
     const ReviewFinding f = panel.selectedFindings().first();
     QCOMPARE(f.fixKind, ReviewFinding::OneClick);
-    QVERIFY2(f.message.contains("guessed") && f.message.contains("Confirm"), qPrintable(f.message));
-    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix"));
+    QVERIFY2(f.message.contains("1.5") && f.message.contains("Permit 12") && f.message.contains("2 fixture"),
+             qPrintable(f.message));
     panel.fixButton()->click();
-    QVERIFY2(panel.said().contains("confirmed as Hazard — Burst"), qPrintable(panel.said()));
-    // One row for the type: both units now from it, as they were.
-    QCOMPARE(k->hazardTypes().size(), 1);
-    QVERIFY(k->hazardTypeOf(jets.at(0)) && k->hazardTypeOf(jets.at(1)));
-    QCOMPARE(FixtureRest::behaviour(jets.at(1)), Fixture::HazardBurstBehaviour);
-    // No longer offered: its kind is its type's now (a Note, Go There).
-    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
-        if (g.check == QLatin1String("FIX-23"))
-        {
-            QVERIFY2(g.message.contains("its type"), qPrintable(g.message));
-            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
-        }
-    // One undo step: the row gone, the jets what their name says again.
-    QVERIFY(panel.undoLast());
+    QVERIFY2(panel.said().contains("now on its fixtures"), qPrintable(panel.said()));
     QVERIFY(k->hazardTypes().isEmpty());
-    QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
-    // A generic dimmer named so is guessed too, but has no type to confirm.
-    Fixture *g = new Fixture(m_doc);
-    g->setName("Flame bar");
-    g->setChannels(1);
-    g->setAddress(300);
-    QVERIFY(m_doc->addFixture(g));
-    for (const ReviewFinding &h : m_doc->showReview()->run().findings)
-        if (h.check == QLatin1String("FIX-23") && h.targets.contains(QStringLiteral("fx:%1").arg(g->id())))
-            QCOMPARE(ShowReview::fixKind(h), ReviewFinding::GoThere);
+    for (Fixture *jet : jets)
+    {
+        QCOMPARE(k->effectiveLimitMs(jet), 1500u);
+        QCOMPARE(jet->hazardNotes(), row.notes);
+        QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardBurstBehaviour);
+    }
+    // Undone: the row is back; what the jets were given they keep.
+    QVERIFY(panel.undoLast());
+    QCOMPARE(k->hazardTypes().size(), 1);
+    QCOMPARE(k->effectiveLimitMs(jets.at(0)), 1500u);
 }
 
 void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
@@ -418,27 +418,28 @@ void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
     QVERIFY(m_doc->addFixture(jet));
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
+    QVERIFY(k->setHazardTypes({ OutputRuleKeeper::newTypeFor(jet) }, k->hazardTypesGeneration()));
     ShowReviewPanel panel(m_doc);
     panel.recheck();
-    // FIX-23 is a one-click Fix for its own row...
-    QVERIFY(panel.selectCheck("FIX-23"));
+    // FIX-29 is a one-click Fix for its own row...
+    QVERIFY(panel.selectCheck("FIX-29"));
     QCOMPARE(panel.selectedFindings().first().fixKind, ReviewFinding::OneClick);
-    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-23")));
+    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-29")));
     // ...but Fix All Safe fixes only the patch clash (init's), never the hazard.
     QCOMPARE(panel.safeCount(), 1);
     QCOMPARE(panel.fixAllSafe(), 1);
-    QVERIFY(k->hazardTypes().isEmpty());
+    QCOMPARE(k->hazardTypes().size(), 1);
     // A Fix over several rows (the clash back, and the hazard) leaves the hazard too.
     QVERIFY(panel.undoLast());
     panel.recheck();
     panel.tree()->clearSelection();
-    QVERIFY(panel.selectCheck("FIX-23"));
+    QVERIFY(panel.selectCheck("FIX-29"));
     QTreeWidgetItem *pat = rowOf(panel.tree(), "PAT-01");
     QVERIFY(pat != nullptr);
     pat->setSelected(true);
     QCOMPARE(panel.tree()->selectedItems().count(), 2);
     panel.fixButton()->click();
-    QVERIFY(k->hazardTypes().isEmpty());
+    QCOMPARE(k->hazardTypes().size(), 1);
 }
 
 void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()
@@ -525,10 +526,8 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     ran.clear();
     ShowStatus::instance()->setAction("fixtures.duplicates", "Number Them",
         [](QWidget *, const QVariantList &) { ran << "number"; });
-    ShowStatus::instance()->setStatus("definitions.outofdate", ShowStatus::Warning,
-                                      "2 fixture definitions are out of date");
-    ShowStatus::instance()->setAction("definitions.outofdate", "Update Them",
-        [](QWidget *, const QVariantList &) { ran << "update"; });
+    ShowStatus::instance()->setAction("universes.nooutput", "Give It One",
+        [](QWidget *, const QVariantList &) { ran << "output"; });
     int visits = 0;
     ShowReviewPanel::setJumper([&visits](QWidget *, const QString &, const QVariantList &) {
         ++visits;
@@ -539,7 +538,7 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     ShowReviewPanel panel(m_doc);
     panel.recheck();
     panel.tree()->clearSelection();
-    for (const char *check : { "FIX-14", "FIX-03", "PAT-03" })
+    for (const char *check : { "FIX-14", "PAT-06", "PAT-03" })
     {
         QTreeWidgetItem *row = rowOf(panel.tree(), check);
         QVERIFY2(row != nullptr, check);
@@ -549,7 +548,7 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     QVERIFY(panel.fixButton()->isEnabled());
     QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix Selected (2)"));
     panel.fixButton()->click();
-    QCOMPARE(ran, QStringList() << "number" << "update");
+    QCOMPARE(ran, QStringList() << "number" << "output");
     QCOMPARE(visits, 0);                    // the overlap's place is not gone to
     QCOMPARE(panel.fixedCount(), 2);
     QCOMPARE(panel.leftCount(), 1);
@@ -584,12 +583,11 @@ void ShowReviewPanel_Test::footerEntriesFoldIn()
     ShowReviewPanel panel(m_doc);
     panel.recheck();
     QVERIFY(rowOf(panel.tree(), "FIX-03") == nullptr);
-    // A design entry of the footer that no check reads yet: under its id.
+    // Definitions no light of the show uses are the footer's alone: every
+    // design entry has a check of its own now, and FIX-03 finds none in use.
     ShowStatus::instance()->setStatus("definitions.outofdate", ShowStatus::Warning,
                                       "2 fixture definitions are out of date");
-    QTreeWidgetItem *row = rowOf(panel.tree(), "FIX-03");
-    QVERIFY(row != nullptr);
-    QVERIFY(row->text(1).contains("out of date"));
+    QVERIFY(rowOf(panel.tree(), "FIX-03") == nullptr);
     // A runtime one stays the footer's.
     ShowStatus::instance()->setStatus("outputs.problems", ShowStatus::Warning, "Node not answering");
     QTreeWidgetItemIterator it(panel.tree());
@@ -1128,6 +1126,122 @@ void ShowReviewPanel_Test::threeStatesEverywhere()
 /* Pictures of the three states (Q207), only when QLC_WARN_SHOTS names a
    folder: the cue rows, the hover, the right-click menus and the Review
    panel, dark theme, at the widgets' minimum, 1280x800 and 1920x1080. */
+/* MOV-15 on his eight Circle spots: one row for the kind, the single lights
+   listed inside it, answered once with a note, and listed under Not a
+   Problem from then on. QLC_SHOT_DIR keeps pictures of each step. */
+void ShowReviewPanel_Test::aKindIsOneWarningWithItsLightsInside()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QPalette was = qApp->palette();
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        qApp->setPalette(App::themePalette(App::ThemeBlue, was));
+    }
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    ShowTree::Target spots;
+    for (int i = 0; i < 8; ++i)
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("Circle %1").arg(i + 1));
+        fx->setFixtureDefinition(def, def->mode(QStringLiteral("12 Channel")));
+        fx->setAddress(quint32(300 + i * 12));
+        QVERIFY(m_doc->addFixture(fx));
+        spots.fixtures << fx->id();
+    }
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    const quint32 setup = st->addCue(list, -1, "Setup");
+    const quint32 ahhs = st->addCue(list, 0, "First Ahhs");
+    st->addCue(list, 1, "Music Start");
+    auto look = [&](quint32 cue, const QString &key, QLCPalette::PaletteType type, const QVariant &v) {
+        QLCPalette *p = new QLCPalette(type, m_doc);
+        p->setValue(v);
+        m_doc->addPalette(p);
+        const ShowTree::Cue c = *st->cueList(list)->cue(cue);
+        ShowTree::Look l;
+        l.key = key;
+        l.palettes = { p->id() };
+        QVERIFY(st->setLayerLook(cue, c.layers.isEmpty() ? st->addLayer(cue, spots) : c.layers.first().id, l));
+    };
+    look(setup, ShowTree::KeyColour, QLCPalette::Color, QStringLiteral("#ffffff"));
+    look(setup, ShowTree::KeyDimmer, QLCPalette::Dimmer, 255);
+    look(ahhs, ShowTree::KeyDimmer, QLCPalette::Dimmer, 0);
+    m_doc->programmer()->setAutoMoveInBlack(true);
+
+    ShowReviewPanel panel(m_doc);
+    panel.resize(1000, 330);
+    panel.setSearch("MOV-15");
+    panel.recheck();
+    auto shot = [&](QWidget *w, const QString &name) {
+        if (dir.isEmpty())
+            return;
+        w->show();
+        QApplication::processEvents();
+        QVERIFY(w->grab().save(QStringLiteral("%1/%2.png").arg(dir, name)));
+    };
+    QVERIFY(panel.selectCheck("MOV-15"));
+    QCOMPARE(panel.selectedFindings().count(), 1);
+    QTreeWidgetItem *row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->childCount(), 2);
+    QVERIFY2(row->child(0)->text(1).contains("Circle 8"), qPrintable(row->child(0)->text(1)));
+    QVERIFY(!(row->child(0)->flags() & Qt::ItemIsSelectable));      // one answer for all
+    QVERIFY(!row->isExpanded());
+    row->setExpanded(true);
+    panel.recheck();
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr && row->isExpanded());                   // still open to read
+    // Every line of it is there to read, How to fix included, at any width.
+    panel.show();
+    for (int width : { 1000, 560 })
+    {
+        panel.resize(width, 520);
+        QApplication::processEvents();
+        const int column = panel.tree()->columnWidth(1);
+        const int need = panel.tree()->fontMetrics().boundingRect(QRect(0, 0, column - 8, 10000),
+                             Qt::TextWordWrap, row->text(1)).height();
+        const int has = panel.tree()->visualItemRect(row).height();
+        QVERIFY2(has >= need, qPrintable(QStringLiteral("%1 px wide: %2 of %3 px").arg(width).arg(has).arg(need)));
+    }
+    panel.resize(1000, 330);
+    shot(&panel, "accept-1-open");
+
+    if (!dir.isEmpty())
+    {
+        // The dialog Not a Problem… opens, as it asks.
+        QTimer::singleShot(300, &panel, [&]() {
+            if (QWidget *ask = QApplication::activeModalWidget())
+            {
+                ask->grab().save(QStringLiteral("%1/accept-1b-note.png").arg(dir));
+                ask->close();
+            }
+        });
+        panel.findChild<QPushButton *>("showReviewAccept")->click();
+        QVERIFY(panel.selectCheck("MOV-15"));
+    }
+    // Accepting asks for a note; the show keeps it.
+    QVERIFY(panel.acceptSelected("These rings go out with the dimmer", "sandinak"));
+    QVERIFY(rowOf(panel.tree(), "MOV-15") == nullptr);
+    panel.setFilter(ShowReviewPanel::AcceptedOnly);
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QVERIFY(row->text(1).contains("These rings go out with the dimmer"));
+    shot(&panel, "accept-2-accepted");
+
+    // The ring in another colour: back in the open list, with the old note.
+    look(setup, ShowTree::KeyColour, QLCPalette::Color, QStringLiteral("#0000ff"));
+    panel.setFilter(ShowReviewPanel::OpenOnly);
+    panel.recheck();
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QVERIFY(row->text(1).contains("Changed since"));
+    shot(&panel, "accept-3-changed");
+    if (!dir.isEmpty())
+        qApp->setPalette(was);
+}
+
 /* The panel with a show that has findings of every kind (QLC_SHOT_DIR, set
    by check-all --shots): the how-to line, the Fix / Go There buttons and the
    right-click menu, at three sizes. */

@@ -40,6 +40,11 @@ private slots:
     void aClosedSpotLightsAtFull();
     void turnedOffItStaysDark();
     void anExplicitShutterWins();
+
+    /** Opened by the app, a shutter goes out through its channel modifier,
+     *  as the same value set by a look does: also when the modifier changes
+     *  or comes off while it is open. */
+    void theOpenValueGoesThroughTheModifier();
     void aHeadWithNoLevelIsUntouched();
     void aRestingDimmerIsNotALevel();
     void aOneShotClosedStaysClosed();

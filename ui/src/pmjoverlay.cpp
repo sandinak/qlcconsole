@@ -15,6 +15,7 @@
 #include "controlowners.h"
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
+#include "footerbar.h"
 #include "surfacepages.h"
 #include "pageset.h"
 #include "deskrecord.h"
@@ -399,7 +400,7 @@ void PMJOverlay::startLampTest(quint32 channel)
 {
     if (m_universe < 0)
     {
-        m_testText = tr("No PMJ Black 1 is patched: nothing to test.");
+        m_testText = tr("No PMJ Blackout X1 is patched: nothing to test.");
         emit lampTestStepped(m_testText);
         return;
     }
@@ -458,7 +459,7 @@ bool PMJOverlay::refuseInOperate(bool encoder)
         at.start();
         m_lastRefusal = encoder ? tr("Encoders are off in Operate -- switch to Design to edit.")
                                 : tr("Faders are off in Operate -- switch to Design to edit.");
-        m_app->statusBar()->showMessage(m_lastRefusal, 6000);
+        FooterBar::problem(m_app, m_lastRefusal, 6000);
         emit refused(m_lastRefusal);
     }
     return true;
@@ -738,9 +739,9 @@ void PMJOverlay::slotInputValueChanged(quint32 universe, quint32 channel, uchar 
         if (!m_warnedSecond.contains(int(universe)))
         {
             m_warnedSecond.insert(int(universe));
-            m_lastRefusal = tr("A second PMJ Black 1 is patched on universe %1: only universe %2 is heard. "
+            m_lastRefusal = tr("A second PMJ Blackout X1 is patched on universe %1: only universe %2 is heard. "
                                "Unpatch one.").arg(universe + 1).arg(m_universe + 1);
-            m_app->statusBar()->showMessage(m_lastRefusal, 10000);
+            FooterBar::problem(m_app, m_lastRefusal, 10000);
             emit refused(m_lastRefusal);
         }
         return;

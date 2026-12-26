@@ -92,6 +92,8 @@ private slots:
     void controllerPictureKeepsEveryPartInsideTheBody();
     /** A PlayStation pad in its own layout; an Xbox pad in the Xbox one. */
     void controllerPictureHasAPlayStationLayout();
+    void controllerPictureIsTheShapeOfTheRealPad();
+    void controllerPictureLinesReachTheirOwnControl();
     /** The layout picked by the pad's identity; every button it sends
      *  listed; the back paddles drawn only once one is sent. */
     void controllerTestPicksTheLayoutAndListsExtraButtons();

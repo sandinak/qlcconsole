@@ -61,6 +61,20 @@ private slots:
     /** The X-Touch's INT and EXT both patched with its profile (his show on
      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
     void theXTouchsExtPortIsNotASecondBoard();
+    void aHitAssignedToTheXTouchsDropFiresInDesign();
+    /** Marker, Nudge, Cycle and Drop are the cue's H1 to H4 from the start,
+     *  while held; one with no hit is dark and plays nothing. */
+    void theXTouchsHitKeysFireTheCuesHitsByNumber();
+    /** The hit keys are in the board's default layout, on its drawing; a
+     *  click gives one to another key, No job frees it, Undo and All Hit
+     *  Keys Back to Default put them back; never on STOP's key or the Shift. */
+    void aHitKeyIsChangedOnTheDrawing();
+    /** With QLC_SHOT_DIR: each board's default layout, as the map draws it. */
+    void defaultLayoutShots_data();
+    void defaultLayoutShots();
+    /** A tap of a Momentary key plays a Runs Once hit to its end; one that
+     *  reaches a hazard stops the moment the key is let go of. */
+    void aTappedHitThatRunsOncePlaysToItsEnd();
     void theUnpluggedChipKeepsTheFootersHeight();
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */
@@ -117,6 +131,15 @@ private slots:
      *  says on it that X10 + X9 together stop, alone it does not. */
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
+    void theXTouchIsDrawnToScale();
+    void aKeyWithAJobStandsOutFromOneWithout();
+    void gameControllersAreDrawnWithNoneHere();
+    /** A board's level meters on its drawing (the owner 12-25): in Show
+     *  Tree mode each printed meter is lit as the board lights its own,
+     *  strip by strip from what its layer puts out (BoardTransport::
+     *  meterLevels()), never the red top LED; dark on a strip with
+     *  nothing, and every meter dark again back in Cues. */
+    void aBoardsMetersAreDrawnLitAsItsLayersPutOut();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();
@@ -153,6 +176,7 @@ private slots:
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
+    void aBlackoutTapHeardLateIsStillATap();
     /** Every board job is saved with the show and loads back the same. */
     void theBoardJobsRoundTripThroughTheShowFile();
     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a
@@ -212,6 +236,7 @@ private slots:
     void aMovedFaderKeepsItsName();
     void theOneChipNamesTheBoardNotItsPort();
     void aMissingBoardTheShowUsesTurnsTheChipRed();
+    void anotherDesksBoardIsNamedQuietly();
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
     void theBoardsTabRendersEachKindOfRow();
@@ -234,6 +259,24 @@ private slots:
     void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
     /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */
     void everyEntryPointOpensTheOneWindow();
+    /** Add… puts a board in the show with none here: drawn, its keys given
+     *  jobs by clicking them; saved with the show, and Remove takes it out. */
+    void aBoardIsAddedWithoutOneHere();
+    /** Jobs given to a board that is not here are its own when it is
+     *  plugged in, and a press does them. */
+    void jobsGivenToABoardNotHereWorkWhenItComes();
+    /** Remove on a board that is plugged in: it is Connected, Not
+     *  Configured; Undo has it back with its jobs. Never in Operate. */
+    void aPluggedInBoardIsRemovedAndUndone();
+    /** The Key List: one board's keys, searchable; a trigger whose scene was
+     *  deleted is flagged there and on the key line, and Remove It takes it off. */
+    void theKeyListIsOneBoardsAndFlagsWhatWasDeleted();
+    /** Computer Keyboard: only its keys. */
+    void theComputerKeyboardHasItsOwnPage();
+    /** Options counts the jobs the drawing shows; keys that print the same are numbered. */
+    void theOptionsCountTheJobsOnTheDrawing();
+    /** Every page of the window, for review (QLC_SHOT_DIR). */
+    void theWindowShots();
     void theNewBoardWindowHasThreeAnswers();
     void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before
@@ -249,6 +292,12 @@ private slots:
      *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
      *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
     void theXTouchOffersItsLabelStripsOnce();
+    /** The nanoKONTROL2 plugged in: drawn, its GO and Back keys offer their strip, and Print Key
+     *  Labels says which tape and which side of the keys; on tape one label a key is the keys with
+     *  a job only. The MaizeDMX's rows are printed on request (its spacing not measured: said) and
+     *  never offered. With QLC_SHOT_DIR, the board's map and the dialog. */
+    void theNanoKontrol2AndTheMaizeDmxPrintTheirStrips();
+    void theXTouchOffersNewStripsWhenAKeysJobChanges();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces

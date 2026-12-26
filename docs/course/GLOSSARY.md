@@ -122,11 +122,12 @@ brackets.
 | **Tracking** | A light holds its state into the following cues until a cue changes it. A **tracked** value shows in grey: *tracked from 1.0.0*. [1.1] |
 | **= tracked** | A value a cue sets to exactly what tracks in anyway (*Blue = tracked from 1.0.1*). It plays the same, but a later change to the earlier cue stops there. **Tidy Repeats…** on the cue list's page takes them all out. [1.2] |
 | **S / T / R / M / F** | The Show Tree's columns, each named when you hover its header. On a cue, **S** (Sets) counts the layers it sets, **T** (Tracks in) the layers tracking in, **R** (Releases) the layers it lets go; on a layer, a dot marks which. **M** (Mode): **B** Block, **C** Cue-only. **F** (Flags): base, skip, no MIB and the like. [1.1] |
+| **In / Hold / Out** | The Show Tree's time columns, in seconds: a cue's fade in and fade out, and how long a hit stays up. **0** is at once. [1.4] |
 | **GO** | Plays the next cue. In the **Run** tab: the green button or Space. [1.1] |
 | **Run tab** | The operator's screen: the cue list, NEXT, and big GO / Back / Stop buttons. [1.1] |
 | **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. One button at the top right reads the mode you are in; click it to switch. [1.5] |
 | **Standby / LOAD** | The warning before a call [0.7]. In the Run tab, click a cue and press **Load** (or Enter) to LOAD it as **▷ STANDBY**, the cue the next GO plays; in Operate the click alone only picks it. [1.5] |
-| **Back / Stop** | Back: the cue before. Stop: stops the list; the stage goes dark. [1.5] |
+| **Back / Stop** | Back: the cue before. Stop: stops the list in place; the stage goes dark, and GO brings the cue back. ⇧-click Back: the beginning. [1.5] |
 | **Stage target** | A named place on stage (Soloist DS, Center) that moving lights can aim at. Library → All → Targets. [1.3] |
 | **Aim** | Point moving lights at a stage target: drop the target on the layer. The Position row then says *Aim Center*. [1.3] |
 | **Block cue** | A cue that starts from a dark stage, with nothing tracking into it (Mode: Block; **B** in the tree's **M** column). [1.3] |
@@ -150,6 +151,7 @@ brackets.
 | **Effect palette** | A palette that plays an effect: **+ Palette → Effect**, then the effect picked in the **effect browser** (search, click, **Save in This Show…**). [2.4] |
 | **Based on** | The grey line under an effect's name: the effect it was made from. The effect browser filters by origin: **Built-in** (with qlcconsole), **Mine** (saved on this computer), **This show** (its own effect palettes). [2.4] |
 | **Sparkle / wave** | Pixels flash and fade at random, like glitter / brightness that travels across the lights. [2.4] |
+| **Finish (a wave)** | What a wave does when GO comes early: the one already crossing the stage runs out to its last light while the next cue starts. A sparkle, a chase or fire has no end, so it fades out; heads go to the next cue's position. [2.4] |
 | **Its own colour** | A colour (or level) that belongs to an effect only, set with **⋯ → Its Own Colour / Dimmer** on its row: *Step Sparkle in White*. [2.4] |
 | **Eye candy** | Light that looks good on its own (moving scenery, sparkle) but doesn't light the people. It goes on the scenery, never at the cost of light on the performers. [2.4] |
 | **Speed master** | A tempo effects can run on, so one tap or fader moves them together; an effect's **Speed** in the Look Editor. Used ones show in the footer (*Main Speed 120*). [2.4] |

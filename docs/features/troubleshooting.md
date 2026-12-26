@@ -52,7 +52,7 @@ under **Why it isn't on**, the reason that blocks first:
   leaving cue 1.0.1 Verse*), a **skipped cue** (*Cue 3 runs, and cue 2 is
   skipped tonight, so its look never played*), **Solo** (*Solo is on: only
   layer Front of cue 1 plays*), an **Operate edit** (*Cue 1 is being edited
-  blind: the edit reaches the stage only on GO*), a source set to 0, or
+  in Operate: the edit reaches the stage only on GO*), a source set to 0, or
   nothing at all;
 - a **closed shutter** (and what closes it), a **colour at black**.
 
@@ -219,8 +219,9 @@ and a graphics driver can't get it wrong. See [Keeping it quick](getting-started
 
 **I can't click a truss for the fixtures on it.** Show → untick
 **Fixtures on the Rig** to hide mounted fixtures while placing structures;
-crowded structures in Front/Side collapse their fixtures into a count
-badge you can click.
+a crowded structure shows a blue count in place of its fixtures. Zoom in
+(Shift and the wheel, or pinch) and each one with room to click is drawn;
+double-click the count to name the ones still hidden.
 
 ## Focusing
 

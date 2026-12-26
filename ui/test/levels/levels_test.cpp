@@ -566,17 +566,23 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        back (Clear Hold at End, Shift-Click a Tab, the VC's Programmer Frame
        wizard), so it holds flat. 99 since 2026-12-03: File > Control
        Surfaces... is one item more, an exception decided Q420 (a Logic-style
-       home for boards; Desk Set-Up was never in File). Student 76 since
+       home for boards; Desk Set-Up was never in File). 100 since 2026-12-24:
+       the VC's Add menu has New Hazards, the widget the owner asked for
+       2026-12-23 ("shoudl show hazards in that screen and a VC widget as
+       well"); at Student it is one more too, greyed with the rest of Add:
+       77. Student 76 since
        2026-12-18: View > Tips is one item more, the owner's pick (both View >
-       Tips and Settings > General > Tips, docs/design/TIPS.md). 100 and 77
-       since 2026-12-23: Help > What Wins is one item more, asked for by the
-       owner ("have off the help readily available"), at every level. */
-    const int kBefore = 100;
+       Tips and Settings > General > Tips, docs/design/TIPS.md). 106 and 83 since 2026-12-24: six more stages in
+       File > New from Template, the owner's ask ("we need more templates to
+       open"); one closed submenu, as before. 107 and 84:
+       Help > What Wins is one item more, asked for by the owner 2026-12-23
+       ("have off the help readily available"), at every level. */
+    const int kBefore = 107;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 77, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 84, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));

@@ -32,6 +32,9 @@ public:
      *  from the UI thread at any time. Passing an empty list stops writing. */
     void setFixtures(const QList<quint32>& fixtureIds);
 
+    /** Let go of them all, over @p fadeMs (Fade and stop); 0 is at once. */
+    void fadeOut(uint fadeMs);
+
 private:
     struct FixEntry {
         quint32 fixtureId;

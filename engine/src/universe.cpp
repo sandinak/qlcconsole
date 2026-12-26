@@ -484,10 +484,54 @@ void Universe::setFaderFadeOut(int fadeTime)
     }
 }
 
+void Universe::cutFaderFadeOuts()
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+            fader->cutFadeOut();
+}
+
 void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
     m_heldFunctions = functionIDs;
+}
+
+/* The faders the effects write through (EffectScriptRunner names them). */
+static bool isEffectFader(const GenericFader &fader)
+{
+    return fader.name() == QLatin1String("EffectScript");
+}
+
+bool Universe::isEffectOn(quint32 fixtureID, quint32 channel)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && isEffectFader(*fader) && fader->targetOf(fixtureID, channel) >= 0)
+            return true;
+    return false;
+}
+
+bool Universe::isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+    {
+        if (fader.isNull() || fader->deleteRequested() || !fader->isEnabled())
+            continue;
+        const quint32 of = fader->parentFunctionID();
+        if (of != Function::invalidId() && (but.contains(of) || m_heldFunctions.contains(of)))
+            continue;
+        for (quint32 ch : channels)
+        {
+            const int to = fader->targetOf(fixtureID, ch);
+            // No function of its own: the effects' (EffectScriptRunner), a desk's, a slider's.
+            if (to > 0 || (to == 0 && isEffectFader(*fader)))
+                return true;
+        }
+    }
+    return false;
 }
 
 static qint64 sendClockNs()
@@ -814,7 +858,7 @@ void Universe::processFaders()
 
             // destroy a fader if it's been requested
             // and it's not fading out
-            if (fader->deleteRequested() && !fader->isFadingOut())
+            if (fader->isCutOut() || (fader->deleteRequested() && !fader->isFadingOut()))
             {
                 noteDeparted(fader);
                 fader->removeAll();
@@ -1063,6 +1107,30 @@ void Universe::cutShowOnly()
     }
 }
 
+void Universe::cutChannels(const QMap<int, uchar> &off)
+{
+    bool changed = false;
+    {
+        QMutexLocker frameLocker(&m_frameMutex);
+        if (!m_inhibitOutput.load(std::memory_order_relaxed))
+            return;
+        for (auto it = off.constBegin(); it != off.constEnd(); ++it)
+        {
+            const int c = it.key();
+            if (c < 0 || c >= m_blindFrozen.size())
+                continue;
+            // Through its modifier: on an inverted channel a raw 0 is full on.
+            const char v = char(applyModifiers(c, it.value()));
+            if (m_blindFrozen.at(c) == v)
+                continue;
+            m_blindFrozen[c] = v;
+            changed = true;
+        }
+    }
+    if (changed)
+        sendHeld();
+}
+
 void Universe::setShowOnlyPositions(const QByteArray &mask)
 {
     QMutexLocker locker(&m_outputRulesMutex);
@@ -1207,9 +1275,18 @@ bool Universe::showOnlyHeld() const
            && (showOnlyLive() == false || m_inhibitOutput.load(std::memory_order_relaxed));
 }
 
+void Universe::setMachineChannels(const QVector<int> &channels)
+{
+    QMutexLocker locker(&m_outputRulesMutex);
+    m_machineChannels = channels;
+    m_machineCount.store(int(channels.size()), std::memory_order_relaxed);
+}
+
 void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
 {
-    if (!keepShowOnly)
+    // A preview or an editor never moves a machine.
+    const bool offMachines = m_machineCount.load(std::memory_order_relaxed) > 0 && fader->notACommand();
+    if (!keepShowOnly && !offMachines)
     {
         fader->write(this);
         return;
@@ -1221,7 +1298,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     const quint32 session = GenericFader::liveEpoch();
     const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
     const quint32 stamp = perChannel ? 0 : fader->showStamp();
-    if (!perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
+    if (!offMachines && !perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
     {
         fader->write(this);
         return;
@@ -1234,15 +1311,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     QVarLengthArray<int, 64> blocked;
     {
         QMutexLocker locker(&m_outputRulesMutex);
-        for (int c : std::as_const(m_showOnlyChannels))
-        {
-            const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
-            if (!(st >= session && st > m_showOnlyMark.at(c)))
+        if (keepShowOnly)
+            for (int c : std::as_const(m_showOnlyChannels))
             {
-                m_showOnlyBlocked[c] = char(1);
+                const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
+                if (!(st >= session && st > m_showOnlyMark.at(c)))
+                {
+                    m_showOnlyBlocked[c] = char(1);
+                    blocked.append(c);
+                }
+            }
+        if (offMachines)
+            for (int c : std::as_const(m_machineChannels))
+            {
+                m_showOnlyBlocked[c] = char(2);     // notePreviewed()
                 blocked.append(c);
             }
-        }
     }
     m_writeGuard = !blocked.isEmpty();
     fader->write(this);
@@ -1420,6 +1504,7 @@ OutputPatch *Universe::newOutputPatch()
 {
     OutputPatch *patch = new OutputPatch(m_id, this);
     patch->setFrameLock(&m_frameMutex);
+    patch->setBlackout(m_newPatchBlackout);     // made while Blackout is on: dark too
     patch->setClosingFrame([this](QByteArray &frame, bool blackout) {
         return closingFrame(frame, blackout);
     });
@@ -1436,6 +1521,26 @@ OutputPatch *Universe::newOutputPatch()
 bool Universe::writeBlocked(int address) const
 {
     return m_writeGuard && address >= 0 && address < UNIVERSE_SIZE && m_showOnlyBlocked.at(address);
+}
+
+void Universe::notePreviewed(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE || m_showOnlyBlocked.at(address) != char(2))
+        return;
+    m_previewed[address].store(value, std::memory_order_relaxed);
+    m_previewedFrame[address].store(m_frame.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+}
+
+bool Universe::previewedValue(int address, uchar *value) const
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    // 0: never; else the frame after the one it was dropped in.
+    const quint32 noted = m_previewedFrame[address].load(std::memory_order_relaxed);
+    if (noted == 0 || m_frame.load(std::memory_order_relaxed) + 1 - noted > 2)
+        return false;
+    *value = m_previewed[address].load(std::memory_order_relaxed);
+    return true;
 }
 
 bool Universe::showOnlySentChanged(const QByteArray &frame)
@@ -1800,7 +1905,8 @@ void Universe::applyAutoOpen()
         {
             if (r.shutter >= m_usedChannels)
                 m_usedChannels = r.shutter + 1;
-            m_post[r.shutter] = char(r.open);
+            // Through its modifier, as the same value from a look goes out.
+            m_post[r.shutter] = char(applyModifiers(r.shutter, r.open));
         }
         else
         {
@@ -2055,6 +2161,20 @@ const QByteArray Universe::preGMValues() const
        of the bytes leaves the universe's buffer its own, never moved. */
     QMutexLocker frameLocker(&m_frameMutex);
     return QByteArray(m_preGMValues->constData(), m_preGMValues->size());
+}
+
+bool Universe::tryPreGMValues(QByteArray *out) const
+{
+    if (out == nullptr || !m_frameMutex.tryLock())
+        return false;
+    // A copy of the bytes, as preGMValues(): the universe's buffer stays its own. Into
+    // @p out's own buffer, so a reader ten times a second allocates nothing.
+    const int n = int(m_preGMValues->size());
+    out->resize(n);
+    if (n > 0)
+        memcpy(out->data(), m_preGMValues->constData(), size_t(n));
+    m_frameMutex.unlock();
+    return true;
 }
 
 uchar Universe::preGMValue(int address) const
@@ -2864,7 +2984,10 @@ bool Universe::write(int address, uchar value, bool forceLTP)
         return false;
     // S0: a writer that does not count here contributes nothing.
     if (Q_UNLIKELY(writeBlocked(address)))
+    {
+        notePreviewed(address, value);
         return false;
+    }
 
     //qDebug() << "[Universe]" << id() << ": write channel" << address << ", value:" << value;
 
@@ -2946,6 +3069,19 @@ bool Universe::writePastGM(int address, uchar value)
         return false;
     // Stamped before the write: write() works out the post-GM value.
     m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
+    return write(address, value, true);
+}
+
+bool Universe::writeDesk(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    if (Q_UNLIKELY(writeBlocked(address)))
+        return false;
+    // Not this frame nor the last one (pastGM() counts both). Before the
+    // write: write() works out the post-GM value.
+    m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed) - 2,
                                  std::memory_order_relaxed);
     return write(address, value, true);
 }
@@ -3034,7 +3170,10 @@ bool Universe::writeBlended(int address, quint32 value, int channelCount, Univer
         int blocked = 0;
         for (int i = 0; i < channelCount; i++)
             if (writeBlocked(address + i))
+            {
+                notePreviewed(address + i, uchar(value >> (8 * (channelCount - 1 - i))));
                 ++blocked;
+            }
         if (blocked == channelCount)
             return false;
     }

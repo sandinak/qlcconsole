@@ -530,6 +530,16 @@ void EFXFixture::nextStep(QList<Universe *> universes, QSharedPointer<GenericFad
     }
 }
 
+/* The most a point can be: 255 on 8 bits, all but full on 16. A shape moved
+   off centre, or a big square turned, reaches past the channel's end, and
+   past it the byte starts over: a head swung to its other end. */
+static const float kPointMax = 255.996f;
+
+static float insideChannel(float value)
+{
+    return qBound(0.0f, value, kPointMax);
+}
+
 void EFXFixture::updateFaderValues(FadeChannel *fc, quint32 value)
 {
     fc->setStart(fc->current());
@@ -550,11 +560,17 @@ void EFXFixture::setPointPanTilt(QList<Universe *> universes, QSharedPointer<Gen
     //qDebug() << "Pan value: " << pan << ", tilt value:" << tilt;
 
     /* Check for outbound values */
-    if (pan < 0)
-        pan = 0;
-
-    if (tilt < 0)
-        tilt = 0;
+    if (m_parent->isRelative())
+    {
+        // Added to where the head is: Universe::writeRelative() stops it at the end.
+        pan = qMax(0.0f, pan);
+        tilt = qMax(0.0f, tilt);
+    }
+    else
+    {
+        pan = insideChannel(pan);
+        tilt = insideChannel(tilt);
+    }
 
     /* Write full 16bit point data to universes */
     if (m_firstMsbChannel != QLCChannel::invalid())
@@ -609,6 +625,7 @@ void EFXFixture::setPointDimmer(QList<Universe *> universes, QSharedPointer<Gene
         return;
 
     Universe *uni = universes[universe()];
+    dimmer = insideChannel(dimmer);
 
     /* Don't write dimmer data directly to universes but use FadeChannel to avoid steps at EFX loop restart */
     if (m_firstMsbChannel != QLCChannel::invalid())
@@ -622,6 +639,12 @@ void EFXFixture::setPointDimmer(QList<Universe *> universes, QSharedPointer<Gene
             {
                 fc = fader->getChannelFader(doc(), uni, head().fxi, m_firstLsbChannel);
                 dimmerValue = (dimmerValue << 8) + quint32((dimmer - floor(dimmer)) * float(UCHAR_MAX));
+            }
+            else
+            {
+                // Its fine channel is elsewhere: written by itself, as pan's is.
+                GenericFader::ChannelRef lsbFc = fader->getChannelFader(doc(), uni, head().fxi, m_firstLsbChannel);
+                updateFaderValues(lsbFc.get(), quint32((dimmer - floor(dimmer)) * float(UCHAR_MAX)));
             }
         }
         updateFaderValues(fc.get(), dimmerValue);
@@ -642,7 +665,7 @@ void EFXFixture::setPointRGB(QList<Universe *> universes, QSharedPointer<Generic
     /* Don't write dimmer data directly to universes but use FadeChannel to avoid steps at EFX loop restart */
     if (rgbChannels.size() >= 3 && !fader.isNull())
     {
-        QColor pixel = m_rgbGradient.pixel(x, y);
+        QColor pixel = m_rgbGradient.pixel(int(insideChannel(x)), int(insideChannel(y)));
 
         GenericFader::ChannelRef fc = fader->getChannelFader(doc(), uni, fxi->id(), rgbChannels[0]);
         updateFaderValues(fc.get(), pixel.red());

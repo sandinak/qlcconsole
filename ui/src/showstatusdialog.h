@@ -22,6 +22,7 @@
 #include <QVariant>
 
 class QTreeWidget;
+class QListWidget;
 class QPushButton;
 
 /**
@@ -31,6 +32,10 @@ class QPushButton;
  * Cmd/Ctrl-click to add one, an entry's own row for all of its items) and
  * press the action button, or double-click one row. The list follows
  * ShowStatus as problems are fixed, and closes itself when none are left.
+ *
+ * Under it, Recent messages: what the footer and the line above the tabs
+ * said, with when, newest first (MessageLog). Opening the window is seeing
+ * them. While there are any, the window stays when nothing is left to fix.
  */
 class ShowStatusDialog : public QDialog
 {
@@ -50,6 +55,8 @@ public:
     void runAction(int index = 0);
 
     QTreeWidget *tree() const { return m_tree; }
+    /** Recent messages, newest first (hidden while there are none). */
+    QListWidget *messages() const { return m_messages; }
     /** The first fix's button. */
     QPushButton *actionButton() const { return m_actions.value(0); }
     /** One per fix the selection's entry offers. */
@@ -57,8 +64,12 @@ public:
 
 private:
     void updateActionButton();
+    void rebuildMessages();
 
     QTreeWidget *m_tree;
+    class QLabel *m_hint = nullptr;
+    class QWidget *m_messagesBox = nullptr;
+    QListWidget *m_messages = nullptr;
     class QDialogButtonBox *m_box;
     QList<QPushButton *> m_actions;
 };

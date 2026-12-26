@@ -22,7 +22,10 @@
    resolved tracking, not from DMX, so it reads as the operator thinks:
    "Towers → Red, spread +5; BackStage in → Green, Intensity 45%". */
 
+#include "chaser.h"
+#include "showcontrol.h"
 #include "showtreecontroller.h"
+#include <QThread>
 #include <QLocale>
 #include <QHash>
 #include <QSet>
@@ -46,6 +49,27 @@ quint32 ShowTreeController::cueOfStep(quint32 listId, int step, int subStep) con
     if (subs == nullptr || subStep >= subs->cues.count())
         return invalidId();
     return subs->cues.at(subStep).id;
+}
+
+void ShowTreeController::startListAt(quint32 cueId)
+{
+    quint32 mainCue = cueId;
+    int sub = -1;
+    if (isSubCue(cueId, &mainCue))
+    {
+        const CueList *subs = listOfCue(cueId);
+        sub = subs != nullptr ? subs->indexOf(cueId) : -1;
+    }
+    const CueList *list = listOfCue(mainCue);
+    ShowControl *sc = m_doc->showControl();
+    if (list == nullptr || sc == nullptr || list->looks || list->isSubCues() || list->chaser == invalidId())
+        return;
+    const int step = int(playOrderOf(list->id).indexOf(list->indexOf(mainCue)));
+    // Only sub-cues on Sub GO start by themselves; a chase starts with its cue.
+    const Chaser *chaser = qobject_cast<const Chaser *>(m_doc->function(list->chaser));
+    if (chaser == nullptr || !chaser->isSubGoStep(step))
+        sub = -1;
+    sc->pickPlace(list->chaser, step, sub);
 }
 
 QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const
@@ -81,12 +105,42 @@ QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const
     return out;
 }
 
+ShowTreeController::ReadCache::ReadCache(const ShowTreeController *st)
+    : m_st(st)
+{
+    if (m_st == nullptr)
+        return;
+    if (m_st->m_readCacheDepth++ == 0)
+        m_st->m_readCacheThread = QThread::currentThread();
+}
+
+ShowTreeController::ReadCache::~ReadCache()
+{
+    if (m_st == nullptr)
+        return;
+    if (--m_st->m_readCacheDepth == 0)
+    {
+        m_st->m_readCacheThread = nullptr;
+        m_st->m_readResolved.clear();
+        m_st->m_readLevels.clear();
+        m_st->m_readDimmers.clear();
+    }
+}
+
+bool ShowTreeController::readCached() const
+{
+    return m_readCacheDepth > 0 && m_readCacheThread == QThread::currentThread();
+}
+
 bool ShowTreeController::resolvedCue(quint32 cueId, ResolvedCue *out) const
 {
     const CueList *list = listOfCue(cueId);
     if (list == nullptr)
         return false;
-    const QList<ResolvedCue> rs = resolved(*list);
+    const bool cached = readCached();
+    if (cached && !m_readResolved.contains(list->id))
+        m_readResolved.insert(list->id, resolved(*list));
+    const QList<ResolvedCue> rs = cached ? m_readResolved.value(list->id) : resolved(*list);
     const int at = list->indexOf(cueId);
     if (at < 0 || at >= rs.count())
         return false;
@@ -229,7 +283,7 @@ QString ShowTreeController::hitLogLine(quint32 hitId) const
     const Cue *c = list == nullptr ? nullptr : list->cue(hitId);
     if (c == nullptr)
         return tr("HIT \u2192 (no such hit)");
-    QString head = tr("HIT \u2192 '%1'").arg(c->name);
+    QString head = tr("HIT \u2192 '%1'").arg(hitNumber(hitId).isEmpty() ? c->name : hitName(hitId));
     const QString place = hitPlace(hitId);
     if (!place.isEmpty())
         head += QStringLiteral(" (") + place + QLatin1Char(')');

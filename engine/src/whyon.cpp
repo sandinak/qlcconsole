@@ -42,6 +42,7 @@
 #include "function.h"
 #include "fixture.h"
 #include "teachingsettings.h"
+#include "stagemachines.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -204,11 +205,18 @@ bool findPlace(const ShowTreeController *st, quint32 fid, const QString &key, bo
         out->preview = true;
         return true;
     }
+    // The cue a previewed hit is shown over.
+    if (previewFirst && placeIn(st, st->previewUnderCue(), fid, key, out))
+    {
+        out->preview = true;
+        return true;
+    }
     for (const ShowTree::Production &p : st->productions())
         for (const ShowTree::CueList &l : p.lists)
             if (placeIn(st, st->runningCue(l.id), fid, key, out))
                 return true;
-    if (!previewFirst && placeIn(st, st->previewedCue(), fid, key, out))
+    if (!previewFirst && (placeIn(st, st->previewedCue(), fid, key, out)
+                          || placeIn(st, st->previewUnderCue(), fid, key, out)))
     {
         out->preview = true;
         return true;
@@ -299,6 +307,11 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Mark;
         return WhyOn::tr("a move in black (Mark)");
     }
+    if (g.priority == Universe::Safety)
+    {
+        l->kind = WhyOn::Kind::Park;
+        return WhyOn::tr("the hazard hold");
+    }
     if (g.priority == Universe::Park || n == QLatin1String("Park"))
     {
         l->kind = WhyOn::Kind::Park;
@@ -334,7 +347,8 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Locate;
         return WhyOn::tr("Locate / fixture test");
     }
-    if (g.priority == Universe::SimpleDesk && g.functionId == Function::invalidId())
+    if ((g.priority == Universe::Desk || g.priority == Universe::SimpleDesk)
+        && g.functionId == Function::invalidId())
     {
         l->kind = WhyOn::Kind::SimpleDesk;
         return n.isEmpty() || n == QLatin1String("Simple Desk") ? WhyOn::tr("the Simple Desk") : n;
@@ -527,7 +541,7 @@ QString blindEditReason(ShowTreeController *st, quint32 fid, WhyOn::Line *l)
     if (!lit)
         return QString();
     l->cueId = cueId;
-    return WhyOn::tr("Cue %1 is being edited blind (Operate): the edit reaches the stage only on GO")
+    return WhyOn::tr("Cue %1 is being edited in Operate: the edit reaches the stage only on GO")
             .arg(st->cueLabel(*list, list->indexOf(cueId)));
 }
 
@@ -814,6 +828,12 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Mark;
             what = tr("A move in black (Mark) presets it to %1, while the light is dark").arg(level);
         }
+        else if (s.priority == Universe::Safety)
+        {
+            l.kind = Kind::Park;
+            what = s.own == 0 ? tr("A hazard: held off until it is armed and a cue fires it")
+                              : tr("A hazard, fired by its cue at %1").arg(level);
+        }
         else if (s.priority == Universe::Park || s.name == QLatin1String("Park"))
         {
             l.kind = Kind::Park;
@@ -860,7 +880,8 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Locate;
             what = tr("Locate / fixture test sets %1").arg(level);
         }
-        else if (s.priority == Universe::SimpleDesk && s.functionId == Function::invalidId())
+        else if ((s.priority == Universe::Desk || s.priority == Universe::SimpleDesk)
+                 && s.functionId == Function::invalidId())
         {
             l.kind = Kind::SimpleDesk;
             l.absAddress = (universe << 9) | quint32(address);
@@ -1046,11 +1067,23 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.text = tr("Nothing sets it now: it kept the last value it was given");
         winnerText = l.text;
         a.lines << l;
+        // A curtain or a lift: meant to stay, and the cue that put it there.
+        const QString held = fxi == nullptr || intensityCh ? QString() : doc->stageMachines()->held(fxi->id());
+        if (!held.isEmpty())
+        {
+            Line h;
+            h.kind = Kind::Nothing;
+            h.verdict = Verdict::Info;
+            h.text = tr("It stays put until a cue or a person moves it (%1)").arg(held);
+            winnerText = h.text;
+            a.lines << h;
+        }
     }
 
     // The stages after the faders, in the order the universe applies them.
     int level = a.preGM;
-    const bool parked = !sources.isEmpty() && sources.last().priority == Universe::Park
+    const bool parked = !sources.isEmpty()
+                        && (sources.last().priority == Universe::Park || sources.last().priority == Universe::Safety)
                         && sources.last().verdict == Verdict::Wins;
 
     /* Group masters scale an intensity before the Grand Master (the two
@@ -1397,7 +1430,13 @@ QString cueRef(Doc *doc, quint32 cueId)
         return WhyOn::tr("a cue");
     const ShowTree::Cue &c = list->cues.at(at);
     if (list->looks)
+    {
+        // A cue's hit by its number too: hit 1.1.2.H1 “Ahhh”.
+        const QString code = st->hitCode(cueId);
+        if (!code.isEmpty())
+            return c.name.isEmpty() ? WhyOn::tr("hit %1").arg(code) : WhyOn::tr("hit %1 %2").arg(code, quoted(c.name));
         return c.name.isEmpty() ? WhyOn::tr("a hit") : WhyOn::tr("hit %1").arg(quoted(c.name));
+    }
     const QString number = st->cueNumber(*list, at);
     return c.name.isEmpty() ? WhyOn::tr("cue %1").arg(number)
                             : WhyOn::tr("cue %1 %2").arg(number, quoted(c.name));
@@ -1531,7 +1570,7 @@ QString darkClause(Doc *doc, const WhyOn::Line &l, const QString &it, const QStr
             return WhyOn::tr("%1 is skipped tonight, so its look never played").arg(cueRef(doc, l.cueId));
         case K::Solo: return WhyOn::tr("Solo is on, so only another layer plays");
         case K::BlindEdit:
-            return WhyOn::tr("%1 is being edited blind, and the edit reaches the stage on GO").arg(cueRef(doc, l.cueId));
+            return WhyOn::tr("%1 is being edited, and the edit reaches the stage on GO").arg(cueRef(doc, l.cueId));
         case K::Nothing: return WhyOn::tr("nothing sets %1").arg(it);
         case K::Shutter: return WhyOn::tr("%1 shutter is closed").arg(their);
         case K::ColourBlack: return WhyOn::tr("%1 colour is at black").arg(their);

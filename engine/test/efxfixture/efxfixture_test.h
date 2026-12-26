@@ -52,6 +52,12 @@ private slots:
     void setPoint16bit();
     void setPointPanOnly();
     void setPointLedBar();
+    /** A shape that reaches past the end of the range stops there: it came
+     *  back in at the other end, and a head swung across the stage. */
+    void aShapePastTheEndStopsThere();
+    /** An EFX on dimmers, and on colours: whole loops of each. */
+    void aDimmerEfxBreathes();
+    void aColourEfxStaysInItsColours();
 
     void nextStepLoop();
     void nextStepLoopZeroDuration();

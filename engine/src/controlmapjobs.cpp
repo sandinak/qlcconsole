@@ -53,6 +53,7 @@
 #include "fadechannel.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "deskrecord.h"
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
@@ -83,10 +84,8 @@ bool ControlMap::blindIsOn() const
 quint32 ControlMap::shiftChannelOf(quint32 universe) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
-    if (ip == nullptr)
-        return kNone;
-    return SurfaceLayout::forProfile(ip->profileName()).shiftChannel();
+    const QString profile = iom != nullptr && !isComputerControl(universe) ? iom->boardProfileName(universe) : QString();
+    return profile.isEmpty() ? kNone : SurfaceLayout::forProfile(profile).shiftChannel();
 }
 
 void ControlMap::noteShift(quint32 universe, quint32 channel, uchar value)
@@ -283,6 +282,19 @@ bool ControlMap::pressJob(const Binding &b)
         const bool onShift = !isKey(b) && b.channel == shiftChannelOf(b.universe);
         const bool shift = isKey(b) ? (b.channel & quint32(Qt::ShiftModifier)) != 0
                                     : isShiftHeld(b.universe) && !onShift;
+        /* Update Cue's key pressed alone is Replay, in Design (the X-Touch's
+           REPLACE): that press did nothing, so no key changes its job. */
+        if (!shift && !onShift && !isKey(b) && type == UpdateCueTarget && m_doc->mode() == Doc::Design
+            && m_doc->showTree() != nullptr)
+        {
+            QString why;
+            const bool ok = m_doc->showTree()->askReplay(&why);
+            if (log != nullptr)
+                log->note(b.universe, ok ? tr("Replay") : tr("Replay refused: %1").arg(why));
+            if (!ok)
+                say(k, why);
+            return ok;
+        }
         if (!shift)
         {
             const bool hasShift = isKey(b) || shiftChannelOf(b.universe) != kNone;
@@ -498,6 +510,42 @@ bool ControlMap::pressJob(const Binding &b)
             acted = true;
             break;
         }
+        case FireHitTarget:
+        {
+            ShowTreeController *st = m_doc->showTree();
+            const quint32 hit = st != nullptr ? st->nextHitToFire() : kNone;
+            if (hit == kNone || !st->pressHit(hit))
+            {
+                say(k, tr("Fire Hit: %1").arg(st != nullptr ? st->noHitText() : QString()));
+                break;
+            }
+            st->hitTurnTaken();
+            m_fireHeld.insert(k, hit);
+            const QString hitName = targetName(ControlMap::hit(hit));
+            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
+                           ? tr("%1 is on, over the cue in preview").arg(hitName)
+                           : tr("%1 is on").arg(hitName));
+            slotLampsMayHaveChanged();
+            return true;        // its release lets go
+        }
+        case HitButtonTarget:
+        {
+            ShowTreeController *st = m_doc->showTree();
+            const quint32 hit = st != nullptr ? st->hitOnButton(int(b.target.id)) : kNone;
+            if (hit == kNone || !st->pressHit(hit))
+            {
+                // Nothing there: nothing plays, never another hit.
+                say(k, st != nullptr ? st->noHitOnButtonText(int(b.target.id)) : QString());
+                break;
+            }
+            m_fireHeld.insert(k, hit);
+            const QString hitName = targetName(ControlMap::hit(hit));
+            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
+                           ? tr("%1 is on, over the cue in preview").arg(hitName)
+                           : tr("%1 is on").arg(hitName));
+            slotLampsMayHaveChanged();
+            return true;        // its release lets go
+        }
         case SpotterStatusTarget:
         {
             /* A lamp only (board Q413 A): a press never holds, arms or kills.
@@ -529,6 +577,17 @@ void ControlMap::releaseJob(const Binding &b)
         ShowControl *sc = m_doc->showControl();
         if (sc != nullptr && sc->subGoRelease(ShowControl::RouteControlMap))
             emit fired(tr("Sub GO: let go"));
+    }
+    else if (b.target.type == FireHitTarget || b.target.type == HitButtonTarget)
+    {
+        const auto held = m_fireHeld.constFind(key(b.universe, b.channel));
+        if (held == m_fireHeld.constEnd())
+            return;
+        const quint32 hit = held.value();
+        m_fireHeld.erase(held);
+        // On two keys at once: the last one let go of ends it.
+        if (m_doc->showTree() != nullptr && !m_fireHeld.values().contains(hit))
+            m_doc->showTree()->releaseHit(hit);
     }
 }
 
@@ -728,6 +787,7 @@ const ConsoleKey kConsoleKeys[] = {
     { "recordCue", ControlMap::RecordCueTarget, false },
     { "updateCue", ControlMap::UpdateCueTarget, false },
     { "designOperate", ControlMap::DesignOperateTarget, false },
+    { "fireHit", ControlMap::FireHitTarget, false },
 };
 }
 
@@ -779,7 +839,8 @@ bool ControlMap::consoleJobFromRole(const QString &role, Target *target)
         { QStringLiteral("PrevSong"), PreviousSongTarget }, { QStringLiteral("ClearSelection"), ClearSelectionTarget },
         { QStringLiteral("EditLiveStore"), EditLiveStoreTarget }, { QStringLiteral("EffectSize"), EffectSizeTarget },
         { QStringLiteral("TimelineCycle"), CycleTimelineTarget }, { QStringLiteral("RecordCue"), RecordCueTarget },
-        { QStringLiteral("UpdateCue"), UpdateCueTarget }, { QStringLiteral("DesignOperate"), DesignOperateTarget } };
+        { QStringLiteral("UpdateCue"), UpdateCueTarget }, { QStringLiteral("DesignOperate"), DesignOperateTarget },
+        { QStringLiteral("FireHit"), FireHitTarget } };
     Target t;
     if (plain.contains(kind) && role == kind)
         t = job(plain.value(kind), 0);
@@ -1060,6 +1121,11 @@ ControlMap::Lamp ControlMap::subGoLamp() const
 
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
 {
+    // Update Cue's key alone is Replay (pressJob()): lit while there is a cue
+    // to replay. With Shift down it is Update's again, below.
+    if (b.target.type == UpdateCueTarget && !isKey(b) && shiftChannelOf(b.universe) != b.channel
+        && !isShiftHeld(b.universe))
+        return m_doc->showTree() != nullptr && m_doc->showTree()->canReplay() ? LampStandby : LampOff;
     // A job that takes Shift on a board with none never fires: dark.
     if (isGuardedJob(b.target.type) && !isKey(b)
         && (shiftChannelOf(b.universe) == kNone || shiftChannelOf(b.universe) == b.channel))
@@ -1097,6 +1163,29 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
         case DesignOperateTarget:
             // Ready in Design; lit (the board's blink) while in Operate, as a mode key in use.
             return m_doc->mode() == Doc::Operate ? LampRunning : LampStandby;
+        case FireHitTarget:
+        {
+            // Running while the hit it fired is on, ready while a press has one to fire.
+            const ShowTreeController *st = m_doc->showTree();
+            if (st == nullptr)
+                return LampOff;
+            for (quint32 h : m_fireHeld)
+                if (st->isHitOn(h))
+                    return LampRunning;
+            return st->nextHitToFire() != kNone ? LampStandby : LampOff;
+        }
+        case HitButtonTarget:
+        {
+            // Lit while the hit it fires is on, ready while there is one, dark with none.
+            const ShowTreeController *st = m_doc->showTree();
+            const quint32 held = m_fireHeld.value(key(b.universe, b.channel), kNone);
+            if (st == nullptr)
+                return LampOff;
+            if (held != kNone && st->isHitOn(held))
+                return LampRunning;
+            const quint32 hit = st->hitOnButton(int(b.target.id));
+            return hit == kNone ? LampOff : st->isHitOn(hit) ? LampRunning : LampStandby;
+        }
         case RecordCueTarget:
         case UpdateCueTarget:
             // Lit while a press would keep something: turns pending, in Design.
@@ -1200,13 +1289,12 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
     if (DeskRecord *desk = m_doc->deskRecord())
     {
         DeskRecord::Role role = DeskRecord::Go;
-        if (desk->isDeskControl(universe, channel, &role) && DeskRecord::isHazardRole(role))
+        if (desk->deskControlOn(universe, channel, &role) && DeskRecord::isHazardRole(role))
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
-    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+    if (iom != nullptr && universe != KeyboardUniverse && P1mScreen::isP1m(iom->boardProfileName(universe)) && P1mScreen::spotterPosition(channel) < 0)
         return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
                   "screen writes their name and state: use Put the Spotters on This Board.");
     if (const Binding *dj = deskJobAt(key(universe, channel)))
@@ -1214,7 +1302,7 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             .arg(targetName(dj->target));
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
-                  "light has no colours, so FIRING could not be told from READY.");
+                  "light has no colours, so ACTIVE could not be told from READY.");
     return QString();
 }
 

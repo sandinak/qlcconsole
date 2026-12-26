@@ -35,6 +35,8 @@ private slots:
     void frostSoftensTheEdgeAndFadesTheGoboMask();
     void ctoWarmsAndCtbCoolsTheBeam();
     void frostAndCtoAreReadFromTheChannels();
+    void noStrobeIsSteadyInTheRigOverview();
+    void fullUnderAStrobeIsDrawnFull();
     void extrasAreReadSafelyFromTheRenderThreads();
     void aDeletedModesRolesAreNotKept();
     void aClosedShutterDrawsNoBeamInTheRigOverview();
@@ -50,6 +52,7 @@ private slots:
     void labelFieldsRoundTripWithTheShow();
     void theLabelSaysTheChosenFieldsAroundTheIcon();
     void theLabelBreaksOnlyBetweenWords();
+    void aDimLaserIsDrawnInTheRigOverview();
 };
 
 #endif

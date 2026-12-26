@@ -58,9 +58,14 @@ private slots:
      *  Master: it scales them, and Blackout takes them to zero */
     void theGrandMasterAndBlackoutApplyToAHighlight();
     void theGrandMasterAndBlackoutApplyToAFlash();
+    // Asking which light it is never moves a curtain, a kabuki or a relay.
+    void aHighlightOrAFlashMovesNoMachinery();
     void theGrandMasterAndBlackoutApplyToFocus();
     /** The ladder, two at a time on one light; let go of the top one and
      *  the next one shows: Park over Focus and Flash */
+    /** The Simple Desk over Park and everything under it, the Grand
+     *  Master still its master; only a hazard's hold is over it */
+    void theSimpleDeskBeatsParkNotSafety();
     void parkBeatsFocusAndFlash();
     /** Focus over Flash, and both over Highlight */
     void focusAndFlashBeatHighlight();
@@ -214,6 +219,14 @@ private slots:
     /** C1, the other order: a look captured before the stop loses its
      *  Show-only channels at the stop */
     void emergencyStopDropsALastLookCapturedBeforeIt();
+    void stopAllLetsGoOfHighlightAndHoldAtEnd();
+    void stopAllGoesDarkAtOnce_data();
+    void stopAllGoesDarkAtOnce();
+    void stopAllPutsAWheelAtRestOnABusyMachine();
+    void fadeAndStopFadesHighlightAndHoldAtEnd_data();
+    void fadeAndStopFadesHighlightAndHoldAtEnd();
+    void stopAllKeepsACurtainAHoldAtEndHolds_data();
+    void stopAllKeepsACurtainAHoldAtEndHolds();
     /** L2: the step button steps the root of a nested list */
     void aVcStepButtonStepsTheRootOfANestedList();
     /** L3: universe and address changed: marked at once, rebuilt once */

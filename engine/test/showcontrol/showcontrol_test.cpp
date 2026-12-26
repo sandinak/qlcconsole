@@ -35,6 +35,9 @@
 #include "qlcioplugin.h"
 #include "mastertimer.h"
 #include "qlcfile.h"
+#define protected public                // Universe::processFaders()
+#include "universe.h"
+#undef protected
 #undef private
 #include "inputoutputmap.h"
 #include "functionparent.h"
@@ -272,6 +275,51 @@ void ShowControl_Test::goPlaysTheCueAndThenTheNext()
         timer->timerTick();
 }
 
+void ShowControl_Test::aListTurnedDownStaysThereThroughAGo()
+{
+    Chaser *list = makeList(3, "Main");
+    list->setCueListNumber("1");
+    QList<quint32> dims;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *fxi = new Fixture(m_doc);
+        fxi->setChannels(1);
+        fxi->setAddress(quint32(i));
+        m_doc->addFixture(fxi);
+        Scene *cue = qobject_cast<Scene *>(m_doc->function(list->stepAt(i)->fid));
+        cue->setValue(fxi->id(), 0, 200);
+    }
+    auto after = [this](int ticks) {
+        for (int i = 0; i < ticks; ++i)
+        {
+            m_doc->masterTimer()->timerTick();
+            QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+            ua.first()->processFaders();
+            m_doc->inputOutputMap()->releaseUniverses(false);
+        }
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const QByteArray v = ua.first()->preGMValues().left(3);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return QList<int> { uchar(v[0]), uchar(v[1]), uchar(v[2]) };
+    };
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Go, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 200, 0, 0 }));
+    const int fader = list->requestAttributeOverride(Function::Intensity, 0.5);
+    list->adjustAttribute(0.5, fader);
+    QCOMPARE(after(2), (QList<int> { 100, 0, 0 }));
+
+    QVERIFY(sc->execute({ ShowControl::Go, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 100, 0 }));
+    QVERIFY(sc->execute({ ShowControl::Go, "3", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 0, 100 }));
+    QVERIFY(sc->execute({ ShowControl::Back, "", "1" }));
+    QCOMPARE(after(3), (QList<int> { 0, 100, 0 }));
+
+    list->stop(FunctionParent::master());
+    after(3);
+}
+
 void ShowControl_Test::loadPutsACueOnStandby()
 {
     MasterTimer *timer = m_doc->masterTimer();
@@ -328,6 +376,114 @@ void ShowControl_Test::pauseResumeStopAndAllOff()
     for (int i = 0; i < 5; ++i)
         timer->timerTick();
     QVERIFY(!c->isRunning());
+}
+
+void ShowControl_Test::stopStopsInPlace_data()
+{
+    QTest::addColumn<int>("mode");          // 0 Design, 1 Rehearsal, 2 Operate
+    QTest::newRow("Design") << 0;
+    QTest::newRow("Rehearsal") << 1;
+    QTest::newRow("Operate") << 2;
+}
+
+/* Owner, 2026-12-23: "stop ALWAYS goes back .. should stop in place". GO
+   after Stop brings the same cue back; the beginning is Shift + Back's. */
+void ShowControl_Test::stopStopsInPlace()
+{
+    QFETCH(int, mode);
+    MasterTimer *timer = m_doc->masterTimer();
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    auto run = [&](ShowControl::Command cmd, const QString &cue = QString()) {
+        const bool ok = sc->execute({ cmd, cue, QString() });
+        for (int i = 0; i < 5; ++i)
+            timer->timerTick();
+        return ok;
+    };
+    if (mode == 1)
+        m_doc->setRehearsalMode(true);
+    else if (mode == 2)
+        m_doc->setMode(Doc::Operate);
+    QCOMPARE(m_doc->isRehearsalMode(), mode == 1);
+
+    QVERIFY(run(ShowControl::Go, "3"));
+    QVERIFY(run(ShowControl::Stop));
+    QVERIFY(!c->isRunning());
+    QCOMPARE(sc->standbyStep(c), 2);
+    QVERIFY(run(ShowControl::Go));
+    QCOMPARE(c->currentStepIndex(), 2);
+    // From there the list goes on, and the place is used up.
+    QVERIFY(run(ShowControl::Go));
+    QCOMPARE(c->currentStepIndex(), 3);
+    QCOMPARE(sc->stoppedStep(c->id()), -1);
+
+    // A cue LOADed after the Stop is the later word.
+    QVERIFY(run(ShowControl::Stop));
+    QVERIFY(run(ShowControl::Load, "2"));
+    QVERIFY(run(ShowControl::Go));
+    QCOMPARE(c->currentStepIndex(), 1);
+
+    // To the beginning while it plays: it plays on, the first cue is next.
+    QVERIFY(run(ShowControl::ToStart));
+    QVERIFY(c->isRunning());
+    QCOMPARE(c->currentStepIndex(), 1);
+    QCOMPARE(sc->standbyStep(c), 0);
+    // Stopped: nothing plays, GO starts at the first cue.
+    QVERIFY(run(ShowControl::Go, "4"));
+    QVERIFY(run(ShowControl::Stop));
+    QVERIFY(run(ShowControl::ToStart));
+    QVERIFY(!c->isRunning());
+    QCOMPARE(sc->standbyStep(c), 0);
+    QVERIFY(run(ShowControl::Go));
+    QCOMPARE(c->currentStepIndex(), 0);
+
+    // Reset forgets it, as it does the standby.
+    QVERIFY(run(ShowControl::Go, "4"));
+    QVERIFY(run(ShowControl::Stop));
+    QVERIFY(run(ShowControl::Reset));
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    // STOP ALL: kept where cues are worked on; Operate starts afresh.
+    QVERIFY(run(ShowControl::Go, "4"));
+    QVERIFY(run(ShowControl::AllOff));
+    QCOMPARE(sc->standbyStep(c), mode == 2 ? 0 : 3);
+}
+
+/* What Design and Rehearsal leave never reaches a show; what Operate's own
+   Stop left does, through a visit to Design. */
+void ShowControl_Test::aShowNeverStartsAtTheCueLastWorkedOn()
+{
+    MasterTimer *timer = m_doc->masterTimer();
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    auto stopAt = [&](const QString &cue) {
+        QVERIFY(sc->execute({ ShowControl::Go, cue, QString() }));
+        for (int i = 0; i < 5; ++i)
+            timer->timerTick();
+        QVERIFY(sc->execute({ ShowControl::Stop, QString(), QString() }));
+        for (int i = 0; i < 5; ++i)
+            timer->timerTick();
+        QVERIFY(!c->isRunning());
+    };
+    stopAt("4");
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+    m_doc->setMode(Doc::Design);
+    m_doc->setRehearsalMode(true);
+    stopAt("4");
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    stopAt("3");
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(sc->standbyStep(c), 2);
+    sc->pickPlace(c->id(), 1);
+    QCOMPARE(sc->standbyStep(c), 1);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 2);
+    sc->pickPlace(c->id(), 1);          // Design's alone
+    QCOMPARE(sc->standbyStep(c), 2);
 }
 
 void ShowControl_Test::aCueThatIsntThereDoesNothing()

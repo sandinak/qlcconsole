@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE InputProfile>
+<InputProfile xmlns="http://www.qlcplus.org/InputProfile">
+ <Creator>
+  <Name>Q Light Controller Plus</Name>
+  <Version>4.14.4</Version>
+  <Author>Branson Matheson</Author>
+ </Creator>
+ <!-- The Behringer X-Touch One (one 100 mm motor fader, a turn knob, transport keys and a jog wheel) in its MC Std (Mackie Control) mode over USB, which is how it leaves the factory. It is a Mackie Control desk seen one strip at a time: BANK, CHANNEL, SELECT and MASTER pick which of eight strips, or the master, its fader, touch, knob, REC, SOLO, MUTE and SELECT speak as. The layout's "folds" (SurfaceLayout) make those one strip, the first, so this file has that one only. Numbers are the Mackie Control protocol's, as in Behringer-X-Touch.qxi. RECORD, REPLACE and F5, which write to the show on the big X-Touch, have no job here: this is a run desk. Not yet checked on the unit: docs/features/control-surfaces.md, "The Behringer X-Touch One". -->
+ <Manufacturer>Behringer</Manufacturer>
+ <Model>X-Touch One</Model>
+ <Type>MIDI</Type>
+ <Match>X-TOUCH ONE</Match>
+ <Match>X-TOUCH ONE INT</Match>
+ <Surface Version="1"/>
+ <MIDISendNoteOff>False</MIDISendNoteOff>
+ <Channel Number="16">
+  <Name>Knob</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="60">
+  <Name>Jog wheel</Name>
+  <Type>Encoder</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="128">
+  <Name>Channel rec</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="136">
+  <Name>Channel solo</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="144">
+  <Name>Channel mute</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="152">
+  <Name>Channel select</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="160">
+  <Name>Knob push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="174">
+  <Name>Bank left</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="175">
+  <Name>Bank right</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="176">
+  <Name>Channel left</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="177">
+  <Name>Channel right</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="181">
+  <Name>BPM/Time</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="182">
+  <Name>F1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>SubGo</Role>
+ </Channel>
+ <Channel Number="183">
+  <Name>F2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>PrevSong</Role>
+ </Channel>
+ <Channel Number="184">
+  <Name>F3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>NextSong</Role>
+ </Channel>
+ <Channel Number="185">
+  <Name>F4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blind</Role>
+ </Channel>
+ <Channel Number="186">
+  <Name>F5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="187">
+  <Name>F6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blackout</Role>
+ </Channel>
+ <Channel Number="212">
+  <Name>Marker</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Hit 1</Role>
+ </Channel>
+ <Channel Number="213">
+  <Name>Nudge</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Hit 2</Role>
+ </Channel>
+ <Channel Number="214">
+  <Name>Cycle</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Hit 3</Role>
+ </Channel>
+ <Channel Number="215">
+  <Name>Drop</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Hit 4</Role>
+ </Channel>
+ <Channel Number="216">
+  <Name>Replace</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="217">
+  <Name>Click</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="218">
+  <Name>Solo</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="219">
+  <Name>Rewind</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Back</Role>
+ </Channel>
+ <Channel Number="220">
+  <Name>Fast Forward</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="221">
+  <Name>Stop</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EmergencyStop</Role>
+ </Channel>
+ <Channel Number="222">
+  <Name>Play</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Go</Role>
+ </Channel>
+ <Channel Number="223">
+  <Name>Record</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="224">
+  <Name>Up</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="225">
+  <Name>Down</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="226">
+  <Name>Left</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="227">
+  <Name>Right</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="228">
+  <Name>Zoom</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="229">
+  <Name>Scrub</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="232">
+  <Name>Fader touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="513">
+  <Name>Fader</Name>
+  <Type>Slider</Type>
+  <Role>GrandMaster</Role>
+  <Facts Fader="Motorised"/>
+ </Channel>
+</InputProfile>

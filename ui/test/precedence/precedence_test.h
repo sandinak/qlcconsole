@@ -75,6 +75,8 @@ private:
     /** What left for the rig (the dimmer when no address is given) */
     int sent(int address = -1);
     QList<Source> sources();
+    void checkEveryPair(const QList<Source> &all);
+    void takeDeskOut(QList<Source> *all);
     static int expected(const Source &first, int firstValue,
                         const Source &second, int secondValue, bool brightness);
     void allOff(const QList<Source> &all);
