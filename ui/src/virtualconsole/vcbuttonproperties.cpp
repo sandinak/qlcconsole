@@ -39,6 +39,7 @@
 
 #include "inputselectionwidget.h"
 #include "showtreecontroller.h"
+#include "treefold.h"
 #include "vcbuttonproperties.h"
 #include "functionselection.h"
 #include "hitmap.h"
@@ -60,6 +61,7 @@ VCButtonProperties::VCButtonProperties(VCButton* button, Doc* doc)
     Q_ASSERT(doc != NULL);
 
     setupUi(this);
+    TreeFoldButtons::above(m_selectionTree);
 
     m_inputSelWidget = new InputSelectionWidget(m_doc, this);
     m_inputSelWidget->setCustomFeedbackVisibility(true);

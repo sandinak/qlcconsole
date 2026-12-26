@@ -404,6 +404,8 @@ private:
     void makeButtons();
     void makeFollowBox();
     void makeTree();
+    /** ⊟: folds the songs and sub-cues, but not what plays or is next */
+    void foldCues();
     /** The Run tab's Load box: a cue number and the Load button. */
     QWidget *makeLoadBox(const QFont &font);
     /** The Load button's words and state: "Load 2.1" for what it would load. */

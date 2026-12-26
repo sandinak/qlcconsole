@@ -31,6 +31,7 @@
 #include <QElapsedTimer>
 #include <QHeaderView>
 #include <QScrollBar>
+#include <QToolButton>
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -154,7 +155,7 @@ void ChannelsSelection_Test::onlyTheRowsOnScreenHaveWidgets()
     if (!shots.isEmpty())
         cfg.grab().save(shots + "/channel-behaviour.png");
 
-    cfg.m_expandButton->click();
+    cfg.findChild<QToolButton *>("treeExpandAll")->click();
     settle();
     QScrollBar *bar = cfg.m_channelsTree->verticalScrollBar();
     for (int i = 0; i <= 8; ++i)
@@ -173,7 +174,7 @@ void ChannelsSelection_Test::onlyTheRowsOnScreenHaveWidgets()
     bare = visibleRows(cfg, &rows);
     QVERIFY2(bare.isEmpty(), qPrintable(bare));
 
-    cfg.m_collapseButton->click();
+    cfg.findChild<QToolButton *>("treeCollapseAll")->click();
     settle();
     QCOMPARE(widgets(cfg), 0);
 }
@@ -233,7 +234,7 @@ void ChannelsSelection_Test::aChangeOffScreenIsKeptAndSaved()
     QCOMPARE(button->text(), modifier);
 
     // Away and back: the row's widgets are new, what they say is not.
-    cfg.m_expandButton->click();
+    cfg.findChild<QToolButton *>("treeExpandAll")->click();
     settle();
     tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->maximum());
     settle();
@@ -334,7 +335,7 @@ void ChannelsSelection_Test::timings()
     QCoreApplication::processEvents();
     cfg->grab();
     LAP("expand one fixture");
-    cfg->m_expandButton->click();
+    cfg->findChild<QToolButton *>("treeExpandAll")->click();
     QCoreApplication::processEvents();
     cfg->grab();
     LAP("Expand All");

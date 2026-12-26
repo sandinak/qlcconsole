@@ -50,6 +50,7 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 
+#include "treefold.h"
 #include "wledconfigcheck.h"
 #include "wledfixture.h"
 #include "addresstool.h"
@@ -92,6 +93,7 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     m_inventoryMode = false;
 
     setupUi(this);
+    TreeFoldButtons::above(m_tree);
     m_addrErrorLabel->hide();
     m_nameErrorLabel->hide();
 

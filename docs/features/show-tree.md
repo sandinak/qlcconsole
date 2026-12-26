@@ -2915,6 +2915,11 @@ The panel on the left (⌘F in it, or **/** in the tree, jumps to its filter). O
 finds a group at any depth, or a folder by its name, and clearing it closes
 again what it opened.
 
+**⊞** beside the filter opens every row and **⊟** closes them all; a heading
+you close stays closed. Every tree in the app has the same two buttons. Over
+the Show Tree itself, ⊟ folds to the songs and leaves what is selected in
+sight.
+
 - **Recent**: the last ten groups, palettes and functions you used in this
   session, one-off values included.
 - **In this song: 1 — Entrance**: the same, for the song (section) the

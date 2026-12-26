@@ -27,6 +27,7 @@
 #include <QSettings>
 
 #include "monitorproperties.h"
+#include "treefold.h"
 #include "vcaudiotriggers.h"
 #include "virtualconsole.h"
 #include "qlcfixturemode.h"
@@ -69,6 +70,11 @@ FixtureRemap::FixtureRemap(Doc *doc, QWidget *parent)
     Q_ASSERT(doc != NULL);
 
     setupUi(this);
+    /* Under the trees: the lines between them are drawn from the trees' tops.
+       Drawn again after, as when a row is opened by hand. */
+    for (QTreeWidget *tree : { m_sourceTree, m_targetTree })
+        TreeFoldButtons::above(tree, [this, tree]() { tree->expandAll(); slotUpdateConnections(); },
+                               [this, tree]() { tree->collapseAll(); slotUpdateConnections(); }, true);
 
     QSettings settings;
     QVariant geometrySettings = settings.value(SETTINGS_GEOMETRY);

@@ -52,6 +52,7 @@
 #include "doc.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "treefold.h"
 
 /* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
    a hazard or safety one -- those are fixed one finding at a time. */
@@ -160,6 +161,7 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
             emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
     });
     lay->addWidget(m_tree, 1);
+    filters->addWidget(new TreeFoldButtons(m_tree, this));
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *, int) { fixOrSay(); });
     // Right-click a row: the same answers as a warning's mark (ShowReviewMarker).
@@ -332,6 +334,7 @@ void ShowReviewPanel::rebuild()
     }
 
     m_tree->blockSignals(true);
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
     QTreeWidgetItem *groups[3] = { nullptr, nullptr, nullptr };
     QTreeWidgetItem *accepted = nullptr, *meantGroup = nullptr;
@@ -562,6 +565,7 @@ void ShowReviewPanel::rebuild()
             (*it)->setExpanded(true);
         ++it;
     }
+    TreeFold::closeAgain(m_tree, shut);
     m_tree->blockSignals(false);
 
     if (!r.ran)

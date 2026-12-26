@@ -25,6 +25,7 @@
 #include "dmxdumpfactoryproperties.h"
 #include "fixturetreewidget.h"
 #include "functionselection.h"
+#include "treefold.h"
 #include "virtualconsole.h"
 #include "dmxdumpfactory.h"
 #include "universe.h"
@@ -67,6 +68,7 @@ DmxDumpFactory::DmxDumpFactory(Doc *doc, DmxDumpFactoryProperties *props, QWidge
     m_fixturesTree->setSortingEnabled(false);
 
     m_treeLayout->addWidget(m_fixturesTree);
+    TreeFoldButtons::above(m_fixturesTree);
     m_fixturesTree->setChannelsMask(m_properties->channelsMask());
 
     m_fixturesTree->updateTree();

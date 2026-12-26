@@ -29,6 +29,7 @@
 #include "channelsselection.h"
 #include "channelmodifier.h"
 #include "qlcfixturedef.h"
+#include "treefold.h"
 #include "universe.h"
 #include "doc.h"
 #include "itemicons.h"
@@ -58,6 +59,7 @@ ChannelsSelection::ChannelsSelection(Doc *doc, QWidget *parent, ChannelSelection
     Q_ASSERT(doc != NULL);
 
     setupUi(this);
+    TreeFoldButtons::above(m_channelsTree);
 
     QStringList hdrLabels;
     hdrLabels << tr("Name") << tr("Type");
@@ -92,11 +94,6 @@ ChannelsSelection::ChannelsSelection(Doc *doc, QWidget *parent, ChannelSelection
             this, SLOT(slotItemExpanded()));
     connect(m_channelsTree, SIGNAL(collapsed(QModelIndex)),
             this, SLOT(slotItemExpanded()));
-    connect(m_collapseButton, SIGNAL(clicked(bool)),
-            m_channelsTree, SLOT(collapseAll()));
-    connect(m_expandButton, SIGNAL(clicked(bool)),
-            m_channelsTree, SLOT(expandAll()));
-
     if (mode == ConfigurationMode)
     {
         connect(m_channelsTree->verticalScrollBar(), SIGNAL(valueChanged(int)),

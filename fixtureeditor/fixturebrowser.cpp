@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QHBoxLayout>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QStringList>
@@ -24,6 +25,7 @@
 #include <QVariant>
 
 #include "fixturebrowser.h"
+#include "treefold.h"
 #include "apputil.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturedefcache.h"
@@ -53,7 +55,10 @@ FixtureBrowser::FixtureBrowser(QWidget* parent)
     m_search = new QLineEdit(this);
     m_search->setPlaceholderText(tr("Search manufacturer or model..."));
     m_search->setClearButtonEnabled(true);
-    layout->addWidget(m_search);
+    QHBoxLayout* searchRow = new QHBoxLayout;
+    searchRow->setContentsMargins(0, 0, 0, 0);
+    searchRow->addWidget(m_search, 1);
+    layout->addLayout(searchRow);
     connect(m_search, SIGNAL(textChanged(QString)),
             this, SLOT(slotSearchChanged(QString)));
 
@@ -61,6 +66,7 @@ FixtureBrowser::FixtureBrowser(QWidget* parent)
     m_tree->setColumnCount(2);
     m_tree->setHeaderLabels(QStringList() << tr("Fixture") << tr("Source"));
     layout->addWidget(m_tree);
+    searchRow->addWidget(new TreeFoldButtons(m_tree, this));
     connect(m_tree, SIGNAL(itemActivated(QTreeWidgetItem*,int)),
             this, SLOT(slotItemActivated(QTreeWidgetItem*,int)));
 

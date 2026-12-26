@@ -63,6 +63,7 @@
 #include "scene.h"
 #include "doc.h"
 #include "qlceventpos.h"
+#include "treefold.h"
 
 // Target kinds, stored at Qt::UserRole + 1 on target items.
 enum { TargetGroup = 0, TargetFixture = 1, TargetTypeFolder = 2 };
@@ -345,7 +346,11 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     // --- Targets column (groups + optionally fixtures) ---
     QVBoxLayout *targetCol = new QVBoxLayout();
     m_targetsLabel = new QLabel(tr("Targets"), this);
-    targetCol->addWidget(m_targetsLabel);
+    QHBoxLayout *targetTop = new QHBoxLayout;
+    targetTop->addWidget(m_targetsLabel, 1);
+    // Wraps, all of it readable, before the buttons beside it widen the pane.
+    m_targetsLabel->setWordWrap(true);
+    targetCol->addLayout(targetTop);
     /* Targets in the inventory -- not patched -- send nothing ("not seeing
        output on farts .. we need a warning in programming view for unpatched
        fixtures"): a group of them looked like any other target. */
@@ -384,6 +389,7 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     m_targetList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_targetList->setContextMenuPolicy(Qt::CustomContextMenu);
     targetCol->addWidget(m_targetList);
+    targetTop->addWidget(new TreeFoldButtons(m_targetList, this));
     QHBoxLayout *targetBtns = new QHBoxLayout();
     m_removeTargetButton = new QPushButton(tr("Remove"), this);
     targetBtns->addWidget(m_removeTargetButton);
@@ -394,7 +400,9 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     // --- Looks column ---
     QVBoxLayout *lookCol = new QVBoxLayout();
     QLabel *looksLabel = new QLabel(tr("Looks"), this);
-    lookCol->addWidget(looksLabel);
+    QHBoxLayout *lookTop = new QHBoxLayout;
+    lookTop->addWidget(looksLabel, 1);
+    lookCol->addLayout(lookTop);
     m_lookList = new QTreeWidget(this);
     m_lookList->setObjectName("sceneLooks");
     m_lookList->setColumnCount(LookColCount);
@@ -466,6 +474,7 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
            "0 = snap instantly; \"step\" = follow the chaser step / scene fade "
            "(spin below 0, or right-click → Reset, to return to \"step\")."));
     lookCol->addWidget(m_lookList);
+    lookTop->addWidget(new TreeFoldButtons(m_lookList, this));
     /* What in this stack won't do what it looks like it does (a look the one
        below always covers, an effect for fixtures the look hasn't...): the
        rows are marked, this line says how many. LookStackCheck. */
@@ -753,6 +762,7 @@ void SceneGroupLooks::reload()
     }
 
     m_targetList->blockSignals(true);
+    const QSet<QString> shutTargets = TreeFold::closed(m_targetList);   // stay closed
     m_targetList->clear();
 
     /* Aimed at something they cannot reach. Worse than a missing look: the
@@ -955,6 +965,8 @@ void SceneGroupLooks::reload()
     }
 
     m_lookList->blockSignals(true);
+    TreeFold::closeAgain(m_targetList, shutTargets);
+    const QSet<QString> shutLooks = TreeFold::closed(m_lookList);
     m_lookList->clear();
     // Build the tree from the ordered palette list: each Effect becomes a
     // top-level parent, and any Colour/Dimmer that FOLLOWS it (until the next
@@ -1051,6 +1063,7 @@ void SceneGroupLooks::reload()
             it->setSelected(true);
     }
     m_lookList->expandAll();
+    TreeFold::closeAgain(m_lookList, shutLooks);
     markStackIssues();
     m_lookList->blockSignals(false);
     if (!m_listsVisible)

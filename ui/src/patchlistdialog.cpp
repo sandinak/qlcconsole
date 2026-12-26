@@ -52,6 +52,7 @@
 #include "contextmenus.h"
 #include "app.h"
 #include "doc.h"
+#include "treefold.h"
 
 /* The show's file name, for the heading and the suggested file names. */
 static QString showFileName()
@@ -141,6 +142,7 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
     // The gel only when some fixture has one (set on the plot).
     m_tree->setColumnHidden(GelColumn, !m_list.hasGels());
     root->addWidget(m_tree, 1);
+    bar->addWidget(new TreeFoldButtons(m_tree, this));
 
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Close, this);
     QPushButton *copyBtn = btns->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
@@ -276,6 +278,7 @@ void PatchListDialog::slotRefill()
 {
     const PatchList list = shown();
     const PatchList::GroupBy by = groupBy();
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
     m_shown.clear();
     m_tree->setRootIsDecorated(by != PatchList::ByNone);
@@ -348,6 +351,7 @@ void PatchListDialog::slotRefill()
         }
     }
     m_tree->expandAll();
+    TreeFold::closeAgain(m_tree, shut);
     for (int c = 0; c < ColumnCount; ++c)
         m_tree->resizeColumnToContents(c);
 }
