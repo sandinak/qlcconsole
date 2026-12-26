@@ -37,6 +37,7 @@ public:
         QMap<QString, double> params;  //!< param-name → pinned value
         QMap<QString, double> inputs;  //!< optional default input-slot values
         QString path;          //!< source file (empty = not found)
+        bool hidden = false;   //!< "hidden": true -- still found by name (a show uses it), never listed
         bool isValid() const { return !name.isEmpty() && !script.isEmpty(); }
     };
 

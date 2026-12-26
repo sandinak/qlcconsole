@@ -512,6 +512,16 @@ double SpeedMasters::beatPosition(int index) const
     return positionLocked(index, nowLocked(), mainPos);
 }
 
+double SpeedMasters::perSecond(double rate, int assignment, double ownRate, int runs) const
+{
+    if (runs > 0 && runs <= 3)
+        return 0.0;
+    double beat = 0.0, bpm = 0.0;
+    if (assignment != Free && assignment != Inherit && clockFor(assignment, &beat, &bpm))
+        return rate * bpm / 60.0;
+    return ownRate > 0.0 ? rate * ownRate : rate;
+}
+
 bool SpeedMasters::clockFor(int assignment, double *beatPos, double *bpm) const
 {
     double mainPos, mainBpm;

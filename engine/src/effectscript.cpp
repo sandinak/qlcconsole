@@ -405,6 +405,9 @@ bool EffectScript::parseMeta()
                 }
             }
             def.tune = item.property("tune").toBool();
+            if (item.property("warnAbove").isNumber())
+                def.warnAbove = item.property("warnAbove").toNumber();
+            def.warning = jsText(item.property("warning"));
             if (!def.name.isEmpty())
                 m_params.append(def);
         }

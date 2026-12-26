@@ -438,6 +438,12 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
             const double ownRate = values.value(QStringLiteral("__ownRate"), 1.0);
             r.text = tr("%1 · one cycle every %2 s").arg(r.text, number(1.0 / (r.value * qMax(0.0001, ownRate))));
         }
+        const QString warning = pd.warning.isEmpty() ? QString()
+            : pd.warningFor(doc->speedMasters()->perSecond(r.value, speedMaster,
+                                                           values.value(QStringLiteral("__ownRate"), 1.0),
+                                                           EffectRuns::resolve(values, false, false).runs));
+        if (!warning.isEmpty())
+            r.text = QStringLiteral("%1 · %2").arg(r.text, warning);
         QString from, why;
         if (inPreset && same(r.value, preset.params.value(pd.name)))
         {

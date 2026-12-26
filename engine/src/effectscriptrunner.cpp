@@ -1044,6 +1044,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
         }
         m_doc->inputOutputMap()->releaseUniverses(false);
         m_faders.clear();
+        steadyStrobes(ua, QHash<int, uchar>());
     }
 
     updateAudioSubscription();
@@ -1283,6 +1284,7 @@ void EffectScriptRunner::slotTick()
         }
         m_doc->inputOutputMap()->releaseUniverses(false);
         m_faders.clear();
+        steadyStrobes(ua, QHash<int, uchar>());
     }
 
     // Last: a hit may let go on it.
@@ -2006,6 +2008,28 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
         if (!fader.isNull())
             fader->replaceAllDistinct(it.value());
     }
+
+    QHash<int, uchar> strobing;
+    for (const EffectInstance::DmxWrite &w : std::as_const(writes))
+        if (w.steady >= 0 && w.universeId >= 0 && w.addr >= 0 && w.addr < UNIVERSE_SIZE)
+            strobing.insert((w.universeId << 9) | w.addr, uchar(w.steady));
+    // After the faders let go, or a universe's thread could write it back.
+    if (!m_strobing.isEmpty() || !strobing.isEmpty())
+        steadyStrobes(universes, strobing);
+}
+
+void EffectScriptRunner::steadyStrobes(const QList<Universe*> &universes, const QHash<int, uchar> &still)
+{
+    /* A strobe channel is LTP: with nothing writing it, it keeps its last
+       value, and the light went on strobing after the effect was gone. Put
+       straight to steady; a cue that sets it writes over this the same frame. */
+    for (auto it = m_strobing.constBegin(); it != m_strobing.constEnd(); ++it)
+    {
+        const int u = it.key() >> 9;
+        if (!still.contains(it.key()) && u < universes.size() && universes.at(u) != nullptr)
+            universes.at(u)->setChannelDefaultValue(ushort(it.key() & 511), it.value());
+    }
+    m_strobing = still;
 }
 
 QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<EffectInstance::DmxWrite> &unordered)

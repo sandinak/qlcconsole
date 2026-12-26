@@ -2127,6 +2127,40 @@ void LookEditor_Test::anEffectSettingTakesATypedValue()
     QCOMPARE(minDim->value(), 0.25);
 }
 
+/* The Strobe effect says so over 3 flashes a second, counted at the speed it
+   plays at, and not for a single flash. */
+void LookEditor_Test::aFastStrobeSaysToPostAWarning()
+{
+    Doc doc(this);
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("Hit");
+    look->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/strobe.js");
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    // The page is rebuilt when Runs changes: found afresh each time.
+    auto warns = [&ed]() {
+        const QLabel *w = ed.findChild<QLabel *>("effectWarn_rate");
+        return w != nullptr && !w->isHidden() && w->text().contains("post a strobe warning");
+    };
+    QDoubleSpinBox *rate = ed.findChild<QDoubleSpinBox *>("effectParam_rate");
+    QVERIFY(rate != nullptr);
+    QCOMPARE(rate->value(), 3.0);
+    QVERIFY(!warns());
+    rate->setValue(5);
+    QVERIFY(warns());
+    ed.findChild<QComboBox *>("effectRuns")->setCurrentIndex(1);        // Once
+    QCoreApplication::processEvents();
+    QVERIFY(!warns());
+    // On a speed master 3 is three a beat: six a second at 120.
+    look->removeEffectParamValue("__runs");
+    look->setEffectParamValue("rate", 3);
+    look->setEffectParamValue("__speedMaster", 1);
+    ed.setPalette(QLCPalette::invalidId());
+    ed.setPalette(look->id());
+    QVERIFY(warns());
+}
+
 /* Run Once, a wave's Length is one cycle: a Breathe at 0.2 a second is a
    5 s breath. Typed, it sets the rate (no run length of its own); the
    rate's slider and number follow, and the rate moves the Length. */

@@ -69,6 +69,7 @@ private slots:
     void pwr01Palette();
     void pwr03();
     void pwr05();
+    void pwr05Effects();
     void pwr06();
     /** Board Q351: Behaves as set by hand (FIX-20) and a 3R+ laser as a
      *  Light (FIX-21) */

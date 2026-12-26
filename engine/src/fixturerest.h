@@ -49,6 +49,12 @@ namespace FixtureRest
      *  change nothing on it and is not offered. */
     QLC_ENGINE_EXPORT bool hasLaserPatterns(const Fixture *fx);
 
+    /** Whether the Strobe effect drives @p fx: something that behaves as a
+     *  Light and has a level or a colour to flash. Not a curtain, relay,
+     *  flame, hazer or anything else that is not a light; a laser only with
+     *  @p lasers, and then only one with a strobe of its own
+     *  (StrobeRange::ofMode()) -- flashing its level would turn it on. */
+    QLC_ENGINE_EXPORT bool takesStrobe(const Fixture *fx, bool lasers = false);
     /** Whether laser @p fx's definition says 0 on every channel is dark: a
      *  dimmer, or a range at 0 named as off ("Laser off", "Blackout"). An
      *  unarmed laser is held at 0, so one that doesn't may still fire. */
