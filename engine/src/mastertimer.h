@@ -73,6 +73,15 @@ public:
     /** The timer thread is running (start() and not stop()) */
     bool running() const;
 
+    /** Driven by hand (the site's video reel records frame by frame, at
+     *  show time rather than wall time): @a on stops the timer's thread
+     *  and leaves the running functions be; each handTick() is then one
+     *  frame, as the thread's would be. false starts the thread again. */
+    void setHandDriven(bool on);
+    /** One frame, while setHandDriven(true): the functions, then the
+     *  universes woken to compute it on their own threads. */
+    void handTick();
+
     /** Get the timer tick frequency in Hertz */
     static uint frequency();
 
