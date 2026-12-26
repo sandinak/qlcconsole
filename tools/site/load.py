@@ -278,8 +278,8 @@ FOOTER = """<style>
 <div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/every-feature/">Every feature</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
 <div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li><li><a href="/getting-started/coming-from-eos/">Coming from Eos</a></li></ul></div>
 <div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
-<div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">GitHub</a></li></ul></div>
-<p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>
+<div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">Source code</a></li></ul></div>
+<p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence: <a href="https://github.com/sandinak/qlcconsole">the source code is on GitHub</a>.</p>
 </div></footer>
 <style>
 .qz-on{cursor:zoom-in}
