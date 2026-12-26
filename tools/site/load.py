@@ -81,10 +81,16 @@ NAV = [
             ("PMJ Blackout X1", _BOARD + "pmj-black-1/"),
             ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
     ("Learn", "/getting-started/", [
-        ("Getting started", "/getting-started/", [
+        ("Getting started", "/getting-started/"),
+        ("Coming from another system", "/getting-started/coming-from/", [
             ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
             ("Coming from Eos", "/getting-started/coming-from-eos/"),
-            ("Coming from QLab", "/getting-started/coming-from-qlab/")]),
+            ("Coming from QLab", "/getting-started/coming-from-qlab/"),
+            ("Coming from grandMA3", "/getting-started/coming-from-grandma3/"),
+            ("Coming from MagicQ", "/getting-started/coming-from-magicq/"),
+            ("Coming from Avolites Titan", "/getting-started/coming-from-avolites-titan/"),
+            ("Coming from ONYX", "/getting-started/coming-from-onyx/"),
+            ("Coming from Lightkey", "/getting-started/coming-from-lightkey/")]),
         ("Course", "/course/", [
             ("Level 0: Lighting concepts", _COURSE + "level-0/"),
             ("Level 1: Basics", _COURSE + "level-1/"),
@@ -277,7 +283,7 @@ FOOTER = """<style>
 </style>
 <footer class="qf"><div class="in">
 <div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/every-feature/">Every feature</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
-<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li><li><a href="/getting-started/coming-from-eos/">Coming from Eos</a></li><li><a href="/getting-started/coming-from-qlab/">Coming from QLab</a></li></ul></div>
+<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from/">Coming from another system</a></li></ul></div>
 <div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
 <div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">Source code</a></li></ul></div>
 <p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>

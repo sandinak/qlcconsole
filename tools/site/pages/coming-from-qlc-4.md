@@ -23,7 +23,21 @@ you, keep using it.
 | The Virtual Console, Simple Desk and web access | Focus from the stage with a game controller; venues; QLab and MIDI Show Control |
 | Show Manager, as the **Timeline** | A readiness footer, autosave, and control boards that set themselves up |
 
-## Moving over in four steps
+## QLC+ jobs, and where they are here
+
+The left column still works, in the Classic QLC+ view.
+
+| In QLC+ 4 you | In qlcconsole you can also |
+|---|---|
+| Make scenes in the Function Manager | Make looks from palettes on groups, in **Build** |
+| Run a chaser from a VC Cue List | Run a **Show Tree** cue list, with tracking and cue numbers, from the **Run** tab |
+| Collect scenes, EFX and matrices | Stack them as layers in the **Workbench**, and see it play as you build |
+| Busk with VC buttons on scenes | Fire **hits** over the running cue list |
+| Aim movers with pan and tilt | Aim them at [stage targets](../../../docs/features/stage-targets.md) |
+| Watch the DMX Monitor | Watch the plot and the 3D **Rig Overview** |
+| Lay out a show in Show Manager | Use the same thing, now the **Timeline** |
+
+## Bring your show across
 
 1. **Install it beside QLC+ 4.** It's a separate app with its own
    settings, so QLC+ 4 stays untouched. At every start it brings in your
@@ -37,6 +51,16 @@ you, keep using it.
    open such a file with QLC+ 4.14.4's own engine and check that the
    fixtures, groups, palettes and functions are all there.
 
+### Bring in only part of a show
+
+**File ▸ Import** adds to the show you have open:
+
+| Pick | You get |
+|---|---|
+| **QLC+ / qlcconsole Workspace (.qxw, .qlcc)…** | The fixtures, groups, functions and palettes you tick. Clashing addresses are sorted out for you |
+| **Universes and I/O Setup (.qxw)…** | The universes and their Art-Net, sACN, MIDI and DMX patches, previewed first |
+| **QLC+ Fixtures List (.qxfl)…** | The fixtures and groups of an exported list |
+
 ### Your QLC+ 4 settings
 
 The first time it starts, qlcconsole lists your QLC+ 4 recent shows, I/O
@@ -44,7 +68,7 @@ and plugin preferences, and asks once whether to bring them over.
 **Settings ▸ General ▸ QLC+ 4 ▸ Bring over…** does it later. QLC+ 4 itself
 is never changed.
 
-## What a .qxw keeps for QLC+ 4
+### What a .qxw keeps for QLC+ 4
 
 | QLC+ 4 reads | Only qlcconsole reads |
 |---|---|
@@ -55,7 +79,7 @@ can play it, without what only qlcconsole does. Try it on the rig before
 relying on it there. **.qlcc**, qlcconsole's own format, carries the
 fixture definitions and scripts with the show.
 
-## A few differences
+## What's new to you
 
 - **GO** is ⌘↩ (Ctrl+Enter), **Stop all** ⌘⇧Esc (Ctrl+Shift+Backspace). Plain Esc never stops
   playback.
