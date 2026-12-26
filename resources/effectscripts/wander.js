@@ -10,6 +10,7 @@
     effect.name        = "Wander";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "diverge";
+    effect.spreadLeads = "none";   // each head drifts its own way: no wave to name
     effect.description = "Organic pan/tilt drift — each fixture has its own wandering path";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["moving"];
