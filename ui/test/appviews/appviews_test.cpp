@@ -9203,7 +9203,11 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
         QVERIFY2(!chip->text().contains(QString::fromUtf8("\xe2\x80\xa6")), qPrintable(at + " is elided"));
         QVERIFY2(chip->text().endsWith(QLatin1Char(')')) || chip->text().endsWith(QStringLiteral("Chorus"))
                      || chip->text().endsWith(QStringLiteral("running")), qPrintable(at + " is cut"));
-        QVERIFY2(QFontMetrics(bold).horizontalAdvance(chip->text()) <= chip->width(), qPrintable(at + " is wider than the chip"));
+        // The footer gives its chips their width from a timer and a layout pass of its own:
+        // on a slow runner that is not done yet (Windows CI, 2026-12-26).
+        QTRY_VERIFY2_WITH_TIMEOUT(QFontMetrics(bold).horizontalAdvance(chip->text()) <= chip->width(),
+                                  qPrintable(QStringLiteral("%1 wide: \"%2\" is wider than the chip, %3 px")
+                                                 .arg(sz.width()).arg(chip->text()).arg(chip->width())), 5000);
     }
     m_app->resize(1280, 800);
     // ...the list stops: still the on-rig cue, now alone...
