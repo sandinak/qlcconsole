@@ -291,7 +291,7 @@ A running show is hard to change by accident, and one stop always works.
   fires only from what is started in Operate, never from Design, a
   preview, Blind or a Test button; the emergency stop cuts it at once.
 - **Design and Operate** keep a running show from being edited by
-  accident; the Workbench opens Blind in Operate.
+  accident; the Workbench opens off the stage in Operate.
 - Two GOs a moment apart play one cue. After a crash the Run tab offers
   the cue the show was on, as a standby.
 - **Before the House Opens** (Show Review) checks, on one page, that

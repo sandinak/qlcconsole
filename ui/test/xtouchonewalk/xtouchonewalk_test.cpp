@@ -273,6 +273,10 @@ void XTouchOneWalk_Test::theHelpsStepsWalked()
     QTRY_VERIFY2(footer().contains(QStringLiteral("ALL OFF")) || footer().contains(QStringLiteral("stopped")),
                  qPrintable(footer()));
     QTRY_VERIFY(screens(stub, board).startsWith(QStringLiteral("STOPPED / ")));
+    /* STOP went down first, a moment after the GO: the guard held it and said
+       to press it again. Everything has stopped since, so that is gone. */
+    QVERIFY2(!footer().contains(QStringLiteral("held")) && !footer().contains(QStringLiteral("released.")),
+             qPrintable(footer()));
     shot("6-stopped");
     QVERIFY(board.release(QStringLiteral("Stop")));
     QVERIFY(board.release(QStringLiteral("Fast Forward")));

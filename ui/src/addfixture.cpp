@@ -19,6 +19,8 @@
 
 #include <QNetworkAccessManager>
 #include <QCheckBox>
+#include <QDateTime>
+#include <QLocale>
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QNetworkProxy>
@@ -762,8 +764,10 @@ void AddFixture::fillTree(const QString& selectManufacturer,
         {
             model = modit.next();
 
-            if (matchesSearch(manuf, model) == false)
-                continue;
+            /* The fixture to select (one just fetched online) always shows. */
+            if (matchesSearch(manuf, model) == false &&
+                (manuf != selectManufacturer || model != selectModel))
+                    continue;
 
             if (manufAdded == false)
             {
@@ -1599,6 +1603,16 @@ void AddFixture::fillOnline()
 
     QTreeWidgetItem *parent = new QTreeWidgetItem(m_tree);
     parent->setText(KColumnName, tr("Online"));
+    /* The nightly list stopped coming: say how old it is, so nobody takes
+       an old list for everything there is. */
+    if (!online->index().isEmpty() && online->index().isStale(QDateTime::currentDateTimeUtc()))
+    {
+        const QDateTime at = online->index().generatedAt();
+        parent->setText(KColumnSource, at.isValid()
+            ? tr("List from %1, out of date").arg(QLocale().toString(at.toLocalTime().date(), QLocale::ShortFormat))
+            : tr("List date unknown"));
+        parent->setForeground(KColumnSource, StateColours::text(StateColours::Warn));
+    }
     parent->setFlags(parent->flags() & ~Qt::ItemIsSelectable);
     QFont bold = parent->font(KColumnName);
     bold.setBold(true);

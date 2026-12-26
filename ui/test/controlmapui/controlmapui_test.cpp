@@ -985,7 +985,7 @@ void ControlMapUi_Test::aPmjControlIsRefusedWithNoMoveItHere()
     d.show();
     cm->handleInput(0, ch3, 127);
     ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
-    QVERIFY2(box->isRefusing() && box->text().contains("the PMJ Black 1's Ch 3 (PMJ overlay)"),
+    QVERIFY2(box->isRefusing() && box->text().contains("the PMJ Blackout X1's Ch 3 (PMJ overlay)"),
              qPrintable(box->text()));
     QVERIFY2(box->text().contains("can't be moved"), qPrintable(box->text()));
     QVERIFY(!box->moveButton()->isVisibleTo(&d));
@@ -2801,6 +2801,7 @@ void ControlMapUi_Test::theFiresColumnNeverCutsAName()
     QCOMPARE(table->rowCount(), 3);
     QTRY_VERIFY(table->columnWidth(1) > 0);
     QCoreApplication::processEvents();
+    const int light = table->columnWidth(4);
     const QFontMetrics fm(table->font());
     for (int r = 0; r < table->rowCount(); ++r)
     {
@@ -2811,6 +2812,10 @@ void ControlMapUi_Test::theFiresColumnNeverCutsAName()
                  qPrintable(QString("row %1 \"%2\" needs %3x%4, has %5x%6").arg(r).arg(text)
                             .arg(need.width()).arg(need.height()).arg(width).arg(table->rowHeight(r))));
     }
+    // With room again the light's column is back to what its words want.
+    mw->resize(1300, 700);
+    QTRY_VERIFY(table->columnWidth(1) > 150);
+    QVERIFY(table->columnWidth(4) >= light);
     mw->close();
     QCoreApplication::processEvents();
 }

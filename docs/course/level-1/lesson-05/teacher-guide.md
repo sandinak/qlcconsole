@@ -109,7 +109,8 @@ A cue that goes early or late is as wrong as the wrong colour.
 | A box says "The show is running…" | Going to Design while cues still run | "**Stop the Show and Edit** is fine in class; Stop first next time." |
 | Stop reads **Press Again** | The first press of Stop in Operate | "Press it again: two presses, so a stray click can't end the show." |
 
-**For the real show:** a show with a PIN (**File → Show Settings**) stays
+**For the real show:** a show with a PIN and **Going back to Design asks for
+the PIN** ticked (**File → Show Settings**; before 0.7 a PIN ticks it) stays
 in Operate until someone types the PIN, and can open straight into
 Operate. That keeps a running performance safe from a curious click at the
 desk. Leave it off in class, so groups can go back to Design.

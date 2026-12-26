@@ -168,7 +168,7 @@ This section covers 0.4.5 through 0.4.12.
   Operate. In Design, Blind, the Workbench, previews and Test buttons it
   stays off, and the emergency stop cuts it at once. See [Output
   rules](fixture-manager.md#output-rules).
-- **The Workbench opens Blind in Operate.** What you load there stays off
+- **The Workbench opens off the stage in Operate.** What you load there stays off
   the stage until **Play Live**.
 - **Two GOs a moment apart play one cue.** See [Two GOs at
   once](show-control.md#two-gos-at-once).

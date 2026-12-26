@@ -21,6 +21,7 @@
 #define FOCUSCONTROLMAP_H
 
 #include <QPainterPath>
+#include <QPolygonF>
 #include <QWidget>
 #include <QHash>
 #include <QMap>
@@ -52,6 +53,10 @@
  * what it reads now -- a trigger's pull, a stick's deflection -- with a
  * mark on every control that has answered since clearSeen(). Nothing there
  * is clickable: it only shows what the controller sends.
+ *
+ * Control Surfaces draws it with JobLabels: each control that does something
+ * is labelled with what (setRoleNote()) over its own name; one that does
+ * nothing has no label. It needs no controller connected.
  */
 class FocusControlMap final : public QWidget
 {
@@ -59,7 +64,7 @@ class FocusControlMap final : public QWidget
 
 public:
     enum Mode { ControllerMap, KeyboardMap };
-    enum Labels { ActionLabels, NameLabels };
+    enum Labels { ActionLabels, NameLabels, JobLabels };
     /** What the controller picture draws besides the gamepad roles (ids in
      *  partRects(), and LeftPaddle / RightPaddle for setControlValue()). */
     enum Part { LeftPaddle = 1000, RightPaddle, DpadHub, LightBar };
@@ -71,7 +76,9 @@ public:
 
     /** What each control is labelled with: what it does in the tool
      *  (ActionLabels), or its own name and what it reads now (NameLabels,
-     *  the Controller Test's picture: nothing on it can be clicked). */
+     *  the Controller Test's picture: nothing on it can be clicked), or
+     *  what setRoleNote() says it does (JobLabels, Control Surfaces': nor
+     *  there). */
     Labels labels() const { return m_labels; }
     void setLabels(Labels labels);
 
@@ -85,7 +92,8 @@ public:
     void setControls(const QMap<int, QString> &controls);
     /** Which pad it is (board Q170): a PlayStation pad's controls are
      *  called by their own names (Cross, L1, Share, Options), drawn with
-     *  their symbols and colours, with its touchpad and light bar. */
+     *  their symbols and colours, with its touchpad and light bar. Each
+     *  family is drawn in its own shape, traced from the real pad. */
     PadNames::Family family() const { return m_family; }
     void setFamily(PadNames::Family family);
     /** Draw the back paddles, M1 and M2, as chips on the grips: only for a
@@ -125,7 +133,8 @@ public:
     QString stateText(int role) const;
     /** What @p role does now, beside its name with NameLabels (the
      *  Controller Test): a hit button's "H1 Stab".
-     *  Empty: its name only. */
+     *  Empty: its name only. With JobLabels it is the label itself, whole
+     *  (the D-pad's under DpadUp, a stick's under its X role). */
     void setRoleNote(int role, const QString &note);
     QString roleNote(int role) const { return m_notes.value(role); }
     /** The first line of @p role's label as drawn with NameLabels: its
@@ -148,13 +157,17 @@ public:
     bool isKeyLit(int key) const;
     /** The controls or keys the last paint drew to be clicked. */
     QList<int> clickable() const;
-    /** The controller's outline as the last paint drew it, and the box of
-     *  every part drawn on or above it (a role, or a Part; a stick is its
-     *  well, under LeftX / RightX), in widget coordinates. Each layout
-     *  puts every part on the face inside the outline, and the triggers
-     *  and bumpers above it, clear of it. */
+    /** The controller's outline as the last paint drew it, and the shape
+     *  (and its box) of every part drawn on or above it (a role, or a
+     *  Part; a stick is its well, under LeftX / RightX), in widget
+     *  coordinates. Each layout puts every part on the face inside the
+     *  outline, and the triggers and bumpers above it, clear of it. */
     QPainterPath bodyOutline() const { return m_bodyOutline; }
-    QMap<int, QRectF> partRects() const { return m_partRects; }
+    QMap<int, QPainterPath> partShapes() const { return m_partShapes; }
+    QMap<int, QRectF> partRects() const;
+    /** The line from each labelled control to its label, by the (first)
+     *  role it names, as the last paint drew them. */
+    QMap<int, QPolygonF> calloutLines() const { return m_calloutLines; }
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -181,6 +194,9 @@ private:
     };
 
     void paintController(QPainter &p);
+    /** @p role's name on the pad in hand ("Cross ✕", "L1", "D-pad"). */
+    QString ownName(int role) const;
+    /** ownName(), and its note after it. */
     QString nameLabel(int role) const;
     void paintKeyboard(QPainter &p);
     int hitAt(const QPointF &pos, QString *tip = nullptr) const;
@@ -205,7 +221,8 @@ private:
     int m_hover = -1;
     bool m_paddles = false;
     QPainterPath m_bodyOutline;   ///< the last paint's, in widget coordinates
-    QMap<int, QRectF> m_partRects;
+    QMap<int, QPainterPath> m_partShapes;
+    QMap<int, QPolygonF> m_calloutLines;
 };
 
 /** @} */

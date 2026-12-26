@@ -59,6 +59,8 @@ private slots:
     void searchKeepsThePickedModelAndTheOpenFolders();
     void searchOnlineFindsInstallsAndSelectsAFixture();
     void searchOnlineRefusesAFileThatIsNotTheListedOne();
+    void searchByMakerAndModelSelectsWhatItFetched();
+    void searchOnlineLive();
 
 private:
     Doc* m_doc;

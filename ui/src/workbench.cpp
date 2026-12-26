@@ -44,6 +44,8 @@
 #include "previewkeep.h"
 #include "whyonpanel.h"
 #include "blindstyle.h"
+#include "onview.h"
+#include "inputoutputmap.h"
 #include "shrinkablebar.h"
 #include "workbenchstack.h"
 #include "chaserwalker.h"
@@ -270,6 +272,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     });
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged()));
     connect(m_doc, &Doc::rehearsalModeChanged, this, &Workbench::slotModeChanged);
+    connect(m_doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, &Workbench::blindChanged);
     // One selection (Q201): fixtures picked anywhere -- the Lighting Studio,
     // the 2D plot, the Fixture Manager, a VC button -- are what this edits,
     // whichever tab is in front.
@@ -452,8 +455,8 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->setSpacing(2);
 
     /* Docked in the Show Tree: a band naming it and what it holds, in the
-       Blind role (edits here don't reach the stage until played), so it
-       reads as the Workbench and not as more of the tree (bench NX9). */
+       Muted role (Blind's blue only while Blind is on), so it reads as the
+       Workbench and not as more of the tree (bench NX9). */
     m_dockBand = new QLabel(head);
     m_dockBand->setObjectName(QStringLiteral("workbenchDockBand"));
     m_dockBand->hide();
@@ -1181,7 +1184,13 @@ void Workbench::flashDockBand()
     });
 }
 
-void Workbench::updateHeader()
+void Workbench::blindChanged()
+{
+    updateDockBand();
+    updateOnRig();
+}
+
+void Workbench::updateDockBand()
 {
     if (m_dockBand != nullptr)
     {
@@ -1191,9 +1200,15 @@ void Workbench::updateHeader()
         // Lit for a moment in the Standby role: it answered.
         m_dockBand->setStyleSheet(QStringLiteral("QLabel { %1 padding: 3px 8px; border-radius: 3px; }")
                                   .arg(StateColours::chipStyle(m_dockFlash ? StateColours::Standby
-                                                                           : StateColours::Blind)));
+                                                         : OnView::blindOn(m_doc) ? StateColours::Blind
+                                                                                  : StateColours::Muted)));
         m_dockBand->setProperty("lit", m_dockFlash);
     }
+}
+
+void Workbench::updateHeader()
+{
+    updateDockBand();
     // ↩ what was loaded before, or where the Workbench was opened from.
     if (!m_back.isEmpty())
     {
@@ -1323,8 +1338,8 @@ void Workbench::updateOnRig()
     // Operate: only the run is live -- a cue's Play and Solo stay in view,
     // greyed, saying why (they were hidden, and seemed gone).
     const bool design = !m_doc->isLocked();
-    const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
-                                "stage on GO. Switch to Design or Rehearsal to preview.");
+    const QString blindWhy = tr("Operate: only the run is live — changes here reach the stage on the cue's "
+                                "next GO (a palette the live cue plays too: at once). Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
     m_replayBtn->setVisible(canPlay);
     m_replayBtn->setEnabled(design);
@@ -1376,27 +1391,32 @@ void Workbench::updateOnRig()
     {
         onRigText(m_onRig, tr("▶ Live: %1").arg(live->name()));
         onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
-        m_playBtn->setText(tr("Back to Blind"));
-        m_playBtn->setToolTip(tr("Stop playing this on the stage: edits are Blind again"));
+        m_playBtn->setText(tr("Take Off Stage"));
+        m_playBtn->setToolTip(tr("Stop playing this on the stage: what you change here stays off it again"));
         m_playBtn->setVisible(true);
         m_playBtn->setEnabled(true);
     }
     else
     {
-        onRigStyle(m_onRig, QString());
+        const bool blind = OnView::blindOn(m_doc);
+        if (!canPlay || !m_doc->isLocked())
+            onRigStyle(m_onRig, QString());
         if (!canPlay)
             onRigText(m_onRig, QString());
         else if (m_doc->isLocked() && m_stack->playsItself())
         {
-            // Operate: only the run is live; a cue edited here is blind
-            // (docs/design/LIVE_BLIND.md) -- blue, as Blind is everywhere.
-            onRigText(m_onRig, tr("Blind: edits reach the stage on GO"));
-            onRigStyle(m_onRig, BlindStyle::labelSheet());
+            // Operate: only the run is live; a cue edited here waits for
+            // its GO (docs/design/LIVE_BLIND.md). "Blind", and its blue,
+            // only while Blind is on.
+            onRigText(m_onRig, blind ? tr("Blind: edits reach the stage on GO")
+                                     : tr("Not on stage: edits show on its next GO"));
+            onRigStyle(m_onRig, blind ? BlindStyle::labelSheet() : QString());
         }
         else if (m_doc->isLocked())
         {
-            onRigText(m_onRig, tr("Blind: edits stay off the stage"));
-            onRigStyle(m_onRig, BlindStyle::labelSheet());
+            onRigText(m_onRig, blind ? tr("Blind: edits stay off the stage")
+                                     : tr("Not on stage: Play Live puts it there"));
+            onRigStyle(m_onRig, blind ? BlindStyle::labelSheet() : QString());
         }
         else if (m_heldByRun)
             onRigText(m_onRig, tr("■ Held — GO took the stage. Play to preview over the show."));
@@ -1414,7 +1434,7 @@ void Workbench::updateOnRig()
         else if (!design)
         {
             m_playBtn->setText(tr("Play Live"));
-            m_playBtn->setToolTip(tr("Play this on the stage now. Edits are Blind until you do; "
+            m_playBtn->setToolTip(tr("Play this on the stage now. What you change stays off it until you do; "
                                      "Show-only fixtures still wait for a GO."));
         }
     }

@@ -651,6 +651,9 @@ void ShowControl::markTaken(quint32 chaserId, Command command, int step, int fro
         // The emergency stop: whatever comes next is a fresh start.
         m_guardMarks.clear();
         m_goPresses.clear();
+        // "STOP held" beside a stage that has stopped would be wrong.
+        m_heldAt = -1;
+        m_heldText.clear();
         return;
     }
     if (!isGuarded(command) || route == RouteTimecode || m_goGuardMs <= 0 || chaserId == UINT_MAX)

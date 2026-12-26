@@ -1703,6 +1703,8 @@ private:
      *  shut while they differ (R1, F1, F4) */
     std::atomic<quint32> m_killsAsked { 0 };
     std::atomic<quint32> m_killsDone { 0 };
+    /** finishInputKill() is queued and has not begun */
+    std::atomic<bool> m_inputKillQueued { false };
     /** The desk's arm was on when the input thread's Kill cleared it (N3) */
     std::atomic<bool> m_armedAtKill { false };
     /** When a Kill was last logged: the slow path's second call for the

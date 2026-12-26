@@ -96,7 +96,7 @@ signals:
      *  selection allows. */
     void showLockChanged();
     /** The Design button: App goes to Design through its usual path (the
-     *  show's PIN included). */
+     *  show's PIN included, where it is asked). */
     void designRequested();
 
 private:

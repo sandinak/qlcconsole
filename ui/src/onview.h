@@ -67,6 +67,11 @@ namespace OnView
      *  the cue in edit, not what the stage plays. */
     QLC_UI_EXPORT void setBlindView(bool on);
 
+    /** Blind is on, as the Blind button shows it: Design's muted rig or
+     *  Operate's Blind view. The one question behind every BLIND word and
+     *  every blue chip: being in Operate is not Blind. */
+    QLC_UI_EXPORT bool blindOn(const Doc *doc);
+
     /** Why the footer's "Next" is not what the pictures show (Design, and
      *  something else is on view), a sentence for its tooltip; empty when it
      *  is, when nothing is on view, and always in Operate and Rehearsal. */

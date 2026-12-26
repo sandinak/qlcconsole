@@ -141,6 +141,7 @@
 #include "itemicons.h"
 #include "workbench.h"
 #include "blindstyle.h"
+#include "onview.h"
 #include "noteedit.h"
 #include "importsheet.h"
 #include "showconverter.h"
@@ -6017,7 +6018,9 @@ QString ShowTreeView::previewText() const
         case ShowTreeController::PreviewState::Dark:
             return tr("▶ On the rig: %1 (plays nothing yet)").arg(cue);
         case ShowTreeController::PreviewState::NotDesign:
-            return tr("Live: editing is blind, changes reach the stage on GO");
+            return OnView::blindOn(m_doc)
+                       ? tr("Blind: the screens show this cue; changes reach the stage on its next GO")
+                       : tr("Operate: changes to this cue reach the stage on its next GO");
         case ShowTreeController::PreviewState::Held:
         {
             if (m_st->stopHeld() && !m_st->picksStayOffStage())
@@ -18080,7 +18083,8 @@ bool ShowTreeView::openValuePopover(QTreeWidgetItem *item, const QString &key)
     const QString where = rl->name.isEmpty() ? m_st->targetLabel(rl->target) : rl->name;
     QString title = tr("%1 · %2 in %3").arg(where, keyLabel(key), m_st->cueLabel(*list, at));
     if (m_doc->isLocked())
-        title = tr("Blind: reaches the stage on GO · %1").arg(title);
+        title = OnView::blindOn(m_doc) ? tr("Blind: reaches the stage on GO · %1").arg(title)
+                                       : tr("Shows on its next GO · %1").arg(title);
     refreshPopover();
     openDockedPicker(title, editor, nullptr, [this]() { applyPopover(); });
     return true;
@@ -18097,8 +18101,17 @@ QString ShowTreeView::popoverScopeText(int scope) const
     case ScopeEverywhere:
     {
         const QLCPalette *p = m_doc->palette(m_popShared);
-        return p == nullptr ? tr("Everywhere")
-                            : tr("Everywhere “%1” (%2)").arg(p->name(), m_popSharedUse);
+        if (p == nullptr)
+            return tr("Everywhere");
+        // Operate: every other edit waits for a GO; this one doesn't where
+        // what plays now has the palette. Said on the choice itself.
+        bool playing = false;
+        if (m_doc->isLocked())
+            for (const Function *f : m_doc->functions())
+                if (const Scene *sc = qobject_cast<const Scene *>(f))
+                    playing = playing || (sc->isRunning() && sc->palettes().contains(m_popShared));
+        return playing ? tr("Everywhere “%1” (%2): changes the stage now").arg(p->name(), m_popSharedUse)
+                       : tr("Everywhere “%1” (%2)").arg(p->name(), m_popSharedUse);
     }
     }
     return QString();

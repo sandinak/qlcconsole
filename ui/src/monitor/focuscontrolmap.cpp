@@ -39,15 +39,20 @@ const QRectF kKeys(0, 0, 724, 290);
 
 const qreal kStickTravel = 11.0;
 const qreal kWell = 28.0;        // a stick's well (its cap, kWell - kStickTravel, stays in it)
-const qreal kFace = 13.0;        // a face button's radius
-const qreal kFaceSpacing = 28.0;
+const qreal kFace = 12.5;        // a face button's radius
+const qreal kFaceSpacing = 24.0;
 const qreal kArm = 17.0, kArmWidth = 16.0;   // the D-pad's arms
+const qreal kMid = 400.0;        // the pad's middle: each outline is the same either side
 /* Room left between a part on the pad's face and its outline (pad units):
    every part is placed at least this far inside it. */
 const qreal kBodyMargin = 6.0;
+/* From one label's row to the next. */
+const qreal kLabelRow = 28.0;
 
 /* A callout from a control to its label: the control(s) it names, where
-   its line starts, up to two turns ((0,0): none), and the label's row. */
+   its line starts, up to two turns ((0,0): none), and the row it leaves the
+   pad's box on. The rows are kLabelRow apart, in the labels' order, so no
+   line crosses another whatever room the labels have. */
 struct CalloutSpec
 {
     QList<int> roles;
@@ -58,33 +63,44 @@ struct CalloutSpec
     bool left;
 };
 
-/* The pad as it is drawn, in its own coordinates (kPad): its outline,
-   every part's shape (by role, or FocusControlMap::Part; a stick is its
-   well) and the callouts' routes. */
+/* The pad as it is drawn, in its own coordinates (kPad): its outline, the
+   panels and lines moulded into it (no control of its own), every part's
+   shape (by role, or FocusControlMap::Part; a stick is its well) and the
+   callouts' routes. */
 struct PadGeometry
 {
     QPainterPath body;
+    QPainterPath panels;     // a shade darker than the body
+    QPainterPath marks;      // small solid marks: a speaker's holes
     QPointF ls, rs, dpad, abxy, view, menu, guide;
-    QRectF touchpad, lightBar;
     QMap<int, QPainterPath> parts;
     QList<CalloutSpec> callouts;
 };
 
-/* How far a part made of @p rects must move toward the middle of @p body
+/* How far a part made of @p shapes must move toward the middle of @p body
    for every one of them to sit inside it with @p margin to spare all
    round: (0,0) for one that already does. */
-QPointF insideOffset(const QPainterPath &body, const QList<QRectF> &rects, qreal margin)
+QPointF insideOffset(const QPainterPath &body, const QList<QPainterPath> &shapes, qreal margin)
 {
     QRectF all;
-    for (const QRectF &r : rects)
-        all = all.united(r);
+    QList<QPainterPath> grown;
+    for (const QPainterPath &shape : shapes)
+    {
+        const QRectF b = shape.boundingRect();
+        all = all.united(b);
+        QTransform t;
+        t.translate(b.center().x(), b.center().y());
+        t.scale((b.width() + 2 * margin) / b.width(), (b.height() + 2 * margin) / b.height());
+        t.translate(-b.center().x(), -b.center().y());
+        grown << t.map(shape);
+    }
     const QPointF mid = body.boundingRect().center();
     QPointF off;
     for (int i = 0; i < 800; ++i)
     {
         bool in = true;
-        for (const QRectF &r : rects)
-            in = in && body.contains(r.translated(off).adjusted(-margin, -margin, margin, margin));
+        for (const QPainterPath &shape : grown)
+            in = in && body.contains(shape.translated(off));
         if (in)
             break;
         const QPointF d = mid - all.translated(off).center();
@@ -110,93 +126,205 @@ QPainterPath disc(const QPointF &c, qreal r)
     return p;
 }
 
-/* The pad's drawing: the Xbox layout (the left stick high, the D-pad and
-   the right stick low, the guide button at the top) or the PlayStation
-   one (the D-pad high, both sticks low either side of the middle, the
-   touchpad at the top with Create and Options beside it, the PS button
-   between the sticks), with the back paddles on the grips when @p
-   paddles. Each part (a cluster: the D-pad's arms, the face buttons, the
-   touchpad and its light bar) is pulled inside the outline with
-   kBodyMargin to spare, so none crosses it whatever the numbers below
-   say; the triggers and bumpers sit above the outline, clear of it. */
-PadGeometry makeGeometry(bool ps, bool paddles)
+/* A pad's outline: the right half as cubic curves (two control points and
+   an end each, x measured from the middle) from the top middle round to
+   the bottom middle, and the same mirrored for the left half. */
+QPainterPath mirroredBody(const QPointF &top, const QList<QPointF> &curves)
+{
+    QPainterPath p(QPointF(kMid + top.x(), top.y()));
+    for (int i = 0; i + 2 < curves.size(); i += 3)
+        p.cubicTo(curves.at(i) + QPointF(kMid, 0), curves.at(i + 1) + QPointF(kMid, 0),
+                  curves.at(i + 2) + QPointF(kMid, 0));
+    auto left = [](const QPointF &q) { return QPointF(kMid - q.x(), q.y()); };
+    for (int i = curves.size() - 3; i >= 0; i -= 3)
+        p.cubicTo(left(curves.at(i + 1)), left(curves.at(i)), left(i > 0 ? curves.at(i - 1) : top));
+    p.closeSubpath();
+    return p;
+}
+
+/* A shoulder control seen from the front: rounder at its outer top corner,
+   where the pad's own shoulder falls away. @p side -1: the left one. */
+QPainterPath shoulder(const QRectF &r, int side, qreal outer, qreal other)
+{
+    const qreal tl = side < 0 ? outer : other, tr = side < 0 ? other : outer;
+    QPainterPath p(QPointF(r.left() + tl, r.top()));
+    p.lineTo(r.right() - tr, r.top());
+    p.quadTo(r.topRight(), QPointF(r.right(), r.top() + tr));
+    p.lineTo(r.right(), r.bottom() - other);
+    p.quadTo(r.bottomRight(), QPointF(r.right() - other, r.bottom()));
+    p.lineTo(r.left() + other, r.bottom());
+    p.quadTo(r.bottomLeft(), QPointF(r.left(), r.bottom() - other));
+    p.lineTo(r.left(), r.top() + tl);
+    p.quadTo(r.topLeft(), QPointF(r.left() + tl, r.top()));
+    p.closeSubpath();
+    return p;
+}
+
+/* One arm of a D-pad round @p c, turned @p degrees from "up": an Xbox pad's
+   is part of one cross, a PlayStation's is a key of its own with a point
+   towards the middle. */
+QPainterPath dpadArm(const QPointF &c, qreal degrees, bool pointed)
+{
+    const qreal w = kArmWidth / 2, out = w + kArm, r = 3.0;
+    QPainterPath p(QPointF(-w, pointed ? -w - 6 : -w));
+    p.lineTo(-w, -out + r);
+    p.quadTo(-w, -out, -w + r, -out);
+    p.lineTo(w - r, -out);
+    p.quadTo(w, -out, w, -out + r);
+    p.lineTo(w, pointed ? -w - 6 : -w);
+    if (pointed)
+        p.lineTo(0, -w);
+    p.closeSubpath();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(degrees);
+    return t.map(p);
+}
+
+/* The pad's drawing, each family traced from a photograph of the real one
+   seen from the front, so the picture is the pad in the hand:
+    - Xbox: the left stick high, the D-pad below and inside it, the right
+      stick low; the guide button in the panel at the top, View and Menu
+      either side below it; grips that spread from a wide body;
+    - DualShock 4 (PS4): the D-pad high, both sticks low and level, each in
+      a round housing that shows below the body; the touchpad at the top
+      with Share and Options beside it, the PS button between the sticks;
+      long straight grips;
+    - DualSense (PS5): the same places in a taller body with broad grips,
+      the touchpad narrowing towards the sticks with the light down its
+      sides.
+   With the back paddles on the grips when @p paddles. Controls are drawn a
+   little larger than life, to read. Each part (a cluster: the D-pad's
+   arms, the face buttons, the touchpad and its light bar) is pulled inside
+   the outline with kBodyMargin to spare, so none crosses it whatever the
+   numbers below say; the triggers and bumpers sit above the outline, clear
+   of it. */
+PadGeometry makeGeometry(PadNames::Family family, bool paddles)
 {
     using R = GamepadRole::Role;
+    const bool ps = PadNames::isPlayStation(family);
+    const bool ds5 = family == PadNames::DualSense;
     PadGeometry g;
-    QPainterPath body;
-    body.addRoundedRect(QRectF(250, 96, 300, 160), 60, 60);
-    for (int side = -1; side <= 1; side += 2)
-    {
-        QPainterPath grip;
-        grip.addEllipse(QPointF(0, 0), 46, 70);
-        QTransform gt;
-        gt.translate(400 + side * 110, 256);
-        gt.rotate(-side * 22);
-        body = body.united(gt.map(grip));
-    }
-    g.body = body.simplified();
+    QMap<int, QPainterPath> &parts = g.parts;
 
-    g.abxy = QPointF(495, 160);
-    if (ps)
+    if (!ps)
     {
-        g.dpad = QPointF(305, 172);
-        g.ls = QPointF(350, 220);
-        g.rs = QPointF(450, 220);
-        g.view = QPointF(346, 126);      // Create
-        g.menu = QPointF(454, 126);      // Options
-        g.guide = QPointF(400, 184);     // PS, between the sticks
+        g.body = mirroredBody(QPointF(0, 96), {
+            { 16, 96 }, { 32, 96 }, { 48, 96 }, { 62, 96 }, { 86, 100 }, { 108, 110 },
+            { 117, 114 }, { 120, 120 }, { 123, 127 }, { 138, 163 }, { 156, 206 }, { 156, 248 },
+            { 156, 276 }, { 144, 291 }, { 128, 296 }, { 117, 298 }, { 100, 268 }, { 80, 252 },
+            { 72, 244 }, { 66, 242 }, { 56, 242 }, { 40, 242 }, { 20, 242 }, { 0, 242 } });
+        g.ls = QPointF(322, 152);
+        g.dpad = QPointF(360, 203);
+        g.rs = QPointF(440, 200);
+        g.abxy = QPointF(486, 151);
+        g.guide = QPointF(400, 115);
+        g.view = QPointF(376, 151);
+        g.menu = QPointF(424, 151);
+    }
+    else if (ds5)
+    {
+        g.body = mirroredBody(QPointF(0, 96), {
+            { 20, 96 }, { 42, 96 }, { 62, 98 }, { 70, 96 }, { 80, 96 }, { 92, 97 },
+            { 112, 99 }, { 121, 108 }, { 126, 120 }, { 140, 156 }, { 156, 220 }, { 156, 268 },
+            { 156, 292 }, { 143, 305 }, { 122, 313 }, { 113, 316 }, { 107, 311 }, { 100, 288 },
+            { 99, 286 }, { 98, 282 }, { 97, 279 }, { 95, 274 }, { 90, 254 }, { 84, 240 },
+            { 80, 231 }, { 74, 228 }, { 66, 228 }, { 44, 228 }, { 22, 228 }, { 0, 228 } });
+        g.dpad = QPointF(308, 142);
+        g.abxy = QPointF(491, 142);
+        g.ls = QPointF(350, 184);
+        g.rs = QPointF(450, 184);
+        g.guide = QPointF(400, 184);
+        g.view = QPointF(330, 112);      // Create
+        g.menu = QPointF(470, 112);      // Options
     }
     else
     {
-        g.ls = QPointF(305, 160);
-        g.dpad = QPointF(368, 220);
-        g.rs = QPointF(432, 220);
-        g.view = QPointF(372, 142);
-        g.menu = QPointF(428, 142);
-        g.guide = QPointF(400, 116);
+        g.body = mirroredBody(QPointF(0, 97), {
+            { 18, 97 }, { 36, 97 }, { 54, 97 }, { 66, 97 }, { 72, 93 }, { 84, 93 },
+            { 92, 93 }, { 100, 93 }, { 108, 93 }, { 124, 93 }, { 131, 110 }, { 135, 128 },
+            { 145, 166 }, { 157, 214 }, { 157, 254 }, { 157, 274 }, { 143, 286 }, { 125, 286 },
+            { 106, 286 }, { 97, 276 }, { 92, 262 }, { 88, 250 }, { 82, 236 }, { 76, 221 },
+            { 70, 226 }, { 61, 226 }, { 50, 226 }, { 38, 226 }, { 32, 222 }, { 26, 215 },
+            { 18, 215 }, { 9, 215 }, { 0, 215 } });
+        g.dpad = QPointF(308, 144);
+        g.abxy = QPointF(492, 144);
+        g.ls = QPointF(350, 190);
+        g.rs = QPointF(450, 190);
+        g.guide = QPointF(400, 189);
+        g.view = QPointF(343, 112);      // Share
+        g.menu = QPointF(457, 112);      // Options
     }
-    g.touchpad = QRectF(364, 110, 72, 44);
-    g.lightBar = QRectF(368, 103, 64, 3);
 
+    // The triggers over the bumpers, as wide as the pad's own.
+    const qreal inner = ps ? 72 : 48, bumperW = ps ? (ds5 ? 48 : 44) : 70;
+    const qreal triggerIn = inner + (ps ? 2 : 10), triggerW = bumperW - (ps ? 4 : 18);
     QRectF trigger[2], bumper[2], paddle[2];
     for (int i = 0; i < 2; ++i)
     {
         const int side = i == 0 ? -1 : 1;
-        trigger[i] = QRectF(400 + side * 107 - 30, 40, 60, 26);
-        bumper[i] = QRectF(400 + side * 105 - 42, 72, 84, 16);
-        paddle[i] = QRectF(400 + side * 117 - 14, 292, 28, 12);
+        trigger[i] = QRectF(kMid + (side < 0 ? -triggerIn - triggerW : triggerIn), 40, triggerW, 26);
+        bumper[i] = QRectF(kMid + (side < 0 ? -inner - bumperW : inner), 71, bumperW, 16);
+        paddle[i] = QRectF(kMid + side * 128 - 14, 267, 28, 12);
+        parts[i == 0 ? R::LeftTrigger : R::RightTrigger] = shoulder(trigger[i], side, 13, 5);
+        parts[i == 0 ? R::LB : R::RB] = shoulder(bumper[i], side, ps ? 9 : 14, 5);
     }
 
-    QMap<int, QPainterPath> &parts = g.parts;
-    parts[R::LeftTrigger] = roundRect(trigger[0], 9);
-    parts[R::RightTrigger] = roundRect(trigger[1], 9);
-    parts[R::LB] = roundRect(bumper[0], 8);
-    parts[R::RB] = roundRect(bumper[1], 8);
-    parts[R::Back] = roundRect(QRectF(g.view.x() - 11, g.view.y() - 6, 22, 12), 6);
-    parts[R::Start] = roundRect(QRectF(g.menu.x() - 11, g.menu.y() - 6, 22, 12), 6);
-    parts[R::Guide] = disc(g.guide, 12);
+    // View and Menu are round, Create (Share) and Options upright.
+    if (ps)
+    {
+        const QRectF pill(ds5 ? -4 : -5, ds5 ? -7.5 : -10, ds5 ? 8 : 10, ds5 ? 15 : 20);
+        parts[R::Back] = roundRect(pill.translated(g.view), pill.width() / 2);
+        parts[R::Start] = roundRect(pill.translated(g.menu), pill.width() / 2);
+    }
+    else
+    {
+        parts[R::Back] = disc(g.view, 7.5);
+        parts[R::Start] = disc(g.menu, 7.5);
+    }
+    parts[R::Guide] = disc(g.guide, ps ? 11 : 12);
     const qreal fb = kFaceSpacing;
     parts[R::Y] = disc(g.abxy + QPointF(0, -fb), kFace);
     parts[R::X] = disc(g.abxy + QPointF(-fb, 0), kFace);
     parts[R::B] = disc(g.abxy + QPointF(fb, 0), kFace);
     parts[R::A] = disc(g.abxy + QPointF(0, fb), kFace);
     const qreal w = kArmWidth, arm = kArm;
-    {
-        const QPointF d = g.dpad;
-        parts[R::DpadUp] = roundRect(QRectF(d.x() - w / 2, d.y() - w / 2 - arm, w, arm), 3);
-        parts[R::DpadDown] = roundRect(QRectF(d.x() - w / 2, d.y() + w / 2, w, arm), 3);
-        parts[R::DpadLeft] = roundRect(QRectF(d.x() - w / 2 - arm, d.y() - w / 2, arm, w), 3);
-        parts[R::DpadRight] = roundRect(QRectF(d.x() + w / 2, d.y() - w / 2, arm, w), 3);
-        QPainterPath hub;
-        hub.addRect(QRectF(d.x() - w / 2, d.y() - w / 2, w, w));
-        parts[FocusControlMap::DpadHub] = hub;
-    }
+    parts[R::DpadUp] = dpadArm(g.dpad, 0, ps);
+    parts[R::DpadRight] = dpadArm(g.dpad, 90, ps);
+    parts[R::DpadDown] = dpadArm(g.dpad, 180, ps);
+    parts[R::DpadLeft] = dpadArm(g.dpad, 270, ps);
+    QPainterPath hub;
+    hub.addRect(QRectF(g.dpad.x() - w / 2, g.dpad.y() - w / 2, w, w));
+    parts[FocusControlMap::DpadHub] = hub;
     parts[R::LeftX] = disc(g.ls, kWell);
     parts[R::RightX] = disc(g.rs, kWell);
-    if (ps)
+    if (ds5)
     {
-        parts[R::TouchClick] = roundRect(g.touchpad, 6);
-        parts[FocusControlMap::LightBar] = roundRect(g.lightBar, 1.5);
+        // Narrower towards the sticks, the light down both sides of it.
+        QPainterPath touch(QPointF(352, 104));
+        touch.lineTo(448, 104);
+        touch.lineTo(441, 145);
+        touch.quadTo(439, 153, 431, 153);
+        touch.lineTo(369, 153);
+        touch.quadTo(361, 153, 359, 145);
+        touch.closeSubpath();
+        parts[R::TouchClick] = touch;
+        QPainterPath light;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            auto at = [side](qreal dx, qreal y) { return QPointF(kMid + side * dx, y); };
+            light.moveTo(at(50.5, 104));
+            light.lineTo(at(53.5, 104));
+            light.lineTo(at(46.5, 147));
+            light.lineTo(at(44, 147));
+            light.closeSubpath();
+        }
+        parts[FocusControlMap::LightBar] = light;
+    }
+    else if (ps)
+    {
+        parts[R::TouchClick] = roundRect(QRectF(354, 108, 92, 43), 5);
+        parts[FocusControlMap::LightBar] = roundRect(QRectF(367, 103, 66, 3), 1.5);
     }
     if (paddles)
     {
@@ -206,14 +334,13 @@ PadGeometry makeGeometry(bool ps, bool paddles)
 
     /* Inside the outline, by construction: each part, or cluster of parts
        (the D-pad, the face buttons, the touchpad and its light bar), moved
-       in whole until every box of it sits kBodyMargin inside. The
+       in whole until every shape of it sits kBodyMargin inside. The
        triggers and bumpers stay above it. */
-    auto fit = [&g, &parts](const QList<int> &ids, QPointF *centre, QRectF *box = nullptr,
-                            QRectF *box2 = nullptr) {
-        QList<QRectF> rects;
+    auto fit = [&g, &parts](const QList<int> &ids, QPointF *centre, QRectF *box = nullptr) {
+        QList<QPainterPath> shapes;
         for (int id : ids)
-            rects << parts.value(id).boundingRect();
-        const QPointF off = insideOffset(g.body, rects, kBodyMargin);
+            shapes << parts.value(id);
+        const QPointF off = insideOffset(g.body, shapes, kBodyMargin);
         if (off.isNull())
             return;
         for (int id : ids)
@@ -222,8 +349,6 @@ PadGeometry makeGeometry(bool ps, bool paddles)
             *centre += off;
         if (box != nullptr)
             box->translate(off);
-        if (box2 != nullptr)
-            box2->translate(off);
     };
     fit({ R::LeftX }, &g.ls);
     fit({ R::RightX }, &g.rs);
@@ -233,82 +358,133 @@ PadGeometry makeGeometry(bool ps, bool paddles)
     fit({ R::Start }, &g.menu);
     fit({ R::Guide }, &g.guide);
     if (ps)
-        fit({ R::TouchClick, FocusControlMap::LightBar }, nullptr, &g.touchpad, &g.lightBar);
+        fit({ R::TouchClick, FocusControlMap::LightBar }, nullptr);
     if (paddles)
     {
         fit({ FocusControlMap::LeftPaddle }, nullptr, &paddle[0]);
         fit({ FocusControlMap::RightPaddle }, nullptr, &paddle[1]);
     }
 
-    // The callouts: each line kept clear of the other controls.
+    // What is moulded into the body, so each pad is known at a glance.
+    auto holes = [&g](qreal top, int rows) {
+        for (int row = 0; row < rows; ++row)
+            for (int i = -2; i <= 2; ++i)
+                g.marks.addEllipse(QPointF(kMid + i * 5, top + row * 5), 0.9, 0.9);
+    };
+    if (!ps)
+    {
+        QPainterPath plate(QPointF(350, 90));
+        plate.lineTo(352, 96);
+        plate.cubicTo(360, 112, 362, 134, 378, 134);
+        plate.lineTo(422, 134);
+        plate.cubicTo(438, 134, 440, 112, 448, 96);
+        plate.lineTo(450, 90);
+        plate.closeSubpath();
+        g.panels = g.body.intersected(plate);
+        g.panels.addPath(disc(g.dpad, 29));
+    }
+    else if (ds5)
+    {
+        // The dark middle between the two pale halves of the shell.
+        g.panels = g.body.intersected(mirroredBody(QPointF(0, 90), {
+            { 20, 90 }, { 42, 90 }, { 58, 90 }, { 58, 104 }, { 53, 130 }, { 49, 144 },
+            { 52, 156 }, { 72, 170 }, { 88, 204 }, { 104, 238 }, { 114, 270 }, { 123, 300 },
+            { 124, 306 }, { 124, 314 }, { 122, 320 }, { 80, 320 }, { 40, 320 }, { 0, 320 } }));
+        holes(161, 2);
+        g.marks.addPath(roundRect(QRectF(393, 203, 14, 4), 2));      // its mute button
+    }
+    else
+    {
+        g.panels = disc(g.dpad, 41);
+        g.panels.addPath(disc(g.abxy, 41));
+        g.panels = g.body.intersected(g.panels);
+        g.panels.addPath(disc(g.ls, 33));
+        g.panels.addPath(disc(g.rs, 33));
+        holes(160, 3);
+    }
+
+    /* The callouts: each line kept clear of the other controls. A line with
+       a second turn leaves the pad there and slopes to its label. */
     QList<CalloutSpec> &c = g.callouts;
     auto add = [&c](QList<int> roles, QPointF anchor, QPointF elbow, qreal row, bool left,
                     QPointF elbow2 = QPointF()) {
         c << CalloutSpec{ roles, anchor, elbow, elbow2, row, left };
     };
-    add({ R::LeftTrigger }, QPointF(trigger[0].left() + 7, trigger[0].center().y()), QPointF(), 48, true);
-    add({ R::LB }, QPointF(bumper[0].left() + 5, bumper[0].center().y()), QPointF(), 80, true);
-    add({ R::RightTrigger }, QPointF(trigger[1].right() - 7, trigger[1].center().y()), QPointF(), 48, false);
-    add({ R::RB }, QPointF(bumper[1].right() - 5, bumper[1].center().y()), QPointF(), 80, false);
-    const QPointF abxy = g.abxy;
+    add({ R::LeftTrigger }, QPointF(trigger[0].left() + 4, trigger[0].center().y()), QPointF(), 46, true);
+    add({ R::LB }, QPointF(bumper[0].left() + 4, bumper[0].center().y()), QPointF(), 74, true);
+    add({ R::RightTrigger }, QPointF(trigger[1].right() - 4, trigger[1].center().y()), QPointF(), 46, false);
+    add({ R::RB }, QPointF(bumper[1].right() - 4, bumper[1].center().y()), QPointF(), 74, false);
+    const QPointF abxy = g.abxy, cross = abxy + QPointF(0, fb), square = abxy + QPointF(-fb, 0);
+    const qreal reach = arm + w / 2;     // a D-pad arm's end, from its middle
     if (ps)
     {
-        // Left: the touchpad over Create, the D-pad, the left stick, L3.
-        add({ R::TouchClick, R::TouchX }, QPointF(g.touchpad.left(), g.touchpad.top() + 8), QPointF(),
-            108, true);
-        add({ R::Back }, g.view - QPointF(11, 0), QPointF(), 136, true);
-        add({ R::DpadUp, R::DpadDown, R::DpadLeft, R::DpadRight }, g.dpad - QPointF(arm + w / 2, 0),
-            QPointF(), g.dpad.y(), true);
+        /* Left: the touchpad (out over the top, above Create), Create (over
+           the D-pad), the D-pad, the left stick, L3. */
+        const qreal over = ds5 ? 92 : 98;
+        const qreal step = (g.ls.y() - 74) / 4;      // even rows from L1's to the stick's
+        const QRectF touch = parts.value(R::TouchClick).boundingRect();
+        add({ R::TouchClick, R::TouchX }, touch.topLeft() + QPointF(4, 0), QPointF(touch.left() + 4, over),
+            74 + step, true, QPointF(270, over));
+        const qreal create = g.view.y() - 2;
+        add({ R::Back }, QPointF(parts.value(R::Back).boundingRect().left(), create), QPointF(),
+            74 + 2 * step, true, QPointF(268, create));
+        add({ R::DpadUp, R::DpadDown, R::DpadLeft, R::DpadRight }, g.dpad - QPointF(reach, 0),
+            QPointF(), 74 + 3 * step, true);
         add({ R::LeftX, R::LeftY }, g.ls - QPointF(kWell, 0), QPointF(), g.ls.y(), true);
-        add({ R::LS }, g.ls + QPointF(0, 22), QPointF(g.ls.x(), g.ls.y() + 36), g.ls.y() + 36, true);
-        // Right: Options, the face buttons (Square's line down between
-        // Cross and the right stick), the right stick, R3.
-        add({ R::Start }, g.menu + QPointF(11, 0), QPointF(), 108, false);
-        add({ R::Y }, abxy + QPointF(13, -fb), QPointF(), 136, false);
-        add({ R::B }, abxy + QPointF(fb + 13, 0), QPointF(), 166, false);
-        add({ R::A }, abxy + QPointF(13, fb), QPointF(), 196, false);
-        add({ R::X }, abxy + QPointF(-fb, 13), abxy + QPointF(-17, 40), abxy.y() + 68, false,
-            abxy + QPointF(-9, 68));
-        add({ R::RightX, R::RightY }, g.rs + QPointF(20, 16), QPointF(), g.rs.y() + 40, false);
-        add({ R::RS }, g.rs + QPointF(0, 22), QPointF(g.rs.x(), g.rs.y() + 70), g.rs.y() + 70, false);
+        add({ R::LS }, g.ls + QPointF(0, 22), QPointF(g.ls.x(), 236), 236, true);
+        /* Right: Options (over the top too), the face buttons (Square's line
+           down between Cross and the right stick), the right stick, R3. */
+        const QRectF options = parts.value(R::Start).boundingRect();
+        add({ R::Start }, QPointF(options.center().x(), options.top()), QPointF(options.center().x(), over),
+            102, false, QPointF(530, over));
+        add({ R::Y }, abxy + QPointF(kFace, -fb), QPointF(), 131, false, abxy + QPointF(52, -fb));
+        add({ R::B }, abxy + QPointF(fb + kFace, 0), QPointF(), 160, false);
+        add({ R::A }, cross + QPointF(kFace, 0), QPointF(), 189, false);
+        add({ R::X }, square + QPointF(0, kFace), cross + QPointF(-15.5, 0), 218, false,
+            QPointF(cross.x() + 2, 218));
     }
     else
     {
-        add({ R::Back }, g.view - QPointF(0, 6), QPointF(g.view.x(), 112), 112, true);
+        // Left: View (over the left stick), the left stick, LS, the D-pad.
+        add({ R::Back }, g.view - QPointF(0, 7.5), QPointF(g.view.x(), 108), 108, true);
         add({ R::LeftX, R::LeftY }, g.ls - QPointF(kWell, 0), QPointF(), g.ls.y(), true);
-        add({ R::LS }, g.ls + QPointF(0, 22), QPointF(g.ls.x(), g.ls.y() + 40), g.ls.y() + 40, true);
-        add({ R::DpadUp, R::DpadDown, R::DpadLeft, R::DpadRight }, g.dpad - QPointF(arm + w / 2, 0),
-            QPointF(), g.dpad.y() + 20, true);
-        add({ R::Start }, g.menu - QPointF(0, 6), QPointF(g.menu.x(), 108), 108, false);
-        add({ R::Y }, abxy + QPointF(13, -fb), QPointF(), 140, false);
-        add({ R::B }, abxy + QPointF(fb + 13, 0), QPointF(), 172, false);
-        add({ R::A }, abxy + QPointF(13, fb), QPointF(), 204, false);
-        add({ R::X }, abxy + QPointF(-fb, 13), QPointF(abxy.x() - fb, 236), 236, false);
-        add({ R::RightX, R::RightY }, g.rs + QPointF(20, 20), QPointF(), g.rs.y() + 48, false);
-        add({ R::RS }, g.rs + QPointF(0, 22), QPointF(g.rs.x(), 300), 300, false);
+        add({ R::LS }, g.ls + QPointF(0, 22), QPointF(g.ls.x(), 192), 192, true);
+        add({ R::DpadUp, R::DpadDown, R::DpadLeft, R::DpadRight }, g.dpad - QPointF(reach, 0),
+            QPointF(), 224, true);
+        // Right: Menu, the face buttons (X's line down between A and the
+        // right stick), the right stick, RS.
+        add({ R::Start }, g.menu - QPointF(0, 7.5), QPointF(g.menu.x(), 102), 102, false);
+        add({ R::Y }, abxy + QPointF(kFace, -fb), QPointF(), 131, false, abxy + QPointF(46, -fb));
+        add({ R::B }, abxy + QPointF(fb + kFace, 0), QPointF(), 160, false);
+        add({ R::A }, cross + QPointF(kFace, 0), QPointF(), 189, false);
+        add({ R::X }, square + QPointF(0, kFace), cross + QPointF(-17, 0), 218, false,
+            QPointF(cross.x() - 11, 218));
     }
-    if (paddles)
+    add({ R::RightX, R::RightY }, g.rs + QPointF(20, 20), QPointF(), 246, false);
+    if (!paddles)
+        add({ R::RS }, g.rs + QPointF(0, 22), QPointF(g.rs.x(), 274), 274, false);
+    else
     {
+        // The stick's click passes over the paddle, then down to its label.
+        add({ R::RS }, g.rs + QPointF(0, 22), QPointF(g.rs.x(), 258), 274, false, QPointF(558, 258));
         add({ FocusControlMap::LeftPaddle }, QPointF(paddle[0].left(), paddle[0].center().y()), QPointF(),
             paddle[0].center().y(), true);
         add({ FocusControlMap::RightPaddle }, QPointF(paddle[1].right(), paddle[1].center().y()), QPointF(),
-            paddle[1].center().y(), false);
+            302, false);
     }
     return g;
 }
 
-/* Made once for each layout: the outline is a union of curves. */
-const PadGeometry &padGeometry(bool ps, bool paddles)
+/* Made once for each pad: the outline is a set of curves, and fitting the
+   parts into it is not free. */
+const PadGeometry &padGeometry(PadNames::Family family, bool paddles)
 {
-    static PadGeometry made[4];
-    static bool done[4] = { false, false, false, false };
-    const int i = (ps ? 2 : 0) + (paddles ? 1 : 0);
-    if (!done[i])
-    {
-        made[i] = makeGeometry(ps, paddles);
-        done[i] = true;
-    }
-    return made[i];
+    static QMap<int, PadGeometry> made;
+    const int key = int(family) * 2 + (paddles ? 1 : 0);
+    auto it = made.find(key);
+    if (it == made.end())
+        it = made.insert(key, makeGeometry(family, paddles));
+    return it.value();
 }
 
 /* The usual name of a control, when the profile gives none. */
@@ -395,6 +571,34 @@ QColor blend(const QColor &a, const QColor &b, qreal f)
     return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * f),
                             float(a.greenF() + (b.greenF() - a.greenF()) * f),
                             float(a.blueF() + (b.blueF() - a.blueF()) * f));
+}
+
+/* Labels @p h tall wanted at @p want (their middles, top to bottom), moved
+   as little as keeps them apart: labels that would touch spread both ways
+   from the middle of where they were wanted, and none goes above @p top or,
+   while they all fit, below @p bottom. */
+QList<qreal> spreadLabels(const QList<qreal> &want, qreal h, qreal top, qreal bottom)
+{
+    struct Block { qreal sum; int count; };     // of (wanted - place * h)
+    QList<Block> blocks;
+    for (int i = 0; i < want.size(); ++i)
+    {
+        blocks << Block{ want.at(i) - i * h, 1 };
+        while (blocks.size() > 1)
+        {
+            const Block last = blocks.last(), before = blocks.at(blocks.size() - 2);
+            if (before.sum / before.count <= last.sum / last.count)
+                break;
+            blocks.removeLast();
+            blocks.last() = Block{ before.sum + last.sum, before.count + last.count };
+        }
+    }
+    const qreal lowest = qMax(top, bottom - (want.size() - 1) * h);
+    QList<qreal> at;
+    for (const Block &b : blocks)
+        for (int k = 0; k < b.count; ++k)
+            at << qBound(top, b.sum / b.count, lowest) + at.size() * h;
+    return at;
 }
 
 QString ctrlKeyName()
@@ -554,7 +758,7 @@ void FocusControlMap::setPrompted(int role)
 /* A control's own name on the pad in hand, for the Controller Test: the
    family's ("Cross", "L1", "Create"), with a PlayStation face button's
    symbol, else the profile's. */
-QString FocusControlMap::nameLabel(int role) const
+QString FocusControlMap::ownName(int role) const
 {
     switch (role)
     {
@@ -574,6 +778,15 @@ QString FocusControlMap::nameLabel(int role) const
         n = controlName(role);
     if (PadNames::isPlayStation(m_family) && (role == R::A || role == R::B || role == R::X || role == R::Y))
         n += QStringLiteral(" ") + PadNames::name(GamepadRole::Role(role), m_family, PadNames::Glyph);
+    return n;
+}
+
+QString FocusControlMap::nameLabel(int role) const
+{
+    const QString n = ownName(role);
+    // The D-pad's label is all four arms': no one arm's hit on it.
+    if (role == R::DpadUp || role == R::DpadDown || role == R::DpadLeft || role == R::DpadRight)
+        return n;
     // What it does now (a hit button's hit), kept short: a long hit name never pushes the pad off.
     QString note = m_notes.value(role);
     if (note.size() > 28)
@@ -799,6 +1012,14 @@ bool FocusControlMap::isKeyLit(int key) const
     return m_keys.contains(canonicalKey(key));
 }
 
+QMap<int, QRectF> FocusControlMap::partRects() const
+{
+    QMap<int, QRectF> boxes;
+    for (auto it = m_partShapes.constBegin(); it != m_partShapes.constEnd(); ++it)
+        boxes.insert(it.key(), it.value().boundingRect());
+    return boxes;
+}
+
 QSize FocusControlMap::sizeHint() const
 {
     return m_mode == ControllerMap ? QSize(640, 340) : QSize(700, 280);
@@ -887,6 +1108,13 @@ void FocusControlMap::paintController(QPainter &p)
             c.name = stateText(roles.first());
             return c;
         }
+        // Control Surfaces: what it does, over its name; nothing to do, no label.
+        if (m_labels == JobLabels)
+        {
+            c.action = m_notes.value(roles.first());
+            c.name = ownName(roles.first());
+            return c;
+        }
         c.name = name.isEmpty() ? controlName(roles.first()) : name;
         if (!c.mapped)
             c.name = tr("%1 (not on this controller)").arg(c.name);
@@ -907,8 +1135,8 @@ void FocusControlMap::paintController(QPainter &p)
         return n.isEmpty() ? fallback : n;
     };
     const bool ps = PadNames::isPlayStation(m_family);
-    // Each family in its own layout; every part inside the outline.
-    const PadGeometry &g = padGeometry(ps, m_paddles);
+    // Each family in its own shape and layout; every part inside the outline.
+    const PadGeometry &g = padGeometry(m_family, m_paddles);
     const QPointF ls = g.ls, rs = g.rs;
 
     QList<Callout> callouts;
@@ -928,10 +1156,19 @@ void FocusControlMap::paintController(QPainter &p)
 
     // Room for the label columns, then the pad as large as fits between.
     const bool names = m_labels == NameLabels;
-    const qreal gap = 8, margin = 6, lineGap = 6;
+    const qreal margin = 6, lineGap = 6;
+    qreal gap = 8;
     qreal leftW = 0, rightW = 0, s = 0, total = 0, x0 = 0, y0 = 0;
     bool oneLine = false;   // a control's name and what it reads on one line
-    /* Two lines a label while the rows (28 pad units apart) stay clear of
+    auto fitPad = [&]() {
+        const qreal availW = width() - leftW - rightW - 2 * (gap + margin);
+        const qreal availH = height() - 2 * margin;
+        s = qBound(0.3, qMin(availW / kPad.width(), availH / kPad.height()), 1.8);
+        total = leftW + gap + kPad.width() * s + gap + rightW;
+        x0 = (width() - total) / 2.0;
+        y0 = (height() - kPad.height() * s) / 2.0;
+    };
+    /* Two lines a label while the rows (kLabelRow apart) stay clear of
        each other; when the pad is drawn too small for that (a short
        window) a label is one line, so nothing collides. */
     for (int pass = 0; pass < 2; ++pass)
@@ -960,16 +1197,49 @@ void FocusControlMap::paintController(QPainter &p)
                 wide += lineGap + afm.horizontalAdvance(QStringLiteral("Right stick"));
             leftW = rightW = qMax(qMax(leftW, rightW), wide);
         }
-        const qreal availW = width() - leftW - rightW - 2 * (gap + margin);
-        const qreal availH = height() - 2 * margin;
-        s = qBound(0.3, qMin(availW / kPad.width(), availH / kPad.height()), 1.8);
-        total = leftW + gap + kPad.width() * s + gap + rightW;
-        x0 = (width() - total) / 2.0;
-        y0 = (height() - kPad.height() * s) / 2.0;
-        if (pass == 0 && names && 28.0 * s < afm.height() + nfm.height() + 2.0)
+        fitPad();
+        if (pass == 0 && names && kLabelRow * s < afm.height() + nfm.height() + 2.0)
             oneLine = true;
         else
             break;
+    }
+
+    /* Where each label sits (centre of its text): its row on the pad, moved
+       apart where two on a side would touch, so no two ever collide. Moved
+       labels get a wider gap, for their lines to reach them across it. */
+    const qreal labelH = oneLine ? qMax(afm.height(), nfm.height()) + 1.0 : afm.height() + nfm.height();
+    const qreal under = oneLine ? labelH / 2 : afm.height() / 2 + nfm.height();
+    auto rowY = [&](const Callout &c) { return y0 + (c.row - kPad.top()) * s; };
+    QList<qreal> labelY;
+    auto placeLabels = [&]() {
+        qreal moved = 0;
+        labelY.fill(0, callouts.size());
+        for (int side = 0; side < 2; ++side)
+        {
+            QList<int> order;
+            for (int i = 0; i < callouts.size(); ++i)
+                if (callouts.at(i).left == (side == 0) && !callouts.at(i).action.isEmpty())
+                    order << i;
+            std::sort(order.begin(), order.end(),
+                      [&callouts](int a, int b) { return callouts.at(a).row < callouts.at(b).row; });
+            QList<qreal> want;
+            for (int i : order)
+                want << rowY(callouts.at(i));
+            const QList<qreal> at = spreadLabels(want, labelH, afm.height() / 2 + 1, height() - under - 1);
+            for (int k = 0; k < order.size(); ++k)
+            {
+                labelY[order.at(k)] = at.at(k);
+                moved = qMax(moved, qAbs(at.at(k) - want.at(k)));
+            }
+        }
+        return moved;
+    };
+    const qreal moved = placeLabels();
+    if (moved > 2.0)
+    {
+        gap += qMin(16.0, moved * 0.4);
+        fitPad();
+        placeLabels();
     }
 
     QTransform t;
@@ -977,37 +1247,32 @@ void FocusControlMap::paintController(QPainter &p)
     t.scale(s, s);
     t.translate(-kPad.left(), -kPad.top());
 
-    /* Where each label sits (centre of its text): its row on the pad, pushed
-       down where two on a side would touch, so no two ever collide. */
-    const qreal labelH = oneLine ? qMax(afm.height(), nfm.height()) + 1.0 : afm.height() + nfm.height();
-    QList<qreal> labelY;
-    for (const Callout &c : callouts)
-        labelY << t.map(QPointF(0, c.row)).y();
-    for (int side = 0; side < 2; ++side)
-    {
-        QList<int> order;
-        for (int i = 0; i < callouts.size(); ++i)
-            if (callouts.at(i).left == (side == 0))
-                order << i;
-        std::sort(order.begin(), order.end(), [&labelY](int a, int b) { return labelY.at(a) < labelY.at(b); });
-        for (int k = 1; k < order.size(); ++k)
-            labelY[order.at(k)] = qMax(labelY.at(order.at(k)), labelY.at(order.at(k - 1)) + labelH);
-    }
-
-    auto addHit = [this, &t, names](const QPainterPath &shape, int role, const QString &tip) {
-        if (!names)     // the Controller Test's picture only shows
+    const bool acts = m_labels == ActionLabels;
+    auto addHit = [this, &t, acts](const QPainterPath &shape, int role, const QString &tip) {
+        if (acts)       // the other pictures only show
             m_hits << Hit{ t.map(shape), role, tip };
     };
     const QString hoverTip = tr("Click to do it");
 
-    // The body: a slab with two grips. What was drawn where, for tests.
-    p.setPen(QPen(withAlpha(text, 130), 1.5));
-    p.setBrush(bodyFill);
+    /* The body, and what is moulded into it: faint, so it never reads as a
+       control. What was drawn where, for tests. */
     m_bodyOutline = t.map(g.body);
+    p.setPen(Qt::NoPen);
+    p.setBrush(bodyFill);
     p.drawPath(m_bodyOutline);
-    m_partRects.clear();
+    p.setPen(QPen(withAlpha(text, 45), 1.0));
+    p.setBrush(withAlpha(text, 14));
+    p.drawPath(t.map(g.panels));
+    p.setPen(Qt::NoPen);
+    p.setBrush(withAlpha(text, 80));
+    p.drawPath(t.map(g.marks));
+    p.setPen(QPen(withAlpha(text, 130), 1.5));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(m_bodyOutline);
+    m_partShapes.clear();
     for (auto it = g.parts.constBegin(); it != g.parts.constEnd(); ++it)
-        m_partRects.insert(it.key(), t.map(it.value()).boundingRect());
+        m_partShapes.insert(it.key(), t.map(it.value()));
+    m_calloutLines.clear();
 
     // The lines, over the body and under the controls.
     p.save();
@@ -1021,8 +1286,9 @@ void FocusControlMap::paintController(QPainter &p)
             pen.setStyle(Qt::DashLine);
         p.setPen(pen);
         const QPointF a = t.map(c.anchor);
-        const QPointF end(c.left ? x0 + leftW + gap * 0.5 : x0 + total - rightW - gap * 0.5,
-                          labelY.at(ci));
+        // Out of the pad's box on its own row, then to the label where it is.
+        const QPointF out = t.map(QPointF(c.left ? kPad.left() + 2 : kPad.right() - 2, c.row));
+        const QPointF end(c.left ? x0 + leftW + 4 : x0 + total - rightW - 4, labelY.at(ci));
         QPolygonF line;
         line << a;
         if (!c.elbow.isNull())
@@ -1030,9 +1296,10 @@ void FocusControlMap::paintController(QPainter &p)
         if (!c.elbow2.isNull())
             line << t.map(c.elbow2);
         else
-            line << QPointF(a.x() + (c.left ? -6.0 : 6.0) * s, end.y());
-        line << end;
+            line << QPointF(a.x() + (c.left ? -6.0 : 6.0) * s, out.y());
+        line << out << end;
         p.drawPolyline(line);
+        m_calloutLines.insert(c.roles.first(), line);
         p.setBrush(c.mapped ? text : dim);
         p.setPen(Qt::NoPen);
         p.drawEllipse(a, 2.0, 2.0);
@@ -1184,8 +1451,9 @@ void FocusControlMap::paintController(QPainter &p)
     drawControl(g.parts.value(R::Guide), R::Guide, ps ? QStringLiteral("PS") : QString());
 
     /* A PlayStation pad's touchpad (the whole pad clicks), lit while a
-       finger is on it, and its light bar along the top in the status
-       lamp's colour (Q126). An Xbox pad has neither. */
+       finger is on it, and its light bar (along its top on a DualShock 4,
+       down its sides on a DualSense) in the status lamp's colour (Q126).
+       An Xbox pad has neither. */
     if (ps)
     {
         drawControl(g.parts.value(R::TouchClick), R::TouchClick, QString());
@@ -1213,16 +1481,17 @@ void FocusControlMap::paintController(QPainter &p)
         drawControl(g.parts.value(role), role, glyph, ps || xbox ? accent : QColor());
     }
 
-    // The D-pad: four arms round a hub.
+    // The D-pad: an Xbox pad's is one cross, a PlayStation's four keys.
+    if (!ps)
     {
         const bool any = isMapped(R::DpadUp) || isMapped(R::DpadDown)
                          || isMapped(R::DpadLeft) || isMapped(R::DpadRight);
         p.setBrush(any ? face : bodyFill);
         p.setPen(Qt::NoPen);
         p.drawPath(t.map(g.parts.value(DpadHub)));
-        for (int role : { int(R::DpadUp), int(R::DpadDown), int(R::DpadLeft), int(R::DpadRight) })
-            drawControl(g.parts.value(role), role, QString());
     }
+    for (int role : { int(R::DpadUp), int(R::DpadDown), int(R::DpadLeft), int(R::DpadRight) })
+        drawControl(g.parts.value(role), role, QString());
 
     // The sticks: a well, and the cap where the stick is.
     auto drawStick = [&](const QPointF &c, int xRole, int yRole, int clickRole, bool fine) {
@@ -1280,7 +1549,7 @@ void FocusControlMap::paintController(QPainter &p)
             else if (m_prompted != R::None && m_prompted == clickRole)
                 drawPrompt(cap);
         }
-        else if (mapped)
+        else if (mapped && acts)
             m_hits << Hit{ t.map(well), -1, tr("%1: %2").arg(controlName(xRole), actionText(xRole)) };
     };
     drawStick(ls, R::LeftX, R::LeftY, R::LS, false);
@@ -1359,7 +1628,7 @@ void FocusControlMap::paintController(QPainter &p)
         p.setFont(nameFont);
         p.setPen(c.mapped ? nameCol : dim);
         p.drawText(nr, al, c.name);
-        if (c.mapped && c.roles.size() == 1 && !names)
+        if (c.mapped && c.roles.size() == 1 && acts)
         {
             QPainterPath hp;
             hp.addRect(ar.united(nr));

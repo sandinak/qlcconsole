@@ -155,7 +155,7 @@ Live, or close it while the show runs; the warning goes once a window of
 frames is on time again, or the view is closed. If the frames stay late with
 it closed, the show is more than this computer can compute in time.
 
-The footer's **Engine Load** chip (right-click the footer to turn it on) shows how long
+The footer's **Engine Load** chip (**View ▸ Footer** turns it on) shows how long
 each frame takes to compute. Late frames, when the computer held the timer
 up, are what this page reduces. Click the chip to list the running functions
 that cost the most per frame, each a click away from opening. The measurements behind it are in

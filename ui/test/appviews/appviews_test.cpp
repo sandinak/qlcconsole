@@ -142,6 +142,7 @@
 #include "controlmap.h"
 #include "boardtransport.h"
 #include "footerbar.h"
+#include "footericons.h"
 #include "messagelog.h"
 #include "showstatusdialog.h"
 #include "deskrecord.h"
@@ -1485,16 +1486,15 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
         QCOMPARE(theme->count(), 6);
         QCOMPARE(theme->currentData().toInt(), int(App::ThemeDefault));
         QCOMPARE(style->currentData().toInt(), int(App::TabIconAndText));
-        for (const char *name : { "settingsFooterLoad", "settingsFooterPower",
-                                  "settingsFooterGrandMaster", "settingsFooterSpeedMasters" })
-            QVERIFY2(look->findChild<QCheckBox *>(name) != nullptr, name);
-        QVERIFY(look->findChild<QCheckBox *>("settingsFooterGrandMaster")->isChecked());
+        // The chips are chosen in the footer's menu only: no second list here.
+        QGroupBox *footer = look->findChild<QGroupBox *>("settingsFooter");
+        QVERIFY(footer != nullptr);
+        QVERIFY(footer->findChildren<QCheckBox *>().isEmpty());
         // Toolbar style is here only, not on General.
         QVERIFY(tabs->widget(0)->findChild<QComboBox *>("settingsToolbarStyle") == nullptr);
 
         theme->setCurrentIndex(theme->findData(int(App::ThemeRedShift)));
         style->setCurrentIndex(style->findData(int(App::TabTextOnly)));
-        look->findChild<QCheckBox *>("settingsFooterGrandMaster")->setChecked(false);
         beat->setCurrentIndex(beat->findData(int(SpeedMasterButton::Bar)));
         when->setCurrentIndex(when->findData(int(SpeedMastersFooter::Always)));
         dlg.accept();
@@ -1505,9 +1505,7 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(settings.value("workspace/theme").toInt(), int(App::ThemeRedShift));
     QCOMPARE(m_app->tabLabelMode(), int(App::TabTextOnly));
     QCOMPARE(settings.value("workspace/tabLabelMode").toInt(), int(App::TabTextOnly));
-    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster) == false);
-    QCOMPARE(settings.value("workspace/showFooterGM").toBool(), false);
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
+    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // OK leaves the chips alone
     QCOMPARE(SpeedMastersFooter::beatStyle(), SpeedMasterButton::Bar);
     QCOMPARE(SpeedMastersFooter::beatWhen(), SpeedMastersFooter::Always);
 
@@ -1522,9 +1520,9 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(m_app->theme(), int(App::ThemeRedShift));
 }
 
-/* Findability (board Q65, commit 385edaab9): the footer chips moved from the
-   View menu to Settings ▸ Appearance ▸ Footer, but nothing tested that a
-   person could still find them there. Walk the real path -- the File menu's
+/* Findability (board Q65): the footer chips were once in Settings ▸
+   Appearance ▸ Footer; someone who looks there is told where they are now
+   (View ▸ Footer, or a right-click on the footer). Walk the real path -- the File menu's
    Settings… action, the Appearance tab, the Footer group box -- and open
    the dialog through the menu action itself, not the AppSettings
    constructor. A future rename or move of any of the three breaks this. */
@@ -1560,15 +1558,17 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
             QGroupBox *footer = appearance->findChild<QGroupBox *>(QStringLiteral("settingsFooter"));
             sawFooterGroup = (footer != nullptr && footer->title() == QString("Footer"));
             if (footer != nullptr)
-                for (const char *name : { "settingsFooterLoad", "settingsFooterPower",
-                                          "settingsFooterGrandMaster", "settingsFooterSpeedMasters" })
-                    QVERIFY2(footer->findChild<QCheckBox *>(name) != nullptr, name);
+            {
+                QLabel *hint = footer->findChild<QLabel *>(QStringLiteral("settingsFooterHint"));
+                QVERIFY(hint != nullptr);
+                QVERIFY2(hint->text().contains(QStringLiteral("View ▸ Footer")), qPrintable(hint->text()));
+            }
         }
         dlg->reject();
     });
     settingsAction->trigger();
     QVERIFY2(sawAppearanceTab, "Settings… opened on a tab named Appearance, second in the dialog");
-    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group with the chip checkboxes");
+    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group that says where the chips are chosen");
 }
 
 void AppViews_Test::theViewMenuIsOnlyViews()
@@ -3618,7 +3618,7 @@ void AppViews_Test::aSecondPmjBoardIsNamedNotIgnoredInSilence()
     m_app->m_pmjOverlay->slotInputValueChanged(2, 32768, 40, QString());
     QCOMPARE(int(iom->grandMasterValue()), 200);                 // the second board is not heard...
     const QString said = m_app->statusBar()->currentMessage();   // ...and it says so
-    QVERIFY2(said.contains("second PMJ Black 1") && said.contains("universe 3") && said.contains("universe 2"),
+    QVERIFY2(said.contains("second PMJ Blackout X1") && said.contains("universe 3") && said.contains("universe 2"),
              qPrintable(said));
     iom->setGrandMasterValue(255);
 }
@@ -4617,7 +4617,7 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
 /* View ▸ Workspace ▸ Tabs & Features…, as a person uses it: tick or untick
    the features named (by their row), then OK. False when the page has no
    features list. */
-static QMenu *rightClickFooter(App *app);
+static QMenu *rightClickFooter(App *app, const QPoint &at);
 
 static bool chooseFeatures(App *app, const QMap<QString, bool> &want)
 {
@@ -5708,15 +5708,14 @@ void AppViews_Test::classicCanStillTurnFeaturesBackOn()
     QVERIFY(m_app->findChild<QAction *>(QStringLiteral("viewVenueAction"))->isVisible());
     QCOMPARE(barTexts(m_app), QStringList({ "Fixtures", "Functions", "Shows", "Virtual Console",
                                             "Simple Desk", "Inputs/Outputs" }));
-    // The footer's right-click: only what Classic's footer shows.
-    QMenu *menu = rightClickFooter(m_app);
-    QVERIFY(menu != nullptr);
+    // View ▸ Footer: only what Classic's footer shows.
+    emit m_app->footerMenu()->aboutToShow();
     QStringList names;
-    for (QAction *a : menu->actions())
-        if (a->objectName().startsWith("footerChip") && a->objectName() != "footerChipFeatures")
-            names << a->objectName();
-    menu->close();
-    QCOMPARE(names, QStringList({ "footerChipGrandMaster" }));
+    for (QAction *a : m_app->footerMenu()->actions())
+        names << a->objectName();
+    QVERIFY(names.contains(QStringLiteral("footerShow_gm")));
+    for (const char *id : { "speed", "load", "power", "next", "timecode" })
+        QVERIFY2(!names.contains(QStringLiteral("footerShow_%1").arg(QLatin1String(id))), id);
 }
 
 void AppViews_Test::theFollowSpotAppearsOnceTheShowHasOne()
@@ -5762,85 +5761,126 @@ void AppViews_Test::theFollowSpotAppearsOnceTheShowHasOne()
     QVERIFY(view->currentText() != QStringLiteral("Operator plan"));
 }
 
-/* The footer's right-click menu, as a person opens it: a right-click on
-   the footer away from any chip. */
-static QMenu *rightClickFooter(App *app)
+/* The footer's right-click menu, as a person opens it: a right-click at
+   @p at on the footer. Null when none opens. */
+static QMenu *rightClickFooter(App *app, const QPoint &at)
 {
     QStatusBar *sb = app->statusBar();
-    const QPoint at(sb->width() / 2, sb->height() / 2);
     QContextMenuEvent ev(QContextMenuEvent::Mouse, at, sb->mapToGlobal(at));
     QApplication::sendEvent(sb, &ev);
     for (QWidget *w : QApplication::topLevelWidgets())
         if (QMenu *m = qobject_cast<QMenu *>(w))
-            if (m->objectName() == QStringLiteral("footerChipMenu") && m->isVisible())
+            if (m->isVisible() && m->findChild<QAction *>("footerHide") != nullptr)
                 return m;
     return nullptr;
 }
 
-void AppViews_Test::rightClickingTheFooterTogglesAChip()
+/** View ▸ Footer's item for @p id, its menu made as when it opens. */
+static QAction *viewFooterItem(App *app, const char *id)
+{
+    emit app->footerMenu()->aboutToShow();
+    return app->footerMenu()->findChild<QAction *>(QStringLiteral("footerShow_%1").arg(QLatin1String(id)));
+}
+
+void AppViews_Test::rightClickingAFooterItemHidesIt()
 {
     m_app->clearDocument();
     m_app->setWorkspaceView(App::ConsoleView);
     const bool wasGM = m_app->footerChipShown(App::FooterGrandMaster);
     auto back = qScopeGuard([this, wasGM]() {
         m_app->setFooterChipShown(App::FooterGrandMaster, wasGM);
+        m_app->setFooterShown(QStringLiteral("saved"), true);
         m_app->clearDocument();
     });
+    // Room for the item in full, and no message lying over it.
+    const QSize was = m_app->size();
+    auto sizeBack = qScopeGuard([this, was]() { m_app->resize(was); });
+    if (!m_app->isVisible())
+        m_app->show();                  // run by itself: the footer is laid out only when shown
+    m_app->resize(1920, 1000);
+    m_app->statusBar()->clearMessage();
     m_app->setFooterChipShown(App::FooterGrandMaster, true);
-    QVERIFY(!m_app->m_statusGrandMasterBox->isHidden());
+    QWidget *gmBox = m_app->m_statusGrandMasterBox;
+    auto laidOut = [this, gmBox]() {
+        m_app->fitFooterNow();
+        m_app->statusBar()->layout()->activate();
+        return !gmBox->isHidden() && gmBox->width() >= gmBox->minimumSizeHint().width() && gmBox->width() > 20;
+    };
+    QTRY_VERIFY(laidOut());
 
-    QMenu *menu = rightClickFooter(m_app);
+    // On the chip: Hide for that item alone, not the whole list.
+    QMenu *menu = rightClickFooter(m_app, gmBox->geometry().center());
     QVERIFY(menu != nullptr);
-    QAction *gm = menu->findChild<QAction *>("footerChipGrandMaster");
-    if (gm == nullptr)
-        for (QAction *a : menu->actions())
-            if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
-                gm = a;
-    QVERIFY(gm != nullptr);
-    QVERIFY(gm->isCheckable() && gm->isChecked() && gm->isEnabled());
-    gm->trigger();
+    QCOMPARE(menu->actions().size(), 1);
+    QAction *hide = menu->findChild<QAction *>("footerHide");
+    QCOMPARE(hide->text(), QStringLiteral("Hide “Grand Master”"));
+    QVERIFY(hide->isEnabled());
+    hide->trigger();
     menu->close();
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
+    QVERIFY(gmBox->isHidden());
     QCOMPARE(QSettings().value("workspace/showFooterGM").toBool(), false);
-    {
-        // Settings says the same, and setting it there is the footer's choice too.
-        AppSettings dlg(m_app);
-        QCheckBox *box = dlg.findChild<QCheckBox *>("settingsFooterGrandMaster");
-        QVERIFY(box != nullptr);
-        QVERIFY(!box->isChecked());
-        QVERIFY(box->isEnabled());
-        box->setChecked(true);
-        dlg.accept();
-    }
-    QVERIFY(!m_app->m_statusGrandMasterBox->isHidden());
-    menu = rightClickFooter(m_app);
-    QVERIFY(menu != nullptr);
-    for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
-            QVERIFY(a->isChecked());
-    menu->close();
+    // It says where it went, and View ▸ Footer brings it back.
+    QVERIFY2(m_app->statusBar()->currentMessage().contains("View ▸ Footer"),
+             qPrintable(m_app->statusBar()->currentMessage()));
+    m_app->statusBar()->clearMessage();
+    QAction *item = viewFooterItem(m_app, "gm");
+    QVERIFY(item != nullptr && item->isEnabled() && !item->isChecked());
+    item->trigger();
+    QVERIFY(!gmBox->isHidden());
+    QVERIFY(viewFooterItem(m_app, "gm")->isChecked());
 
-    // Off for the show: greyed in both, saying where it is turned on.
-    QVERIFY(chooseFeatures(m_app, { { "Grand Master", false } }));
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
-    menu = rightClickFooter(m_app);
+    // On an item's icon: the same item.
+    QCoreApplication::processEvents();
+    m_app->fitFooterNow();
+    m_app->statusBar()->layout()->activate();
+    FooterBadge *badge = m_app->footerBadge(QStringLiteral("saved"));
+    QVERIFY(badge != nullptr && badge->isVisibleTo(m_app->statusBar()));
+    QCOMPARE(m_app->footerItemAt(badge->geometry().center()), QStringLiteral("saved"));
+
+    // A safety item says it can't be hidden.
+    menu = m_app->footerItemMenu(QStringLiteral("hazard"), QPoint(), false);
     QVERIFY(menu != nullptr);
-    bool seen = false;
-    for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
-        {
-            seen = true;
-            QVERIFY(!a->isEnabled());
-            QVERIFY2(a->toolTip().contains("Tabs & Features"), qPrintable(a->toolTip()));
-        }
-    QVERIFY(seen);
-    menu->close();
-    {
-        AppSettings dlg(m_app);
-        QCheckBox *box = dlg.findChild<QCheckBox *>("settingsFooterGrandMaster");
-        QVERIFY(box != nullptr && !box->isEnabled());
-        dlg.reject();
-    }
+    hide = menu->findChild<QAction *>("footerHide");
+    QVERIFY(!hide->isEnabled());
+    QCOMPARE(hide->text(), QStringLiteral("“Hazards” Can't Be Hidden"));
+    delete menu;
+
+    // Show Review keeps its own actions, above Hide.
+    menu = m_app->footerItemMenu(QStringLiteral("review"), QPoint(), false);
+    QVERIFY(menu != nullptr);
+    QVERIFY(menu->actions().size() > 1);
+    QCOMPARE(menu->actions().last()->objectName(), QStringLiteral("footerHide"));
+    delete menu;
+
+    // The bare footer has no menu.
+    QVERIFY(m_app->footerItemMenu(QString(), QPoint(), false) == nullptr);
+
+    // The right button never does what a click does: STAGE / Ready opens nothing.
+    QWidget *mode = m_app->m_statusModeLabel;
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(2, 2), mode->mapToGlobal(QPointF(2, 2)),
+                      Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QVERIFY(m_app->eventFilter(mode, &press));
+
+    // Off for the show: greyed in View ▸ Footer, saying so and where it is turned on.
+    QVERIFY(chooseFeatures(m_app, { { "Grand Master", false } }));
+    QVERIFY(gmBox->isHidden());
+    item = viewFooterItem(m_app, "gm");
+    QVERIFY(!item->isEnabled());
+    QCOMPARE(item->text(), QStringLiteral("Grand Master (off for this show)"));
+    QVERIFY2(item->toolTip().contains("Tabs & Features"), qPrintable(item->toolTip()));
+}
+
+void AppViews_Test::viewFooterSaysWhatHasNothingToShow()
+{
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    // No control surface in the show: ticked, and the menu says why it isn't in the footer.
+    QVERIFY(m_app->footerChip(QStringLiteral("surfaces"))->isHidden());
+    QAction *item = viewFooterItem(m_app, "surfaces");
+    QVERIFY(item != nullptr && item->isChecked());
+    QCOMPARE(item->text(), QStringLiteral("Control surfaces (nothing to show now)"));
+    // One that is there reads plainly.
+    QCOMPARE(viewFooterItem(m_app, "saved")->text(), QStringLiteral("Saved / unsaved"));
 }
 
 void AppViews_Test::tabsAndFeaturesShots()
@@ -5917,7 +5957,7 @@ void AppViews_Test::tabsAndFeaturesShots()
         }
         // The footer's right-click, over the window's foot.
         QPixmap foot = m_app->grab();
-        if (QMenu *menu = rightClickFooter(m_app))
+        if (QMenu *menu = rightClickFooter(m_app, m_app->m_statusGrandMasterBox->geometry().center()))
         {
             settle();
             const QPixmap m = menu->grab();
@@ -7266,6 +7306,7 @@ void AppViews_Test::operateLocksThePatchTabsAndTheirDesignButtonAsksForThePin()
     QVERIFY(!cl->bar()->isVisibleTo(tabs->widget(conn)) && !fl->bar()->isVisibleTo(tabs->widget(fix)));
 
     doc->operateSettings()->setPin("2468");
+    doc->operateSettings()->setLockDesign(true);
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(tabs->tabText(conn).contains(lockGlyph));
@@ -7323,6 +7364,10 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
         QCheckBox *remote = dlg.findChild<QCheckBox *>("showSettingsRemoteGo");
         QVERIFY(remote != nullptr && !remote->isChecked());
         remote->setChecked(true);
+        // Setting a PIN never ticks the Design lock: it is ticked by hand
+        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
+        QVERIFY(lock != nullptr && lock->isEnabled() && !lock->isChecked());
+        lock->setChecked(true);
         // The PIN is in the show at once (its own step, Cancel takes it back); the rest waits for OK
         QVERIFY(doc->operateSettings()->hasPin());
         QVERIFY(!doc->operateSettings()->remoteGo());
@@ -7333,6 +7378,8 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QVERIFY(doc->operateSettings()->checkPin("2468"));
     QVERIFY(doc->operateSettings()->openInOperate());
     QVERIFY(doc->isModified());
+
+    QVERIFY(doc->operateSettings()->locksDesign());
 
     // Operate: locked. No settings, no Live Edit
     m_app->slotModeOperate();
@@ -7381,6 +7428,74 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QVERIFY(!doc->isModified());
     ShowSettingsDialog::testAnswers() = { "2468" };
     m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+}
+
+/* His report 2026-12-25 ("this latest build won't come out of operate", "it
+   was locked on a pin"): a PIN set for the spotters' phones held the show in
+   Operate. The lock is off unless ticked, in a show saved by an older build
+   too: no way out at the computer asks for the PIN. The web page's does. */
+void AppViews_Test::aPinAloneNeverHoldsTheShowInOperate()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowSettingsDialog::setTestMode(true);
+    auto cleanup = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        m_app->doc()->operateSettings()->setPin(QString());
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+
+    // A show saved by a build before the change: a PIN and no LockDesign
+    QTemporaryDir dir;
+    const QString path = dir.filePath("spotters.qlcc");
+    doc->operateSettings()->setPin("2468");
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray xml = f.readAll();
+        f.close();
+        QVERIFY(xml.contains(" LockDesign=\"0\""));     // so an older build does not lock it
+        xml.replace(" LockDesign=\"0\"", "");
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(f.write(xml), qint64(xml.size()));
+    }
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(doc->operateSettings()->hasPin());
+    QVERIFY(!doc->operateSettings()->locksDesign());
+    QVERIFY(!doc->isModified());
+
+    // A wrong PIN waits as the answer: a prompt anywhere would take it and stay
+    ShowSettingsDialog::testAnswers() = { "1111" };
+    m_app->startInOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(m_app->m_liveEditAction->isEnabled());
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    m_app->startInOperate();
+    m_app->slotModeRehearsal();
+    QVERIFY(doc->isRehearsalMode());
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    m_app->startInOperate();
+    emit doc->controlMap()->modeSwitchAsked(false);         // a board's key
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QCOMPARE(ShowSettingsDialog::testAnswers(), QStringList({ "1111" }));
+
+    // The web page's toggle asks here: wrong or Cancel stays, the PIN goes
+    m_app->startInOperate();
+    m_app->slotModeToggleFromWeb();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(ShowSettingsDialog::testAnswers().isEmpty());
+    m_app->slotModeToggleFromWeb();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    m_app->slotModeToggleFromWeb();
     QCOMPARE(doc->mode(), Doc::Design);
 }
 
@@ -7547,6 +7662,9 @@ void AppViews_Test::liveEditFollowsTheLockInOperate()
     // running stops. It goes: on again.
     capture->setChecked(true);
     doc->operateSettings()->setPin("2468");
+    QVERIFY(liveEdit->isEnabled());             // a PIN alone locks nothing
+    QVERIFY(capture->isChecked());
+    doc->operateSettings()->setLockDesign(true);
     QVERIFY(doc->operateSettings()->locksDesign());
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(!liveEdit->isEnabled());
@@ -7810,8 +7928,8 @@ void AppViews_Test::teachingModeIsGuardedByThePin()
     }
     QVERIFY(!doc->teachingSettings()->holdShowControlInBlind());
 
-    // The lock-Design box is only for a show with a PIN, and off keeps the
-    // PIN for Teaching alone: a student can still leave Operate
+    // The lock-Design box is only for a show with a PIN, and off unless
+    // ticked: a student can still leave Operate
     QVERIFY(doc->operateSettings()->hasPin());
     QVERIFY(!doc->operateSettings()->locksDesign());
 }
@@ -7971,6 +8089,7 @@ void AppViews_Test::aStudentHandoutIsACopy()
 
     // The teacher's own show: a PIN that locks Design, opens in Operate, no Teaching
     doc->operateSettings()->setPin("1111");
+    doc->operateSettings()->setLockDesign(true);
     doc->operateSettings()->setOpenInOperate(true);
     const QString master = dir.filePath("Master.qlcc");
     QCOMPARE(m_app->saveXML(master), QFile::NoError);

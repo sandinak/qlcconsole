@@ -587,6 +587,9 @@ private slots:
     void aUWallIsDrawnRoundItsFrontWithItsTop();
     void aRoundedStageFrontIsDrawnAndLitRoundItsCurve();
     void aBeamPastTheEndOfTheCycStillWashesIt();
+    /** A pool across a riser's edges is lit right up to each of them, on the
+     *  top, the face and the deck below, wherever the beam has moved to. */
+    void aPoolRunsRightUpToARisersEdges();
     void rotatingASelectionTurnsItAboutItsMiddle();
     void aTurnedDeckIsDrawnAndLitWhereItIs();
     void aSilkFlameRisesOnlyWhenItsRelayIsOn();
@@ -965,6 +968,7 @@ private slots:
     void aClosedShutterEmitsNothingAStrobeStillDoes();
     void aLampWithNoColourEmitsNothingNotBlack();
     void everyColourModelTheEngineDefinesIsRead();
+    void aCmyMoverIsDrawnThroughItsWheelInBothViews();
     void pixelBarDrawsEachPixelInItsOwnColour();
     /** A new or opened show deletes the stage targets while the Doc is still
      *  emitting; the view's target items go first, so nothing reads a freed

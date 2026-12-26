@@ -286,7 +286,9 @@ cue's fade, or at once if it has none
 
 **Heads never run on.** An effect that moves heads never outlasts its cue.
 From wherever they are, with no jump, the heads go to the next cue's
-position on the cue's fade.
+position on the cue's fade in. If that position look has a fade time, delay
+or curve of its own ([Fade curves and delays](show-tree.md#fade-curves-and-delays)),
+the heads follow those.
 
 ### Make a layer
 
@@ -1140,8 +1142,8 @@ beat** chooses how the beat shows: a **Blink**, a **Bar across each beat**
 beat**, and **Show the beat** chooses when: **Only while something on it
 plays** (the default: a look, chase or effect on that master, or on one
 following it, is running), or **Always**. Click one to open this window at
-that master. Right-click the footer and untick **Speed Masters** to put
-them away (the same as **Settings ▸ Appearance ▸ Show the speed masters**). With more than eight in use the names are
+that master. Untick **Speed Masters** in **View ▸ Footer** to put
+them away (or right-click them and choose **Hide**). With more than eight in use the names are
 shortened (an unnamed one shows its number, "S9"); the tooltip has it all.
 
 **What runs on a master** — choose **Speed** in any of these; the

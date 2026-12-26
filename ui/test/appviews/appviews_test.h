@@ -215,7 +215,8 @@ private slots:
     /** Q293: a right-click on the footer shows or hides a chip, the same
      *  setting Settings ▸ Appearance shows; a chip whose feature is off for
      *  the show is greyed in both. */
-    void rightClickingTheFooterTogglesAChip();
+    void rightClickingAFooterItemHidesIt();
+    void viewFooterSaysWhatHasNothingToShow();
     /** Q293 pictures (QLC_SHOT_DIR): Tabs & Features over the window and the
      *  footer's right-click menu, at three sizes. */
     void tabsAndFeaturesShots();
@@ -327,6 +328,7 @@ private slots:
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit
      *  off) until it's given; "Open in Operate" opens the saved show there. */
     void aPinKeepsTheShowInOperate();
+    void aPinAloneNeverHoldsTheShowInOperate();
     void operateStaysOnTheTabInFront();
     void operateOffersBeforeTheHouseOpensFirst();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button

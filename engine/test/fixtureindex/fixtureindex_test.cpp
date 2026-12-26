@@ -19,6 +19,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QDirIterator>
+#include <QTimeZone>
 #include <QtTest>
 
 #include "qlcfixturedefcache.h"
@@ -230,6 +231,20 @@ void FixtureIndex_Test::fileNamesAreSafe()
     const QString name = FixtureIndex::fileName(e);
     QCOMPARE(name, QStringLiteral("U-King-Par-Light-B262.qxf"));
     QVERIFY(!name.contains(QLatin1Char('/')));
+}
+
+void FixtureIndex_Test::aListOverAWeekOldIsStale()
+{
+    FixtureIndex index;
+    QVERIFY(index.parse(indexJson(QJsonArray{})));   // generated 2026-12-16T04:17:00Z
+    QCOMPARE(index.generatedAt(), QDateTime(QDate(2026, 12, 16), QTime(4, 17), QTimeZone::UTC));
+    QVERIFY(!index.isStale(QDateTime(QDate(2026, 12, 20), QTime(12, 0), QTimeZone::UTC)));
+    QVERIFY(index.isStale(QDateTime(QDate(2026, 12, 24), QTime(12, 0), QTimeZone::UTC)));
+    // An index that doesn't say when it was built counts as stale.
+    QByteArray undated = indexJson(QJsonArray{});
+    undated.replace("2026-12-16T04:17:00Z", "");
+    QVERIFY(index.parse(undated));
+    QVERIFY(index.isStale(QDateTime(QDate(2026, 12, 17), QTime(0, 0), QTimeZone::UTC)));
 }
 
 /* The CI index gate's engine leg: with QLC_FIXTURE_INDEX_DIR set to a built

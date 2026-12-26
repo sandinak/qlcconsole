@@ -515,8 +515,8 @@ show was opened without it:
   seconds anyway.
 - **Another desk's device is not news either.** A show written on another
   computer keeps that computer's controllers and boards. One **this
-  computer has never had** is not missing here: no notice, nothing in the
-  footer, and **Connections ▸ Devices** says *another desk's or venue's —
+  computer has never had** is not missing here: no notice, no warning in the
+  footer (a control surface is named there in grey), and **Connections ▸ Devices** says *another desk's or venue's —
   not used here, kept for it*. Its patch is saved unchanged, so
   the show works again where it came from. Once it has been connected here
   it is this computer's too, and said when it goes, as above (see
