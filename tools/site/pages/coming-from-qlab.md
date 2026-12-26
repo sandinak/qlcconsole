@@ -22,7 +22,7 @@ and its cues call the lights by number; light cues are made again here.
 | A cue number | A **cue number**, in numbers and dots: 12, 12.5, 1.0.2 |
 | An instrument, a light group | A **fixture**, a **fixture group** |
 | A light cue that leaves other lights as they were | A **tracking** cue list, with **Block** and **Cue-only** when you want them |
-| Esc, to panic | **Stop all**: ⌘⇧Esc (Ctrl+Shift+Backspace). Esc on its own never stops the lights |
+| Esc, to panic | **Stop all**: ⌘⇧Esc (Ctrl+Shift+<wbr>Backspace). Esc on its own never stops the lights |
 
 ![The Run tab in Operate: the cue on standby in the list, what it changes, and GO, Back, Pause and Stop underneath](../../../docs/images/run-tab-standby.png)
 

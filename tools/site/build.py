@@ -852,7 +852,25 @@ def _cards(src_file, boards):
     return "\n".join(out) + "\n"
 
 
+# On every "Coming from" page of a system with no importer: how a show is
+# made again, and where to read on. One text, so the pages can't drift apart.
+REBUILD = """Then make it again here:
+
+1. **Patch the lights.** Add each model with how many you have, and give them
+   the addresses they already have. The rig's cabling stays as it is.
+2. **Make the groups,** with the names you're used to.
+3. **Make the palettes:** colours, positions and beams.
+4. **Write the cues** in the **Show Tree**. Set **Numbering** to **Free
+   numbers** and keep the numbers your stage manager calls.
+5. **Watch it through** in the Rig Overview, then on the rig."""
+MOREHELP = ("In full, in the user guide: [Getting started](../../../docs/features/getting-started.md) · "
+            "[Fixtures](../../../docs/features/fixture-manager.md) · "
+            "[Show Tree](../../../docs/features/show-tree.md). "
+            "Know another desk too? [Coming from another system](/getting-started/coming-from/).")
+
+
 def page_html(meta, body, src):
+    body = body.replace("{{REBUILD}}", REBUILD).replace("{{MOREHELP}}", MOREHELP)
     board = meta.get("layout") and next((b for b in BOARDS if b["file"] == src), None)
     if board:
         body = body.replace("{{BOARD}}", board_facts(board)) + "\n" + board_footer(board)
@@ -1236,10 +1254,11 @@ pages = [
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
                      + md(section(readme, "Getting started"), "README.md")
                      + '<h2 id="documentation">Where to go next</h2><ul>'
+                       '<li><a href="/getting-started/first-rig/">Your first rig</a>: four lights and a USB interface, from the shopping list to GO.</li>'
                        '<li><a href="/guide/">User guide</a>: every feature, the same pages as the in-app help.</li>'
                        f'<li><a href="{COURSE}">The course</a>: lessons from the first cue to a real show.</li>'
-                       '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li>'
-                       '<li><a href="/getting-started/coming-from-qlab/">Coming from QLab</a>: its words, and QLab calling the lights.</li></ul>')},
+                       '<li><a href="/getting-started/coming-from/">Coming from another system</a>: QLC+ 4, Eos, QLab, '
+                       'grandMA3, MagicQ, Titan, ONYX or Lightkey, each on one page.</li></ul>')},
     # Coming from QLC+ 4 is tools/site/pages/coming-from-qlc-4.md: the site's
     # short version (tables, one picture); the help's full one is on GitHub.
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
