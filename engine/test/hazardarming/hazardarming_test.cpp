@@ -56,6 +56,7 @@
 #include "mastertimer.h"
 #include "showcontrol.h"
 #include "showreview.h"
+#include "surfaceautopatch.h"
 #include "showoperate.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
@@ -459,12 +460,12 @@ void HazardArming_Test::aBurstFiresOnlyWhileHeld()
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
     K *k = m_doc->outputRuleKeeper();
     m_doc->setMode(Doc::Operate);
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: SAFE"));
     go();                                   // the preset
     waitForCheck();
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
     QVERIFY(k->hazardHeld());
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: HELD · CO2 jet spotter READY — fires with the GO"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: HOLD DOWN · CO2 jet spotter READY — fires with the GO"));
     go();                                   // the blast, held
     waitForCheck();
     QCOMPARE(at("CO2 jet"), 255);
@@ -475,7 +476,7 @@ void HazardArming_Test::aBurstFiresOnlyWhileHeld()
     tick(1);
     QCOMPARE(at("CO2 jet"), 0);
     // Cut for its cue; the hazer the cue reached unarmed said skipped.
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · CO2 jet cut by its spotter — stays off "
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: SAFE · CO2 jet cut by its spotter — stays off "
                                                  "until the next standby call · Hazer skipped — not armed"));
     // Spotter may resume is off (the default): held again, it stays off.
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
@@ -582,7 +583,7 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     tick(1);
     QCOMPARE(at("Hazer"), 0);
     QVERIFY(!k->hazardsArmed());
-    QVERIFY(k->hazardChipText().startsWith(QStringLiteral("Hazards: DISARMED")));
+    QVERIFY(k->hazardChipText().startsWith(QStringLiteral("Hazards: SAFE")));
     QVERIFY(m_pmj->release(QStringLiteral("3-Down")));
     // Armed again: nothing until a cue sets it.
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
@@ -1022,7 +1023,7 @@ void HazardArming_Test::stopsAndOpeningDisarm()
     QCOMPARE(at("Hazer"), 0);
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardHeld());
-    QVERIFY(k->hazardChipText().startsWith(QStringLiteral("Hazards: DISARMED")));
+    QVERIFY(k->hazardChipText().startsWith(QStringLiteral("Hazards: SAFE")));
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // still down: not a hold
     QVERIFY(!k->hazardHeld());
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
@@ -1928,6 +1929,56 @@ void HazardArming_Test::showReviewSaysWhatIsMissing()
     QVERIFY(m_doc->deskRecord()->reviewLines().filter(QStringLiteral("Hazard hold: PMJ Black 1")).size() == 1);
 }
 
+/* The owner, 2026-12-24: a board this computer doesn't use (said on its
+   missing-board warning) stops warning; but a Hazard kill learned on it
+   can't be pressed, so it is still named by Show Review, and the Board
+   operator's hazards are not armed until a Kill can be pressed. */
+void HazardArming_Test::aKillOnABoardNotUsedHereRefusesArming()
+{
+    const QString gone = QStringLiteral("USB2.0-MIDI Port 1");
+    auto cleanup = qScopeGuard([gone]() {
+        QSettings s;
+        for (const char *k : { "surfaces/seen/", "surfaces/seenAt/", "surfaces/lastLive/", "surfaces/notHere/" })
+            s.remove(QLatin1String(k) + gone);
+    });
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    D *desk = m_doc->deskRecord();
+    K *k = m_doc->outputRuleKeeper();
+    QVERIFY(k->armRefusal().isEmpty());
+    const D::Binding kill = desk->binding(D::HazardKill);
+    D::Binding away = kill;
+    away.identity = QStringLiteral("midi:") + gone;
+    away.device = gone;
+    QVERIFY(desk->setBinding(D::HazardKill, away));
+    QCOMPARE(desk->state(D::HazardKill), D::NotConnected);
+    // Simply away: missing, said as before.
+    SurfaceAutoPatch::markSeenHere(gone);
+    QVERIFY(desk->awayReason(D::HazardKill).isEmpty());
+    QCOMPARE(desk->stateText(D::HazardKill), QStringLiteral("USB2.0-MIDI Port 1 is not connected"));
+    // Not used on this computer: the reason, and still dead for Show Review.
+    SurfaceAutoPatch::setNotUsedHere(gone, true);
+    desk->awayChanged();
+    QCOMPARE(desk->awayReason(D::HazardKill), QStringLiteral("Not used on this computer"));
+    QCOMPARE(desk->stateText(D::HazardKill),
+             QStringLiteral("USB2.0-MIDI Port 1 is not connected (not used on this computer)"));
+    QCOMPARE(desk->deadHazardRoles(), QList<D::Role>() << D::HazardKill);
+    // Nothing arms while the Kill can't be pressed: the desk's Arm says why in the log.
+    QVERIFY2(!k->armRefusal().isEmpty(), "a Kill nobody can press let the hazards arm");
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY2(k->hazardLog().join('\n').contains(QStringLiteral("Arm refused: Hazard kill can't be pressed")),
+             qPrintable(k->hazardLog().join('\n')));
+    // A Kill that can be pressed again: arming works.
+    QVERIFY(desk->setBinding(D::HazardKill, kill));
+    QVERIFY(k->armRefusal().isEmpty());
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(m_pmj->tap(QStringLiteral("3-Down")));
+    QVERIFY(!k->hazardsArmed());
+}
+
 void HazardArming_Test::everyEventIsLogged()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
@@ -2293,7 +2344,7 @@ void HazardArming_Test::aVcOrTestStepNeverFires()
     tick(5);
     waitForCheck();
     QCOMPARE(at("CO2 jet"), 0);
-    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet held — fire it from Run")),
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet skipped — fire it from Run")),
              qPrintable(k->hazardSkippedText()));
     ch->stop(FunctionParent(FunctionParent::ManualVCWidget, 7));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
@@ -2540,7 +2591,7 @@ void HazardArming_Test::aStepFromAnotherRouteNeverFires()
     waitForCheck();
     QCOMPARE(m_chaser->currentStepIndex(), 1);
     QCOMPARE(at("Hazer"), 0);
-    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer held — fire it from Run")),
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — fire it from Run")),
              qPrintable(k->hazardSkippedText()));
     m_doc->setMode(Doc::Design);
 }
@@ -2971,9 +3022,9 @@ void HazardArming_Test::theNextCueFiringABurstIsCalled()
     QCOMPARE(k->hazardsCalled(), QList<quint32>() << jet);
     QCOMPARE(k->hazardHoldCall(jet), K::CallStandby);
     QCOMPARE(k->hazardCallText(), call);
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · ") + call);
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: ") + call);
     // The footer's lines, longest first: the state word in the shortest.
-    QCOMPARE(k->hazardChipVariants(), QStringList({ QStringLiteral("Hazards: DISARMED · Call CO2 jet: STANDBY"),
+    QCOMPARE(k->hazardChipVariants(), QStringList({ QStringLiteral("Hazards: Call CO2 jet: STANDBY"),
                                                     QStringLiteral("Hazards: CO2 jet STANDBY"),
                                                     QStringLiteral("Hazards: STANDBY") }));
     // Once, in the hazard log and the Hold's board's log.
@@ -4213,16 +4264,17 @@ void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
     const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
     QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    m_doc->setMode(Doc::Operate);       // Design says SAFE (Design) whatever is armed
     QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
     QVERIFY(!k->anyHazardArmed());
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: SAFE"));
     // One of two: the hazer stays dark, so nothing says ARMED (it did, 2026-12-23).
     QVERIFY(k->setSpotterArmed(one, true));
     QVERIFY(k->hazardsArmed() && !k->armedFor(hazer));
     QVERIFY(!k->anyHazardArmed());
     QVERIFY(k->hazardState() != K::HazardsArmed);
     QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 1 armed, waiting for Spotter 2"));
-    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · waiting for Spotter 2"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: waiting for Spotter 2"));
     // Both.
     QVERIFY(k->setSpotterArmed(two, true));
     QVERIFY(k->anyHazardArmed());
@@ -7665,18 +7717,18 @@ void HazardArming_Test::theFooterSaysEachStateShort()
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // down before the call
     go();
     waitForCheck();
-    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HELD · CO2 jet REFUSED: let go, press again"));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HOLD DOWN · CO2 jet REFUSED: let go, press again"));
     QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: REFUSED"));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
-    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: DISARMED · Call CO2 jet: STANDBY"));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: Call CO2 jet: STANDBY"));
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
-    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HELD · CO2 jet READY"));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HOLD DOWN · CO2 jet READY"));
     QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: READY"));
     go();
     waitForCheck();
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     tick(1);
-    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: DISARMED · CO2 jet CUT · Hazer skipped — not armed"));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: SAFE · CO2 jet CUT · Hazer skipped — not armed"));
     QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: CUT"));
     m_doc->setMode(Doc::Design);
 }

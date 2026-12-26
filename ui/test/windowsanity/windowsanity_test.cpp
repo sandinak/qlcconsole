@@ -89,16 +89,19 @@
 #include "venuefromshowdialog.h"
 #include "surfacesetupdialog.h"
 #include "preshowcheck.h"
+#include "cuechooser.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "padpairinghelp.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
 #include "cuecallsdialog.h"
@@ -446,6 +449,9 @@ QList<Row> windows()
                 })
          << row("NetworkTopologyDialog", QStringLiteral("Network Topology"),
                 [](App *a) { studio(a)->slotEditNetworkNode(0); })
+         << row("CueChooser", QStringLiteral("Choose a Cue"),
+                // Use in Cue ▸ Choose a Cue…, on any light's right-click.
+                [](App *a) { CueChooser::choose(a->m_doc, QStringLiteral("Front Wash"), a); })
          << row("PatchListDialog", QStringLiteral("Patch List"),
                 [](App *a) {
                     // The plot's More menu (a tool button's menu).
@@ -505,11 +511,26 @@ QList<Row> windows()
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::HazardsTab); })
          << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces, Boards"),
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab); })
+         // Control ▸ Control Surfaces… ▸ Add…, under the list: over that window.
+         << row("AddBoardDialog", QStringLiteral("Add a board"), [](App *a) {
+                ControlSurfacesWindow *w = ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab);
+                if (w != nullptr)
+                    w->boards()->addButton()->click();
+            })
          // A board this computer has not seen is plugged in: "Set up APC40 on this computer?" (board Q398 A).
          << row("NewBoardDialog", QStringLiteral("New board"), [](App *a) {
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A game pad not connected: How to Connect… on the amber line (App::showInputDeviceNotice()).
+         << row("PadPairingHelp", QStringLiteral("Connect a DualSense"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("DualSense Wireless Controller"),
+                                     QStringLiteral("dualsense"));
+            })
+         << row("PadPairingHelp", QStringLiteral("Connect an Xbox controller"), [](App *a) {
+                PadPairingHelp::open(a->doc(), a, 0, QStringLiteral("Xbox Wireless Controller"),
+                                     QStringLiteral("xbox"));
             })
          // A board set up whose keys do other jobs than their printed names (the X-Touch's
          // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).

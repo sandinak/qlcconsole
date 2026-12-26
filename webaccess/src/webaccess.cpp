@@ -403,7 +403,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
             // <widgetId>|<functionId>|<functionType>|<functionName>
             wsAPIMessage.append(QString("%1|").arg(wID));
 
-            quint32 fID = 0;
+            quint32 fID = Function::invalidId();    // 0 is a function's, the first made
 
             if (widget != NULL)
             {
@@ -453,7 +453,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
                 }
             }
 
-            Function *f = (fID != 0) ? m_doc->function(fID) : NULL;
+            Function *f = m_doc->function(fID);
             if (f != NULL)
                 wsAPIMessage.append(QString("%1|%2|%3").arg(f->id()).arg(f->typeString()).arg(f->name()));
             else
@@ -583,9 +583,10 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
             quint32 chNum = cmdList[2].toUInt() - 1;
             m_sd->resetChannel(chNum);
             wsAPIMessage = "QLC+API|getChannelsValues|";
+            // The page the channel is on: the console may be on another
+            const int perPage = qMax(1, m_sd->getSlidersNumber());
             wsAPIMessage.append(WebAccessSimpleDesk::getChannelsMessage(
-                                m_doc, m_sd, m_sd->getCurrentUniverseIndex(),
-                                (m_sd->getCurrentPage() - 1) * m_sd->getSlidersNumber(), m_sd->getSlidersNumber()));
+                                m_doc, m_sd, chNum >> 9, int(chNum & 0x01FF) / perPage * perPage, perPage));
         }
         else if (apiCmd == "sdResetUniverse")
         {
@@ -691,7 +692,12 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
                 else if (cmdList[1] == "NEXT")
                     cue->slotNextCue();
                 else if (cmdList[1] == "STEP" && argc >= 3)
-                    cue->slotCurrentStepChanged(cmdList[2].toInt());
+                {
+                    // A page opened before the list got shorter names a row that is gone
+                    const int step = cmdList[2].toInt();
+                    if (cue->chaser() != nullptr && step >= 0 && step < cue->chaser()->stepsCount())
+                        cue->slotCurrentStepChanged(step);
+                }
                 else if (cmdList[1] == "CUE_STEP_NOTE" && argc >= 4)
                     cue->slotStepNoteChanged(cmdList[2].toInt(), cmdList[3]);
                 else if (cmdList[1] == "CUE_SHOWPANEL" && argc >= 3)
@@ -964,7 +970,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
     }
     else if (what == QLatin1String("hit"))
     {
-        // QLC+RUN|hit[|<hit id>]: the armed hit when no id is given
+        // QLC+RUN|hit[|<hit id>]: the H1 of the cue that is on when no id is given
         bool ok = true;
         const quint32 id = cmdList.count() > 2 ? cmdList.at(2).toUInt(&ok) : UINT_MAX;
         if (!ok)
@@ -1202,6 +1208,8 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     }
     else if (what == QLatin1String("kill"))
         result = m_spotter->kill(conn);
+    else if (what == QLatin1String("place"))
+        result = m_spotter->inPlace(conn, cmdList.value(2).toUInt());
     else
         return;
     QString answer;
@@ -1214,6 +1222,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
         case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
+        case WebAccessSpotter::NotAsked:      answer = QStringLiteral("over"); break;
         case WebAccessSpotter::NotYet:        answer = QStringLiteral("wait"); break;
     }
     // The hold's answer as it always was; ARM's and KILL's their own.
@@ -1304,11 +1313,16 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             conn->webSocketWrite(QStringLiteral("CREW|alive"));
         return;
     }
-    if (what == QLatin1String("ack"))
+    if (what == QLatin1String("ack") || what == QLatin1String("done"))
     {
-        bool ok = false;
-        const quint32 cue = cmdList.value(2).toUInt(&ok);
-        const WebAccessCrew::Result r = ok ? m_crew->acknowledge(conn, cue) : WebAccessCrew::NoCall;
+        // QLC+CREW|ack|<cue id>; QLC+CREW|done|<fixture>|<call>: a move by hand is made
+        bool ok = false, callOk = true;
+        const quint32 id = cmdList.value(2).toUInt(&ok);
+        const bool done = what == QLatin1String("done");
+        const quint32 call = done ? cmdList.value(3).toUInt(&callOk) : 0;
+        const WebAccessCrew::Result r = !ok || !callOk ? WebAccessCrew::NoCall
+                                        : done ? m_crew->moveDone(conn, id, call)
+                                               : m_crew->acknowledge(conn, id);
         QString answer;
         switch (r)
         {
@@ -1318,7 +1332,17 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             case WebAccessCrew::BadPair:
             case WebAccessCrew::NoCall:    answer = QStringLiteral("nocall"); break;
         }
-        conn->webSocketWrite(QStringLiteral("CREW|ackack|") + answer);
+        conn->webSocketWrite((done ? QStringLiteral("CREW|doneack|") : QStringLiteral("CREW|ackack|")) + answer);
+        return;
+    }
+    if (what == QLatin1String("place"))
+    {
+        // "Yes, I'm in place", for the ready check it names.
+        const WebAccessCrew::Result r = m_crew->inPlace(conn, cmdList.value(2).toUInt());
+        conn->webSocketWrite(QStringLiteral("CREW|placeack|")
+                             + (r == WebAccessCrew::Done      ? QStringLiteral("ok")
+                                : r == WebAccessCrew::NeedPin ? QStringLiteral("needpin")
+                                                              : QStringLiteral("over")));
     }
 }
 
@@ -1490,7 +1514,7 @@ QString WebAccess::getFrameHTML(VCFrame *frame)
                    "<img src=\"check.png\" title=\"" + tr("Enable/Disable frame") + "\" width=\"27\"></a>\n";
 
             m_JScode += "frameDisableState[" + QString::number(frame->id()) + "] = " + QString::number(frame->isDisabled() ? 1 : 0) + ";\n";
-            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)));
+            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)), Qt::UniqueConnection);
         }
 
         m_JScode += "framesWidth[" + QString::number(frame->id()) + "] = " + QString::number(origSize.width()) + ";\n";
@@ -1516,7 +1540,7 @@ QString WebAccess::getFrameHTML(VCFrame *frame)
             m_JScode += "framesCurrentPage[" + QString::number(frame->id()) + "] = " + QString::number(frame->currentPage()) + ";\n";
             m_JScode += "framesTotalPages[" + QString::number(frame->id()) + "] = " + QString::number(frame->totalPagesNumber()) + ";\n";
 
-            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)));
+            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)), Qt::UniqueConnection);
         }
         m_JScode += "\n";
         str += "</div>\n";
@@ -1599,7 +1623,7 @@ QString WebAccess::getSoloFrameHTML(VCSoloFrame *frame)
                    "<img src=\"check.png\" title=\"" + tr("Enable/Disable Solo frame") + "\" width=\"27\"></a>\n";
 
             m_JScode += "frameDisableState[" + QString::number(frame->id()) + "] = " + QString::number(frame->isDisabled() ? 1 : 0) + ";\n";
-            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)));
+            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)), Qt::UniqueConnection);
         }
 
         m_JScode += "framesWidth[" + QString::number(frame->id()) + "] = " + QString::number(origSize.width()) + ";\n";
@@ -1625,7 +1649,7 @@ QString WebAccess::getSoloFrameHTML(VCSoloFrame *frame)
 
             m_JScode += "framesCurrentPage[" + QString::number(frame->id()) + "] = " + QString::number(frame->currentPage()) + ";\n";
             m_JScode += "framesTotalPages[" + QString::number(frame->id()) + "] = " + QString::number(frame->totalPagesNumber()) + ";\n";
-            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)));
+            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)), Qt::UniqueConnection);
         }
         m_JScode += "\n";
         str += "</div>\n";
@@ -1691,9 +1715,9 @@ QString WebAccess::getButtonHTML(VCButton *btn)
             htmlEscaped(btn->caption()) + "</a>\n</div>\n";
 
     connect(btn, SIGNAL(stateChanged(int)),
-            this, SLOT(slotButtonStateChanged(int)));
+            this, SLOT(slotButtonStateChanged(int)), Qt::UniqueConnection);
     connect(btn, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotButtonDisableStateChanged(bool)));
+            this, SLOT(slotButtonDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1789,9 +1813,9 @@ QString WebAccess::getSliderHTML(VCSlider *slider)
     str += "</div>\n";
 
     connect(slider, SIGNAL(valueChanged(QString)),
-            this, SLOT(slotSliderValueChanged(QString)));
+            this, SLOT(slotSliderValueChanged(QString)), Qt::UniqueConnection);
     connect(slider, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotSliderDisableStateChanged(bool)));
+            this, SLOT(slotSliderDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1823,7 +1847,7 @@ QString WebAccess::getLabelHTML(VCLabel *label)
             htmlEscaped(label->caption()) + "</div>\n</div>\n";
 
     connect(label, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotLabelDisableStateChanged(bool)));
+            this, SLOT(slotLabelDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1862,7 +1886,7 @@ QString WebAccess::getAudioTriggersHTML(VCAudioTriggers *triggers)
     str += "</div></div>\n";
 
     connect(triggers, SIGNAL(captureEnabled(bool)),
-            this, SLOT(slotAudioTriggersToggled(bool)));
+            this, SLOT(slotAudioTriggersToggled(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1937,7 +1961,7 @@ void WebAccess::slotCuePlaybackStateChanged()
     QString stopButtonImage = "player_stop.png";
     bool stopButtonPaused = false;
 
-    if (chaser->isRunning()) {
+    if (chaser != NULL && chaser->isRunning()) {
         if (cue->playbackLayout() == VCCueList::PlayPauseStop) {
             if (chaser->isPaused()) {
                 playbackButtonImage = "player_play.png";
@@ -2143,7 +2167,7 @@ QString WebAccess::getCueListHTML(VCCueList *cue)
                     break;
                     case Chaser::PerStep:
                     {
-                        if (step->fadeOut == Function::infiniteSpeed())
+                        if (step->duration == Function::infiniteSpeed())
                             str += "<td>&#8734;</td>";
                         else
                             str += "<td>" + Function::speedToString(step->duration) + "</td>";
@@ -2241,25 +2265,23 @@ QString WebAccess::getCueListHTML(VCCueList *cue)
     m_JScode += "isDisableCue[" + QString::number(cue->id()) + "] = " + QString::number(cue->isDisabled()) + ";\n";
 
     connect(cue, SIGNAL(stepChanged(int)),
-            this, SLOT(slotCueIndexChanged(int)));
+            this, SLOT(slotCueIndexChanged(int)), Qt::UniqueConnection);
     connect(cue, SIGNAL(stepNoteChanged(int, QString)),
-            this, SLOT(slotCueStepNoteChanged(int, QString)));
+            this, SLOT(slotCueStepNoteChanged(int, QString)), Qt::UniqueConnection);
     connect(cue, SIGNAL(progressStateChanged()),
-            this, SLOT(slotCueProgressStateChanged()));
-    connect(cue, SIGNAL(sideFaderButtonChecked()),
-            this, SLOT(slotSideFaderButtonChecked(bool)));
+            this, SLOT(slotCueProgressStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(sideFaderButtonToggled()),
-            this, SLOT(slotCueShowSideFaderPanel()));
+            this, SLOT(slotCueShowSideFaderPanel()), Qt::UniqueConnection);
     connect(cue, SIGNAL(sideFaderValueChanged()),
-            this, SLOT(slotCueSideFaderValueChanged()));
+            this, SLOT(slotCueSideFaderValueChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(playbackButtonClicked()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(stopButtonClicked()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(playbackStatusChanged()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotCueDisableStateChanged(bool)));
+            this, SLOT(slotCueDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2299,7 +2321,7 @@ QString WebAccess::getClockHTML(VCClock *clock)
         str += "oncontextmenu=\"javascript:controlWatch(";
         str += QString::number(clock->id()) + ", 'R'); return false;\"";
         connect(clock, SIGNAL(timeChanged(quint32)),
-                this, SLOT(slotClockTimeChanged(quint32)));
+                this, SLOT(slotClockTimeChanged(quint32)), Qt::UniqueConnection);
     }
     else
     {
@@ -2333,7 +2355,7 @@ QString WebAccess::getClockHTML(VCClock *clock)
     str += "</a></div>\n";
 
     connect(clock, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotClockDisableStateChanged(bool)));
+            this, SLOT(slotClockDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2516,7 +2538,7 @@ QString WebAccess::getMatrixHTML(VCMatrix *matrix)
                 m_JScode += "m_initVal[" + slID + "] = "+QString::number(knob->value())+"; \n";
                 m_JScode += "m_isDragging[" + slID + "] = false;\n";
                 connect(matrix, SIGNAL(matrixControlKnobValueChanged(int, int)),
-                        this, SLOT(slotMatrixControlKnobValueChanged(int, int)));
+                        this, SLOT(slotMatrixControlKnobValueChanged(int, int)), Qt::UniqueConnection);
 
             }
         }
@@ -2528,11 +2550,11 @@ QString WebAccess::getMatrixHTML(VCMatrix *matrix)
     str += "</div>\n";
 
     connect(matrix, SIGNAL(sliderValueChanged(int)),
-            this, SLOT(slotMatrixSliderValueChanged(int)));
+            this, SLOT(slotMatrixSliderValueChanged(int)), Qt::UniqueConnection);
     connect(matrix, SIGNAL(mtxColorChanged(int)),
-            this, SLOT(slotMatrixColorChanged(int)));
+            this, SLOT(slotMatrixColorChanged(int)), Qt::UniqueConnection);
     connect(matrix, SIGNAL(animationValueChanged(QString)),
-            this, SLOT(slotMatrixAnimationValueChanged(QString)));
+            this, SLOT(slotMatrixAnimationValueChanged(QString)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2615,14 +2637,14 @@ QString WebAccess::getChildrenHTML(VCWidget *frame, int pagesNum, int currentPag
         if (lframe->multipageMode() && pagesNum > 0)
         {
             if (widget->page() < pagesHTML.count())
-            {
                 pagesHTML[widget->page()] += str;
-                if (restoreDisable)
-                    widget->setEnabled(false);
-            }
         }
         else
             unifiedHTML += str;
+
+        // Off on the console: looking at it from a browser doesn't turn it on
+        if (restoreDisable)
+            widget->setEnabled(false);
     }
 
     if (pagesNum > 0)
@@ -2692,7 +2714,7 @@ QString WebAccess::getGrandMasterSliderHTML()
     str += "</div>\n";
 
     connect(m_doc->inputOutputMap(), SIGNAL(grandMasterValueChanged(uchar)),
-            this, SLOT(slotGrandMasterValueChanged(uchar)));
+            this, SLOT(slotGrandMasterValueChanged(uchar)), Qt::UniqueConnection);
 
     return str;
 }

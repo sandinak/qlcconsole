@@ -26,6 +26,7 @@
 #include "showcontrol.h"
 #include "showoperate.h"
 #include "groupmasters.h"
+#include "hitbuttons.h"
 #include "fixturegroup.h"
 #include "effectscriptrunner.h"
 #include "inputoutputmap.h"
@@ -246,48 +247,38 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
     // Like a VC button: a hit fires in Operate only.
     if (m_doc->mode() != Doc::Operate)
         return WrongMode;
-    /* No id (the page's RT): what the console pad's RT fires -- a hit
-       assigned to RT where the show is, else the armed hit (Q439). An id
-       (a hit's own button): one of the armed hits. */
-    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
-    QList<quint32> tier = hitId == UINT_MAX && pad != nullptr ? pad->armedHits() : st->armedTier(st->allHits());
-    // A hit's own button: also the one put on RT where the show is (it is armed there).
-    if (hitId != UINT_MAX && pad != nullptr && !tier.contains(hitId) && pad->armedHits().contains(hitId))
-        tier = { hitId };
-    if (tier.isEmpty())
+    /* Armed where the show is, or on one of the pad's hit buttons now
+       (HitButtons: the page's own pad sends the hit of the button). */
+    // No id (Companion's "the cue's H1"): that one, never the next in line.
+    if (hitId == UINT_MAX)
+        hitId = st->hitOnButton(HitButtons::cueHit(1));
+    if (!st->allHits().contains(hitId))
         return NothingToDo;
-    if (hitId != UINT_MAX && !tier.contains(hitId))
+    if (!st->armedTier(st->allHits()).contains(hitId) && padHitRole(hitId) == GamepadRole::None)
         return NothingToDo;
-
-    /* RT's hits whose place has ended (no id): the pull only lets them go,
-       never plays a finished one-shot again -- as the console pad's. */
-    bool letGoOnly = false;
-    if (hitId == UINT_MAX && pad != nullptr && m_doc->controlMap() != nullptr)
-        m_doc->controlMap()->padRtHits(&letGoOnly);
-    // One running (a toggle on, or a one-shot still going): this lets it go.
-    for (quint32 h : tier)
-    {
-        if (hitId != UINT_MAX && h != hitId)
-            continue;
-        Function *f = m_doc->function(st->lookFunction(h));
-        if (f == nullptr || !f->isRunning())
-            continue;
-        EffectScriptRunner *esr = m_doc->effectScriptRunner();
-        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
-            return Done;
-        f->stop(FunctionParent::master());
-        return Done;
-    }
-    /* No id: the console pad's turn among several (one turn for both
-       pads), so the hit both name before a pull is the one it fires. */
-    const quint32 pick = hitId != UINT_MAX ? hitId : pad != nullptr ? pad->hitTurn() : tier.first();
-    Function *f = m_doc->function(st->lookFunction(pick));
+    Function *f = m_doc->function(st->lookFunction(hitId));
     if (f == nullptr)
         return NothingToDo;
-    if (hitId == UINT_MAX && pad != nullptr)
-        pad->nextHitTurn();
+    // One running (a toggle on, or a one-shot still going): this lets it go.
+    if (f->isRunning())
+    {
+        EffectScriptRunner *esr = m_doc->effectScriptRunner();
+        if (esr == nullptr || esr->oneShotState(f->id()) != 1 || !esr->restartOneShots(f->id()))
+            f->stop(FunctionParent::master());
+        return Done;
+    }
     f->start(m_doc->masterTimer(), FunctionParent::master());
     return Done;
+}
+
+GamepadRole::Role WebAccessRun::padHitRole(quint32 hitId) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const int job = st->hitButtonJob(hitId);
+    if (job == HitButtons::Nothing || st->hitOnButton(job) != hitId)
+        return GamepadRole::None;
+    const HitButtons::Button *b = m_doc->hitButtons()->buttonFor(HitButtons::padBoard(), job);
+    return b == nullptr ? GamepadRole::None : GamepadRole::Role(b->control);
 }
 
 WebAccessRun::Result WebAccessRun::blackout(const QString &what, bool unlocked)
@@ -531,8 +522,8 @@ QJsonObject WebAccessRun::padMap()
 {
     /* The pad's Run role (PadRun), as far as the page can do it, by the
        same rules: the arm a latch on LB + RB held; GO, Back, Sub GO and
-       Sub Back armed with the safety (LT) held; the armed hit on RT,
-       armed; the four together for the emergency stop. The rest (the walk, the voice) are the console's. */
+       Sub Back armed with the safety (LT) held; the hit buttons with RT
+       held (each hit's own button is in the state, "pad"); the four together for the emergency stop. The rest (the walk, the voice) are the console's. */
     QJsonObject map;
     const QString safety = GamepadRole::key(PadRun::safetyRole());
     for (GamepadRole::Role role : WebAccessGamepad::standardButtons())
@@ -547,7 +538,7 @@ QJsonObject WebAccessRun::padMap()
             case PadRun::Back:      what = QStringLiteral("back"); break;
             case PadRun::SubGo:     what = QStringLiteral("subgo"); break;
             case PadRun::SubBack:   what = QStringLiteral("subback"); break;
-            case PadRun::FireHit:   what = QStringLiteral("hit"); break;
+            case PadRun::FireHit:   what = QStringLiteral("hits"); break;
             default: continue;
         }
         QJsonObject e;
@@ -693,12 +684,7 @@ QByteArray WebAccessRun::stateJson() const
     const QList<quint32> hitIds = st->allHits();
     if (!hitIds.isEmpty())
     {
-        QList<quint32> tier = st->armedTier(hitIds);
-        // What the pad's RT fires (a hit put on RT, Q439) is armed too.
-        if (m_doc->programmer() != nullptr)
-            for (quint32 h : m_doc->programmer()->padRun()->armedHits())
-                if (!tier.contains(h))
-                    tier << h;
+        const QList<quint32> tier = st->armedTier(hitIds);
         QJsonArray hits;
         for (quint32 h : hitIds)
         {
@@ -710,11 +696,18 @@ QByteArray WebAccessRun::stateJson() const
             ho[QStringLiteral("name")] = c == nullptr ? QString() : st->hitNumber(h).isEmpty() ? c->name : st->hitName(h);
             ho[QStringLiteral("on")] = f != nullptr && f->isRunning();
             ho[QStringLiteral("armed")] = tier.contains(h);
+            // Its button on the pad with RT held ("a", "dpad_up"), when it has one now.
+            const GamepadRole::Role button = padHitRole(h);
+            if (button != GamepadRole::None)
+                ho[QStringLiteral("pad")] = GamepadRole::key(button);
             hits.append(ho);
         }
         o[QStringLiteral("hits")] = hits;
-        // What RT fires next, in the console's words (nothing to say: none).
-        const QString next = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun()->hitText() : QString();
+        // Which button plays which hit with RT held, in the console's words
+        // (none, or Design, where the page fires no hit: nothing to say).
+        const QString next = m_doc->mode() == Doc::Operate && m_doc->programmer() != nullptr
+                                 ? m_doc->programmer()->padRun()->hitText()
+                                 : QString();
         if (!next.isEmpty())
             o[QStringLiteral("hit")] = next;
     }
@@ -793,6 +786,16 @@ QByteArray WebAccessRun::stateJson() const
             o[QStringLiteral("goMoves")] = tr("GO moves %1").arg(go);
         if (!back.isEmpty())
             o[QStringLiteral("backMoves")] = tr("Back moves %1").arg(back);
+        // And what a person is asked to move by hand.
+        auto add = [&o](const QString &key, const QString &words) {
+            const QString had = o.value(key).toString();
+            o[key] = had.isEmpty() ? words : had + QStringLiteral(" · ") + words;
+        };
+        const QString goAsks = machines->goCalls(ch), backAsks = machines->backCalls(ch);
+        if (!goAsks.isEmpty())
+            add(QStringLiteral("goMoves"), tr("GO calls %1").arg(goAsks));
+        if (!backAsks.isEmpty())
+            add(QStringLiteral("backMoves"), tr("Back calls %1").arg(backAsks));
     }
     if (subNext >= 0)
         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);

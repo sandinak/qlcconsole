@@ -296,7 +296,7 @@ void FireSpreadPerf_Test::costsWhileTheFireSpreads()
         tickTo(ms);
         v.m_liveDirty = true;
         v.m_valueFrame = true;              // as a live value frame is drawn
-        v.m_lastFrameAt.start();
+        v.m_lastValueAt.start();
         const qint64 c0 = cpuNs(wall);
         const qint64 w0 = wall.nsecsElapsed();
         v.repaint();

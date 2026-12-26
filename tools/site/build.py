@@ -351,7 +351,8 @@ FEATURE_GROUPS = [
 # The deeper pages of each area: on its card on the hub and at the foot of
 # its page (in the menus they are in its submenu).
 MORE = {
-    "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
+    "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/"),
+                  ("When GO comes early", "/features/when-go-comes-early/")],
     "the-rig": [],
     "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
     "patching": [("Power management", "/features/power-management/")],
@@ -424,14 +425,14 @@ for ln, line in enumerate(read(EVERY_SRC).splitlines(), 1):
         every_groups.append(_eg)
         continue
     parts = [p.strip() for p in line.split("|")]
-    if _eg is None or len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] != "0.6"):
-        raise SystemExit(f"{EVERY_SRC}:{ln}: want 'Name | file.md#heading | one line [| 0.6]' under a '## Group'")
+    if _eg is None or len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] not in ("0.6", "0.7")):
+        raise SystemExit(f"{EVERY_SRC}:{ln}: want 'Name | file.md#heading | one line [| 0.6 or 0.7]' under a '## Group'")
     target = parts[1]
     if not target.startswith("/"):
         if not os.path.exists(os.path.join(REPO, "docs/features", target.partition("#")[0])):
             raise SystemExit(f"{EVERY_SRC}:{ln}: no help file docs/features/{target.partition('#')[0]}")
         target = "../../docs/features/" + target
-    _eg[1].append((parts[0], target, parts[2], len(parts) == 4))
+    _eg[1].append((parts[0], target, parts[2], parts[3] if len(parts) == 4 else ""))
 _every_n = sum(len(f) for _, f in every_groups)
 _every = [f'<p class="qc-lead">Every feature qlcconsole adds to QLC+ 4, {_every_n} of them, one line each. '
           'Each name opens its page in the <a href="/guide/">user guide</a>. '
@@ -440,7 +441,7 @@ _every = [f'<p class="qc-lead">Every feature qlcconsole adds to QLC+ 4, {_every_
           + "".join(f'<li><a href="#{slug(g)}">{htmlmod.escape(g)}</a></li>' for g, _ in every_groups) + "</ul></nav>"]
 for g, feats in every_groups:
     rows = "".join(f'<tr><td><a href="{htmlmod.escape(t)}">{htmlmod.escape(n)}</a>'
-                   + (' <span class="qc-new">New in 0.6</span>' if new else "") + f"</td><td>{htmlmod.escape(d)}</td></tr>"
+                   + (f' <span class="qc-new">New in {new}</span>' if new else "") + f"</td><td>{htmlmod.escape(d)}</td></tr>"
                    for n, t, d, new in feats)
     _every.append(f'<h2 id="{slug(g)}">{htmlmod.escape(g)}</h2>'
                   f'<table class="qc-every"><thead><tr><th>Feature</th><th>What it does</th></tr></thead><tbody>{rows}</tbody></table>')

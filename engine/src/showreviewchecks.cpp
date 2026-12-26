@@ -40,6 +40,8 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "stagemachines.h"
+#include "crewcalls.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
@@ -47,7 +49,9 @@
 #include "venuecorrections.h"
 #include "teachingsettings.h"
 #include "powerdistribution.h"
+#include "fixturedefupdates.h"
 #include "showembedding.h"
+#include "channelmodifier.h"
 #include "fixturegroup.h"
 #include "qlcphysical.h"
 #include "rgbmatrix.h"
@@ -309,6 +313,72 @@ static void fix01(ReviewContext &ctx, QList<ReviewFinding> &out)
                 it.value().count()).arg(it.key(), nameList(ctx, it.value())),
             fixtureKeys(it.value()), it.key().toUtf8() + ':' + idBytes(it.value()),
             QStringLiteral("status:fixtures.nodefinition"), variantIds(it.value()));
+}
+
+/** A fixture on an older definition than the one to hand: who, what changes
+ *  in plain words, and a modifier the new one makes needless. The cues are
+ *  named where it is updated (Review…), before anything changes. */
+static void fix03(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (const FixtureDefUpdates::OlderInUse &o : FixtureDefUpdates::olderInUse(ctx.doc()))
+    {
+        QList<quint32> ids;
+        for (const Fixture *fx : o.fixtures)
+            ids << fx->id();
+        QString text = trn("%n fixture(s) use an older definition of %1: %2.", int(ids.count()))
+                           .arg(o.name, nameList(ctx, ids));
+        QStringList changes = o.impact.refused;
+        changes << o.impact.channels;
+        // A channel that became another kind has no plain line of its own.
+        for (const QString &c : o.impact.confirm)
+            if (o.impact.channels.isEmpty())
+                changes << c;
+        text += QLatin1Char(' ') + (changes.isEmpty()
+            ? tr("Updating changes nothing the show uses.")
+            : tr("Updating changes: %1.").arg(changes.join(QStringLiteral("; "))));
+        if (!o.impact.modifiers.isEmpty())
+            text += QLatin1Char(' ') + tr("After that, these modifiers aren't needed to avoid the strobe: %1.")
+                                           .arg(o.impact.modifiers.join(QStringLiteral(", ")));
+        const bool embedded = !o.embeddedKey.isEmpty();
+        out << ReviewContext::make(QStringLiteral("FIX-03"), ReviewFinding::Warning, text, fixtureKeys(ids),
+            o.fingerprint, embedded ? QStringLiteral("status:embedded.differ")
+                                    : QStringLiteral("status:definitions.outofdate"),
+            QVariantList() << (embedded ? o.embeddedKey : o.path));
+    }
+}
+
+static void fix30(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    struct Users { QStringList channels; QList<quint32> ids; };
+    QMap<QString, Users> byName;
+    for (Fixture *fx : ctx.doc()->fixtures())
+    {
+        if (fx == nullptr)
+            continue;
+        const QList<quint32> missing = fx->missingModifierChannels();
+        for (quint32 c : missing)
+        {
+            Users &u = byName[fx->channelModifier(c)->name()];
+            const QLCChannel *ch = fx->channel(c);
+            u.channels << tr("%1 channel %2 %3").arg(fx->name()).arg(c + 1)
+                              .arg(ch != nullptr ? ch->name() : QString()).trimmed();
+            if (!u.ids.contains(fx->id()))
+                u.ids << fx->id();
+        }
+    }
+    for (auto it = byName.constBegin(); it != byName.constEnd(); ++it)
+    {
+        const int kMost = 6;
+        QString who = it.value().channels.mid(0, kMost).join(QStringLiteral(", "));
+        if (it.value().channels.size() > kMost)
+            who = tr("%1 and %2 more").arg(who).arg(it.value().channels.size() - kMost);
+        out << ReviewContext::make(QStringLiteral("FIX-30"), ReviewFinding::Blocker,
+            tr("The channel modifier '%1' is not on this computer, nor in the show: %2. Until it is "
+               "back the values go out unchanged, with no curve and no limit: a dimmer it kept out "
+               "of a strobe range can strobe. The show keeps the name.").arg(it.key(), who),
+            fixtureKeys(it.value().ids), it.key().toUtf8() + ':' + idBytes(it.value().ids),
+            QStringLiteral("status:fixtures.nomodifier"), variantIds(it.value().ids));
+    }
 }
 
 static void fix05(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -1227,6 +1297,33 @@ static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
                "until you have.").arg(fx->name()),
             fixtureKeys({ fx->id() }), QByteArray("off"), QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
+}
+
+/* Machinery a person moves whose move is called to nobody's phone. */
+static void fix31(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    const StageMachines *machines = doc->stageMachines();
+    if (!machines->hasHandMoved())
+        return;
+    QSet<quint32> said;
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            const Chaser *ch = l.isSubCues() || l.looks ? nullptr : qobject_cast<Chaser *>(doc->function(l.chaser));
+            for (int step = 0; ch != nullptr && step < ch->stepsCount(); ++step)
+                for (const StageMachines::HandMove &m : machines->handMoves(ch, step))
+                {
+                    if (said.contains(m.fixture) || !doc->crewCalls()->stationName(m.station).isEmpty())
+                        continue;
+                    said.insert(m.fixture);
+                    out << ReviewContext::make(QStringLiteral("FIX-31"), ReviewFinding::Warning,
+                        tr("%1 is moved by a person, but no crew station is chosen for it: its cues call nobody's "
+                           "phone (first in cue %2).").arg(m.name, ch->stepCue(step)),
+                        fixtureKeys({ m.fixture }), QByteArray::number(m.station), QStringLiteral("fixtures"),
+                        variantIds({ m.fixture }));
+                }
+        }
 }
 
 /* Board Q352/Q353: the hazards some scene sets above off (a cue's, a VC
@@ -2153,11 +2250,17 @@ static void file03(ReviewContext &ctx, QList<ReviewFinding> &out)
                   QCryptographicHash::Sha1).toHex().left(8))) }, p.toUtf8(),
             QStringLiteral("status:embedded.problems"));
     for (const ShowEmbedding::Item &it : e->differences())
+    {
+        // An older definition its fixtures use is FIX-03's.
+        if (it.kind == ShowEmbedding::FixtureDefinition && e->newer(it) == ShowEmbedding::ComputerNewer
+            && !e->definitionImpact(it.key()).fixtures.isEmpty())
+            continue;
         out << ReviewContext::make(QStringLiteral("FILE-03"), ReviewFinding::Note,
             tr("%1: this computer's copy differs from the one the show carries; the show's is in use.")
                 .arg(it.displayName()),
             { QStringLiteral("embedded:%1").arg(it.key()) }, it.sha256.toUtf8() + it.computerSha.toUtf8(),
             QStringLiteral("status:embedded.differ"));
+    }
 }
 
 static void teach01(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -2412,6 +2515,14 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A fixture whose definition isn't on this computer stands in as a plain dimmer: its "
              "colours, gobos and moves can't be programmed or played. Install the definition, or "
              "save the show as .qlcc where it is so the show carries it."), fix01 },
+        { QStringLiteral("FIX-03"), tr("Older definition than this computer's"), S::Fixtures,
+          tr("A show keeps the definitions it was made with, so a corrected one never reaches it by "
+             "itself. Until it is updated a level can strobe, or a speed run backwards. Updating is "
+             "your choice: it lists the channels and cues it changes first, and can be undone."), fix03 },
+        { QStringLiteral("FIX-30"), tr("Missing channel modifier"), S::Fixtures,
+          tr("A channel modifier shapes or limits what a channel sends. One this computer has no "
+             "file of, and the show no copy of, does nothing: the channel's values go out as they "
+             "are. Save the show as .qlcc where the modifier is, so the show carries it."), fix30 },
         { QStringLiteral("FIX-05"), tr("Not on the plot"), S::Fixtures,
           tr("Focus, aiming and the Rig Overview need to know where a light hangs. A fixture in a "
              "focus call that isn't on the plot can't be aimed."), fix05 },
@@ -2484,6 +2595,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "on into the next cue stays out there too: the spotter has to keep holding through it, and "
              "its Burst limit counts the whole span. Set it to Out in the next cue, or accept it if it is "
              "meant."), fix25 },
+        { QStringLiteral("FIX-31"), tr("Moved by hand, but nobody is called"), S::Fixtures,
+          tr("A curtain or other machinery moved by a person is called by its cue. With no crew station "
+             "chosen, only the Run tab says so. Choose who moves it in Fixture Properties ▸ Moved by, "
+             "or accept it if the board operator calls it by voice."), fix31 },
         { QStringLiteral("FIX-18"), tr("No beam angle or pan/tilt range"), S::Fixtures,
           tr("A definition that says 0 for its lens or its pan/tilt range gives the rig view nothing to "
              "draw and the aim solver nothing to turn. They assume a default by fixture type (a moving "
@@ -2533,7 +2648,7 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "pattern spreads it. Check the pattern with the laser safety officer, or accept it "
              "with the note naming who approved it."), pwr10 },
         { QStringLiteral("FILE-03"), tr("Definitions not carried with the show"), S::Files,
-          tr("A .qlcc carries the definitions and scripts it uses. A copy that couldn't be read, "
+          tr("A .qlcc carries the definitions, scripts and channel modifiers it uses. A copy that couldn't be read, "
              "or that differs from this computer's, is worth a look before the show moves."),
           file03 },
         { QStringLiteral("TEACH-01"), tr("Teaching mode is on"), S::Teaching,

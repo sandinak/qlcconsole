@@ -89,7 +89,8 @@ The panel lists findings by severity:
 | **Note** | Tidy-up and paperwork. Never blocks anything. |
 
 Each row shows its check's id (PAT-01, CUE-07...) and what it found, in the
-show's own names. Hover a row for **why it matters**. Show **Open**,
+show's own names. A warning about many lights of one kind is one row: open it
+to see each light. Hover a row for **why it matters**. Show **Open**,
 **Not a Problem** or **All**, and type in **Search** to narrow the list.
 **Re-check** runs every check again.
 
@@ -190,6 +191,22 @@ in the design (docs/design/SHOW_REVIEW.md in the source).
   the head on its pipe, so the fix says which heads it left alone and does
   only their turn (and warns, as always, that a live beam moves).
 
+- **MOV-15** Colour ring left on in the dark: a head whose [colour
+  ring](show-tree.md#colour-rings) is still on in a cue where the light itself
+  is dark. The ring has no dimmer and keeps its last colour until something
+  changes it, so it glows through the dark cue, and move in black leaves the
+  head alone because it isn't dark. **One warning per kind of light** in a cue
+  list ("8 LED Movinghead+Circle"); open the row for the single lights, each
+  cue that turned the ring on and the dark cues after it. Turn the ring off in
+  the first dark cue. Or, where no look sets it, set only the ring's channel to
+  **HTP** with **Can fade** off (Channel Behaviour & Modifiers), and it goes
+  out whenever no look sets it. If it is meant to glow, or the dimmer dims the
+  ring on the real light, mark it Not a Problem: that covers every dark cue
+  after that same cue, and it comes back when a light or the ring's colour
+  changes, or another cue turns the ring on. A cue that sets the ring itself
+  while the light is dark is a ring look, and isn't listed. A light with a
+  master dimmer is taken to dim its ring.
+
 How long a move takes comes from the head's type: a moving head turns 180°
 in 0.4 s, a scanner in 0.1 s, pan and tilt together (the slower of the two).
 Definitions don't carry a speed, so this is a default; the Rig Overview draws
@@ -216,6 +233,14 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-03** An older definition: which fixtures use one, what updating it
+  changes, and a channel modifier that isn't needed afterwards (one that only
+  kept the light out of a strobe range the new definition knows). **Review…**
+  opens [Definition Updates](definition-updates.md) or the show's
+  differences, which name the cues before anything changes.
+- **FIX-30** Missing channel modifier: neither this computer nor the show has
+  it, so the channel's values go out unchanged, with no curve and no limit
+  (blocker). See [Channel modifiers and other computers](fixture-manager.md#channel-modifiers-and-other-computers).
 - **FIX-05** Not on the plot: a warning when a focus call needs to aim it.
   Only asked of a show that uses the plot.
 - **FIX-07** A definition with no lumens or power.
@@ -259,7 +284,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   or gone) — Go There opens **Show Settings ▸ Hazards**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
   **Hazard arm** (a Running one) is set on this computer — Go There opens
-  **Control ▸ Control Surfaces… ▸ Hazards**. An error too: a Hazard hold,
+  **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**. An error too: a Hazard hold,
   arm or kill that is set but **can't be pressed** now (its device is not
   plugged in or not patched in this show, or the key is turned off on this
   computer). Warnings: no **Hazard kill** on this
@@ -286,6 +311,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   next cue. It stays out there too: the spotter keeps holding through it,
   and the cue's **Burst limit** counts the whole span. Set it to **Out** in
   the next cue, or accept it if it is meant.
+- **FIX-31** Moved by hand, but nobody is called (a warning): a curtain set
+  to **Moved by: A person** with no crew station, so its cues call nobody's
+  phone. Choose one in Fixture Properties, or accept it if you call it by
+  voice. See [A curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand).
 - **FIX-19** Loaded gobo missing from a light: a Gobo look named after
   glass you loaded and named in some lights (Gobo Wheels, "Moon") reaches a
   light that has no glass of that name, so that light ignores it. A warning,
@@ -541,7 +570,7 @@ both give the same answer.
 - **FILE-01** A sound or video outside the show's folder: it works on this
   computer only. File ▸ Collect for Transfer copies it in.
 - **FILE-02** A sound or video that isn't there (blocker).
-- **FILE-03** A definition or script the .qlcc carries that couldn't be read
+- **FILE-03** A definition, script or channel modifier the .qlcc carries that couldn't be read
   or was altered (a warning), or that differs from this computer's (a note).
   Definitions only the show has are normal and stay information.
 - **FILE-08** A video track in Build or Train: its picture plays only in the

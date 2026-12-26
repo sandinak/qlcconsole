@@ -28,6 +28,9 @@
 
 #include "boardtransport.h"
 #include "fixturerest.h"
+#include "programmercontroller.h"
+#include "boardcueedit.h"
+#include "refinesession.h"
 #include "outputrulekeeper.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -62,6 +65,7 @@ QString BoardTransport::stripStateName(StripState s)
         case StripState::Muted: return QStringLiteral("Muted");
         case StripState::Hit: return QStringLiteral("Hit");
         case StripState::Hazard: return QStringLiteral("Hazard");
+        case StripState::Move: return QStringLiteral("Move");
         case StripState::Spare: break;
     }
     return QStringLiteral("Spare");
@@ -104,7 +108,7 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
            its level is set and not stored; red while MUTE holds it. */
         const quint32 hit = stripHit(universe, strip);
         if (hit == kNone)
-            return StripState::Spare;
+            return stripMove(universe, strip) != kNone ? moveState(universe, strip, fromCue) : StripState::Spare;
         ShowTreeController *st = m_doc->showTree();
         if (st != nullptr && st->isPreviewHitMuted(hit))
             return StripState::Muted;
@@ -144,6 +148,19 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
             return StripState::Hazard;      // set and not stored: "SAFE*"
         if (pending)
             return StripState::Changed;
+        /* Its V-Pot turned and not stored (owner 12-24: a layer's V-Pot
+           before it is opened): green, as a ridden fader's. */
+        if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
+            if (bce->session()->isActive() && bce->session()->cueId() == stripCue(universe, strip))
+            {
+                const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+                if (!w.isEmpty())
+                    for (quint32 fid : st->targetFixtures(rl.target))
+                        if (const Fixture *f = m_doc->fixture(fid))
+                            for (quint32 c = 0; c < f->channels(); ++c)
+                                if (w.contains(qMakePair(int(f->universe()), int(f->address() + c))))
+                                    return StripState::Changed;
+            }
         if (!rideable)
             return StripState::Nothing;
         if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))
@@ -177,6 +194,7 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Muted: return tr("MUTE");
         case StripState::Hit: return value;
         case StripState::Hazard: return tr("SAFE");
+        case StripState::Move: break;
         case StripState::Free: break;
         case StripState::Nothing: return tr("NoDim");
         case StripState::Tracked:
@@ -230,6 +248,7 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Muted: c = 1; break;       // red: its group dark
         case StripState::Hit: c = 3; break;         // yellow: a hit of the cue (Show Tree)
         case StripState::Hazard: c = 1; break;      // red: a hazard's layer (SAFE / ACTIVE below)
+        case StripState::Move: c = 6; break;        // cyan: a target the cue moves (Show Tree)
         case StripState::Spare: c = 0; break;       // off
     }
     /* The selected strip is marked on its lower line (">"), not here: the

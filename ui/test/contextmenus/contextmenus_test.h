@@ -47,7 +47,16 @@ private slots:
     void theCanonCatchesDrift();
     void titleCase();
 
+    /** The whole menu, submenus and what is greyed included, is the same in
+     *  every place for the same selection: one light, several, mixed types,
+     *  either kind of group, several groups, a group and a light */
+    void theSameSelectionHasTheSameMenuEverywhere_data();
+    void theSameSelectionHasTheSameMenuEverywhere();
+    void removalsAreAtTheBottomInRed();
     void aFixtureGroupHasOneMenuEverywhere();
+    void oneGroupMakesANewGroup();
+    void whatHoldsItHasItsUnlockEverywhere();
+    void whichGroupsTheLightsAreIn();
     void fixturesAndGroupsMakeANewGroupEverywhere();
     void aFixtureHasOneMenuEverywhere();
     /** UX-72: Locate is greyed on a hazer, and says why */
@@ -65,11 +74,17 @@ private slots:
     void aPaletteHasOneMenuEverywhere();
     void severalPalettesDuplicateInOneStep();
     void aLookRowPutsItsOwnItemsOnTop();
+    /** "no delete effect" (2026-12-24): what is set on a row can be deleted */
+    void aLookRowHasADelete();
     /** vc-context-menu: a line row's ⋯ and the cue's Line ⋯ */
     void aLineRowFollowsTheCanon();
     void aFunctionHasOneMenuEverywhere();
     void aSceneMenuHasRecordAsACue();
     void aLayerHasOneMenuEverywhere();
+    /** New ▸ + Layer on a cue, + Hit in the toolbar's More (2026-12-24) */
+    void whatTheTreeMakesIsInBothMenus();
+    void aCuesMenuFoldsHowItPlays();
+    void keysMoveACueUpOrDown();
     void aCarriedInLayerOffersTheTrackOps();
     void theShowTreeMenusFollowTheCanon();
     /** Q310/Q325: Assign to Control…, one item per thing */
@@ -79,6 +94,8 @@ private slots:
     /** With QLC_SHOT_DIR: the VC widget and canvas menus, a line row's ⋯
      *  and the Functions tab's menu over their place, at three sizes */
     void migratedMenuShots();
+    void stepsAndMembersHaveTheFunctionMenu();
+    void theHeadLayoutMovesWhatIsPicked();
     void everyMenuKeepsTheLaws();
 
 private:

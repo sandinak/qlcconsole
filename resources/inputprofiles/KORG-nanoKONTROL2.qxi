@@ -88,34 +88,42 @@
  <Channel Number="32">
   <Name>Solo 1</Name>
   <Type>Button</Type>
+  <Role>Hit 1</Role>
  </Channel>
  <Channel Number="33">
   <Name>Solo 2</Name>
   <Type>Button</Type>
+  <Role>Hit 2</Role>
  </Channel>
  <Channel Number="34">
   <Name>Solo 3</Name>
   <Type>Button</Type>
+  <Role>Hit 3</Role>
  </Channel>
  <Channel Number="35">
   <Name>Solo 4</Name>
   <Type>Button</Type>
+  <Role>Hit 4</Role>
  </Channel>
  <Channel Number="36">
   <Name>Solo 5</Name>
   <Type>Button</Type>
+  <Role>Hit 5</Role>
  </Channel>
  <Channel Number="37">
   <Name>Solo 6</Name>
   <Type>Button</Type>
+  <Role>Hit 6</Role>
  </Channel>
  <Channel Number="38">
   <Name>Solo 7</Name>
   <Type>Button</Type>
+  <Role>Hit 7</Role>
  </Channel>
  <Channel Number="39">
   <Name>Solo 8</Name>
   <Type>Button</Type>
+  <Role>Hit 8</Role>
  </Channel>
  <Channel Number="41">
   <Name>Transport Play</Name>
@@ -198,33 +206,41 @@
  <Channel Number="64">
   <Name>Record 1</Name>
   <Type>Button</Type>
+  <Role>ShowHit 1</Role>
  </Channel>
  <Channel Number="65">
   <Name>Record 2</Name>
   <Type>Button</Type>
+  <Role>ShowHit 2</Role>
  </Channel>
  <Channel Number="66">
   <Name>Record 3</Name>
   <Type>Button</Type>
+  <Role>ShowHit 3</Role>
  </Channel>
  <Channel Number="67">
   <Name>Record 4</Name>
   <Type>Button</Type>
+  <Role>ShowHit 4</Role>
  </Channel>
  <Channel Number="68">
   <Name>Record 5</Name>
   <Type>Button</Type>
+  <Role>ShowHit 5</Role>
  </Channel>
  <Channel Number="69">
   <Name>Record 6</Name>
   <Type>Button</Type>
+  <Role>ShowHit 6</Role>
  </Channel>
  <Channel Number="70">
   <Name>Record 7</Name>
   <Type>Button</Type>
+  <Role>ShowHit 7</Role>
  </Channel>
  <Channel Number="71">
   <Name>Record 8</Name>
   <Type>Button</Type>
+  <Role>ShowHit 8</Role>
  </Channel>
 </InputProfile>

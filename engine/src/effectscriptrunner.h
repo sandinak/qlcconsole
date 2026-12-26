@@ -72,6 +72,10 @@ public:
     // DMXSource
     void writeDMX(MasterTimer *timer, QList<Universe*> universes) override;
 
+    /** STOP ALL: every effect ends now, one already fading out with its look
+     *  too, with no fade. Main thread. */
+    void stopAtOnce();
+
 public slots:
     void slotFunctionStarted(quint32 fid);
     void slotFunctionStopped(quint32 fid);
@@ -232,14 +236,42 @@ signals:
     void overridesChanged(quint32 paletteId);
 
 private:
-    void createInstancesForScene(quint32 sceneId);
+    /** @p leftOnly: a running scene started again -- only the effects whose
+     *  wave there has just left (slotFunctionStartedAgain()). */
+    void createInstancesForScene(quint32 sceneId, bool leftOnly = false);
     /** A follow spot's live Framing / Width on Subject onto its look. */
     void syncFollowSizesLive(EffectInstance *inst);
     /** An editor's preview plays @p inst, and no run does. */
     bool onlyPreviewed(const EffectInstance *inst) const;
     /** @a release false: an edit, not a scene leaving -- no release fade,
-     *  so the old script is never picked up again by the create after. */
-    void destroyInstancesForScene(quint32 sceneId, bool release = true);
+     *  so the old script is never picked up again by the create after.
+     *  @a mayFinish: a wave set to finish (EffectInstance::finishesEarlyGo())
+     *  may play its tail out. @a only: that instance alone. */
+    void destroyInstancesForScene(quint32 sceneId, bool release = true, bool mayFinish = false,
+                                  const EffectInstance *only = nullptr);
+
+    /*********************************************************************
+     * An early GO: a wave's tail finishes (QLCPalette::earlyGo())
+     *********************************************************************/
+    /** What becomes of the scenes a wave has left behind, each tick: let go
+     *  of when the wave is done, when nothing took over (a Stop), or when
+     *  what did puts another look on its heads. */
+    void settleTails();
+    /** Whether @p inst may play on in @p sceneId, which has left: a newer
+     *  wave of its kind took over, or the new cue leaves its heads alone. */
+    bool mayFinishIn(const EffectInstance *inst, quint32 sceneId) const;
+    /** The newest engine of @p script after @p inst that plays any of
+     *  @p fixtures now (not a tail); null: none. */
+    const EffectInstance *newerWave(const EffectInstance *inst, const QSet<quint32> &fixtures) const;
+    /** The engine a starting scene's effect @p paletteId would join: of
+     *  several (a tail's look started again), one on its fixtures first. */
+    EffectInstance *engineFor(quint32 paletteId, const Scene *scene) const;
+    /** One effect palette, or one kind of wave and the tail before it, on
+     *  the same channels: one write each -- the brighter level, and the
+     *  newer wave's colour once it has reached the head. @p from: where each
+     *  published instance's writes start in @p writes, in order. */
+    static void joinTails(const QList<const EffectInstance *> &insts, const QList<int> &from,
+                          QList<EffectInstance::DmxWrite> &writes, const Doc *doc);
 
     /** Collect every live instance's DMX writes into m_publishedWrites, which is
      *  the ONLY thing writeDMX() (MasterTimer thread) reads. Main thread only. */
@@ -254,6 +286,7 @@ private:
     /** Drives the ticks by hand (instanceForPalette(), slotTick()); a
      *  friend, not a test-side `#define private public`. */
     friend class PixelBoxes_Test;
+    friend class SteppedShow;
     friend class FireSpreadPerf_Test;
 
     /** Destroy the parked engine for @p paletteId, if any. */

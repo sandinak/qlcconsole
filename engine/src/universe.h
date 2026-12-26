@@ -389,6 +389,10 @@ private:
 
     /** A new output patch, its closing frame this universe's */
     OutputPatch *newOutputPatch();
+
+    /** What a new output patch's Blackout is (setNewPatchBlackout()) */
+    bool m_newPatchBlackout = false;
+
 private:
     // Connect to inputPatch's valueChanged signal
     void connectInputPatch();
@@ -564,6 +568,10 @@ public:
      *  This is used from the fadeAndStopAll functionality */
     void setFaderFadeOut(int fadeTime);
 
+    /** STOP ALL: no function's fader fades out any more, the ones already on
+     *  their way included (GenericFader::cutFadeOut()). Any thread. */
+    void cutFaderFadeOuts();
+
     /** The faders of functions @a functionIDs write nothing until let go
      *  of (an empty set): they keep running, unseen. The Show Tree holds a
      *  cue list running for real off stage this way while its Design
@@ -640,6 +648,7 @@ protected:
     void processFaders();
     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`
     friend class PixelBoxes_Test;
+    friend class SteppedShow;         // the tests' hand-stepped clock
     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
     friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
     friend class SurfaceSim_Test;     // a board's layer ride on the output
@@ -740,6 +749,12 @@ public:
      *  Show-only rules (review 13: before the first frame after a load).
      *  A closing frame still goes out. Safe from any thread. */
     void setLoadHold(bool hold) { m_loadHold.store(hold, std::memory_order_relaxed); }
+
+    /** Whether Blackout is on, for the output patches made from here on: an
+     *  output added, or a show opened, under Blackout starts dark. The
+     *  patches there already are told by InputOutputMap, whose
+     *  m_universeMutex the caller holds. */
+    void setNewPatchBlackout(bool on) { m_newPatchBlackout = on; }
     bool loadHold() const { return m_loadHold.load(std::memory_order_relaxed); }
 
     /** Whether a real run of the show may drive the Show-only channels:
@@ -1163,6 +1178,13 @@ public:
      * @return The current values
      */
     const QByteArray preGMValues() const;
+
+    /** preGMValues() into @p out, unless a frame is being built this
+     *  moment: then false, @p out as it was, and nothing waited for. For a
+     *  reader that would rather keep the last frame it has than hold up
+     *  its own thread (a board's level meters, BoardTransport, ten times a
+     *  second on the main thread, where a key's press waits behind it). */
+    bool tryPreGMValues(QByteArray *out) const;
 
     /**
      * Get the current pre-Grand-Master value (used by functions and everyone

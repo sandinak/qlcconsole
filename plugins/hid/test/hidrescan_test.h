@@ -47,6 +47,8 @@ private slots:
     /** A value queued before its device moved lines arrives on its line
      *  now; a gone device's goes nowhere. */
     void aQueuedValueFollowsItsDevice();
+    /** A pad patched to two universes is read until the last lets it go. */
+    void aPadOnTwoUniversesOutlivesOneOfThem();
     /** inputDeviceReplacement() follows a chain of in-place
      *  re-enumerations to the device there now. */
     void aReplacementChainIsFollowed();

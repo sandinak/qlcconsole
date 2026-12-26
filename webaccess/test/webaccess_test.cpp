@@ -57,6 +57,7 @@
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
 #include "crewcalls.h"
+#include "readycheck.h"
 #include "mastertimer.h"
 #include "webaccessauth.h"
 #if defined(Q_OS_LINUX)
@@ -76,6 +77,7 @@
 #include "vclabel.h"
 #include "simpledesk.h"
 #include "function.h"
+#include "scene.h"
 #include "doc.h"
 #include "chaser.h"
 #include "showcontrol.h"
@@ -85,6 +87,7 @@
 #include "programmercontroller.h"
 #include "controlmap.h"
 #include "padrun.h"
+#include "hitbuttons.h"
 #include "showwebaccess.h"
 #include "networkroute.h"
 #include "qlcfixturedefcache.h"
@@ -3029,7 +3032,10 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     QVERIFY(WebAccessRun::html().contains(QStringLiteral("Hits fire in Operate")));
     m_doc->setMode(Doc::Operate);
 
-    // the wide one isn't armed while a narrower one is
+    // the wide one isn't armed while a narrower one is, and here no button is its own
+    HitButtons::Changes noUp;
+    noUp.insert({ HitButtons::padBoard(), quint32(GamepadRole::DpadUp) }, HitButtons::Nothing);
+    m_doc->hitButtons()->setChanges(noUp, QStringList());
     heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
@@ -3037,8 +3043,21 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     QVERIFY(fn != nullptr);
     QVERIFY(!fn->isRunning());
 
-    // no id: the armed one; the second press lets it go
+    // its own button on the game controller always plays it
+    m_doc->hitButtons()->reset();
+    Function *wideFn = m_doc->function(st->lookFunction(wide));
+    QVERIFY(wideFn != nullptr);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), wideFn->isRunning()));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(wide));
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !wideFn->isRunning()));
+
+    // no id: the H1 of the cue that is on, and no cue has one here
+    heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+RUN|hit"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
+    // the armed one, and the second press lets it go
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(narrow));
     // the master timer is not running in a test: tick it by hand
     QTRY_VERIFY((m_doc->masterTimer()->timerTick(), fn->isRunning()));
     auto onOf = [&](quint32 id) {
@@ -3079,65 +3098,61 @@ void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
     WebAccessRun run(m_doc);
     PadRun *pad = m_doc->programmer()->padRun();
     MasterTimer *timer = m_doc->masterTimer();
-    auto said = [&]() { return QJsonDocument::fromJson(run.stateJson()).object().value(QStringLiteral("hit")).toString(); };
-    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
+    auto state = [&]() { return QJsonDocument::fromJson(run.stateJson()).object(); };
+    auto said = [&]() { return state().value(QStringLiteral("hit")).toString(); };
+    // The pad button the page's own pad fires @p id from.
+    auto button = [&](quint32 id) {
+        for (const QJsonValue &v : state().value(QStringLiteral("hits")).toArray())
+            if (v.toObject().value(QStringLiteral("id")).toInt() == int(id))
+                return v.toObject().value(QStringLiteral("pad")).toString();
+        return QString();
+    };
+    auto runs = [&](quint32 id) {
+        timer->timerTick();
+        return m_doc->function(st->lookFunction(id))->isRunning();
+    };
+    const QString hold = QString::fromUtf8("Hits \u25b8 hold RT: ");
 
     // No hits: nothing to say.
     m_doc->setMode(Doc::Operate);
-    QVERIFY(!QJsonDocument::fromJson(run.stateJson()).object().contains(QStringLiteral("hit")));
+    QVERIFY(!state().contains(QStringLiteral("hit")));
     const quint32 red = makeHit(QStringLiteral("Red"));
     const quint32 blue = makeHit(QStringLiteral("Blue"));
-    QCOMPARE(said(), arrow + QStringLiteral("Red (1 of 2)"));
+    // The show's hits, on the D-pad, each with a button of its own.
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b2 Red \u00b7 \u25b6 Blue"));
     QCOMPARE(said(), pad->hitText());
+    QCOMPARE(button(red), QStringLiteral("dpad_up"));
+    QCOMPARE(button(blue), QStringLiteral("dpad_right"));
 
-    // The page's pull fires what it named, and the console pad's next pull the one named after.
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Red off (1 of 2)"));
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Blue (2 of 2)"));
-    QCOMPARE(said(), pad->hitText());
-    QVERIFY(pad->fireHit());                    // the console pad's RT: Blue, as named
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(blue))->isRunning());
-    QCOMPARE(said(), arrow + QStringLiteral("Blue off (2 of 2)"));
-    QVERIFY(pad->fireHit());
-    timer->timerTick();
-    QCOMPARE(said(), arrow + QStringLiteral("Red (1 of 2)"));
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);   // and back to the page: Red
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(red))->isRunning());
+    // No id is the cue's H1, here none: never "the next one".
+    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::NothingToDo);
+    QCOMPARE(run.hit(blue, true), WebAccessRun::Done);
+    QVERIFY(runs(blue));
+    QVERIFY(!runs(red));
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b2 Red \u00b7 \u25b6 Blue (on)"));
+    QCOMPARE(run.hit(red, true), WebAccessRun::Done);
+    QVERIFY(runs(red));
+    QCOMPARE(run.hit(blue, true), WebAccessRun::Done);      // again: let go
+    QVERIFY(!runs(blue));
+    QCOMPARE(run.hit(red, true), WebAccessRun::Done);
+    QVERIFY(!runs(red));
+    // One deleted: the other's button does not move.
+    QVERIFY(st->removeCue(red));
+    QCOMPARE(button(blue), QStringLiteral("dpad_right"));
+    QCOMPARE(said(), hold + QString::fromUtf8("\u25b6 Blue"));
 
-    // Design: no hit fires there, so the page names none.
-    QCOMPARE(run.hit(red, true), WebAccessRun::Done);       // let go (no timer thread here)
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
+    // Show Settings moves it: the page follows.
+    HitButtons::Changes changes;
+    changes.insert({ HitButtons::padBoard(), quint32(GamepadRole::A) }, HitButtons::showHit(2));
+    changes.insert({ HitButtons::padBoard(), quint32(GamepadRole::DpadRight) }, HitButtons::Nothing);
+    m_doc->hitButtons()->setChanges(changes, QStringList());
+    QCOMPARE(button(blue), QStringLiteral("a"));
+    QCOMPARE(said(), hold + QStringLiteral("A Blue"));
+    m_doc->hitButtons()->reset();
 
-    // A hit put on the pad's RT (Q439): the page's RT names and fires it too,
-    // and its own entry is armed, though narrower hits are armed by default.
-    const quint32 stab = makeHit(QStringLiteral("Stab"));
-    QVERIFY(st->setHitScope({ stab }, ShowTree::HitScope::Global, ShowTree::invalidId()));
-    m_doc->controlMap()->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab),
-                                      ControlMap::Toggle });
-    QCOMPARE(said(), arrow + QStringLiteral("Stab"));
-    bool stabArmed = false;
-    for (const QJsonValue &v : QJsonDocument::fromJson(run.stateJson()).object().value(QStringLiteral("hits")).toArray())
-        if (v.toObject().value(QStringLiteral("id")).toInt() == int(stab))
-            stabArmed = v.toObject().value(QStringLiteral("armed")).toBool();
-    QVERIFY(stabArmed);
-    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
-    timer->timerTick();
-    QVERIFY(m_doc->function(st->lookFunction(stab))->isRunning());
-    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
-    QCOMPARE(run.hit(stab, true), WebAccessRun::Done);      // its own button: let go
-    timer->timerTick();
-    QVERIFY(!m_doc->function(st->lookFunction(stab))->isRunning());
-    QVERIFY(m_doc->controlMap()->removeBinding(ControlMap::hit(stab)));
+    // Design: the page fires no hits, so it names none.
     m_doc->setMode(Doc::Design);
-    QVERIFY(!QJsonDocument::fromJson(run.stateJson()).object().contains(QStringLiteral("hit")));
+    QVERIFY(!state().contains(QStringLiteral("hit")));
 }
 
 void WebAccess_Test::thePagePlaysTheListTheConsolePadPlays()
@@ -4844,10 +4859,10 @@ void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
     QCOMPARE(now().value("call").toString(), QStringLiteral("ARMED"));
     QVERIFY(now().value("say").toString().contains(QStringLiteral("Nothing to hold")));
     // HOLD changes nothing for it, and the console never reads HELD for it.
-    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HELD")));
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
     sp->hold(page, true);
     QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
-    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HELD")), qPrintable(k->hazardChipText()));
+    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")), qPrintable(k->hazardChipText()));
     sp->hold(page, false);
     // Set to Must Hold: HOLD is offered, asked for, and waits for the other's too.
     QVERIFY(!now().value("holds").toBool());
@@ -4864,7 +4879,7 @@ void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
              qPrintable(now().value("say").toString()));
     QCOMPARE(sp->hold(other, true), WebAccessSpotter::Done);
     QCOMPARE(now().value("call").toString(), QStringLiteral("READY"));
-    QVERIFY(k->hazardChipText().contains(QStringLiteral("HELD")));
+    QVERIFY(k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
     sp->removeClient(page);
     sp->removeClient(other);
 }
@@ -5889,6 +5904,233 @@ quint32 WebAccess_Test::crewShow()
     return open;
 }
 
+void WebAccess_Test::theReadyCheckAsksCrewAndSpotters()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ReadyCheck *check = m_doc->readyCheck();
+    const quint32 house = crew->stations().first().id;
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser"));
+
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, house));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    crewBeatOn(ws);
+    check->start();
+    // No PIN yet: not asked, and its answer counts for nothing.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|placeack|needpin")));
+    QVERIFY(!crewState(heard).contains(QStringLiteral("check")));
+    QCOMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoPhone);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(!crewStateObject(heard).value("check").toObject().isEmpty());
+    QVERIFY(!crewStateObject(heard).value("check").toObject().value("in").toBool());
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoAnswer);
+    // A tap for another check is none for this one.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round() + 1));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|placeack|over")));
+    QCOMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoAnswer);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::InPlace);
+    QTRY_VERIFY(crewStateObject(heard).value("check").toObject().value("in").toBool());
+    // It stood by for nothing.
+    QVERIFY(!crew->acknowledged(house, crew->nextCue()));
+
+    // The spotter, on their own page.
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    sp->addClient(page);
+    sp->pick(page, QStringLiteral("SL laser"));
+    QVERIFY(!sp->stateJson(page).contains("\"check\""));
+    QCOMPARE(sp->inPlace(page, check->round()), WebAccessSpotter::NeedPin);
+    sp->setUnlocked(page);
+    QVERIFY(sp->stateJson(page).contains("\"in\":false"));
+    QCOMPARE(sp->inPlace(page, check->round() + 1), WebAccessSpotter::NotAsked);
+    QCOMPARE(sp->inPlace(page, check->round()), WebAccessSpotter::Done);
+    QVERIFY(sp->stateJson(page).contains("\"in\":true"));
+    QCOMPARE(check->summary(), QStringLiteral("Everyone's in place (2)"));
+    QVERIFY(!k->isSpotterArmed(sl));
+    QVERIFY(!k->isSpotterHeld(sl));
+
+    // Each page gone: its person has left, and the line says who.
+    sp->removeClient(page);
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::Left);
+    dropPage(ws);
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::Left);
+    QCOMPARE(check->summary(), QStringLiteral("0 of 2 in place. Missing: House, SL laser"));
+}
+
+void WebAccess_Test::aCrewPhoneSaysTheCurtainIsDone()
+{
+    crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    const quint32 house = crew->stations().first().id, rail = crew->addStation(QStringLiteral("Fly rail"));
+    Fixture *drape = new Fixture(m_doc);
+    drape->setName(QStringLiteral("Main drape"));
+    drape->setChannels(1);
+    drape->setAddress(400);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(m_doc->addFixture(drape));
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTree::Target layer;
+    layer.function = open->id();
+    Chaser *list = PadRun::playedList(m_doc);
+    QVERIFY(list != nullptr);
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &lid);
+    QVERIFY(st->addLayer(st->cueOfStep(lid, 1), layer) != ShowTree::invalidId());
+
+    auto page = [&](quint32 station, QStringList *heard) {
+        QWebSocket *ws = runPage(heard);
+        ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+        ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+        ws->sendTextMessage(crewPair(crew, station));
+        crewBeatOn(ws);
+        return ws;
+    };
+    QStringList heard, other;
+    QWebSocket *ws = page(rail, &heard), *houseWs = page(house, &other);
+    // GO plays Open; Verse is next, and calls the rail with nothing typed.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("call").toString(), QStringLiteral("STANDBY"));
+    QCOMPARE(crewStateObject(heard).value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(!crewStateObject(heard).contains("moves"));
+    // GO: to be moved, until it says so.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    const QJsonObject move = crewStateObject(heard).value("moves").toArray().first().toObject();
+    QCOMPARE(move.value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(!machines->handCalls().first().done);
+    const quint32 serial = quint32(move.value("serial").toDouble());
+    const QString done = QStringLiteral("QLC+CREW|done|%1|%2").arg(drape->id());
+    // Another station's phone, or a call that isn't this one: nothing.
+    houseWs->sendTextMessage(done.arg(serial));
+    QTRY_VERIFY(heardAn(other, QStringLiteral("CREW|doneack|nocall")));
+    QVERIFY(!crewStateObject(other).contains("moves"));
+    ws->sendTextMessage(done.arg(serial + 1));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|nocall")));
+    QVERIFY(!machines->handCalls().first().done);
+    ws->sendTextMessage(done.arg(serial));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|ok")));
+    QVERIFY(machines->handCalls().first().done);
+    QTRY_VERIFY(!crewStateObject(heard).contains("moves"));
+    dropPage(houseWs);
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+void WebAccess_Test::aHandMoveAndAHazardInOneCueOnTheCrewPhone()
+{
+    crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    StageMachines *machines = m_doc->stageMachines();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ReadyCheck *check = m_doc->readyCheck();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    const quint32 rail = crew->addStation(QStringLiteral("Fly rail"));
+    auto unit = [&](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *drape = unit(QStringLiteral("Main drape"), 400), *laser = unit(QStringLiteral("SL-LASER"), 401);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser"));
+    QVERIFY(k->setSpottersOf(laser->id(), { sl }));
+    // One cue, Verse: the drape opens and the laser goes.
+    Scene *look = new Scene(m_doc);
+    look->setValue(drape->id(), 0, 255);
+    look->setValue(laser->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(look));
+    ShowTree::Target layer;
+    layer.function = look->id();
+    Chaser *list = PadRun::playedList(m_doc);
+    QVERIFY(list != nullptr);
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &lid);
+    QVERIFY(st->addLayer(st->cueOfStep(lid, 1), layer) != ShowTree::invalidId());
+
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    ws->sendTextMessage(crewPair(crew, rail));
+    crewBeatOn(ws);
+    // The laser's spotter, on their own page.
+    QStringList spotHeard;
+    QWebSocket *spotter = runPage(&spotHeard);
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|pin|2468"));
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL laser"));
+    beatOn(spotter, false);
+    auto spot = [&spotHeard]() {
+        const QStringList all = spotHeard.filter(QStringLiteral("SPOT|state|"));
+        return all.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+    };
+    QTRY_COMPARE(spot().value("spotter").toString(), QStringLiteral("SL laser"));
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("text").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    const QJsonObject move = crewStateObject(heard).value("moves").toArray().first().toObject();
+    QCOMPARE(move.value("text").toString(), QStringLiteral("Main drape: pull open"));
+
+    // Asked too whether it is in place, with the move not yet made.
+    check->start();
+    QTRY_VERIFY(!crewStateObject(heard).value("check").toObject().isEmpty());
+    QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    // The spotter is asked as well, though a laser's page never has an empty call: it reads SAFE.
+    QTRY_VERIFY(!spot().value("check").toObject().isEmpty());
+    QCOMPARE(spot().value("call").toString(), QStringLiteral("SAFE"));
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::NoAnswer);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, rail), ReadyCheck::InPlace);
+    QCOMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::NoAnswer);     // its own answer only
+    spotter->sendTextMessage(QStringLiteral("QLC+SPOT|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::InPlace);
+    QTRY_VERIFY(spot().value("check").toObject().value("in").toBool());
+    // In place isn't done, nor armed...
+    QVERIFY(!k->isSpotterArmed(sl));
+    QVERIFY(!machines->handCalls().first().done);
+    QCOMPARE(crewStateObject(heard).value("moves").toArray().size(), 1);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|done|%1|%2").arg(drape->id()).arg(quint32(move.value("serial").toDouble())));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|doneack|ok")));
+    QVERIFY(machines->handCalls().first().done);
+    QTRY_VERIFY(!crewStateObject(heard).contains("moves"));
+    // ... and done takes nobody out of place, nor clears the hazard.
+    QCOMPARE(check->state(ReadyCheck::Crew, rail), ReadyCheck::InPlace);
+    QVERIFY(!k->isSpotterArmed(sl));
+    for (const QString &m : std::as_const(heard))
+        if (m.startsWith(QStringLiteral("CREW|")))
+            QVERIFY2(!m.contains(QStringLiteral("SL-LASER")), qPrintable(m));
+    dropPage(spotter);
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
 void WebAccess_Test::aCrewCardOfAnotherShowPairsNothing()
 {
     crewShow();
@@ -6198,8 +6440,8 @@ void WebAccess_Test::theRunPageMapIsPadRun()
     for (const char *k : { "a", "b", "x", "y" })
         QCOMPARE(map.value(QLatin1String(k)).toObject().value("guard").toString(), QString("lt"));
     QCOMPARE(map.value("lt").toObject().value("do").toString(), QString("hold"));
-    // RT is the armed hit, with no safety of its own.
-    QCOMPARE(map.value("rt").toObject().value("do").toString(), QString("hit"));
+    // RT held turns the others into the hit buttons, with no safety of its own.
+    QCOMPARE(map.value("rt").toObject().value("do").toString(), QString("hits"));
     QVERIFY(!map.value("rt").toObject().contains("guard"));
     // The bumpers are the mode only: the arm, the two held.
     QCOMPARE(map.value("rb").toObject().value("do").toString(), QString("arm"));
@@ -6783,6 +7025,12 @@ void WebAccess_Test::teachingFlagsHoldTheRemotesGoAsTheConsoles()
        console's own, Blind from the remote included, and the page is told
        what and why. */
     Chaser *list = runShow();
+    // Five GOs below, each to a cue of its own: GO on the last one is held.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->productions().first().lists.first().id;
+    st->addCue(listId, 2, QStringLiteral("Bridge"));
+    st->addCue(listId, 3, QStringLiteral("Bows"));
+    QCOMPARE(list->stepsCount(), 5);
     m_doc->operateSettings()->setRemoteGo(true);
     ShowControl *sc = m_doc->showControl();
     QList<ShowControl::OutMessage> out;

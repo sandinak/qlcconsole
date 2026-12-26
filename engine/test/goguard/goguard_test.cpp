@@ -205,7 +205,9 @@ void GoGuard_Test::theWindowRunsFromTheGoThatPlayed()
     {
         stopAll();
         m_now += 10000;
-        QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list));
+        // By someone else, so the source's own presses never reach rule 7.
+        QVERIFY(send(ShowControl::Go, source == ShowControl::RouteKey ? ShowControl::RoutePad
+                                                                      : ShowControl::RouteKey, list));
         // The cue has begun (the runner is on it): held to goBegunMs() only.
         m_now += ShowControl::goBegunMs() - 1;
         QVERIFY2(!send(ShowControl::Go, source, list), qPrintable(name(source) + " at 249 ms"));
@@ -939,6 +941,186 @@ void GoGuard_Test::everyRouteSharesTheCueRule()
     QVERIFY(sc->admitDirect(list->id(), ShowControl::Go, ShowControl::RouteVcCueList));
 }
 
+void GoGuard_Test::pressingOnCatchesUp()
+{
+    Chaser *list = makeList(12, "Main");
+    ShowControl *sc = m_doc->showControl();
+    sc->setMainCueList(list->id());
+    QSignalSpy held(sc, &ShowControl::commandHeld);
+    for (ShowControl::Route source : sources())
+    {
+        const QByteArray who = name(source).toUtf8();
+        stopAll();
+        m_now += 10000;
+        held.clear();
+        QVERIFY2(send(ShowControl::Go, source, list), who);
+        m_now += 100;
+        QVERIFY2(!send(ShowControl::Go, source, list), who);        // a double press
+        QCOMPARE(list->currentStepIndex(), 0);
+        // The third, and each after it, 100 ms apart: one cue a press.
+        for (int cue = 1; cue <= 5; ++cue)
+        {
+            m_now += 100;
+            QVERIFY2(send(ShowControl::Go, source, list), who + " held while catching up");
+            QCOMPARE(list->currentStepIndex(), cue);
+        }
+        QCOMPARE(held.count(), 1);
+        // The pressing stopped: a double press is one cue again.
+        m_now += ShowControl::catchUpGapMs() + 1;
+        QVERIFY2(send(ShowControl::Go, source, list), who);
+        QCOMPARE(list->currentStepIndex(), 6);
+        m_now += 100;
+        QVERIFY2(!send(ShowControl::Go, source, list), who + " not guarded after catching up");
+        QCOMPARE(list->currentStepIndex(), 6);
+        QCOMPARE(held.count(), 2);
+    }
+
+    // A VC button's step on a plain chaser is the same rule.
+    stopAll();
+    m_now += 10000;
+    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list));
+    const ShowControl::Route vc = ShowControl::RouteVcCueList;
+    m_now += 1000;
+    QVERIFY(sc->admitDirect(list->id(), ShowControl::Go, vc));
+    m_now += 100;
+    QVERIFY(!sc->admitDirect(list->id(), ShowControl::Go, vc));
+    m_now += 100;
+    QVERIFY(sc->admitDirect(list->id(), ShowControl::Go, vc));
+}
+
+void GoGuard_Test::onlyPressingOnCatchesUp()
+{
+    Chaser *list = makeList(12, "Main");
+    ShowControl *sc = m_doc->showControl();
+    sc->setMainCueList(list->id());
+    const ShowControl::Route key = ShowControl::RouteKey;
+    const ShowControl::Route pad = ShowControl::RoutePad;
+    const ShowControl::Route web = ShowControl::RouteWeb;
+    auto fresh = [&]() {
+        stopAll();
+        m_now += 10000;
+        QVERIFY(send(ShowControl::Go, key, list));
+        QCOMPARE(list->currentStepIndex(), 0);
+    };
+
+    // Three people, a GO each; then the pad's double press: one cue.
+    fresh();
+    m_now += 60;
+    QVERIFY(!send(ShowControl::Go, pad, list));
+    m_now += 60;
+    QVERIFY(!send(ShowControl::Go, web, list));
+    m_now += 60;
+    QVERIFY(!send(ShowControl::Go, pad, list));
+    QCOMPARE(list->currentStepIndex(), 0);
+
+    // A switch bouncing: five in 40 ms are one press.
+    fresh();
+    for (int i = 0; i < 5; ++i)
+    {
+        m_now += 8;
+        QVERIFY(!send(ShowControl::Go, key, list));
+    }
+    QCOMPARE(list->currentStepIndex(), 0);
+
+    // GOs naming a cue.
+    fresh();
+    for (int i = 0; i < 2; ++i)
+    {
+        m_now += 100;
+        QVERIFY(!send(ShowControl::Go, key, list, "5"));
+    }
+    QCOMPARE(list->currentStepIndex(), 0);
+
+    // Catching up, then someone else's Back or Stop: GO waits it out.
+    for (ShowControl::Command other : { ShowControl::Back, ShowControl::Stop })
+    {
+        fresh();
+        m_now += 100;
+        QVERIFY(!send(ShowControl::Go, key, list));
+        for (int i = 0; i < 2; ++i)
+        {
+            m_now += 100;
+            QVERIFY(send(ShowControl::Go, key, list));
+        }
+        QCOMPARE(list->currentStepIndex(), 2);
+        m_now += 1000;
+        QVERIFY(send(other, pad, list));
+        const bool running = list->isRunning();
+        const int step = list->currentStepIndex();
+        for (int i = 0; i < 9; ++i)
+        {
+            m_now += 100;
+            QVERIFY(!send(ShowControl::Go, key, list));
+        }
+        QCOMPARE(list->isRunning(), running);
+        QCOMPARE(list->currentStepIndex(), step);
+        // Its window over, a GO plays, and a second is held again.
+        m_now += 100;
+        QVERIFY(send(ShowControl::Go, key, list));
+        m_now += 100;
+        QVERIFY(!send(ShowControl::Go, key, list));
+    }
+
+    // No frame since the first GO: every press waits for its cue to begin.
+    stopAll();
+    m_now += 10000;
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = list->id();
+    QVERIFY(sc->run(go, key));
+    for (int i = 0; i < 4; ++i)
+    {
+        m_now += 100;
+        QVERIFY(!sc->run(go, key));
+    }
+    tick();
+    QCOMPARE(list->currentStepIndex(), 0);
+}
+
+void GoGuard_Test::pressingOnStopsAtTheLastCue()
+{
+    Chaser *list = makeList(3, "Main");
+    list->setRunOrder(Function::SingleShot);        // as every Show Tree list
+    ShowControl *sc = m_doc->showControl();
+    sc->setMainCueList(list->id());
+    // Mashed inside the guard's window, and slower than it.
+    for (int gap : { 100, 300, 450 })
+        for (ShowControl::Route source : sources())
+        {
+            const QByteArray who = name(source).toUtf8() + " every " + QByteArray::number(gap) + " ms";
+            stopAll();
+            m_now += 10000;
+            for (int i = 0; i < 12; ++i)
+            {
+                send(ShowControl::Go, source, list);
+                QVERIFY2(list->isRunning(), who + ": ran off the end");
+                m_now += gap;
+            }
+            QCOMPARE(list->currentStepIndex(), 2);
+            QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: this is the last cue"));
+
+            // The pressing stopped: a GO on its own keeps it up too; Stop ends it.
+            m_now += 5000;
+            QVERIFY2(!send(ShowControl::Go, source, list), who);
+            QVERIFY2(list->isRunning(), who + ": a GO on its own ended the list");
+            QVERIFY2(send(ShowControl::Stop, source, list), who);
+            QVERIFY2(!list->isRunning(), who + ": the list did not end");
+            m_now += 1000;
+            QVERIFY2(send(ShowControl::Go, source, list), who);
+            QCOMPARE(list->currentStepIndex(), 2);     // the cue it stopped on
+        }
+
+    // A Fast last cue stays up as any other.
+    markFast(list, 2);
+    stopAll();
+    m_now += 10000;
+    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list, "3"));
+    QCOMPARE(list->currentStepIndex(), 2);
+    m_now += 100;
+    QVERIFY(!send(ShowControl::Go, ShowControl::RouteKey, list));
+    QVERIFY(list->isRunning());
+}
+
 void GoGuard_Test::fastIsSavedAndLoaded()
 {
     // The chaser step: Fast="1" when on, nothing when off.
@@ -1001,6 +1183,108 @@ void GoGuard_Test::fastIsSavedAndLoaded()
     QCOMPARE(back.lists.first().cues.count(), 2);
     QVERIFY(back.lists.first().cues.at(0).fast);
     QVERIFY(!back.lists.first().cues.at(1).fast);
+}
+
+void GoGuard_Test::goOnTheLastCueKeepsItUp()
+{
+    ShowControl *sc = m_doc->showControl();
+    for (int guard : { ShowControl::defaultGoGuardMs(), 0 })
+    {
+        sc->setGoGuardMs(guard);
+        for (ShowControl::Route route : sources())
+        {
+            const QByteArray who = QString("%1, guard %2").arg(name(route)).arg(guard).toUtf8();
+            Chaser *list = makeList(2, "Main");
+            list->setRunOrder(Function::SingleShot); // as a Show Tree list
+            for (int i = 0; i < 2; ++i)
+            {
+                m_now += 5000;
+                QVERIFY2(send(ShowControl::Go, route, list), who);
+                tick();
+            }
+            QCOMPARE(list->currentStepIndex(), 1);
+
+            // Pressed again and again, long after: nothing moves.
+            QSignalSpy held(sc, &ShowControl::commandHeld);
+            for (int i = 0; i < 3; ++i)
+            {
+                m_now += 5000;
+                QVERIFY2(!send(ShowControl::Go, route, list), who);
+                tick();
+                QVERIFY2(list->isRunning(), who);
+                QCOMPARE(list->currentStepIndex(), 1);
+                QVERIFY2(sc->heldNotice() == "GO held: this is the last cue", who);
+            }
+            QCOMPARE(held.count(), 3);
+
+            // Back steps back, GO forward again.
+            m_now += 5000;
+            QVERIFY2(send(ShowControl::Back, route, list), who);
+            tick();
+            QCOMPARE(list->currentStepIndex(), 0);
+            m_now += 5000;
+            QVERIFY2(send(ShowControl::Go, route, list), who);
+            tick();
+            QCOMPARE(list->currentStepIndex(), 1);
+
+            // Stop ends it; GO then plays the cue it stopped on.
+            m_now += 5000;
+            QVERIFY2(send(ShowControl::Stop, route, list), who);
+            tick();
+            QVERIFY2(!list->isRunning(), who);
+            m_now += 5000;
+            QVERIFY2(send(ShowControl::Go, route, list), who);
+            tick();
+            QCOMPARE(list->currentStepIndex(), 1);
+            stopAll();
+        }
+    }
+}
+
+void GoGuard_Test::goStillGoesWhereThereIsACue()
+{
+    const ShowControl::Route route = ShowControl::RoutePad;
+    Chaser *list = makeList(3, "Main");
+    list->setRunOrder(Function::SingleShot); // as a Show Tree list
+    // The last cue skipped: the one before it is the last there is.
+    ChaserStep last = *list->stepAt(2);
+    last.skip = true;
+    list->replaceStep(last, 2);
+    for (int i = 0; i < 2; ++i)
+    {
+        m_now += 5000;
+        QVERIFY(send(ShowControl::Go, route, list));
+        tick();
+    }
+    m_now += 5000;
+    QVERIFY(!send(ShowControl::Go, route, list));
+    tick();
+    QVERIFY(list->isRunning());
+    QCOMPARE(list->currentStepIndex(), 1);
+
+    // Loaded, then named: both play.
+    m_now += 5000;
+    QVERIFY(send(ShowControl::Load, route, list, list->stepCue(0)));
+    m_now += 5000;
+    QVERIFY(send(ShowControl::Go, route, list));
+    tick();
+    QCOMPARE(list->currentStepIndex(), 0);
+    m_now += 5000;
+    QVERIFY(send(ShowControl::Go, route, list, list->stepCue(1)));
+    tick();
+    QCOMPARE(list->currentStepIndex(), 1);
+    stopAll();
+
+    // A Loop goes round.
+    Chaser *loop = makeList(2, "Round");
+    loop->setRunOrder(Function::Loop);
+    for (int step : { 0, 1, 0 })
+    {
+        m_now += 5000;
+        QVERIFY(send(ShowControl::Go, route, loop));
+        tick();
+        QCOMPARE(loop->currentStepIndex(), step);
+    }
 }
 
 QTEST_MAIN(GoGuard_Test)

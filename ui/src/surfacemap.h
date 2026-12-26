@@ -158,6 +158,9 @@ public:
         Group group = Free;
     };
     QList<Row> rows() const;
+    /** What a person calls @p channel's key: what the board prints on it,
+     *  numbered when several in its row print the same ("SEL 3"). */
+    QString keyName(quint32 channel) const;
 
     /** The board's page set now (invalid: none): the key label sheets go page by page. */
     PageSet pageSet() const;
@@ -191,10 +194,27 @@ public slots:
     void noteInput(quint32 universe, quint32 channel, uchar value);
     /** A value sent to the board's light (InputOutputMap::feedbackSent). */
     void noteLamp(quint32 universe, quint32 channel, uchar value);
+    /** A value sent to a motor fader (feedback, as sent): its cap is drawn there. */
+    void noteMotor(quint32 universe, quint32 channel, uchar value);
+    /** A mixer board's level meters now (BoardTransport::meterLevels():
+     *  strip by strip, 0-255, -1 nothing on it; empty: the board shows
+     *  none): lit on the board's printed meters, left to right, as the
+     *  board lights its own. */
+    void setMeterLevels(const QList<int> &levels);
+
+public:
+    /** How many of strip @p strip's meter LEDs are drawn lit now (0: dark).
+     *  Never the top, red one: a light at full is no overload. */
+    int meterLit(int strip) const;
+    /** The LEDs a meter of @p segments lights for @p level (0-255), as the
+     *  board does from the Mackie value (BoardTransport::mcuMeterValue()). */
+    static int litSegments(int level, int segments);
 
 signals:
     /** A control was clicked (its own channel), at @p globalPos. */
     void controlClicked(quint32 channel, const QPoint &globalPos);
+    /** A control was right-clicked or double-clicked: its jobs. */
+    void menuRequested(quint32 channel, const QPoint &globalPos);
     /** The selection moved (-1: none): the table follows. */
     void selectionChanged(qint64 channel);
     /** The jobs were read again: the table follows. */
@@ -204,6 +224,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     bool event(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     QString wordsOf(int i) const;
     QString valueTextOf(int i) const;
 
@@ -248,6 +269,9 @@ private:
     mutable QHash<quint32, QString> m_subPainted;
     void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
     qint64 m_selected = -1;
+    QList<int> m_meterLevels;   ///< setMeterLevels()
+    /** The printed meters' indices in m_layout.printed(), left to right: strip 1's first. */
+    QList<int> meterOrder() const;
     QElapsedTimer m_clock;
     QTimer *m_fade;
 };
@@ -405,6 +429,13 @@ public slots:
      *  shows that board alone, with no "All Boards" button, and leaving the
      *  tab does not end the filter. Off by default (the footer's old click). */
     void setBoardPicker(bool on);
+    /** Where a board's settings go in that window: the ones saved with the
+     *  show, and the ones only this computer has (the Options tab's two
+     *  groups). The block is then the Keys tab: Use as, the drawing, the
+     *  colours. The window owns the layouts and outlives this. */
+    void setOptionHosts(QVBoxLayout *show, QVBoxLayout *computer);
+    /** The jobs of @p channel on @p universe's board, at @p globalPos. */
+    void openJobMenu(quint32 universe, quint32 channel, const QPoint &globalPos);
     /** Show @p universe's map alone (as showOnly()); false when this board
      *  has no drawing, and nothing changed. */
     bool showBoard(quint32 universe);
@@ -418,6 +449,8 @@ signals:
     void lampTestRequested(quint32 universe);
     /** Open @p universe's Board Log. */
     void boardLogRequested(quint32 universe);
+    /** Every view was made again (view() is another object). */
+    void rebuilt();
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -426,6 +459,13 @@ private:
     void applyFilter();
     QWidget *buildBlock(quint32 universe, const SurfaceLayout &layout);
     void addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe);
+    void buildPicked(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout);
+    void addLegend(QVBoxLayout *v, QWidget *block, quint32 universe);
+    void addUseAs(class FlowLayout *h, QWidget *block, quint32 universe);
+    void addSetUpAndLog(class FlowLayout *h, QWidget *block, quint32 universe, bool isHere);
+    void addShiftGuards(class FlowLayout *h, QWidget *block, quint32 universe, const SurfaceLayout &layout);
+    void addSpotters(class FlowLayout *h, QWidget *block, quint32 universe);
+    void connectLabels(class QPushButton *labels, SurfaceMapView *mv, QWidget *block);
     void addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout);
     /** The pages row's words and the offer, as they are now. */
     void refreshPages();
@@ -443,6 +483,10 @@ private:
     QMap<quint32, class QComboBox *> m_setBoxes;
     QMap<quint32, QPair<class QCheckBox *, class QCheckBox *>> m_guardBoxes;
     QMap<quint32, QWidget *> m_blocks;
+    QVBoxLayout *m_showHost = nullptr;
+    QVBoxLayout *m_computerHost = nullptr;
+    QMap<quint32, QWidget *> m_showOptions;
+    QMap<quint32, QWidget *> m_computerOptions;
     QMap<quint32, SurfaceControlTable *> m_tables;
     struct Undo
     {

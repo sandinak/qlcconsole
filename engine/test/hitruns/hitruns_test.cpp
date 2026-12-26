@@ -17,8 +17,8 @@
 
 #include "../common/stdprelude.h"       // every std header, before the define
 
-#include <QElapsedTimer>
 #include <QtTest>
+#include <QSignalSpy>
 #include <QFile>
 
 #define private public
@@ -122,47 +122,36 @@ void HitRuns_Test::init()
     m_hit = addHit("Hit", m_red->id(), m_breathe->id());
 
     m_doc->inputOutputMap()->setBlackout(false);
-    m_stop = false;
-    // Off the main thread, as in the app: the effect runner deadlocks else.
-    m_timer = std::make_unique<std::thread>([this]() {
-        const Fixture *f = m_doc->fixtures().first();
-        int red = -1, white = -1;
-        for (quint32 c = 0; c < f->channels(); ++c)
-        {
-            const QLCChannel *ch = f->channel(c);
-            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::Red && red < 0)
-                red = int(f->address() + c);
-            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && white < 0)
-                white = int(f->address() + c);
-        }
-        QElapsedTimer clock;
-        clock.start();
-        while (!m_stop)
-        {
-            m_doc->masterTimer()->timerTick();
-            const QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
-            for (Universe *u : unis)
-                u->processFaders();
-            const QByteArray out = unis.at(0)->preGMValues();
-            m_doc->inputOutputMap()->releaseUniverses(false);
-            {
-                QMutexLocker locker(&m_framesMutex);
-                m_frames << Level{ int(uchar(out.at(red))), int(uchar(out.at(white))), clock.elapsed() };
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
+    const Fixture *f = m_doc->fixtures().first();
+    int redCh = -1, whiteCh = -1;
+    for (quint32 c = 0; c < f->channels(); ++c)
+    {
+        const QLCChannel *ch = f->channel(c);
+        if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::Red && redCh < 0)
+            redCh = int(f->address() + c);
+        if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && whiteCh < 0)
+            whiteCh = int(f->address() + c);
+    }
+    m_show = std::make_unique<SteppedShow>(m_doc, [this, redCh, whiteCh](const QList<Universe *> &unis) {
+        const QByteArray out = unis.at(0)->preGMValues();
+        QMutexLocker locker(&m_framesMutex);
+        m_frames << Level{ int(uchar(out.at(redCh))), int(uchar(out.at(whiteCh))) };
+    });
+    /* The engine ticks when it likes: here, right between an effect's end and
+       the hit it ends with (connected before the app's own let go). */
+    connect(m_doc->effectScriptRunner(), &EffectScriptRunner::runsEnded, this, [this]() {
+        if (m_show)
+            m_show->frame();
     });
 }
 
 void HitRuns_Test::cleanup()
 {
-    if (m_timer)
+    if (m_show)
     {
-        m_doc->masterTimer()->stopAllFunctions();
-        QTest::qWait(100);
-        m_stop = true;
-        m_timer->join();
-        m_timer.reset();
+        m_show->ticking([this]() { m_doc->masterTimer()->stopAllFunctions(); });
+        m_show->wait(100);
+        m_show.reset();
     }
     m_doc->setMode(Doc::Design);
     delete m_doc;
@@ -191,7 +180,7 @@ QList<HitRuns_Test::Level> HitRuns_Test::frames()
 void HitRuns_Test::redOver(int ms, int *low, int *high)
 {
     frames();
-    QTest::qWait(ms);
+    m_show->wait(ms);
     *low = 255;
     *high = 0;
     const QList<Level> all = frames();
@@ -215,7 +204,7 @@ void HitRuns_Test::showCue(bool operate)
         go.command = ShowControl::Go;
         go.chaser = st->cueList(m_list)->chaser;
         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
+        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
     }
     else
     {
@@ -223,10 +212,10 @@ void HitRuns_Test::showCue(bool operate)
         m_doc->controlMap()->setSelectedTargets({ ControlMap::cue(m_cue) });
     }
     // Until the cue's white is on them.
-    Level now{ -1, -1, 0 };
+    Level now{ -1, -1 };
     for (int i = 0; i < 50 && now.white != kCueWhite; ++i)
     {
-        QTest::qWait(60);
+        m_show->wait(60);
         const QList<Level> f = frames();
         if (!f.isEmpty())
             now = f.last();
@@ -267,7 +256,6 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
     const Function *hit = m_doc->function(st->lookFunction(m_hit));
     QVERIFY(hit != nullptr);
 
-    int stalls = 0;
     for (int time = 1; time <= 2; ++time)
     {
         const QByteArray which = "press " + QByteArray::number(time);
@@ -275,37 +263,24 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
         press();
         if (mode != ControlMap::Momentary)
             letGo();
-        QTRY_VERIFY2_WITH_TIMEOUT(hit->isRunning(), which.constData(), 1000);
+        QVERIFY2(m_show->until([&]() { return hit->isRunning(); }, 1000), which.constData());
         // Its run over, it lets go by itself: the button and the key are free.
-        QTRY_VERIFY2_WITH_TIMEOUT(!hit->isRunning(), which.constData(), kRunMs * 5);
-        QTest::qWait(150);
+        QVERIFY2(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 5), which.constData());
+        m_show->wait(150);
         letGo();
 
         // One pulse: up from the floor to the top and down again, all red...
         const QList<Level> f = frames();
-        int first = -1, top = -1, last = -1, seen = 0;
+        int first = -1, top = -1, last = -1;
         for (int i = 0; i < f.size(); ++i)
         {
             if (f.at(i).white >= 60)
                 continue;                                   // the cue, not the hit
-            ++seen;
             if (first < 0)
                 first = i;
             if (top < 0 || f.at(i).red > f.at(top).red)
                 top = i;
             last = i;
-        }
-        /* The run is on the wall clock: a machine that stood still in it, or
-           just before (GitHub's Mac, "from 117 to 254"), did not see where the
-           pulse began. Press again. */
-        qint64 gap = 0;
-        for (int i = qMax(1, first - 1); i <= last && i < f.size(); ++i)
-            gap = qMax(gap, f.at(i).at - f.at(i - 1).at);
-        if ((gap > kRunMs / 10 || seen < kRunMs / 20 / 2) && stalls < 8)
-        {
-            ++stalls;
-            --time;
-            continue;
         }
         QVERIFY2(top >= 0, which.constData());
         const QByteArray levels = which + ": from " + QByteArray::number(f.at(first).red) + " to "
@@ -349,27 +324,27 @@ void HitRuns_Test::aLoopingHitPlaysOneCycle()
     frames();
     press();
     letGo();
-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 3);
+    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 3));
     int top = 0;
     const QList<Level> tapped = frames();
     for (const Level &l : tapped)
         top = qMax(top, l.red);
     QVERIFY2(top > 200, qPrintable(QString::number(top)));
-    QTest::qWait(200);
+    m_show->wait(200);
     redOver(200, &low, &high);
     QCOMPARE(low, kCueWhite);
     QCOMPARE(high, kCueWhite);
 
     press();
-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
-    QTest::qWait(kRunMs * 2);
+    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+    m_show->wait(kRunMs * 2);
     redOver(kRunMs * 2, &low, &high);
     QVERIFY(hit->isRunning());
     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
     letGo();
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
-    QTest::qWait(200);
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
+    m_show->wait(200);
     redOver(200, &low, &high);
     QCOMPARE(low, kCueWhite);
     QCOMPARE(high, kCueWhite);
@@ -416,9 +391,9 @@ void HitRuns_Test::aHitEndsByItself()
         frames();
         press();
         letGo();
-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), qMax(holdMs, 200) + 500);
-        QTest::qWait(fadeMs + 200);
+        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, qMax(holdMs, 200) + 500));
+        m_show->wait(fadeMs + 200);
         const QList<Level> f = frames();
         int full = 0, between = 0;
         for (const Level &l : f)
@@ -435,13 +410,13 @@ void HitRuns_Test::aHitEndsByItself()
     }
 
     press();
-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
-    QTest::qWait(holdMs + 500);
+    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+    m_show->wait(holdMs + 500);
     redOver(200, &low, &high);
     QCOMPARE(low, 255);                 // held: up
     letGo();
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
-    QTest::qWait(fadeMs + 200);
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
+    m_show->wait(fadeMs + 200);
     redOver(100, &low, &high);
     QCOMPARE(high, kCueWhite);
 }
@@ -465,14 +440,14 @@ void HitRuns_Test::subGoAndFlashPlayTheHitOut()
     for (bool held : { false, true })
     {
         QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteControlMap));
-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
         if (held)
-            QTest::qWait(900);
+            m_show->wait(900);
         else
-            QTest::qWait(200);
+            m_show->wait(200);
         QVERIFY(hit->isRunning());
         m_doc->showControl()->subGoRelease(ShowControl::RouteControlMap);
-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
+        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
     }
 
     /* A hit's Hold holds back no GO: the cue goes at once, the hit on over
@@ -482,26 +457,26 @@ void HitRuns_Test::subGoAndFlashPlayTheHitOut()
     QVERIFY(st->setCue(c));
     st->holdHit(id, "a key");
     hit->start(m_doc->masterTimer(), FunctionParent::controlMap());
-    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
     sub.command = ShowControl::Go;
     QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteKey));
-    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), next, 500);
+    QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == next; }, 500));
     QVERIFY(hit->isRunning());
     st->letHit(id, "a key");
     hit->stop(FunctionParent::master());
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 500));
     c.hold = 500;
     QVERIFY(st->setCue(c));
 
     for (bool held : { false, true })
     {
         hit->flash(m_doc->masterTimer(), false, false);
-        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
-        QTest::qWait(held ? 900 : 100);
+        QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 1000));
+        m_show->wait(held ? 900 : 100);
         hit->unFlash(m_doc->masterTimer());
-        QTest::qWait(150);
+        m_show->wait(150);
         QCOMPARE(hit->isRunning(), !held);      // tapped: its Hold is not over
-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
+        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
     }
 }
 
@@ -522,22 +497,22 @@ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
     st->holdHit(m_hit, "first");
     st->holdHit(blue, "second");
     first->start(m_doc->masterTimer(), FunctionParent::controlMap());
-    QTest::qWait(300);
-    redOver(kRunMs * 5, &low, &high);
+    m_show->wait(300);
+    redOver(kRunMs * 2, &low, &high);
     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
 
     second->start(m_doc->masterTimer(), FunctionParent::controlMap());
-    QTest::qWait(300);
-    redOver(kRunMs * 5, &low, &high);
+    m_show->wait(300);
+    redOver(kRunMs * 2, &low, &high);
     QCOMPARE(high, 0);
 
     second->stop(FunctionParent::controlMap());
-    QTest::qWait(300);
-    redOver(kRunMs * 5, &low, &high);
+    m_show->wait(300);
+    redOver(kRunMs * 2, &low, &high);
     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
 
     first->stop(FunctionParent::controlMap());
-    QTest::qWait(300);
+    m_show->wait(300);
     redOver(200, &low, &high);
     QCOMPARE(low, kCueWhite);
     QCOMPARE(high, kCueWhite);
@@ -553,7 +528,7 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
     m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(id), ControlMap::StartOnly });
     showCue(false);
     st->pickCue(id);
-    QTest::qWait(300);
+    m_show->wait(300);
     int low = 0, high = 0;
     redOver(200, &low, &high);
     QCOMPARE(low, kCueWhite);
@@ -579,11 +554,11 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
             QVERIFY(st->replay(id));
             if (way == 3)               // again while it is on: from its start
             {
-                QTest::qWait(100);
+                m_show->wait(100);
                 QVERIFY(st->replay(id));
             }
         }
-        QTest::qWait(900);
+        m_show->wait(900);
         const QList<Level> f = frames();
         high = 0;
         for (const Level &l : f)
@@ -595,13 +570,81 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
     }
 
     st->setPreviewSolo(id, ShowTree::invalidId());
-    QTest::qWait(300);
+    m_show->wait(300);
     redOver(300, &low, &high);
     QCOMPARE(low, 255);
     st->setPreviewSolo(id, st->cue(id)->layers.first().id);
-    QTest::qWait(300);
+    m_show->wait(300);
     redOver(300, &low, &high);
     QCOMPARE(low, 255);
+}
+
+/* STOP ALL in Design lasts: a hit about to play again, or an edit's refire,
+   brings nothing back. Replay is asking for the stage, and so is a pick. */
+void HitRuns_Test::stopAllHoldsReplayAndHitsBack()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
+    showCue(false);
+    const auto brightest = [this](int ms) {
+        frames();
+        m_show->wait(ms);
+        int most = 0;
+        const QList<Level> all = frames();
+        for (const Level &l : all)
+            most = qMax(most, qMax(l.red, l.white));
+        return most;
+    };
+
+    QVERIFY(st->replay(id));
+    m_show->wait(100);
+    QVERIFY(st->replay(id));                // out, then in again...
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));   // ...but for this
+    QVERIFY(st->stopHeld());
+    m_show->wait(150);
+    QCOMPARE(brightest(600), 0);
+
+    QVERIFY(ShowTreeController::autoReplay());
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
+    ShowTree::Cue hit = *st->cue(id);
+    hit.fadeIn = 200;
+    QVERIFY(st->setCue(hit));
+    st->previewCue(id);                     // the page's own refresh
+    QCOMPARE(brightest(ShowTreeController::kAutoReplayMs + 400), 0);
+    QCOMPARE(replayed.count(), 0);
+
+    QVERIFY(st->replay(id));
+    QVERIFY(!st->stopHeld());
+    QCOMPARE(brightest(900), 255);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    m_show->wait(150);
+    QCOMPARE(brightest(200), 0);
+    QVERIFY(st->replay(m_cue));
+    QCOMPARE(brightest(1200), kCueWhite);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    m_show->wait(150);
+    QCOMPARE(brightest(200), 0);
+    st->pickCue(m_cue);
+    QCOMPARE(brightest(400), kCueWhite);
+}
+
+/* Rehearsal: a click never takes the stage, Replay does (as Play), a hit
+   not picked before too. */
+void HitRuns_Test::replayInRehearsalFiresAHit()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
+    m_doc->setRehearsalMode(true);
+    st->pickCue(m_cue);
+    int low = 0, high = 0;
+    redOver(300, &low, &high);
+    QCOMPARE(high, 0);
+    QVERIFY(st->replay(id));
+    redOver(900, &low, &high);
+    QCOMPARE(high, 255);
+    m_doc->setRehearsalMode(false);
 }
 
 void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark_data()
@@ -640,14 +683,14 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
         go.command = ShowControl::Go;
         go.chaser = st->cueList(m_list)->chaser;
         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
+        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
     }
     else
         st->pickCue(m_cue);
 
     int low = 0, high = 0;
     press();
-    QTRY_VERIFY(hit->isRunning());
+    QVERIFY(m_show->until([&]() { return hit->isRunning(); }, 5000));
     redOver(300, &low, &high);
     QCOMPARE(high, 0);
     // Something lights them while it is held: they take its colour.
@@ -658,20 +701,20 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
                 lights->setValue(f->id(), c, 60);
     m_doc->addFunction(lights);
     lights->start(m_doc->masterTimer(), FunctionParent::master());
-    QTest::qWait(150);
+    m_show->wait(150);
     redOver(100, &low, &high);
     QCOMPARE(low, 255);
     lights->stop(FunctionParent::master());
     letGo();
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
-    QTest::qWait(150);
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 2000));
+    m_show->wait(150);
 
     // With an intensity: at its level in the first frame it shows in, and gone.
     if (operate)
     {
         // The list from its start again: a GO past its only cue ends it.
         m_doc->showControl()->allOff(ShowControl::RouteKey);
-        QTRY_COMPARE(st->runningCue(m_list), ShowTree::invalidId());
+        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == ShowTree::invalidId(); }, 5000));
         m_doc->setMode(Doc::Design);
     }
     QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
@@ -685,21 +728,21 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
         go.command = ShowControl::Go;
         go.chaser = st->cueList(m_list)->chaser;
         QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
-        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
+        QVERIFY(m_show->until([&]() { return st->runningCue(m_list) == m_cue; }, 3000));
     }
     else
     {
         st->stopPreview();
         st->pickCue(m_cue);
     }
-    QTest::qWait(150);          // well inside the cue's 3 s
+    m_show->wait(150);          // well inside the cue's 3 s
     frames();
     QSignalSpy played(hit, &Function::running);     // over in a tick or two
     press();
     letGo();
-    QTRY_COMPARE(played.count(), 1);
-    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
-    QTest::qWait(150);
+    QVERIFY(m_show->until([&]() { return played.count() == 1; }, 5000));
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 2000));
+    m_show->wait(150);
     const QList<Level> f = frames();
     QList<int> lit;
     for (const Level &l : f)
@@ -709,6 +752,36 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
     QCOMPARE(lit.first(), 121);
     QCOMPARE(lit.last(), 121);
     QCOMPARE(f.last().red, 0);
+}
+
+void HitRuns_Test::aHeldHitGoesAtItsRelease_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Design") << false;
+    QTest::newRow("Operate") << true;
+}
+
+/* A hit held past its time goes when the key comes up. In Operate it stayed
+   on another 0.2 s, a tap's shortest time counted from the release (timed on
+   build 7088, 2026-12-24). */
+void HitRuns_Test::aHeldHitGoesAtItsRelease()
+{
+    QFETCH(bool, operate);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hitId = addHit("Plain", m_red->id(), Function::invalidId());
+    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(hitId), ControlMap::Momentary });
+    const Function *hit = m_doc->function(st->lookFunction(hitId));
+    showCue(operate);
+    if (QTest::currentTestFailed())
+        return;
+    press();
+    m_show->wait(500);
+    QVERIFY(hit->isRunning());
+    letGo();
+    const qint64 up = m_show->now();
+    QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, 1000));
+    const qint64 after = m_show->now() - up;
+    QVERIFY2(after < 100, qPrintable(QString("on %1 ms after the key was up").arg(after)));
 }
 
 /* "wasn't in ST .. was in CU .. it didn't fire" (2026-12-24): a cue clicked in
@@ -746,15 +819,15 @@ void HitRuns_Test::aCueShownFromAnywhereArmsItsHits()
         QSignalSpy played(hit, &Function::running);
         press();
         letGo();
-        QTRY_COMPARE(played.count(), 1);
-        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 5);
+        QVERIFY(m_show->until([&]() { return played.count() == 1; }, 5000));
+        QVERIFY(m_show->until([&]() { return !hit->isRunning(); }, kRunMs * 5));
     }
     // Back on the other one: dead again.
     st->pickCue(other);
     QVERIFY(!cm->isArmed(ControlMap::hit(shownHit)));
     press();
     letGo();
-    QTest::qWait(100);
+    m_show->wait(100);
     QVERIFY(!hit->isRunning());
 }
 
@@ -774,13 +847,13 @@ void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
     const quint32 layer = st->addLayer(m_cue, t);
     QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(m_breathe->id())));
     st->pickCue(m_cue);
-    QTest::qWait(300);
+    m_show->wait(300);
 
     LayerRides *rides = m_doc->controlMap()->layerRides();
     const auto over = [&](QSet<int> *stage, QSet<int> *fader) {
         for (int i = 0; i < 12; ++i)
         {
-            QTest::qWait(35);
+            m_show->wait(35);
             *stage << uchar(m_doc->inputOutputMap()->universe(0)->preGMValues().at(100));
             *fader << rides->level(layer);
         }
@@ -794,7 +867,7 @@ void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
     half->setValue(121);
     m_doc->addPalette(half);
     QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(half->id())));
-    QTest::qWait(300);
+    m_show->wait(300);
     fader.clear();
     over(&stage, &fader);
     QCOMPARE(fader, QSet<int>{ 121 });
@@ -815,8 +888,8 @@ void HitRuns_Test::aStartOnlyKeyOnALookPlaysItsRunAgain()
     {
         press();
         letGo();
-        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 0, 1000);
-        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 1, kRunMs * 5);
+        QVERIFY(m_show->until([&]() { return m_doc->effectScriptRunner()->oneShotState(look->id()) == 0; }, 1000));
+        QVERIFY(m_show->until([&]() { return m_doc->effectScriptRunner()->oneShotState(look->id()) == 1; }, kRunMs * 5));
         QVERIFY(look->isRunning());
     }
 }

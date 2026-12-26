@@ -484,6 +484,14 @@ void Universe::setFaderFadeOut(int fadeTime)
     }
 }
 
+void Universe::cutFaderFadeOuts()
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+            fader->cutFadeOut();
+}
+
 void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
@@ -850,7 +858,7 @@ void Universe::processFaders()
 
             // destroy a fader if it's been requested
             // and it's not fading out
-            if (fader->deleteRequested() && !fader->isFadingOut())
+            if (fader->isCutOut() || (fader->deleteRequested() && !fader->isFadingOut()))
             {
                 noteDeparted(fader);
                 fader->removeAll();
@@ -1496,6 +1504,7 @@ OutputPatch *Universe::newOutputPatch()
 {
     OutputPatch *patch = new OutputPatch(m_id, this);
     patch->setFrameLock(&m_frameMutex);
+    patch->setBlackout(m_newPatchBlackout);     // made while Blackout is on: dark too
     patch->setClosingFrame([this](QByteArray &frame, bool blackout) {
         return closingFrame(frame, blackout);
     });
@@ -1896,7 +1905,8 @@ void Universe::applyAutoOpen()
         {
             if (r.shutter >= m_usedChannels)
                 m_usedChannels = r.shutter + 1;
-            m_post[r.shutter] = char(r.open);
+            // Through its modifier, as the same value from a look goes out.
+            m_post[r.shutter] = char(applyModifiers(r.shutter, r.open));
         }
         else
         {
@@ -2151,6 +2161,20 @@ const QByteArray Universe::preGMValues() const
        of the bytes leaves the universe's buffer its own, never moved. */
     QMutexLocker frameLocker(&m_frameMutex);
     return QByteArray(m_preGMValues->constData(), m_preGMValues->size());
+}
+
+bool Universe::tryPreGMValues(QByteArray *out) const
+{
+    if (out == nullptr || !m_frameMutex.tryLock())
+        return false;
+    // A copy of the bytes, as preGMValues(): the universe's buffer stays its own. Into
+    // @p out's own buffer, so a reader ten times a second allocates nothing.
+    const int n = int(m_preGMValues->size());
+    out->resize(n);
+    if (n > 0)
+        memcpy(out->data(), m_preGMValues->constData(), size_t(n));
+    m_frameMutex.unlock();
+    return true;
 }
 
 uchar Universe::preGMValue(int address) const

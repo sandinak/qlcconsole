@@ -216,6 +216,7 @@ bool ShowTreeController::replay(quint32 cueId, quint32 layerId, QString *why)
             base << fid;
     setEditedCue(cueId);
     m_previewHeld = false;      // the latest action wins, as Play
+    releaseStopHold();
     m_replayCue = cueId;
     m_replayBase = base;
     m_replaySet = set;
@@ -551,19 +552,31 @@ void ShowTreeController::armRefire()
     {
         m_settleTimer = new QTimer(this);
         m_settleTimer->setSingleShot(true);
-        m_settleTimer->setInterval(kAutoReplayMs);
         connect(m_settleTimer, &QTimer::timeout, this, &ShowTreeController::slotSettled);
     }
-    m_settleTimer->start();     // again at every step of a drag: one refire
+    m_settleClock.start();
+    m_settleTimer->start(kAutoReplayMs);    // again at every step of a drag: one refire
 }
 
 void ShowTreeController::slotSettled()
 {
+    // The half second is the show's: a timer that came early waits the rest.
+    const qint64 left = kAutoReplayMs - m_settleClock.elapsed();
+    if (left > 0)
+    {
+        m_settleTimer->start(int(left));
+        return;
+    }
+    m_settleTimer->stop();
     const QSet<quint32> effects = m_settleEffects;
     const bool times = m_settleCue;
     m_settleEffects.clear();
     m_settleCue = false;
     if (m_doc->isLocked())
+        return;
+    // STOP ALL, or the show has the stage in Rehearsal: an edit alone brings
+    // nothing back, only a pick, Play or Replay.
+    if (m_stopHeld || (m_previewHeld && picksStayOffStage()))
         return;
     if (times && (m_previewState == PreviewState::Playing || previewsUnfiredHit()) && replay(m_previewCue))
         return;                 // its effects play from their start too

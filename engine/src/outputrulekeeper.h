@@ -282,6 +282,15 @@ public:
      *  GO after it (noteGo()), a switch of mode or another show. It holds
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
+
+    /** Everything is being stopped (the emergency stop, FixtureRest::
+     *  stopAll()): a timeline this ends takes no look to hold. Counted, so
+     *  a run tells a stop during it from one before. Any thread. */
+    void noteStopAll();
+    quint32 stopAllCount() const;
+    /** The fixtures a stop holds where they are (holdStageMachinery()).
+     *  Any thread. */
+    QSet<quint32> stageMachineryHeldIds() const;
     /** A GO was carried out (ShowControl, a VC cue list, the Show tab).
      *  The first one after a stop lets the stage machinery it held go
      *  (holdStageMachinery()); an automatic GO (a StampScope) does not. */
@@ -490,6 +499,8 @@ public:
     /** Whether hazard @p fixtureId may be out now: what a run reached it
      *  with is let through (the hold is not on it). Any thread. */
     bool hazardLive(quint32 fixtureId) const;
+    /** Every hazard coming out now, in the show's order. Main thread. */
+    QList<quint32> hazardsLive() const;
 
     /* Dry or Live (docs/design/HAZARD_WORKFLOW.md, "Dry run"): whether a
      * hazard its spotters have cleared really comes out. Dry, its cue, its
@@ -1150,6 +1161,12 @@ public:
      *  input thread's own path (HazardFastPath); invalid universe: none. */
     void setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                            quint32 killUniverse, quint32 killChannel);
+    /** Why the Board operator's hazards may not be armed now, whatever arms
+     *  them (the desk's Arm, a phone of theirs): this computer's Hazard kill
+     *  is set but nobody can press it (DeskRecord). Empty: they may. Arming
+     *  with no way to kill at once is never offered. Any thread. */
+    void setArmRefusal(const QString &why);
+    QString armRefusal() const;
     /** Quiescence before the keeper goes (second review N4): the input
      *  threads' path detached (a feed in flight waited for), every list's
      *  signals let go, and the fire layers closed and cleared. Called by
@@ -1184,12 +1201,14 @@ public:
     QString hazardSkippedText() const;
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
-    /** What the footer chip says: none in the show, DISARMED, ARMED (some
+    /** What the footer chip says: none in the show, SAFE, ARMED (some
      *  Running one has every arm it needs: anyHazardArmed()), HELD (the
      *  Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
-    /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
-     *  "Hazards: DISARMED · waiting for Spotter 2" once one of two has armed,
+    /** "Hazards: SAFE" / "ARMED" / "HOLD DOWN" / "ACTIVE" (coming out
+     *  now), "Hazards: ARMED · HOLD DOWN",
+     *  "Hazards: waiting for Spotter 2" once one of two has armed (never
+     *  SAFE then, nor with a standby call up),
      *  then " · " and hazardCallText(), hazardCutText() and
      *  hazardSkippedText(), each when there is one; empty with no hazard.
      *  @p compact: the call and the cut in a few words, for the footer
@@ -1381,7 +1400,7 @@ private:
      *  they are at this moment. Also a list stopped (@p step -1). */
     void hazardStepReached(class Chaser *chaser, int step);
     /** A step no GO brought (not run-stamped) that sets a hazard: said on
-     *  the footer, "held — fire it from Run"; nothing is granted or closed
+     *  the footer, "skipped — fire it from Run"; nothing is granted or closed
      *  (main thread, once per list however fast it steps). */
     void noteUnrunStep(quint32 chaserId);
     /** The grants worked out again from every running list's step and what
@@ -1404,6 +1423,7 @@ private:
     void guessesChanged();
     void watchChaser(class Chaser *chaser);
     void emitMachineryChanged();
+    std::atomic<quint32> m_stopAllCount { 0 };
     mutable QMutex m_machineMutex;
     QVector<Machine> m_machines;
     /** What is held now: fixture -> its channels' values (guarded) */
@@ -1626,6 +1646,8 @@ private:
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
     std::atomic<bool> m_lockedOut { false };       ///< setHazardLockout()
+    QString m_armRefusal;                          ///< setArmRefusal(), under m_armRefusalMutex
+    mutable QMutex m_armRefusalMutex;
     /** No run fires, arms or calls anything now */
     bool nothingFires() const
     {

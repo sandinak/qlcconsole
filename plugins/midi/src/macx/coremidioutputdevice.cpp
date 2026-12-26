@@ -185,8 +185,11 @@ void CoreMidiOutputDevice::writeFeedback(uchar cmd, uchar data1, uchar data2)
     message[1] = data1;
     message[2] = data2;
 
-    /* Add the MIDI command to the packet list */
-    packet = MIDIPacketListAdd(list, sizeof(buffer), packet, 0, sizeof(message), message);
+    /* Add the MIDI command to the packet list: two bytes for channel
+       pressure and a program change (a third, 0, was read as running
+       status: every X-Touch meter message also cleared strip 1's). */
+    const ByteCount length = ByteCount(QLCMIDIProtocol::channelMessageLength(cmd));
+    packet = MIDIPacketListAdd(list, sizeof(buffer), packet, 0, length, message);
     if (packet == 0)
     {
         qWarning() << "MIDIOut buffer overflow";

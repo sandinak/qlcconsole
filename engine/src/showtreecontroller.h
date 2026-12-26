@@ -23,9 +23,7 @@
 #include <functional>
 #include <vector>
 #include <QStringList>
-#include <QElapsedTimer>
 #include <QObject>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -33,10 +31,13 @@
 #include "qlcengine_export.h"
 #include "functionparent.h"
 #include "showtreemodel.h"
+#include <algorithm>
+#include "stagetarget.h"
 #include "showtreenotes.h"
 #include "qlcpalette.h"
 #include "palettefade.h"
 #include "scenevalue.h"
+#include "showclock.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -303,6 +304,9 @@ public:
     /** The cue (or sub-cue) step @a step (and sub-cue @a subStep, -1:
      *  none) of a list's chaser plays (invalid: none). */
     quint32 cueOfStep(quint32 listId, int step, int subStep = -1) const;
+    /** Design: cue (or sub-cue) @a cueId was picked in the tree, so its
+     *  stopped list starts there on GO (ShowControl::pickPlace()). */
+    void startListAt(quint32 cueId);
     /** Cue @a cueId resolved as it plays (tracked, included, its own; a
      *  sub-cue from its cue). False: no such cue. */
     bool resolvedCue(quint32 cueId, ShowTree::ResolvedCue *out) const;
@@ -449,6 +453,11 @@ public:
      *  a listener asking layerScene(), is thrown away); layerScene() too,
      *  the first time, if nothing did. */
     void learnLayerScenes(bool fresh = false) const;
+    /** Where an effect takes its lights' own levels from, in the scenes that
+     *  are no longer the tree's (a detached list or layer, a cloned cue):
+     *  never saved, so Doc::loadXML() calls it as a show opens; the bake
+     *  and plainCopy() too. Nothing is made or changed. */
+    void linkPlainEffectBases();
     /** The layers @a target's @a key is ONE effect / ONE formation with in
      *  cue @a cueId (itself included; fewer than two: on its own). */
     QList<ShowTree::Target> spanMembers(quint32 cueId, const ShowTree::Target &target,
@@ -806,6 +815,103 @@ public:
     bool cueChangesBlocking(quint32 cueId) const;
     /** cueBlocking() of every cue of @a list, in one pass (the bake). */
     QVector<quint32> listBlockings(const ShowTree::CueList &list) const;
+
+    /************************************************************************
+     * Target moves (docs/design/BLOCKING.md, "Moves in a cue"): what a cue's
+     * blocking does to each target, read and edited one target at a time.
+     * Stored in the blocking sets as ever, so a show plays as it did.
+     ************************************************************************/
+    struct TargetMove
+    {
+        quint32 target = 0xFFFFFFFF;
+        bool own = true;                //!< this cue moves it; else it tracks in
+        quint32 fromCue = 0xFFFFFFFF;   //!< the cue that moved it (own: this one)
+        int cues = 0;                   //!< tracked: the nth cue since fromCue
+        quint32 startCue = 0xFFFFFFFF;  //!< own: the cue that put it where it starts (invalid: its home)
+        bool home = false;              //!< own only: back to where Default has it
+        bool offStage = false;
+        bool held = false;              //!< a prop in someone's hand
+        quint32 blocking = 0;           //!< read where it is in this set
+    };
+    /** Cue @a cueId's moves: its own first, then what tracks in. */
+    QList<TargetMove> cueTargetMoves(quint32 cueId) const;
+    /** What tracks into cue @a cueId: the set of the cue before it. */
+    quint32 blockingBefore(quint32 cueId) const;
+    /** The cues, in show order, that a move of target @a targetId recorded
+     *  in cue @a cueId changes: the cue, its sub-cues and the cues after it,
+     *  up to one that moves that target itself or is set to Default. An
+     *  invalid target: up to the first cue set to Default. */
+    QList<quint32> targetMoveReach(quint32 cueId, quint32 targetId = 0xFFFFFFFF) const;
+    /** ... in words, for the cues moving any of @a targets (none: any
+     *  target) changes: "changes 16 cues, 1.1.2 to 6.0.1". */
+    QString targetMoveReachText(quint32 cueId, const QList<quint32> &targets = {}) const;
+    /** "1.1.2 Solo Start", wherever the cue is; empty when there is none. */
+    QString cueTitle(quint32 cueId) const;
+    /** Record where targets stand from cue @a cueId on (StageTarget::Blocked
+     *  against Default; an empty one is home). Cues before it, and cues after
+     *  one that moves the target itself, play as they did: a blocking set
+     *  they share is copied for this cue first. One undo step; false when
+     *  nothing changes. */
+    bool recordTargetMoves(quint32 cueId, const QHash<quint32, StageTarget::Blocked> &states,
+                           const QString &label = QString());
+    /** Cue @a cueId's move of target @a targetId to @a at (world metres):
+     *  what recordTargetMoves() takes. It keeps its height over whatever it
+     *  then stands on, and is on stage and in nobody's hand. */
+    StageTarget::Blocked targetStateAt(quint32 cueId, quint32 targetId, const QVector3D &at) const;
+    /** Target @a targetId goes to @a at from cue @a cueId on: one step. */
+    bool moveTargetTo(quint32 cueId, quint32 targetId, const QVector3D &at);
+    /** ... goes off stage, until a cue moves it back on. */
+    bool sendTargetOffStage(quint32 cueId, quint32 targetId);
+    /** A move in the words the command line takes it in: "Target Announcer
+     *  to DSC" (StagePoints::placeText()), "... to home", "... to off stage",
+     *  "Target Cane to Bob's hand". */
+    QString targetMoveText(quint32 targetId, const StageTarget::Blocked &state) const;
+    /** ... where it is then: "DSC". */
+    QString targetPlaceText(quint32 targetId, const StageTarget::Blocked &state) const;
+    /** The cues that make @a moves, (target, blocking set), in show order:
+     *  "Announcer in 1.1.2". */
+    QStringList cuesMoving(const QList<QPair<quint32, quint32>> &moves) const;
+    /** Targets @a ids go home in cue @a cueId, and stay there. */
+    bool sendTargetsHome(quint32 cueId, const QList<quint32> &ids);
+    /** Cue @a cueId no longer moves targets @a ids: they track in again. */
+    bool deleteTargetMoves(quint32 cueId, const QList<quint32> &ids);
+    /** Record Moves in Cue: while on, a drag of a target on the plot (and the
+     *  stick on an Aim look, in Design) is recorded in the cue in edit; off,
+     *  it moves the target's home. On only by asking, in Design with a cue in
+     *  edit; it ends with that cue (another picked, deleted) and with Design.
+     *  Never saved. False when it can't be turned on. */
+    bool setRecordingMoves(bool on);
+    bool isRecordingMoves() const { return m_movesCue != 0xFFFFFFFF; }
+    /** The cue moves are recorded in, else invalid. */
+    quint32 movesCue() const { return m_movesCue; }
+    /** What target @a t's override in set @a set says beyond Default,
+     *  nothing (empty) when it stands where Default has it. */
+    static StageTarget::Blocked targetState(const StageTarget *t, quint32 set);
+    static bool sameTargetState(const StageTarget::Blocked &a, const StageTarget::Blocked &b);
+    /** Where target @a targetId stands @a fraction (0 to 1) of the way from
+     *  where it comes from (the cue before, or home) to where cue @a cueId
+     *  has it: what recordTargetMoves() stores. Its place, line and size go
+     *  part way; who holds it, and off stage, are the cue's from the first
+     *  step on. */
+    StageTarget::Blocked targetMoveAt(quint32 cueId, quint32 targetId, qreal fraction) const;
+    /** Show target @a targetId part way (targetMoveAt()) in the preview of
+     *  cue @a cueId: the plot, the rig view and every light aimed at it
+     *  follow; nothing in the show changes. 1 lets go of it. Design only,
+     *  for a move of the cue in preview; false for anything else. It ends
+     *  with another cue, with the preview or Design, when a run takes the
+     *  stage, and when that target is moved or its move recorded. */
+    bool setPreviewTargetMove(quint32 cueId, quint32 targetId, qreal fraction);
+    /** ... or stand it at @a state (a drag of its track's end), until
+     *  recordTargetMoves() stores one or clearPreviewTargetMoves(). */
+    bool setPreviewTargetState(quint32 cueId, quint32 targetId, const StageTarget::Blocked &state);
+    /** How far target @a targetId goes in cue @a cueId's preview; 1 as recorded. */
+    qreal previewTargetMove(quint32 cueId, quint32 targetId) const;
+    void clearPreviewTargetMoves();
+    /** Cue @a cueId's layers, in order, with a look aimed at target @a targetId
+     *  (in the layer, or in one of its child layers). */
+    QList<quint32> layersAimedAt(quint32 cueId, quint32 targetId) const;
+    /** The targets layer @a layerId of cue @a cueId (and its child layers) aims at. */
+    QSet<quint32> targetsAimedAt(quint32 cueId, quint32 layerId) const;
 
     /** "Cue N at 00:01:23:10": @a ms (-1: none) is the incoming timecode
      *  at which a list that follows timecode goes to the cue
@@ -1763,6 +1869,11 @@ public:
         QString label;
     };
     QList<StepInfo> undoSteps() const;
+    /** Whether the step @a stamp can still be undone. */
+    bool hasUndoStep(quint64 stamp) const
+    { return std::any_of(m_undo.cbegin(), m_undo.cend(), [stamp](const Snapshot &s) { return s.stamp == stamp; }); }
+    /** Whether the next redo() is the step @a stamp. */
+    bool redoIs(quint64 stamp) const { return !m_redo.isEmpty() && m_redo.last().stamp == stamp; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     /** How many tree steps the undo history holds: a live preview (a
      *  picker) notes it before its first edit. */
@@ -1835,6 +1946,8 @@ public:
     void restoreOutsideUndoState(const QByteArray &state);
 
 private:
+    /** The blocking each cue of the show plays with, hits left out. */
+    QHash<quint32, quint32> allCueBlockings() const;
     struct Snapshot
     {
         QString label;
@@ -2141,6 +2254,8 @@ public:
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
+    /** The cue its layer is soloed in (previewSoloLayer()). */
+    quint32 previewSoloCue() const { return m_soloCue; }
     /** Mute, Solo's opposite (the board's MUTE in Show Tree mode): while
      *  cue @a cueId previews, layer @a layerId of it -- and its child
      *  layers -- is left out, so the cue is seen without it (@a on), or
@@ -2165,8 +2280,15 @@ public:
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
      *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
-     *  (Solo isolates lights, it never moves a curtain). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
+     *  (Solo isolates lights, it never moves a curtain).
+     *  @a name: the layer's, as the row says it. */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF,
+                        const QString &name = QString());
+    /** The Workbench's Solo has the stage, the scene it plays (invalid: no
+     *  layer picked) and that layer's name, for what is on view. */
+    bool soloPlaying() const { return m_soloPlaying; }
+    quint32 soloFunction() const { return m_soloFunction; }
+    QString soloName() const { return m_soloName; }
     /** Where cue @a cueId leaves each patched machine (curtains, drops,
      *  relays): what it sets, else the last cue before it to. One that no
      *  cue has set by then is left out. */
@@ -2235,6 +2357,29 @@ public:
      *  fade is still seen to come in. */
     static constexpr int kReplayBackMs = 400;
     bool previewHeld() const { return m_previewHeld; }
+
+    /** Everything was just stopped (STOP ALL, ALL OFF, Fade and stop): the
+     *  preview goes with it and stays off. A refresh of the selection
+     *  (previewCue(): the Workbench's, the tab coming back, an edit baked)
+     *  brings nothing back; what lets go is asking for the stage -- a cue
+     *  picked (pickCue()), Play (resumePreview()), a GO -- or the mode
+     *  changing. Nothing in Operate, where nothing previews. Call it once
+     *  the functions were told to stop. UI thread. */
+    void holdForStop();
+    /** Rehearsal mode: the show has the stage, as in Operate, and a cue
+     *  clicked never takes it (his rule 2026-12-23, "in design only"). Play
+     *  (resumePreview()) still shows the cue in edit; the next cue clicked
+     *  ends that and the show is on stage again. */
+    bool picksStayOffStage() const;
+    /** Rehearsal: cue @a cueId selected, not the one shown by Play -- or
+     *  with a Solo playing -- the preview is held again. */
+    void holdPicksOffStage(quint32 cueId);
+    /** What is held stays held whatever is selected: until a pick, Play or
+     *  GO after STOP ALL; until Play in Rehearsal; while a list runs after
+     *  its GO. */
+    bool previewStaysHeld() const;
+    /** Stopped, and nothing asked for the stage since (holdForStop()). */
+    bool stopHeld() const { return m_stopHeld; }
 
     /** Live / blind (docs/design/LIVE_BLIND.md): the user picked cue
      *  @a cueId -- a click in the tree, the Workbench following it, a cue
@@ -2344,6 +2489,19 @@ public:
     void restartHitTurn();
     /** Why there is none, in words. */
     QString noHitText() const;
+
+    /* The hit buttons (HitButtons, owner 2026-12-24): one button, one hit. */
+    /** What the button with job @a job (HitButtons::cueHit(), showHit())
+     *  fires now. In Design, over the cue in preview: that cue's hit of the
+     *  number, or the show's hit of the number that its cue plays under. In
+     *  Operate and after a GO: the armed one (isHitArmed()). Invalid when
+     *  there is none: never another hit in its place. */
+    quint32 hitOnButton(int job) const;
+    /** Why hitOnButton() has none, in words: "Cue 1.1.2 has no hit H3". */
+    QString noHitOnButtonText(int job) const;
+    /** The job of the button that fires hit @a hitId: its number at its cue,
+     *  or the number a hit of the show keeps (ShowTree::Cue::hitButton). */
+    int hitButtonJob(quint32 hitId) const;
     /** Hit @a hitId played while something is held (Fire Hit's key, the
      *  hit's button on the cue page): over the cue in preview, else for
      *  real. The release lets go -- a Runs Once effect plays to its end
@@ -2388,6 +2546,8 @@ public:
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
+    /** holdForStop() (@a on, each time), or what lets it go. */
+    void stopHeldChanged(bool on);
     /** Replay pressed: cue (or hit) @a cueId, or its layer @a layerId
      *  (invalid: all of it), goes back and plays again. */
     void replayed(quint32 cueId, quint32 layerId);
@@ -2395,6 +2555,10 @@ signals:
     void replayAsked();
     /** editedCue() changed. */
     void editedCueChanged();
+    /** Record Moves in Cue went on or off. */
+    void recordingMovesChanged();
+    /** setPreviewTargetMove() showed a target elsewhere, or let go of it. */
+    void previewTargetMovesChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
      *  and holds; a listener that stopped something appends what to
      *  @a held (non-null; direct connections only). */
@@ -2407,6 +2571,7 @@ private slots:
 
 private:
     friend class TrackBack_Test;
+    friend class SteppedShow;
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
@@ -2444,7 +2609,7 @@ private:
     /** When each pressed hit was pressed (ms on m_pressClock), until it is let go of. */
     QHash<quint32, qint64> m_pressedHits;
     QSet<quint32> m_releasedHits;       ///< released, on until its effect or kHitTapMs is over
-    QElapsedTimer m_pressClock;
+    ShowClock m_pressClock;
     QTimer *m_releaseTimer = nullptr;
     void releaseStep();
     void letGoOfHit(quint32 hitId);
@@ -2482,9 +2647,31 @@ private:
     QSet<quint32> layerFunctions(quint32 cueId, quint32 layerId, bool *found) const;
     /** editedCue(). */
     quint32 m_editedCue = 0xFFFFFFFF;
+    quint32 m_movesCue = 0xFFFFFFFF;    //!< movesCue()
+    /** setPreviewTargetMove(): the cue, and how far each target goes. */
+    quint32 m_partCue = 0xFFFFFFFF;
+    struct PartMove
+    {
+        qreal fraction = 1;
+        bool dragged = false;           //!< at @c state, not a fraction of the move
+        StageTarget::Blocked state;
+    };
+    QHash<quint32, PartMove> m_partMoves;
+    /** The move of @a t in cue @a cueId is its own, and that cue previews in Design. */
+    bool mayPreviewMove(quint32 cueId, const StageTarget *t) const;
+    /** The cue that put @a t in @a state, going back from cue @a cueId (not
+     *  itself); @a n: how many cues back. Invalid: none. */
+    quint32 cueThatMoved(quint32 cueId, const StageTarget *t, const StageTarget::Blocked &state, int *n) const;
+    QTimer *m_partTimer = nullptr;      //!< tells the views, once for a fast fader
+    /** syncPreview(): show the part moves again, or let go of them. */
+    void syncPartMoves();
+    /** Targets @a ids moved in the preview: lights re-aim now, views soon. */
+    void partMoved(const QSet<quint32> &ids);
     void setEditedCue(quint32 cueId);
     /** A run took the stage: the preview stays off until Play. */
     bool m_previewHeld = false;
+    bool m_stopHeld = false;                //!< holdForStop()
+    void releaseStopHold();
     PreviewState m_previewState = PreviewState::Off;
     QList<quint32> m_previewRunning;
     /** replay(): the look before is up, then the cue plays. */
@@ -2499,12 +2686,13 @@ private:
     QSet<quint32> m_replaySet;          //!< what plays from its start
     QSet<quint32> m_replaySnapped;      //!< Scene::setSnap() on
     QSet<quint32> m_replayFaded;        //!< started with the cue's fades
-    QElapsedTimer m_replayClock;
+    ShowClock m_replayClock;
     int m_replayForwardMs = 0;
     bool m_replayOff = false;           //!< what replays was off at the last look
     QTimer *m_replayTimer = nullptr;
     /** Refire by itself: what changed since the last one. */
     QTimer *m_settleTimer = nullptr;
+    ShowClock m_settleClock;            // since the last change
     QSet<quint32> m_settleEffects;      //!< effect looks edited
     bool m_settleCue = false;           //!< the cue's times were
     quint32 m_timesCue = 0xFFFFFFFF;    //!< whose m_times are
@@ -2565,6 +2753,7 @@ private:
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
+    QString m_soloName;
     quint32 m_soloPlayingCue = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
@@ -2979,6 +3168,10 @@ private:
      *  takes the next. The hits that are not a cue's are numbered the same
      *  way per Hits section, for the "Hit 4" one without a name goes by. */
     static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** Every hit that is not a cue's keeps a button number of its own
+     *  (ShowTree::Cue::hitButton): one that has it from before stays, a new
+     *  one takes the lowest that no hit live beside it has. */
+    static void numberHitButtons(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;

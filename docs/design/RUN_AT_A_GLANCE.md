@@ -33,7 +33,9 @@ once (Error → at risk, else check). The badge in the Run tab's header and
 the footer chip are the same words and role colours. A drop in Operate
 pulses the badge three times (outline ↔ chip, never gone, never resized)
 and says one line through the operator announcements, once until the
-light has been ready again.
+light has been ready again. With no output anywhere both say "No outputs:
+preview only · n to check" in grey (`shownVerdict()`), in every mode; Before
+the House Opens still lists the missing outputs as Not ready.
 
 ## R3: the way back
 

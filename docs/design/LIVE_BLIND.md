@@ -52,6 +52,27 @@ targets the cue on show uses (Live: what plays and Build's loaded scene;
 Blind: the cue in edit), all of them when nothing is on show or with
 **Show ▸ All targets** (item 10).
 
+## The camera tag
+
+2026-12-23, Branson: "misleading in design .. we have the cue at the first ..
+but the view is something else .. put a camera type bug on the rig view
+saying what is actually being visualized".
+
+- `OnView::now()` (`ui/src/onview.*`) is the one place that puts what the rig
+  pictures show in words, read from what runs, not from what is selected. The
+  Rig Overview's and the plot's corner tag, the Student stage's line (the
+  Timeline's rig too) and the footer's grey Next all ask it.
+- In order: Operate's Blind view; the Workbench's Solo; the Show Tree's
+  preview (its solo and muted layers, a hit over its cue, a replay); Build's
+  or a Test's preview; what runs (the Timeline, cue lists, then hits and
+  buttons). A list held off the picture under a preview is not named.
+- The word before it: PREVIEW, LIVE, or BLIND / HELD when the picture shows
+  it and the lights don't.
+- The footer's Next stays and is greyed in Design while
+  something else is on view, with why in its tooltip. Not when that cue is
+  the one on view, nor when its own list is what runs. Never in Operate or
+  Rehearsal: there it is what GO plays.
+
 ## Where it is
 
 - **View ▸ Blind**, moved from the Control menu (the menus keep their
@@ -112,8 +133,19 @@ Blind: the cue in edit), all of them when nothing is on show or with
   as before (a busking aid). Only the Show Tree's cues are blind. If "only
   the run is live" should cover Build too, that is one line in
   `Workbench::startOperate()`.
-- **The Run tab's mode chip**: DESIGN in the theme's highlight (it was
-  blue); LIVE stays red, the on-air tally.
+- **The Run tab's mode chip is a button** (2026-12-23): a click does what
+  the top bar's mode button does, with the same questions. DESIGN is
+  outlined, as that button is: it was in the theme's highlight, which is
+  blue on many themes and read as Blind. LIVE stays red, the on-air tally.
+- **The Run tab says BLIND** (2026-12-23), in a blue chip while it is on,
+  because Run in a window of its own shows neither the top bar nor the
+  footer. *RIG MUTED* in Design, *GO IS LIVE* in Operate; a click turns
+  Blind off.
+- **GO stays live in Operate's Blind view** (his pick, 2026-12-23): a GO
+  that does nothing in a show is worse than one that works while the
+  screens show something else. In Design's mute GO moves the list on and
+  the wire holds, except fixtures that ignore Blackout and a cue's OSC and
+  MIDI messages.
 
 ## History ("where did it go")
 

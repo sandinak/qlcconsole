@@ -408,7 +408,7 @@ void KeyLabels_Test::noLegendIsEverElided()
                                  QStringLiteral("Akai APC40 mkII"), QStringLiteral("Akai LPD8 mk2"),
                                  QStringLiteral("PMJ Black 1"), QStringLiteral("PreSonus FaderPort 2"),
                                  QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("iCON P1-M"),
-                                 QStringLiteral("Behringer X-Touch") };
+                                 QStringLiteral("Behringer X-Touch"), QStringLiteral("Behringer X-Touch One") };
     for (const QString &profile : boards)
         for (const QString &job : { QString(), QStringLiteral("Fade and stop (10 s)") })
         {
@@ -446,7 +446,7 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
     QCOMPARE(layout.labelStrips().size(), 4);
     const QList<KL::Strip> hazard = stripsOf(layout, [](quint32 ch) {
         return ch == 206 ? QStringLiteral("Hazard arm") : ch == 205 ? QStringLiteral("Hazard hold")
-             : ch == 207 ? QStringLiteral("Hazard kill") : ch == 215 ? QStringLiteral("Fire Hit") : xTouchJob(ch);
+             : ch == 207 ? QStringLiteral("Hazard kill") : ch == 215 ? QStringLiteral("H4") : xTouchJob(ch);
     });
     QCOMPARE(hazard.size(), 4);
     QCOMPARE(hazard.at(2).name, QStringLiteral("CONTROL to ENTER"));

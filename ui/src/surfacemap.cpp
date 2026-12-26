@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 #include <QPainterPath>
 #include <cmath>
+#include <algorithm>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QComboBox>
@@ -68,6 +69,7 @@
 #include "universe.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "hitbuttons.h"
 #include "showtreecontroller.h"
 #include "speedmasters.h"
 #include "fixturegroup.h"
@@ -183,6 +185,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
         case ControlMap::FireHitTarget: return QObject::tr("Hit");
+        case ControlMap::HitButtonTarget: return HitButtons::shortText(int(t.id));
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -359,7 +362,9 @@ void SurfaceMapView::refresh()
                                                                 : QHash<quint32, QString>();
     const QString pageName = pages != nullptr ? pages->pageName(m_universe) : QString();
 
-    m_stripBoard = cm != nullptr && cm->transport() != nullptr && cm->transport()->isBoard(m_universe);
+    m_stripBoard = cm != nullptr && cm->transport() != nullptr && cm->transport()->isDrawnBoard(m_universe);
+    // A board never plugged in here: what it is given by itself when it first is.
+    const QHash<quint32, QString> waiting = desk != nullptr ? desk->jobsWaiting(m_universe) : QHash<quint32, QString>();
     for (int i = 0; i < controls.size(); ++i)
     {
         const SurfaceLayout::Control &c = controls.at(i);
@@ -534,6 +539,21 @@ void SurfaceMapView::refresh()
                           ? tr("The %1's own control: no job yet.").arg(m_layout.name())
                           : tr("The %1's own: %2.").arg(m_layout.name(), cell.job));
         }
+        else if (const int does = cm != nullptr ? cm->hitJobShown(m_universe, c.channel) : int(HitButtons::Nothing))
+        {
+            // One of the show's hit buttons: what a trigger placed here does instead is said below.
+            cell.group = Show;
+            cell.kept = tr("this show");
+            cell.job = HitButtons::jobText(does);
+            cell.brief = HitButtons::shortText(does);
+            lines << (HitButtons::isCueHit(does)
+                          ? tr("Hit button: plays hit H%1 of the cue that is on, while held. A cue with no H%1: nothing.")
+                          : tr("Hit button: plays the show's hit %1 (a song's, a cue list's or everywhere's), while held."))
+                         .arg(HitButtons::numberOf(does));
+            lines << tr("The same in the whole show. Click it to give it another job.");
+            if (!show.isEmpty())
+                lines << tr("Where it is armed, a trigger put here by hand does its job instead:");
+        }
         else if (!show.isEmpty())
         {
             cell.group = Show;
@@ -547,6 +567,9 @@ void SurfaceMapView::refresh()
                                  .toHtmlEscaped();
             if (m_stripBoard && show.first()->kind == ControlOwners::Trigger)
                 cell.brief = briefJob(m_doc, show.first()->target);
+            // What it fired was deleted: a sign to click, not half of "(gone)".
+            if (show.first()->kind == ControlOwners::Trigger && cm != nullptr && !cm->targetExists(show.first()->target))
+                cell.brief = QStringLiteral("⚠");
             // A job that takes two controls says so on the control (Q355).
             if (show.first()->kind == ControlOwners::Trigger && ControlMap::isGuardedJob(show.first()->target.type))
             {
@@ -567,6 +590,15 @@ void SurfaceMapView::refresh()
                              .arg(show.first()->thing).toHtmlEscaped();
             lines << tr("This show:");
         }
+        else if (waiting.contains(c.channel))
+        {
+            cell.group = Desk;
+            cell.kept = tr("this computer");
+            cell.dim = true;
+            cell.job = waiting.value(c.channel);
+            lines << tr("%1: this board type's own. The key gets it by itself the first time the board is "
+                        "plugged in here, unless you give it another job first.").arg(cell.job.toHtmlEscaped());
+        }
         else
         {
             cell.job = m_pageLabels.value(c.channel, pageLabels.value(c.channel));
@@ -584,12 +616,17 @@ void SurfaceMapView::refresh()
                          .arg(otherJob.toHtmlEscaped());
         if (cell.group != Show && !show.isEmpty())
             lines << tr("Kept from this control: %1").arg(show.first()->thing.toHtmlEscaped());
-        if (cell.dim)
+        if (cell.dim && cell.group == Show)
             lines << tr("Not armed here now.");
 
         uchar sent = 0;
         if (iom != nullptr && iom->lastFeedback(m_universe, c.channel, &sent))
+        {
             cell.lamp = sent;
+            // A motor fader's cap is where its motor was sent (noteMotor()), unless a hand moved it since.
+            if (c.isFader() && c.touch != 0xFFFFFFFF && cell.movedAt < 0)
+                cell.value = sent;
+        }
         if (c.lamp != SurfaceLayout::NoLamp)
             lines << lampWords(c.channel, boardOwns, deskOwner != nullptr || !show.isEmpty()).toHtmlEscaped();
         cell.tip = lines.join(QStringLiteral("<br>"));
@@ -628,6 +665,24 @@ QList<SurfaceMapView::Row> SurfaceMapView::rows() const
         out << r;
     }
     return out;
+}
+
+QString SurfaceMapView::keyName(quint32 channel) const
+{
+    const int at = m_layout.indexOf(channel);
+    if (at < 0)
+        return QString();
+    const QList<SurfaceLayout::Control> controls = m_layout.controls();
+    const QString face = controls.at(at).face;
+    int same = 0, number = 0;
+    for (int i = 0; i < controls.size(); ++i)
+        // A channel row's eight, never the transport's REC with them.
+        if (controls.at(i).face == face && qFuzzyCompare(controls.at(i).rect.y() + 1, controls.at(at).rect.y() + 1))
+        {
+            ++same;
+            number += i <= at ? 1 : 0;
+        }
+    return same > 1 ? tr("%1 %2").arg(face).arg(number) : face;
 }
 
 PageSet SurfaceMapView::pageSet() const
@@ -704,6 +759,16 @@ qint64 SurfaceMapView::controlAt(const QPoint &pos) const
 
 void SurfaceMapView::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::RightButton)
+    {
+        const qint64 ch = controlAt(event->position().toPoint());
+        if (ch >= 0)
+        {
+            setSelected(ch);
+            emit menuRequested(quint32(ch), event->globalPosition().toPoint());
+            return;
+        }
+    }
     if (event->button() == Qt::LeftButton)
     {
         const qint64 ch = controlAt(event->position().toPoint());
@@ -715,6 +780,15 @@ void SurfaceMapView::mousePressEvent(QMouseEvent *event)
         }
     }
     QWidget::mousePressEvent(event);
+}
+
+void SurfaceMapView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    const qint64 ch = event->button() == Qt::LeftButton ? controlAt(event->position().toPoint()) : -1;
+    if (ch >= 0)
+        emit menuRequested(quint32(ch), event->globalPosition().toPoint());
+    else
+        QWidget::mouseDoubleClickEvent(event);
 }
 
 SurfaceMapView::Group SurfaceMapView::group(quint32 channel) const
@@ -919,6 +993,23 @@ void SurfaceMapView::noteLamp(quint32 universe, quint32 channel, uchar value)
     update(toWidget(m_layout.controls().at(i).rect).toAlignedRect().adjusted(-4, -4, 4, 4));
 }
 
+void SurfaceMapView::noteMotor(quint32 universe, quint32 channel, uchar value)
+{
+    if (universe != m_universe)
+        return;
+    /* A motor fader (it has a touch sensor): the motor puts its cap where
+       it was sent, so it is drawn there (the meter beside it is what the
+       layer puts out now). The value as sent, not the lamp rule's. */
+    const int i = cellIndex(channel);
+    if (i < 0)
+        return;
+    const SurfaceLayout::Control &c = m_layout.controls().at(i);
+    if (!c.isFader() || c.touch == 0xFFFFFFFF || channel != c.channel || m_cells.at(i).value == value)
+        return;
+    m_cells[i].value = value;
+    update(toWidget(c.rect).toAlignedRect().adjusted(-4, -4, 4, 4));
+}
+
 bool SurfaceMapView::event(QEvent *event)
 {
     if (event->type() == QEvent::ToolTip)
@@ -1006,27 +1097,87 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
     }
 }
 
+QList<int> SurfaceMapView::meterOrder() const
+{
+    QList<int> out;
+    const QList<SurfaceLayout::Printed> &printed = m_layout.printed();
+    for (int i = 0; i < printed.size(); ++i)
+        if (printed.at(i).kind == QLatin1String("meter"))
+            out << i;
+    std::stable_sort(out.begin(), out.end(), [&printed](int a, int b) {
+        return printed.at(a).rect.left() < printed.at(b).rect.left();
+    });
+    return out;
+}
+
+int SurfaceMapView::litSegments(int level, int segments)
+{
+    const int v = BoardTransport::mcuMeterValue(level);
+    if (v <= 0 || segments < 2)
+        return 0;
+    // 1-13 over the LEDs under the red one: any light on lights the first.
+    return qBound(1, int(std::lround(v * (segments - 1) / 13.0)), segments - 1);
+}
+
+int SurfaceMapView::meterLit(int strip) const
+{
+    const QList<int> order = meterOrder();
+    if (strip < 0 || strip >= order.size())
+        return 0;
+    return litSegments(m_meterLevels.value(strip, -1), m_layout.printed().at(order.at(strip)).segments);
+}
+
+void SurfaceMapView::setMeterLevels(const QList<int> &levels)
+{
+    if (levels == m_meterLevels)
+        return;
+    const QList<int> was = m_meterLevels;
+    m_meterLevels = levels;
+    // Only the meters that changed are painted again (ten times a second while they move).
+    const QList<int> order = meterOrder();
+    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
+    for (int s = 0; s < order.size(); ++s)
+    {
+        const SurfaceLayout::Printed &pr = printed.at(order.at(s));
+        if (litSegments(was.value(s, -1), pr.segments) != litSegments(levels.value(s, -1), pr.segments))
+            update(toWidget(pr.rect).toAlignedRect().adjusted(-2, -2, 2, 2));
+    }
+}
+
 /* What the board prints and builds in that sends nothing we use: a meter, a
    key of its own (dashed: it works inside the board), a layer key in its
    colour, a screen panel with no job yet. Drawn dimmer than a control. */
 void SurfaceMapView::paintPrinted(QPainter &p)
 {
     const double s = scale();
+    const QList<int> meters = meterOrder();
     QFont f = font();
     f.setPixelSize(qMax(8, int(s * 0.2)));
     p.setFont(f);
-    for (const SurfaceLayout::Printed &pr : m_layout.printed())
+    const QList<SurfaceLayout::Printed> printed = m_layout.printed();
+    for (int pi = 0; pi < printed.size(); ++pi)
     {
+        const SurfaceLayout::Printed &pr = printed.at(pi);
         const QRectF r = toWidget(pr.rect).adjusted(2, 2, -2, -2);
         if (pr.kind == QLatin1String("meter"))
         {
-            // Twelve segments, lowest at the bottom.
+            /* Its LEDs, lowest at the bottom: the top one red, the three
+               under it orange, the rest green (the X-Touch's 4 + 3 + 1,
+               the P1-M's 8 + 3 + 1). Lit as the board lights them: the
+               strip's meter now (setMeterLevels()). */
+            const int strip = int(meters.indexOf(pi));
+            const int lit = strip >= 0 ? meterLit(strip) : 0;
+            const int n = pr.segments;
             p.setPen(Qt::NoPen);
-            const double seg = r.height() / 12.0;
-            for (int k = 0; k < 12; ++k)
+            const double seg = r.height() / double(n);
+            for (int k = 0; k < n; ++k)
             {
-                p.setBrush(k < 8 ? QColor(0x2a, 0x5a, 0x3a) : k < 11 ? QColor(0x6a, 0x5a, 0x22) : QColor(0x6a, 0x2a, 0x2a));
-                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), seg - 2));
+                const bool on = k < lit;
+                const QColor c = k == n - 1 ? (on ? QColor(0xff, 0x3b, 0x30) : QColor(0x6a, 0x2a, 0x2a))
+                                 : k >= n - 4 ? (on ? QColor(0xff, 0x9f, 0x1c) : QColor(0x6a, 0x5a, 0x22))
+                                              : (on ? QColor(0x3d, 0xdc, 0x6a) : QColor(0x2a, 0x5a, 0x3a));
+                p.setBrush(c);
+                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), qMax(1.0, seg - 2)));
             }
             continue;
         }
@@ -2019,7 +2170,12 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::profileChanged, this, queueRebuild);
     connect(iom, &InputOutputMap::universeAdded, this, queueRebuild);
     connect(iom, &InputOutputMap::universeRemoved, this, queueRebuild);
+    // A board added, removed or pulled out: drawn all the same.
+    connect(iom, &InputOutputMap::offlinePatchesChanged, this, queueRebuild);
     connect(m_doc, &Doc::loaded, this, queueRebuild);
+    // A board's use, or a hit button's job.
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, queueRebuild);
     // The desk's roles: where GO is on each board, and the Set Up… a board lacks.
     connect(m_doc->deskRecord(), &DeskRecord::changed, this, queueRebuild);
     connect(m_doc->deskRecord(), &DeskRecord::grandMasterWaitingChanged, this, &SurfaceMaps::refresh);
@@ -2063,11 +2219,13 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                     heard->setText(heard->property("hint").toString());
                     heard->setStyleSheet(QStringLiteral("color: gray;"));
                     heard->setProperty("heard", false);
+                    heard->setVisible(!heard->text().isEmpty());
                 }
                 if (v > 0 && !mv->knows(ch))
                     if (QLabel *l = heard)
                     {
                         l->setProperty("heard", true);
+                        l->show();
                         QString name = m_doc->controlMap()->controlName(u, ch & 0xFFFF);
                         const int dot = name.indexOf(QStringLiteral(" · "));
                         if (dot >= 0)
@@ -2078,6 +2236,11 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                         l->setStyleSheet(QStringLiteral("color: #b9770e;"));
                     }
             });
+    // A mixer board's level meters (BoardTransport, never feedbackSent: tens a second).
+    connect(cm->transport(), &BoardTransport::metersChanged, this, [this](quint32 u) {
+        if (SurfaceMapView *mv = m_views.value(u))
+            mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(u));
+    });
     connect(iom, &InputOutputMap::feedbackSent, this,
             [this, iom](quint32 u, quint32 ch, uchar v, const QVariant &params) {
                 if (SurfaceMapView *mv = m_views.value(u))
@@ -2086,6 +2249,7 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                     InputPatch *ip = iom->inputPatch(u);
                     const SurfaceLayout lay = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
                     mv->noteLamp(u, ch, SurfaceLamps::shownValue(lay, ch, v, params));
+                    mv->noteMotor(u, ch, v);
                 }
             });
     rebuild();
@@ -2126,6 +2290,11 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     block->setObjectName(QStringLiteral("surfaceMapBlock%1").arg(universe));
     QVBoxLayout *v = new QVBoxLayout(block);
     v->setContentsMargins(0, 6, 0, 6);
+    if (m_picker && m_showHost != nullptr)
+    {
+        buildPicked(v, block, universe, layout);
+        return block;
+    }
 
     QLabel *title = new QLabel(block);
     title->setObjectName(QStringLiteral("surfaceMapTitle%1").arg(universe));
@@ -2141,7 +2310,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
 
     // Where this computer's fixed jobs are on this board, in one line.
     DeskRecord *desk = m_doc->deskRecord();
-    const QString here = desk->identityOfUniverse(universe);
+    const QString here = desk->boardIdentity(universe);
     QStringList parts;
     QList<DeskRecord::Role> missing;
     const QList<SurfaceLayout::Control> controls = layout.controls();
@@ -2226,8 +2395,47 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     }
 
     addOptionsRow(v, block, universe, layout);
+    addLegend(v, block, universe);
+    if (layout.displayLines() > 0)
+    {
+        QLabel *screen = new QLabel(tr("Its screen (%1 lines of %2 characters) shows: %3.")
+                                        .arg(layout.displayLines()).arg(layout.displayChars())
+                                        .arg(layout.displayShows().join(QStringLiteral(" / "))), block);
+        screen->setObjectName(QStringLiteral("surfaceMapScreen%1").arg(universe));
+        screen->setWordWrap(true);
+        v->addWidget(screen);
+    }
+    addPagesRow(v, block, universe);
+    QLabel *hint = new QLabel(tr("Press or move a control on the board: it lights here. Click a control, or "
+                                 "its row, to select it; clicking the drawing offers the control a job."), block);
+    hint->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
+    hint->setProperty("hint", hint->text());
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: gray;"));
+    v->addWidget(hint);
+    m_heardLines.insert(universe, hint);
 
-    // The legend: the four looks.
+    SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
+    QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
+    connectLabels(labels, mv, block);
+    QHBoxLayout *tools = new QHBoxLayout();
+    tools->addWidget(labels);
+    tools->addStretch(1);
+    v->addLayout(tools);
+    SurfaceControlTable *table = new SurfaceControlTable(mv, block);
+    v->addWidget(table);
+    v->addWidget(mv);
+    m_views.insert(universe, mv);
+    mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(universe));
+    m_tables.insert(universe, table);
+    connect(mv, &SurfaceMapView::controlClicked, this,
+            [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });
+    return block;
+}
+
+/** The colours of the drawing, in words. */
+void SurfaceMaps::addLegend(QVBoxLayout *v, QWidget *block, quint32 universe)
+{
     FlowLayout *legend = new FlowLayout(0, 12, 4);
     struct Key { QColor colour; QString text; };
     const QList<Key> keys = {
@@ -2256,55 +2464,120 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
         legend->addWidget(pair);
     }
     v->addLayout(legend);
+}
+
+/* Control ▸ Control Surfaces…, the Keys tab of the board picked: what it is
+   used as, the drawing, and under it how to use it and the colours. The rest
+   of the board's settings go to the Options tab, each under where it is kept:
+   with this show, or only on this computer. */
+void SurfaceMaps::buildPicked(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout)
+{
+    DeskRecord *desk = m_doc->deskRecord();
+    const bool isHere = desk->isBoardHere(universe);
+    QWidget *show = new QWidget(this);
+    show->setObjectName(QStringLiteral("surfaceMapShowOptions%1").arg(universe));
+    QWidget *computer = new QWidget(this);
+    computer->setObjectName(QStringLiteral("surfaceMapComputerOptions%1").arg(universe));
+    QVBoxLayout *sv = new QVBoxLayout(show);
+    QVBoxLayout *cv = new QVBoxLayout(computer);
+    sv->setContentsMargins(0, 0, 0, 0);
+    cv->setContentsMargins(0, 0, 0, 0);
+    m_showHost->addWidget(show);
+    m_computerHost->addWidget(computer);
+    m_showOptions.insert(universe, show);
+    m_computerOptions.insert(universe, computer);
+    m_parts << show << computer;
+
+    // The top line: Use as, then what is done with the board as a whole.
+    FlowLayout *top = new FlowLayout(0, 8, 4);
+    addUseAs(top, block, universe);
+    QPushButton *test = new QPushButton(tr("Lamp Test…"), block);
+    test->setObjectName(QStringLiteral("surfaceMapOptLampTest%1").arg(universe));
+    test->setToolTip(isHere ? tr("Light this board's lamps one by one, with what was sent in its log.")
+                            : tr("Plug the board in to test its lamps."));
+    test->setEnabled(isHere);
+    connect(test, &QPushButton::clicked, this, [this, universe]() { emit lampTestRequested(universe); });
+    top->addWidget(test);
+    QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
+    top->addWidget(labels);
+    v->addLayout(top);
+
+    QLabel *title = new QLabel(block);
+    title->setObjectName(QStringLiteral("surfaceMapTitle%1").arg(universe));
+    title->setTextFormat(Qt::RichText);
+    title->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    connect(title, &QLabel::linkActivated, this, [](const QString &) {
+        HelpBrowser::open(QStringLiteral("control-surfaces.md#which-board-for-which-job"));
+    });
+    top->addWidget(title);
+    m_titles.insert(universe, title);
+
+    SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
+    mv->setMinCell(22);       // the drawing shrinks to the pane, never a sideways scroll
+    v->addWidget(mv);
+    m_views.insert(universe, mv);
+    mv->setMeterLevels(m_doc->controlMap()->transport()->meterLevels(universe));
+    connectLabels(labels, mv, block);
+    connect(mv, &SurfaceMapView::menuRequested, this,
+            [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });
+    updateTitle(universe);
+
+    // Only a press the drawing does not know; how to use it is on the key line (SurfaceKeyLine).
+    QLabel *heard = new QLabel(block);
+    heard->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
+    heard->setProperty("hint", QString());
+    heard->setWordWrap(true);
+    heard->hide();
+    v->addWidget(heard);
+    m_heardLines.insert(universe, heard);
+    addLegend(v, block, universe);
+    v->addStretch(1);
+
+    // Saved with the show.
+    FlowLayout *sh = new FlowLayout(0, 8, 4);
+    addShiftGuards(sh, show, universe, layout);
+    addSpotters(sh, show, universe);
+    sv->addLayout(sh);
     if (layout.displayLines() > 0)
     {
         QLabel *screen = new QLabel(tr("Its screen (%1 lines of %2 characters) shows: %3.")
                                         .arg(layout.displayLines()).arg(layout.displayChars())
-                                        .arg(layout.displayShows().join(QStringLiteral(" / "))), block);
+                                        .arg(layout.displayShows().join(QStringLiteral(" / "))), show);
         screen->setObjectName(QStringLiteral("surfaceMapScreen%1").arg(universe));
         screen->setWordWrap(true);
-        v->addWidget(screen);
+        sv->addWidget(screen);
     }
-    addPagesRow(v, block, universe);
-    QLabel *hint = new QLabel(tr("Press or move a control on the board: it lights here. Click a control, or "
-                                 "its row, to select it; clicking the drawing offers the control a job."), block);
-    hint->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
-    hint->setProperty("hint", hint->text());
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: gray;"));
-    v->addWidget(hint);
-    m_heardLines.insert(universe, hint);
 
-    SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
-    if (m_picker)
-        mv->setMinCell(22);       // Control ▸ Control Surfaces…: the drawing shrinks to the pane, never a sideways scroll
-    QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
-    labels->setObjectName(QStringLiteral("surfaceKeyLabels%1").arg(universe));
+    // Only on this computer.
+    addPagesRow(cv, computer, universe);
+    FlowLayout *ch = new FlowLayout(0, 8, 4);
+    addSetUpAndLog(ch, computer, universe, isHere);
+    cv->addLayout(ch);
+}
+
+void SurfaceMaps::connectLabels(QPushButton *labels, SurfaceMapView *mv, QWidget *block)
+{
+    labels->setObjectName(QStringLiteral("surfaceKeyLabels%1").arg(mv->universe()));
     labels->setToolTip(tr("A sheet of cut-out labels at the board's key sizes, or tape labels for a Brother "
                           "P-touch CUBE (TZe tape in its three widths), with what each key does on each page."));
-    connect(labels, &QPushButton::clicked, this, [this, mv, block]() {
+    connect(labels, &QPushButton::clicked, this, [mv, block]() {
         SurfaceKeyLabelsDialog dlg(mv, block);
         dlg.exec();
     });
-    QHBoxLayout *tools = new QHBoxLayout();
-    tools->addWidget(labels);
-    tools->addStretch(1);
-    v->addLayout(tools);
-    SurfaceControlTable *table = new SurfaceControlTable(mv, block);
-    v->addWidget(table);
-    v->addWidget(mv);
-    m_views.insert(universe, mv);
-    m_tables.insert(universe, table);
-    connect(mv, &SurfaceMapView::controlClicked, this,
-            [this, universe](quint32 ch, const QPoint &pos) { showJobMenu(universe, ch, pos); });
-    return block;
 }
 
 void SurfaceMaps::rebuild()
 {
     m_rebuildQueued = false;
+    // The key picked on each board stays picked: a job given draws the board again.
+    QHash<quint32, qint64> picked;
+    for (auto it = m_views.constBegin(); it != m_views.constEnd(); ++it)
+        picked.insert(it.key(), it.value()->selected());
     for (QWidget *w : std::as_const(m_parts))
+    {
+        w->hide();
         w->deleteLater();
+    }
     m_parts.clear();
     m_views.clear();
     m_tables.clear();
@@ -2317,6 +2590,8 @@ void SurfaceMaps::rebuild()
     m_guardBoxes.clear();
     m_allButtons.clear();
     m_blocks.clear();
+    m_showOptions.clear();
+    m_computerOptions.clear();
     m_fallback.clear();
     while (QLayoutItem *it = m_box->takeAt(0))
         delete it;
@@ -2324,21 +2599,32 @@ void SurfaceMaps::rebuild()
     InputOutputMap *iom = m_doc->inputOutputMap();
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
-        InputPatch *ip = iom->inputPatch(u);
-        if (ip == nullptr || ip->profileName().isEmpty())
+        // By its profile, whether the board is here or only in the show.
+        const QString profileName = iom->boardProfileName(u);
+        if (profileName.isEmpty())
             continue;
-        const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+        const SurfaceLayout layout = SurfaceLayout::forProfile(profileName);
+        Universe::OfflinePatch kept;
+        if (iom->keptInput(u, &kept))
+        {
+            // Its other port (X-Touch EXT) is no board, as it is not when it is live.
+            const QLCInputProfile *p = iom->profile(profileName);
+            if (!layout.isValid() || (p != nullptr && p->isOtherPortOf(kept.uid)))
+                continue;
+        }
         if (!layout.isValid())
         {
             // No drawing: the board's jobs stay in the rows below.
             m_fallback << tr("%1 on Universe %2: no drawing of this board yet. What its controls do is in "
-                             "the rows below.").arg(ip->profileName()).arg(u + 1);
+                             "the rows below.").arg(profileName).arg(u + 1);
             continue;
         }
         QWidget *block = buildBlock(u, layout);
         m_box->addWidget(block);
         m_parts << block;
         m_blocks.insert(u, block);
+        if (picked.value(u, -1) >= 0 && m_views.contains(u))
+            m_views.value(u)->setSelected(picked.value(u));
     }
     if (!m_fallback.isEmpty())
     {
@@ -2352,6 +2638,7 @@ void SurfaceMaps::rebuild()
     setVisible(!m_parts.isEmpty());
     applyFilter();
     refreshPages();
+    emit rebuilt();
 }
 
 /* The board's options, in place (a footer chip's click lands here): its
@@ -2359,29 +2646,82 @@ void SurfaceMaps::rebuild()
    board that has a Shift key. The guards are the show's (saved with it). */
 void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout)
 {
-    DeskRecord *desk = m_doc->deskRecord();
-    ControlMap *cm = m_doc->controlMap();
     FlowLayout *h = new FlowLayout(0, 8, 4);
+    addUseAs(h, block, universe);
+    addSetUpAndLog(h, block, universe, true);
+    addShiftGuards(h, block, universe, layout);
+    addSpotters(h, block, universe);
+    QPushButton *all = new QPushButton(tr("All Boards"), block);
+    all->setObjectName(QStringLiteral("surfaceMapAllBoards%1").arg(universe));
+    all->setToolTip(tr("Show the maps of every patched board again."));
+    all->setVisible(false);
+    connect(all, &QPushButton::clicked, this, &SurfaceMaps::showAll);
+    h->addWidget(all);
+    m_allButtons.insert(universe, all);
+    v->addLayout(h);
+}
+
+void SurfaceMaps::addUseAs(FlowLayout *h, QWidget *block, quint32 universe)
+{
+    /* What this board is for in this show: the defaults of its type and the
+       hit buttons, or all its keys free to map (owner 2026-12-24). */
+    const QString board = m_doc->inputOutputMap()->boardProfileName(universe);
+    if (!board.isEmpty() && m_doc->hitButtons() != nullptr)
+    {
+        QLabel *word = new QLabel(tr("Use as:"), block);
+        QComboBox *use = new QComboBox(block);
+        use->setObjectName(QStringLiteral("surfaceMapUse%1").arg(universe));
+        use->setAccessibleName(tr("Use this board as"));
+        use->addItem(tr("Show console"));
+        use->addItem(tr("Busking"));
+        use->setItemData(0, tr("Runs the show: this board type's own jobs and the show's hit buttons."), Qt::ToolTipRole);
+        use->setItemData(1, tr("Played live: its keys are free for the Virtual Console and your own triggers."), Qt::ToolTipRole);
+        use->setToolTip(tr("Show console: this board type's own jobs and the show's hit buttons. Busking: every key "
+                           "is free for the Virtual Console and your own triggers; only STOP and the hazard keys "
+                           "keep working. Saved with this show. Changes in Design only."));
+        use->setCurrentIndex(m_doc->hitButtons()->isBusking(board) ? 1 : 0);
+        use->setEnabled(m_doc->mode() != Doc::Operate);
+        connect(m_doc, &Doc::modeChanged, use, [use](Doc::Mode mode) { use->setEnabled(mode != Doc::Operate); });
+        connect(use, &QComboBox::activated, this, [this, board](int index) {
+            m_doc->hitButtons()->setBusking(board, index == 1);
+        });
+        h->addWidget(word);
+        h->addWidget(use);
+    }
+}
+
+void SurfaceMaps::addSetUpAndLog(FlowLayout *h, QWidget *block, quint32 universe, bool isHere)
+{
     QPushButton *setUp = new QPushButton(tr("Controller Setup…"), block);
     setUp->setObjectName(QStringLiteral("surfaceMapOptSetUp%1").arg(universe));
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
     connect(setUp, &QPushButton::clicked, this, [this, universe]() { emit controllerSetupRequested(universe); });
+    setUp->setEnabled(isHere);
+    if (!isHere)
+        setUp->setToolTip(tr("Plug the board in: what is set on the device itself is read from it."));
     h->addWidget(setUp);
-    // In Control ▸ Control Surfaces… Controller Setup has one place: its Board Options tab.
-    setUp->setVisible(!m_picker);
     // Every board's lamps can be tested (the PMJ's own test steps its levels).
+    if (!m_picker)
     {
         QPushButton *test = new QPushButton(tr("Lamp Test…"), block);
         test->setObjectName(QStringLiteral("surfaceMapOptLampTest%1").arg(universe));
         test->setToolTip(tr("Light this board's lamps one by one, with what was sent in its log."));
         connect(test, &QPushButton::clicked, this, [this, universe]() { emit lampTestRequested(universe); });
         h->addWidget(test);
+    }
+    {
         QPushButton *log = new QPushButton(tr("Board Log…"), block);
         log->setObjectName(QStringLiteral("surfaceMapOptBoardLog%1").arg(universe));
         log->setToolTip(tr("What this board sent and was sent, to copy into a report."));
         connect(log, &QPushButton::clicked, this, [this, universe]() { emit boardLogRequested(universe); });
         h->addWidget(log);
     }
+}
+
+void SurfaceMaps::addShiftGuards(FlowLayout *h, QWidget *block, quint32 universe, const SurfaceLayout &layout)
+{
+    DeskRecord *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
     if (desk != nullptr && desk->hasShift(universe))
     {
         QCheckBox *stop = new QCheckBox(tr("Stop needs Shift"), block);
@@ -2411,10 +2751,12 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         h->addWidget(rel);
         m_guardBoxes.insert(universe, qMakePair(stop, rel));
     }
+}
+
+void SurfaceMaps::addSpotters(FlowLayout *h, QWidget *block, quint32 universe)
+{
     // Hazard workflow H4 (board Q413 A): the show's spotters on this board's free pads, lamp only.
-    if (SpotterStatus::isStatusBoard(m_doc->inputOutputMap()->inputPatch(universe) != nullptr
-                                         ? m_doc->inputOutputMap()->inputPatch(universe)->profileName()
-                                         : QString()))
+    if (SpotterStatus::isStatusBoard(m_doc->inputOutputMap()->boardProfileName(universe)))
     {
         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
@@ -2431,14 +2773,6 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         });
         h->addWidget(put);
     }
-    QPushButton *all = new QPushButton(tr("All Boards"), block);
-    all->setObjectName(QStringLiteral("surfaceMapAllBoards%1").arg(universe));
-    all->setToolTip(tr("Show the maps of every patched board again."));
-    all->setVisible(false);
-    connect(all, &QPushButton::clicked, this, &SurfaceMaps::showAll);
-    h->addWidget(all);
-    m_allButtons.insert(universe, all);
-    v->addLayout(h);
 }
 
 void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
@@ -2578,7 +2912,10 @@ bool SurfaceMaps::importPageSet(quint32 universe, const QString &path, QString *
     if (here.isValid() && incoming.profileName() != here.profileName())
     {
         if (error != nullptr)
-            *error = tr("It is made for the %1, not this board.").arg(incoming.profileName());
+        {
+            const QString made = SurfaceLayout::forProfile(incoming.profileName()).name();
+            *error = tr("It is made for the %1, not this board.").arg(made.isEmpty() ? incoming.profileName() : made);
+        }
         return false;
     }
     PageSet added;
@@ -2686,7 +3023,7 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         return out;
     DeskRecord *desk = m_doc->deskRecord();
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
-    const QString here = desk->identityOfUniverse(universe);
+    const QString here = desk->boardIdentity(universe);
     auto isRole = [&](DeskRecord::Role r) {
         const DeskRecord::Binding b = desk->binding(r);
         return b.isSet() && b.identity == here && c.hears(b.channel);
@@ -2726,8 +3063,13 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         add(QStringLiteral("back"), tr("Back"), isRole(DeskRecord::Back));
         add(QStringLiteral("stop"), tr("STOP (all off)"), isRole(DeskRecord::Stop));
         add(QStringLiteral("subgo"), tr("Sub GO"), isJob(ControlMap::SubGoTarget, 0));
-        // The cue in edit's hits, in turn from H1 (Operate: the armed ones).
-        add(QStringLiteral("firehit"), tr("Fire Hit"), isJob(ControlMap::FireHitTarget, 0));
+        // The board's hit keys (HitButtons): one hit each, or the cue's in turn from H1.
+        const QString hit = tr("Fire Hit");
+        const int does = cm->hitJobShown(universe, c.channel);
+        for (const int j : HitButtons::jobs())
+            if (j != HitButtons::Nothing)
+                add(QStringLiteral("hit:%1").arg(j), HitButtons::jobText(j), j == does, true, hit);
+        add(QStringLiteral("firehit"), tr("The cue's hits in turn"), isJob(ControlMap::FireHitTarget, 0), true, hit);
         add(QStringLiteral("song-next"), tr("Next Song"), isJob(ControlMap::NextSongTarget, 0));
         add(QStringLiteral("song-prev"), tr("Previous Song"), isJob(ControlMap::PreviousSongTarget, 0));
         // Jump to cue N: GO that cue of the Run tab's list (a cue trigger).
@@ -2831,7 +3173,7 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
     ControlOwners::Owner boardKey;
     if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
     {
-        static const QStringList kShowJobs = { QStringLiteral("subgo"), QStringLiteral("song-next"),
+        static const QStringList kShowJobs = { QStringLiteral("subgo"), QStringLiteral("hit"), QStringLiteral("firehit"), QStringLiteral("song-next"),
                                                QStringLiteral("song-prev"), QStringLiteral("cue"),
                                                QStringLiteral("flash"), QStringLiteral("tap"),
                                                QStringLiteral("blind"), QStringLiteral("spotter"),
@@ -2848,13 +3190,19 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
                                             : tr("%1: kept for the stop, no show job").arg(boardKey.thing),
             false, false);
     }
-    add(QStringLiteral("other"), tr("Other… (Assign to Control)"));
+    // Anything else is learned by a press, so the board has to be there.
+    if (desk->isBoardHere(universe))
+        add(QStringLiteral("other"), tr("Other… (Assign to Control)"));
+    else
+        add(QStringLiteral("other"), tr("Other… (plug the board in first)"), false, false);
     // No job: what this control has of the desk, the pages or the Control Map.
     bool has = false;
     for (const Job &j : std::as_const(out))
         has = has || j.checked;
     has = has || !cm->bindingsOn(universe, channel).isEmpty();
     add(QStringLiteral("none"), tr("No job"), false, has);
+    if (!m_doc->hitButtons()->isDefault(mv->layout().profileName()))
+        add(QStringLiteral("hits-default"), tr("All Hit Keys Back to Default"));
     return out;
 }
 
@@ -2879,7 +3227,8 @@ QMenu *SurfaceMaps::jobMenu(quint32 universe, quint32 channel)
     auto addJob = [&](const Job &j) {
         QAction *a = menu->addAction(j.text);
         a->setData(j.key);
-        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none") && j.key != QLatin1String("boardkey"));
+        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none") && j.key != QLatin1String("boardkey")
+                        && j.key != QLatin1String("hits-default"));
         a->setChecked(j.checked);
         a->setEnabled(j.enabled);
         connect(a, &QAction::triggered, this, [this, universe, channel, key = j.key]() {
@@ -3044,6 +3393,26 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     const QList<DeskRecord::Job> deskJobs = desk->jobs();
     const SurfacePages::KeyState keys = pages->keyState(universe);
     const QList<ControlMap::Binding> triggers = cm->bindingsOn(universe, channel);
+    /* A board that is not plugged in: its type's own keys are given now, as
+       its first plug-in would, so the one changed here stays changed. Its
+       type's STOP key is left for STOP: it is given when the board comes. */
+    if (!desk->isBoardHere(universe))
+    {
+        if (key != QLatin1String("stop") && desk->isFirstTime(universe)
+            && mv->layout().roleChannel(DeskRecord::roleKey(DeskRecord::Stop)) == c.channel)
+            return refuse(tr("%1 is this board's STOP when it is plugged in. Change it then.").arg(c.face));
+        if (desk->isLocked())
+        {
+            if (!askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                return refuse(desk->lockedText());
+        }
+        desk->setUnlocked(true);
+        desk->giveDefaultJobs(universe);
+        desk->relock();
+    }
+    HitButtons *hits = m_doc->hitButtons();
+    const QString board = mv->layout().profileName();
+    const HitButtons::Changes hitChanges = hits->changes();
     QString text;
     bool ok = false;
     QString reason;
@@ -3080,19 +3449,76 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("size"), ControlMap::EffectSizeTarget },
     };
     const bool isJobKey = kJobs.contains(base) && okN;
+    // One job per control: what the desk, the page keys and the show had on it goes (the PIN where it is asked).
+    auto letGo = [&]() {
+        if (desk->deskControlOn(universe, c.channel))
+        {
+            desk->setUnlocked(true);
+            for (DeskRecord::Role r : DeskRecord::roles())
+            {
+                const DeskRecord::Binding b = desk->binding(r);
+                if (b.isSet() && b.identity == desk->boardIdentity(universe) && c.hears(b.channel))
+                    desk->clear(r);
+            }
+            desk->relock();
+        }
+        // This computer's console key on it gives the control up (the PIN where the desk is locked, Q436).
+        if (desk->deskJobOn(universe, c.channel))
+        {
+            if (desk->isLocked()
+                && !askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                return false;
+            desk->setUnlocked(true);
+            desk->clearJob(universe, c.channel);
+            desk->relock();
+        }
+        pages->clearKey(universe, c.channel);
+        for (const ControlMap::Binding &b : triggers)
+            cm->removeBinding(b.target);
+        return true;
+    };
+    /* A hit (HitButtons): the board's own hit keys, changed for this show. */
+    const bool hitKey = base == QLatin1String("hit") && okN;
+    if (hitKey)
+    {
+        if (c.kind != SurfaceLayout::Button && c.kind != SurfaceLayout::Pad)
+            return refuse(tr("%1 takes a key.").arg(HitButtons::jobText(int(n))));
+        ControlOwners::Owner boardKey;
+        if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
+            return refuse(boardKey.fixedWhy);
+        if (!HitButtons::jobs().contains(int(n)))
+            return refuse(tr("Unknown job."));
+        if (hits->isBusking(board))
+            return refuse(tr("This board is set to Busking, so it has no hit keys. Set it to Show console first."));
+        // STOP and the hazard keys never give their key up.
+        for (DeskRecord::Role r : DeskRecord::roles())
+        {
+            const DeskRecord::Binding b = desk->binding(r);
+            if ((r == DeskRecord::Stop || DeskRecord::isHazardRole(r)) && b.isSet()
+                && b.identity == desk->boardIdentity(universe) && c.hears(b.channel))
+                return refuse(tr("%1 is %2: give that another key first.").arg(c.face, DeskRecord::roleName(r)));
+        }
+        if (!letGo())
+            return refuse(desk->lockedText());
+        hits->setJob(board, c.channel, int(n));
+        ok = true;
+        text = tr("%1 is %2").arg(c.face, HitButtons::jobText(int(n)));
+    }
     /* A console job (board Q431 A, Q432 A): this computer's, kept by its
        kind -- never asked. The desk's rules (DeskRecord::jobRefusal(): never
        a role's control, the Shift, the stop chord, a page key) and its PIN
        (Q436: as every desk change, Q319). */
     const bool consoleKey = isJobKey && ControlMap::isConsoleJob(kJobs.value(base));
-    if (consoleKey)
+    if (hitKey)
+        ;   // done above
+    else if (consoleKey)
     {
         job = ControlMap::job(kJobs.value(base), n);
         const QString k = ControlMap::consoleJobKey(job);
         /* The desk's GO, Back or Grand Master on the key gives it up (one job
            per control, as for the show's jobs; Undo brings it back). STOP and
            the hazard keys never do: jobRefusal() says so. */
-        const QString here = desk->identityOfUniverse(universe);
+        const QString here = desk->boardIdentity(universe);
         QList<DeskRecord::Role> giving;
         for (DeskRecord::Role r : DeskRecord::roles())
         {
@@ -3166,30 +3592,8 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
             && (cm->shiftChannelOf(universe) == 0xFFFFFFFF || cm->shiftChannelOf(universe) == c.channel))
             return refuse(tr("%1 takes two controls, Shift and the key: this board has no Shift key to "
                              "hold.").arg(cm->targetName(job)));
-        if (desk->isDeskControl(universe, c.channel))
-        {
-            desk->setUnlocked(true);
-            for (DeskRecord::Role r : DeskRecord::roles())
-            {
-                const DeskRecord::Binding b = desk->binding(r);
-                if (b.isSet() && b.identity == desk->identityOfUniverse(universe) && c.hears(b.channel))
-                    desk->clear(r);
-            }
-            desk->relock();
-        }
-        // This computer's console key on it gives the control up (the PIN where the desk is locked, Q436).
-        if (desk->isDeskJobControl(universe, c.channel))
-        {
-            if (desk->isLocked()
-                && !askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
-                return refuse(desk->lockedText());
-            desk->setUnlocked(true);
-            desk->clearJob(universe, c.channel);
-            desk->relock();
-        }
-        pages->clearKey(universe, c.channel);
-        for (const ControlMap::Binding &b : triggers)
-            cm->removeBinding(b.target);
+        if (!letGo())
+            return refuse(desk->lockedText());
         if (const ControlMap::Binding *was = cm->binding(job))
             movedFrom << *was;
         cm->setBinding(ControlMap::Binding(universe, c.channel, job, ControlMap::modesFor(job.type).first()));
@@ -3217,8 +3621,14 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         }
         text = tr("%1 is %2").arg(c.face, DeskRecord::roleName(r));
     };
-    if (isJobKey || consoleKey)
+    if (isJobKey || consoleKey || hitKey)
         ;   // done above
+    else if (key == QLatin1String("hits-default"))
+    {
+        hits->backToDefault(board);
+        ok = true;
+        text = tr("%1's hit keys back to default").arg(mv->layout().shortName());
+    }
     else if (key == QLatin1String("go"))
         assign(DeskRecord::Go);
     else if (key == QLatin1String("back"))
@@ -3237,7 +3647,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         assign(DeskRecord::GrandMaster);
     }
     else if ((key == QLatin1String("page-prev") || key == QLatin1String("page-next") || key.startsWith(QLatin1String("page:")))
-             && desk->isDeskControl(universe, c.channel))
+             && desk->deskControlOn(universe, c.channel))
     {
         return refuse(tr("%1 is one of this computer's desk controls: give it \"No job\" first.").arg(c.face));
     }
@@ -3270,22 +3680,22 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         for (DeskRecord::Role r : DeskRecord::roles())
         {
             const DeskRecord::Binding b = desk->binding(r);
-            if (b.isSet() && b.identity == desk->identityOfUniverse(universe) && c.hears(b.channel))
+            if (b.isSet() && b.identity == desk->boardIdentity(universe) && c.hears(b.channel))
                 desk->clear(r);
         }
         desk->relock();
         // This computer's console job on it too (the PIN, where the desk is locked: Q436).
-        if (!desk->jobsOf(desk->identityOfUniverse(universe)).isEmpty())
+        if (!desk->jobsOf(desk->boardIdentity(universe)).isEmpty())
         {
             bool had = false;
-            for (const DeskRecord::Job &j : desk->jobsOf(desk->identityOfUniverse(universe)))
+            for (const DeskRecord::Job &j : desk->jobsOf(desk->boardIdentity(universe)))
                 had = had || c.hears(j.channel);
             if (had && desk->isLocked())
             {
                 if (!askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
                     return refuse(desk->lockedText());
             }
-            for (const DeskRecord::Job &j : desk->jobsOf(desk->identityOfUniverse(universe)))
+            for (const DeskRecord::Job &j : desk->jobsOf(desk->boardIdentity(universe)))
                 if (c.hears(j.channel))
                 {
                     desk->setUnlocked(true);
@@ -3296,6 +3706,8 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         pages->clearKey(universe, c.channel);
         for (const ControlMap::Binding &b : triggers)
             cm->removeBinding(b.target);
+        if (hits->job(board, c.channel) != HitButtons::Nothing)
+            hits->setJob(board, c.channel, HitButtons::Nothing);
         text = tr("%1: no job").arg(c.face);
     }
     else
@@ -3306,7 +3718,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         return refuse(reason);
 
     m_undo.text = text;
-    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom, deskJobs]() {
+    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom, deskJobs, hitChanges]() {
         // What this control does now goes; what it and the moved job's control had comes back.
         ControlMap *map = m_doc->controlMap();
         for (const ControlMap::Binding &b : map->bindingsOn(universe, channel))
@@ -3331,6 +3743,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         d->relock();
         for (const ControlMap::Binding &b : triggers)
             m_doc->controlMap()->setBinding(b, true);
+        m_doc->hitButtons()->setChanges(hitChanges, m_doc->hitButtons()->busking());
     };
     refresh();
     refreshPages();
@@ -3355,22 +3768,24 @@ void SurfaceMaps::updateTitle(quint32 universe)
 {
     QLabel *title = m_titles.value(universe);
     SurfaceMapView *mv = m_views.value(universe);
-    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
-    const SurfaceLayout layout = mv != nullptr ? mv->layout()
-                                               : SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    const QString profileName = m_doc->inputOutputMap()->boardProfileName(universe);
+    const SurfaceLayout layout = mv != nullptr ? mv->layout() : SurfaceLayout::forProfile(profileName);
     if (title == nullptr)
         return;
-    QString text = QStringLiteral("<b>%1</b> · %2").arg(layout.name().toHtmlEscaped(),
-                                                        tr("Universe %1").arg(universe + 1).toHtmlEscaped());
+    // The window's page names the board over this line already.
+    QStringList parts;
+    if (!m_picker)
+        parts << QStringLiteral("<b>%1</b>").arg(layout.name().toHtmlEscaped())
+              << tr("Universe %1").arg(universe + 1).toHtmlEscaped();
     // A mixer board's mode and strips, as its footer chip says them ("Cues · 1-8").
     const QString mode = m_doc->controlMap()->transport()->modeText(universe);
     if (!mode.isEmpty())
-        text += QStringLiteral(" · <b>%1</b>").arg(mode.toHtmlEscaped());
-    if (SurfaceRatings::forProfile(ip != nullptr ? ip->profileName() : QString()).isValid())
-        text += QStringLiteral(" · <a href=\"#ratings\">%1</a>").arg(tr("Ratings").toHtmlEscaped());
-    title->setText(text);
+        parts << QStringLiteral("<b>%1</b>").arg(mode.toHtmlEscaped());
+    if (SurfaceRatings::forProfile(profileName).isValid())
+        parts << QStringLiteral("<a href=\"#ratings\">%1</a>").arg(tr("Ratings").toHtmlEscaped());
+    title->setText(parts.join(QStringLiteral(" · ")));
     // How well this board does each job (SurfaceRatings, from its layout), as a tooltip.
-    title->setToolTip(ip != nullptr ? SurfaceRatings::tooltip(SurfaceRatings::forProfile(ip->profileName())) : QString());
+    title->setToolTip(SurfaceRatings::tooltip(SurfaceRatings::forProfile(profileName)));
 }
 
 void SurfaceMaps::showOnly(quint32 universe)
@@ -3393,11 +3808,20 @@ void SurfaceMaps::showAll()
 void SurfaceMaps::setBoardPicker(bool on)
 {
     m_picker = on;
-    for (SurfaceMapView *mv : std::as_const(m_views))
-        mv->setMinCell(on ? 22 : SurfaceMapView::kMinCell);
-    for (QPushButton *b : findChildren<QPushButton *>(QRegularExpression(QStringLiteral("^surfaceMapOptSetUp\\d+$"))))
-        b->setVisible(!on);
-    applyFilter();
+    rebuild();
+}
+
+void SurfaceMaps::setOptionHosts(QVBoxLayout *show, QVBoxLayout *computer)
+{
+    m_showHost = show;
+    m_computerHost = computer;
+    if (m_picker)
+        rebuild();
+}
+
+void SurfaceMaps::openJobMenu(quint32 universe, quint32 channel, const QPoint &globalPos)
+{
+    showJobMenu(universe, channel, globalPos);
 }
 
 bool SurfaceMaps::showBoard(quint32 universe)
@@ -3429,6 +3853,9 @@ void SurfaceMaps::applyFilter()
     const bool one = m_only != 0xFFFFFFFF && m_blocks.contains(m_only);
     for (auto it = m_blocks.constBegin(); it != m_blocks.constEnd(); ++it)
         it.value()->setVisible(!one || it.key() == m_only);
+    for (const QMap<quint32, QWidget *> &options : { m_showOptions, m_computerOptions })
+        for (auto it = options.constBegin(); it != options.constEnd(); ++it)
+            it.value()->setVisible(one && it.key() == m_only);
     for (QPushButton *b : std::as_const(m_allButtons))
         b->setVisible(one && m_blocks.size() > 1 && !m_picker);
     if (QWidget *f = findChild<QWidget *>(QStringLiteral("surfaceMapFallback")))

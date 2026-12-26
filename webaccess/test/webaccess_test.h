@@ -320,9 +320,21 @@ private slots:
      *  it, for the Run tab), then GO when the cue fires and the next
      *  standby after; its beats make it a phone that is there. */
     void aCrewStationGetsItsStandbyThenItsGo();
+    /** The ready check over real sockets: a station and a spotter asked at
+     *  once, each answers on its own page; a page gone is Left; the answer
+     *  arms nothing; a page without its PIN is not asked */
+    void theReadyCheckAsksCrewAndSpotters();
     /** Another show's card (its show id) or a token not the station's
      *  pairs nothing */
     void aCrewCardOfAnotherShowPairsNothing();
+    /** A curtain pulled by hand: its cue calls the station by itself, and
+     *  only that station's Done says the move is made */
+    void aCrewPhoneSaysTheCurtainIsDone();
+    /** The same cue fires a laser, during a ready check: the station gets
+     *  its move and no word of the laser, Done answers the move only and
+     *  "in place" the check only; the laser's spotter is asked too, and
+     *  neither answer arms it */
+    void aHandMoveAndAHazardInOneCueOnTheCrewPhone();
     /** A station's page without the show's PIN hears {locked:true} and
      *  nothing else (no station, mode, cue or call words); a wrong PIN
      *  changes nothing; a show with no PIN locks every page */

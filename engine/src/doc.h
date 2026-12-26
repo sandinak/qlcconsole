@@ -256,7 +256,9 @@ private:
     class DeskRecord *m_deskRecord = nullptr;
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
+    class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class ReadyCheck *m_readyCheck = nullptr;
     class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
@@ -781,7 +783,8 @@ public:
      *  that function releases its faders). Must be called on the timer thread
      *  with the tick's live @p universes. Caller decides whether to invoke. */
     void captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                         bool append = false) const;
+                         bool append = false,
+                         const QSet<quint32> *only = nullptr) const;
 
 private:
     ProgrammerController *m_programmer = nullptr;
@@ -1328,9 +1331,14 @@ public:
     /** Whether opening the show goes to Operate, and the PIN that leaving
      *  Operate asks for (the show's settings; App acts on them) */
     class ShowOperate *operateSettings() const { return m_operate; }
+    /** Which buttons of the game controller and the boards fire which hits */
+    class HitButtons *hitButtons() const { return m_hitButtons; }
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** "Are you ready?": every crew station and hazard spotter asked at once
+     *  (live, never saved) */
+    class ReadyCheck *readyCheck() const { return m_readyCheck; }
     /** Where the curtains, lifts and turntables are, and what GO or Back
      *  would move, in words */
     class StageMachines *stageMachines() const { return m_stageMachines; }

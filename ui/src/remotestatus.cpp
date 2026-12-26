@@ -68,10 +68,12 @@ QList<RemoteStatus::Remote> RemoteStatus::read(const Doc *doc)
             const QString key = QStringLiteral("crew%1").arg(s.id);
             bool called = false;
             if (cue != nullptr)
-                for (const ShowTree::CrewCall &c : cue->calls)
+                for (const ShowTree::CrewCall &c : crew->callsOf(next))     // a move by hand calls too
                     called = called || c.station == s.id;
             Remote r;
             r.name = s.name;
+            r.crew = true;
+            r.station = s.id;
             if (crew->hasPhone(s.id))
             {
                 m_seen.insert(key, s.name);

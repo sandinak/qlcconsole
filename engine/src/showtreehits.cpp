@@ -19,6 +19,8 @@
 
 #include "showtreecontroller.h"
 #include "showcontrol.h"
+#include "hitbuttons.h"
+#include "controlmap.h"
 #include "chaser.h"
 #include "collection.h"
 #include "mastertimer.h"
@@ -261,6 +263,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                         // Into another production: its Hits section.
                         Cue moved = l.cues.takeAt(i);
                         moved.hitNo = 0;
+                        moved.hitButton = 0;
                         moved.scope = scope;
                         moved.scopeOf = scopeOf;
                         moved.scopeKey = scopeKey;
@@ -320,6 +323,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitButton = 0;
         copy.hitNo = 0;                     // the next number at its cue
         copy.scope = scope;
         copy.scopeOf = scopeOfFor(scope, placeId);
@@ -617,7 +621,7 @@ void ShowTreeController::numberHits(const QList<Production> &old, QList<Producti
                     was.insert(c.id, place(l, c));
     struct Numbered
     {
-        Cue *cue;
+        Cue *cue = nullptr;
         int index;                          // in its Hits section
     };
     QHash<quint64, QList<Numbered>> at;     // place -> its hits, in tree order
@@ -661,6 +665,176 @@ void ShowTreeController::numberHits(const QList<Production> &old, QList<Producti
                 take(h.cue, byPlace ? h.index + 1 : highest + 1);
             }
     }
+}
+
+void ShowTreeController::numberHitButtons(const QList<Production> &old, QList<Production> &work)
+{
+    QHash<quint32, int> was;                // hit -> its button before
+    for (const Production &p : old)
+        if (const CueList *l = p.looks())
+            for (const Cue &c : l->cues)
+                if (c.hitButton > 0)
+                    was.insert(c.id, c.hitButton);
+    // Where a hit is live: a production, a list, a song; invalid or empty is all of them.
+    struct Hit
+    {
+        Cue *cue = nullptr;
+        quint32 production = invalidId();
+        quint32 list = invalidId();
+        QString song;
+    };
+    QHash<quint32, quint32> productionOf;   // list -> production
+    for (const Production &p : std::as_const(work))
+        for (const CueList &l : p.lists)
+            productionOf.insert(l.id, p.id);
+    QList<Hit> hits;
+    for (Production &p : work)
+        if (CueList *l = p.looks())
+            for (Cue &c : l->cues)
+            {
+                if (c.scope == HitScope::Cue)
+                {
+                    c.hitButton = 0;        // it goes by its number there
+                    continue;
+                }
+                Hit h;
+                h.cue = &c;
+                if (c.scope == HitScope::Production)
+                    h.production = p.id;
+                else if (c.scope != HitScope::Global)
+                {
+                    h.production = productionOf.value(c.scopeOf, p.id);
+                    h.list = c.scopeOf;
+                    if (c.scope == HitScope::Section)
+                        h.song = c.scopeKey;
+                }
+                hits << h;
+            }
+    auto together = [](const Hit &a, const Hit &b) {
+        return (a.production == invalidId() || b.production == invalidId() || a.production == b.production)
+               && (a.list == invalidId() || b.list == invalidId() || a.list == b.list)
+               && (a.song.isEmpty() || b.song.isEmpty() || a.song == b.song);
+    };
+    QList<const Hit *> placed;
+    auto isFree = [&](const Hit &h, int number) {
+        for (const Hit *o : std::as_const(placed))
+            if (o->cue->hitButton == number && together(*o, h))
+                return false;
+        return true;
+    };
+    // Those that had their button first, then the rest that bring one, then the new.
+    for (int pass = 0; pass < 3; ++pass)
+        for (const Hit &h : std::as_const(hits))
+        {
+            if (placed.contains(&h))
+                continue;
+            int &button = h.cue->hitButton;
+            if (pass < 2)
+            {
+                if (button <= 0 || (pass == 0 && was.value(h.cue->id) != button) || !isFree(h, button))
+                    continue;
+            }
+            else
+            {
+                button = 1;
+                while (!isFree(h, button))
+                    ++button;
+            }
+            placed << &h;
+        }
+}
+
+int ShowTreeController::hitButtonJob(quint32 hitId) const
+{
+    const Cue *c = isLook(hitId) ? cue(hitId) : nullptr;
+    const int n = c == nullptr ? 0 : c->scope == HitScope::Cue ? c->hitNo : c->hitButton;
+    if (n < 1 || n > HitButtons::kMost)
+        return HitButtons::Nothing;
+    return c->scope == HitScope::Cue ? HitButtons::cueHit(n) : HitButtons::showHit(n);
+}
+
+quint32 ShowTreeController::hitOnButton(int job) const
+{
+    if (job == HitButtons::Nothing)
+        return invalidId();
+    QList<quint32> hits;
+    for (quint32 h : allHits())
+        if (hitButtonJob(h) == job)
+            hits << h;
+    if (hits.isEmpty())
+        return invalidId();
+    if (!isPreviewOnStage())
+    {
+        /* Two lists each on a cue with this number: the Run tab's list. Of
+           the show's, no two live together have one number. */
+        const ControlMap *map = m_doc->controlMap();
+        const quint32 run = map != nullptr ? map->runList() : invalidId();
+        quint32 pick = invalidId();
+        for (quint32 h : std::as_const(hits))
+        {
+            if (!isHitArmed(h))
+                continue;
+            quint32 of = invalidId();
+            const CueList *l = hitScope(h, &of) == HitScope::Cue ? listOfCue(of) : nullptr;
+            if (l != nullptr && l->id == run)
+                return h;
+            if (pick == invalidId())
+                pick = h;
+        }
+        return pick;
+    }
+    quint32 cueId = m_previewCue;
+    if (isLook(cueId))
+    {
+        // A hit in edit: its cue's hits, or, not a cue's, itself.
+        if (hits.contains(cueId))
+            return cueId;
+        quint32 of = invalidId();
+        if (hitScope(cueId, &of) != HitScope::Cue)
+            return invalidId();
+        cueId = of;
+    }
+    const CueList *list = listOfCue(cueId);
+    if (list != nullptr && list->isSubCues())
+    {
+        cueId = list->subOf;
+        list = listOfCue(cueId);
+    }
+    if (list == nullptr)
+        return invalidId();
+    quint32 production = invalidId();
+    cueList(list->id, &production);
+    quint32 songList = invalidId();
+    QString song;
+    const bool inSong = songPlaces() && songOfCue(cueId, &songList, &song);
+    for (quint32 h : std::as_const(hits))
+    {
+        const Cue *c = cue(h);
+        quint32 home = invalidId();
+        cueList(listOfCue(h)->id, &home);
+        const bool here = c->scope == HitScope::Global || (c->scope == HitScope::Production && home == production)
+                          || (c->scope == HitScope::List && c->scopeOf == list->id)
+                          || (c->scope == HitScope::Section && inSong && c->scopeOf == songList && c->scopeKey == song)
+                          || (c->scope == HitScope::Cue && c->scopeOf == cueId);
+        if (here)
+            return h;
+    }
+    return invalidId();
+}
+
+QString ShowTreeController::noHitOnButtonText(int job) const
+{
+    if (HitButtons::isShowHit(job))
+        return tr("no show hit %1 here").arg(HitButtons::numberOf(job));
+    quint32 cueId = isPreviewOnStage() ? m_previewCue : invalidId();
+    if (cueId == invalidId() && m_doc->controlMap() != nullptr)
+        cueId = runningCue(m_doc->controlMap()->runList());
+    if (isLook(cueId))
+        hitScope(cueId, &cueId);
+    const CueList *l = listOfCue(cueId);
+    if (l == nullptr)
+        return tr("no cue with a hit H%1 is on").arg(HitButtons::numberOf(job));
+    return tr("cue %1 has no hit H%2").arg(cueLabel(*l, l->indexOf(cueId))).arg(HitButtons::numberOf(job));
 }
 
 QString ShowTreeController::hitSubGoText(quint32 hitId) const
@@ -1057,7 +1231,7 @@ void ShowTreeController::refireStep()
     }
     m_refireTimer->stop();
     m_refireHit = invalidId();
-    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+    const bool own = !m_doc->isLocked() && !m_previewHeld && !m_stopHeld && m_previewCue == hit;
     if (own && m_refireHeld)
         startFiredHit(hit);             // on while the key is held: its lamp, its row
     syncPreview();                      // and the preview's own hold on it, back
@@ -1294,8 +1468,15 @@ void ShowTreeController::playOutHit(quint32 hitId)
 {
     if (!m_pressClock.isValid())
         m_pressClock.start();
+    /* A trigger's own press started it, not pressHit(): pressed when it
+       started, not now, or a hit held for long stays on for a tap's time
+       after the key is up. */
     if (!m_pressedHits.contains(hitId))
-        m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    {
+        const Function *f = m_doc->function(lookFunction(hitId));
+        const qint64 on = f != nullptr && f->isRunning() ? qint64(f->elapsed()) : 0;
+        m_pressedHits.insert(hitId, m_pressClock.elapsed() - on);
+    }
     releaseHit(hitId);
 }
 
@@ -1549,11 +1730,11 @@ bool ShowTreeController::replayHit(quint32 hitId)
     if (f == nullptr || m_doc->masterTimer() == nullptr)
         return false;
     endReplay();
-    m_previewHeld = false;          // the latest action wins, as Play
     if (m_previewCue != hitId)
         previewCue(hitId);
-    else
-        syncPreview();
+    m_previewHeld = false;          // the latest action wins, as Play
+    releaseStopHold();
+    syncPreview();
     if (!isPreviewOnStage())
         return false;
     if (f->isRunning())

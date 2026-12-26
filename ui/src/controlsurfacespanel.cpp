@@ -101,19 +101,19 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
           { tr("Triggers (Control Map)"),
             tr("One button or pad fires one thing: a scene, an effect, a cue list, a cue or a hit."),
             tr("Set Up…"),
-            tr("Open the Control Map tab. To add a trigger, right-click a cue list, cue or hit (a "
+            tr("Open All Surfaces ▸ Control Map. To add a trigger, right-click a cue list, cue or hit (a "
                "scene or effect in the Classic QLC+ view) and choose Assign to Control…, then press "
                "the control.") } },
         { QStringLiteral("estop"),
           { tr("Emergency stop"),
             tr("One button that is ALL OFF, from Design or Operate, at any moment."),
             tr("Set Up…"),
-            tr("Open Emergency Stop… in the Control Map tab: press the button, release it, press it again.") } },
+            tr("Open Emergency Stop… in All Surfaces ▸ Control Map: press the button, release it, press it again.") } },
         { QStringLiteral("encoder"),
           { tr("Encoder bank"),
             tr("The endless encoders of a MIDI controller turn the Workbench selection in Design."),
             tr("Set Up…"),
-            tr("Open the Encoder bank section of the Control Map tab.") } },
+            tr("Open the Encoder bank section of All Surfaces ▸ Control Map.") } },
         { QStringLiteral("vc"),
           { tr("Virtual Console widgets"),
             tr("A button, slider or cue list on the Virtual Console that a control drives (a fader that sets a level)."),
@@ -146,9 +146,8 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
                "opens Connections on that board's input to pick one.") } },
         { QStringLiteral("setup"),
           { tr("Controller setup"),
-            tr("What a controller needs set on the device itself: the PMJ Black 1's lamps under "
-               "their buttons, the APC40 mkII's Ableton mode. Rescan looks for a controller just "
-               "plugged in or switched on."),
+            tr("What a controller needs set on the device itself, such as its mode or its lamps. "
+               "Rescan looks for a controller just plugged in or switched on."),
             tr("Set Up…"),
             tr("Check the patched controller's own settings, and set them: Align Lamps, Undo "
                "Align, or its mode sent again.") } },
@@ -239,7 +238,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         return w;
     };
     // Map: each patched board drawn (Q311; surfacemap.h), and the press-any line.
-    // Window hands it to its Boards tab; Pointer has no map.
+    // Window hands it to a board's Keys tab; Pointer has no map.
     if (m_layout != Pointer)
     {
         QWidget *mapPage = m_layout == Window ? new QWidget(this) : page(QStringLiteral("surfacesMapPage"), tr("Map"));
@@ -372,6 +371,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
             connect(m_pmjFeedback, &QPushButton::clicked, this, &ControlSurfacesPanel::patchPmjFeedback);
             v->addWidget(m_pmjFeedback);
             grid->addWidget(box, r, 2, Qt::AlignTop);
+            m_beside.insert(key, box);
         }
         else if (key == QLatin1String("setup"))
         {
@@ -388,6 +388,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
             col->addWidget(m_rescan);
             connect(m_rescan, &QPushButton::clicked, this, &ControlSurfacesPanel::rescan);
             grid->addWidget(both, r, 2, Qt::AlignTop);
+            m_beside.insert(key, both);
         }
         else
             grid->addWidget(btn, r, 2, Qt::AlignTop);
@@ -416,7 +417,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
     if (m_layout == Full)
     {
-        // By the page's name, not its place: the Desk Roles and Hazards tabs moved to Control ▸ Control Surfaces….
+        // By the page's name, not its place: the desk's and the hazards' tabs moved to Control ▸ Control Surfaces….
         showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
         connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
             QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());
@@ -503,6 +504,16 @@ void ControlSurfacesPanel::setBoard(quint32 universe)
              "patched to.").arg(name));
 }
 
+void ControlSurfacesPanel::hideRow(const QString &key)
+{
+    if (!m_hiddenRows.contains(key))
+        m_hiddenRows << key;
+    for (QWidget *w : { static_cast<QWidget *>(m_what.value(key)), static_cast<QWidget *>(m_status.value(key)),
+                        static_cast<QWidget *>(m_buttons.value(key)), m_beside.value(key) })
+        if (w != nullptr)
+            w->hide();
+}
+
 void ControlSurfacesPanel::showTab(const QString &name)
 {
     for (int i = 0; i < m_tabs->count(); ++i)
@@ -526,7 +537,7 @@ QString ControlSurfacesPanel::setupText() const
     if (lines.isEmpty())
         lines << tr("All patched controllers are set up · Rescan to look for a new one");
     // A copy of a board's profile in the user's folder that is older than the built-in one.
-    lines << m_doc->inputOutputMap()->shadowedProfileNotes();
+    lines << m_doc->inputOutputMap()->shadowedProfileNotes(true);
     if (!m_rescanNote.isEmpty())
         lines << m_rescanNote;
     return lines.join(QStringLiteral("\n"));
@@ -610,12 +621,6 @@ QString ControlSurfacesPanel::placesText() const
     {
         const QString line = tr("%1: %2.").arg(cm->controlName(c.first, c.second),
                                                cm->placesText(cm->bindingsOn(c.first, c.second)));
-        // The pad's RT (Q439): what a pull fires now, in its own words.
-        if (c.first == ControlMap::PadUniverse)
-        {
-            lines << tr("%1 Now: %2.").arg(line, cm->padRtNow());
-            continue;
-        }
         const ControlMap::Binding *now = cm->bindingOn(c.first, c.second);
         lines << (now != nullptr ? tr("%1 Now: %2 (%3).").arg(line, cm->targetName(now->target),
                                                               cm->placeName(now->place))
@@ -1036,6 +1041,17 @@ void ControlSurfacesPanel::refresh()
     m_status["masters"]->setText(mastersText());
     m_status["gm"]->setText(grandMasterText());
     m_status["pmj"]->setText(pmjText());
+    {
+        // The PMJ's row is there only with a PMJ (one not patched yet is in Other connected devices).
+        bool pmj = false;
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            pmj = pmj || (iom->inputPatch(u) != nullptr
+                          && iom->inputPatch(u)->profileName().compare(PMJOverlay::deviceId, Qt::CaseInsensitive) == 0);
+        m_status["pmj"]->setVisible(pmj);
+        m_what["pmj"]->setVisible(pmj);
+        m_buttons["pmj"]->parentWidget()->setVisible(pmj);
+    }
     if (m_pmjFeedback != nullptr)
         m_pmjFeedback->setVisible(pmjNoFeedbackUniverse() != UINT_MAX);
     {
@@ -1070,6 +1086,10 @@ void ControlSurfacesPanel::refresh()
     // Triggers and the encoder bank are put away; the stop and the rest stay.
     m_buttons["map"]->setEnabled(on);
     m_buttons["encoder"]->setEnabled(on);
+    // The lines above show and hide rows; the ones taken out stay out.
+    const QStringList out = m_hiddenRows;
+    for (const QString &key : out)
+        hideRow(key);
     const QString now = summary();
     if (now != m_lastSummary)
     {

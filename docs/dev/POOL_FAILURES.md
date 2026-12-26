@@ -58,6 +58,23 @@ watchdog force-stops it at 8 GB on the Macs that `UC_RESTART=` in `poolwatch.con
 names (his OK for dink, brm and brm2, 2026-12-19; empty turns it off), at most once an
 hour each. It asks only when that fails or Universal Control doesn't come back.
 
+**Found on 2026-12-24: our test programs were apps.** Of the memory below that belongs to
+no process, this is the part gates cause. 195 test programs were built as `.app` bundles,
+in three legs, in a folder that is new for every gate. macOS adds each app it finds
+(Spotlight) or runs to its app database (Launch Services) and saves the whole database
+again, about 265 MB on brm; WindowServer keeps the replaced copies until a restart. Two
+full gates in a row on brm, the same 350 tests a leg:
+
+| | Memory lost | Apps added | Database saves |
+|---|---|---|---|
+| test programs as .app bundles | 1.5 GB | 2,190 | 249 |
+| as plain programs | 0.2 GB | 64 | 13 |
+
+So `qlc_guard_test_programs()` in the top `CMakeLists.txt` builds every test program
+plain, whatever its own `add_executable()` says. Keep it that way; a test that truly needs
+a bundle should be the only one. Memory already lost comes back only with a restart. val
+also loses about 3.5 GB a day with no gate running: that has another cause, not found yet.
+
 **Memory that belongs to no process**, on ender. From the restart on December 12 to the
 19th it grew 34.3 GB in 57 hours with gates (0.6 GB an hour) and 0.2 GB in the other
 108. That ties it to gates, but the step that causes it is not proven. Only a restart
@@ -84,7 +101,11 @@ logs in by itself. With `NA_RESTART=newaudio` in `poolwatch.conf` (empty, the de
 off) the watchdog restarts it when it is over that limit, at most once in 12 hours. It
 takes newaudio's gate lock first, and lets it be while a gate holds it, a run waits for
 it, it is in `maint.txt`, qlcconsole is open on it, or someone used it in the last 30
-minutes. It never restarts another Mac, whatever the setting says. After that it checks
+minutes. A job there that is no gate, such as recording a video, keeps the restart away
+with a marker: `mkdir -p ~/qlcconsole-tools && date -v+2H +%s > ~/qlcconsole-tools/busy.video`
+(any name after `busy.`; the time it will be done, in seconds or as `2026-12-28 14:30`).
+Write it a minute before starting and delete it afterwards; it stops counting by itself
+at that time, and one that can't be read after 12 hours. It never restarts another Mac, whatever the setting says. After that it checks
 that newaudio started again, has its Qt and got the memory back, and leaves a note on
 /you. Not back at the first check after 20 minutes (checks are 15 minutes apart), or back
 and not well: an ask.
