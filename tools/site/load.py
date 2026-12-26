@@ -102,7 +102,8 @@ NAV = [
     ("Guide", "/guide/", []),
     ("Support", "/support/", []),
     ("About", "/about/", [("News", "/about/news/"),
-                           ("Privacy", "/about/privacy-policy/")]),
+                           ("Privacy", "/about/privacy-policy/"),
+                           ("Source code", "https://github.com/sandinak/qlcconsole")]),
 ]
 
 

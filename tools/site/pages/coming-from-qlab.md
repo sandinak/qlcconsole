@@ -5,8 +5,8 @@ menu_order: 8
 parent: getting-started
 ---
 For people who run sound and video from QLab. You already think in cues,
-standby and GO, and so does qlcconsole. Keep QLab for what it does so
-well, and let its cues call the lights by number.
+standby and GO, and so does qlcconsole. Your sound and video stay in QLab
+and its cues call the lights by number; light cues are made again here.
 
 ## QLab words, and where they are here
 
@@ -26,7 +26,22 @@ well, and let its cues call the lights by number.
 
 ![The Run tab in Operate: the cue on standby in the list, what it changes, and GO, Back, Pause and Stop underneath](../../../docs/images/run-tab-standby.png)
 
-## Let QLab call the lights
+## Bring your show across
+
+A QLab workspace doesn't import. If your lights are in QLab today, the
+light cues are made again here:
+
+1. **Patch the fixtures** and put them in groups, as in QLab's light
+   groups.
+2. **Write the cues** in the **Show Tree**, with the numbers they had in
+   QLab. Set **Numbering** to **Free numbers**.
+3. **In QLab,** put a Network cue where each Light cue was.
+
+Sound and video cues stay in QLab, just as they are.
+
+## Use them together
+
+QLab runs the sound and video, and its cues call the lights.
 
 1. **Here:** in **Connections ▸ Devices ▸ Show control & sync ▸ OSC in**,
    tick **Listen for OSC cue commands**. The port is 53100, and the page
@@ -50,7 +65,7 @@ QLab's Network, MIDI and Timecode cues need a QLab licence, of any kind.
 Renumber your light cues and QLab still sends the old numbers, so settle
 the numbers with whoever runs sound.
 
-## Other ways to link them
+### Other ways to link them
 
 - **MIDI Show Control.** A QLab MIDI cue can send GO with the cue number.
 - **Timecode.** A QLab Timecode cue starts the clock, and a cue list set to
@@ -61,16 +76,6 @@ the numbers with whoever runs sound.
 
 On Windows, qlcconsole doesn't take MIDI Show Control GOs or MIDI timecode
 yet. OSC works on Mac, Windows and Linux.
-
-## If your lights are in QLab today
-
-A QLab workspace doesn't import, so the light cues are made again here:
-
-1. **Patch the fixtures** and put them in groups, as you did for QLab's
-   light groups.
-2. **Write the cues** in the **Show Tree**, with the numbers they had in
-   QLab. Set **Numbering** to **Free numbers**.
-3. **In QLab,** put a Network cue where each Light cue was.
 
 ## What's new to you
 
