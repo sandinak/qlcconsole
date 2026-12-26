@@ -75,6 +75,9 @@ public:
     QToolButton *menuButton() const { return m_menuButton; }
     /** Its words without the warning sign: the board's name, or "N Surfaces". */
     QString chipText() const;
+    /** " · Logic Pro": the app that may drive a board here too
+     *  (SurfaceSetup::dawNames()), after the chip's words; empty when none. */
+    QString sharedWithText() const;
     /** Every board listed is unplugged with only its automatic set-up: the
      *  chip is grey and says Not Connected, without a warning. */
     bool isQuiet() const;
@@ -136,6 +139,7 @@ private:
         QStringList problems;   ///< what is wrong, in words
         bool missing = false;
         bool conflict = false;
+        QStringList daws;       ///< apps that may drive it too ("Logic Pro")
         bool quiet = false;     ///< not connected, and the show has nothing of its own on it
     };
     void popupMenu();

@@ -216,7 +216,7 @@ private slots:
     /** A map never clips: under its smallest cell it asks for the width. */
     void theMapScrollsRatherThanClips();
     /** Bench 5414: a DAW running here that may drive the P1-M too turns
-     *  its chip yellow (no new words on it); the full message is in its
+     *  its chip yellow and names the DAW on it; the full message is in its
      *  tooltip and the Board Log, and goes when the DAW quits. Shots at
      *  1024, 1440 and 1920, light and dark (QLC_SHOT_DIR). */
     void aDawRunningTurnsTheChipYellow();

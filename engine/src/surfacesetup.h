@@ -177,6 +177,16 @@ public:
      *  or remove the board in Logic Pro's Control Surfaces Setup."; empty
      *  when no DAW is found or the board speaks no DAW protocol. */
     QString dawWarning(quint32 universe) const { return m_dawWarnings.value(universe); }
+    /** The DAWs dawWarning() is about ("Logic Pro"): the footer chip names
+     *  them. Empty when there is no warning. */
+    QStringList dawNames(quint32 universe) const { return m_dawNames.value(universe); }
+    /** One of them has connected to @p universe's board, not only runs
+     *  beside it: the board answered a Mackie Control device query this app
+     *  did not send (boardTaken()). Known only for a board that speaks
+     *  Mackie Control, and until a DAW quits. */
+    bool isBoardTaken(quint32 universe) const { return m_dawTaken.contains(universe); }
+    /** How long after a DAW quit its boards are sent everything again (ms). */
+    void setGiveBackMs(int ms) { m_giveBackMs = ms; }
     /** Look for the DAWs now (also on every patch, and every few seconds
      *  while a board a DAW grabs is set up). */
     void checkDaws();
@@ -293,6 +303,13 @@ signals:
     void changed(quint32 universe);
     /** @p universe's dawWarning() came or went. */
     void dawWarningChanged(quint32 universe);
+    /** Another program just connected to @p universe's board: @p text says
+     *  which (@p known: a DAW found running, dawWarning()), or that it
+     *  isn't known. */
+    void boardTaken(quint32 universe, const QString &text, bool known);
+    /** The DAW that had connected to @p universe's board quit, and the
+     *  board was sent its lights and faders again: @p text says so. */
+    void boardGivenBack(quint32 universe, const QString &text);
     /** The lamp test moved on: @p step says what is lit ("" when over). */
     void lampTestStepped(quint32 universe, const QString &step);
 
@@ -340,7 +357,14 @@ private:
 
     void queueDawCheck();
     std::function<QStringList()> m_processLister;
+    void noteTaken(quint32 universe);
+    void giveBoardsBack(const QStringList &quit, const QSet<quint32> &taken);
     QHash<quint32, QString> m_dawWarnings;
+    QHash<quint32, QStringList> m_dawNames;
+    QSet<quint32> m_dawTaken;       ///< boards a DAW is known to have connected to
+    QSet<quint32> m_strangerSaid;   ///< boards an unknown program was said of (until replugged)
+    QList<Daw> m_daws;              ///< found at the last look
+    int m_giveBackMs = 1000;
     class QTimer *m_dawTimer = nullptr;
     int m_dawCheckMs = 5000;
     int m_dawChecks = 0;

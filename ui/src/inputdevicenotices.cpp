@@ -76,6 +76,16 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     if (cm != nullptr)
         connect(cm, &ControlMap::stateDumpIgnored, this, &InputDeviceNotices::slotStateDumpIgnored);
+    /* Another app driving a board: said as it connects (amber when it is a
+       DAW we know, standing until it is dismissed or that DAW quits), and
+       when the board is ours again. */
+    if (SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr)
+    {
+        connect(ss, &SurfaceSetup::boardTaken, this,
+                [this](quint32, const QString &text, bool known) { emit notice(text, known); });
+        connect(ss, &SurfaceSetup::boardGivenBack, this,
+                [this](quint32, const QString &text) { emit notice(text, false); });
+    }
     /* The footer's "not connected" line says which board; its fix is that
        board's row in Control ▸ Control Surfaces… (what the show has on it, how
        it is patched, Patch It…). Over the main window, never the details

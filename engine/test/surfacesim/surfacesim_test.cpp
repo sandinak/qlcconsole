@@ -4865,6 +4865,126 @@ void SurfaceSim_Test::theXTouchIsAskedAndAnsweredInMackieControl()
     QVERIFY(sent(QByteArray::fromHex("F000006614")).isEmpty());
 }
 
+namespace
+{
+/** What the X-Touch sends every program listening when any of them asks for it. */
+QByteArray connectionQuery()
+{
+    return QByteArray::fromHex("F00000661401" "01020304050607" "11223344" "F7");
+}
+}
+
+void SurfaceSim_Test::anotherAppTakingTheXTouchIsSeenAndUndone()
+{
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    QStringList processes{ QStringLiteral("Finder") };
+    ss->setProcessLister([&processes]() { return processes; });
+    ss->setGiveBackMs(0);
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    const auto restore = qScopeGuard([ss, bt]() {
+        ss->setProcessLister(nullptr);
+        ss->setGiveBackMs(1000);
+        bt->setAskedMs(10000);
+    });
+    QSignalSpy taken(ss, &SurfaceSetup::boardTaken);
+    QSignalSpy back(ss, &SurfaceSetup::boardGivenBack);
+
+    // Logic runs, and the board answers this app's own query: "may", not "is".
+    processes << QStringLiteral("Logic Pro");
+    ss->checkDaws();
+    bt->hello(u);
+    QVERIFY(bt->askedLately(u));
+    emit iom->inputSysExReceived(u, connectionQuery());
+    settle();
+    QCOMPARE(taken.size(), 0);
+    QVERIFY(!ss->isBoardTaken(u));
+    QVERIFY2(ss->dawWarning(u).contains(QStringLiteral("is running and may also drive")), qPrintable(ss->dawWarning(u)));
+    QCOMPARE(ss->dawNames(u), QStringList{ QStringLiteral("Logic Pro") });
+
+    // Not asked for by this app: Logic connected. Said once.
+    bt->setAskedMs(0);
+    emit iom->inputSysExReceived(u, connectionQuery());
+    emit iom->inputSysExReceived(u, connectionQuery());
+    settle();
+    QCOMPARE(taken.size(), 1);
+    QCOMPARE(taken.first().at(0).toUInt(), u);
+    QCOMPARE(taken.first().at(2).toBool(), true);
+    QVERIFY(ss->isBoardTaken(u));
+    QVERIFY2(ss->dawWarning(u).contains(QStringLiteral("Logic Pro is using this board too")), qPrintable(ss->dawWarning(u)));
+    QCOMPARE(taken.first().at(1).toString(), ss->dawWarning(u));
+
+    // A process list that could not be read is not Logic quitting.
+    const QStringList was = processes;
+    processes.clear();
+    ss->checkDaws();
+    settle();
+    QVERIFY(ss->isBoardTaken(u));
+    QCOMPARE(back.size(), 0);
+    processes = was;
+
+    // Logic quits: names, lamps and faders again though none changed here, and it is said.
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    m_stub->m_showControlSent.clear();
+    QSignalSpy feedback(iom, &InputOutputMap::feedbackSent);
+    processes.removeLast();
+    ss->checkDaws();
+    QTRY_COMPARE_WITH_TIMEOUT(back.size(), 1, 2000);
+    settle();
+    QVERIFY(back.first().at(1).toString().contains(QStringLiteral("Logic Pro quit")));
+    QVERIFY(ss->dawWarning(u).isEmpty());
+    QVERIFY(ss->dawNames(u).isEmpty());
+    QVERIFY(!ss->isBoardTaken(u));
+    bool names = false;
+    for (const auto &p : std::as_const(m_stub->m_showControlSent))
+        names = names || p.second.startsWith(QByteArray::fromHex("F0000066141200"));
+    QVERIFY2(names, "the scribble strips were not sent again");
+    QSet<quint32> channels;
+    for (const QList<QVariant> &f : std::as_const(feedback))
+        if (f.at(0).toUInt() == u)
+            channels << f.at(1).toUInt();
+    QVERIFY2(channels.contains(128 + kXtMidi) && channels.contains(128 + kXtInputs), "the lamps were not sent again");
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    QVERIFY2(channels.contains(l.strips().faders.first()), "the motor faders were not sent again");
+    QVERIFY(ss->boardLog()->text(u).contains(QStringLiteral("Sent to the board again (Logic Pro quit)")));
+
+    // Logic open but never on the board: sent again as it quits, nothing said.
+    processes << QStringLiteral("Logic Pro");
+    ss->checkDaws();
+    processes.removeLast();
+    ss->checkDaws();
+    settle();
+    QCOMPARE(back.size(), 1);
+}
+
+void SurfaceSim_Test::anUnknownAppOnTheXTouchIsSaidOnce()
+{
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    ss->setProcessLister([]() { return QStringList{ QStringLiteral("Finder") }; });
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    const auto restore = qScopeGuard([ss, bt]() {
+        ss->setProcessLister(nullptr);
+        bt->setAskedMs(10000);
+    });
+    QSignalSpy taken(ss, &SurfaceSetup::boardTaken);
+    // Just patched, so just asked: its answer is to this app.
+    emit iom->inputSysExReceived(u, connectionQuery());
+    QCOMPARE(taken.size(), 0);
+    bt->setAskedMs(0);
+    emit iom->inputSysExReceived(u, connectionQuery());
+    emit iom->inputSysExReceived(u, connectionQuery());
+    QCOMPARE(taken.size(), 1);
+    QCOMPARE(taken.first().at(2).toBool(), false);
+    QVERIFY(taken.first().at(1).toString().contains(QStringLiteral("another app connected to this board")));
+    // Nothing standing: when it lets go can't be seen.
+    QVERIFY(ss->dawWarning(u).isEmpty());
+}
+
 void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

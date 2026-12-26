@@ -240,6 +240,12 @@ private slots:
     void lightsNobodyHereUsesAreSentDark();
     void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
     void theXTouchIsAskedAndAnsweredInMackieControl();
+    /** Another app on the X-Touch (his ask 2026-12-23, Logic Pro): the
+     *  board's connection query this app did not ask for is Logic
+     *  connecting; Logic only running is not; its own query never is. Logic
+     *  quits: everything sent to the board again, by itself. */
+    void anotherAppTakingTheXTouchIsSeenAndUndone();
+    void anUnknownAppOnTheXTouchIsSaidOnce();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
      *  GO; in Cues it is GO), a lone STOP stops it (no emergency stop),
      *  CYCLE loops, MARKER marks, NUDGE makes FF step a beat, the display

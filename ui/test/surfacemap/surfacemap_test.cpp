@@ -4120,8 +4120,14 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
     chip = chips->chip();
     QCOMPARE(chips->state(), SurfaceChips::Conflict);
     QCOMPARE(chip->property("surfaceState").toString(), QStringLiteral("conflict"));
-    // Yellow, and the sign ahead of the same words: never colour alone.
-    QCOMPARE(chip->text(), SurfaceChips::warningGlyph() + QStringLiteral(" ") + text);
+    // Yellow, the sign ahead and the app's name after the same words: never colour alone.
+    QCOMPARE(chip->text(), SurfaceChips::warningGlyph() + QStringLiteral(" ") + text + QStringLiteral(" · Logic Pro"));
+    // A second one: counted, so the chip stays short.
+    processes << QStringLiteral("MainStage");
+    QTRY_COMPARE_WITH_TIMEOUT(chips->sharedWithText(), QStringLiteral(" · Logic Pro +1"), 2000);
+    processes.removeLast();
+    QTRY_COMPARE_WITH_TIMEOUT(chips->sharedWithText(), QStringLiteral(" · Logic Pro"), 2000);
+    chip = chips->chip();
     QVERIFY2(chip->styleSheet().contains(QStringLiteral("#f2c230")), qPrintable(chip->styleSheet()));
     QVERIFY2(chip->toolTip().contains(ss->dawWarning(0)), qPrintable(chip->toolTip()));
     QVERIFY2(ss->boardLog()->text(0).contains(QStringLiteral("Logic Pro is running")),
