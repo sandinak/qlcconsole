@@ -125,12 +125,14 @@ On the back of a SlimPAR 56 ILS, press **MENU** until it shows **7-CH**, then
 5. Click the cue **1.0.0 Blue**, then **+ Cue**, and name it `Warm`. On the right,
    set its **Fade in** to `3`.
 6. Open **1.0.1 Warm** in the tree and click its grey **Pars** row: grey means
-   it carries on from the cue before. Set its **Colour** to orange.
+   it carries on from the cue before. Set its **Colour** to
+   orange the same way, then **Apply**.
 
     ![The Show Tree: the Pars row under 1.0.1 Warm is picked, its Colour row is on the right, and the colour picker below is on orange](../assets/first-rig-colour.png)
 
 7. **Run** tab: press **GO** for blue, and **GO** again to fade to orange over
-   three seconds.
+   three seconds. The app offers **Switch to Operate**, which locks the show
+   for a performance; you don't need it yet.
 8. **File ▸ Save As…** to keep it.
 
 ![The Run tab: cue 1.0.0 Blue is on, 1.0.1 Warm is next with a 3 second fade, and the big green GO](../assets/first-rig-run.png)

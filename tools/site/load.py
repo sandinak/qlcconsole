@@ -45,7 +45,7 @@ NAV = [
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
             ("Follow spot", "/features/running-the-show/#the-follow-spot"),
             ("Performance", "/features/performance/")]),
-        ("From QLC+ 4", "/features/qlc-plus/", [
+        ("Built on QLC+ 4", "/features/qlc-plus/", [
             ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
         ("Gallery", "/features/gallery/", [
             ("Example shows", "/features/examples/"),
@@ -109,7 +109,7 @@ MENU_SHORT = {
     "/features/the-rig/": "Plan the rig",
     "/features/cue-lists/": "Build the show",
     "/features/running-the-show/": "Run the show",
-    "/features/qlc-plus/": "From QLC+ 4",
+    "/features/qlc-plus/": "Built on QLC+ 4",
     "/getting-started/": "Learn",
 }
 
