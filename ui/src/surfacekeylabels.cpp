@@ -1764,14 +1764,15 @@ void SurfaceKeyLabelsDialog::pTouchStrips(const TapeGroups &groups, const QStrin
     QStringList lead;
     if (!before.isEmpty())
         lead << before;
-    // More than one tape in this print: say which goes in now.
-    if (groups.size() > 1 || !before.isEmpty())
+    // More than one tape in this print: say which goes in now, and again if it fails.
+    const bool swaps = groups.size() > 1 || !before.isEmpty();
+    if (swaps)
         lead << loadText(groups.first());
     const QPointer<SurfaceKeyLabelsDialog> self(this);
     const QString profile = m_profile, mode = m_mode;
     const PTouchUi::Answer a = PTouchUi::print(
         this, stripPictures(rows, mm), mm, tr("Save PNGs…"), m_printStatus, lead.join(QLatin1Char('\n')),
-        [self, groups, profile, mode, rows](bool ok, const QString &message) {
+        [self, groups, profile, mode, rows, swaps](bool ok, const QString &message) {
             // What came out is kept with the dialog closed too.
             if (ok)
                 LabelStripOffer::notePrinted(profile, mode, rows);
@@ -1779,7 +1780,7 @@ void SurfaceKeyLabelsDialog::pTouchStrips(const TapeGroups &groups, const QStrin
                 return;
             if (ok)
                 self->pTouchStrips(groups.mid(1), tr("Printed."));
-            else if (groups.size() > 1)
+            else if (swaps)
                 self->pTouchStrips(groups, message);
         });
     if (a == PTouchUi::SaveInstead)
