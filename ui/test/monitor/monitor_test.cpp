@@ -15449,7 +15449,9 @@ void Monitor_Test::aCmyMoverIsDrawnThroughItsWheelInBothViews()
     }
     QVERIFY(red > 0);
 
-    MonitorFixtureItem item(doc, fx->id());
+    // Gone before the Doc: its destructor asks the Doc for the fixture.
+    QScopedPointer<MonitorFixtureItem> held(new MonitorFixtureItem(doc, fx->id()));
+    MonitorFixtureItem &item = *held;
     auto both = [&](int cyanValue, int wheelValue, QColor *plot, QColor *rig) {
         QByteArray v(int(fx->channels()), 0);
         v[int(dimmer)] = char(255);
@@ -15480,6 +15482,7 @@ void Monitor_Test::aCmyMoverIsDrawnThroughItsWheelInBothViews()
     for (const QColor &c : { plot, rig })
         QVERIFY2(c.value() < 60, qPrintable(c.name()));
 
+    held.reset();
     delete doc;
 }
 
