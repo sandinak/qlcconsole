@@ -35,6 +35,7 @@
 #include "monitorproperties.h"
 
 class MonitorGraphicsView;
+class StructureStudioView;
 class StageTarget;
 class MonitorLayersPanel;
 class MonitorInventoryPanel;
@@ -454,6 +455,21 @@ private:
     /** One Fixture Properties editor for @p fids; @p next is set to the fixture
      *  clicked in a rig view meanwhile (the editor closed as OK for it). */
     void fixtureEditorOnce(const QList<quint32> &fids, quint32 &next);
+    /** What holds @p kind / @p id in its own editor: ItemLock::Hold flags
+     *  (its own lock, its layer's, the plot's), 0 for none. Read from the
+     *  model; not for a light's mount, nor for the thing just being added. */
+    int editHolds(const QString &kind, quint32 id, quint32 *layerId = nullptr) const;
+    /** Its editor's lock line, with Edit Anyway, when it is held (EditHold);
+     *  @p view is the editor's structure view, whose lights it frees too. */
+    void holdWhileLocked(class QDialog *dlg, class QDialogButtonBox *buttons, const QString &kind, quint32 id,
+                         const QString &name, const QList<QWidget *> &fields,
+                         StructureStudioView *view = nullptr);
+    /** The same for Fixture Properties, of one or several. */
+    void holdFixturesWhileLocked(class QDialog *dlg, class QDialogButtonBox *buttons,
+                                 const QList<quint32> &fids, const QList<QWidget *> &fields);
+    /** Just added, its editor opening for the first time: no lock holds it
+     *  (a plot locked as a whole would, before it has a place at all). */
+    QPair<QString, quint32> m_addingItem;
     /** Shows @p dlg beside the usable rig views (look, zoom, pan, pick) with the
      *  rest of the app held still, and returns its result. */
     int execFixtureEditor(class QDialog &dlg, const QList<quint32> &fids, quint32 &next);

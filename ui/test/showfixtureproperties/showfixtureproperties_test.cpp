@@ -40,6 +40,7 @@
 #define protected public
 #include "app.h"
 #include "fixturemanager.h"
+#include "itemlock.h"
 #include "monitor.h"
 #undef protected
 #undef private
@@ -176,6 +177,7 @@ void ShowFixtureProperties_Test::fixturePropertiesOpensForEveryFixture()
     QString title;
     bool posEnabled = false;
     bool offPlotNote = false;
+    bool lockNote = false;
     QTimer watch;
     watch.setInterval(5);
     QObject::connect(&watch, &QTimer::timeout, [&]() {
@@ -186,6 +188,7 @@ void ShowFixtureProperties_Test::fixturePropertiesOpensForEveryFixture()
         QWidget *x = d->findChild<QWidget *>(QStringLiteral("fixtureX"));
         posEnabled = x != nullptr && x->isEnabled();
         offPlotNote = d->findChild<QWidget *>(QStringLiteral("fixtureNotOnPlot")) != nullptr;
+        lockNote = d->findChild<QWidget *>(QStringLiteral("editHoldRow")) != nullptr;
         d->reject();
     });
     watch.start();
@@ -204,6 +207,9 @@ void ShowFixtureProperties_Test::fixturePropertiesOpensForEveryFixture()
         }
         const bool onPlot = mon->m_graphicsView->fixtureItemForId(fid) != nullptr;
         offPlot += onPlot ? 0 : 1;
+        // On a locked layer (the classroom's House and Stage Lights) or locked
+        // on its own: where it hangs is greyed, and a line says why.
+        const bool held = mon->editHolds(QStringLiteral("fixture"), fid) != ItemLock::NotHeld;
 
         // A double-click on its row.
         title.clear();
@@ -211,10 +217,11 @@ void ShowFixtureProperties_Test::fixturePropertiesOpensForEveryFixture()
         if (!title.startsWith(QStringLiteral("Fixture Properties")))
             failed << QStringLiteral("%1 '%2' (%3): double-click opened '%4'")
                           .arg(fid).arg(fx->name()).arg(onPlot ? "on the plot" : "not on the plot").arg(title);
-        else if (posEnabled == !onPlot || offPlotNote == onPlot)
-            failed << QStringLiteral("%1 '%2': position rows %3 for a fixture %4")
+        else if (posEnabled != (onPlot && !held) || offPlotNote == onPlot || lockNote != held)
+            failed << QStringLiteral("%1 '%2': position rows %3 for a%4 fixture %5, %6 lock note")
                           .arg(fid).arg(fx->name()).arg(posEnabled ? "enabled" : "greyed")
-                          .arg(onPlot ? "on the plot" : "not on the plot");
+                          .arg(held ? " locked" : "n unlocked").arg(onPlot ? "on the plot" : "not on the plot")
+                          .arg(lockNote ? "a" : "no");
 
         // Its right-click ▸ Fixture Properties… (the same action), for the first one.
         if (fid == fixtures.first()->id())

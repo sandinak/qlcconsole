@@ -252,7 +252,7 @@ public:
     void setLabelShown(bool on);
 private:
     /** A staff or a candle (HandProps): drawn as itself, not as a mark. */
-    void paintHandProp(QPainter *painter, bool selected, bool locked, const QColor &col);
+    void paintHandProp(QPainter *painter, bool selected, const QColor &col);
     QPolygonF          m_curve;            ///< line: the curve, item coords
     QVector<double>    m_curveFractions;   ///< parallel to m_curve
     QVector<QPointF>   m_handles;          ///< line: ends first and last

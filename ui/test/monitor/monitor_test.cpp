@@ -106,6 +106,7 @@
 #include "mastertimer.h"
 #include "lanternpixels.h"
 #include "wledfixture.h"
+#include "edithold.h"
 #include "itemlock.h"
 #include "pixelpath.h"
 #include "fountain.h"
@@ -113,7 +114,8 @@
 #include "effectscriptcache.h"
 #include "effectscript.h"
 #include "monitorlayerspanel.h"
-#include "itemlock.h"
+#include "app.h"
+#include "powersourceitem.h"
 #include "monitorinventorypanel.h"
 #include "networktopologydialog.h"
 #include "networkreportdialog.h"
@@ -2701,8 +2703,8 @@ void Monitor_Test::layersShowTheirLockHeldByThePlot()
             {
                 QCOMPARE(lock->property("lockHold").toString(),
                          own.value(l.id) ? QString("own") : QString());
-                QVERIFY(lock->icon().isNull());
-                QVERIFY(!lock->text().isEmpty());
+                // A drawn padlock, open or closed: not the emoji pair, which look alike.
+                QVERIFY(!lock->icon().isNull() && lock->text().isEmpty());
                 QVERIFY(!lock->toolTip().contains("plot"));
             }
         }
@@ -2762,13 +2764,12 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         panel.reload();
 
         const QString ownBadge = QString::fromUtf8("\xF0\x9F\x94\x92");
-        const QString heldBadge = QString::fromUtf8("\xE2\x86\x91\xF0\x9F\x94\x92");
         auto row = [&](Truss *t) { return objectRow(&panel, "truss", t->id()); };
 
         // Layer open: one locked on its own, the other free.
         QVERIFY(row(mine) != nullptr && row(open) != nullptr);
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
-                 qPrintable(row(mine)->text(0)));
+        QVERIFY2(!row(mine)->text(0).contains(ownBadge), qPrintable(row(mine)->text(0)));
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);      // its own padlock
         QVERIFY2(!row(open)->text(0).contains(ownBadge), qPrintable(row(open)->text(0)));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn));
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::NotHeld));
@@ -2782,8 +2783,8 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         view.addFixture(fx->id(), QPointF(2000, 2000));
         props->setFixtureLayer(fx->id(), lyr);
 
-        // The layer locked: the open one is held by its layer (↑🔒), the other
-        // still shows its own lock -- and says the layer holds it as well.
+        // The layer locked: a muted padlock on what is on it, the bright one
+        // on what has its own lock. The tooltip says what holds each.
         props->setLayerLocked(lyr, true);
         view.refreshItemLayerState();
         doc->resetModified();
@@ -2794,18 +2795,17 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         QCOMPARE(fx->name(), QString("Spot"));
         QVERIFY(!doc->isModified());
         QVERIFY(objectRow(&panel, "fixture", fx->id()) != nullptr);
-        QVERIFY(objectRow(&panel, "fixture", fx->id())->text(0).endsWith(heldBadge));
-        QVERIFY2(row(open)->text(0).endsWith(heldBadge), qPrintable(row(open)->text(0)));
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
-                 qPrintable(row(mine)->text(0)));
+        QVERIFY(!objectRow(&panel, "fixture", fx->id())->text(0).contains(ownBadge));
+        QCOMPARE(row(open)->data(0, Qt::UserRole + 8).toInt(), 2);
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldLayer));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn | ItemLock::HeldLayer));
         QCOMPARE(ItemLock::primaryHold(row(mine)->data(0, Qt::UserRole + 4).toInt()), ItemLock::HeldOwn);
-        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")),
+        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")),
                  qPrintable(row(open)->toolTip(0)));
         QVERIFY(!row(open)->toolTip(0).contains("Locked on its own"));
         QVERIFY(row(mine)->toolTip(0).contains("Locked on its own"));
-        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")));
+        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")));
         QVERIFY(!open->locked());                       // its own lock untouched
 
         // The plot locked as well: named in the tooltip; no badge on every row.
@@ -2828,7 +2828,7 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         // Unlocked again: just as it was.
         view.setLayoutLocked(false);
         panel.reload();
-        QVERIFY(row(mine)->text(0).endsWith(ownBadge));
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::NotHeld));
         QVERIFY(mine->locked());
         QVERIFY(!open->locked());
@@ -21007,6 +21007,579 @@ void Monitor_Test::aUWallIsDrawnRoundItsFrontWithItsTop()
     delete doc;
 }
 
+/* "even if locked .. I can select it .. and the editor should open": a click
+   picks a locked thing and a double-click opens it; only moving is held. */
+void Monitor_Test::aLockedThingIsPickedAndOpens()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *deck = props->addPlatform();         // unlocked, under all of it
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    StagePlatform *step = props->addPlatform();
+    step->setOriginX(2.0f); step->setOriginY(2.0f);
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        view.addFixture(par->id(), QPointF(9000.0, 5000.0));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        props->setLayerLocked(steps, true);
+        view.refreshItemLayerState();
+        QWidget *vp = view.viewport();
+        PlatformItem *stepItem = view.m_platformItems.value(step->id());
+        PlatformItem *deckItem = view.m_platformItems.value(deck->id());
+        MonitorFixtureItem *parItem = view.fixtureItemForId(par->id());
+        const QPoint at = view.mapFromScene(view.realPositionToPixels(3000.0, 2500.0));
+        QSignalSpy opened(&view, &MonitorGraphicsView::platformDoubleClicked);
+
+        // The locked step, not the bigger deck it stands on.
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected());
+        QVERIFY(!deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+
+        // With the plot locked as well, and with nothing unlocked under it.
+        view.setLayoutLocked(true);
+        props->setLayerLocked(deck->layerId(), true);
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+        // Ctrl adds it to what is selected, and takes it out again.
+        const QPoint onDeck = view.mapFromScene(view.realPositionToPixels(6000.0, 6500.0));
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && deckItem->isSelected());
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        view.setLayoutLocked(false);
+        props->setLayerLocked(deck->layerId(), false);
+
+        // A drag on it moves nothing of it, and does not pick it.
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(vp, at + QPoint(30, 20));
+        QTest::mouseMove(vp, at + QPoint(60, 40));
+        QTest::mouseRelease(vp, Qt::LeftButton, Qt::NoModifier, at + QPoint(60, 40));
+        QCOMPARE(step->originX(), 2.0f);
+        QCOMPARE(step->originY(), 2.0f);
+        QVERIFY(!stepItem->isSelected());
+
+        // A light locked on its own is picked and opens as well.
+        props->setFixtureLocked(par->id(), true);
+        view.refreshItemLayerState();
+        const QPoint onPar = view.mapFromScene(parItem->iconCentreScene());
+        QSignalSpy light(&view, &MonitorGraphicsView::fixtureDoubleClicked);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QVERIFY(parItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QCOMPARE(light.count(), 1);
+        QCOMPARE(light.takeFirst().at(0).toUInt(), par->id());
+
+        // An unlocked light under a big locked thing still wins.
+        props->setFixtureLocked(par->id(), false);
+        Scenery *cover = props->addScenery();
+        cover->setKind(Scenery::Wall);
+        cover->setOriginX(9.0f); cover->setOriginY(5.0f);
+        cover->setWidth(4.0f); cover->setThickness(3.0f);
+        cover->setLayerId(steps);
+        view.updatePlatforms();
+        view.refreshItemLayerState();
+        QCOMPARE(view.pickAt(parItem->iconCentreScene()), static_cast<QGraphicsItem *>(parItem));
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedEditorSaysSoAndEditsAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *step = props->addPlatform();
+    step->setName("Step 3");
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    const quint32 pid = step->id();
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        int asked = 0;
+        bool answer = false;
+        EditHold::setConfirm([&]() { asked++; return answer; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+        const auto curveOf = [](QWidget *dlg) { return dlg->findChild<QDoubleSpinBox *>("platformFrontCurve"); };
+
+        // Nothing holds it: no line at all.
+        bool ok = false;
+        driveDialog([&](QWidget *dlg) {
+            ok = curveOf(dlg)->isEnabled() && dlg->findChild<QLabel *>("featureLockedNote") == nullptr;
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(ok);
+
+        // Its layer's lock: opens, says which layer; "no" to the question keeps it held.
+        props->setLayerLocked(steps, true);
+        QString note;
+        bool held = false, still = false, anywayShown = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+            if (anyway == nullptr || l == nullptr) return false;
+            note = l->text();
+            held = !curveOf(dlg)->isEnabled();
+            anywayShown = anyway->isVisible();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-editor.png");
+            anyway->click();
+            still = !curveOf(dlg)->isEnabled();
+            // At the bottom: just above OK / Cancel.
+            QBoxLayout *box = qobject_cast<QBoxLayout *>(dlg->layout());
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            return box != nullptr && box->indexOf(row) == box->count() - 2;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(held && still && anywayShown);
+        QCOMPARE(asked, 1);
+        QVERIFY2(note.contains(QString::fromUtf8("“Steps” is locked")), qPrintable(note));
+
+        // "Yes": it can be changed, and the lock is as it was.
+        answer = true;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (anyway == nullptr) return false;
+            anyway->click();
+            note = dlg->findChild<QLabel *>("featureLockedNote")->text();
+            held = !curveOf(dlg)->isEnabled() || anyway->isVisible();
+            curveOf(dlg)->setValue(0.5);
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(!held);
+        QVERIFY2(note.contains("still locked"), qPrintable(note));
+        QVERIFY(qAbs(props->platform(pid)->frontCurve() - 0.5f) < 0.01f);
+        QVERIFY(props->layer(steps).locked);
+
+        // The next time it is held again. Its own lock, and the plot's, the same.
+        const auto heldNow = [&]() {
+            bool h = false;
+            driveDialog([&](QWidget *dlg) {
+                QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+                note = l != nullptr ? l->text() : QString();
+                h = !curveOf(dlg)->isEnabled() && l != nullptr;
+                return true;
+            }, false);
+            mon.slotEditPlatform(pid);
+            return h;
+        };
+        QVERIFY(heldNow());
+        props->setLayerLocked(steps, false);
+        props->platform(pid)->setLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("Locked on its own"), qPrintable(note));
+        props->platform(pid)->setLocked(false);
+        props->setLayoutLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("whole plot is locked"), qPrintable(note));
+
+        // Operate: it opens to look at, and Edit Anyway is greyed.
+        doc->setMode(Doc::Operate);
+        bool greyed = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            greyed = anyway != nullptr && !anyway->isEnabled() && !curveOf(dlg)->isEnabled();
+            return true;
+        }, false);
+        mon.slotEditPlatform(pid);
+        QVERIFY(greyed);
+        doc->setMode(Doc::Design);
+        props->setLayoutLocked(false);
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedLightAndStageLineEditAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    Fixture *par = new Fixture(doc);
+    par->setName("Par");
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        EditHold::setConfirm([]() { return true; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+
+        props->setFixtureLocked(par->id(), true);
+        gv->refreshItemLayerState();
+        bool held = false, freed = false, name = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>("fixtureX");
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (x == nullptr || anyway == nullptr) return false;
+            held = !x->isEnabled();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-light.png");
+            name = dlg->findChild<QLineEdit *>("fixtureNameEdit")->isEnabled();     // not its place
+            // Nor how it points: focusing a locked light needs no unlocking.
+            for (const char *free : { "fixtureOrientation", "fixtureAngle", "fixtureTilt", "fixtureAim",
+                                      "fixtureAimDown", "fixtureFacingPreview" })
+            {
+                QWidget *w = dlg->findChild<QWidget *>(free);
+                name = name && w != nullptr && w->isEnabledTo(dlg);
+            }
+            anyway->click();
+            freed = x->isEnabled();
+            return true;
+        });
+        mon.editFixtureProperties(par->id());
+        QVERIFY(held && freed && name);
+        QVERIFY(props->fixtureLocked(par->id()));
+
+        // A stage line: ticking Locked in its own dialog holds it, clearing it frees it.
+        props->setCurtainLineY(4.0f);
+        bool on = false, off = false, start = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *y = dlg->findChild<QDoubleSpinBox *>("curtainLineY");
+            QCheckBox *lock = dlg->findChild<QCheckBox *>("stagePieceLocked");
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            if (y == nullptr || lock == nullptr || row == nullptr) return false;
+            start = y->isEnabled() && !row->isVisible();
+            lock->setChecked(true);
+            on = !y->isEnabled() && row->isVisible();
+            lock->setChecked(false);
+            off = y->isEnabled() && !row->isVisible();
+            return true;
+        });
+        mon.editStagePiece(MonitorProperties::CurtainPiece);
+        QVERIFY(start);
+        QVERIFY(on);
+        QVERIFY(off);
+    }
+    delete doc;
+}
+
+/* "when locking a layre the lock symbol next to everything seems like alot",
+   then "might be nice if they were inline in the column vs adjacent the
+   title": every padlock is in one column under the layers' lock switches,
+   muted for the layer's lock and bright for the row's own; no name has one. */
+void Monitor_Test::padlocksAreInTheLockColumn()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(40, 20, 30));
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 rig = props->addLayer("Trusses");
+    auto light = [&](const QString &name, quint32 layer) {
+        Fixture *f = new Fixture(doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(quint32(doc->fixtures().size()));
+        if (!doc->addFixture(f))
+            return Fixture::invalidId();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(f->id(), layer);
+        return f->id();
+    };
+    auto deckOn = [&](const QString &name, quint32 layer, float x) {
+        StagePlatform *p = props->addPlatform();
+        p->setName(name);
+        p->setOriginX(x);
+        p->setOriginY(0.0f);
+        p->setWidth(6.0f);
+        p->setDepth(6.0f);
+        p->setHeight(1.0f);
+        p->setLayerId(layer);
+        return p;
+    };
+    deckOn("Main Deck", stage, 0.0f);
+    StagePlatform *ownDeck = deckOn("Choir Riser", stage, 6.5f);
+    ownDeck->setLocked(true);
+    light("Floor Par 1", stage);
+    light("Floor Par 2", stage);
+    QList<Truss *> trusses;
+    for (const char *name : { "Upstage Truss", "Midstage Truss", "Downstage Truss" })
+    {
+        Truss *t = props->addTruss();
+        t->setName(name);
+        t->setLayerId(rig);
+        trusses << t;
+    }
+    trusses.at(2)->setLocked(true);                 // on its own as well
+    const quint32 spot = light("Wash 1", rig);
+    light("Wash 2", rig);
+    props->createGroup(700, "Spare Lights", rig);
+    props->setFixtureGroup(light("Spare 1", rig), 700);
+
+    QWidget parent;
+    parent.resize(1500, 800);
+    parent.show();
+    Monitor mon(&parent, doc);
+    mon.showGraphicsView();
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+    const QString padlock = QString::fromUtf8("\xF0\x9F\x94\x92");
+    const int lockRole = Qt::UserRole + 8;
+    enum { NoLock = 0, OwnLock = 1, LayerLock = 2 };
+    auto inLayer = [&](quint32 layer) {
+        QList<QTreeWidgetItem *> rows;
+        for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
+        {
+            QTreeWidgetItem *top = *it;
+            while (top->parent() != nullptr)
+                top = top->parent();
+            if (top != *it && top->data(0, Qt::UserRole + 1).toUInt() == layer)
+                rows << *it;
+        }
+        return rows;
+    };
+
+    // Nothing locked but the two things locked on their own.
+    panel->reload();
+    int own = 0;
+    for (QTreeWidgetItem *row : inLayer(rig) + inLayer(stage))
+    {
+        QVERIFY2(!row->text(0).contains(padlock), qPrintable(row->text(0)));
+        QVERIFY2(row->data(0, lockRole).toInt() != LayerLock, qPrintable(row->text(0)));
+        own += row->data(0, lockRole).toInt() == OwnLock ? 1 : 0;
+    }
+    QCOMPARE(own, 2);
+
+    mon.resize(1500, 800);
+    mon.show();
+    panel->show();
+    /* What a row paints in the lock column, under its layer's lock switch:
+       how far it stands off the list's background, and where its middle is. */
+    auto inColumn = [&](QTreeWidgetItem *row, double *middle) {
+        QTreeWidget *tree = panel->m_tree;
+        QWidget *lock = layerLockButton(panel, rig);
+        const int left = lock->mapTo(tree->viewport(), QPoint(0, 0)).x();
+        QRect at = tree->visualItemRect(row);
+        at.setLeft(left - 6);
+        at.setRight(left + lock->width() + 1);
+        const QImage img = tree->viewport()->grab(at).toImage().scaled(at.size());
+        const QColor base = tree->palette().color(QPalette::Base);
+        double sum = 0, across = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                const double off = qAbs(c.red() - base.red()) + qAbs(c.green() - base.green())
+                                   + qAbs(c.blue() - base.blue());
+                sum += off;
+                across += off * (x + 0.5);
+            }
+        if (middle != nullptr)
+            *middle = sum > 0 ? across / sum - 6.0 - lock->width() / 2.0 : -1000.0;
+        return sum;
+    };
+    panel->m_tree->expandAll();
+    QTest::qWait(50);
+    QCOMPARE(inColumn(objectRow(panel, "truss", trusses.at(0)->id()), nullptr), 0.0);
+
+    props->setLayerLocked(rig, true);
+    mon.m_graphicsView->refreshItemLayerState();
+    panel->reload();
+    panel->m_tree->expandAll();
+    QTest::qWait(50);
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        const QPalette was = QApplication::palette();
+        QApplication::setPalette(App::themePalette(App::ThemeBlue, was));
+        QTest::qWait(100);
+        panel->grab().save(shots + "/locked-layer-rows.png");
+        QApplication::setPalette(was);
+    }
+
+    // The locked layer: a padlock on every row of it, groups too.
+    QVERIFY(layerLockButton(panel, rig)->isChecked());
+    const QList<QTreeWidgetItem *> held = inLayer(rig);
+    QVERIFY(held.size() >= 7);
+    QTreeWidgetItem *ownRow = objectRow(panel, "truss", trusses.at(2)->id());
+    for (QTreeWidgetItem *row : held)
+    {
+        QVERIFY2(!row->text(0).contains(padlock), qPrintable(row->text(0)));
+        QCOMPARE(row->data(0, lockRole).toInt(), row == ownRow ? int(OwnLock) : int(LayerLock));
+        QCOMPARE(row->toolTip(0).count(QString::fromUtf8("Locked by layer “Trusses”")), 1);
+        double middle = 0;
+        QVERIFY2(inColumn(row, &middle) > 0, qPrintable(row->text(0)));
+        QVERIFY2(qAbs(middle) < 1.5, qPrintable(QString("%1: %2").arg(row->text(0)).arg(middle)));
+    }
+    // Locked on its own under it: brighter, and it says so.
+    QVERIFY(ownRow->toolTip(0).contains("Locked on its own"));
+    QVERIFY(inColumn(ownRow, nullptr) != inColumn(objectRow(panel, "truss", trusses.at(0)->id()), nullptr));
+
+    // The other layer is as it was.
+    for (QTreeWidgetItem *row : inLayer(stage))
+        QCOMPARE(row->data(0, lockRole).toInt(), row == objectRow(panel, "platform", ownDeck->id())
+                                                     ? int(OwnLock) : int(NoLock));
+
+    // Unlocked again: no padlocks, and the lights are still named as they were.
+    layerLockButton(panel, rig)->click();
+    panel->reload();
+    for (QTreeWidgetItem *row : inLayer(rig))
+        QCOMPARE(row->data(0, lockRole).toInt(), int(NoLock));
+    QCOMPARE(doc->fixture(spot)->name(), QString("Wash 1"));
+}
+
+/* "if I lock FOuntains .. they all lock .. if I unlock fountains .. the base
+   wall and inter wall don't unlock": the layer's button frees what is locked
+   on its own on it, and one Undo locks it all again. */
+void Monitor_Test::unlockingALayerUnlocksEverythingOnIt()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 fountains = props->addLayer("Fountains");
+    const quint32 other = props->addLayer("Other");
+    QList<quint32> parts;
+    for (int i = 0; i < 3; ++i)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setLayerId(fountains);
+        p->setLocked(true);
+        parts << p->id();
+    }
+    StagePlatform *elsewhere = props->addPlatform();
+    elsewhere->setLayerId(other);
+    elsewhere->setLocked(true);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        parent.resize(1500, 800);
+        parent.show();
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(par->id(), fountains);
+        props->setFixtureLocked(par->id(), true);
+        MonitorLayersPanel *panel = mon.m_layersPanel;
+        panel->reload();
+
+        const QImage open = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(props->layer(fountains).locked);
+        const QImage closed = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        QVERIFY(open != closed);
+        if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+        {
+            mon.resize(1500, 800);
+            mon.show();
+            panel->show();
+            QTest::qWait(100);
+            panel->grab().save(shots + "/layer-padlocks.png");
+        }
+
+        const int steps = gv->m_moveUndo.size();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(!props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(!props->platform(id)->locked());
+        QVERIFY(!props->fixtureLocked(par->id()));
+        QVERIFY(props->platform(elsewhere->id())->locked());        // another layer's
+        QVERIFY2(mon.m_noticeLabel->text().contains("4 "), qPrintable(mon.m_noticeLabel->text()));
+        QCOMPARE(int(gv->m_moveUndo.size()), steps + 1);
+
+        gv->undoLastMove();
+        QVERIFY(props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(props->platform(id)->locked());
+        QVERIFY(props->fixtureLocked(par->id()));
+    }
+    delete doc;
+}
+
+/* A click picks a locked thing now, so the tools that act on the selection
+   must leave it where it is: Turn and Align. */
+void Monitor_Test::turnAndAlignLeaveWhatIsLocked()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    StagePlatform *held = props->addPlatform();
+    held->setOriginX(1.0f); held->setOriginY(1.0f);
+    held->setLocked(true);
+    StagePlatform *open = props->addPlatform();
+    open->setOriginX(6.0f); open->setOriginY(1.0f);
+    QList<Fixture *> pars;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *par = new Fixture(doc);
+        par->setChannels(1);
+        par->setAddress(i);
+        QVERIFY(doc->addFixture(par));
+        pars << par;
+    }
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        for (int i = 0; i < 3; ++i)
+        {
+            const QPointF at(2000.0 + 2000.0 * i, 4000.0 + 500.0 * i);
+            view.addFixture(pars[i]->id(), at);
+            props->setFixturePosition(pars[i]->id(), 0, 0, QVector3D(float(at.x()), float(at.y()), 0.0f));
+        }
+        view.m_platformItems.value(held->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 0);
+        QCOMPARE(held->rotation(), 0.0f);
+        view.m_platformItems.value(open->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 1);
+        QCOMPARE(held->rotation(), 0.0f);
+        QCOMPARE(held->originX(), 1.0f);
+        QCOMPARE(open->rotation(), 15.0f);
+
+        view.scene()->clearSelection();
+        view.setItemLocked("fixture", pars[1]->id(), true);
+        const QVector3D was = props->fixturePosition(pars[1]->id(), 0, 0);
+        for (Fixture *par : pars)
+            view.fixtureItemForId(par->id())->setSelected(true);
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
+        QCOMPARE(view.alignSelectedFixtures(4), 2);
+        QCOMPARE(props->fixturePosition(pars[1]->id(), 0, 0), was);
+        QCOMPARE(props->fixturePosition(pars[0]->id(), 0, 0).y(), props->fixturePosition(pars[2]->id(), 0, 0).y());
+        QCOMPARE(said.count(), 1);
+    }
+    delete doc;
+}
+
 void Monitor_Test::aRoundedStageFrontIsDrawnAndLitRoundItsCurve()
 {
     Doc *doc = new Doc(this);
@@ -22535,9 +23108,9 @@ void Monitor_Test::aFixtureGroupMountsLocksAndCopiesAsOne()
     QCOMPARE(lock->text(), QString("Lock “Fountain SR”"));
     lock->trigger();
     QVERIFY(gv->groupLocks(gid).all());
-    QVERIFY(label("Fountain SR").contains(QString::fromUtf8("\xF0\x9F\x94\x92")));
+    QCOMPARE(rowOf("Fountain SR")->data(0, Qt::UserRole + 8).toInt(), 1);
     for (const char *part : { "SR Fountain LED #3", "Fountain 1 base", "Fountain 1 inner wall" })
-        QVERIFY2(!label(part).contains(QString::fromUtf8("\xF0\x9F\x94\x92")), part);
+        QVERIFY2(rowOf(part)->data(0, Qt::UserRole + 8).toInt() == 0, part);
 
     // One light off a locked fountain: same place, free, and the row counts.
     const QVector3D was = RigHeads::fixtureCentre(doc, ids.at(2));
@@ -23372,6 +23945,102 @@ void Monitor_Test::aDecksCountBubbleMovesWithIt()
     delete doc;
 }
 
+/* "showing what's selectable is valuable in the plot": under the pointer, what
+   a drag would move lights up, and any light (a locked one is still focused).
+   A held thing doesn't, nor a selected one; a fountain lights up whole. */
+void Monitor_Test::whatCanBeMovedLightsUpUnderThePointer()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 fixed = props->addLayer("Fixed");
+    auto deckAt = [&](float x, quint32 layer) {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(x); p->setOriginY(2.0f);
+        p->setWidth(2.0f); p->setDepth(2.0f); p->setHeight(0.5f);
+        p->setLayerId(layer);
+        return p;
+    };
+    StagePlatform *open = deckAt(1.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *held = deckAt(5.0f, fixed);
+    StagePlatform *left = deckAt(9.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *right = deckAt(11.0f, MonitorProperties::defaultLayerId);
+    props->createGroup(71, "Fountain", MonitorProperties::defaultLayerId);
+    props->setGroupAssembly(71, true);
+    left->setGroupId(71);
+    right->setGroupId(71);
+    Fixture *spot = new Fixture(doc);
+    spot->setChannels(1);
+    QVERIFY(doc->addFixture(spot));
+    props->setFixtureLayer(spot->id(), fixed);
+    props->setLayerLocked(fixed, true);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(14, 10));
+    view.show();
+    QTest::qWait(50);
+    view.updatePlatforms();
+    view.addFixture(spot->id(), QPointF(5000.0, 7000.0));
+    view.refreshItemLayerState();
+    auto over = [&](QGraphicsItem *gi, Qt::MouseButtons buttons = Qt::NoButton) {
+        const QPoint at = view.mapFromScene(gi->mapToScene(gi->boundingRect().center()));
+        QMouseEvent move(QEvent::MouseMove, QPointF(at), QPointF(view.viewport()->mapToGlobal(at)),
+                         Qt::NoButton, buttons, Qt::NoModifier);
+        view.mouseMoveEvent(&move);
+        return view.m_hoverPath.boundingRect();
+    };
+    auto item = [&](StagePlatform *p) { return view.m_platformItems.value(p->id()); };
+    auto spans = [](const QRectF &lit, const QRectF &want) {
+        return qAbs(lit.left() - want.left()) < 3.0 && qAbs(lit.right() - want.right()) < 3.0
+               && qAbs(lit.top() - want.top()) < 3.0 && qAbs(lit.bottom() - want.bottom()) < 3.0;
+    };
+
+    QVERIFY(spans(over(item(open)), item(open)->sceneBoundingRect()));
+    // Painted, too: the same plot is brighter there than with nothing lit.
+    const QRect box = view.mapFromScene(item(open)->sceneBoundingRect()).boundingRect();
+    auto light = [&]() {
+        const QImage img = view.viewport()->grab(box).toImage();
+        double sum = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                sum += qGray(img.pixel(x, y));
+        return sum / qMax(1, img.width() * img.height());
+    };
+    const double lit = light();
+    QEvent leave(QEvent::Leave);
+    view.viewportEvent(&leave);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY2(lit > light() + 5.0, qPrintable(QString("%1 lit, %2 not").arg(lit).arg(light())));
+
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        over(item(left));
+        view.viewport()->grab().save(shots + "/plot-hover.png");
+    }
+
+    // Held by its layer: nothing. A light on that layer: yes, it can be focused.
+    QVERIFY(over(item(held)).isEmpty());
+    QVERIFY(!over(view.m_fixtures.value(spot->id())).isEmpty());
+    // A fountain: all of it. While a button is down, or selected: nothing.
+    QVERIFY(spans(over(item(left)), item(left)->sceneBoundingRect() | item(right)->sceneBoundingRect()));
+    QVERIFY(over(item(open), Qt::LeftButton).isEmpty());
+    item(open)->setSelected(true);
+    QVERIFY(over(item(open)).isEmpty());
+    view.m_scene->clearSelection();
+
+    // Locked while lit up: it goes out at once. The plot locked: nothing moves.
+    QVERIFY(!over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), true);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY(over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), false);
+    view.setLayoutLocked(true);
+    QVERIFY(over(item(open)).isEmpty());
+}
+
 static int lockRedPixels(QGraphicsScene *scene, const QRectF &area)
 {
     QImage img(area.size().toSize() + QSize(4, 4), QImage::Format_ARGB32);
@@ -23431,6 +24100,7 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         MonitorFixtureItem *fi = view.m_fixtures.value(spot->id());
         QVERIFY(fi != nullptr);
         const int redBefore = lockRedPixels(view.m_scene, fi->sceneBoundingRect());
+        auto faded = [](const QGraphicsItem *gi) { return gi->opacity() < 0.99; };
 
         // The menu offers both locks: the stand's own, and its LAYER's by name.
         QMenu menu;
@@ -23439,8 +24109,9 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
                  qPrintable(menuPaths(&menu).join(" | ")));
         QVERIFY2(menuPaths(&menu).contains("Lock Position"), qPrintable(menuPaths(&menu).join(" | ")));
 
-        // Its own lock: the stand alone, still selectable, drawn red.
+        // Its own lock: the stand alone, still selectable, drawn faded.
         const int standRedBefore = lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect());
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
         view.setItemLocked("stand", stand->id(), true);
         QVERIFY(stand->locked());
         QVERIFY(!props->layer(rig).locked);
@@ -23450,7 +24121,14 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsSelectable);
         QVERIFY(view.m_trussItems.value(t->id())->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) > standRedBefore + 4);
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
+        // In its own colour, no red round it; in full while it is selected.
+        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) <= standRedBefore + 4);
+        view.m_standItems.value(stand->id())->setSelected(true);
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
+        view.m_scene->clearSelection();
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
         QMenu ownMenu;
         view.buildItemMenu(&ownMenu, "stand", stand->id(), MonitorGraphicsView::MenuPlace());
         QVERIFY(menuPaths(&ownMenu).contains("Unlock Position"));
@@ -23475,10 +24153,12 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(fi->isGhosted());
 
-        // Drawn red: the fixture (which used to go faint instead) and the truss.
-        QVERIFY2(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) > redBefore + 4,
-                 "a fixture on a locked layer isn't outlined red");
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) > 4);
+        // The truss and the distro fade; never the light, which can still be focused.
+        QVERIFY(faded(view.m_trussItems.value(t->id())));
+        QVERIFY(faded(view.m_powerSourceItems.first()));
+        QVERIFY(!faded(view.m_standItems.value(other->id())));
+        QVERIFY(!faded(fi));
+        QVERIFY(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) <= redBefore + 4);
 
         QMenu menu2;
         view.buildItemMenu(&menu2, "truss", t->id(), MonitorGraphicsView::MenuPlace());
@@ -23493,14 +24173,18 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!props->layer(MonitorProperties::defaultLayerId).locked);
         view.setItemLocked("truss", 999, true);
 
-        // Unlocking the layer leaves the stand held by its own lock.
+        // Unlocking the layer unlocks the stand on it too, locked on its own.
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
         view.setItemLayerLocked("truss", t->id(), false);
         QVERIFY(!props->layer(rig).locked);
-        QVERIFY(view.itemLocked("stand", stand->id()));
+        QVERIFY(!view.itemLocked("stand", stand->id()));
+        QCOMPARE(said.count(), 1);
+        QVERIFY2(said.first().first().toString().contains(QString::fromUtf8("“Rig” and 1 ")),
+                 qPrintable(said.first().first().toString()));
         QVERIFY(!view.itemLocked("truss", t->id()));
         QVERIFY(!fi->isGhosted());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) <= 4);
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
 
         // The power source's own toggle is its own lock.
         view.slotPowerSourceLockToggled(0);
@@ -34331,7 +35015,7 @@ void Monitor_Test::targetsFollowTheirLayersEyeAndLock()
         panel.reload();
         QTreeWidgetItem *row = layersRow(panel, "Mark A");
         QVERIFY(row != nullptr);
-        QVERIFY2(row->text(0).contains(QString::fromUtf8("\xF0\x9F\x94\x92")), qPrintable(row->text(0)));
+        QCOMPARE(row->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(rowName(topOf(row)), QString("Marks"));
         view.setItemLocked("target", a->id(), false);
         QVERIFY(movable());
@@ -34407,7 +35091,8 @@ void Monitor_Test::aLineTargetHasNoRingOffItsCurve()
     QCoreApplication::processEvents();
     QCOMPARE(ringPixels(17.0), 0);
     QCOMPARE(ringPixels(20.0), 0);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red");
+    QVERIFY(ti->data(ItemLock::FadedKey).toBool());
+    QCOMPARE(ti->opacity(), 1.0);       // in full while it is selected
     view.setItemLocked("target", line->id(), false);
     ti->setSelected(false);
 
@@ -34506,10 +35191,10 @@ void Monitor_Test::aLineTargetKeepsItsColourLocksAndSnaps()
     QVERIFY2(amber > 200, qPrintable(QString("%1 amber pixels").arg(amber)));
     QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "an unlocked line drew red");
 
-    // Locked: still its colour, a red ring, and the handles hold.
+    // Locked: still its colour, fainter, no red, and the handles hold.
     view.setItemLocked("target", line->id(), true);
-    QVERIFY(amberPixels(ti) > amber / 2);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red ring");
+    QVERIFY(qAbs(view.m_targetItems.value(line->id())->opacity() - ItemLock::HeldOpacity) < 0.01);
+    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "a locked line drew red");
     const QVector<QVector3D> held = line->linePoints();
     drag(vpOf(7.0f, 3.0f), vpOf(8.0f, 4.0f));
     QCOMPARE(line->linePoints(), held);
@@ -35834,11 +36519,11 @@ void Monitor_Test::theLayersTreeSelectsEveryRowOnThePlot()
     QCoreApplication::processEvents();
     QCOMPARE(parItem(1)->pos(), posBefore);
     QCOMPARE(mon->m_noticeLabel->text(), QString::fromUtf8("Layer locked — unlock it in Layers to move"));
-    // A plain click on it reaches what is under it, not it.
+    // A plain click picks it all the same: a lock is for moving.
     gv->scene()->clearSelection();
     QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, from);
     QCoreApplication::processEvents();
-    QVERIFY2(!parItem(1)->isSelected(), "a click on the plot selected a layer-locked fixture");
+    QVERIFY2(parItem(1)->isSelected(), "a click on the plot did not select a layer-locked fixture");
     // A rubber band across all three passes them by.
     gv->scene()->clearSelection();
     const QPoint bandFrom = gv->mapFromScene(gv->realPositionToPixels(1500.0, 1500.0));

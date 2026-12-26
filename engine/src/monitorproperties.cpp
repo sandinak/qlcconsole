@@ -2118,6 +2118,50 @@ void MonitorProperties::setLayerLocked(quint32 id, bool locked)
         m_layers[id].locked = locked;
 }
 
+int MonitorProperties::unlockLayer(quint32 id)
+{
+    if (!m_layers.contains(id))
+        return 0;
+    m_layers[id].locked = false;
+    int freed = 0;
+    QSet<quint32> assemblies;           // each is one thing, unlocked as a whole
+    // Whether to unlock this one here: on the layer, locked, and not a part.
+    auto takes = [&](quint32 layerId, quint32 groupId, bool locked) {
+        if (layerId != id || !locked)
+            return false;
+        if (const quint32 a = assemblyOf(groupId))
+        {
+            assemblies.insert(a);
+            return false;
+        }
+        freed++;
+        return true;
+    };
+    foreach (Truss *t, m_trusses)            if (takes(t->layerId(), t->groupId(), t->locked())) t->setLocked(false);
+    foreach (StagePlatform *p, m_platforms)
+        if (p == apronPlatform())
+            { if (p->layerId() == id) p->setLocked(false); }        // its layer's lock, copied onto it
+        else if (takes(p->layerId(), p->groupId(), p->locked()))
+            p->setLocked(false);
+    foreach (Pipe *p, m_pipes)               if (takes(p->layerId(), p->groupId(), p->locked())) p->setLocked(false);
+    foreach (Stand *s, m_stands)             if (takes(s->layerId(), s->groupId(), s->locked())) s->setLocked(false);
+    foreach (Tower *t, m_towers)             if (takes(t->layerId(), t->groupId(), t->locked())) t->setLocked(false);
+    foreach (Scenery *s, m_sceneries)        if (takes(s->layerId(), s->groupId(), s->locked())) s->setLocked(false);
+    foreach (StageTarget *t, m_stageTargets) if (takes(t->layerId(), t->groupId(), t->locked())) t->setLocked(false);
+    foreach (MonitorImage img, m_images)
+        if (takes(img.layerId, img.groupId, img.locked))
+        {
+            img.locked = false;
+            setImage(img);
+        }
+    foreach (quint32 fid, m_fixtureItems.keys())
+        if (takes(fixtureLayer(fid), fixtureGroup(fid), fixtureLocked(fid)))
+            setFixtureLocked(fid, false);
+    foreach (quint32 a, assemblies)
+        setGroupLocked(a, false);
+    return freed + int(assemblies.size());
+}
+
 void MonitorProperties::setLayerLabels(quint32 id, bool labels)
 {
     if (m_layers.contains(id))

@@ -125,6 +125,18 @@ void PlatformItem::showLabel(bool visible)
         m_label->setVisible(visible && m_labelFits);
 }
 
+QPolygonF PlatformItem::outline() const
+{
+    if (m_view != 0 || !m_platform->hasRoundedFront())
+        return QPolygonF(geometryRect());
+    QPolygonF outline;
+    const double w = double(m_platform->width()), d = double(m_platform->depth());
+    foreach (const QPointF &q, m_platform->localFootprint(32))
+        outline << QPointF((q.x() - double(m_platform->originX())) / w * m_pxW,
+                           (q.y() - double(m_platform->originY())) / d * m_pxD);
+    return outline;
+}
+
 QRectF PlatformItem::boundingRect() const
 {
     const qreal pad = 2.0;
@@ -144,10 +156,6 @@ void PlatformItem::paint(QPainter *painter,
     QColor border = fill;
     border.setAlpha(selected ? 255 : 180);
 
-    // A locked platform gets a red border so the frozen state reads at a glance.
-    if (ItemLock::drawnLocked(this, m_platform->locked()))
-        border = QColor(200, 60, 60, selected ? 255 : 200);
-
     if (m_platform->isSteps())
     {
         paintSteps(painter, fill, border, selected);
@@ -164,11 +172,7 @@ void PlatformItem::paint(QPainter *painter,
     if (m_view == 0 && m_platform->hasRoundedFront())
     {
         // Its outline, round the front; the hatching stays inside it.
-        QPolygonF outline;
-        const double w = double(m_platform->width()), d = double(m_platform->depth());
-        foreach (const QPointF &q, m_platform->localFootprint(32))
-            outline << QPointF((q.x() - double(m_platform->originX())) / w * m_pxW,
-                               (q.y() - double(m_platform->originY())) / d * m_pxD);
+        const QPolygonF outline = this->outline();
         painter->drawPolygon(outline);
         QPainterPath clip;
         clip.addPolygon(outline);

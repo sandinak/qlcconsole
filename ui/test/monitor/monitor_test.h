@@ -586,6 +586,12 @@ private slots:
     void anOpenMainDrapeShowsTheCycBehindIt();
     void aUWallIsDrawnRoundItsFrontWithItsTop();
     void aRoundedStageFrontIsDrawnAndLitRoundItsCurve();
+    void aLockedThingIsPickedAndOpens();
+    void aLockedEditorSaysSoAndEditsAnyway();
+    void aLockedLightAndStageLineEditAnyway();
+    void padlocksAreInTheLockColumn();
+    void unlockingALayerUnlocksEverythingOnIt();
+    void turnAndAlignLeaveWhatIsLocked();
     void aBeamPastTheEndOfTheCycStillWashesIt();
     /** A pool across a riser's edges is lit right up to each of them, on the
      *  top, the face and the deck below, wherever the beam has moved to. */
@@ -676,6 +682,7 @@ private slots:
      *  (everything on it, unselectable); the menu offers both, a power
      *  source's toggle is its own, and every locked thing -- fixtures on a
      *  locked layer included -- draws red and won't drag. */
+    void whatCanBeMovedLightsUpUnderThePointer();
     void anObjectAndItsLayerEachHaveALock();
     void aStagedFixturesTestDialogOffersNoDmxActions();
     /** UX-70: Identify and Reset are held, then put back */

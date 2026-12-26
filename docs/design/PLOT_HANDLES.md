@@ -90,9 +90,39 @@ The handles are there only while nothing holds the object: its own lock,
 its group's, its layer's, Plot Locked, Operate, Front/Side each take them
 away (as today).
 
-**A selected but locked object** **(new)** shows its outline dashed in the
-lock red, no squares and no knob, and one line under it saying what holds
-it and where to lift it: "Layer locked — unlock it in Plot layers", "Plot
+**What a lock means** (the owner's rule, 2026-12-23). One lock, one meaning,
+whether it is the thing's own, its Stage Group's, its layer's or the plot's:
+
+- **Structures, scenery, targets, stage lines:** held are position, height,
+  rotation, size and shape. Never held: name, colour, looks, notes, output
+  rules, groups, and what is mounted on it.
+- **Lights:** held is only where it hangs (position and height). How it
+  points (facing, tilt, orientation, alignment, focus) is never held: no
+  unlocking and no Edit Anyway to focus. In Operate a locked light's facing
+  on the plot is left alone.
+- **A locked thing is still picked and opened.** Its editor greys the held
+  fields, says what holds them, and **Edit Anyway…** frees those in that
+  window only, after asking. Dragging on the plot stays held.
+- **Unlocking a layer or a Stage Group unlocks everything in it**, one undo
+  step.
+- **Padlocks are in one column** of Plot Layers, under the layers' lock
+  buttons: bright for a thing's own lock, muted for its layer's, never after
+  the name (`MonitorLayersPanel::annotateHolds()`). Dimming the rows instead
+  was tried and turned down: it didn't read as locked.
+- **On the plot, held is faded, not coloured** (`ItemLock::HeldOpacity`):
+  things have colours of their own, and a red outline on a red fountain said
+  nothing. No icons there either. Lights never fade. What a drag would move,
+  and any light, lights up under the pointer (`updateHover()`).
+- The patch lock (connections and fixtures) and Operate are other
+  protections; Edit Anyway is not a way round them.
+
+New code asks `Monitor::editHolds()` / `ItemLock` for what holds a thing,
+and `EditHold` greys a dialog's fields. A new selection tool that moves
+things leaves out `MonitorGraphicsView::selectedHeldItems()`.
+
+**A selected but locked object** **(new)** shows its outline dashed, no
+squares and no knob, and one line under it saying what holds it and where to
+lift it: "Layer locked — unlock it in Plot layers", "Plot
 locked — Edit Plot to change it". So a click on a locked wall answers "why
 can't I drag this?" without a dialog.
 

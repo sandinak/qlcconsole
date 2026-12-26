@@ -1766,7 +1766,14 @@ Channel are set by Number… (right-click on the plot).
 
 ## Locks
 
-**Locked** means it can't move. **Mounted** means it goes where its feature
+**Locked** means it can't move: where it is and how big it is on stage are
+held. Everything else stays yours to change: its name, colour, looks, notes,
+output rules, groups and what is mounted on it. For a **light**, the lock
+holds only where it hangs. You can point, tilt and focus a locked light
+without unlocking anything, on the plot, in Fixture Properties and in the
+focus tools.
+
+**Mounted** means it goes where its feature
 goes. Those are two different things, and a light is held by one or the
 other:
 
@@ -1785,7 +1792,7 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
-| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
+| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. Unlocking it unlocks everything on it, a thing locked on its own included, as one undo step. A click still selects it and a double-click opens its editor; it can't be moved or deleted. A rubber band or Select All passes it by, and a drag on it goes to what is under it. Something smaller and unlocked under it, such as a light under a locked truss, takes the click |
 | **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock Stage Group “Band”** / **Unlock Stage Group “Band”** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
 | **Mounted light** | The light's right-click menu → **Mounting & Facing ▸ Lock “Truss 1”**, and **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
@@ -1831,23 +1838,28 @@ outline. A row's own lock is the padlock as always.
 2. **Locked by the plot, and on its own:** amber under the hold. Click a
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
-3. **An object locked on its own:** 🔒 after its name.
-4. **Held by its layer** (or the plot): the apron's lock is drawn held
-   from above while its deck's layer or the plot holds it. An object row
-   shows **↑🔒** after its name when its own lock is off but its layer or a
-   group holds it.
+3. **An object locked on its own:** a bright padlock in the lock column,
+   under the layers' own lock buttons.
+4. **On a locked layer:** a muted padlock in the same column on everything
+   the layer holds, groups too. What is locked on its own as well keeps the
+   bright one. The apron's lock button follows the same rule, and is drawn
+   held from above while the plot holds it.
 
 Each object's tooltip lists everything holding it, nearest first:
-**Locked on its own**, **Held by layer "Rig"'s lock**, **Held by the plot
+**Locked on its own**, **Locked by layer “Rig”**, **Held by the plot
 lock**. A mounted light's says **Mounted on “Truss 1”: moved in its editor**. The plot's lock isn't repeated
-as a ↑🔒 on every object: the layer rows show it. On the plot, an object's
+on every object: the layer rows show it. On the plot, an object's
 right-click menu says **Held by the plot lock — Edit Plot to move** while the
 plot is locked.
 
-Unlocking a layer leaves the objects on it that are locked on their own
-still locked. **Locked draws red**, always: every locked object, and
-every fixture on a locked layer, gets a red outline (a target keeps its
-own colour and gets a red ring).
+Unlocking a layer unlocks everything on it, the objects locked on their own
+too, and says how many. One **Undo** locks them again. A closed padlock is
+locked, an open one isn't. **On the plot, what is locked
+fades back**, in its own colour: every deck, truss, wall, target and other
+thing its own lock or its layer's holds. Selected, it is drawn in full. A
+light never fades, locked or not: it can still be picked and focused, and one
+that is on looks on. **What you can move lights up under the pointer**, with a
+white outline; a fountain lights up whole.
 
 A new object never lands on a locked layer, where it could not even be
 picked. When the active layer is locked, placing one **asks where it
@@ -1872,9 +1884,19 @@ locked layer's are dropped (the layer still holds those objects).
 Opening such a show locks each thing in the group instead, so the same things
 are held; from then on you can unlock any one of them.
 
-**A locked feature's editor** still opens. Its position, turn and size are
-greyed, with a line saying why, and the lights on it can still be moved. A
-locked **layer** or a locked **plot** holds the lights in the editor too.
+**A locked thing's editor** still opens, for a feature, a light, a target or
+a stage line. Its position, turn and size are greyed (for a light, only where
+it hangs: aiming and focusing stay free), and a line above
+**OK** says what holds it: its own lock, its layer's or the whole plot's. The
+rest, such as its name and colour, can be changed as usual. Lights on a
+feature locked on its own can still be moved in its editor; a locked **layer**
+or a locked **plot** holds them there too.
+
+**Edit Anyway…**, on that line, changes it without unlocking it. It asks
+first, then frees the greyed fields (and the lights its layer or the plot
+held) in that window only. Nothing is unlocked: close the window and it is
+held as before. **Cancel**, or Undo afterwards, puts it back. In Operate it
+is greyed.
 
 The 🔒/🔓 toggle inside a per-object editor is a separate, session-only
 convenience — it starts locked every time the editor opens, purely so a

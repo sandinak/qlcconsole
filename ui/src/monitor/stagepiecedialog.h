@@ -45,6 +45,9 @@ public:
     /** Show the piece as it is now (after a drag, or an undo). */
     void sync();
 
+    /** The fields that move or size it: what a lock greys (EditHold). */
+    QList<QWidget *> placeFields() const;
+
 signals:
     /** A field changed the show. */
     void changed();
