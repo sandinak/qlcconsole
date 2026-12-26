@@ -46,9 +46,10 @@
 /hardware/ | DMX hardware and boards that work with qlcconsole | What it runs on, and the gear around it: Art-Net and sACN nodes, USB DMX interfaces, OLA, WLED and boards to run a show from. What we've tested, and where to buy it.
 /download/ | Download free lighting software for Mac, Windows and Linux | Download the latest qlcconsole for macOS 12 or later, 64-bit Windows and Linux. Free and open source, with release notes and checksums.
 /guide/ | qlcconsole user guide | The qlcconsole user guide: the same pages as the app's own help, from your first show to patching, effects, cue lists, boards and touring.
-/getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+ and Eos users.
+/getting-started/ | Get started with qlcconsole lighting software | Install qlcconsole, open an example show and run your first cues, with links to the user guide, the free course and pages for QLC+, Eos and QLab users.
 /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 to qlcconsole | Your QLC+ 4 shows open in qlcconsole. See what stays the same, what's added, and where each part of your workflow lives now.
 /getting-started/coming-from-eos/ | Coming from ETC Eos: import a show into qlcconsole | Eos words and where they are in qlcconsole, and how to bring in an Eos show's patch, groups, palettes, cue lists and subs.
+/getting-started/coming-from-qlab/ | Coming from QLab: let QLab cues run your stage lights | QLab words and where they are in qlcconsole, and how to have QLab fire your light cues by number over OSC, MIDI Show Control or timecode.
 /getting-started/teachers/ | Free stage lighting course for schools | A free course that takes a high school crew from "what does lighting do?" to running a real show, with lessons, show files and teacher guides.
 /course/ | Free stage lighting course: qlcconsole and the Show Tree | A free lighting course, one lesson at a time, from the rig to calling the show, on a virtual stage that's never connected to real lights.
 /course-feedback/ | Course feedback | Tell us how a lesson of the qlcconsole lighting course went: zero to five stars and an optional comment, with no name needed.
