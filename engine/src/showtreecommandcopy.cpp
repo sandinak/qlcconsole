@@ -19,7 +19,7 @@
 
 /* `copy … to …`: one thing onto another. ShowTreeCommand::runParsed() reads
    the line into an Onto; here is what it would replace (the question the
-   line, and the tree's Copy Look to Cues…, ask), and the copy itself. */
+   line, and the tree's Copy Colour to Cues…, ask), and the copy itself. */
 
 #include <QCoreApplication>
 

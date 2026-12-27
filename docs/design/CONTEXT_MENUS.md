@@ -275,8 +275,9 @@ groups and fixtures gets one menu for both.
   cue's look row in the Show Tree and in the docked Workbench (Set to ▸ /
   Set in This Cue ▸, Update Cue ▸, Design Effect…, Level…, Colour…, Its Own
   Colour / Dimmer ▸, Fade In / Out ▸, None (off here), Clear (inherit) on
-  top), a Build scene's look row (Show in Palettes, Move Up / Down, Remove
-  from Scene on top), the Look Editor's palette slots (Clear on top).
+  top; Copy Colour to Cues… with the edits), a Build scene's look row (Show
+  in Palettes, Move Up / Down, Remove from Scene on top), the Look Editor's
+  palette slots (Clear on top).
 
 **Function** (scene, chaser, EFX, collection, RGB Matrix, …) —
 `ContextMenus::function()`.
@@ -609,6 +610,12 @@ and `SelectionMenu` (Use in Cue ▸).
     palette from the whole show. It is the edit *Clear (inherit)* makes. On a
     value from another cue, or one that is off here, it is greyed and its
     tooltip says why.
+14. **What is set on a cue's look row can be copied to other cues** (his ask
+    2026-12-27: copying by typing, and the same by mouse): *Copy Colour to
+    Cues…* (`ShowTreeView::addCopyLook()`), with the cue numbers in the strip
+    above the command line. It runs the line you could have typed (`copy
+    Towers colour to 1.0.5 thru 1.0.8`), asks the line's own question before
+    it replaces anything, and shows the line after. Greyed as the Delete is.
 
 ### 6.3 A place's own
 

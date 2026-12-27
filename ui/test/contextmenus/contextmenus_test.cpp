@@ -2312,7 +2312,8 @@ void ContextMenus_Test::aLookRowPutsItsOwnItemsOnTop()
             sep = i;
             break;
         }
-    QCOMPARE(sep, own.size() - 1);          // its Delete is at the bottom
+    QCOMPARE(sep, own.size() - 2);          // its Copy is with the edits, its Delete at the bottom
+    QCOMPARE(own.at(sep), QString("Copy Dimmer to Cues…"));
     QCOMPARE(own.last(), QString("Delete Dimmer from This Layer"));
     QCOMPARE(acts.at(sep + 1)->objectName(), QString("ctxEditPalette"));
     QCOMPARE(acts.at(sep + 1)->text(), QString("Edit Palette"));
@@ -2478,7 +2479,8 @@ void ContextMenus_Test::aLineRowFollowsTheCanon()
         view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), ShowTree::KeyGrouping);
         QCOMPARE(ContextMenu::contextItems(&menu),
                  QStringList({ "Each Light", "Pairs", "Threes", "Fours", "Halves", "Clear (inherit)",
-                               "Save as Formation…", "Delete Grouping from This Layer" }));
+                               "Save as Formation…", "Copy Grouping to Cues…",
+                               "Delete Grouping from This Layer" }));
     }
     {
         QMenu menu;

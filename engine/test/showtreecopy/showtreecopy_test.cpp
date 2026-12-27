@@ -670,6 +670,17 @@ void ShowTreeCopy_Test::aPaletteReplaced()
     QCOMPARE(st->cue(c3)->looks.first().palettes, QList<quint32>({ m_palettes.value("Navy") }));
     QVERIFY(st->undo());
     QCOMPARE(inside("1"), QString("Towers: Blue, Full | Steps: Blue"));
+    // The colour an effect was given goes with it.
+    Look fx;
+    fx.key = QString(KeyEffectPrefix) + "Sinelon";
+    fx.palettes << palette(QLCPalette::Effect, "Sinelon", QVariant());
+    fx.own << m_palettes.value("Blue");
+    const quint32 c4 = cue("4", "D", { { "Cyc", "Red" } });
+    const quint32 cyc = st->cue(c4)->layers.first().id;
+    QVERIFY(st->setLayerLook(c4, cyc, fx));
+    QVERIFY(runs("replace Blue with Navy 4"));
+    QCOMPARE(st->cue(c4)->layer(cyc)->look(fx.key)->own, QList<quint32>({ m_palettes.value("Navy") }));
+    QVERIFY(st->undo());
 
     r = run("replace Navy with Blue list");
     QVERIFY(!r.ok);

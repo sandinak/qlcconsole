@@ -2019,6 +2019,40 @@ same groups, so they track as any cue's own do; includes come only within the
 same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
 
+**Copying one thing onto another.** Typed, one line says from where and to
+where, and nothing has to be selected first:
+
+- **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
+  1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
+  1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
+  copy becomes a new cue there, with the name.
+- **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
+  that cue (`from 1.0.2` takes it from another one).
+- **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
+  several: `copy Towers colour dimmer to …`.
+- **`copy Towers to Steps`** makes Steps look like Towers in the selected
+  cue.
+- **`copy list "Act 1" to "Act 2"`** and **`copy production "Fall" to
+  "Spring"`** copy the whole thing with everything in it. A name nothing has
+  yet makes a new one. `copy list "Act 1" to production "Spring"` puts a copy
+  of the list there.
+
+When what you copy onto already has something in it, the line **asks first**
+and says what would go: *Replace 1.0.5 Verse? It has 3 layers. It keeps its
+number and name.* Type
+**`y`** to replace it, or **`n`** (or Esc) to leave it. Typing any other
+command leaves it too. A line that ends in **`anyway`** doesn't ask. Each is
+one undo step.
+
+By mouse, right-click a look of a layer → **Copy Colour to Cues…** (or
+Dimmer, Aim, …) and give the cue numbers. It asks the same question, and the
+line under the tree shows what you could have typed.
+
+**Replacing a palette.** **`replace Blue with Navy 1.0.1 thru 1.0.9`** puts
+Navy wherever those cues use Blue. `replace Blue with Navy` does the selected
+cue and `replace Blue with Navy list` the whole cue list. The palettes
+themselves don't change. The line says how many looks it changed.
+
 **Dragging a layer.** Press on a layer row and drag it: onto a **cue**, a
 sub-cue or a **hit** row it joins that cue, at the end; onto another **layer
 row** it lands before that row (the row's upper half) or after it (its lower
@@ -2778,6 +2812,13 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
 | `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V |
+| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
+| `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
+| `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
+| `copy Towers to Steps` | Steps looks like Towers in the selected cue |
+| `copy list "Act 1" to "Act 2"` · `copy list "Act 1" to production "Spring"` · `copy production "Fall" to "Spring"` | A whole cue list or production onto another, or to a new name |
+| `… anyway` · `y` · `n` | Doesn't ask · answers what the line asked: replace it, or leave it as it is |
+| `replace Blue with Navy` · `replace Blue with Navy 1.0.1 thru 1.0.9` · `replace Blue with Navy list` | Another palette wherever this one is used: in the selected cue, in those cues, or in the whole list |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
 | `unlink` | **Unlink Here**: the selected layer (else cue) keeps what it is, as its own |

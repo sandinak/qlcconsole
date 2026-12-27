@@ -1094,6 +1094,20 @@ public:
     bool isCommandLineVisible() const;
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
+    /** A line asked before it replaces something ("Replace 1.0.5
+     *  Chorus?…"): the next one answers it (y, n), Esc is a no. */
+    bool isCommandAsking() const;
+    /** Copy Colour to Cues… on a look's menu: what `copy Towers colour to
+     *  <cues>` does -- the same line, the same question before it replaces
+     *  one, the same undo step. @a layerIds of cue @a cueId (none: the
+     *  cue's own looks), look @a key. False: not done (@a why; empty:
+     *  answered no). */
+    bool copyLookTo(quint32 cueId, const QList<quint32> &layerIds, const QString &key, const QString &cues,
+                    QString *why = nullptr);
+    /** Asks for the cues, in the docked picker. @a cues and @a error: typed
+     *  before, and why it didn't do. */
+    void copyLookToCues(quint32 cueId, const QList<quint32> &layerIds, const QString &key,
+                        const QString &cues = QString(), const QString &error = QString());
     /** Where a typed command line runs: the selected production, list,
      *  cue and layers. */
     ShowTreeCommand::Context commandContext();
@@ -1472,6 +1486,12 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** Copy Colour to Cues… on a look row (copyLookToCues()). Greyed with the
+     *  reason where the look isn't set; \a source: the cue it comes from. */
+    void addCopyLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                     const QString &key, const QString &source = QString());
+    /** The command line, waiting for a y or n (or not). */
+    void showCommandAsking();
     /** The look row's Delete, at the bottom of its menu: takes @p key out of
      *  the layer (or of every selected one). Greyed with the reason when it
      *  isn't set there; @p source: the cue it comes from, if any. */
@@ -1974,6 +1994,7 @@ private:
     /** AI Assist in the command line (null without QLC_AI_ASSIST). */
     class AiCommandLine *m_ai = nullptr;
     QStringList m_commandHistory;
+    QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
@@ -1992,7 +2013,8 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
-    bool confirm(const QString &title, const QString &text, const QString &details = QString());
+    bool confirm(const QString &title, const QString &text, const QString &details = QString(),
+                 const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */
     QString reuseLine(quint32 cueId, quint32 layerId) const;
     void reuseLinkActivated(const QString &link);
