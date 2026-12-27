@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 # load.py finds an uploaded file by its name, so a new cut needs a new
 # name: bump CUT and change home.html to match.
-CUT = 6
+CUT = 7
 OUT = os.path.join(HERE, "assets", f"hero-montage-{CUT}")
 W, H, FPS = 1280, 800, 30
 HOLD, FADE = 3.4, 0.6          # seconds a scene is alone, seconds of crossfade
@@ -34,7 +34,7 @@ SCENES = [
     ("clip:studio", "Design the stage in the Lighting Studio", 0.0),
     ("clip:look", "Build a look on that rig", 0.0),
     ("clip:tree", "Write the show cue by cue", 0.0),
-    ("clip:rig", "See that stage lit in 3D in the Rig Overview", 0.1),
+    ("clip:rigsonghero", "See that stage lit in 3D in the Rig Overview", 0.0),
     ("clip:go", "Run it: press GO", 0.0),
     ("clip:focus", "Focus from the stage with a game controller", 0.0),
 ]
