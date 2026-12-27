@@ -36,7 +36,7 @@ dnf -y -q install \
   libxml2 shared-mime-info desktop-file-utils glibc-langpack-en \
   alsa-lib-devel libusb1-devel libftdi-devel systemd-devel libsndfile-devel fftw-devel \
   mesa-libGL-devel mesa-libEGL-devel libglvnd-opengl \
-  libxkbcommon libxkbcommon-x11 libX11-xcb libSM libICE \
+  libxkbcommon-devel libxkbcommon-x11 vulkan-headers libX11-xcb libSM libICE \
   xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
   fontconfig freetype dejavu-sans-fonts dejavu-sans-mono-fonts \
   dbus-libs glib2 krb5-libs pulseaudio-libs libXrandr libXfixes libXext libdrm libva libvdpau
