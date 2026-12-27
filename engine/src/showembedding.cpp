@@ -1107,17 +1107,21 @@ void ShowEmbedding::collect()
 
 ShowEmbedding::Newer ShowEmbedding::newer(const Item &item) const
 {
-    /* A definition says which version saved it: that first (an embedded
-       copy is the same bytes as the file it came from). */
+    /* A definition says which version it is, or at least which version of
+       the app saved it: that first (an embedded copy is the same bytes as
+       the file it came from). */
     if (item.kind == FixtureDefinition && !item.computerPath.isEmpty())
     {
         QFile f(item.computerPath);
         if (f.open(QIODevice::ReadOnly))
         {
+            const FixtureDefUpdates::Info show = FixtureDefUpdates::infoFromBytes(item.bytes);
+            const FixtureDefUpdates::Info here = FixtureDefUpdates::infoFromBytes(f.readAll());
             bool known = false;
-            const int v = FixtureDefUpdates::compareVersions(
-                FixtureDefUpdates::infoFromBytes(item.bytes).creatorVersion,
-                FixtureDefUpdates::infoFromBytes(f.readAll()).creatorVersion, &known);
+            const int own = FixtureDefUpdates::compareVersionNumbers(show, here, &known);
+            if (known)
+                return own == 0 ? NewerUnknown : (own < 0 ? ComputerNewer : ShowNewer);
+            const int v = FixtureDefUpdates::compareVersions(show.creatorVersion, here.creatorVersion, &known);
             if (known && v != 0)
                 return v < 0 ? ComputerNewer : ShowNewer;
         }
@@ -1144,6 +1148,37 @@ QString ShowEmbedding::newerText(Newer n)
         case NewerUnknown:  break;
     }
     return tr("Can't tell which is newer");
+}
+
+QString ShowEmbedding::newerText(const Item &item) const
+{
+    const Newer n = newer(item);
+    if (item.kind != FixtureDefinition || item.computerPath.isEmpty())
+        return newerText(n);
+    QFile f(item.computerPath);
+    if (!f.open(QIODevice::ReadOnly))
+        return newerText(n);
+    const int show = FixtureDefUpdates::infoFromBytes(item.bytes).version.number;
+    const int here = FixtureDefUpdates::infoFromBytes(f.readAll()).version.number;
+    if (show <= 0 || here <= 0)
+        return newerText(n);
+    if (show == here)
+    {
+        switch (n)
+        {
+            case ComputerNewer: return tr("Both are version %1; this computer's was saved later").arg(here);
+            case ShowNewer:     return tr("Both are version %1; the show's was saved later").arg(show);
+            case NewerUnknown:  break;
+        }
+        return tr("Can't tell: both are version %1").arg(here);
+    }
+    switch (n)
+    {
+        case ComputerNewer: return tr("This computer's is newer: version %1, the show has %2").arg(here).arg(show);
+        case ShowNewer:     return tr("The show's is newer: version %1, this computer has %2").arg(show).arg(here);
+        case NewerUnknown:  break;
+    }
+    return tr("Edited apart: version %1 in the show, %2 on this computer").arg(show).arg(here);
 }
 
 FixtureDefUpdates::Impact ShowEmbedding::definitionImpact(const QString &key) const

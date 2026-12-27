@@ -18,6 +18,8 @@
   limitations under the License.
 */
 
+#include <QTimeZone>
+#include <QLocale>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <iostream>
@@ -72,6 +74,8 @@ QLCFixtureDef& QLCFixtureDef::operator=(const QLCFixtureDef& fixture)
         m_model = fixture.m_model;
         m_type = fixture.m_type;
         m_author = fixture.m_author;
+        m_version = fixture.m_version;
+        m_versionOf = fixture.m_versionOf;
 
         /* Clear all channels */
         while (m_channels.isEmpty() == false)
@@ -197,6 +201,22 @@ void QLCFixtureDef::setAuthor(const QString& author)
 QString QLCFixtureDef::author() const
 {
     return m_author;
+}
+
+QString QLCFixtureDef::Version::text() const
+{
+    if (!isValid())
+        return QString();
+    if (!saved.isValid())
+        return QObject::tr("version %1").arg(number);
+    return QObject::tr("version %1, %2").arg(number)
+        .arg(QLocale().toString(saved.toLocalTime(), QLocale::ShortFormat));
+}
+
+void QLCFixtureDef::setVersion(const Version &version)
+{
+    m_version = version;
+    m_versionOf = m_manufacturer + QLatin1Char('|') + m_model;
 }
 
 void QLCFixtureDef::checkLoaded(QString mapPath)
@@ -433,6 +453,8 @@ void QLCFixtureDef::clear()
     m_manufacturer.clear();
     m_model.clear();
     m_author.clear();
+    m_version = Version();
+    m_versionOf.clear();
     m_type = Dimmer;
     m_physical = QLCPhysical();
     m_hazard = HazardMarks();
@@ -455,6 +477,15 @@ QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCFixtureDefDocument, author());
+
+    if (m_version.isValid())
+    {
+        doc.writeStartElement(KXMLQLCFixtureDefVersion);
+        if (m_version.saved.isValid())
+            doc.writeAttribute(KXMLQLCFixtureDefVersionSaved, m_version.saved.toUTC().toString(Qt::ISODate));
+        doc.writeCharacters(QString::number(m_version.number));
+        doc.writeEndElement();
+    }
 
     doc.writeTextElement(KXMLQLCFixtureDefManufacturer, m_manufacturer);
     doc.writeTextElement(KXMLQLCFixtureDefModel, m_model);
@@ -493,6 +524,33 @@ QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
         return file.error();
     }
 
+    return error;
+}
+
+QFile::FileError QLCFixtureDef::saveNextVersion(const QString &fileName)
+{
+    const Version was = m_version;
+    const QString wasOf = m_versionOf;
+
+    Version next;
+    if (wasOf == m_manufacturer + QLatin1Char('|') + m_model)
+        next.number = was.number;
+    next.number++;
+    /* To the second, as it is written. Always later than the one before,
+       even if this computer's clock is behind the one that saved that: a
+       higher number with an earlier date means two copies that were edited
+       apart (FixtureDefUpdates::compareVersionNumbers()). */
+    next.saved = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch(), QTimeZone::UTC);
+    if (next.number > 1 && was.saved.isValid() && next.saved <= was.saved)
+        next.saved = was.saved.addSecs(1);
+
+    setVersion(next);
+    const QFile::FileError error = saveXML(fileName);
+    if (error != QFile::NoError)
+    {
+        m_version = was;
+        m_versionOf = wasOf;
+    }
     return error;
 }
 
@@ -570,12 +628,17 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
         // Reset current state before parsing to avoid duplicate append if the same
         // fixture definition instance is loaded more than once.
         clear();
+        Version version;
 
         while (doc.readNextStartElement())
         {
             if (doc.name() == KXMLQLCCreator)
             {
                 loadCreator(doc);
+            }
+            else if (doc.name() == KXMLQLCFixtureDefVersion)
+            {
+                version = readVersion(doc);
             }
             else if (doc.name() == KXMLQLCFixtureDefManufacturer)
             {
@@ -645,6 +708,7 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
             }
         }
 
+        setVersion(version);
         retval = true;
     }
     else
@@ -660,6 +724,15 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
         return false;
 
     return retval;
+}
+
+QLCFixtureDef::Version QLCFixtureDef::readVersion(QXmlStreamReader &doc)
+{
+    Version v;
+    v.saved = QDateTime::fromString(doc.attributes().value(KXMLQLCFixtureDefVersionSaved).toString(),
+                                    Qt::ISODate).toUTC();
+    v.number = qMax(0, doc.readElementText(QXmlStreamReader::SkipChildElements).trimmed().toInt());
+    return v;
 }
 
 bool QLCFixtureDef::loadCreator(QXmlStreamReader &doc)

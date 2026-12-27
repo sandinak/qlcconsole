@@ -42,6 +42,7 @@ private slots:
     void modes();
     void copy();
     void saveLoadXML();
+    void everySaveIsTheNextVersion();
 };
 
 #endif

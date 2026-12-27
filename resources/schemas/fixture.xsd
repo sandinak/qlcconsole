@@ -36,6 +36,7 @@ elementFormDefault="qualified"
     <xs:complexType>
         <xs:sequence>
             <xs:element name="Creator" type="creatorType"/>
+            <xs:element name="DefinitionVersion" type="definitionVersionType" minOccurs="0"/>
             <xs:element name="Manufacturer" type="xs:string"/>
             <xs:element name="Model" type="xs:string"/>
             <xs:element name="Type" type="typeType"/>
@@ -75,6 +76,16 @@ elementFormDefault="qualified"
         </xs:simpleType>
     </xs:attribute>
     <xs:attribute name="Source" type="xs:string"/>
+</xs:complexType>
+
+<!-- Which edit of the definition it is, one more each time the Fixture Editor
+     saves it, and when (UTC). Creator's Version is the app that wrote it. -->
+<xs:complexType name="definitionVersionType">
+    <xs:simpleContent>
+        <xs:extension base="xs:positiveInteger">
+            <xs:attribute name="Saved" type="xs:dateTime"/>
+        </xs:extension>
+    </xs:simpleContent>
 </xs:complexType>
 
 <xs:complexType name="creatorType">

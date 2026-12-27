@@ -255,7 +255,24 @@
          </property>
         </widget>
        </item>
+       <item row="4" column="0">
+        <widget class="QLabel" name="m_versionLabel">
+         <property name="text">
+          <string>Version</string>
+         </property>
+        </widget>
+       </item>
        <item row="4" column="1">
+        <widget class="QLabel" name="m_versionValue">
+         <property name="toolTip">
+          <string>Goes up by one each time this definition is saved. It says which copy is newer: this one, another computer's, or the one a show carries.</string>
+         </property>
+         <property name="textInteractionFlags">
+          <set>Qt::TextSelectableByMouse</set>
+         </property>
+        </widget>
+       </item>
+       <item row="5" column="1">
         <spacer>
          <property name="orientation">
           <enum>Qt::Vertical</enum>

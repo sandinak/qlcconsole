@@ -1882,6 +1882,8 @@ QString FixtureManager::fixtureInfo(const Fixture *fixture) const
         info += "<HR>";
         info += "<DIV CLASS='author' ALIGN='right'>";
         info += tr("Fixture definition author: ") + fixtureDef->author();
+        if (fixtureDef->version().isValid())
+            info += QStringLiteral("<BR>") + tr("Fixture definition %1").arg(fixtureDef->version().text());
         info += "</DIV>";
     }
 

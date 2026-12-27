@@ -29,6 +29,7 @@
 #include <QCloseEvent>
 #include <QFileInfo>
 #include <QSettings>
+#include <QLocale>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -144,6 +145,7 @@ void QLCFixtureEditor::init()
     }
     connect(m_authorEdit, SIGNAL(textEdited(const QString&)),
             this, SLOT(slotAuthorTextEdited(const QString&)));
+    showVersion();
 
     /* Channel page */
     connect(m_addChannelButton, SIGNAL(clicked()), this, SLOT(slotAddChannel()));
@@ -411,9 +413,10 @@ bool QLCFixtureEditor::save()
         }
 
         m_fixtureDef->setPhysical(m_phyEdit->physical());
-        QFile::FileError error = m_fixtureDef->saveXML(targetPath);
+        QFile::FileError error = m_fixtureDef->saveNextVersion(targetPath);
         if (error == QFile::NoError)
         {
+            showVersion();
             if (redirected == true)
             {
                 m_fileName = targetPath;
@@ -487,9 +490,10 @@ bool QLCFixtureEditor::saveAs()
         }
 
         m_fixtureDef->setPhysical(m_phyEdit->physical());
-        QFile::FileError error = m_fixtureDef->saveXML(path);
+        QFile::FileError error = m_fixtureDef->saveNextVersion(path);
         if (error == QFile::NoError)
         {
+            showVersion();
             m_fileName = path;
             setCaption();
             setModified(false);
@@ -507,6 +511,18 @@ bool QLCFixtureEditor::saveAs()
     {
         return false;
     }
+}
+
+void QLCFixtureEditor::showVersion()
+{
+    const QLCFixtureDef::Version v = m_fixtureDef->version();
+    if (!v.isValid())
+        m_versionValue->setText(tr("None yet: saving makes it version 1"));
+    else if (!v.saved.isValid())
+        m_versionValue->setText(QString::number(v.number));
+    else
+        m_versionValue->setText(tr("%1, saved %2").arg(v.number)
+            .arg(QLocale().toString(v.saved.toLocalTime(), QLocale::ShortFormat)));
 }
 
 void QLCFixtureEditor::setFileName(QString path)

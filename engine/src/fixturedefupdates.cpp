@@ -111,6 +111,8 @@ namespace
                         xml.skipCurrentElement();
                 }
             }
+            else if (xml.name() == KXMLQLCFixtureDefVersion)
+                i.version = QLCFixtureDef::readVersion(xml);
             else if (xml.name() == QLatin1String("Manufacturer"))
                 i.manufacturer = xml.readElementText().trimmed();
             else if (xml.name() == QLatin1String("Model"))
@@ -303,6 +305,8 @@ namespace
 QString Info::versionText() const
 {
     QStringList parts;
+    if (version.isValid())
+        return shipped ? QObject::tr("%1, shipped").arg(version.text()) : version.text();
     if (!creatorVersion.isEmpty())
         parts << creatorVersion;
     if (modified.isValid() && !shipped)
@@ -380,9 +384,28 @@ int compareVersions(const QString &a, const QString &b, bool *known)
     return va[3] == vb[3] ? 0 : (va[3] < vb[3] ? -1 : 1);
 }
 
+int compareVersionNumbers(const Info &a, const Info &b, bool *known)
+{
+    const bool both = a.version.isValid() && b.version.isValid();
+    if (known != nullptr)
+        *known = both;
+    if (!both)
+        return 0;
+    const int number = a.version.number == b.version.number ? 0
+                       : (a.version.number < b.version.number ? -1 : 1);
+    const QDateTime &sa = a.version.saved, &sb = b.version.saved;
+    const int date = !sa.isValid() || !sb.isValid() || sa == sb ? 0 : (sa < sb ? -1 : 1);
+    if (number != 0 && date != 0 && number != date)
+        return 0;
+    return number != 0 ? number : date;
+}
+
 int compare(const Info &a, const Info &b)
 {
     bool known = false;
+    const int own = compareVersionNumbers(a, b, &known);
+    if (known)
+        return own;
     const int v = compareVersions(a.creatorVersion, b.creatorVersion, &known);
     if (known && v != 0)
         return v;
@@ -408,7 +431,9 @@ Verdict judge(const Info &mine, const Info &current)
     const int c = compare(mine, current);
     if (c > 0)
         return Newer;
-    if (c == 0)
+    /* The same number twice: each edited from the one before, so neither
+       is an old copy of the other, whichever was saved last. */
+    if (c == 0 || (mine.version.isValid() && mine.version.number == current.version.number))
         return Customised;
     QLCFixtureDef a, b;
     if (!a.loadXMLData(mine.bytes) || !b.loadXMLData(current.bytes) || hasExtras(&a, &b))

@@ -7,6 +7,35 @@ version of a definition exists, the old copies don't change by themselves
 qlcconsole finds them and offers to bring them up to date, never silently,
 always with a way back.
 
+## The version of a definition
+
+A definition you save in the Fixture Editor has a **version**: 1 the first
+time, one more with every save after that, each with its date and time. It is
+in the file itself, so it goes wherever the file goes: to another computer,
+into a folder that syncs, into a show. Two copies of one fixture are compared
+by it.
+
+You see it on the Fixture Editor's **General** tab, in the Fixture Manager's
+info pane, in Definition Updates, and in **Fixtures → Fixture Definitions…**,
+which says for each definition the show carries "Same as this computer's
+(version 3)" or "This computer's is newer: version 3, the show has 2". Look
+there to check that an edit reached another computer or the show.
+
+- **Older copies aren't kept.** The version says which copy is the newer, not
+  what the one before looked like.
+- **Edited apart.** When a definition is edited on two computers before either
+  copy reaches the other, both can have the same number. The one saved later
+  is called so, but neither is an old copy of the other. When one has the
+  higher number and the other the later date, the list says "Edited apart".
+  Pick a row to see what differs, then choose.
+- **No version.** Definitions that come with qlcconsole, and ones last saved
+  by QLC+ or by qlcconsole 0.6, have none. They are compared by the rules
+  below, and get version 1 the next time you save them here. QLC+ and
+  qlcconsole 0.6 open a definition that has a version as before; saving it
+  there drops the version.
+- **Another fixture.** Saved under another manufacturer or model name, a
+  definition starts at 1 again.
+
 ## Out-of-date definitions in your folder
 
 **Fixtures → Definition Updates…** lists the definitions in your fixture
@@ -69,12 +98,14 @@ definition — never just because it differs:
    customised copy, not an old one.
 3. **It has something the current one doesn't** — a channel or a mode of
    its own: made on purpose, so customised.
-4. Otherwise **the version that saved it** decides: 4.12.6 is older than
+4. When both have **a version of their own**, the lower number is older. The
+   same number twice was edited apart, so it counts as customised.
+5. Otherwise **the version of the app that saved it** decides: 4.12.6 is older than
    4.14.4, which is older than 4.14.4+qlcconsole.2390 (a build based on
    it). A qlcconsole build and a later QLC+ release than its base (4.14.4
    against a build before 0.4.0, which said 4.14.2+qlcconsole) are
    different lines, so neither counts as newer by its number.
-5. At the same version (or when the numbers can't tell), between your own
+6. At the same app version (or when the numbers can't tell), between your own
    files **the one changed last is current**. A shipped file's date is when
    the app was installed, so it never decides — that case counts as
    customised.
@@ -128,9 +159,11 @@ the footer warns **"N items in this show differ from this computer's"**.
 different, or only in the show — at any time; the footer's **Review…**
 lists just the differences not yet dealt with. For each difference:
 
-- **Which looks newer.** The version that saved each copy first, as above;
-  then the times. "Updated on this computer since the show was saved" means
-  the show's copy is the old one.
+- **Which looks newer.** Each copy's [version](#the-version-of-a-definition),
+  when both have one: "This computer's is newer: version 3, the show has 2".
+  Otherwise the app version that saved each copy, as above; then the times.
+  "Updated on this computer since the show was saved" means the show's copy
+  is the old one.
 - **What changes**, channel by channel and mode by mode, from the show's
   copy to this computer's.
 - **Safe to switch?** Compatible when every mode the show's fixtures use is

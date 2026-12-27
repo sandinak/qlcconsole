@@ -2462,6 +2462,9 @@ there are any. See [Definition Updates](definition-updates.md).
 a group of them ▸ **Fixture ▸**) opens the fixture editor on its
 definition. On top of stock QLC+'s editor:
 
+- **A version**, on the General tab: it goes up by one with every save, with
+  the date, so two copies can be told apart. See
+  [The version of a definition](definition-updates.md#the-version-of-a-definition).
 - **Repair view.** A definition that won't load opens in a Repair view
   instead of "unable to load": it says where it breaks (line, column, why),
   shows the file with that line marked and editable, re-checked as you
@@ -2560,9 +2563,12 @@ When the show opens, each copy is compared with this computer's:
 
 **Review…** on that warning lists each difference with:
 
-- **Which looks newer** — "Updated on this computer since the show was
+- **Which looks newer** — "This computer's is newer: version 3, the show
+  has 2" when both copies have a
+  [version](definition-updates.md#the-version-of-a-definition). Otherwise
+  "Updated on this computer since the show was
   saved", "This computer has an older copy", or "Can't tell which is
-  newer" (from the version that saved each copy, then the file's time when
+  newer" (from the app version that saved each copy, then the file's time when
   it was saved into the show and the file's time here). Pick a row to see
   what changes, mode by mode and channel by channel.
 - **Safe to switch?** — *Compatible* when every mode the show's fixtures

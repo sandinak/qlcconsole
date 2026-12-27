@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "qlcfixturedef_test.h"
@@ -359,6 +361,91 @@ void QLCFixtureDef_Test::saveLoadXML()
     delete def2;
     QFile::remove(path);
     QVERIFY(QFile::exists(path) == false);
+}
+
+/* The Fixture Editor's Save: 1, 2, 3, each with when it was saved; and a
+   file that never had one says so. */
+void QLCFixtureDef_Test::everySaveIsTheNextVersion()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath("laser.qxf");
+    auto text = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    };
+
+    QLCFixtureDef def;
+    def.setManufacturer("Foobar");
+    def.setModel("Laser");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Whatever");
+    def.addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(&def);
+    mode->setName("Barfoo");
+    def.addMode(mode);
+    mode->insertChannel(ch, 0);
+
+    // Written as it is: no version, and no tag for one.
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    QVERIFY(!text().contains("DefinitionVersion"));
+    QLCFixtureDef none;
+    QCOMPARE(none.loadXML(path), QFile::NoError);
+    QVERIFY(!none.version().isValid());
+    QVERIFY(none.version().text().isEmpty());
+
+    // Its first save by the editor, and the next from the file.
+    const QDateTime before = QDateTime::currentDateTimeUtc().addSecs(-1);
+    QCOMPARE(none.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(none.version().number, 1);
+    QVERIFY(none.version().saved >= before && none.version().saved <= before.addSecs(60));
+    QLCFixtureDef again;
+    QCOMPARE(again.loadXML(path), QFile::NoError);
+    QCOMPARE(again.version().number, 1);
+    QCOMPARE(again.version().saved, none.version().saved);
+    QCOMPARE(again.manufacturer(), QString("Foobar"));
+    QCOMPARE(again.modes().size(), 1);
+    QCOMPARE(again.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(again.version().number, 2);
+    QVERIFY(again.version().saved > none.version().saved);      // the same second, all the same
+    QVERIFY2(again.version().text().startsWith("version 2, "), qPrintable(again.version().text()));
+
+    // A copy has the same version; a plain save (a show's, a backup's) too.
+    QLCFixtureDef copy(&again);
+    QCOMPARE(copy.version().number, 2);
+    QCOMPARE(copy.saveXML(path), QFile::NoError);
+    QLCFixtureDef same;
+    QCOMPARE(same.loadXML(path), QFile::NoError);
+    QCOMPARE(same.version().number, 2);
+    QCOMPARE(same.version().saved, again.version().saved);
+
+    // This computer's clock is behind the one that saved the last: later still.
+    QLCFixtureDef::Version ahead;
+    ahead.number = 5;
+    ahead.saved = QDateTime::currentDateTimeUtc().addDays(1);
+    same.setVersion(ahead);
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 6);
+    QVERIFY(same.version().saved > ahead.saved);
+
+    // A save that fails is not a version.
+    QVERIFY(same.saveNextVersion(dir.filePath("nowhere/laser.qxf")) != QFile::NoError);
+    QCOMPARE(same.version().number, 6);
+
+    // Under another name it is another fixture: 1.
+    same.setModel("Laser II");
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 1);
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 2);
+
+    // A tag nobody can read is no version, and the rest still loads.
+    QString broken = text();
+    broken.replace(QRegularExpression("<DefinitionVersion[^>]*>2<"), "<DefinitionVersion Saved=\"soon\">two<");
+    QVERIFY(broken.contains(">two<"));
+    QLCFixtureDef odd;
+    QVERIFY(odd.loadXMLData(broken.toUtf8()));
+    QVERIFY(!odd.version().isValid());
+    QCOMPARE(odd.model(), QString("Laser II"));
 }
 
 QTEST_APPLESS_MAIN(QLCFixtureDef_Test)

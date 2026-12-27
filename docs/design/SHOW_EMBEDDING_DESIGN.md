@@ -87,7 +87,12 @@ computer's again.
 ## 4. Review… — one row per difference
 
 - **What it is** — "PHS Chorus Step Row 64 Heads (fixture definition)".
-- **Which side looks newer** — the computer's file changed after it was
+- **Which side looks newer** — for a fixture definition, the version in each
+  file (`DefinitionVersion`, one more with every save in the Fixture Editor,
+  `Saved` its time in UTC): *"This computer's is newer: version 3, the show
+  has 2"*. The same number twice, or a higher number with an earlier date,
+  was edited apart, and says so. Without one, and for scripts: the computer's
+  file changed after it was
   embedded (`FromModified` older than the file's time now): *"Updated on this
   computer since the show was saved"*; or the show's copy is newer than the
   computer's file: *"This computer has an older copy"*; or can't tell.
