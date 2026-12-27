@@ -238,9 +238,11 @@ its own in the cascade: set, inherited, tracked and released separately.
   fixture type gets its slot picked once in the palette editor.
 - **Mixed targets.** A layer on a group or set that mixes fixtures with and
   without the capability applies the look only to those that have it; the
-  rest ignore it (no error, no DMX). The value shows **"applies to 4 of 8
-  fixtures"** with a hover listing which group has it (AT-All = AT-Spots ×4
-  Focus Spot ✓, AT-W-ALL ×4 XL-450 ✗). Same for zoom, prism, etc.
+  rest ignore it (no error, no DMX). The value shows **"AT-Spots only"** (or
+  "4 of 8 lights"; "applies to 4 of 8" until 0.7) with a hover listing which
+  don't have it (AT-All = AT-Spots ×4 Focus Spot ✓, AT-W-ALL ×4 XL-450 ✗).
+  Same for zoom, prism, etc. What none of them has is no row
+  ([LAYER_PAGE_ROWS.md](LAYER_PAGE_ROWS.md)).
 - **An effect can own a gobo.** A beam effect (DanceHysteria's "Gobo Chase")
   holds its own child Gobo look, which applies inside the effect only; the
   layer's Gobo stays underneath (D5's "effect's own looks" rule, unchanged).
@@ -631,7 +633,7 @@ auto-increments; multi-select drags; edits are live with no commit step.
 | Cue look vs layer look | The drop hint says where it lands and **what it reaches** ("reaches 2 of 3 layers (1 sets its own)") before release; values show "from Cue 1.0.1" |
 | Where does a one-off colour go? | A palette already playing it is reused; else into the layer as an unnamed palette, and into Recent, with **Make reusable** (one click, named and filed as the show's) on its row. No folder to choose |
 | Changing a tracked value — here or where it came from? | The picker asks: *Set in this cue* / *Update cue 1.0.0* |
-| A gobo that "doesn't work" on half the rig | "applies to 4 of 8 fixtures", with which group lacks it |
+| A gobo that "doesn't work" on half the rig | "AT-Spots only", and a hover with the lights that lack it |
 | Spread numbers | Live plan view + order strip while dragging the slider; defaults match "evenly spread" |
 | Sub-cues vs cues | Indented under their cue everywhere (tree, sheet, runner) with Sub GO / auto badges; the hint says "cue-only: 1.0.4 starts from 1.0.3's own state" |
 | Fear of breaking it | Every action is one undo; Inspect mode is read-only; the Run tab has nothing to bump |

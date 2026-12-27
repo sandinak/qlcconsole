@@ -89,7 +89,8 @@ public:
                            const QList<ShowTree::Target> &span);
 
     /** "Runs on" alone (the cue page's cue-level effects): "Left + Right ·
-     *  4 fixtures", or "· 2 of 4 fixtures (Pars have no pan/tilt)". With
+     *  4 fixtures", or "Spots · 8 fixtures (Front Pars hold still and keep
+     *  the colour and level)" where only some can. With
      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
      *  free rotation. */
     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,

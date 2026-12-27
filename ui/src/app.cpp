@@ -15269,6 +15269,12 @@ void App::initTips()
             if (plot != nullptr && plot->isVisible())   // not when the level hides the tab
                 plot->recordTargetMove(targetId);
         });
+        connect(view, &ShowTreeView::showOnPlot, this, [this](const QList<quint32> &fixtures) {
+            QVariantList ids;
+            for (quint32 id : fixtures)
+                ids << id;
+            reviewJump(this, QStringLiteral("plot"), ids);
+        });
         connect(view, &ShowTreeView::deletedByHand, this, []() {
             Tips::instance()->trigger(Tips::undoDelete());
         });

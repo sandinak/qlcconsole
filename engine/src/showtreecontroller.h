@@ -1851,6 +1851,10 @@ public:
     /** What a person reads for @a target: its groups' and fixtures' names,
      *  or the function's. */
     QString targetLabel(const ShowTree::Target &target) const;
+    /** Some of @a whole's lights by name ("Spots", "Spots + Par 1"): its own
+     *  groups first. Empty when it takes more than two names; the caller
+     *  counts them instead. */
+    QString partLabel(const ShowTree::Target &whole, const QList<quint32> &part) const;
     /** What a layer on @a target holds, with counts: "TrussC-RGB (8) ·
      *  TrussW-RGB (8) — 16 fixtures"; a set "Towers: SL (2) · SR (2) — 4
      *  fixtures"; a function layer "plays Haze". */

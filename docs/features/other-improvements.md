@@ -600,7 +600,8 @@ With **Auto-open shutters** on, qlcconsole works like a lighting console's
   comes first); every other type gets its own Open, Closed or a strobe at
   the same rate. A fixture whose shutter cannot close — a plain strobe
   channel, 0 open and the rest strobe — stays open under a Closed look:
-  take its level down instead. Its strobe is a **Strobe** look's job.
+  take its level down instead. To strobe it, use the
+  [Strobe effect](effects.md#dimmer).
 - **A light with no level is left alone**, so nothing lights by itself. A
   dimmer that only rests at full because of its definition's default does
   not count as a level.

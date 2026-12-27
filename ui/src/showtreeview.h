@@ -1338,6 +1338,8 @@ signals:
     /** Move on the Plot…: the Lighting Studio, recording moves in cue @p
      *  cueId with target @p targetId selected. */
     void moveOnPlot(quint32 cueId, quint32 targetId);
+    /** Show on the Plot: the Lighting Studio with @p fixtures selected. */
+    void showOnPlot(const QList<quint32> &fixtures);
     /** The person deleted cues or layers (Delete, the context menu): the
      *  undo tip (Tips::undoDelete()). Not for a list or production, whose
      *  question already says Undo brings it back. */
@@ -1923,6 +1925,15 @@ private:
      *  @a label, inset when it is a child. @a section: the section open
      *  (-1: none yet). */
     QWidget *sectionTitleCell(int &row, const QString &key, QLabel *label, int &section);
+    /** The layer page's line on where lights that can't move point, with a
+     *  link that shows them on the plot (LayerReach::whereFixed()): the
+     *  Position row itself where nothing in the layer moves (@p ownRow),
+     *  else a line under it. False when nobody can say. */
+    bool addFixedRow(int &row, const ShowTree::Target &target, const QList<quint32> &fixed, bool ownRow,
+                     int *section = nullptr);
+    /** The one grey line for what none of its @p lights has, and @p but: whom
+     *  it isn't about. */
+    void addLackingRow(int &row, const QStringList &keys, int lights, const QString &but);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 

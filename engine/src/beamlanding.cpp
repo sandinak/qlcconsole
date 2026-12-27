@@ -21,6 +21,7 @@
 #include <QStringList>
 #include <QVector2D>
 #include <QMap>
+#include <algorithm>
 #include <cmath>
 
 #include "beamlanding.h"
@@ -28,6 +29,7 @@
 #include "qlcfixturemode.h"
 #include "stagetarget.h"
 #include "aimsolver.h"
+#include "righeads.h"
 #include "linecurve.h"
 #include "qlcchannel.h"
 #include "fixture.h"
@@ -132,24 +134,21 @@ QString BeamLanding::areaAt(Doc *doc, const QVector3D &point)
     return QStringLiteral("%1 %2").arg(QLatin1String(rows[row]), side);
 }
 
-BeamLanding::Result BeamLanding::land(Doc *doc, quint32 fixtureId, const QList<SceneValue> &values)
+namespace
 {
-    Result r;
-    r.fixture = fixtureId;
-    MonitorProperties *mp = doc != nullptr ? doc->monitorProperties() : nullptr;
-    AimSolver::Frame frame;
-    if (mp == nullptr || !AimSolver::frameFor(doc, fixtureId, frame))
-        return r;
-    QVector3D dir;
-    if (!direction(doc, fixtureId, values, dir))
-        return r;
-    r.origin = frame.position;
+/* Follows a beam that leaves @p origin along @p dir to the deck and names
+   where it lands. */
+void follow(Doc *doc, const QVector3D &origin, const QVector3D &dir, BeamLanding::Result &r)
+{
+    using namespace BeamLanding;
+    MonitorProperties *mp = doc->monitorProperties();
+    r.origin = origin;
     r.direction = dir;
     if (dir.z() > -1e-3f)
     {
         r.kind = IntoAir;
         r.point = r.origin + dir * 10.0f;
-        return r;
+        return;
     }
     /* Down to the ground (the stage deck, or a house floor below it), then
        once more to the deck height found there. */
@@ -181,12 +180,49 @@ BeamLanding::Result BeamLanding::land(Doc *doc, quint32 fixtureId, const QList<S
             r.lineFraction = t->isLine() ? fraction : -1.0;
         }
     }
-    r.area = areaAt(doc, p);
+    r.area = BeamLanding::areaAt(doc, p);
     if (!r.area.isEmpty() || r.target != UINT_MAX)
         r.kind = OnStage;
     else
         r.kind = (p.y() > mp->downstageEdgeY()
                   || HouseGround::areaAt(mp->houseAreas(), p.x(), p.y()) != nullptr) ? IntoAudience : OffStage;
+}
+}
+
+BeamLanding::Result BeamLanding::land(Doc *doc, quint32 fixtureId, const QList<SceneValue> &values)
+{
+    Result r;
+    r.fixture = fixtureId;
+    AimSolver::Frame frame;
+    if (doc == nullptr || doc->monitorProperties() == nullptr || !AimSolver::frameFor(doc, fixtureId, frame))
+        return r;
+    QVector3D dir;
+    if (direction(doc, fixtureId, values, dir))
+        follow(doc, frame.position, dir, r);
+    return r;
+}
+
+BeamLanding::Result BeamLanding::landFixed(Doc *doc, quint32 fixtureId)
+{
+    Result r;
+    r.fixture = fixtureId;
+    const Fixture *fx = doc != nullptr ? doc->fixture(fixtureId) : nullptr;
+    // A par, a profile, a laser. A bar or a strip is seen, not pointed.
+    // One whose definition isn't on this computer stands in as a dimmer: it may
+    // well be a mover.
+    if (fx == nullptr || doc->monitorProperties() == nullptr || !RigHeads::isFixedUnit(fx)
+        || fx->definitionUnavailable())
+        return r;
+    // Not a light with a beam: a hazer or a fan, a curtain, a lantern that
+    // glows all round.
+    const Fixture::StageLook look = fx->stageLook() != Fixture::AutoLook ? fx->stageLook() : fx->autoStageLook();
+    if (look == Fixture::AutoLook || look == Fixture::CurtainLook || look == Fixture::LanternLook
+        || look == Fixture::StaffLook)
+        return r;
+    AimSolver::Frame frame;
+    QVector3D dir;
+    if (AimSolver::frameFor(doc, fixtureId, frame) && RigHeads::fixedThrow(doc, fixtureId, dir))
+        follow(doc, frame.position, dir, r);
     return r;
 }
 
@@ -251,5 +287,50 @@ QString BeamLanding::summary(Doc *doc, const QList<Result> &results)
         parts << tr("%1 into the audience").arg(heads(audience));
     if (air > 0)
         parts << tr("%1 into the air").arg(heads(air));
+    return parts.join(QStringLiteral(", "));
+}
+
+/* A beam that never comes down, by where it goes: most fixed lights that do
+   that are level, at the house or across the stage. */
+static QString heading(const QVector3D &dir)
+{
+    const double x = double(dir.x()), y = double(dir.y()), z = double(dir.z());
+    const double level = std::hypot(x, y);
+    if (z > level)                                  // steeper than 45 degrees
+        return tr("up");
+    if (std::fabs(y) >= std::fabs(x))
+        return y > 0.0 ? tr("over the audience") : tr("upstage");
+    return x > 0.0 ? tr("across to stage left") : tr("across to stage right");
+}
+
+QString BeamLanding::places(Doc *doc, const QList<Result> &results)
+{
+    // Most lights first; the order they come in settles a tie.
+    QStringList order;
+    QMap<QString, int> count;
+    for (const Result &r : results)
+    {
+        if (!r.valid())
+            continue;
+        MonitorProperties *mp = doc != nullptr ? doc->monitorProperties() : nullptr;
+        const StageTarget *t = (mp != nullptr && r.kind == OnStage && r.target != UINT_MAX) ? mp->stageTarget(r.target)
+                                                                                            : nullptr;
+        const QString where = t != nullptr          ? tr("near %1").arg(t->name())
+                              : r.kind == IntoAir ? heading(r.direction)
+                                                  : describe(doc, r);
+        if (!count.contains(where))
+            order << where;
+        ++count[where];
+    }
+    if (order.count() < 2)
+        return order.value(0);
+    std::stable_sort(order.begin(), order.end(),
+                     [&count](const QString &a, const QString &b) { return count.value(a) > count.value(b); });
+    QStringList parts;
+    for (const QString &where : order.mid(0, 3))
+        parts << QStringLiteral("%1 (%2)").arg(where).arg(count.value(where));
+    const int more = order.count() - parts.count();
+    if (more > 0)
+        parts << (more == 1 ? tr("1 more place") : tr("%1 more places").arg(more));
     return parts.join(QStringLiteral(", "));
 }
