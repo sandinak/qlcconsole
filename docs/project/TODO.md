@@ -245,6 +245,16 @@ a depth line before it is built.
     the show before load-in, and it promotes the feature; depth: Standard).
     The picture is the small half and can go first. Best after item 10, so
     what is saved is in perspective.
+12. **Import a show from an older ETC Express/Expression or Strand desk**
+    (owner, 2026-12-27, for after the February show; ROI: a school replacing
+    an old desk keeps its patch, groups, cues and subs, on the Eos import we
+    have; depth: Standard, no new idea to learn). These desks save USITT
+    ASCII, and `EosAsciiParser` already reads the standard's own `Patch`,
+    `Group`, `Cue` and `Sub` records; no file from one of them has been
+    tried. To scope first: get a few real show files, see which of each
+    maker's extra records matter, and name the desks in **File ▸ Import**.
+    When it ships, the site's Coming from Eos page drops its untested route
+    through the Eos software ("Older ETC and Strand desks").
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.
