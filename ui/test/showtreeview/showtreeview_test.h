@@ -173,6 +173,8 @@ private slots:
     void tidyRepeatsFromTheListPage();
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
+    void duplicateOnALayerIsItsCue();
+    void cuesSelectedTakeTheTypedLine();
     void layerPageFitsAShortScreen();
     void theCallingScriptIsOnTheListPage();
 

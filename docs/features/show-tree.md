@@ -1995,7 +1995,9 @@ keeps your answer; **Settings** (⌘,) → **General** → **Show Tree** →
 **Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
 It isn't asked where a new cue would play differently (after a Cue-only
 cue, or one that releases a layer), in a Non-tracking list, for hits,
-sub-cues or several cues, and typed `dup` never asks.
+sub-cues or several cues. Typed `dup` asks the same way. On a **layer**,
+Duplicate, ⌘D and `dup` duplicate its cue: a cue has one layer on a group,
+so there is nowhere in it for a second one.
 
 **What a copy shares.** Duplicate, Copy / Paste (cues, layers, hits, lists,
 productions) and Unlink here give the copy its *own* one-off values (a
@@ -2731,6 +2733,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   work.
 - **Where it acts.** A command acts on the cue (and cue list) selected in
   the tree, and leaves the selection on what it made or touched.
+- **Several cues at once.** Select them in the tree, or name them first:
+  `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
+  right-click menu does, in one undo step ([below](#several-cues-at-once)).
 
 | Type | Does |
 |---|---|
@@ -2771,7 +2776,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers, USTs dimmer 100` | A layer **each**, as an ⌥-drop does |
 | `Movers/Front/Spots colour Red` | A group by its folder path |
 | `T1-CW colour Red` | A fixture by name works as a group does |
-| `cue look colour Red` | A cue look |
+| `cue look colour Red` · `colour Red` | A cue look. The short one works while a cue's row is selected (with layers selected it sets them) |
+| `cue 1.0.5 thru 1.0.8` · `cue 1.0.5, 1.0.7` | Selects those cues, for the lines that follow |
+| `cue 1.0.5 thru 1.0.8 Towers dimmer 50` · `cue 1.0.5 thru 1.0.8 fade 3` | Does what follows in each of those cues, and leaves the selection where it was ([Several cues at once](#several-cues-at-once)) |
+| `update Towers dimmer 50` · `update dimmer 50` | **Update Cue**: changes the value in the cue that set it, not in this one, and says which cue that was. The short one is for the layer selected |
 | `Steps effect Sinelon colour Red` | An effect, and its own colour |
 | `Towers gobo none` (or `off`) | None: off here |
 | `Towers gobo clear` | Clear: inherit again (`effect none` / `clear` covers every effect there) |
@@ -2781,7 +2789,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layer (else the selected cue), always the selected cue, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
 | `target Announcer to DSC` · `target Announcer to Podium` · `to home` · `to off stage` | The selected cue moves that [stage target](#target-moves) there, to a stage area or a mark of the show, and it stays until a cue moves it again. The line says how many cues change |
@@ -2802,7 +2810,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers aim DS-Edge spread 0 group pairs cross mirror` | A line aim and its settings |
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
-| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V |
+| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
 | `unlink` | **Unlink Here**: the selected layer (else cue) keeps what it is, as its own |
@@ -2817,8 +2825,27 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
-| `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
+| `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
+
+### Several cues at once
+
+Select cues in the tree (⇧-click, ⌘-click), or type `cue 1.0.5 thru 1.0.8`
+(`cue 1.0.5, 1.0.7` for cues apart), and the next lines act on all of them:
+`fade 3`, `hold 4`, `curve smooth`, `track`, `block`, `cueonly`, `skip`,
+`delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`. They stay
+selected for the line after. The same words work right after the cues, with
+nothing selected first: `cue 1.0.5 thru 1.0.8 skip`.
+
+**One look in all of them:** `cue 1.0.5 thru 1.0.8 Towers dimmer 50` sets the
+Towers' level in each, as if you had typed it cue by cue. In a tracking list
+it is set only where it has to be: the first cue sets it, a cue that had its
+own value for it is changed, and the others track it, so a later change to
+the first cue still reaches them. The line says which cues set it, and when
+the value tracks on into the cue after the last.
+
+A word that is one cue's by nature (`note`, `renumber`, `name`, `timecode`,
+`record`) says so and changes nothing.
 
 **Names** are the Library's (groups, fixtures, palettes, functions), matched
 whole and ignoring case; the longest name that fits wins. A name with spaces
@@ -2858,6 +2885,8 @@ command line reads, so it is always right. The table above is a summary.
 | an attribute | that kind's palettes (an effect's for `effect`), and `none`, `off`, `clear` |
 | `cue` | `look`, `+` and the list's cue numbers |
 | `cue` and a number | the cue modes and `base` |
+| `cue 1.0.5 thru` · `cue 1.0.5,` · after the last of them | the cue numbers · `thru`, the words that take several cues, groups and attributes |
+| `update` | groups and fixtures, then as after a group |
 | `include` | the list's cue numbers |
 | `fade`, `hold` and a time · `track`, `block`, `cueonly`, `default` | the list's cue numbers, `thru` |
 | `timecode` · `called` | `none` (`at`); after the time, the cue numbers |

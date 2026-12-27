@@ -1201,4 +1201,4 @@ Anything a person can type they can also do with the mouse, even if it takes mor
 - **Why:** 2026-12-27, of copying one cue onto another by typing: "we wanna start to think about more of workflow like that where cli will distinctly be easier .. but also do we need to balance with mouse based workflow or do we limit the users to certain actions certain ways." The answer to balancing them by this rule: "yes". Copying one look to other cues had neither way.
 - **Check:** `review` (not yet enforced)
 - **Right:** `Right-click a look ▸ Copy Look to Cues…, then under the tree: copy Towers colour to 1.0.5 thru 1.0.8`
-- **Wrong:** `With a layer selected, Duplicate in the menu copies the layer and dup typed copies its whole cue`
+- **Wrong:** `With a layer selected, Duplicate in the menu says it pasted a layer and changes nothing, while dup typed copies its cue`

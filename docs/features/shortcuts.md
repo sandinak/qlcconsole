@@ -72,7 +72,7 @@ menus are unchanged; the right-click menu has each one too.
 | ⌫ / Delete | Delete what's selected; asks first where it deletes for good | cue, layer (a list or production asks) | asks, naming where it's used | asks (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
 | F2 | Rename in place (Return too in the lists) | ✓ | ✓ | ✓ | ✓ | the selected item's row in Plot layers |
 | ⌘C / ⌘V | Copy, then paste | cues, layers | palettes, scenes, effects (an effect palette, EFX or RGB Matrix) | a new fixture like each copied, in the Inventory; a group's copy | as the plot | trusses, decks, targets, scenery… |
-| ⌘D | Duplicate | cues, layers | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
+| ⌘D | Duplicate | cues (on a layer, its cue) | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
 | ⌘F | To the search | the tree's search (**Search this tree…**); from the Library, its filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
 

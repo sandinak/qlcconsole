@@ -12645,8 +12645,7 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
             paste->setEnabled(!m_commander->clipboard.isEmpty());
         }
         if (place.duplicate)
-            menu.add(ContextMenu::Edit, tr("Duplicate %1 Layers").arg(n), place.duplicate,
-                     QStringLiteral("stDuplicateLayer"))
+            menu.add(ContextMenu::Edit, tr("Duplicate the Cue"), place.duplicate, QStringLiteral("stDuplicateLayer"))
                 ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         if (place.remove)
             menu.add(ContextMenu::Remove, tr("Delete %1 Layers").arg(n), place.remove, QStringLiteral("stDeleteLayer"))
@@ -13036,7 +13035,7 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
             paste->setEnabled(!m_commander->clipboard.isEmpty());
         }
         if (place.duplicate)
-            menu.add(ContextMenu::Edit, tr("Duplicate"), place.duplicate, QStringLiteral("stDuplicateLayer"))
+            menu.add(ContextMenu::Edit, tr("Duplicate the Cue"), place.duplicate, QStringLiteral("stDuplicateLayer"))
                 ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         const QString name = own->name;
         menu.add(ContextMenu::Edit, tr("Rename…"), [this, layerId, name]() {
@@ -13239,7 +13238,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
             place.cut = [this]() { cutSelection(); };
             place.copy = [this]() { copySelection(); };
             place.paste = [this]() { pasteClipboard(); };
-            place.duplicate = [this]() { duplicateSelection(); };
+            place.duplicate = [this]() { duplicateOrAddCue(); };
             place.remove = [this]() { slotDelete(); };
         }
         fillLayerMenu(menu, cueId, kind == LayerNode ? id : invalidId(), tracked, place);
@@ -17306,7 +17305,9 @@ bool ShowTreeView::duplicateWouldRestate(quint32 cueId) const
 bool ShowTreeView::duplicateOrAddCue()
 {
     const QList<quint32> cues = selectedCues();
-    const quint32 cueId = cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
+    const bool layer = currentKind() == LayerNode || currentKind() == TrackedLayerNode;
+    const quint32 cueId = layer ? currentCueId()
+                                : cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
     if (cueId == invalidId() || !duplicateWouldRestate(cueId))
         return duplicateSelection();
     const CueList *list = m_st->listOfCue(cueId);
@@ -17369,6 +17370,19 @@ bool ShowTreeView::duplicateOrAddCue()
 
 bool ShowTreeView::duplicateSelection()
 {
+    // From a layer, its cue: a cue has one layer on a group, so there is
+    // nowhere in it for a copy of the layer.
+    if (currentKind() == LayerNode || currentKind() == TrackedLayerNode)
+    {
+        const quint32 cueId = currentCueId();
+        const QList<quint32> made = m_st->pasteCues({ cueId }, cueId);
+        if (made.isEmpty())
+            return false;
+        selectNode(made.last());
+        const CueList *list = m_st->listOfCue(made.last());
+        m_hint->setText(tr("Duplicated as %1").arg(m_st->cueLabel(*list, list->indexOf(made.last()))));
+        return true;
+    }
     const ShowTreeCommand::Clipboard keep = m_commander->clipboard;
     const bool ok = copySelection() && pasteClipboard();
     m_commander->clipboard = keep;          // ⌘D leaves what ⌘C took
@@ -17399,6 +17413,9 @@ ShowTreeCommand::Context ShowTreeView::commandContext()
     if (currentKind() == SectionNode)
         ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
     ctx.layers = selectedLayerRefs();
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
+            ctx.cues << (*it)->data(0, IdRole).toUInt();
     ctx.recentPalettes = recentPalettes();
     return ctx;
 }
@@ -17477,6 +17494,12 @@ bool ShowTreeView::runCommand(const QString &line)
     // acting on the layers selected, as it was).
     if (r.keepSelection)
         return true;
+    if (r.context.cues.count() > 1)
+    {
+        // cue 1.0.5 thru 1.0.8: every one of them.
+        selectCues(r.context.cues);
+        return true;
+    }
     if (r.layer != invalidId() && r.context.cue != invalidId())
         selectNode(r.layer, r.context.cue);
     else if (r.context.cue != invalidId())
@@ -17484,6 +17507,37 @@ bool ShowTreeView::runCommand(const QString &line)
     else if (r.context.list != invalidId())
         selectNode(r.context.list);
     return true;
+}
+
+void ShowTreeView::selectCues(const QList<quint32> &cues)
+{
+    if (cues.isEmpty() || !selectNode(cues.first()))
+        return;
+    for (quint32 id : cues)
+        if (QTreeWidgetItem *item = findItem(id, invalidId()))
+            item->setSelected(true);
+}
+
+bool ShowTreeView::runDuplicate(const QString &line)
+{
+    const quint32 cueId = currentCueId();
+    const bool made = duplicateOrAddCue();
+    const quint32 now = currentCueId();
+    if (made && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
+        m_commandHistory << line;
+    m_historyAt = -1;
+    const CueList *list = m_st->listOfCue(now);
+    m_commandMsg->setText(!made || now == cueId || list == nullptr
+                              ? tr("Not duplicated: nothing changed.")
+                              : QStringLiteral("✓ %1").arg(tr("%1 after %2").arg(m_st->cueLabel(*list, list->indexOf(now)),
+                                                                                 m_st->cueNumber(*list, list->indexOf(cueId)))));
+    QPalette pal = m_commandMsg->palette();
+    pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
+    m_commandMsg->setPalette(pal);
+    m_commandMsgError = false;
+    if (m_commandMsgTimer != nullptr)
+        m_commandMsgTimer->stop();
+    return made;
 }
 
 bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx,
@@ -17543,7 +17597,11 @@ bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::C
 
 void ShowTreeView::slotCommandEntered()
 {
-    if (runCommand(m_command->text()))
+    // dup: ⌘D's, with its question in a tracking list (+ Cue or a copy).
+    const QString line = m_command->text();
+    const bool asks = line.trimmed().compare(QLatin1String("dup"), Qt::CaseInsensitive) == 0
+                      && selectedCues().count() < 2 && duplicateWouldRestate(currentCueId());
+    if (asks ? runDuplicate(line) : runCommand(line))
         m_command->clear();
 }
 

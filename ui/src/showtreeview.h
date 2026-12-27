@@ -376,18 +376,19 @@ public:
     struct LayerMenuPlace
     {
         std::function<void()> open;         ///< Open in Workbench
-        std::function<void()> cut, copy, paste, duplicate;
+        std::function<void()> cut, copy, paste;
+        std::function<void()> duplicate;    ///< the layer's cue (one layer on a group in a cue)
         std::function<void()> remove;       ///< Delete Layer
-        /** How many layers are selected (cut, copy, duplicate and delete act
-         *  on all of them): above 1, the one-layer items are left out and
+        /** How many layers are selected (cut, copy and delete act on all of
+         *  them): above 1, the one-layer items are left out and
          *  the labels say how many. */
         int count = 1;
         /** Several carried-in (grey) rows selected, (cue, target): Release
          *  After This Cue and Untrack From This Cue act on all of them. */
         QList<QPair<quint32, ShowTree::Target>> carried;
         /** Own layers selected, (cue, layer): with @a carried they are a
-         *  mixed selection when both are there. Cut, copy, duplicate and
-         *  delete act on these only. */
+         *  mixed selection when both are there. Cut, copy and delete act on
+         *  these only. */
         QList<QPair<quint32, quint32>> ownRefs;
     };
     /** A layer's own menu (the canon's kind block), the same in the tree and
@@ -1125,7 +1126,7 @@ public:
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
-     *  a copy sets every value again ("= tracked"). The setting (Settings
+     *  a copy sets every value again ("= tracked"). On a layer, its cue. The setting (Settings
      *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
      *  duplicateSelection(). */
     bool duplicateOrAddCue();
@@ -2045,6 +2046,11 @@ private:
     QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
     QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
+    /** @a cues selected in the tree, the first the current one. */
+    void selectCues(const QList<quint32> &cues);
+    /** `dup` typed (@a line) where ⌘D asks: duplicateOrAddCue(), said on the
+     *  command line. */
+    bool runDuplicate(const QString &line);
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,

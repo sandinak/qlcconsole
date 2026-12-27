@@ -3066,7 +3066,7 @@ void ShowTreeView_Test::severalSelectedMenusActOnAll()
         QMenu menu;
         view.fillTreeMenu(&menu, rowA);
         QCOMPARE(text(&menu, "stDeleteLayer"), QString("Delete 2 Layers"));
-        QCOMPARE(text(&menu, "stDuplicateLayer"), QString("Duplicate 2 Layers"));
+        QCOMPARE(text(&menu, "stDuplicateLayer"), QString("Duplicate the Cue"));
         QCOMPARE(text(&menu, "stCopyLayer"), QString("Copy 2 Layers"));
         const QStringList all = names(&menu);
         for (const char *single : { "stRenameLayer", "stMakeLayerReusable", "stDesignEffectLayer", "stRefineLayer",
@@ -6607,10 +6607,31 @@ void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
     QCOMPARE(count(list), 5);
     QSettings().remove(ShowTreeView::duplicateSettingKey());
 
-    // A layer: duplicated, not asked.
+    // A layer: its cue, asked the same.
+    remember = false;
     QVERIFY(view.selectNode(l1, c1));
     QVERIFY(view.duplicateOrAddCue());
-    QCOMPARE(asked, 4);
+    QCOMPARE(asked, 5);
+    QCOMPARE(count(list), 6);
+    // Typed: the same question, and the line says what was made.
+    QLineEdit *command = view.findChild<QLineEdit *>("stCommand");
+    QVERIFY(command != nullptr);
+    answer = ShowTreeView::DuplicateCancel;
+    QVERIFY(view.selectNode(c1));
+    command->setText("dup");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(asked, 6);
+    QCOMPARE(count(list), 6);
+    QVERIFY2(view.commandMessage().contains("nothing changed"), qPrintable(view.commandMessage()));
+    answer = ShowTreeView::DuplicateAddCue;
+    command->setText("dup");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(asked, 7);
+    QCOMPARE(count(list), 7);
+    QVERIFY(st->cueList(list)->cues.at(1).layers.isEmpty());
+    QVERIFY2(view.commandMessage().startsWith("✓"), qPrintable(view.commandMessage()));
+
+    asked = 4;
 
     // A Non-tracking list (an import): Duplicate as ever, not asked.
     const quint32 plain = st->addCueList(prod, "Imported", ListMode::NonTracking);
@@ -6621,6 +6642,97 @@ void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
     QCOMPARE(asked, 4);
     QCOMPARE(count(plain), 2);
     QCOMPARE(st->cueList(plain)->cues.at(1).layers.count(), 1);
+}
+
+/* The menu's Duplicate on a layer said "Pasted 1 layer" and changed nothing:
+   a cue has one layer on a group. Now it, ⌘D and `dup` all copy the cue. */
+void ShowTreeView_Test::duplicateOnALayerIsItsCue()
+{
+    FixtureGroup *towers = group("Towers", 0, 1);
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 l1 = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(full)));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const std::function<void()> ways[] = {
+        [&]() {
+            QMenu menu;
+            view.fillTreeMenu(&menu, view.tree()->currentItem());
+            QAction *dup = menu.findChild<QAction *>("stDuplicateLayer");
+            QVERIFY(dup != nullptr);
+            QCOMPARE(dup->text(), QString("Duplicate the Cue"));
+            dup->trigger();
+        },
+        [&]() { QTest::keySequence(view.tree(), QKeySequence(Qt::CTRL | Qt::Key_D)); },
+        [&]() { QVERIFY(view.runCommand("dup")); },
+    };
+    for (const std::function<void()> &way : ways)
+    {
+        QVERIFY(view.selectNode(l1, c1));
+        const int depth = st->undoDepth();
+        way();
+        QCOMPARE(st->cueList(list)->cues.count(), 2);
+        QCOMPARE(st->cueList(list)->cues.at(1).layers.count(), 1);
+        QCOMPARE(st->cue(c1)->layers.count(), 1);
+        QCOMPARE(view.currentCueId(), st->cueList(list)->cues.at(1).id);
+        QCOMPARE(st->undoDepth(), depth + 1);
+        QVERIFY(st->undoShared());
+    }
+}
+
+/* UX-92: the cues selected in the tree are what a typed word acts on, as
+   they are what the menu acts on; a run of cues typed selects them. */
+void ShowTreeView_Test::cuesSelectedTakeTheTypedLine()
+{
+    group("Towers", 0, 1);
+    dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    QList<quint32> cues;
+    for (int i = 0; i < 5; ++i)
+        cues << st->addCueNumbered(list, QString::number(i + 1), QString("Cue %1").arg(i + 1));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto selected = [&]() {
+        QList<quint32> out;
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->isSelected())
+                out << (*it)->data(0, ShowTreeView::IdRole).toUInt();
+        return out;
+    };
+
+    clickRow(view.tree(), rowOf(view.tree(), ShowTreeView::CueNode, cues.at(1)));
+    clickRow(view.tree(), rowOf(view.tree(), ShowTreeView::CueNode, cues.at(2)), Qt::ControlModifier);
+    QVERIFY2(view.runCommand("skip"), qPrintable(view.commandMessage()));
+    QVERIFY(st->cue(cues.at(1))->skip && st->cue(cues.at(2))->skip && !st->cue(cues.at(3))->skip);
+    QCOMPARE(selected(), cues.mid(1, 2));
+    // Undo and what follows: still those two.
+    QVERIFY(view.runCommand("unskip"));
+    QVERIFY(!st->cue(cues.at(1))->skip && !st->cue(cues.at(2))->skip);
+    QCOMPARE(selected(), cues.mid(1, 2));
+
+    // Named: selected in the tree, for the next line and for the menu.
+    QVERIFY(view.runCommand("cue 2 thru 4"));
+    QCOMPARE(selected(), cues.mid(1, 3));
+    QVERIFY(view.runCommand("Towers dimmer Half"));
+    QCOMPARE(st->cue(cues.at(1))->layers.count(), 1);
+    QCOMPARE(st->cue(cues.at(3))->layers.count(), 0);       // it tracks it
+    QCOMPARE(selected(), cues.mid(1, 3));
+    // In a cue not selected: the selection stays.
+    QVERIFY(view.runCommand("cue 1, 5 fade 2"));
+    QCOMPARE(st->cue(cues.at(4))->fadeIn, 2000u);
+    QCOMPARE(st->cue(cues.at(2))->fadeIn, 0u);
+    QCOMPARE(selected(), cues.mid(1, 3));
+    QVERIFY(view.runCommand("delete"));
+    QCOMPARE(st->cueList(list)->cues.count(), 2);
 }
 
 /* UX-34: the layer page (with a "Blue = tracked from 1" row, which wraps)
