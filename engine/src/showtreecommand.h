@@ -396,6 +396,9 @@ private:
             Layers,         //!< @a layers of @a cue into @a cues
             Looks,          //!< looks @a keys of @a layers (none: the cue's own) in @a cues
             Groups,         //!< looks @a keys (empty: all) of a layer of @a cue on @a targets in cue @a cues
+            Times,          //!< only the times of cue @a cue on @a cues
+            Hits,           //!< hit @a cue as a hit of cues @a cues too
+            Songs,          //!< song @a song of @a list onto @a over, else as @a name in list @a onto
             List,           //!< cue list @a list onto @a onto, else into @a production as @a name
             Productions     //!< production @a production onto @a onto, else a new one @a name
         };
@@ -411,7 +414,12 @@ private:
         quint32 production = 0xFFFFFFFF;
         quint32 onto = 0xFFFFFFFF;
         QString name;
+        ShowTree::Section song, over;
+        bool move = false;                  //!< the layers leave @a cue
     };
+    /** The songs of list @a listId called @a name (its name, "2", or as its
+     *  row reads); null: the one selected. The selected one, of several alike. */
+    QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
     /** What @a onto would replace, as a question; empty: nothing. */
     QString ontoQuestion(const Onto &onto) const;
     /** Does it: @a res gets its message, @a ctx where it leaves the
@@ -423,6 +431,7 @@ private:
     /** candidates() for `copy` and `replace`: what may follow @a rest, the
      *  words after it. False: @a rest doesn't read. */
     bool copyNext(QString rest, const Context &context, QStringList *out) const;
+    bool swapNext(const QString &rest, const Context &context, QStringList *out) const;
     bool replaceNext(const QString &rest, const Context &context, QStringList *out) const;
     QString cueWords(quint32 cueId) const;
     QString cuesWords(const QList<quint32> &cues) const;

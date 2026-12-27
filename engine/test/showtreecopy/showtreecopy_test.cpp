@@ -771,4 +771,353 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     QCOMPARE(m_cmd->complete("replace Bl", m_ctx), QString("replace Blue "));
 }
 
+/****************************************************************************
+ * Times, hits, songs; move and swap
+ ****************************************************************************/
+
+/* copy times 1.0.2 to 1.0.5: the fades, their curve and the hold; the looks
+   stay. Times that are there are asked about. */
+void ShowTreeCopy_Test::onlyTheTimes()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx.cue = cue("1", "A", { { "Towers", "Blue" } });
+    const quint32 c2 = cue("2", "B", { { "Steps", "Red" } });
+    QVERIFY(runs("fade 3 out 2 1"));
+    QVERIFY(runs("hold 4 1"));
+    const int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("copy times 1 to 2");
+    QVERIFY2(r.ok, qPrintable(r.message + r.question));       // nothing set there: nothing to ask
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(st->cue(c2)->fadeIn, 3000U);
+    QCOMPARE(st->cue(c2)->fadeOut, 2000U);
+    QCOMPARE(st->cue(c2)->hold, 4000U);
+    QCOMPARE(inside("2"), QString("Steps: Red"));
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied the times of 1 A to 2 B: fades in 3 s, out 2 s, holds 4 s"));
+    QCOMPARE(run("copy times 1 to 2").message, QString::fromUtf8("✓ 2 B has the times of 1 A already"));
+
+    QVERIFY(runs("fade 7 2"));
+    r = run("copy times to 2");                         // the selected cue's
+    QCOMPARE(r.question, QString("Replace the times of 2 B? It fades in 7 s, out 7 s, holds 4 s."));
+    QCOMPARE(st->cue(c2)->fadeIn, 7000U);
+    QVERIFY(runs("y"));
+    QCOMPARE(st->cue(c2)->fadeIn, 3000U);
+    // A number no cue has isn't made of times alone.
+    r = run("copy times 1 to 9");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("no cue 9"), qPrintable(r.message));
+    QVERIFY(!st->canRedo());
+}
+
+/* copy 1.H1 to 2: the hit is cue 2's too, with its own number there. */
+void ShowTreeCopy_Test::aHitToAnotherCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx.cue = cue("1", "A", { { "Towers", "Blue" } });
+    const quint32 c2 = cue("2", "B", { }), c3 = cue("3", "C", { });
+    const quint32 stab = st->addHit(HitScope::Cue, m_ctx.cue, "Stab");
+    QVERIFY(st->setLayerLook(stab, st->addLayer(stab, on(m_groups.value("Cyc"))),
+                             st->lookForPalette(m_palettes.value("Red"))));
+    ShowTreeCommand::Result r = run("copy 1.H1 to 2");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 1.H1 Stab as 2.H1 Stab"));
+    QCOMPARE(st->hitsAt(HitScope::Cue, c2).count(), 1);
+    const quint32 copy = st->hitsAt(HitScope::Cue, c2).first();
+    QCOMPARE(r.context.cue, copy);
+    QCOMPARE(st->cue(copy)->layers.count(), 1);
+    QCOMPARE(st->hitsAt(HitScope::Cue, m_ctx.cue).count(), 1);
+    QVERIFY(st->undo());
+    QVERIFY(st->hitsAt(HitScope::Cue, c2).isEmpty());
+    // By its name, and into several.
+    QVERIFY(runs("copy hit \"Stab\" to 2 thru 3"));
+    QCOMPARE(st->hitsAt(HitScope::Cue, c2).count(), 1);
+    QCOMPARE(st->hitsAt(HitScope::Cue, c3).count(), 1);
+    QCOMPARE(run("copy hit Sting to 2").message, QString("No hit “Sting”."));
+    // Two are called Stab, neither at the selected cue: which.
+    m_ctx.cue = cue("4", "D", { });
+    r = run("copy hit Stab to 4");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.startsWith("3 hits are called"), qPrintable(r.message));
+}
+
+void ShowTreeCopy_Test::aHitOntoAHit()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx.cue = cue("1", "A", { });
+    const quint32 c2 = cue("2", "B", { });
+    const quint32 stab = st->addHit(HitScope::Cue, m_ctx.cue, "Stab"), slam = st->addHit(HitScope::Cue, c2, "Slam");
+    for (const auto &h : { qMakePair(stab, QString("Red")), qMakePair(slam, QString("Blue")) })
+        QVERIFY(st->setLayerLook(h.first, st->addLayer(h.first, on(m_groups.value("Cyc"))),
+                                 st->lookForPalette(m_palettes.value(h.second))));
+    ShowTreeCommand::Result r = run("copy 1.H1 to 2.H1");
+    QCOMPARE(r.question, QString("Replace 2.H1 Slam? It has 1 layer. It keeps its number and name."));
+    QVERIFY(runs("y"));
+    QCOMPARE(st->cue(slam)->layers.first().looks.first().palettes, QList<quint32>({ m_palettes.value("Red") }));
+    QCOMPARE(st->cue(slam)->name, QString("Slam"));
+    QCOMPARE(st->hitCode(slam), QString("2.H1"));
+    QVERIFY(!run("copy 1.H1 to 2, 2.H1").ok);               // a cue and a hit
+    QVERIFY(!run("copy cue 1 to 2.H1 anyway").ok);
+}
+
+/* copy song "Opener" to "Finale": its cues in place of the other's, numbered
+   in it. The other keeps its number, name and start. */
+void ShowTreeCopy_Test::aSongOntoAnother()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_ctx.cue = cue("1.0.1", "Lights up", { { "Towers", "Blue" } });
+    const quint32 verse = cue("1.0.2", "Verse", { { "Steps", "Red" } });
+    const quint32 finale = cue("2.0.1", "Bow", { { "Cyc", "Red" } });
+    cue("3.0.1", "Out", { });
+    QVERIFY(runs("cue 1.0.1"));
+    QVERIFY(runs("section rename \"Opener\""));
+    const QList<Section> secs = st->sections(m_ctx.list);
+    QCOMPARE(secs.count(), 3);
+    QVERIFY(st->setSectionName(m_ctx.list, secs.at(1), "Finale"));
+    QVERIFY(st->setSectionStart(m_ctx.list, st->sections(m_ctx.list).at(0), 10000));
+    QVERIFY(st->setCueTimecode(verse, 15000));
+    QVERIFY(st->setSectionStart(m_ctx.list, st->sections(m_ctx.list).at(1), 60000));
+    QVERIFY(st->setCueLink(verse, m_ctx.cue, ShowTree::Cue::LoopNone));
+    const quint32 stab = st->addHit(HitScope::Cue, finale, "Stab");
+    m_ctx.cue = st->addSubCue(verse, "Sub");
+    QVERIFY(m_ctx.cue != invalidId());
+    m_ctx.cue = verse;
+
+    ShowTreeCommand::Result r = run("copy song Opener to Finale");
+    QVERIFY2(r.question.startsWith("Replace the song 2 — Finale? It has 1 cue."), qPrintable(r.question + r.message));
+    const int depth = st->undoDepth();
+    QVERIFY(runs("y"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    const CueList *l = st->cueList(m_ctx.list);
+    QStringList numbers;
+    for (const Cue &c : l->cues)
+        numbers << c.number + ' ' + c.name;
+    QCOMPARE(numbers, QStringList({ "1.0.1 Lights up", "1.0.2 Verse", "2.0.1 Lights up", "2.0.2 Verse", "3.0.1 Out" }));
+    QCOMPARE(inside("2.0.1"), QString("Towers: Blue"));
+    QCOMPARE(st->sections(m_ctx.list).at(1).name, QString("Finale"));
+    // Its time counts from the other song's start, its link stays inside it.
+    QCOMPARE(at("2.0.2")->timecode, 65000);
+    QCOMPARE(at("2.0.2")->link, at("2.0.1")->id);
+    QCOMPARE(at("1.0.2")->link, at("1.0.1")->id);
+    QVERIFY(st->subCueList(at("2.0.2")->id) != invalidId());
+    // The hit that lived at 2.0.1 lives at the new 2.0.1.
+    quint32 home = invalidId();
+    QCOMPARE(st->hitScope(stab, &home), HitScope::Cue);
+    QCOMPARE(home, at("2.0.1")->id);
+    // The original's are its own.
+    QVERIFY(st->undo());
+    QCOMPARE(st->cueList(m_ctx.list)->cues.count(), 4);
+    QCOMPARE(inside("2.0.1"), QString("Cyc: Red"));
+    QCOMPARE(run("copy song Opener to Opener").message, QString("That is the same song."));
+    QCOMPARE(run("copy song Encore to Finale").message, QString("No song “Encore” in Act 1."));
+}
+
+void ShowTreeCopy_Test::aSongAsANewOne()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_ctx.cue = cue("1.0.1", "Lights up", { { "Towers", "Blue" } });
+    cue("1.1.1", "Verse", { { "Steps", "Red" } });
+    cue("2.0.1", "Bow", { });
+    // The song selected, to a name no song has: the last one, no question.
+    ShowTreeCommand::Result r = run("copy song to \"Encore\"");
+    QVERIFY2(r.ok, qPrintable(r.message + r.question));
+    QCOMPARE(inside("3.0.1"), QString("Towers: Blue"));
+    QCOMPARE(inside("3.1.1"), QString("Steps: Red"));
+    QCOMPARE(st->sections(m_ctx.list).last().name, QString("Encore"));
+    QCOMPARE(r.context.cue, at("3.0.1")->id);
+    // A number no song has is not a name.
+    r = run("copy song 1 to 7");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("needs a name"), qPrintable(r.message));
+    // By its number, onto the empty one + Section makes: nothing to ask.
+    QVERIFY(runs("section \"Reprise\""));
+    QVERIFY(runs("copy song 1 to Reprise"));
+    QCOMPARE(inside("4.0.1"), QString("Towers: Blue"));
+    QCOMPARE(st->sections(m_ctx.list).count(), 4);
+}
+
+void ShowTreeCopy_Test::aSongIntoAnotherList()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_ctx.cue = cue("1.0.1", "Lights up", { { "Towers", "Blue" } });
+    QVERIFY(runs("section rename Opener"));
+    const quint32 first = m_ctx.list;
+    const quint32 act2 = st->addCueList(m_ctx.production, "Act 2", ListMode::NonTracking);
+    m_ctx.list = act2;
+    cue("1.0.1", "Second half", { });
+    m_ctx.list = first;
+    ShowTreeCommand::Result r = run("copy song Opener to list \"Act 2\"");
+    QVERIFY2(r.ok, qPrintable(r.message + r.question));
+    QCOMPARE(inside("2.0.1", act2), QString("Towers: Blue"));
+    QCOMPARE(st->sections(act2).last().name, QString("Opener"));
+    QCOMPARE(r.context.list, act2);
+    // Again: that song is there now, and it asks.
+    r = run("copy song Opener to list \"Act 2\"");
+    QVERIFY2(r.question.startsWith("Replace the song 2 — Opener?"), qPrintable(r.question + r.message));
+    QVERIFY(run("n").answer);
+}
+
+/* move layer Towers to 2: it is in 2 and not in 1, in one step. */
+void ShowTreeCopy_Test::aLayerMovedToAnotherCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx.cue = cue("1", "A", { { "Towers", "Blue" }, { "Steps", "Red" } });
+    const quint32 c2 = cue("2", "B", { });
+    cue("3", "C", { { "Steps", "Full" } });
+    int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("move layer Towers to 2");
+    QVERIFY2(r.ok, qPrintable(r.message + r.question));
+    QCOMPARE(r.message, QString::fromUtf8("✓ moved Towers from 1 A to 2 B"));
+    QCOMPARE(inside("1"), QString("Steps: Red"));
+    QCOMPARE(inside("2"), QString("Towers: Blue"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(r.context.cue, c2);
+    // One there: it asks as a copy does, and n leaves both.
+    r = run("move layer Steps to 3");
+    QVERIFY(!r.question.isEmpty());
+    QVERIFY(run("n").answer);
+    QCOMPARE(inside("1"), QString("Steps: Red"));
+    QCOMPARE(inside("3"), QString("Steps: Full"));
+    // To other lights in the same cue.
+    QVERIFY(runs("move layer Steps to Cyc"));
+    QCOMPARE(inside("1"), QString("Cyc: Red"));
+    // Not to two places, nor one look.
+    QVERIFY(!run("move layer Cyc to 2 thru 3").ok);
+    QVERIFY(!run("move layer Cyc colour to 2").ok);
+    // The other move is as it was.
+    QVERIFY(runs("move 1 after 2"));
+}
+
+/* swap 1 3: each is where the other was, with all it had; the numbers and
+   the times on the clock stay. */
+void ShowTreeCopy_Test::twoCuesSwapped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c1 = cue("1", "A", { { "Towers", "Blue" } });
+    m_ctx.cue = cue("2", "B", { });
+    const quint32 c3 = cue("3", "C", { { "Steps", "Red" } });
+    QVERIFY(st->setCueTimecode(c1, 1000));
+    QVERIFY(st->setCueTimecode(c3, 3000));
+    QVERIFY(runs("note 1 \"Wait for the bow\""));
+    QVERIFY(runs("fade 3 3"));
+    const quint32 stab = st->addHit(HitScope::Cue, c1, "Stab");
+    const quint32 sub = st->addSubCue(c3, "Sub");
+    QVERIFY(sub != invalidId());
+    const int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("swap 1 3");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(r.message, QString::fromUtf8("✓ swapped: 1 C and 3 A"));
+    QCOMPARE(inside("1"), QString("Steps: Red"));
+    QCOMPARE(inside("3"), QString("Towers: Blue"));
+    QCOMPARE(at("1")->fadeIn, 3000U);
+    QCOMPARE(at("3")->note, QString("Wait for the bow"));
+    QVERIFY(at("1")->note.isEmpty());
+    QCOMPARE(at("1")->timecode, 1000);
+    QCOMPARE(at("3")->timecode, 3000);
+    QCOMPARE(st->hitCode(stab), QString("3.H1"));
+    QVERIFY(st->subCueList(at("1")->id) != invalidId());
+    QVERIFY(st->subCueList(at("3")->id) == invalidId());
+    QVERIFY(st->undo());
+    QCOMPARE(inside("1"), QString("Towers: Blue"));
+    QCOMPARE(st->hitCode(stab), QString("1.H1"));
+    QCOMPARE(at("1")->note, QString("Wait for the bow"));
+
+    QCOMPARE(run("swap 1 1").message, QString("That is the same cue."));
+    QVERIFY(!run("swap 1 9").ok);
+    QVERIFY(!run("swap 1").ok);
+}
+
+/* The first cue of a song swapped with another song's: the songs keep their
+   names (a song's name follows its first cue when that is renumbered). */
+void ShowTreeCopy_Test::twoSongHeadsSwappedLeaveTheSongs()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_ctx.cue = cue("1.0.1", "A", { { "Towers", "Blue" } });
+    cue("2.0.1", "B", { { "Steps", "Red" } });
+    QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(0), "Opener"));
+    QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(1), "Finale"));
+    QVERIFY(runs("swap 1.0.1 2.0.1"));
+    QCOMPARE(at("1.0.1")->name, QString("B"));
+    QCOMPARE(st->sections(m_ctx.list).at(0).name, QString("Opener"));
+    QCOMPARE(st->sections(m_ctx.list).at(1).name, QString("Finale"));
+}
+
+void ShowTreeCopy_Test::twoGroupsSwapped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx.cue = cue("1", "A", { { "Towers", "Blue" }, { "Steps", "Red" }, { "Cyc", "Full" } });
+    cue("2", "B", { { "Towers", "Full" } });
+    cue("3", "C", { { "Cyc", "Red" } });
+    ShowTreeCommand::Result r = run("swap Towers Steps");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.message, QString::fromUtf8("✓ swapped Towers and Steps in 1 A"));
+    QCOMPARE(inside("1"), QString("Steps: Blue | Towers: Red | Cyc: Full"));
+    QCOMPARE(inside("2"), QString("Towers: Full"));
+    QVERIFY(st->undo());
+    r = run("swap Towers with Steps list");
+    QCOMPARE(r.message, QString::fromUtf8("✓ swapped Towers and Steps in 2 cues of Act 1"));
+    QCOMPARE(inside("1"), QString("Steps: Blue | Towers: Red | Cyc: Full"));
+    QCOMPARE(inside("2"), QString("Steps: Full"));
+    QVERIFY(st->undo());
+    QVERIFY(runs("swap Towers Steps 2 thru 3"));
+    QCOMPARE(inside("1"), QString("Towers: Blue | Steps: Red | Cyc: Full"));
+    QCOMPARE(inside("2"), QString("Steps: Full"));
+    r = run("swap Towers Steps 3");
+    QVERIFY(!r.ok);
+    QCOMPARE(r.message, QString("No layer of its own on Towers or Steps in 3 C."));
+    // Two or one? Say with.
+    r = run("swap Towers Steps Cyc");
+    QVERIFY(!r.ok && r.needsQuotes);
+    QVERIFY(!run("swap Towers Towers").ok);
+    QVERIFY(!run("swap Towers Nope").ok);
+    QVERIFY(runs("swap Towers with Back to Front"));
+    QCOMPARE(inside("1"), QString("Back to Front: Blue | Steps: Red | Cyc: Full"));
+}
+
+void ShowTreeCopy_Test::dupWithAToIsCopy()
+{
+    m_ctx.cue = cue("1", "A", { { "Towers", "Blue" } });
+    cue("2", "B", { { "Steps", "Red" } });
+    ShowTreeCommand::Result r = run("dup cue 1 to 2");
+    QVERIFY(!r.question.isEmpty());
+    QVERIFY(runs("y"));
+    QCOMPARE(inside("2"), QString("Towers: Blue"));
+    QVERIFY(runs("dup to 5"));
+    QCOMPARE(inside("5"), QString("Towers: Blue"));
+    // Alone it is what it was.
+    QVERIFY(runs("dup"));
+    QCOMPARE(m_doc->showTree()->cueList(m_ctx.list)->cues.count(), 4);
+}
+
+void ShowTreeCopy_Test::tabOffersTheSecondRound()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_ctx.cue = cue("1.0.1", "A", { { "Towers", "Blue" } });
+    cue("2.0.1", "B", { });
+    QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(0), "Opener"));
+    QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(1), "Finale"));
+    st->addHit(HitScope::Cue, m_ctx.cue, "Stab");
+    QVERIFY(next("copy").contains("song"));
+    QCOMPARE(next("copy song"), QStringList({ "to", "Opener", "Finale" }));
+    QCOMPARE(next("copy song Opener to"), QStringList({ "list", "Finale" }));
+    QCOMPARE(next("copy song Opener to list"), QStringList({ "Act 1" }));
+    QCOMPARE(next("copy song Opener to Finale"), QStringList({ "anyway" }));
+    QVERIFY(next("copy times").contains("1.0.1"));
+    QVERIFY(next("copy times 1.0.1 to").contains("2.0.1"));
+    QVERIFY(next("copy hit").contains("Stab"));
+    QVERIFY(next("copy hit Stab to").contains("2.0.1"));
+    QVERIFY(next("move").contains("layer"));
+    QVERIFY(next("move layer").contains("Towers"));
+    QVERIFY(next("move layer Towers to").contains("2.0.1"));
+    QVERIFY(next("swap").contains("Towers") && next("swap").contains("2.0.1"));
+    QVERIFY(next("swap 1.0.1").contains("2.0.1"));
+    QCOMPARE(next("swap 1.0.1 2.0.1"), QStringList());
+    QVERIFY(next("swap Towers").contains("Steps") && next("swap Towers").contains("with"));
+    QCOMPARE(next("swap Towers Steps"), QStringList({ "list", "1.0.1", "2.0.1" }));
+}
+
 QTEST_MAIN(ShowTreeCopy_Test)

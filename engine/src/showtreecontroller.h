@@ -1217,7 +1217,9 @@ public:
      *  @a toCueIds have: layers, cue looks, includes (of the same list),
      *  mode, fades, hold, blocking and how its hazards may fire. Each keeps
      *  its number, name, note and colour, what calls it (link, timecode,
-     *  crew calls, timeline), its sub-cues and its hits. */
+     *  crew calls, timeline), its sub-cues and its hits. A hit onto a hit:
+     *  the same, with its hold and whether it overrides; where it lives and
+     *  its button stay. */
     bool copyCueOnto(quint32 cueId, const QList<quint32> &toCueIds);
     /** The layer of cue @a toCueId that a copy of layer @a layerId of cue
      *  @a cueId takes the place of: the one on the same groups, under the
@@ -1235,6 +1237,26 @@ public:
      *  is made. What else those layers set stays, unless @a keys is empty. */
     bool copyLooksOnto(quint32 cueId, quint32 layerId, const QStringList &keys, const QList<quint32> &toCueIds,
                        const QList<ShowTree::Target> &targets = QList<ShowTree::Target>());
+    /** The times of cue @a cueId -- both fades and their curve, its hold (a
+     *  sub-cue: how it goes on) -- on cues @a toCueIds, and nothing else. */
+    bool copyTimesOnto(quint32 cueId, const QList<quint32> &toCueIds);
+    /** Song @a song of list @a listId copied to list @a toListId: every cue
+     *  with its sub-cues, numbered into the song's place there. In place of
+     *  the cues of song @a over (which keeps its number, name, start and
+     *  note), or with @a over empty as a new last song called @a name.
+     *  Cues timed from the song's start are timed from the other's; other
+     *  timecode and called times are the original's and are left out, as
+     *  are its hits. The song's first cue; invalid: @a why says. */
+    quint32 copySong(quint32 listId, const ShowTree::Section &song, quint32 toListId, const ShowTree::Section &over,
+                     const QString &name, QString *why = nullptr);
+    /** Cues @a a and @a b of one list trade places: each is all the other
+     *  was -- its name, note, colour, layers, times, sub-cues and hits --
+     *  where the other was. The numbers stay, with what belongs to the
+     *  place: link and loop, timecode, called time, the running order. */
+    bool swapCues(quint32 a, quint32 b, QString *why = nullptr);
+    /** In cues @a cueIds, every layer on @a a is on @a b and the other way
+     *  round. How many cues changed. */
+    int swapTargets(const QList<quint32> &cueIds, const ShowTree::Target &a, const ShowTree::Target &b);
     /** Whether look @a look is one of @a keys, as copyLooksOnto() reads them. */
     static bool isLookOf(const ShowTree::Look &look, const QStringList &keys);
     /** Palette @a to in place of palettes @a from in every look of cues

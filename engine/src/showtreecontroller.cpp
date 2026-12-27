@@ -2472,18 +2472,18 @@ quint32 ShowTreeController::copyCueToNumber(quint32 cueId, quint32 listId, const
 bool ShowTreeController::copyCueOnto(quint32 cueId, const QList<quint32> &toCueIds)
 {
     const CueList *from = listOfCue(cueId);
-    if (from == nullptr || from->looks)
+    if (from == nullptr)
         return false;
     const Cue src = *from->cue(cueId);
     const quint32 fromId = from->id;
-    const bool fromSub = from->isSubCues();
-    return edit(tr("Copy cue"), [&](QList<Production> &ps) {
+    const bool fromSub = from->isSubCues(), hit = from->looks;
+    return edit(hit ? tr("Copy hit") : tr("Copy cue"), [&](QList<Production> &ps) {
         bool any = false;
         for (quint32 id : toCueIds)
         {
             CueList *l = nullptr;
             Cue *c = cueIn(ps, id, &l);
-            if (c == nullptr || id == cueId || l->looks)
+            if (c == nullptr || id == cueId || l->looks != hit)
                 continue;
             // What it puts on stage, and how that comes and goes...
             c->looks = src.looks;
@@ -2499,8 +2499,13 @@ bool ShowTreeController::copyCueOnto(quint32 cueId, const QList<quint32> &toCueI
             // ... with how its hazards may fire, which goes with the layers.
             c->spotterResume = src.spotterResume;
             c->burstLimit = src.burstLimit;
+            if (hit)
+            {
+                c->hold = src.hold;
+                c->override = src.override;
+            }
             // A sub-cue has no mode, hold or includes to give or to take.
-            if (!fromSub && !l->isSubCues())
+            else if (!fromSub && !l->isSubCues())
             {
                 c->mode = src.mode;
                 c->hold = src.hold;
@@ -2718,6 +2723,123 @@ bool ShowTreeController::copyLooksOnto(quint32 cueId, quint32 layerId, const QSt
         }
         return any;
     });
+}
+
+bool ShowTreeController::copyTimesOnto(quint32 cueId, const QList<quint32> &toCueIds)
+{
+    const CueList *from = listOfCue(cueId);
+    if (from == nullptr)
+        return false;
+    const Cue src = *from->cue(cueId);
+    const bool sub = from->isSubCues(), hit = from->looks;
+    return edit(tr("Copy times"), [&](QList<Production> &ps) {
+        bool any = false;
+        for (quint32 id : toCueIds)
+        {
+            CueList *l = nullptr;
+            Cue *c = cueIn(ps, id, &l);
+            if (c == nullptr || id == cueId)
+                continue;
+            const Cue was = *c;
+            c->fadeIn = src.fadeIn;
+            c->fadeOut = src.fadeOut;
+            c->fadeShape = src.fadeShape;
+            // How it goes on: a cue's hold, a sub-cue's wait. Each kind has its own.
+            if (sub && l->isSubCues())
+            {
+                c->follow = src.follow;
+                c->wait = src.wait;
+            }
+            else if (!sub && !l->isSubCues() && hit == l->looks)
+                c->hold = src.hold;
+            any = any || was.fadeIn != c->fadeIn || was.fadeOut != c->fadeOut || was.fadeShape != c->fadeShape
+                  || was.hold != c->hold || was.follow != c->follow || was.wait != c->wait;
+        }
+        return any;
+    });
+}
+
+bool ShowTreeController::swapCues(quint32 a, quint32 b, QString *why)
+{
+    const CueList *in = listOfCue(a);
+    if (in == nullptr || a == b || in->indexOf(b) < 0 || in->looks)
+        return false;
+    for (quint32 id : { a, b })
+        if (in->baseCue == id)
+        {
+            if (why != nullptr)
+                *why = tr("%1 is the base cue: it stays where it is.").arg(cueNumber(*in, in->indexOf(id)));
+            return false;
+        }
+    const quint32 listId = in->id;
+    auto other = [a, b](quint32 id) { return id == a ? b : id == b ? a : id; };
+    return edit(tr("Swap cues"), [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        Cue *one = l == nullptr ? nullptr : l->cue(a);
+        Cue *two = l == nullptr ? nullptr : l->cue(b);
+        if (one == nullptr || two == nullptr)
+            return false;
+        std::swap(*one, *two);
+        // The place's own, back where it was: the songs, the running list and
+        // the button that fires cue 1.0.5 all find what they had there.
+        std::swap(one->id, two->id);
+        std::swap(one->number, two->number);
+        std::swap(one->collection, two->collection);
+        std::swap(one->link, two->link);
+        std::swap(one->loop, two->loop);
+        std::swap(one->timecode, two->timecode);
+        std::swap(one->tcFromSection, two->tcFromSection);
+        std::swap(one->tcOffset, two->tcOffset);
+        std::swap(one->tcAnchor, two->tcAnchor);
+        std::swap(one->calledAt, two->calledAt);
+        // What goes with a cue follows it: includes, sub-cues, hits, notes.
+        for (Cue &c : l->cues)
+            for (quint32 &inc : c.includes)
+                inc = other(inc);
+        for (Production &p : ps)
+            for (CueList &sl : p.lists)
+            {
+                if (sl.isSubCues())
+                    sl.subOf = other(sl.subOf);
+                if (sl.looks)
+                    for (Cue &hit : sl.cues)
+                        if (hit.scope == HitScope::Cue)
+                            hit.scopeOf = other(hit.scopeOf);
+            }
+        for (Note &n : m_notes)
+            if (n.kind == NoteKind::Cue)
+                n.target = other(n.target);
+        return true;
+    });
+}
+
+int ShowTreeController::swapTargets(const QList<quint32> &cueIds, const Target &a, const Target &b)
+{
+    int cues = 0;
+    if (a == b || a.isEmpty() || b.isEmpty())
+        return 0;
+    const bool ok = edit(tr("Swap groups"), [&](QList<Production> &ps) {
+        for (quint32 id : cueIds)
+        {
+            Cue *c = cueIn(ps, id);
+            if (c == nullptr)
+                continue;
+            bool any = false;
+            for (Layer &l : c->layers)
+            {
+                if (!(l.target == a) && !(l.target == b))
+                    continue;
+                l.target = l.target == a ? b : a;
+                // It carried on from a layer of the lights it had.
+                l.continues = Target();
+                l.continuesAlso.clear();
+                any = true;
+            }
+            cues += any ? 1 : 0;
+        }
+        return cues > 0;
+    });
+    return ok ? cues : 0;
 }
 
 int ShowTreeController::replacePalettes(const QList<quint32> &cueIds, const QSet<quint32> &from, quint32 to,

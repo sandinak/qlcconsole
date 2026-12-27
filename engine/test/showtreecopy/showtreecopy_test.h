@@ -56,6 +56,18 @@ private slots:
     void aPaletteReplaced();
     void whatDoesNotReadIsSaid();
     void tabOffersWhatFits();
+    void onlyTheTimes();
+    void aHitToAnotherCue();
+    void aHitOntoAHit();
+    void aSongOntoAnother();
+    void aSongAsANewOne();
+    void aSongIntoAnotherList();
+    void aLayerMovedToAnotherCue();
+    void twoCuesSwapped();
+    void twoSongHeadsSwappedLeaveTheSongs();
+    void twoGroupsSwapped();
+    void dupWithAToIsCopy();
+    void tabOffersTheSecondRound();
 
 private:
     ShowTreeCommand::Result run(const QString &line);
