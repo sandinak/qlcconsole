@@ -66,19 +66,22 @@ as the follow spot's Floor Radius).
    tilt it is held at; a candle from its flame; a person from their chest; a
    structure or a place from itself. **To** is where an Aim look would point
    (`AimSolver::aimPointFor()`).
-3. **Which fixed lights answer it.** Catch's own rule with the ball in the
-   beam's place:
-   - a hung light, when the ball is inside its light, at any height
-     (Catch counts people's heights only: a ball is not a person);
-   - a light that stands on the floor or in a step, a bar cell by cell, by
-     how far it is from the spot **under** the ball, whatever the height.
-     That is the follow spot's Floor Lights rule. It is not a shortcut:
-     measured in space instead, a throw over the February steps lights none
-     of them ([numbers](#tried-on-the-february-rig)).
+3. **Which fixed lights answer it.** Catch's own places, with the ball in
+   the beam's place:
+   - a hung light, and each cell of a pixel bar, by how far the ball is
+     from the line its own light goes along, at any height and any distance
+     in front of it (Catch counts people's heights only: a ball is not a
+     person). So a bar lights behind the ball as the house sees it. Its pool
+     counts as 3' at most, or a wide flood would be up the whole way;
+   - a light that stands on the floor or in a step, cell by cell, by how far
+     it is from the spot **under** the ball, whatever the height. That is the
+     follow spot's Floor Lights rule. Measured in space instead, a throw over
+     the February steps lights none of them
+     ([numbers](#tried-on-the-february-rig)).
 
-   Full within the Size, gone 1' 6" further out for a floor light and by the
-   edge of its own pool for a hung one. A closed drape or a wall between them
-   stops it.
+   Full within the Size, then eased out over the light's own pool (a floor
+   light's is the follow spot's Floor Radius, 1' 6"). A closed drape or a
+   wall between the two stops it.
 4. **Moving lights** aim at the ball, each at its own real speed
    (`MoveSpeed`). One is **lit only while its beam is on the ball**: a head
    that isn't there yet is dark, never a beam swinging across the stage after
@@ -130,6 +133,9 @@ settled.
   as the ball passes 4' 6" and more over them. By rule 3, 27 to 31% of the
   6,144 cells answer on the way, at most 9% at once, each for about 0.2 s.
   That is why there is a Trail.
+- Pixel bars on the four trusses: about half their cells answer (57% to
+  the stage right fountain, 45% to the stage left one), each for a quarter
+  of the flight. The four truss washes: three of them, and two.
 
 ## How it works
 
