@@ -193,8 +193,10 @@ jobs:
 
       - name: Configure for v4 build
         if: ${{ matrix.task == 'build-v4' }}
+        # lib, not RHEL's lib64: where the AppImage's plugins, AppRun and the
+        # steps below look.
         run: |
-          $BOX cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake/" -Dappimage=ON -DINSTALL_ROOT=${INSTALL_ROOT} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          $BOX cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake/" -Dappimage=ON -DCMAKE_INSTALL_LIBDIR=lib -DINSTALL_ROOT=${INSTALL_ROOT} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Configure for coverage build
         if: ${{ matrix.task == 'coverage-build-v4' }}
