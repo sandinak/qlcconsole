@@ -1452,6 +1452,12 @@ signals:
      *  and motor goes out there from now on. */
     void feedbackPatchChanged(quint32 universe);
 
+    /** One of @p universe's outputs was patched or unpatched
+     *  (setOutputPatch()), from whichever page, or sent somewhere else (its
+     *  line's settings): what is said about where the show goes out is read
+     *  again. */
+    void outputPatchChanged(quint32 universe);
+
     /** Every input value, the desk's controls included: for what reads
      *  raw input (Learn, the activity lights, the desk itself). A show
      *  listener connects to showInputValueChanged() instead. */

@@ -14450,6 +14450,74 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     QCOMPARE(levelOf()->values().first().toInt(), 128);
 }
 
+/* A layer with no level (or colour) yet: the picker opens at 100% (white),
+   and Apply with nothing moved set nothing, so the lights stayed dark. */
+void ShowTreeView_Test::aPickerSetsWhatItShowsWhenThereIsNoneYet()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "One");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 layer = st->addLayer(cue, tgt);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto choose = [&](const QString &key, const QString &text) {
+        // The picker the last button closed goes at the next event loop turn.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMenu menu;
+        view.fillAttributeMenu(&menu, cue, layer, tgt, tgt, key);
+        for (QAction *a : menu.actions())
+            if (a->text() == text)
+            {
+                a->trigger();
+                return true;
+            }
+        return false;
+    };
+    auto look = [&](const QString &key) { return st->cue(cue)->layer(layer)->look(key); };
+    auto press = [&view](const char *name) { view.findChild<QPushButton *>(QLatin1String(name))->click(); };
+    int depth = st->undoDepth();
+
+    // Opened and cancelled: nothing set.
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    QCOMPARE(view.findChild<QSpinBox *>("stPickerLevel")->value(), 100);
+    press("stPickerCancel");
+    QVERIFY(look(KeyDimmer) == nullptr);
+    QCOMPARE(st->undoDepth(), depth);
+
+    // Moved and back to 100: the stage shows the 100; Cancel takes it away.
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    view.findChild<QSpinBox *>("stPickerLevel")->setValue(40);
+    view.findChild<QSpinBox *>("stPickerLevel")->setValue(100);
+    QVERIFY(look(KeyDimmer) != nullptr);
+    QCOMPARE(m_doc->palette(look(KeyDimmer)->palettes.first())->value().toInt(), 255);
+    press("stPickerCancel");
+    QVERIFY(look(KeyDimmer) == nullptr);
+
+    // Applied as it opened: 100%, one undo step.
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    press("stPickerApply");
+    QVERIFY2(look(KeyDimmer) != nullptr, "Apply at 100% set nothing");
+    QCOMPARE(m_doc->palette(look(KeyDimmer)->palettes.first())->value().toInt(), 255);
+    QCOMPARE(st->undoDepth(), depth + 1);
+
+    // A colour the same way: the white it opens on.
+    depth = st->undoDepth();
+    QVERIFY(choose(KeyColour, "Colour…"));
+    press("stPickerApply");
+    QVERIFY2(look(KeyColour) != nullptr, "Apply on white set nothing");
+    QCOMPARE(m_doc->palette(look(KeyColour)->palettes.first())->value().toString().left(7), QString("#ffffff"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+
+    // Set now, so opening and applying it again changes nothing.
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    press("stPickerApply");
+    QCOMPARE(st->undoDepth(), depth + 1);
+}
+
 void ShowTreeView_Test::aSecondNewEffectPaletteStartsAfresh()
 {
     m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
