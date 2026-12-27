@@ -41,6 +41,7 @@ private slots:
     void mode();
     void modes();
     void copy();
+    void saveKeepsALink();
     void saveLoadXML();
 };
 
