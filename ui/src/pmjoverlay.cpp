@@ -13,6 +13,7 @@
 
 #include "pmjoverlay.h"
 #include "controlowners.h"
+#include "boardtransport.h"
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "footerbar.h"
@@ -945,6 +946,12 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
             if (role.index - 1 < targets.size())
             {
                 quint32 fid = targets.at(role.index - 1);
+                // A command half typed: the light goes in its line (UX-92).
+                BoardTransport::StripItem light;
+                light.light = fid;
+                BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+                if (bt != nullptr && bt->typeItem(light, tr("PMJ")))
+                    break;
                 QList<quint32> sel = m_doc->programmer()->programmerSelection();
                 if (sel.contains(fid))
                     sel.removeAll(fid);

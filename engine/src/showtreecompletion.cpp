@@ -1189,6 +1189,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             const Names::Light l = show.light.value(low);
             c.kind = l.kind;
             c.id = l.id;
+            c.set = l.set;
             const int rank = afterLights || !bare ? 3 : partial.isEmpty() ? 4 : 2;
             if (l.kind == FixtureChoice)
             {
@@ -1515,24 +1516,73 @@ QString ShowTreeCommand::tab(const QString &line, const Context &context, QStrin
     return m_tabLast;
 }
 
-QString ShowTreeCommand::placed(const QString &line, ChoiceKind kind, quint32 id, const Context &context) const
+/* After what is typed when it reads as it is ("copy cue 1.0.2 to"), else in
+   place of the word half typed ("copy cue 1.0.2 to 1."). */
+static QStringList placesIn(const QString &line)
 {
-    // After what is typed when it reads as it is ("copy cue 1.0.2 to"), else
-    // in place of the word half typed ("copy cue 1.0.2 to 1.").
     const QString whole = line.trimmed().isEmpty() ? QString() : line.trimmed() + QLatin1Char(' ');
-    const Names show = namesFor(context);
-    const QScopedValueRollback<const QStringList *> once(m_targets, &show.lights);
     QStringList heads { whole };
     const int cut = qMax(line.lastIndexOf(QLatin1Char(' ')),
                          qMax(line.lastIndexOf(QLatin1Char(',')), line.lastIndexOf(QLatin1Char('+'))));
     if (cut + 1 < line.length())
         heads << line.left(cut + 1);
-    for (const QString &head : heads)
-    {
-        const Offer o = offerAt(head, QString(), context, show, Begins);
+    return heads;
+}
+
+bool ShowTreeCommand::Choice::isSame(const Choice &other) const
+{
+    return kind == other.kind && id == other.id && set == other.set
+           && (id != invalidId() || name.compare(other.name, Qt::CaseInsensitive) == 0);
+}
+
+QString ShowTreeCommand::placed(const QString &line, ChoiceKind kind, quint32 id, const Context &context) const
+{
+    Choice what;
+    what.kind = kind;
+    what.id = id;
+    return placed(line, what, context);
+}
+
+QString ShowTreeCommand::placed(const QString &line, const Choice &what, const Context &context) const
+{
+    const Names show = namesFor(context);
+    const QScopedValueRollback<const QStringList *> once(m_targets, &show.lights);
+    for (const Offer &o : offersIn(line, context, show))
         for (int i = 0; i < o.choices.count(); ++i)
-            if (o.choices.at(i).kind == kind && o.choices.at(i).id == id)
+            if (o.choices.at(i).isSame(what))
                 return o.with(i) + QLatin1Char(' ');
-    }
     return QString();
+}
+
+QList<ShowTreeCommand::Offer> ShowTreeCommand::offersIn(const QString &line, const Context &context, const Names &show) const
+{
+    QList<Offer> out;
+    for (const QString &head : placesIn(line))
+        out << offerAt(head, QString(), context, show, Begins);
+    // delete, move: a layer goes in with the word it needs.
+    for (int i = 0, n = int(out.count()); i < n; ++i)
+        for (const Choice &c : out.at(i).choices)
+            if (c.kind == WordChoice && c.name == QLatin1String("layer"))
+            {
+                const QString head = out.at(i).head + QStringLiteral("layer ");
+                out << offerAt(head, QString(), context, show, Begins);
+                break;
+            }
+    return out;
+}
+
+QList<ShowTreeCommand::Choice> ShowTreeCommand::placeable(const QString &line, const Context &context, bool *reads) const
+{
+    const Names show = namesFor(context);
+    const QScopedValueRollback<const QStringList *> once(m_targets, &show.lights);
+    QList<Choice> out;
+    bool any = false;
+    for (const Offer &o : offersIn(line, context, show))
+    {
+        any = any || o.reads;
+        out += o.choices;
+    }
+    if (reads != nullptr)
+        *reads = any;
+    return out;
 }

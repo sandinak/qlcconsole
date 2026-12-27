@@ -37,6 +37,7 @@
 #include "showtreeview.h"
 #include "workbenchcommand.h"
 #include "commandcompleter.h"
+#include "commandclicks.h"
 #include "showlevel.h"
 #include "qlcpalette.h"
 #include "function.h"
@@ -130,6 +131,9 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_syntaxButton->setChecked(syntax);
     connect(m_syntaxButton, &QToolButton::toggled, this, &BuildCommandBar::setSyntaxShown);
     m_completer = new CommandCompleter(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
+    m_clicks = new CommandClicks(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
+    connect(m_clicks, &CommandClicks::typed, this, [this]() { setMessage(QString(), true); });
+    connect(m_clicks, &CommandClicks::refused, this, [this](const QString &why) { setMessage(why, false); });
     connect(m_line, &QLineEdit::returnPressed, this, [this]() {
         if (runLine(m_line->text()))
             m_line->clear();
@@ -138,7 +142,8 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
 
 BuildCommandBar::~BuildCommandBar()
 {
-    delete m_completer;                 // it asks the commander
+    delete m_completer;                 // they ask the commander
+    delete m_clicks;
     delete m_operations;
     delete m_commander;
 }

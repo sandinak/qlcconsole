@@ -40,12 +40,22 @@ QString ShowTreeCommand::typedName(const QString &name, const QStringList &known
         return QString();
     bool quote = name.contains(QLatin1Char(',')) || name.contains(QLatin1Char('+'));
     // Read as something else first: a command's word, an attribute, a value.
-    const QString first = name.section(QLatin1Char(' '), 0, 0).toLower();
-    static const QStringList others { "none", "off", "clear", "in", "to", "stage", "fixture", "thru", "delay", "save" };
-    quote = quote || word(first) != nullptr || !attributeKey(first).isEmpty() || others.contains(first);
-    // Another name goes on from it: "US" and "US Truss".
+    auto isWord = [](const QString &w) {
+        static const QStringList others { "none", "off", "clear", "in", "to", "stage", "fixture", "thru", "delay", "save" };
+        return word(w) != nullptr || !attributeKey(w).isEmpty() || others.contains(w);
+    };
+    quote = quote || isWord(name.section(QLatin1Char(' '), 0, 0).toLower());
+    // Another name goes on from it with what may come next in a line: "US"
+    // and "US Truss" with a Truss, "Cyc" and "Cyc colour" (not "Towers 1").
     for (const QString &n : known)
-        quote = quote || n.startsWith(name + QLatin1Char(' '), Qt::CaseInsensitive);
+    {
+        if (quote || !n.startsWith(name + QLatin1Char(' '), Qt::CaseInsensitive))
+            continue;
+        const QString next = n.mid(name.length() + 1).section(QLatin1Char(' '), 0, 0);
+        quote = isWord(next.toLower()) || std::any_of(known.begin(), known.end(), [&next](const QString &k) {
+            return k.section(QLatin1Char(' '), 0, 0).compare(next, Qt::CaseInsensitive) == 0;
+        });
+    }
     return quote ? QStringLiteral("\"%1\"").arg(name) : name;
 }
 

@@ -78,6 +78,9 @@ private slots:
     /** Surface pages: the Groups page's fader picks the group up before it
      *  moves it (Q299); a page with no jobs yet lights its key dim. */
     void theGroupsFaderPicksUpAndAnEmptyPageIsDim();
+    /** UX-92: with a command half typed in Build, Select N puts light N of
+     *  the open scene in the line and selects nothing; else as before. */
+    void selectPutsALightInAHalfTypedCommand();
     /** Board Q369: the PMJ's O follows the Blackout key guard -- one press
      *  in Design, held 1 s in Operate (the footer shows it arming), and the
      *  setting's other two choices; a board pulled while O is held does

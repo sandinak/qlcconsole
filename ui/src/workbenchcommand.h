@@ -35,6 +35,7 @@ class QMimeData;
 class QLabel;
 class Doc;
 class CommandCompleter;
+class CommandClicks;
 class AiCommandLine;
 
 /** @addtogroup ui_functions
@@ -85,6 +86,9 @@ public:
     QLineEdit *line() const { return m_line; }
     /** Tab, and the list of choices over the line. */
     CommandCompleter *completer() const { return m_completer; }
+    /** Clicks in Build's lists, and a board's SELECT, into a half-typed
+     *  line (UX-92). */
+    CommandClicks *clicks() const { return m_clicks; }
     OperationRegistry *operations() const { return m_operations; }
     /** The message under the line (the last result). */
     QString message() const;
@@ -122,6 +126,7 @@ private:
     QToolButton *m_syntaxButton = nullptr;
     QTextBrowser *m_help = nullptr;
     CommandCompleter *m_completer = nullptr;
+    CommandClicks *m_clicks = nullptr;
     ShowTreeCommand::BuildEdit m_tabEdit;   //!< Tab's own: nothing is put in it
     /* AI Assist in the line (null without QLC_AI_ASSIST). Declared either
        way: QLC_AI_ASSIST is the ui library's own define, so a test built

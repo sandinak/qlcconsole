@@ -5744,6 +5744,92 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+/* A command half typed in the window (UX-92): SEL puts its strip in the line
+   and the jog steps the cue there; lamps say what fits; every other key, and
+   both once the line is done, do what they did. */
+void SurfaceSim_Test::selectAndTheJogGoIntoAHalfTypedCommand()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    QSignalSpy said(bt, &BoardTransport::said);
+    int opened = 0, stepped = 0;
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&opened](quint32, quint32) { ++opened; };
+    bt->setEditHandler(h);
+    bool typing = false, fits = true;
+    QList<BoardTransport::StripItem> put;
+    BoardTransport::TypingHandler t;
+    t.active = [&typing]() { return typing; };
+    t.fits = [&fits](const BoardTransport::StripItem &) { return fits; };
+    t.put = [&put](const BoardTransport::StripItem &item) {
+        put << item;
+        return QStringLiteral("delete Towers");
+    };
+    t.step = [&stepped](int steps) { stepped += steps; };
+    bt->setTypingHandler(t);
+    const auto letGo = qScopeGuard([bt]() {
+        bt->clearEditHandler();
+        bt->setTypingHandler(BoardTransport::TypingHandler());
+    });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, layer1 = list->cues.at(0).layers.first().id;
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+
+    // Begun: SEL is lit where the strip fits, dark where it doesn't.
+    typing = true;
+    bt->typingChanged();
+    settle();
+    QCOMPARE(xt.lamp(128u + kXtSel1), 127);
+    QCOMPARE(xt.lamp(128u + kXtMute1), 127);
+    fits = false;
+    bt->typingChanged();
+    settle();
+    QCOMPARE(xt.lamp(128u + kXtSel1), 0);
+    QCOMPARE(xt.lamp(128u + kXtMute1), 127);
+    fits = true;
+
+    // SEL: into the line; no light selected, nothing opened.
+    QVERIFY(xtKey(xt, kXtSel1));
+    QCOMPARE(put.size(), 1);
+    QCOMPARE(put.first().cue, c1);
+    QCOMPARE(put.first().layer, layer1);
+    QCOMPARE(opened, 0);
+    QVERIFY(m_doc->programmerSelection().isEmpty());
+    QCOMPARE(lastSaid(said), QStringLiteral("X-Touch: delete Towers"));
+    // A strip with nothing on it says so, as ever.
+    QVERIFY(xtKey(xt, kXtSel1 + 1));
+    QCOMPARE(put.size(), 1);
+    // The jog steps the line's cue, not the selection.
+    QVERIFY(xt.cc(1, 60, 1));
+    QVERIFY(xt.cc(1, 60, 2));
+    QVERIFY(xt.cc(1, 60, 65));
+    QCOMPARE(stepped, 2);
+    QCOMPARE(bt->editCue(), c1);
+    // MUTE keeps its job.
+    QVERIFY(xtKey(xt, kXtMute1));
+    QVERIFY(st->isPreviewMuted(c1, layer1));
+    QVERIFY(xtKey(xt, kXtMute1));
+    QCOMPARE(put.size(), 1);
+
+    // Done: SEL opens the layer again, the jog steps the cues.
+    typing = false;
+    bt->typingChanged();
+    settle();
+    QVERIFY(xtKey(xt, kXtSel1));
+    QCOMPARE(opened, 1);
+    QCOMPARE(put.size(), 1);
+    QVERIFY(xt.cc(1, 60, 1));
+    QCOMPARE(bt->editCue(), list->cues.at(1).id);
+    QCOMPARE(stepped, 2);
+}
+
 namespace
 {
 /* The last Mackie Control message of @p prefix's kind sent to a board:

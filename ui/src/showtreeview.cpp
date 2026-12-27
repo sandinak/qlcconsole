@@ -137,6 +137,7 @@
 #include "previewkeep.h"
 #include "editkeys.h"
 #include "changejournal.h"
+#include "commandclicks.h"
 #include "commandcompleter.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
@@ -4221,6 +4222,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         reload();
     });
 
+    setupCommandClicks();
     mirrorFormTips(m_listForm);
     mirrorFormTips(m_cueForm);
     reload();
@@ -4251,7 +4253,8 @@ ShowTreeView::~ShowTreeView()
     if (s_instance == this)
         s_instance = nullptr;
     delete m_operations;
-    delete m_completer;                 // it asks the commander
+    delete m_completer;                 // they ask the commander
+    delete m_clicks;
     delete m_commander;
 }
 

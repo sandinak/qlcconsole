@@ -342,6 +342,10 @@ public:
         QString lights;     //!< a layer's (ShowTree::Target::signature())
         /** Of the selected cue: a layer it has, a palette on the layer now. */
         bool here = false;
+        bool set = false;   //!< a group set, not a group: @a id is the set's
+
+        /** The same thing: by its number, or, where it has none, its name. */
+        bool isSame(const Choice &other) const;
     };
     struct Word;
     /** What Tab has for a line, likeliest first. */
@@ -380,6 +384,11 @@ public:
      *  in place of the word half typed -- as a click on it in the tree or
      *  the Library means it. Empty: it can't stand there. */
     QString placed(const QString &line, ChoiceKind kind, quint32 id, const Context &context) const;
+    QString placed(const QString &line, const Choice &what, const Context &context) const;
+    /** All that placed() could put in @a line: what a click can say there.
+     *  @a reads (when given): the line, or the line less its last word, is
+     *  one the grammar takes. */
+    QList<Choice> placeable(const QString &line, const Context &context, bool *reads = nullptr) const;
 
     /** Tab: @a line with its last word completed as far as it is the same
      *  in every word that begins so (or whole, when one only fits);
@@ -531,6 +540,8 @@ private:
     Place placeOf(const QString &head, const Context &context, const Names &show, const Reading &reading) const;
     Offer offerAt(const QString &head, const QString &partial, const Context &context, const Names &show,
                   Match match) const;
+    /** What may stand where @a line is, or in place of its last word. */
+    QList<Offer> offersIn(const QString &line, const Context &context, const Names &show) const;
     static QString typeIn(const Place &place, const Reading &reading);
     /** What candidates() finds, with what each name is. */
     bool read(const QString &head, const Context &context, Reading *out) const;

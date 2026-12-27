@@ -1466,6 +1466,8 @@ void BoardTransport::pressStrip(quint32 universe, const SurfaceLayout &l, quint3
     if (mode(universe) == Cues)
     {
         const int i = int(s.sel.indexOf(channel));
+        if (typeStrip(universe, l, i))
+            return;
         FixtureGroup *group = m_doc->fixtureGroup(stripGroup(universe, i));
         ProgrammerController *pc = m_doc->programmer();
         if (group == nullptr || pc == nullptr)

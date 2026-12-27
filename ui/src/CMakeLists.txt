@@ -296,6 +296,7 @@ add_library(${module_name}
     loadbreakdown.cpp loadbreakdown.h
     programmingoutline.cpp programmingoutline.h
     treefold.cpp treefold.h
+    commandclicks.cpp commandclicks.h
     commandcompleter.cpp commandcompleter.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
@@ -309,7 +310,7 @@ add_library(${module_name}
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h

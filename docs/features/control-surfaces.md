@@ -2027,6 +2027,22 @@ shows the text.
 | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
 | **▲** | back out to the cue's layers |
 
+#### SELECT and the jog in a typed command
+
+While a command is half typed in the Show Tree's or Build's command line
+([Clicks into a half-typed command](show-tree.md#clicks-into-a-half-typed-command)),
+**SEL** puts what its strip is in the line instead of selecting it: in Cues
+the group it masters; in Show Tree and Build mode the layer or the hit;
+inside a layer, the light. SEL is lit on the strips that can go there next
+and dark on the others. In Show Tree mode the **jog** steps the cue number
+the line ends with. On the PMJ Blackout X1, **Select 1** to **10** put the
+lights of the scene open in Build in the line. So: type `copy layer `, press SEL under Towers, type
+`to `, turn the jog to the cue, Enter.
+
+Only SEL and the jog do this, on the X-Touch, the iCON P1-M and the PMJ
+Blackout X1, and only in Design with the keyboard in the line. GO, STOP, the hit and hazard keys, MUTE, SOLO and the
+faders keep their jobs, and with nothing typed so do SEL and the jog.
+
 **A cue's hits (0.7).** After the cue's layers, each of its own hits
 has a strip (**H1** first), yellow, its name on top and its level below;
 page over with **BANK** / **CHANNEL** to reach them. Yellow in Cues mode

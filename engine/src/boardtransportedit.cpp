@@ -332,6 +332,8 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     const int rec = int(s.rec.indexOf(channel));
     const int strip = qMax(qMax(sel, mute), qMax(solo, rec));
     const QString key = sel >= 0 ? tr("SEL %1") : mute >= 0 ? tr("MUTE %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
+    if (sel >= 0 && typeStrip(universe, l, sel))
+        return;
     // A target's strip: REC is Record Moves in Cue (boardtransportmoves.cpp).
     if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone && stripHit(universe, strip) == kNone
             && stripMove(universe, strip) != kNone)
@@ -581,6 +583,11 @@ void BoardTransport::flashEnter(quint32 universe)
 
 void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps)
 {
+    if (isTyping() && m_typing.step)
+    {
+        m_typing.step(steps);
+        return;
+    }
     ShowTreeController *st = m_doc->showTree();
     const quint32 cue = editCue();
     const CueList *list = st != nullptr ? st->listOfCue(cue) : nullptr;

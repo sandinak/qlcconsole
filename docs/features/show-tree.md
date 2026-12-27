@@ -2804,6 +2804,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   words for that. Click them to put them in the line, to run again or change.
   It says nothing when no single line does all of it, and nothing about what
   you typed yourself.
+- **Click what you'd type next.** While a command is half typed, a click
+  puts a name in it ([below](#clicks-into-a-half-typed-command)).
 
 | Type | Does |
 |---|---|
@@ -2961,6 +2963,35 @@ with another name or holds a `,` or `+`.
 `frost` and `iris` (all Focus / Frost / Iris); `strobe` (Shutter); `fx`
 (effect); `fn` (function); `grouping`; `cue-only`; `cue new`; `pal`
 (palette); and `layer` before a group.
+
+### Clicks into a half-typed command
+
+Type `skip ` and click a cue in the tree: the line reads `skip 1.0.3`. While
+the line has text and the keyboard is in it, a click names a thing instead of
+selecting it, so the cue you are editing stays selected and stays on stage.
+With nothing typed, every click does what it always did.
+
+| Click | In the line |
+|---|---|
+| A cue, a hit, a song, a cue list, a production | Its number or name |
+| A layer, in the tree | The layer, else its groups, else its cue: whichever the command can take |
+| A group, light, palette, function, reusable, target or blocking, in the Library | Its name. A palette after a group brings its own word: `Towers`, then a click on Blue, is `Towers colour Blue` |
+| Another one straight after | Takes the first one's place |
+| **⇧-click** another cue | `thru` it. An earlier cue starts the run instead |
+| **⌘-click** another cue (Ctrl on Windows and Linux) | `, ` and that one too |
+
+The line's ground is tinted while clicks go in it, and what can't go there
+next is faint. Clicked all the same, it says what the command needs: *This
+needs a cue. Esc stops.* **Enter** runs the line; **Esc**, or a click
+anywhere but the tree and the Library, and clicks select again. A drag, a
+double-click, a right-click and the arrows that open a row work as ever.
+
+A board does it too: a strip's **SELECT** puts its layer, hit, light or group
+in the line, and the X-Touch's jog steps the cue number
+([Control surfaces](control-surfaces.md#select-and-the-jog-in-a-typed-command)).
+The command bar in Build takes clicks on its palettes, effects, groups and
+lights the same way. All of it is for Design: in Operate a click never waits
+for a line.
 
 ### Help
 

@@ -1121,6 +1121,9 @@ public:
     /** Where a typed command line runs: the selected production, list,
      *  cue and layers. */
     ShowTreeCommand::Context commandContext();
+    /** Clicks, and a board's SELECT and jog, into a half-typed command
+     *  (UX-92, showtreeclicks.cpp). */
+    class CommandClicks *commandClicks() const { return m_clicks; }
     /** What the line under the command line says now. */
     QString commandMessage() const;
     QLineEdit *commandLine() const { return m_command; }
@@ -2020,6 +2023,9 @@ private:
     class AiCommandLine *m_ai = nullptr;
     /** Tab in the command line, and the list of choices it opens over it. */
     class CommandCompleter *m_completer = nullptr;
+    /** Clicks in the tree and the Library into a half-typed command. */
+    class CommandClicks *m_clicks = nullptr;
+    void setupCommandClicks();
     QStringList m_commandHistory;
     QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;

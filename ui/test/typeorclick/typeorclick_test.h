@@ -28,10 +28,13 @@ class QWidget;
 class Doc;
 class ShowTreeView;
 class SeveralCuesPage;
+class QTreeWidgetItem;
+class QTreeWidget;
 class ShowTreeController;
 
 /* Type it or click it (UX-92) in the Show Tree's window: the page for several
-   cues, and the line that could have been typed after what the mouse did.
+   cues, the line that could have been typed after what the mouse did, and
+   clicks and a board's SELECT into a half-typed line.
    Which line says which change is engine/test/showtreecues's. */
 class TypeOrClick_Test final : public QObject
 {
@@ -56,7 +59,26 @@ private slots:
     void itGoesWithTheNextChange();
     void nothingWithTheCommandLineHidden();
 
+    void aClickGoesIntoAHalfTypedLine();
+    void withNothingTypedAClickSelects();
+    void clickAgainTakesItsPlace();
+    void shiftIsThruAndCommandAdds();
+    void aLayerAGroupAndAPalette();
+    void whatDoesNotFitSaysWhatDoes();
+    void dragsAndDoubleClicksAreAsTheyWere();
+    void theJogStepsTheCue();
+    void aStripsSelectGoesIn();
+    void notInOperate();
+    void inBuildToo();
+
 private:
+    /** The row of @a kind and @a id; a layer's or a Library row's as well. */
+    QTreeWidgetItem *row(QTreeWidget *tree, int kind, quint32 id) const;
+    void click(QTreeWidget *tree, QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier);
+    void clickCue(const QString &number, Qt::KeyboardModifiers mods = Qt::NoModifier);
+    /** Type @a text in the command line, in place of what is there. */
+    void type(const QString &text);
+    QString line() const;
     quint32 cue(const QString &number) const;
     /** Select cues @a numbers, the last the current one. */
     void select(const QStringList &numbers);
@@ -74,7 +96,7 @@ private:
     ShowTreeView *m_view = nullptr;
     SeveralCuesPage *m_page = nullptr;
     quint32 m_list = 0;
-    quint32 m_towers = 0;
+    quint32 m_towers = 0, m_cyc = 0, m_blue = 0;
 };
 
 #endif

@@ -279,6 +279,7 @@ private slots:
      *  selection (never GO), MUTE is the preview's Mute; the mode key
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void selectAndTheJogGoIntoAHalfTypedCommand();
     void theXTouchsFaderStaysWhereTheHandLeftIt();
     /** SURFACE_STATE_COLOURS.md §1-2 (approved 2026-12-16): each strip's
      *  state, one mapping for every board -- own (white, its level),

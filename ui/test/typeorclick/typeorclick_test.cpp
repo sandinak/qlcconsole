@@ -30,7 +30,10 @@
 #include <QMenu>
 #include <QtTest>
 
+#include "programmingmanager.h"
+#include "workbenchcommand.h"
 #include "showtreecontroller.h"
+#include "commandclicks.h"
 #include "severalcuespage.h"
 #include "fixturegroup.h"
 #include "showtreeview.h"
@@ -60,7 +63,7 @@ void TypeOrClick_Test::init()
         return g->id();
     };
     m_towers = group("Towers", 0);
-    group("Cyc", 8);
+    m_cyc = group("Cyc", 8);
     auto palette = [this](QLCPalette::PaletteType type, const QString &name, const QVariant &value) {
         QLCPalette *p = new QLCPalette(type, m_doc);
         p->setName(name);
@@ -68,7 +71,7 @@ void TypeOrClick_Test::init()
         m_doc->addPalette(p);
         return p->id();
     };
-    const quint32 blue = palette(QLCPalette::Color, "Blue", QLCPalette::colorToString(QColor("#0000ff"), QColor(Qt::black)));
+    m_blue = palette(QLCPalette::Color, "Blue", QLCPalette::colorToString(QColor("#0000ff"), QColor(Qt::black)));
     palette(QLCPalette::Color, "Red", QLCPalette::colorToString(QColor("#ff0000"), QColor(Qt::black)));
     palette(QLCPalette::Dimmer, "Half", 128);
 
@@ -78,7 +81,7 @@ void TypeOrClick_Test::init()
         m_st->addCueNumbered(m_list, n, QString());
     Target towers;
     towers.groups << m_towers;
-    m_st->setTargetLook(cue("1.0.2"), towers, m_st->lookForPalette(blue));
+    m_st->setTargetLook(cue("1.0.2"), towers, m_st->lookForPalette(m_blue));
     Cue c = *m_st->cue(cue("1.0.3"));
     c.fadeIn = 4000;
     m_st->setCue(c);
@@ -291,14 +294,18 @@ void TypeOrClick_Test::oneLookOnAGroupInAllOfThem()
     set->click();
     QCOMPARE(m_st->undoDepth(), steps + 1);
     QCOMPARE(m_view->typedLine(), QString("cue 1.0.2 thru 1.0.4 Towers colour Red"));
+    // All of them play it: the first has it, the ones after track it in.
+    auto plays = [this](const char *n) {
+        ResolvedCue c;
+        if (!m_st->resolvedCue(cue(n), &c) || c.layers.count() != 1)
+            return QString("%1 layers").arg(c.layers.count());
+        const Look look = c.layers.first().values.value(KeyColour).look;
+        return look.none || look.palettes.isEmpty() ? QString("none") : m_doc->palette(look.palettes.first())->name();
+    };
     for (const char *n : { "1.0.2", "1.0.3", "1.0.4" })
-    {
-        const Cue *c = m_st->cue(cue(n));
-        QCOMPARE(c->layers.count(), 1);
-        const Look *look = c->layers.first().look(KeyColour);
-        QVERIFY(look != nullptr && look->palettes.count() == 1);
-        QCOMPARE(m_doc->palette(look->palettes.first())->name(), QString("Red"));
-    }
+        QCOMPARE(plays(n), QString("Red"));
+    QCOMPARE(m_st->cue(cue("1.0.2"))->layers.count(), 1);
+    QCOMPARE(m_st->cue(cue("1.0.3"))->layers.count(), 0);
     // Still there to set the next one, and no Shutter: a strobe is an effect.
     QVERIFY(m_page->isVisible());
     QCOMPARE(find<QComboBox>("stSeveralPalette")->currentText(), QString("Red"));
@@ -306,7 +313,8 @@ void TypeOrClick_Test::oneLookOnAGroupInAllOfThem()
     choose("stSeveralPalette", "None (off here)");
     set->click();
     QCOMPARE(m_view->typedLine(), QString("cue 1.0.2 thru 1.0.4 Towers colour none"));
-    QVERIFY(m_st->cue(cue("1.0.3"))->layers.first().look(KeyColour)->none);
+    for (const char *n : { "1.0.2", "1.0.3", "1.0.4" })
+        QCOMPARE(plays(n), QString("none"));
 }
 
 void TypeOrClick_Test::severalHits()
@@ -424,6 +432,318 @@ void TypeOrClick_Test::nothingWithTheCommandLineHidden()
     m_st->setCuesSkipped({ cue("1.0.4") }, true);
     QCoreApplication::processEvents();
     QCOMPARE(m_view->typedLine(), QString());
+}
+
+/****************************************************************************
+ * Clicks into a half-typed line
+ ****************************************************************************/
+
+QTreeWidgetItem *TypeOrClick_Test::row(QTreeWidget *tree, int kind, quint32 id) const
+{
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind && (*it)->data(0, ShowTreeView::IdRole).toUInt() == id)
+            return *it;
+    return nullptr;
+}
+
+void TypeOrClick_Test::click(QTreeWidget *tree, QTreeWidgetItem *item, Qt::KeyboardModifiers mods)
+{
+    QVERIFY(item != nullptr);
+    tree->scrollToItem(item);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, mods, tree->visualItemRect(item).center());
+}
+
+void TypeOrClick_Test::clickCue(const QString &number, Qt::KeyboardModifiers mods)
+{
+    click(m_view->tree(), row(m_view->tree(), ShowTreeView::CueNode, cue(number)), mods);
+}
+
+void TypeOrClick_Test::type(const QString &text)
+{
+    m_view->commandLine()->setFocus();
+    m_view->commandLine()->clear();
+    QTest::keyClicks(m_view->commandLine(), text);
+    QVERIFY(m_view->commandLine()->hasFocus());
+}
+
+QString TypeOrClick_Test::line() const
+{
+    return m_view->commandLine()->text();
+}
+
+void TypeOrClick_Test::aClickGoesIntoAHalfTypedLine()
+{
+    select({ "1.0.1" });
+    type("skip ");
+    QVERIFY(m_view->commandClicks()->isActive());
+    clickCue("1.0.3");
+    QCOMPARE(line(), QString("skip 1.0.3 "));
+    // The cue being edited stays selected, the keyboard in the line.
+    QCOMPARE(m_view->currentId(), cue("1.0.1"));
+    QVERIFY(m_view->commandLine()->hasFocus());
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QVERIFY(m_st->cue(cue("1.0.3"))->skip);
+    QVERIFY(!m_st->cue(cue("1.0.1"))->skip);
+
+    // In place of the word half typed, too.
+    type("unskip 1.");
+    clickCue("1.0.3");
+    QCOMPARE(line(), QString("unskip 1.0.3 "));
+}
+
+void TypeOrClick_Test::withNothingTypedAClickSelects()
+{
+    select({ "1.0.1" });
+    type(QString());
+    QVERIFY(!m_view->commandClicks()->isActive());
+    clickCue("1.0.3");
+    QCOMPARE(line(), QString());
+    QCOMPARE(m_view->currentId(), cue("1.0.3"));
+    // A line left standing with the keyboard elsewhere is nobody's.
+    type("skip ");
+    m_view->tree()->setFocus();
+    QCoreApplication::processEvents();
+    QVERIFY(!m_view->commandClicks()->isActive());
+    clickCue("1.0.4");
+    QCOMPARE(line(), QString("skip "));
+    QCOMPARE(m_view->currentId(), cue("1.0.4"));
+    // Nor is one that is no command.
+    type("make the towers blue ");
+    clickCue("1.0.2");
+    QCOMPARE(line(), QString("make the towers blue "));
+    QCOMPARE(m_view->currentId(), cue("1.0.2"));
+}
+
+void TypeOrClick_Test::clickAgainTakesItsPlace()
+{
+    select({ "1.0.1" });
+    type("skip ");
+    clickCue("1.0.3");
+    clickCue("1.0.4");
+    QCOMPARE(line(), QString("skip 1.0.4 "));
+    // Once something is typed after it, it stays.
+    QTest::keyClicks(m_view->commandLine(), "thru ");
+    clickCue("1.0.5");
+    QCOMPARE(line(), QString("skip 1.0.4 thru 1.0.5 "));
+}
+
+void TypeOrClick_Test::shiftIsThruAndCommandAdds()
+{
+    select({ "1.0.1" });
+    type("skip ");
+    clickCue("1.0.2");
+    clickCue("1.0.4", Qt::ShiftModifier);
+    QCOMPARE(line(), QString("skip 1.0.2 thru 1.0.4 "));
+    // Again: the other end moves.
+    clickCue("1.0.5", Qt::ShiftModifier);
+    QCOMPARE(line(), QString("skip 1.0.2 thru 1.0.5 "));
+    // An earlier one: the run goes from it.
+    type("skip ");
+    clickCue("1.0.4");
+    clickCue("1.0.2", Qt::ShiftModifier);
+    QCOMPARE(line(), QString("skip 1.0.2 thru 1.0.4 "));
+
+    type("skip ");
+    clickCue("1.0.1");
+    clickCue("1.0.3", Qt::ControlModifier);
+    clickCue("1.0.5", Qt::ControlModifier);
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QVERIFY(m_st->cue(cue("1.0.1"))->skip && m_st->cue(cue("1.0.3"))->skip && m_st->cue(cue("1.0.5"))->skip);
+    QVERIFY(!m_st->cue(cue("1.0.2"))->skip && !m_st->cue(cue("1.0.4"))->skip);
+}
+
+void TypeOrClick_Test::aLayerAGroupAndAPalette()
+{
+    QTreeWidget *library = m_view->library();
+    // From the Library: a group, its attribute's word with the palette.
+    select({ "1.0.4" });
+    type("cy");
+    click(library, row(library, ShowTreeView::LibGroup, m_cyc));
+    QCOMPARE(line(), QString("Cyc "));
+    click(library, row(library, ShowTreeView::LibPalette, m_blue));
+    QCOMPARE(line(), QString("Cyc colour Blue "));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QCOMPARE(m_st->cue(cue("1.0.4"))->layers.count(), 1);
+    QCOMPARE(m_st->cue(cue("1.0.4"))->layers.first().target.groups, QList<quint32>({ m_cyc }));
+
+    // A layer of the selected cue, by its row.
+    select({ "1.0.2" });
+    const quint32 layer = m_st->cue(cue("1.0.2"))->layers.first().id;
+    type("delete ");
+    click(m_view->tree(), row(m_view->tree(), ShowTreeView::LayerNode, layer));
+    QCOMPARE(line(), QString("delete layer Towers "));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QVERIFY(m_st->cue(cue("1.0.2"))->layers.isEmpty());
+    QCOMPARE(m_st->cueList(m_list)->cues.count(), 5);
+
+    // Another cue's layer is not that cue: delete must not take it.
+    row(m_view->tree(), ShowTreeView::CueNode, cue("1.0.4"))->setExpanded(true);
+    const quint32 other = m_st->cue(cue("1.0.4"))->layers.first().id;
+    Target towers;
+    towers.groups << m_towers;
+    m_st->setTargetLook(cue("1.0.2"), towers, m_st->lookForPalette(m_blue));
+    select({ "1.0.2" });
+    type("delete ");
+    click(m_view->tree(), row(m_view->tree(), ShowTreeView::LayerNode, other));
+    QCOMPARE(line(), QString("delete "));
+    QVERIFY2(said().contains("Esc stops"), qPrintable(said()));
+    // Where only a cue fits, it is its cue.
+    type("skip ");
+    click(m_view->tree(), row(m_view->tree(), ShowTreeView::LayerNode, other));
+    QCOMPARE(line(), QString("skip 1.0.4 "));
+}
+
+void TypeOrClick_Test::whatDoesNotFitSaysWhatDoes()
+{
+    QTreeWidget *library = m_view->library();
+    select({ "1.0.1" });
+    type("skip ");
+    QTreeWidgetItem *cyc = row(library, ShowTreeView::LibGroup, m_cyc);
+    QVERIFY(m_view->commandClicks()->isFaint(library, cyc));
+    QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(),
+                                              row(m_view->tree(), ShowTreeView::CueNode, cue("1.0.3"))));
+    click(library, cyc);
+    QCOMPARE(line(), QString("skip "));
+    QCOMPARE(said(), QString("This needs a cue. Esc stops."));
+    QVERIFY(m_view->commandLine()->hasFocus());
+    QVERIFY(!cyc->isSelected());
+    // Something that fits: the message goes.
+    clickCue("1.0.3");
+    QCOMPARE(line(), QString("skip 1.0.3 "));
+    QCOMPARE(said(), QString());
+    // The next cue clicked takes its place, or is added: not faded.
+    QTreeWidgetItem *fourth = row(m_view->tree(), ShowTreeView::CueNode, cue("1.0.4"));
+    QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(), fourth));
+    QVERIFY(m_view->commandClicks()->fits(CommandClicks::way(ShowTreeCommand::CueChoice, cue("1.0.4"))));
+    QVERIFY(m_view->commandClicks()->isFaint(library, cyc));
+
+    const QString shots = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!shots.isEmpty())
+        m_view->grab().save(shots + QStringLiteral("/click-into-a-command.png"));
+
+    // Typed, not clicked: a click alone can't go on from it, ⌘ or ⇧ can.
+    type("skip 1.0.2 ");
+    QVERIFY(!m_view->commandClicks()->fits(CommandClicks::way(ShowTreeCommand::CueChoice, cue("1.0.4"))));
+    QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(), fourth));
+    QVERIFY(m_view->commandClicks()->isFaint(library, cyc));
+
+    // Esc: out of it; the line stands, the rows are back.
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    QCoreApplication::processEvents();
+    QVERIFY(!m_view->commandClicks()->isActive());
+    QVERIFY(!m_view->commandClicks()->isFaint(library, cyc));
+}
+
+void TypeOrClick_Test::dragsAndDoubleClicksAreAsTheyWere()
+{
+    QTreeWidget *tree = m_view->tree();
+    select({ "1.0.1" });
+    type("skip ");
+    QTreeWidgetItem *third = row(tree, ShowTreeView::CueNode, cue("1.0.3"));
+    tree->scrollToItem(third);
+    const QPoint at = tree->visualItemRect(third).center();
+    // Moved past a click's wobble, the row has its press: selected, to drag.
+    QTest::mousePress(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(m_view->currentId(), cue("1.0.1"));
+    QMouseEvent wobble(QEvent::MouseMove, at + QPointF(1, 0), tree->viewport()->mapToGlobal(at + QPointF(1, 0)),
+                       Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &wobble);
+    QCOMPARE(m_view->currentId(), cue("1.0.1"));
+    const QPointF off(QApplication::startDragDistance() + 1, 0);
+    CommandClicks *clicks = m_view->commandClicks();
+    QSignalSpy typed(clicks, &CommandClicks::typed);
+    QMouseEvent move(QEvent::MouseMove, at + off, tree->viewport()->mapToGlobal(at + off), Qt::NoButton, Qt::NoButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &move);
+    QCOMPARE(m_view->currentId(), cue("1.0.3"));
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(typed.count(), 0);
+    QCOMPARE(line(), QString("skip "));
+
+    // A double-click is a double-click: nothing left in the line.
+    select({ "1.0.1" });
+    type("skip ");
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(line(), QString("skip 1.0.3 "));
+    QTest::mouseDClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(line(), QString("skip "));
+    QCOMPARE(m_view->currentId(), cue("1.0.3"));
+}
+
+void TypeOrClick_Test::theJogStepsTheCue()
+{
+    CommandClicks *clicks = m_view->commandClicks();
+    select({ "1.0.2" });
+    type("copy times to ");
+    QVERIFY(clicks->step(1));
+    QCOMPARE(line(), QString("copy times to 1.0.3 "));
+    QVERIFY(clicks->step(2));
+    QCOMPARE(line(), QString("copy times to 1.0.5 "));
+    QVERIFY(clicks->step(1));
+    QCOMPARE(line(), QString("copy times to 1.0.5 "));
+    QVERIFY(clicks->step(-1));
+    QCOMPARE(line(), QString("copy times to 1.0.4 "));
+    QCOMPARE(m_view->currentId(), cue("1.0.2"));
+    type(QString());
+    QVERIFY(!clicks->step(1));
+}
+
+void TypeOrClick_Test::aStripsSelectGoesIn()
+{
+    CommandClicks *clicks = m_view->commandClicks();
+    select({ "1.0.2" });
+    type("delete ");
+    BoardTransport::StripItem layer, group, light;
+    layer.cue = cue("1.0.2");
+    layer.layer = m_st->cue(cue("1.0.2"))->layers.first().id;
+    group.group = m_cyc;
+    light.light = m_doc->fixtureGroup(m_cyc)->fixtureList().first();
+    QVERIFY(clicks->fits(clicks->stripWays(layer)));
+    QVERIFY(!clicks->fits(clicks->stripWays(group)));
+    QVERIFY(clicks->put(clicks->stripWays(group)));
+    QVERIFY(clicks->said().contains("Esc stops"));
+    QVERIFY(clicks->put(clicks->stripWays(layer)));
+    QCOMPARE(clicks->said(), QString("delete layer Towers"));
+
+    type("cy");
+    QVERIFY(clicks->put(clicks->stripWays(group)));
+    QCOMPARE(line(), QString("Cyc "));
+    QVERIFY(clicks->put(clicks->stripWays(light)));
+    QCOMPARE(line(), QString("Cyc 1 "));
+}
+
+void TypeOrClick_Test::notInOperate()
+{
+    select({ "1.0.1" });
+    type("skip ");
+    QVERIFY(m_view->commandClicks()->isActive());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!m_view->commandClicks()->isActive());
+    QVERIFY(!m_view->commandClicks()->put(CommandClicks::way(ShowTreeCommand::CueChoice, cue("1.0.3"))));
+    QCOMPARE(line(), QString("skip "));
+    m_doc->setMode(Doc::Design);
+}
+
+void TypeOrClick_Test::inBuildToo()
+{
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&build));
+    QLineEdit *command = build.commandBar()->line();
+    command->setFocus();
+    QTest::keyClicks(command, "To");
+    QTRY_VERIFY(command->hasFocus());
+    CommandClicks *clicks = build.commandBar()->clicks();
+    QVERIFY(clicks->isActive());
+    QVERIFY(clicks->put(CommandClicks::way(ShowTreeCommand::GroupChoice, m_towers)));
+    QCOMPARE(command->text(), QString("Towers "));
+    QVERIFY(clicks->put(CommandClicks::way(ShowTreeCommand::PaletteChoice, m_blue)));
+    QCOMPARE(command->text(), QString("Towers colour Blue "));
+    // Its line is no cue's.
+    command->setText("Towers ");
+    QVERIFY(clicks->put(CommandClicks::way(ShowTreeCommand::CueChoice, cue("1.0.1"))));
+    QCOMPARE(command->text(), QString("Towers "));
 }
 
 QTEST_MAIN(TypeOrClick_Test)

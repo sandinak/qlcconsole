@@ -85,6 +85,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "commandclicks.h"
 #include "treekeepview.h"
 #include "collectioneditor.h"
 #include "efxeditor.h"
@@ -298,6 +299,26 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         QShortcut *colon = new QShortcut(QKeySequence(QStringLiteral(":")), m_outline);
         colon->setContext(Qt::WidgetShortcut);
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
+        // A click on a palette, an effect, a group or a light goes into a half-typed line (UX-92).
+        CommandClicks *clicks = m_commandBar->clicks();
+        clicks->watch(m_paletteTree, [this](const QTreeWidgetItem *item) {
+            const quint32 id = m_paletteTree->itemPaletteId(item);
+            return id == QLCPalette::invalidId() ? CommandClicks::Ways()
+                                                 : CommandClicks::way(ShowTreeCommand::PaletteChoice, id);
+        });
+        clicks->watch(m_effectsList, [clicks](const QTreeWidgetItem *item) {
+            const quint32 id = item->data(0, EffectsList::IdRole).toUInt();
+            const int kind = item->data(0, EffectsList::KindRole).toInt();
+            return kind == EffectsList::PaletteItem ? CommandClicks::way(ShowTreeCommand::PaletteChoice, id)
+                   : kind == EffectsList::FunctionItem ? clicks->functionWays(id) : CommandClicks::Ways();
+        });
+        clicks->watch(m_fixGroupSource, [](const QTreeWidgetItem *item) {
+            const quint32 id = item->data(0, FixtureGroupSource::IdRole).toUInt();
+            const int kind = item->data(0, FixtureGroupSource::KindRole).toInt();
+            return kind == FixtureGroupSource::GroupNode ? CommandClicks::way(ShowTreeCommand::GroupChoice, id)
+                   : kind == FixtureGroupSource::FixtureNode ? CommandClicks::way(ShowTreeCommand::FixtureChoice, id)
+                                                             : CommandClicks::Ways();
+        });
     }
 
     /* "Building a look" is no longer a dialog on first run (UX-30): the
