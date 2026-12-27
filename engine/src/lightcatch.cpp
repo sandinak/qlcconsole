@@ -213,6 +213,14 @@ static void nearest(const QVector3D &p, const QVector3D &u, float sMax,
     t = qBound(tMin, b * s + e, tMax);
 }
 
+/** share() by the distance squared: most of a wall of pixels is out of a
+ *  beam's reach, and needs no square root to say so. */
+static float shareAt(float squared, float width, float pool)
+{
+    const float reach = qMax(0.01f, pool) + width;
+    return squared >= reach * reach ? 0.0f : LightCatch::share(std::sqrt(squared), width, pool);
+}
+
 const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int source,
                                                      const QList<quint32> &movers, double reach)
 {
@@ -261,13 +269,12 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
                        middle of where it lands (a step's bar is on the face,
                        the beam on the tread). */
                     const float s = qBound(0.0f, QVector3D::dotProduct(p.at - b.origin, b.dir), far);
-                    const float across = (p.at - (b.origin + b.dir * s)).length();
-                    float w = share(across, s * b.tanHalf, kFloorPool * wide);
+                    float w = shareAt((p.at - (b.origin + b.dir * s)).lengthSquared(), s * b.tanHalf, kFloorPool * wide);
                     if (b.lands && w < 1.0f)
                     {
-                        const float flat = std::hypot(p.at.x() - end.x(), p.at.y() - end.y());
+                        const float x = p.at.x() - end.x(), y = p.at.y() - end.y();
                         const float over = qMax(0.0f, std::fabs(p.at.z() - end.z()) - kStepHigh);
-                        w = qMax(w, share(std::hypot(flat, over), far * b.tanHalf, kFloorPool * wide));
+                        w = qMax(w, shareAt(x * x + y * y + over * over, far * b.tanHalf, kFloorPool * wide));
                     }
                     if (w > 0.0f && !inTheWay(b.origin + b.dir * qMax(0.0f, s - 0.6f), p.at))
                         best = w;

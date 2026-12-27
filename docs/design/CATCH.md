@@ -54,6 +54,11 @@ apart.
    whose own light is the other side of a closed drape does not catch.
 6. **Never above the layer.** The answer is a share of what the layer gives
    the light, its Dimmer and colour. Up at full, nothing is written at all.
+   It is a share of the level *as it fades*, so a cue that brings Catch in
+   or takes it out never shows a light with no beam on it: other effects
+   come in part way over their cue's fade, and part way in this one would
+   let the layer's level through (`EffectInstance::depthOfShare()`). A light
+   that was already up is eased down into it, and back up out of it.
 7. **Which lights.** Lights that cannot point (`LightCatch::catches()`), by
    the Strobe effect's rule for what a light is: never a curtain, a relay, a
    flame, a hazer or a laser. Moving lasers are not beams to catch either.

@@ -62,6 +62,8 @@ private slots:
     /* In the runner, and in Blind. */
     void onStageFromTheOutput();
     void aSnapIsFollowedFromWhereTheHeadWas();
+    void aCueFadeNeverShowsALightWithNoBeam();
+    void aLightThatWasUpEasesIntoItAndOut();
     void nothingIsWorkedOutWithoutACatch();
     void blindReadsTheBlindLook();
 

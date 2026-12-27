@@ -101,6 +101,10 @@ public:
      *  several looks started together counts. Any thread. */
     void keep(const QList<Universe *> &universes, qint64 nowMs);
 
+    /** The channel values of @p fids before that GO: valuesOf(), without the
+     *  ones that had none. */
+    QHash<quint32, QByteArray> before(const QList<quint32> &fids, qint64 nowMs);
+
     /** Off the stage, from here on: nothing is read from the output, and
      *  every head is where it is first said to be (setValues()). */
     void leaveStage();
@@ -157,6 +161,9 @@ private:
     const Frame *frame(quint32 index);
     void step(const Fixture *fx, int head, const QByteArray &values, double &pan, double &tilt);
 
+    /** A tick on the stage as it was before the GO (keep()); with nothing
+     *  kept, on the stage now. */
+    void beginBefore(qint64 nowMs);
     /** keep(): the last frames before a GO, and when. */
     QMutex m_keptMutex;
     QHash<quint32, Frame> m_kept;

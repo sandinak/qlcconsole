@@ -228,6 +228,7 @@ void EffectInstance::startFadeOut(uint downMs, uint upMs, const QSet<quint64> &u
     if (!m_depthFade || upKeys.isEmpty() || upMs == downMs)
     {
         startFadeOut(upKeys.isEmpty() ? downMs : upMs);
+        m_upKeys = upKeys;      // one ramp for all; depthOfShare() tells them apart
         return;
     }
     // Both from where it is now, each on its own time.
@@ -268,6 +269,22 @@ float EffectInstance::depthFor(quint32 fixtureId, quint32 channel) const
     if (m_splitRelease && m_upKeys.contains(upKey(fixtureId, channel)))
         return upDepth();
     return depth();
+}
+
+float EffectInstance::depthOfShare(const DmxWrite &w) const
+{
+    if (!m_depthFade)
+        return 1.0f;
+    float from = 1.0f;
+    const auto was = m_before.constFind(w.fixtureId);
+    if (w.base > 0 && was != m_before.constEnd() && int(w.channel) < was->size())
+        from = qBound(0.0f, 1.0f - float(uchar(was->at(int(w.channel)))) / float(w.base), 1.0f);
+    if (!m_fadingOut)
+        return from + (1.0f - from) * depth();
+    const float held = from + (1.0f - from) * m_depthFrom;
+    if (!m_upKeys.contains(upKey(w.fixtureId, w.channel)))
+        return held;
+    return m_depthFrom > 0.0f ? held * depthFor(w.fixtureId, w.channel) / m_depthFrom : 0.0f;
 }
 
 bool EffectInstance::fadeOutDone() const
@@ -4024,6 +4041,18 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // (HTP could only push it up).  Per-fixture phase (script `spread`) makes
         // fixtures flicker independently rather than in unison.
         const IntentValue &dimVal = iv(IntentKey::Dimmer);
+        /* Catch's is a share of whatever level the light has, as "level" is:
+           it fades with its cue by itself (depthOfShare()). Where the look
+           sets that level, and it can be read there (see "level" below);
+           else a dimmer like any other's. */
+        auto ofItsLevel = [this, fxi, fid](quint32 c) {
+            if (!m_script.wantsCaught() || !hasSceneBaseValue(fid, c))
+                return false;
+            const QLCChannel *ch = fxi->channel(c);
+            return fxi->forcedHTPChannels().contains(int(c))
+                   || (ch != nullptr && ch->group() == QLCChannel::Intensity
+                       && !fxi->forcedLTPChannels().contains(int(c)));
+        };
         // An intent that brings its own colour (a rainbow's hue) and a dimmer
         // on a fixture with no master dimmer: the dimmer dims THAT colour.
         // Scaling the emitters from the look's base instead put every one --
@@ -4053,6 +4082,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
+                writes.last().multiply = ofItsLevel(miCh);
             }
             else if (carriesColour)
             {
@@ -4081,6 +4111,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
+                    writes.last().multiply = ofItsLevel(c);
                 }
             }
         }

@@ -903,6 +903,119 @@ void LightCatch_Test::aSnapIsFollowedFromWhereTheHeadWas()
     QCOMPARE(output(m_doc, p, 0), 0);               // ...the head is not, so the par is not up
 }
 
+/* A Show Tree cue's effects fade in and out with it (Scene::FadeFollow).
+   Catch part way in would let through a part of the layer's level: the pars
+   glowed for the length of the cue's fade, with no beam near them. */
+void LightCatch_Test::aCueFadeNeverShowsALightWithNoBeam()
+{
+    m_doc->setMode(Doc::Operate);
+    Fixture *s = spot(m_doc, pipeAt(m_doc, -3), 0, 0);
+    Fixture *p = par(m_doc, pipeAt(m_doc, 0), 0, 40);
+    QLCPalette *fx = effect(m_doc, "catch.js");
+    fx->setEffectParamValue("trail", 0.0);
+    fx->setEffectParamValue("fadeUp", 0.0);
+    Scene *pars = layer(m_doc, { p }, { look(m_doc, QLCPalette::Dimmer, 200), fx });
+    pars->setPaletteFade(fx->id(), Scene::FadeFollow, Scene::FadeFollow);
+    pars->setFadeInSpeed(600);
+    pars->setFadeOutSpeed(600);
+    Scene *on = moverLayer(m_doc, s, QVector3D(0, 0, 0)), *off = moverLayer(m_doc, s, QVector3D(3.5f, 0, 0));
+    SteppedShow show(m_doc);
+
+    off->start(m_doc->masterTimer(), FunctionParent::master());
+    show.step(5);
+    int most = 0;
+    auto watch = [&](int steps) {
+        for (int k = 0; k < steps; ++k)
+        {
+            show.step();
+            most = qMax(most, output(m_doc, p, 0));
+        }
+    };
+    pars->start(m_doc->masterTimer(), FunctionParent::master());
+    watch(50);
+    QVERIFY2(most == 0, qPrintable(QString("up to %1 as the cue came in").arg(most)));
+    pars->stop(FunctionParent::master());
+    watch(50);
+    QVERIFY2(most == 0, qPrintable(QString("up to %1 as the cue went").arg(most)));
+
+    // In the beam it comes in and goes out with the cue, the layer's level all the way.
+    off->stop(FunctionParent::master());
+    on->start(m_doc->masterTimer(), FunctionParent::master());
+    show.step(100);
+    int last = 0, step = 0;
+    pars->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int k = 0; k < 50; ++k)
+    {
+        show.step();
+        const int now = output(m_doc, p, 0);
+        QVERIFY2(now >= last, "it went down as its cue came in");
+        step = qMax(step, now - last);
+        last = now;
+    }
+    QCOMPARE(last, 200);
+    QVERIFY2(step < 30, qPrintable(QString("a jump of %1 as it came in").arg(step)));
+    pars->stop(FunctionParent::master());
+    step = 0;
+    for (int k = 0; k < 50; ++k)
+    {
+        show.step();
+        const int now = output(m_doc, p, 0);
+        QVERIFY2(now <= last, "it came up as its cue went");
+        step = qMax(step, last - now);
+        last = now;
+    }
+    QCOMPARE(last, 0);
+    QVERIFY2(step < 30, qPrintable(QString("a jump of %1 as it went").arg(step)));
+}
+
+/* A par already up when the cue adds Catch goes down to what it catches
+   over the cue's fade, and back up when a later cue leaves it out. */
+void LightCatch_Test::aLightThatWasUpEasesIntoItAndOut()
+{
+    m_doc->setMode(Doc::Operate);
+    Fixture *s = spot(m_doc, pipeAt(m_doc, -3), 0, 0);
+    Fixture *p = par(m_doc, pipeAt(m_doc, 0), 0, 40);
+    QLCPalette *level = look(m_doc, QLCPalette::Dimmer, 200), *fx = effect(m_doc, "catch.js");
+    fx->setEffectParamValue("trail", 0.0);
+    fx->setEffectParamValue("fadeUp", 0.0);
+    Scene *before = layer(m_doc, { p }, { level }), *with = layer(m_doc, { p }, { level, fx }),
+          *after = layer(m_doc, { p }, { level });
+    with->setPaletteFade(fx->id(), Scene::FadeFollow, Scene::FadeFollow);
+    for (Scene *sc : { before, with, after })
+    {
+        sc->setFadeInSpeed(600);
+        sc->setFadeOutSpeed(600);
+    }
+    Scene *off = moverLayer(m_doc, s, QVector3D(3.5f, 0, 0));
+    SteppedShow show(m_doc);
+    off->start(m_doc->masterTimer(), FunctionParent::master());
+    before->start(m_doc->masterTimer(), FunctionParent::master());
+    show.step(50);
+    QCOMPARE(output(m_doc, p, 0), 200);
+
+    auto go = [&](Scene *from, Scene *to, int want) {
+        to->start(m_doc->masterTimer(), FunctionParent::master());
+        from->stop(FunctionParent::master());
+        int last = output(m_doc, p, 0), most = 0, wrong = 0;
+        const bool up = want > last;
+        for (int k = 0; k < 50; ++k)
+        {
+            show.step();
+            const int now = output(m_doc, p, 0);
+            most = qMax(most, qAbs(now - last));
+            wrong = qMax(wrong, up ? last - now : now - last);
+            last = now;
+        }
+        return last != want ? QString("ended at %1, not %2").arg(last).arg(want)
+             : most > 30 ? QString("a jump of %1").arg(most)
+             : wrong > 2 ? QString("the wrong way by %1").arg(wrong) : QString();
+    };
+    QString why = go(before, with, 0);
+    QVERIFY2(why.isEmpty(), qPrintable("into it: " + why));
+    why = go(with, after, 200);
+    QVERIFY2(why.isEmpty(), qPrintable("out of it: " + why));
+}
+
 void LightCatch_Test::nothingIsWorkedOutWithoutACatch()
 {
     m_doc->setMode(Doc::Operate);

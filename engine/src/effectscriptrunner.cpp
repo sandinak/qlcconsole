@@ -484,7 +484,9 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
                 // Back with its live controls: its Aim looks aim for them.
                 syncFollowSizesLive(existing);
                 // With a depth fade: back up from where it had got to.
-                effectFadeIn(existing, scene, pid, 0, false, m_doc);
+                if (existing->wantsBeams())
+                    existing->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
+                effectFadeIn(existing, scene, pid, 0, existing->wantsBeams(), m_doc);
                 emit effectStarted(pid);
             }
             else
@@ -544,7 +546,10 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
            before this GO sent it anywhere (keepStage()). */
         inst->setStageBeams(&m_stageBeams);
         if (inst->wantsBeams())
+        {
             m_stageBeams.watch(m_stageBeams.movers(), ShowClock::nowMs());
+            inst->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
+        }
 
         // Its fade in: its depth comes up from 0 with its scene's start.
         effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
@@ -979,6 +984,30 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                     if (upKeys.isEmpty())
                         upMs = -1;
                 }
+            }
+            /* A share of the lights' level (Catch): where nothing else keeps
+               a light up, the share is held till its level is out; where
+               something does, it is eased back to that
+               (EffectInstance::depthOfShare()). */
+            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->wantsBeams())
+            {
+                fadeOutMs = qMax(fadeOutMs, startedFade(sc, false, m_doc));
+                if (fadeOutMs > 0)
+                    fadeOutMs += 3 * TICK_INTERVAL_MS;  // the level is out first
+                upKeys.clear();
+                const QList<EffectInstance::DmxWrite> writes = inst->dmxWrites();
+                for (Function *f : m_doc->functions())
+                {
+                    Scene *s = qobject_cast<Scene *>(f);
+                    if (s == nullptr || s == sc || !s->isRunning())
+                        continue;
+                    QHash<quint64, uchar> level;
+                    inst->collectSceneBase(s, level);
+                    for (const EffectInstance::DmxWrite &w : writes)
+                        if (w.multiply && level.value((quint64(w.fixtureId) << 32) | w.channel) > 0)
+                            upKeys.insert(EffectInstance::upKey(w.fixtureId, w.channel));
+                }
+                upMs = upKeys.isEmpty() ? -1 : upMs >= 0 ? upMs : fadeOutMs;
             }
             if (!persistent && (qMax(fadeOutMs, upMs) > 0 || movesTake) && !inst->isFadingOut())
             {
@@ -1603,7 +1632,14 @@ void EffectScriptRunner::publishWrites()
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
-            if (inst->splitRelease())
+            if (inst->wantsBeams())
+            {
+                for (int i = from; i < int(combined.size()); ++i)
+                    combined[i].depth = m_sizeMaster
+                        * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
+                                                   : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
+            }
+            else if (inst->splitRelease())
             {
                 // Let go of both ways: each channel on its own ramp.
                 for (int i = from; i < int(combined.size()); ++i)

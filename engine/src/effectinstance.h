@@ -224,6 +224,18 @@ public:
     /** The depth of a fixture's channel: depth(), or in a release that goes
      *  both ways, the up ramp's for a channel that goes up. */
     float depthFor(quint32 fixtureId, quint32 channel) const;
+    /** depthFor() of a write that is a share of the light's level (Catch's,
+     *  DmxWrite::multiply). The level fades by itself, so the share is not
+     *  part way on top of it -- part way it let the level through, and the
+     *  lights with no beam on them glowed as their cue came and went. As it
+     *  starts, from what each light showed (setBefore()): a dark one at
+     *  once, one that was up eased down from there. As it goes, a light
+     *  whose level goes with it keeps its share; one that stays up is eased
+     *  back to its level. */
+    float depthOfShare(const DmxWrite &w) const;
+    /** What each light was sent just before this started, by channel
+     *  (StageBeams::before()). */
+    void setBefore(const QHash<quint32, QByteArray> &values) { m_before = values; }
     bool isFadingOut() const   { return m_fadingOut; }
     bool fadeOutDone() const;
 
@@ -833,6 +845,7 @@ private:
     bool             m_splitRelease = false;
     uint             m_depthUpMs = 0;
     QSet<quint64>    m_upKeys;
+    QHash<quint32, QByteArray> m_before;    //!< setBefore()
     QHash<quint64, PaletteFade> m_letGoOn;  //!< letGoOn(), in a split release
     uint             m_letGoMs = 0;         //!< ...till the last of them is over
     float rampDepth(uint ms) const;

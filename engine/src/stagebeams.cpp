@@ -49,7 +49,7 @@ static const qint64 kMoversMs = 1000;
 static const qint64 kOneGoMs = 100;
 
 /** The stage before a GO counts for effects heard of within this long. */
-static const qint64 kKeptMs = 1000;
+static const qint64 kKeptMs = 250;
 
 float StageBeams::Beam::radiusAt(const QVector3D &point) const
 {
@@ -85,26 +85,41 @@ void StageBeams::keep(const QList<Universe *> &universes, qint64 nowMs)
     }
 }
 
+void StageBeams::beginBefore(qint64 nowMs)
+{
+    QMutexLocker locker(&m_keptMutex);
+    if (m_keptAt < 0 || nowMs < m_keptAt || nowMs - m_keptAt >= kKeptMs)
+    {
+        begin(nowMs);
+        return;
+    }
+    begin(m_keptAt);
+    for (auto it = m_kept.constBegin(); it != m_kept.constEnd(); ++it)
+    {
+        if (it->sent.isEmpty())
+            continue;
+        m_frames[it.key()] = it.value();
+        m_frames[it.key()].tick = m_tick;
+    }
+}
+
+QHash<quint32, QByteArray> StageBeams::before(const QList<quint32> &fids, qint64 nowMs)
+{
+    beginBefore(nowMs);
+    QHash<quint32, QByteArray> out;
+    for (quint32 fid : fids)
+    {
+        QByteArray values;
+        if (valuesOf(m_doc->fixture(fid), values))
+            out.insert(fid, values);
+    }
+    begin(nowMs);
+    return out;
+}
+
 void StageBeams::watch(const QList<quint32> &fids, qint64 nowMs)
 {
-    {
-        QMutexLocker locker(&m_keptMutex);
-        if (m_keptAt >= 0 && nowMs >= m_keptAt && nowMs - m_keptAt < kKeptMs)
-        {
-            begin(m_keptAt);
-            for (auto it = m_kept.constBegin(); it != m_kept.constEnd(); ++it)
-            {
-                if (it->sent.isEmpty())
-                    continue;
-                m_frames[it.key()] = it.value();
-                m_frames[it.key()].tick = m_tick;
-            }
-        }
-        else
-        {
-            begin(nowMs);
-        }
-    }
+    beginBefore(nowMs);
     for (quint32 fid : fids)
         beamsOf(fid);                   // (one already being followed is further on: left as it is)
     begin(nowMs);
