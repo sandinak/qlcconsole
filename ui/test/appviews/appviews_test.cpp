@@ -4904,8 +4904,15 @@ void AppViews_Test::everyFeatureSwitchRespondsThroughTheDialog()
             return focusShown("focusVenue") && focusShown("focusEditCalls") && !runFocus->isHidden();
         if (row == "Blocking")
         {
-            const QToolButton *plot = mon->findChild<QToolButton *>("blockingButton");
-            return plot != nullptr && !plot->isHidden();
+            // Its action, not the button: a full toolbar holds that in its ».
+            // The Studio's toolbar is on the window's bar, not in the Studio.
+            QToolButton *plot = m_app->findChild<QToolButton *>("blockingButton");
+            const QToolBar *bar = plot != nullptr ? qobject_cast<QToolBar *>(plot->parentWidget()) : nullptr;
+            if (bar != nullptr)
+                for (const QAction *a : bar->actions())
+                    if (bar->widgetForAction(const_cast<QAction *>(a)) == plot)
+                        return a->isVisible();
+            return false;
         }
         return false;
     };
@@ -5095,6 +5102,7 @@ void AppViews_Test::aNewShowStartsWithoutBlocking()
     };
     for (const auto &c : cases)
     {
+        m_app->clearDocument();             // as File ▸ Open does
         QCOMPARE(m_app->loadXML(dir.filePath(c.file)), QFile::NoError);
         QVERIFY2(sf->on(ShowFeatures::Blocking) == c.on, c.file);
         QVERIFY2(sf->isDefault() == c.isDefault, c.file);
