@@ -6,14 +6,14 @@ It is kept current by a weekly check (see [The weekly check](#the-weekly-check))
 which reads each maker's release notes since the last pass and adds or
 moves rows here.
 
-**Last full pass:** 2026-12-20, against main `4e4e1c80` (0.6.x) and next
-`a42408ab` (0.7). **Consoles and versions read:**
+**Last full pass:** 2026-12-27, against main `af439afc` (0.6.x) and next
+`e07e6500` (0.7). (First pass 2026-12-20.) **Consoles and versions read:**
 
 | Console | Version read | Release notes |
 |---|---|---|
-| ETC Eos family (Element, Ion, Gio, Apex) | v3.3.x (3.3.10 notes) | [Eos v3.3](https://www.etcconnect.com/Explore-Eos-v3-3.aspx), [release notes](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/01_Welcome/Eos_Family_Release_Notes.htm) |
-| MA Lighting grandMA3 | 2.3 notes (manual up to 2.5) | [2.3 release notes](https://help.malighting.com/grandMA3/2.3/HTML/key_rn_v2_3.html) |
-| ChamSys MagicQ | 1.9.7.x | [1.9.7 change notes](https://docs.chamsys.co.uk/magicq-change-notes/stable/version1-9-7/v1.9.7-change-notes.html) |
+| ETC Eos family (Element, Ion, Gio, Apex) | v3.3.11 (Nov 2026, a patch release) | [Eos v3.3](https://www.etcconnect.com/Explore-Eos-v3-3.aspx), [release notes](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/01_Welcome/Eos_Family_Release_Notes.htm) |
+| MA Lighting grandMA3 | 2.5 (Sept 2026; 2.4 and 2.5 notes read 2026-12-27) | [2.5 features](https://help.malighting.com/grandMA3/2.5/HTML/rn_features-2-5.html), [2.4 features](https://help.malighting.com/grandMA3/2.5/HTML/rn_features-2-4.html) |
+| ChamSys MagicQ | 1.9.9.1 (1.9.8 and 1.9.9 notes read 2026-12-27) | [1.9.9 change notes](https://docs.chamsys.co.uk/magicq-change-notes/stable/version1-9-9/v1.9.9-change-notes.html), [1.9.8](https://docs.chamsys.co.uk/magicq-change-notes/stable/version1-9-8/v1.9.8-change-notes.html) |
 | Obsidian ONYX | 4.32 | [ONYX 4.32](https://www.usitt.org/news/obsidian-releases-onyx-432) |
 | Avolites Titan | v19.1 (maintenance) | [Titan 19.1 notes](https://web3.avolites.com/Portals/0/Downloads/ReleaseNotes/TitanSuite/TitanReleaseNotesV19.1.pdf) |
 | High End Hog 4 | 4.x (now on ETC's legacy list) | [Hog 4 OS archive](https://www.etcconnect.com/Products/Legacy/Live-Events-High-End-Systems/Consoles/Hog-4-Consoles/Hog-4-OS-Software-Archive.aspx) |
@@ -48,10 +48,11 @@ means all six desks above.
 - **Specials** (relays, house and work lights, practicals, haze, flame and
   CO₂, confetti, lasers, fountains, machinery, follow spot) are covered
   more safely than any desk does it. Small gaps only.
-- **Four major gaps** for this audience, queued as 0.7 candidates in
-  TODO.md: a gel and colour-temperature picker that matches across mixed
-  fixtures (G1), palette step effects (G2), fade curves and per-look delay
-  (G3), and cue Link/Loop (G4). Ten smaller gaps follow them.
+- **The four major gaps of the first pass are built on next (0.7):** gels
+  and Kelvin matched across mixed fixtures (G1), palette step effects (G2,
+  colour palettes; position and beam palettes not yet), fade curves and
+  per-look delay (G3), and cue Link/Loop (G4). No new major gap since.
+  The medium and small gaps follow them.
 
 ## The matrix
 
@@ -66,7 +67,10 @@ means all six desks above.
 | Dimmer curves per channel | All | Have (QLC+ channel modifiers) | Connections |
 | Virtual intensity for RGB-only fixtures | All | Partly (0.7, PR #7) | virtual-dimmer |
 | MVR / GDTF import of a plot and patch | MA3, Eos (Augment3d), MagicQ, Onyx, Capture | **Gap (G6)** | — |
+| MVR export of the patch (for a visualiser or another desk) | MA3 (2.4), MagicQ (1.9.9.1) | **Gap (with G6)** | — |
+| See a fixture's modes side by side before patching | MagicQ (1.9.8 View Head Modes), MA3 (2.5 Channel Map) | Partly: Add Fixture lists each mode's channels, one at a time | Add Fixture |
 | sACN priority, Art-Net, many universes | All | Have | Connections |
+| Sig-Net output | MagicQ (1.9.9) | Gap, low ROI (no school or mid-size node we know of speaks it) | — |
 | DMX input merge / passthrough | All | Have | Connections |
 | Patch list, labels, paperwork | Eos (via Lightwright), MA3 | Have, ahead | Patch list, Print Labels |
 | Import another desk's show | Eos (ASCII), MA3, MagicQ | Have for Eos ASCII; not its effects, links, LTP subs | Coming from Eos |
@@ -78,12 +82,12 @@ means all six desks above.
 | Groups, group folders, head layout | All | Have | Fixture Manager |
 | Command line | All | Have (words, not Eos syntax) | Show Tree command line |
 | Highlight, Locate, Flash, Park, Solo | All | Have | Build, Show Tree |
-| Highlight Next/Back one light at a time | Eos, Hog 4, MA3 | Partly: the pad and focus calls do it, Build's Highlight doesn't (F-01) | gamepad-remote |
+| Highlight Next/Back one light at a time | Eos, Hog 4, MA3, MagicQ (per element since 1.9.8) | Partly: the pad and focus calls do it, Build's Highlight doesn't (F-01) | gamepad-remote |
 | Lowlight / Rem Dim | Eos, Hog 4, MA3 | **Gap (small, F-02)** | — |
 | Sneak (let go of manual values over a time) | Eos, MA3 (Release with time), Hog 4 | **Gap (small, F-05)** | — |
 | Fan / spread values across a selection | All (Eos Fan, MA3 MAtricks, Hog Fan) | Partly: Spread/Group/Cross on line aims and effects; no Fan for intensity or colour levels | Line aims |
 | Selection tools (odd/even, every Nth, reverse, shuffle) | All (MA3 MAtricks) | Partly | Build |
-| Blind editing of a cue while the stage plays another | All | Partly: Design's Blind mutes the rig; Operate edits are blind | Show Tree Limits |
+| Blind editing of a cue while the stage plays another | All (MA3 2.4 adds a whole Preview of sequences) | Partly: Design's Blind mutes the rig; Operate edits are blind | Show Tree Limits |
 | Undo history list | MA3 (Oops list), Onyx | **Gap (small, F-03)** | — |
 | Query / "why is this on" | Eos (Query, About), MA3 search | Have, ahead | Why is this light on? |
 | Recall From / Copy To between cues | Eos, MA3, Hog | Partly: Copy/Paste, Bring a tracked layer into this cue | Show Tree |
@@ -108,10 +112,10 @@ means all six desks above.
 | Record, Record as new cue, renumber | All | Have | Record and duplicate |
 | Wait (delay) and auto-follow | All | Have | Tracking |
 | Per-look fade in / out (colour snaps, movers glide) | All (Eos IFCB, MA3 per attribute) | Have | Own Times… |
-| **Per-look delay** | All | **Gap (G3)** | — |
-| **Fade curves (S-curve, ease)** | All | **Gap (G3)**; designed as P2 in PLAYBACK_TIMING_DESIGN.md, not built | — |
+| **Per-look delay** | All | **Have, on next (G3)** | Own Times |
+| **Fade curves (S-curve, ease)** | All | **Have, on next (G3)**: PLAYBACK_TIMING_DESIGN.md P2 | Own Times |
 | Fixture-by-fixture timing (fan timing) | MA3, Eos, Onyx | Have (Transitions) | Build |
-| **Cue Link / Loop (jump to another cue, loop N times)** | All (Eos Link/Loop, Hog Loops and Links, MA3 Goto) | **Gap (G4)** | — |
+| **Cue Link / Loop (jump to another cue, loop N times)** | All (Eos Link/Loop, Hog Loops and Links, MA3 Goto, MagicQ jump to a cue on another playback) | **Have, on next (G4)** | Link and Loop |
 | Part cues | Eos, Onyx | Partly: sub-cues on Sub GO, per-look times | Sub-cues |
 | Move in Black / Mark | All | Have, with auto look-ahead | Move in black |
 | Preheat | Eos | **Gap (small)** | — |
@@ -145,9 +149,9 @@ means all six desks above.
 | Speed masters, tap tempo, BPM, MIDI clock | All | Have | Speed masters, On the beat |
 | Live audio tempo | MA3 (BPM analysis improved in 2.3), MagicQ, Onyx | Have (external beat from audio pulls the clock) | On the beat |
 | Effect fades in and out (entry / exit) | All | Have (an effect's depth comes up over its fade-in) | Scene PaletteFade |
-| Run once / N times, hold or release at the end | Eos, MA3 | Have | How many times it runs |
+| Run once / N times, hold or release at the end | Eos, MA3, MagicQ (1.9.8 One to Four Shot; the cue waits for it) | Have | How many times it runs |
 | Effect size and rate on a fader | All | Have | Effect controls on the VC |
-| **Build an effect from the show's palettes (steps or a wave between 2+ palettes, per-step time and spread)** | All (MA3 phasers, Eos step and absolute effects, MagicQ FX from palettes, Hog FX, Titan key-frame shapes, Onyx FX) | **Gap (G2)**; the nearest are chasers, Colour Alternate (up to four look colours) and Drawn Path | — |
+| **Build an effect from the show's palettes (steps or a wave between 2+ palettes, per-step time and spread)** | All (MA3 phasers and 2.4 recipes, Eos step and absolute effects, MagicQ FX from palettes and 1.9.8 PosDimCol, Hog FX, Titan key-frame shapes, Onyx FX) | **Partly, on next (G2)**: Palette Steps / Step Between chases colour palettes (Step, Fade, Wave, Spread); position and beam palettes not yet | effects.md Step Between |
 | Relative effects round the current value | All | Have (movement effects play round the look's position) | effects.md |
 | An effect with its own gobo, prism or rotation rows | MA3, Eos | Partly (gobo chase, iris and zoom pulses; Limits says no gobo/prism rows on an effect) | Show Tree Limits |
 | Pixel effects on matrices, images and GIFs | All | Have | Matrix effects |
@@ -155,6 +159,7 @@ means all six desks above.
 | Fizzle / sparkle layered on a pixel effect | MagicQ 1.9.7 | Partly (matrix effects have their own sparkle and edge settings) | Matrix effects |
 | Write your own effect | MA3 (Lua), Titan | Have (scripted effects) | Writing your own |
 | WLED's own effects | — | Have, ahead | WLED |
+| Reusable effect shapes and multi-step recipes | MA3 (2.4 shape pool, phaser recipes) | Partly: effect palettes and the designer's saved effects; no shared shape pool | effects.md |
 
 ### Specials (relays, practicals, atmospherics, SFX)
 
@@ -193,6 +198,7 @@ means all six desks above.
 | 2D plan / magic sheets with live levels | Eos (magic sheets), Onyx (2D plan) | Have (Lighting Studio); custom buttons live on the VC | Lighting Studio |
 | Focus tools and reports | Eos (Augment3d focus) | Have, ahead | Focus and venues |
 | Print the plot | — | Have | Print the plot |
+| Gels shown as they look under tungsten | MagicQ (1.9.8 visualiser) | Have, on next: a gel's colour is its colour over tungsten, matched on each light's LEDs (G1) | build.md Gels |
 
 ### System
 
@@ -213,12 +219,12 @@ first week.
 
 | # | Gap | Size | Attaches to | ROI |
 |---|---|---|---|---|
-| **G1** | **Gels and Kelvin**: pick Rosco/Lee/GAM by number or a white by Kelvin, and get the nearest match on each fixture's own emitters (RGB, RGBW, RGBA, CMY, wheel) | Major | Look Editor's Colour, colour palettes, the command line (`colour R80`, `colour 3200K`) | High. Designers and teachers spec colour as gels; schools run mixed conventional and LED rigs. Every desk has it. A gel table (published RGB/xy per swatch) plus the existing colour-to-emitter code; no new model. |
-| **G2** | **Palette step effects**: an effect that steps or waves between two or more of the show's palettes (colour, position, beam), with per-step time, fade and the existing Spread row | Major | The effect designer (a new effect kind), effect palettes | High for busking and choir shows: "chase these three colours across the risers" without a chaser per colour. Uses the existing Spread, speed masters and Runs. |
-| **G3** | **Fade curves and per-look delay**: S-curve / ease in / ease out on a cue or look, and a delay beside the per-look fade (colour waits 2 s, then fades) | Major | Own Times…, cue page, FadeChannel (designed as P2) | Medium-high. Theatre crossfades with movers look mechanical without it; per-look delay is how every desk writes a sunrise. Engine change in the hot path, so `hotpath_test` and `make perf` matter. |
-| **G4** | **Cue Link / Loop**: a cue that goes on to another cue number, and a loop that runs a range N times or until GO | Major | Cue page's Follow row, the command line (`link 12`, `loop 3`) | Medium. Pre-show loops, scene-change loops and choir vamps; Eos and Hog teach it in level 1. |
+| **G1** | **Built on next (PR #62).** **Gels and Kelvin**: pick Rosco/Lee/GAM by number or a white by Kelvin, and get the nearest match on each fixture's own emitters (RGB, RGBW, RGBA, CMY, wheel) | Major | Look Editor's Colour, colour palettes, the command line (`colour R80`, `colour 3200K`) | High. Designers and teachers spec colour as gels; schools run mixed conventional and LED rigs. Every desk has it. A gel table (published RGB/xy per swatch) plus the existing colour-to-emitter code; no new model. |
+| **G2** | **Built on next for colour palettes (Step Between).** **Palette step effects**: an effect that steps or waves between two or more of the show's palettes (colour, position, beam), with per-step time, fade and the existing Spread row | Major | The effect designer (a new effect kind), effect palettes | High for busking and choir shows: "chase these three colours across the risers" without a chaser per colour. Uses the existing Spread, speed masters and Runs. |
+| **G3** | **Built on next.** **Fade curves and per-look delay**: S-curve / ease in / ease out on a cue or look, and a delay beside the per-look fade (colour waits 2 s, then fades) | Major | Own Times…, cue page, FadeChannel (designed as P2) | Medium-high. Theatre crossfades with movers look mechanical without it; per-look delay is how every desk writes a sunrise. Engine change in the hot path, so `hotpath_test` and `make perf` matter. |
+| **G4** | **Built on next.** **Cue Link / Loop**: a cue that goes on to another cue number, and a loop that runs a range N times or until GO | Major | Cue page's Follow row, the command line (`link 12`, `loop 3`) | Medium. Pre-show loops, scene-change loops and choir vamps; Eos and Hog teach it in level 1. |
 | G5 | Swop (solo flash) on a hit or board key | Medium | Hits, VC buttons (designed as P4) | Medium for busking, small build. |
-| G6 | MVR import (plot and patch from Vectorworks, Capture, MA3, Eos) | Medium | Lighting Studio, Import into a show | Medium: mid-size shows get an MVR from the designer; schools rarely. Big parser job. |
+| G6 | MVR import (plot and patch from Vectorworks, Capture, MA3, Eos), and export (MA3 2.4, MagicQ 1.9.9.1 export the patch) | Medium | Lighting Studio, Import into a show | Medium: mid-size shows get an MVR from the designer; schools rarely. Big parser job. |
 | G7 | Hot-spare laptop that follows the running show | Owner call | Run tab, Connections | Safety for a real show; STRATEGY needs an explicit yes. |
 | S1 | Lowlight / Rem Dim (F-02) | Small | Highlight | |
 | S2 | Sneak (F-05) | Small | Release, Overrides chip | Teaching value. |
