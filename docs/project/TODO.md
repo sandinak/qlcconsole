@@ -112,6 +112,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
 | Behringer X-Touch One as the board that runs the show: GO, Back, STOP + ▶▶, Grand Master, H1 to H4, the next cue on its screen (owner's ask 2026-12-24; ROI: a small, cheap desk whose screen says what GO will do; a board type on the models we have, no menu item) | `claude/project-thread-tuwtt3`, on PR #188 and PR #180 | built 12-25; pool `--strict` and a real board left ([what only a real one can say](../features/control-surfaces.md#what-only-a-real-x-touch-one-can-say)) |
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
+| Tab on the command line says what can come next (docs/features/show-tree.md "Tab completion"; owner's ask 2026-12-27; ROI: a cue is typed without knowing the words or a name's spelling, and every new command completes from its row in the table with nothing more written; one list over the line, in the tree and in Build, no menu item) | `claude/project-thread-89fc7s`, PR #233 | built 12-27; pool `--strict` left |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
@@ -300,6 +301,23 @@ companion. The Rig Overview is good enough for what the app is for.
   Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
   gas shut off and one laser in its case. The rules and what stops it are in
   [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
+
+- **The command line, further** (from the owner's ask of 2026-12-27, "tab
+  complete will need to be fairly intelligent and useful for cli to really
+  become awesome"; what is built is in 0.7 above). Each wants an ROI line
+  first:
+  - **See it before Enter.** The palette marked in Tab's list shown on the
+    layer as you step (Design only, like Replay), and what was there back on
+    Esc. The most useful of these; to settle first: what it does on a cue
+    that is on stage.
+  - **The rest of the word in grey** in the line itself as you type, taken
+    with **→**. Tab's list already has it one key away, so only if typing
+    without looking up proves slow.
+  - **An order that learns.** Today's comes from the show (the cue's layers,
+    recent palettes, the list's own). It could also count what is typed most
+    in this show, and offer the line typed after this one last time.
+  - **The jog wheel through the list,** SELECT to take one, for a hand
+    already on the board.
 
 - **Print labels from a phone** (owner, 2026-12-22: "could be useful down
   the line, we can consider it"). A portable P-touch CUBE Plus (PT-P710BT)

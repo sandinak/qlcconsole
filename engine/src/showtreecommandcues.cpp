@@ -86,49 +86,37 @@ static const QRegularExpression &cueRun()
     return re;
 }
 
-bool ShowTreeCommand::candidatesOfCues(const QString &head, const Context &context, QStringList *out,
-                                       bool *reads) const
+bool ShowTreeCommand::afterCues(const QString &head, const Context &context, QString *rest, Context *on) const
 {
-    const QString line = head.trimmed();
-    const QString first = line.section(QLatin1Char(' '), 0, 0).toLower();
-    if (first == QLatin1String("update"))
-    {
-        // Then as a line of a group's looks.
-        const QString rest = line.section(QLatin1Char(' '), 1);
-        if (rest.isEmpty())
-            *out = targetNames() + attributeWords();
-        *reads = rest.isEmpty() || candidates(attributeKey(rest.section(QLatin1Char(' '), 0, 0)).isEmpty()
-                                                      || startsWithTarget(rest)
-                                                  ? rest : QStringLiteral("cue look ") + rest, context, out);
-        return true;
-    }
-    // cue 1.0.5 thru, cue 1.0.5 thru 1.0.8, … : another cue.
-    static const QRegularExpression open(
-        QStringLiteral("^cues?\\s+%1(?:(?:\\s+thru\\s+|\\s*,\\s*)%1)*(?:\\s+thru|\\s*,)$").arg(oneCue()),
-        QRegularExpression::CaseInsensitiveOption);
-    if (open.match(line).hasMatch())
-    {
-        *out = cueNumbers(context);
-        *reads = true;
-        return true;
-    }
-    const QRegularExpressionMatch m = cueRun().match(line);
+    const QRegularExpressionMatch m = cueRun().match(head.trimmed());
     if (!m.hasMatch())
         return false;
-    const QString rest = m.captured(2).trimmed();
-    const QString word = rest.section(QLatin1Char(' '), 0, 0).toLower();
-    if (rest.isEmpty())
-    {
-        *out = QStringList(QStringLiteral("thru")) + severalCuesWords() + attributeWords() + targetNames();
-        *reads = true;
-    }
-    else if (word == QLatin1String("look"))
-        *reads = candidates(QStringLiteral("cue ") + rest, context, out);
-    else if (!attributeKey(word).isEmpty() && !startsWithTarget(rest))
-        *reads = candidates(QStringLiteral("cue look ") + rest, context, out);
-    else
-        *reads = candidates(rest, context, out);
+    *on = context;
+    on->cues.clear();
+    if (const CueList *list = m_st->cueList(context.list))
+        cueRange(QStringLiteral("cue"), m.captured(1), list, context, &on->cues);
+    on->layer = invalidId();
+    on->layers.clear();
+    if (!on->cues.isEmpty())
+        on->cue = on->cues.first();
+    // What it is as a line of its own: `cue 1 thru 3 colour Blue` is their look.
+    *rest = m.captured(2);
+    const QString first = rest->section(QLatin1Char(' '), 0, 0).toLower();
+    if (first == QLatin1String("look"))
+        rest->prepend(QStringLiteral("cue "));
+    else if (!attributeKey(first).isEmpty() && !startsWithTarget(*rest))
+        rest->prepend(QStringLiteral("cue look "));
     return true;
+}
+
+QStringList ShowTreeCommand::wordsAfterCues(const QString &head) const
+{
+    QStringList out = severalCuesWords();
+    // cue 1.0.5, 1.0.7 thru 1.0.9
+    const QString cues = cueRun().match(head.trimmed()).captured(1);
+    if (!cues.section(QLatin1Char(','), -1).contains(QLatin1String("thru"), Qt::CaseInsensitive))
+        out.prepend(QStringLiteral("thru"));
+    return out;
 }
 
 bool ShowTreeCommand::runOnCues(const QString &line, const Context &context, Result *res)

@@ -186,8 +186,10 @@ the same Operation Registry, for the scene loaded in the Workbench:
   Tree only”* and change nothing. An effect's `fade` belongs to the cue
   that plays it, so it answers the same; Build's effect designer has the
   effect's own.
-- **Tab** completes the word, **↑** recalls, **Esc** closes the help, **:**
-  in the scenes list jumps to the line, **?** shows the syntax.
+- **Tab** lists what can come next and completes the word, as in the tree
+  ([Tab completion](show-tree.md#tab-completion)); **↑** recalls, **Esc**
+  closes the help, **:** in the scenes list jumps to the line, **?** shows
+  the syntax.
 
 With the Workbench lent to the Show Tree there is nothing loaded here, and
 the bar says so.

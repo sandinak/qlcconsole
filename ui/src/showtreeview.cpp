@@ -134,6 +134,7 @@
 #include "previewkeep.h"
 #include "editkeys.h"
 #include "changejournal.h"
+#include "commandcompleter.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "creategroupsdialog.h"
@@ -2350,7 +2351,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_command = new QLineEdit(m_commandBar);
         m_command->setObjectName("stCommand");
         m_command->setPlaceholderText(tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45"));
-        m_command->setToolTip(tr("Type what you'd say. Tab completes every word (again: the next match), "
+        m_command->setToolTip(tr("Type what you'd say. Tab lists what can come next and completes the word, "
                                  "Enter runs, ↑ recalls, Esc goes back to the tree. Every command is one "
                                  "undo step. From the tree, : jumps here."));
         // Never takes the keyboard on its own: a click, or : in the tree.
@@ -2409,6 +2410,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_commandSyntaxButton->setChecked(syntax);
         connect(m_commandSyntaxButton, &QToolButton::toggled, this, &ShowTreeView::setCommandSyntaxShown);
     }
+    m_completer = new CommandCompleter(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
     connect(m_command, &QLineEdit::returnPressed, this, &ShowTreeView::slotCommandEntered);
 
     connect(m_newProduction, &QToolButton::clicked, this, &ShowTreeView::slotNewProduction);
@@ -4228,6 +4230,7 @@ ShowTreeView::~ShowTreeView()
     if (s_instance == this)
         s_instance = nullptr;
     delete m_operations;
+    delete m_completer;                 // it asks the commander
     delete m_commander;
 }
 
@@ -17683,29 +17686,11 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         // ? typed first: the syntax shows (the ? stays: Return runs help).
         if (ke->text() == QLatin1String("?") && m_command->text().trimmed().isEmpty())
             setCommandSyntaxShown(true);
-        if (ke->key() == Qt::Key_Tab)
+        // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
+        if (m_completer->keyPress(ke))
         {
-            // Tab completes the word instead of moving focus; again, the
-            // next of several matches.
-            ShowTreeCommand::Context ctx;
-            for (QTreeWidgetItem *item = m_tree->currentItem(); item != nullptr; item = item->parent())
-                if (item->data(0, KindRole).toInt() == ProductionNode)
-                    ctx.production = item->data(0, IdRole).toUInt();
-            ctx.list = currentListId();
-            ctx.cue = currentCueId();
-            QStringList options;
-            int current = -1;
-            m_command->setText(m_commander->tab(m_command->text(), ctx, &options, &current));
-            QStringList shown;
-            const int from = current < 10 ? 0 : current - 9;
-            for (int i = from; i < options.count() && shown.count() < 10; ++i)
-                shown << (i == current ? QStringLiteral("[%1]").arg(options.at(i)) : options.at(i));
-            if (options.count() > from + shown.count())
-                shown << tr("+%1 more").arg(options.count() - from - shown.count());
-            m_commandMsg->setText(options.count() > 1 ? shown.join(QStringLiteral(" · ")) : QString());
-            QPalette pal = m_commandMsg->palette();
-            pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
-            m_commandMsg->setPalette(pal);
+            clearCommandError();
+            m_commandMsg->clear();
             return true;
         }
         if (ke->key() == Qt::Key_Escape)
