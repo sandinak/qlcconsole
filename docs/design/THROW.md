@@ -1,0 +1,207 @@
+# Throw: a light that isn't there — design
+
+2026-12-27, for 0.8, after the February show. Asked for: another feature
+after Catch, *"new and fresh and exciting"*. Six ideas were made playable
+and the owner picked this one to design. Nothing here is built.
+
+It stands on Catch (draft PR #226: `StageBeams`, `LightCatch`, CATCH.md) and
+can't start before that is on `next`.
+
+## What it is
+
+One effect a layer can carry, **Throw** (the *Spread* tab, beside Fire
+Spread and Spell Spread). A ball of light flies from one place on the stage
+to another. There is no such light: the rig plays it. Each fixed light comes
+up as the ball passes through its light, the steps glow under it, the moving
+lights hold their beams on it, and it bursts where it lands.
+
+- **ROI:** a spell, a thrown lantern or a shooting star with the lights a
+  show already has. By hand it is a chase per light, timed by eye and
+  wrong again in the next venue. Here it is one effect that goes by the
+  plot, so it follows a rig that moved and a person who moved. About the
+  size of Catch to build, as it reuses Catch, the Aim solver and Fire
+  Spread's colors.
+- **Depth.** *Use it:* drop **Throw** on a layer that has an Aim. *Shape
+  it:* From, Flight Time, Size, When It Lands (To is the layer's Aim).
+  *Tune it:* seven more under **More Effect Settings**.
+- No new model, tab, menu item or playback path. No new hardware.
+
+## The settings
+
+On the layer page, with the effect:
+
+| Row | Says | Default |
+|---|---|---|
+| **Runs on** | who aims at it and who only lights as it goes by: *10 moving lights follow it, 46 fixed lights answer it* | |
+| **Colors** | two swatches, **The Light** and **The Landing**: the layer's first and second color, as Fire Spread's Front / Behind. None: a fire's own colors | the layer's |
+| **From** | who or what throws it: a stage target | *Above the target*: it drops out of the air |
+| **To** | the layer's Aim target, picked here too (as Fire Spread's *Starts from*) | the layer's Aim |
+| **Flight Time** | seconds in the air | 1.1 s |
+| **Size** | how far from the ball a light still answers | 2' |
+| **When It Lands** | **Bursts** (a ring runs out from there and is gone), **Stays** (the light rests there while the layer plays), **Goes Out** | Bursts |
+
+Under **More Effect Settings**:
+
+| Setting | Does | Default |
+|---|---|---|
+| **Wind Up** | the ball gathers where it starts before it flies, so the moving lights are there when it leaves | 0.3 s |
+| **Arc** | how high over a straight line it goes, at the middle | 3' |
+| **Trail** | how long a light takes to go back once the ball has passed | 0.35 s |
+| **Moving Lights** | **Follow It**, or **Leave Them** where the layer has them | Follow It |
+| **Timed By** | the Flight Time, or **The Cue's Time** | Flight Time |
+| **Burst Reach** | how far the ring runs | 15' |
+| **Flicker** | 0% a steady light, 100% a flame | 40% |
+
+Lengths are shown and typed in Settings ▸ Units (a script's own length unit,
+as the follow spot's Floor Radius).
+
+## The rules
+
+1. **Where the ball is** is worked out, never drawn from chance: at *From*
+   through the Wind Up, then along a straight line to *To* with the Arc on
+   top. The same time gives the same place, so a picture of a cue at any
+   time is right, and two layers with the same settings throw the same ball.
+2. **From** is read once, as it leaves; **To** is read all the way, so it
+   lands on someone who is walking. A **Staff** throws from its top, at the
+   tilt it is held at; a candle from its flame; a person from their chest; a
+   structure or a place from itself. **To** is where an Aim look would point
+   (`AimSolver::aimPointFor()`).
+3. **Which fixed lights answer it.** Catch's own rule with the ball in the
+   beam's place:
+   - a hung light, when the ball is inside its light, at any height
+     (Catch counts people's heights only: a ball is not a person);
+   - a light that stands on the floor or in a step, a bar cell by cell, by
+     how far it is from the spot **under** the ball, whatever the height.
+     That is the follow spot's Floor Lights rule. It is not a shortcut:
+     measured in space instead, a throw over the February steps lights none
+     of them ([numbers](#tried-on-the-february-rig)).
+
+   Full within the Size, gone 1' 6" further out for a floor light and by the
+   edge of its own pool for a hung one. A closed drape or a wall between them
+   stops it.
+4. **Moving lights** aim at the ball, each at its own real speed
+   (`MoveSpeed`). One is **lit only while its beam is on the ball**: a head
+   that isn't there yet is dark, never a beam swinging across the stage after
+   it. Its share is read from `StageBeams`, where the head is now, not where
+   its DMX says. Heads simply aim at the ball: aiming ahead of it was tried
+   and gained nothing (below).
+5. **Never above the layer.** All of it is a share of what the layer gives
+   each light, its Dimmer and colors. A light the ball isn't near keeps what
+   is under the layer, as Fire Spread's do.
+6. **It starts at once.** A cue's fade in doesn't dim a throw: over a 2 s
+   fade, a 1.1 s throw would land half lit. The cue's fade out, the layer's
+   fader, the Grand Master, Blackout and STOP ALL take it as they take any
+   effect.
+7. **Its end.** Bursts and Goes Out are over when the last light has gone
+   back (`state.done`), and the effect's Runs is **Once** by default. As a
+   hit it is up for its run, by the rules every hit has (Hold is the least
+   time it is up). Stays goes on until the layer goes.
+8. **Which lights.** Lights only (`LightCatch::catches()` for the fixed
+   ones): never a laser, a flame, a relay, a hazer or a curtain. A silk
+   flame that should light as the ball lands goes on a layer of its own with
+   the look's **Delay** at the Wind Up plus the Flight Time, and Fire Spread
+   the same way. Pyro and flame stay on their own keys with their spotters.
+9. **It is a light like any other once it is out.** A Catch on **Any Moving
+   Beam** answers the heads that follow the ball.
+10. **A show without a Throw plays the same**, and works nothing of this out.
+
+## Tried on the February rig
+
+A model of rules 3 and 4 in Python on the plot of the show copy of 12-23
+(positions from the plot, 20° beams from the definition), not the engine: a
+throw from the top of the Witch's staff to each fountain, 28' and 26' of
+flight, Arc 3', for the eight truss spots and the two front spots, so 20
+throws by one head. To run again on the engine before the defaults are
+settled.
+
+| | At `MoveSpeed`'s 450°/s | Heads 2.5 times slower |
+|---|---|---|
+| On the ball all the way, 0.6 s flight | 19 of 20 | 12 of 20 |
+| ... 1.1 s | 20 of 20 | 17 of 20, the worst for 86% of it |
+| ... 1.6 s | 20 of 20 | 19 of 20 |
+| Aiming ahead of the ball instead of at it | the same | no better, 4% worse at 0.6 s |
+| Heads start on *To*, no Wind Up, 1.1 s | 7 of 20, the last one on it after 0.25 s | 7 of 20, the last after 0.59 s |
+| ... with 0.3 s of Wind Up | 20 of 20 | 11 of 20, the last after 0.32 s |
+
+- So 1.1 s and 0.3 s are the defaults. The layer page says how fast this
+  rig can go, from the same sum: *Your slowest light here keeps up from
+  1.1 s.*
+- Steps, cell by cell: with distance measured in space none answer at 2',
+  as the ball passes 4' 6" and more over them. By rule 3, 27 to 31% of the
+  6,144 cells answer on the way, at most 9% at once, each for about 0.2 s.
+  That is why there is a Trail.
+
+## How it works
+
+- `Flight` (engine, new, pure): the place at a time, from From, To, Arc,
+  Wind Up and Flight Time. The plot and the effect ask the same one.
+- `LightCatch::point()`: a fourth thing to catch beside the layer's beams,
+  any beam and a person; it shares their places, sight lines and `share()`.
+  Moving lights get the share of their real beam that is on the point, from
+  `StageBeams::beamsOf()`.
+- An effect that says `effect.flies = true` gets, each tick, `inputs._light`
+  (where the ball is, and whether it is winding up, flying or down, and for
+  how long) and the same packed `inputs._caught` Catch gets. `throw.js` only
+  decides how it looks. The burst runs on `fixture.fromTarget`, which Fire
+  Spread's front uses.
+- **From** is an effect's own target slot. The slot exists: a manifest's
+  `effect.targets`, `QLCPalette::effectTargetBindings()`, saved as
+  `<EffectTargetBinding>`. No shipped effect uses it and only the look
+  editor shows it, so the layer page gets a row for it. No new XML.
+- **Plot and Rig Overview**: while its layer is picked in Design, a dashed
+  line of the path and a circle the Size of the ball at the middle of it.
+  From and To are the targets themselves, so they move by dragging them.
+- **Blind** works it out from the blind look (`BlindEffects`), as Catch does.
+- **Cost**: one point against each light, where Catch does one per beam, so
+  no more than a Catch with one beam. Nothing when no Throw plays.
+- 0.7 opens a show with one and plays its layer without the effect. To be
+  checked, as for any new effect (the show-file tests).
+
+## To settle on the engine
+
+- **Move in Black** sends dark heads to the next cue's *palettes*, so to
+  *To*, not to *From* (MOVEINBLACK_DESIGN.md leaves effects out). The Wind
+  Up covers it. If real heads need more, the planner asks the effect where
+  it starts.
+- **Real heads.** `MoveSpeed`'s 0.4 s for 180° is generous for small spots,
+  and it leaves out how a head speeds up and brakes. Time one truss spot on
+  the bench before the page tells anyone what keeps up.
+- **The beam's edge in haze.** Two or three beams that cross on the ball
+  make the ball. With one, it is a follow spot on nothing: the page should
+  say so when a layer has a single moving light.
+
+## Tests
+
+`Throw_Test` (engine/test/throw): the place at any time, From read once and
+To followed; a par answers with the ball inside its light and not beside it;
+step cells answer under a ball 9' up; a head is dark until its beam is there
+and lit from then on; a cue's fade in doesn't dim it; `state.done` after the
+burst and never with Stays; a hit lasts its run; a drape stops it; no laser,
+flame, relay, hazer or curtain moves a channel; Blind reads the blind look;
+nothing is worked out without one. `ShowTreeView_Test`: the From and To
+rows, *Above the target*, the line about the slowest light. `EffectFit_Test`:
+where it is offered, and its preview. Every cue of a copy of the show the
+same with it in the build.
+
+## In parts
+
+1. **Throw**, all of the above.
+2. **Carried Light**: the same light in someone's hand: it stays with a
+   target, walks with it, flickers. Two settings, nothing new under it.
+   (A person who walks and a light that only the fixed lights answer is
+   Catch with *A Person*; this adds the glow round a prop, and the heads.)
+3. **Passing Light**: across the stage or over it, in at one side and out
+   at the other: a train, headlights, a sunrise. Its path is a side to a
+   side, not two targets.
+
+Each ships with its help, a course note, TEST_MAP rows and a CHANGELOG
+line.
+
+## Not in it
+
+- A ball that hits things on the way, bounces or splits. (*Bounce*, a beam
+  passed from light to light, is its own idea, later.)
+- A path drawn by hand. *Drawn Path* does that for heads.
+- A real thing in the air. Nothing here knows whether anyone threw
+  anything: it goes on the GO or the hit.
+- Sound, and anything that fires a hazard.
