@@ -39,6 +39,7 @@ private slots:
      *  for the command. */
     void aFormSaysWhatComesNext_data();
     void aFormSaysWhatComesNext();
+    void onlyTheWaysThatStillFit();
     /** Every command in the table completes: each word of each example is
      *  offered where it stands, or is something a person types. */
     void everyCommandCompletes();

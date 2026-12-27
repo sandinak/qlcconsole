@@ -8118,11 +8118,17 @@ void CourseShow_Test::lessonTypingTheShow()
         type(QStringLiteral("Tru"), Qt::Key_Tab);
         say(QStringLiteral("Tru + Tab"));
         QCOMPARE(line->text(), QStringLiteral("Truss"));
-        QVERIFY(view->commandMessage().contains(QLatin1String("TrussC-RGB")));
+        const QTreeWidget *choices = m_app->findChild<QTreeWidget *>(QStringLiteral("commandListRows"));
+        QVERIFY(choices != nullptr && choices->isVisible());
+        QStringList named;
+        for (int i = 0; i < choices->topLevelItemCount(); ++i)
+            named << choices->topLevelItem(i)->text(0);
+        qInfo().noquote() << "[2.8] the list:" << named.join(QStringLiteral(", "));
+        QVERIFY2(named.contains(QLatin1String("TrussC-RGB")), qPrintable(named.join(QStringLiteral(", "))));
         QVERIFY2(picture(QStringLiteral("tab")), qPrintable(s_shotWhy));
         QTest::keyClick(line, Qt::Key_Tab);
         settle(20);
-        QCOMPARE(line->text(), QStringLiteral("Truss-Spots"));
+        QCOMPARE(line->text(), named.first());
         type(QStringLiteral("Steps colour Mag"), Qt::Key_Tab);
         QCOMPARE(line->text(), QStringLiteral("Steps colour Magenta "));
         type(QStringLiteral("stepz dimer haf"), Qt::Key_Return);

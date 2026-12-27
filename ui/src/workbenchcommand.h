@@ -34,6 +34,7 @@ class QLineEdit;
 class QMimeData;
 class QLabel;
 class Doc;
+class CommandCompleter;
 class AiCommandLine;
 
 /** @addtogroup ui_functions
@@ -82,6 +83,8 @@ public:
     ~BuildCommandBar();
 
     QLineEdit *line() const { return m_line; }
+    /** Tab, and the list of choices over the line. */
+    CommandCompleter *completer() const { return m_completer; }
     OperationRegistry *operations() const { return m_operations; }
     /** The message under the line (the last result). */
     QString message() const;
@@ -106,6 +109,8 @@ protected:
 
 private:
     void setMessage(const QString &text, bool ok);
+    /** Where a line runs: Build, @a edit taking what it means. */
+    ShowTreeCommand::Context context(ShowTreeCommand::BuildEdit *edit) const;
 
     Doc *m_doc;
     Host m_host;
@@ -116,6 +121,8 @@ private:
     QLabel *m_syntax = nullptr;
     QToolButton *m_syntaxButton = nullptr;
     QTextBrowser *m_help = nullptr;
+    CommandCompleter *m_completer = nullptr;
+    ShowTreeCommand::BuildEdit m_tabEdit;   //!< Tab's own: nothing is put in it
     /* AI Assist in the line (null without QLC_AI_ASSIST). Declared either
        way: QLC_AI_ASSIST is the ui library's own define, so a test built
        without it saw a smaller class, and the bar it made on its stack was

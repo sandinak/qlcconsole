@@ -2642,16 +2642,34 @@ void ShowTreeView_Test::theCommandLine()
     QTest::keyClick(line, Qt::Key_Down);
     QVERIFY(line->text().isEmpty());
 
-    // Tab again: the next match, the one shown in [ ].
+    // Tab: the list over the line; again, the next match marked in it. Its
+    // keys are ui/test/commandlist's; here, that the tab gives them to it.
     line->setText("record ");
     QTest::keyClick(line, Qt::Key_Tab);
-    QCOMPARE(view.commandMessage(), QString("lit · running · selected"));
+    QTreeWidget *list = view.window()->findChild<QTreeWidget *>("commandListRows");
+    QVERIFY(list != nullptr && list->isVisible());
+    QCOMPARE(list->topLevelItem(0)->text(0), QString("selected"));
     QTest::keyClick(line, Qt::Key_Tab);
-    QCOMPARE(line->text(), QString("record lit"));
-    QCOMPARE(view.commandMessage(), QString("[lit] · running · selected"));
+    QCOMPARE(line->text(), QString("record selected"));
     QTest::keyClick(line, Qt::Key_Tab);
     QCOMPARE(line->text(), QString("record running"));
+    QVERIFY(list->currentItem() != nullptr && list->currentItem()->isSelected());
+    QCOMPARE(list->currentItem()->text(0), QString("running"));
+    // ↑ is the list's while it is open, Esc closes it first: then as before.
+    QTest::keyClick(line, Qt::Key_Up);
+    QCOMPARE(line->text(), QString("record selected"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(line->text(), QString("record "));
+    QVERIFY(!list->isVisible() && (line->hasFocus() || !view.isActiveWindow()));
+    // With a layer selected a line may start with an attribute.
+    QVERIFY(view.selectNode(st->cue(c2)->layers.first().id, c2));
+    line->setText("col");
+    QTest::keyClick(line, Qt::Key_Tab);
+    QCOMPARE(line->text(), QString("colour "));
+    QVERIFY2(!list->findItems("Blue", Qt::MatchExactly).isEmpty(), "colours for the layer selected");
     line->clear();
+    QVERIFY(!list->isVisible());
+    QVERIFY(view.selectNode(c2));
 
     // undo: the whole last command.
     QVERIFY(view.runCommand("undo"));

@@ -65,6 +65,7 @@ public:
     {
         QStringList words;      //!< the grammar's own
         QStringList places;     //!< slots, as the form names them ("cue", "seconds", "\"name\"")
+        QStringList forms;      //!< the ways to say it that the line so far goes along
     };
     using SlotReader = std::function<Slot(const QString &slot)>;
     /** A line of looks from character @a at on: does it read? It says itself
@@ -96,6 +97,8 @@ private:
     };
     struct Parser;
     struct Walk;
+    /** @a n as it is written. */
+    static QString text(const Node &n);
 
     QString m_word;
     QStringList m_aliases;
