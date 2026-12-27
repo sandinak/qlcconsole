@@ -855,6 +855,14 @@ QList<HelpShots::Clip> HelpShots::clips()
                 *chaser = ch;
                 if (ch == NULL)
                     fprintf(stderr, "[REEL] rigcalm: no cue list to light the stage\n");
+                else
+                {
+                    // Live from the first frame, so the view shows the cue
+                    // fading up from dark, not the tree's preview of the last.
+                    stopAll();
+                    go(ch, 0);      // Opening: the cyan wash, 2 s fade
+                    ch->start(doc->masterTimer(), FunctionParent::master());
+                }
             }
             *view = overview(QSize(kReelWidth, kReelHeight));
             if (view->isNull())
@@ -866,12 +874,7 @@ QList<HelpShots::Clip> HelpShots::clips()
         c.at = [=](int ms) {
             if (!chaser->isNull())
             {
-                if (ms >= 800 && !(*chaser)->isRunning())
-                {
-                    go(chaser->data(), 0);      // Opening: the cyan wash, 2 s fade
-                    (*chaser)->start(doc->masterTimer(), FunctionParent::master());
-                }
-                else if (ms >= 6500 && !*stepped)
+                if (ms >= 6000 && !*stepped)
                 {
                     *stepped = true;
                     go(chaser->data(), 1);      // Movers in: white beams on centre
