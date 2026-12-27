@@ -448,6 +448,19 @@ CommandForm::Slot ShowTreeCommand::fitting(const QString &slot, const Context &c
 
 bool ShowTreeCommand::read(const QString &head, const Context &context, Reading *out) const
 {
+    // cue 1.0.5 thru 1.0.8, then a command as if they were selected.
+    QString rest;
+    Context on;
+    if (context.build == nullptr && afterCues(head, context, &rest, &on))
+    {
+        if (!rest.isEmpty())
+            return read(rest, on, out);
+        const QStringList then = wordsAfterCues(head);
+        out->names = then + attributeWords() + targetNames();
+        out->words = QSet<QString>(then.begin(), then.end());
+        out->forms = QStringList { word(QStringLiteral("cue"))->syntax.section(QStringLiteral(" | "), -2) };
+        return out->reads = true;
+    }
     // A line may start with an attribute: for the layers selected, or the
     // scene loaded in Build.
     const bool onSelection = context.build != nullptr || !context.layers.isEmpty();
@@ -481,7 +494,16 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading 
         return s;
     };
     QStringList looks;
-    out->reads = form(w).read(head, fits, [&](int at) { return looksNext(head, context, &looks, at); }, &next);
+    // Two of a word's forms may go on with looks (update's): what either takes.
+    auto looksAt = [&](int at) {
+        QStringList here;
+        const bool reads = looksNext(head, context, &here, at);
+        for (const QString &n : std::as_const(here))
+            if (reads && !looks.contains(n))
+                looks << n;
+        return reads;
+    };
+    out->reads = form(w).read(head, fits, looksAt, &next);
     if (!out->reads)
         return false;
     out->places = next.places;
@@ -612,6 +634,10 @@ Target ShowTreeCommand::targetOf(const QStringList &typed, const Names &names) c
 ShowTreeCommand::Place ShowTreeCommand::placeOf(const QString &head, const Context &context, const Names &show,
                                                 const Reading &reading) const
 {
+    QString rest;
+    Context on;
+    if (context.build == nullptr && afterCues(head, context, &rest, &on))
+        return placeOf(rest, on, show, reading);
     Place p;
     QStringList targets = show.lights;
     for (const ResolvedLayer &l : show.cue.layers)
@@ -685,7 +711,7 @@ ShowTreeCommand::Place ShowTreeCommand::placeOf(const QString &head, const Conte
             names << n;
             p.used.insert(n.toLower());
         }
-        if (!names.isEmpty() && (looksLine || p.first == QLatin1String("copy")))
+        if (!names.isEmpty() && (looksLine || p.first == QLatin1String("copy") || p.first == QLatin1String("update")))
             p.target = targetOf(names, show);
     }
     if (looksLine || cueLook)

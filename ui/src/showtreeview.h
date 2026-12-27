@@ -376,18 +376,19 @@ public:
     struct LayerMenuPlace
     {
         std::function<void()> open;         ///< Open in Workbench
-        std::function<void()> cut, copy, paste, duplicate;
+        std::function<void()> cut, copy, paste;
+        std::function<void()> duplicate;    ///< the layer's cue (one layer on a group in a cue)
         std::function<void()> remove;       ///< Delete Layer
-        /** How many layers are selected (cut, copy, duplicate and delete act
-         *  on all of them): above 1, the one-layer items are left out and
+        /** How many layers are selected (cut, copy and delete act on all of
+         *  them): above 1, the one-layer items are left out and
          *  the labels say how many. */
         int count = 1;
         /** Several carried-in (grey) rows selected, (cue, target): Release
          *  After This Cue and Untrack From This Cue act on all of them. */
         QList<QPair<quint32, ShowTree::Target>> carried;
         /** Own layers selected, (cue, layer): with @a carried they are a
-         *  mixed selection when both are there. Cut, copy, duplicate and
-         *  delete act on these only. */
+         *  mixed selection when both are there. Cut, copy and delete act on
+         *  these only. */
         QList<QPair<quint32, quint32>> ownRefs;
     };
     /** A layer's own menu (the canon's kind block), the same in the tree and
@@ -703,6 +704,9 @@ public:
      *  One"), and the list itself (it takes drops). */
     QStringList cueLayerItems() const;
     QListWidget *cueLayerList() const { return m_cueLayers; }
+    /** While layers are dragged over it: how far down that list the line is
+     *  that says where they land (-1: no line). For tests. */
+    int cueLayerDropLine() const;
     /** The target of the layer carried into cue @a cueId with @a signature
      *  (empty: none such). */
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
@@ -1136,7 +1140,7 @@ public:
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
-     *  a copy sets every value again ("= tracked"). The setting (Settings
+     *  a copy sets every value again ("= tracked"). On a layer, its cue. The setting (Settings
      *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
      *  duplicateSelection(). */
     bool duplicateOrAddCue();
@@ -1180,7 +1184,7 @@ public:
                           bool *refused = nullptr) const;
     /** Move (or, @a copy, copy) @a refs into the cue, one undo step; the
      *  layers now there are selected. */
-    bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy);
+    bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy, bool stayOnCue = false);
     /** What dragging the selected rows would carry (the caller owns it;
      *  null: nothing draggable) -- for tests. */
     QMimeData *selectionDragMime() const;
@@ -1779,9 +1783,10 @@ private:
     QCheckBox *m_cueNoMib = nullptr;
     /** Q211: the cue's blocking (docs/design/BLOCKING.md): tracks, Default
      *  or a set, with New... and Rename... beside it. */
-    QWidget *m_cueBlockingRow = nullptr;
+    class FieldRow *m_cueBlockingRow = nullptr;
     QComboBox *m_cueBlocking = nullptr;
     QPushButton *m_cueBlockingRename = nullptr;
+    QPushButton *m_cueBlockingNew = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
     /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
@@ -1814,10 +1819,10 @@ private:
     QWidget *m_cueFollowRow = nullptr;
     /* Then (showtreelink.cpp): the cue after this one -- the next, another
        (Link), or back round to an earlier one (Loop). */
-    void buildCueThenRow(QWidget *inner, QFormLayout *f);
+    void buildCueThenRow(QWidget *inner);
     void showCueThen(const ShowTree::CueList &list, int index);
     void commitCueThen();
-    QWidget *m_cueThenRow = nullptr;
+    FieldRow *m_cueThenRow = nullptr;
     QComboBox *m_cueThen = nullptr;
     QComboBox *m_cueThenCue = nullptr;
     QSpinBox *m_cueThenTimes = nullptr;
@@ -1885,13 +1890,8 @@ public:
 private:
     QLabel *m_cueLooks;
     QListWidget *m_cueLayers;
-    QLabel *m_cueDropZone = nullptr;
-    /** Something is being dragged over the drop area. */
-    bool m_cueDropActive = false;
-    /** The drop area's look, from the current palette: the highlight while
-     *  a drag is over it, else a quiet colour that still reads as text on
-     *  every theme (palette(mid) all but vanishes on the dark ones). */
-    void styleCueDropZone();
+    /** "No layers yet": a cue with none says where they come from. */
+    QLabel *m_cueNoLayers = nullptr;
     QLabel *m_cueNext;
     QLabel *m_cueTracked = nullptr;     //!< what tracks in, value by value
     QWidget *m_layerPage;
@@ -2070,6 +2070,11 @@ private:
     QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
     QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
+    /** @a cues selected in the tree, the first the current one. */
+    void selectCues(const QList<quint32> &cues);
+    /** `dup` typed (@a line) where ⌘D asks: duplicateOrAddCue(), said on the
+     *  command line. */
+    bool runDuplicate(const QString &line);
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,
@@ -2124,12 +2129,29 @@ private:
     void registerCueTabs();
     void setCueRow(QWidget *w, bool wanted);
     bool inCueTab(QWidget *w) const;
+    /* The Edit tab in rows (docs/design/CUE_PAGE_ROWS.md;
+       showtreecuepage.cpp): an area each for the cue, its fades, the cueing,
+       the blocking (m_cueBlockingRow) and the links, in one order at every
+       level. */
+    /** The areas and the fold under them; those with a line above. */
+    QList<QWidget *> addCueAreas(QWidget *inner);
+    /** Each field on its area, once all of them are made. */
+    void layOutCueAreas();
+    class FieldLabel *addCueField(FieldRow *row, const QString &name, QWidget *field, int width = 0);
+    /** Show or hide a row, or a field of an area (an area with none goes). */
+    void showCueField(QWidget *w, bool shown);
+    QLabel *cueRowLabel(QWidget *w) const;      //!< a row's name, or a field's
+    void nameCueAreas(bool hit);                //!< a hit's page: Hit, Firing
+    FieldRow *m_cueAreaCue = nullptr;
+    FieldRow *m_cueAreaFades = nullptr;
+    FieldRow *m_cueAreaCueing = nullptr;
+    FieldRow *m_cueAreaLinks = nullptr;
+    QHash<QWidget *, FieldRow *> m_cueFieldRow; //!< a field -> the area it is on
     /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
-       is the cue's name, its lights and its timing; the rest is behind one
+       is the cue's name, its timing and its lights; the rest is behind one
        closed "More Cue Settings" row, and Timing's rows are in it. */
     class MoreFold *m_cueMore = nullptr;
     QLabel *m_cueMoreLevel = nullptr;
-    QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
     QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
     QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
     bool m_cueStudent = false;
@@ -2141,7 +2163,6 @@ private:
     void markCueRowSet(QWidget *row, bool set);
     bool cueRowResettable(QWidget *row) const;
     QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
-    void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();
     void applyCueTabs();

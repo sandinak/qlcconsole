@@ -40,6 +40,9 @@ private slots:
 
     /** The pie's lit share is the look's level: 0, 45, 100 %. */
     void thePieIsTheLevel();
+    /** A fade curve's icon is drawn as the fade runs: low then high for
+     *  Smooth, low for Ease in, high for Ease out; no two look alike. */
+    void aFadeCurveShowsItsShape();
     /** A Shutter look reads open / closed / strobe from what its value
      *  means; a Strobe look is a strobe whose ring is its rate. */
     void aShutterLookShowsItsState();

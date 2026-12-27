@@ -66,14 +66,14 @@ number and press **Return**. Tab, or clicking the next cue, keeps it too;
 **Esc** puts the old time back.
 
 3. Click **1.0.0 Pose**. The times are on the **Edit** tab of its page
-   (the first tab). In **Fade in** type **3** and press **Return**.
-   - *You should see:* **Fade in 3.00 s**.
-4. Click **1.0.1 Verse** and set **Fade in** to **2** (press Return).
+   (the first tab). In **Fades: In** type **3** and press **Return**.
+   - *You should see:* **Fades: In 3.00 s**.
+4. Click **1.0.1 Verse** and set **Fades: In** to **2** (press Return).
 5. Leave **1.0.2 Chorus** at **0.00 s**, so it snaps.
-6. Click **1.0.3 Scream**. Set **Fade out** to **3** (press Return).
+6. Click **1.0.3 Scream**. Set **Fades: Out** to **3** (press Return).
    Then, in the **Next cue plays on** row, pick **Auto-follow after**
    instead of **GO**, type **2** in the box beside it and press Return.
-   - *You should see:* **Fade in 0.00 s**, **Fade out 3.00 s** and **Next
+   - *You should see:* **Fades: In 0.00 s**, **Out 3.00 s** and **Next
      cue plays on: Auto-follow after 2.00 s**, where it read **GO**
      before. The tree marks the Scream **↧ 2 s**.
 
@@ -81,7 +81,7 @@ number and press **Return**. Tab, or clicking the next cue, keeps it too;
 
    **(1)** Fade in, **(2)** Fade out and **(3)** Next cue plays on (the hold).
 
-7. Click **1.0.4 Solo** and set **Fade in** to **3** (press Return).
+7. Click **1.0.4 Solo** and set **Fades: In** to **3** (press Return).
 
 Clicking a cue in the tree shows it on stage **instantly**; the fades
 only play when you run the cues with **GO**.

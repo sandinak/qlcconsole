@@ -206,7 +206,7 @@ void ShowTreeCopy_Test::aCueOntoACueAsksFirst()
 
     r = run("n");
     QVERIFY(r.ok && r.answer && r.keepSelection);
-    QCOMPARE(r.message, QString("Not copied: nothing changed."));
+    QCOMPARE(r.message, QString("Left as it was: nothing changed."));
     QVERIFY(!m_cmd->isAsking());
     QCOMPARE(inside("1.0.5"), before);
 
@@ -1088,6 +1088,62 @@ void ShowTreeCopy_Test::dupWithAToIsCopy()
     // Alone it is what it was.
     QVERIFY(runs("dup"));
     QCOMPARE(m_doc->showTree()->cueList(m_ctx.list)->cues.count(), 4);
+}
+
+/* With several cues selected in the tree, or named first (cue 1 thru 3 …):
+   replace, swap and copy … from do them all; a copy that doesn't say which
+   cue it is from asks for it, and changes nothing. */
+void ShowTreeCopy_Test::severalCuesSelected()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c1 = cue("1", "A", { { "Towers", "Blue" } });
+    const quint32 c2 = cue("2", "B", { { "Towers", "Blue" }, { "Steps", "Red" } });
+    const quint32 c3 = cue("3", "C", { { "Cyc", "Blue" } });
+    m_ctx.cue = c1;
+    m_ctx.cues = { c1, c2 };
+    int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("replace Blue with Navy");
+    QVERIFY2(r.ok && r.keepSelection, qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(inside("1"), QString("Towers: Navy"));
+    QCOMPARE(inside("2"), QString("Towers: Navy | Steps: Red"));
+    QCOMPARE(inside("3"), QString("Cyc: Blue"));
+    QVERIFY(runs("swap Towers Cyc"));
+    QCOMPARE(inside("1"), QString("Cyc: Navy"));
+    QCOMPARE(inside("2"), QString("Cyc: Navy | Steps: Red"));
+    // swap alone: the two selected.
+    QVERIFY(runs("swap"));
+    QCOMPARE(inside("1"), QString("Cyc: Navy | Steps: Red"));
+    QCOMPARE(inside("2"), QString("Cyc: Navy"));
+    // From one cue into those selected.
+    QVERIFY(runs("copy Cyc from 3 anyway"));
+    QCOMPARE(inside("1"), QString("Cyc: Blue | Steps: Red"));
+    QCOMPARE(inside("2"), QString("Cyc: Blue"));
+
+    // Which of the two is copied? It says so, and nothing changes.
+    depth = st->undoDepth();
+    for (const char *line : { "copy to 3", "copy Cyc to 3", "copy layer Cyc to 3", "copy times to 3", "move layer Cyc to 3" })
+    {
+        r = run(line);
+        QVERIFY2(!r.ok && r.question.isEmpty() && r.message.startsWith("2 cues are selected"),
+                 qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+    QCOMPARE(st->undoDepth(), depth);
+    // Named, it is that one.
+    QVERIFY(runs("copy cue 1 to 3 anyway"));
+    QCOMPARE(inside("3"), QString("Cyc: Blue | Steps: Red"));
+
+    // The cues named first, as `cue 1 thru 3 skip`.
+    m_ctx.cue = c3;
+    m_ctx.cues = { c3 };
+    QVERIFY(runs("cue 1 thru 3 replace Blue with Red"));
+    QCOMPARE(inside("1"), QString("Cyc: Red | Steps: Red"));
+    QCOMPARE(inside("2"), QString("Cyc: Red"));
+    QCOMPARE(inside("3"), QString("Cyc: Red | Steps: Red"));
+    QVERIFY(runs("cue 1, 2 swap"));
+    QCOMPARE(inside("1"), QString("Cyc: Red"));
+    QVERIFY(!run("cue 1 thru 3 swap").ok);
+    QVERIFY(!run("swap").ok);
 }
 
 void ShowTreeCopy_Test::tabOffersTheSecondRound()

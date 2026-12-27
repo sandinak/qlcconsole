@@ -122,6 +122,12 @@ big-console clone, and not a media server.
 8. **Respect for upstream.** qlcconsole stands on QLC+. It takes fixes and
    fixtures from upstream with credit, sends useful fixes back, and never
    markets itself against QLC+ 5.
+9. **Set the intent, not the channel** (decided 2026-12-27, UX-87). A
+   person says what they want to see (this colour, that level, a strobe, an
+   aim) and the app works out each light's channels: the light's own strobe
+   where it has one, by level where it hasn't. No cue, layer or effect
+   offers a channel as a setting of its own. Simple Desk, the channel
+   console and a fixture's Test are the places for channels.
 
 ### Who it serves
 

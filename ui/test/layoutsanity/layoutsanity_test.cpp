@@ -1650,7 +1650,7 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             const QRgb stripBg = stripImg.pixel(qRound(4 * stripImg.devicePixelRatio()), stripImg.height() / 2);
             QVERIFY2(closeTo(stripBg, bandColour(strip->palette(), 0).rgb()), qPrintable(where + ": the strip has no band"));
 
-            /* Its links ("Steps (12)", "Make reusable…") read on the page and
+            /* Its links ("Steps (12)", "Make Reusable…") read on the page and
                in a field (WCAG AA) and are drawn in the theme's Link colour,
                after a theme change too -- the dark themes had kept a dark blue. */
             {
@@ -1730,7 +1730,7 @@ void LayoutSanity_Test::theCueReuseRowShots()
     QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
-    // A cue that is not reusable: its Reuse row offers "Make reusable…".
+    // A cue that is not reusable: its Reuse row offers "Make Reusable…".
     ShowTreeController *st = m_app->doc()->showTree();
     quint32 cue = ShowTree::invalidId();
     for (const ShowTree::Production &p : st->productions())
@@ -1872,7 +1872,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
 
     const int oldTheme = m_app->theme();
     const QPalette light = QApplication::palette();
-    /* The cue page's links include "Make reusable…", behind More Cue
+    /* The cue page's links include "Make Reusable…", behind More Cue
        Settings at Standard (the depth plan, D1): open, so it is read. */
     if (ShowTreeView::instance() != nullptr)
         ShowTreeView::instance()->setCueMoreOpen(true);
@@ -1921,7 +1921,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
         settle();
     }
     qInfo().noquote() << "links checked:" << checked.join(QStringLiteral(", "));
-    // The UX review's case is among them: the cue page's "Make reusable…".
+    // The UX review's case is among them: the cue page's "Make Reusable…".
     QVERIFY2(checked.contains(QStringLiteral("stCueReuse")), qPrintable(checked.join(QStringLiteral(", "))));
     QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
 }

@@ -67,6 +67,7 @@ private slots:
     void twoSongHeadsSwappedLeaveTheSongs();
     void twoGroupsSwapped();
     void dupWithAToIsCopy();
+    void severalCuesSelected();
     void tabOffersTheSecondRound();
 
 private:

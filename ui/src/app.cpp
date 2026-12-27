@@ -1224,9 +1224,9 @@ void App::init()
        no tab in it (board Q32): Window → Functions switches to a view that
        has the stock Functions tab (Q73). */
     m_customTabs.clear();
-    /* The show's features (Q293): all on for a new show; a switch puts its
-       chips, menu items and pages away or back at once. */
-    ShowFeatures::instance()->reset();
+    /* The show's features (Q293): all on for a new show, Blocking apart; a
+       switch puts its chips, menu items and pages away or back at once. */
+    ShowFeatures::instance()->restoreDefaults(nullptr);
     connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &App::applyShowFeatures,
             Qt::UniqueConnection);
     /* The show's level (Q249): Standard for a new show; a change puts the
@@ -1919,7 +1919,7 @@ void App::clearDocument()
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
     m_customTabs.clear();
-    ShowFeatures::instance()->reset();
+    ShowFeatures::instance()->restoreDefaults(nullptr);
     // The level, and any PIN unlock with it, end with the show (Q342).
     ShowLevel::instance()->resetForShow();
     m_classicAllowed = false;
@@ -8002,9 +8002,9 @@ void App::slotChooseTabs()
             [this, &dlg, classic]() {
         if (!classic)
             setCustomTabs(QStringList());
-        if (!ShowFeatures::instance()->offSet().isEmpty())
+        if (ShowFeatures::instance()->offSet() != ShowFeatures::startsOff(m_doc))
         {
-            ShowFeatures::instance()->reset();
+            ShowFeatures::instance()->restoreDefaults(m_doc);
             if (m_doc != NULL)
                 m_doc->setModified();
         }
@@ -9881,10 +9881,12 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     // The view it was saved in (absent: an older show; see below).
     const QString viewKey = doc.attributes().value(KXMLQLCWorkspaceView).toString();
     const QString tabsAttr = doc.attributes().value(QStringLiteral("Tabs")).toString();
-    /* The features turned off (Q293); none named, every one is on. Set now,
-       before the show's parts are read, so nothing reads the last show's. */
-    ShowFeatures::instance()->setFromOffAttribute(
-        doc.attributes().value(QStringLiteral("FeaturesOff")).toString());
+    /* The features turned off (Q293); none named, every one is on, Blocking
+       only if the show uses it (loaded(), below). Set now, before the show's
+       parts are read, so nothing reads the last show's. */
+    ShowFeatures::instance()->setFromAttributes(
+        doc.attributes().value(QStringLiteral("FeaturesOff")).toString(),
+        doc.attributes().value(QStringLiteral("FeaturesOn")).toString());
     /* Its level (Q249): absent is Standard. Put on the window with the
        view, below; no PIN unlock carries over from the last show (Q342). */
     {
@@ -10026,6 +10028,8 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
         }
     }
 
+    ShowFeatures::instance()->loaded(m_doc);
+
     /* The show's view (View ▸ Workspace), before the tab it was saved on is
        brought forward. Not saved with one: an old QLC+ show opens in
        Classic QLC+, anything else in qlcconsole. */
@@ -10143,8 +10147,10 @@ void App::writeShowAttributes(QXmlStreamWriter &doc) const
     }
     /* Tabs & Features…: the features turned off, by key; an older reader
        (and this one, for a feature it doesn't know) skips it. */
-    if (!ShowFeatures::instance()->offAttribute().isEmpty())
-        doc.writeAttribute(QStringLiteral("FeaturesOff"), ShowFeatures::instance()->offAttribute());
+    if (const QString off = ShowFeatures::instance()->offAttribute(m_doc); !off.isEmpty())
+        doc.writeAttribute(QStringLiteral("FeaturesOff"), off);
+    if (const QString on = ShowFeatures::instance()->onAttribute(m_doc); !on.isEmpty())
+        doc.writeAttribute(QStringLiteral("FeaturesOn"), on);
     /* The level saved in the show (never a Teaching session's raise);
        nothing at Standard, so an untouched show's file does not change.
        QLC+ 4 reads past it. A handout writes its own (Make Student Handout). */

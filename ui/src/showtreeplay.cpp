@@ -80,7 +80,8 @@ using namespace ShowTree;
 namespace
 {
 /* The bar's right half (PREVIEW, Play, Solo): never what makes a page
-   scroll sideways -- on a narrow page it goes under the left half. */
+   scroll sideways -- on a narrow page it goes under the left half, at the
+   left edge. */
 class BarTail final : public QWidget
 {
 public:
@@ -91,7 +92,8 @@ public:
     }
 };
 
-/* One row while both halves fit, two when they don't.
+/* One row while both halves fit, two when they don't; the second starts at
+   the left edge, like every line of the page.
 
    The move happens after the event, never inside it: a Resize or
    LayoutRequest can arrive while the grid itself is mid-layout (setting
@@ -195,14 +197,17 @@ public:
             if (beside)
                 m_grid->addWidget(m_preview, 0, 1, Qt::AlignRight);
             else if (split)
-                m_grid->addWidget(m_preview, row1, 0, 1, 2, Qt::AlignRight);
+                m_grid->addWidget(m_preview, row1, 0, 1, 2, Qt::AlignLeft);
             else
                 row->insertWidget(row->indexOf(m_after), m_preview);
             m_split = split;
             m_beside = beside;
         }
+        /* On a line of its own it starts at the left edge, under EDITING: at
+           the right, with nothing before it, it looked out of place (owner,
+           2026-12-27). */
         if (wrap)
-            m_grid->addWidget(m_tail, split && !beside ? row1 + 1 : row1, 0, 1, 2, Qt::AlignRight);
+            m_grid->addWidget(m_tail, split && !beside ? row1 + 1 : row1, 0, 1, 2, Qt::AlignLeft);
         else
             m_grid->addWidget(m_tail, 0, 1);
     }

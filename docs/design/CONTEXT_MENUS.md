@@ -321,7 +321,8 @@ and the Workbench's (docked) layer row.
 - Open: Open in Workbench
 - Kind: Replay, Learn Trigger…, **Skip, Blocking & Mode ▸** (Skip Cue, Don't
   Move in Black into This Cue, Blocking ▸, Mode ▸; a sub-cue has no Mode and
-  its submenu is Skip & Blocking ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
+  its submenu is Skip & Blocking ▸; with Blocking off, Skip & Mode ▸ and
+  Skip ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
   (on a list that follows timecode: Renumber or Ripple Timecode ▸); every cue of one song selected: Renumber Song… (in
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
   VC Page
@@ -671,6 +672,7 @@ Set with others selected, keep menus of their own.
 
 A cue's menu in the Show Tree had 19 top-level items or more (found
 2026-12-24), over the 16 of §4: no test opened it with every item. Since
-2026-12-25 how it plays is **Skip, Blocking & Mode ▸** and its place
+2026-12-25 how it plays is **Skip, Blocking & Mode ▸** (**Skip & Mode ▸**
+with Blocking off, 2026-12-27) and its place
 **Move Up or Down ▸** (a hit's too); on a list that follows timecode,
 *Renumber This Level…* and *Ripple Timecode…* share a submenu. The most is 16.

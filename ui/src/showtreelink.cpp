@@ -22,15 +22,13 @@
    one round again, a number of times or until GO (Loop). */
 
 #include <QStandardItemModel>
-#include <QFormLayout>
-#include <QHBoxLayout>
-#include <QVBoxLayout>
 #include <QComboBox>
 #include <QSpinBox>
 #include <QLabel>
 
 #include "showtreeview.h"
 #include "showtreecontroller.h"
+#include "fieldrow.h"
 
 using namespace ShowTree;
 
@@ -39,16 +37,10 @@ namespace
 enum Then { ThenNext = 0, ThenLink, ThenLoop };
 }
 
-void ShowTreeView::buildCueThenRow(QWidget *inner, QFormLayout *f)
+void ShowTreeView::buildCueThenRow(QWidget *inner)
 {
-    m_cueThenRow = new QWidget(inner);
+    m_cueThenRow = new FieldRow(inner);
     m_cueThenRow->setObjectName("stCueThenRow");
-    QVBoxLayout *v = new QVBoxLayout(m_cueThenRow);
-    v->setContentsMargins(0, 0, 0, 0);
-    v->setSpacing(2);
-    QHBoxLayout *h = new QHBoxLayout();
-    h->setContentsMargins(0, 0, 0, 0);
-    v->addLayout(h);
 
     m_cueThen = new QComboBox(m_cueThenRow);
     m_cueThen->setObjectName("stCueThen");
@@ -60,8 +52,8 @@ void ShowTreeView::buildCueThenRow(QWidget *inner, QFormLayout *f)
                              "Typed: link 12, loop 3, loop go."));
     m_cueThenCue = new QComboBox(m_cueThenRow);
     m_cueThenCue->setObjectName("stCueThenCue");
-    m_cueThenCue->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_cueThenCue->setMinimumContentsLength(8);
+    m_cueThenCue->setAccessibleName(tr("Which cue plays then"));
+    FieldRow::sizeToItems(m_cueThenCue, 8, 260);
     m_cueThenTimes = new QSpinBox(m_cueThenRow);
     m_cueThenTimes->setObjectName("stCueThenTimes");
     // 1 stands for until GO: once through is no loop.
@@ -71,15 +63,15 @@ void ShowTreeView::buildCueThenRow(QWidget *inner, QFormLayout *f)
     m_cueThenTimes->setKeyboardTracking(false);
     m_cueThenTimes->setToolTip(tr("How many times the cues play in all. Until GO: they go round by themselves, and "
                                   "GO at any of them plays the cue after this one."));
-    h->addWidget(m_cueThen);
-    h->addWidget(m_cueThenCue, 1);
-    h->addWidget(m_cueThenTimes);
+    m_cueThenTimes->setAccessibleName(tr("How many times"));
+    m_cueThenRow->add(QString(), m_cueThen);
+    m_cueThenRow->add(QString(), m_cueThenCue);
+    m_cueThenRow->add(QString(), m_cueThenTimes);
 
     m_cueThenHint = new QLabel(m_cueThenRow);
     m_cueThenHint->setObjectName("stCueThenHint");
     m_cueThenHint->setWordWrap(true);
-    v->addWidget(m_cueThenHint);
-    f->addRow(tr("Then"), m_cueThenRow);
+    m_cueThenRow->add(QString(), m_cueThenHint, FieldRow::Line);
 
     connect(m_cueThen, QOverload<int>::of(&QComboBox::activated), this, [this]() {
         if (m_inspectorUpdating || m_pageCue == invalidId())

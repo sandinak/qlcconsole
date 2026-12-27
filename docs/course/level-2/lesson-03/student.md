@@ -42,7 +42,7 @@ Where will the audience look first?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.4 Solo**, **+ Cue**, type `Bridge`, **Return**. On its **Tracking** tab set **Mode** to **Block**; on its **Edit** tab
-   set **Fade in** to **0** (a new cue takes the last one's fades).
+   set **Fades: In** to **0** (a new cue takes the last one's fades).
 4. Library → **All → Groups → Trusses**: click **Trusses SR**, ⌘-click
    **Trusses SL**, right-click → **Make Set…**, type `Truss Sides`, **OK**.
 
@@ -50,7 +50,7 @@ Where will the audience look first?
 
    ![The group set](../../images/lesson-2-3/group-set.png)
 
-5. Drag **Truss Sides** (All → Group sets) onto the dashed box.
+5. Drag **Truss Sides** (All → Group sets) onto the cue's page.
 6. Drag **Blue** and **Full** onto its row: both sides blue.
 7. In the tree, right-click the **Truss Sides** layer → **Layer Tools ▸
    Add Child Layer ▸ Trusses SR**.
@@ -58,7 +58,7 @@ Where will the audience look first?
 
    ![The SR side picked out](../../images/lesson-2-3/rig-bridge-split.png)
 
-9. Drag **Steps** onto the dashed box, then **Blue** and **25%** onto its
+9. Drag **Steps** onto the cue's page, then **Blue** and **25%** onto its
    row.
 10. Hold **⇧** and drag **US** onto the **Steps** row: a child layer.
 11. Drag **White** and **Full** onto the **↳ US** row.

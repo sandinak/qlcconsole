@@ -173,6 +173,8 @@ private slots:
     void tidyRepeatsFromTheListPage();
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
+    void duplicateOnALayerIsItsCue();
+    void cuesSelectedTakeTheTypedLine();
     void layerPageFitsAShortScreen();
     void theCallingScriptIsOnTheListPage();
 
@@ -385,6 +387,13 @@ private slots:
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
+    /** 0.7, the cue page in rows (docs/design/CUE_PAGE_ROWS.md). */
+    void theCuePageFitsWholeAtEverySizeAndLevel();
+    void theCuePageSaysWhatIsAdvanced();
+    void theCuePagesLayersAreReorderedByDragging();
+    void aDragLightsUpWhatItLandsOn();
+    void blockingOffIsAwayButStillPlays();
+    void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();
     void targetMovesAreRowsUnderTheirCues();
     void aMovesTrackIsDrawnAndDragged();
 

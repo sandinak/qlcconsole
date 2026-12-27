@@ -2984,7 +2984,8 @@ void Monitor::initGraphicsToolbar()
         connect(bm, &QMenu::aboutToShow, this, [this, bm]() { fillBlockingMenu(bm); });
         m_blockingBtn->setMenu(bm);
     }
-    m_graphicsToolBar->addWidget(m_blockingBtn);
+    m_blockingAct = m_graphicsToolBar->addWidget(m_blockingBtn);
+    m_blockingAct->setVisible(ShowFeatures::isOn(ShowFeatures::Blocking));
     fillBlockingCombo();
 
     /* What a drag of a target is for is never guessed: its home, unless this
@@ -3117,6 +3118,8 @@ void Monitor::initGraphicsToolbar()
 
 void Monitor::applyShowFeatures()
 {
+    if (m_blockingAct != nullptr)
+        m_blockingAct->setVisible(ShowFeatures::isOn(ShowFeatures::Blocking));
     /* The Power overlay, with the Power estimate on for the show (Q293). */
     if (m_overlayCombo != nullptr)
     {
@@ -9496,10 +9499,17 @@ QWidget *Monitor::targetBlockingNote(quint32 tid, QDialog *dlg, quint32 *moveInS
             cueSet = c;
     if (!m_props->hasBlockingSet(cueSet))
         cueSet = 0;
+    const quint32 cueShown = m_graphicsView->shownCue();
+    if (cueShown == ShowTree::invalidId() && !ShowFeatures::isOn(ShowFeatures::Blocking))
+    {
+        // Off for the show: no set to go to, so no button and no word of one.
+        text->setText(tr("Sets its home, where it stands in every cue that doesn't move it."));
+        return box;
+    }
     QPushButton *go = new QPushButton(box);
     go->setObjectName(QStringLiteral("targetBlockingGo"));
     bl->addWidget(go, 0, Qt::AlignLeft);
-    if (const quint32 cue = m_graphicsView->shownCue(); cue != ShowTree::invalidId())
+    if (const quint32 cue = cueShown; cue != ShowTree::invalidId())
     {
         const QString title = st->cueTitle(cue);
         const StageTarget *t = m_props->stageTarget(tid);
@@ -11474,8 +11484,9 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
 
     /* Where the people stand now, kept as a blocking (BLOCKING.md): the
        crew's "store this formation". The plot then shows and moves it. */
-    cm.add(ContextMenu::Kind, BlockingView::saveActionText(), [this]() { saveBlockingFromPlot(); })
-        ->setObjectName(QStringLiteral("plotSaveBlocking"));
+    if (ShowFeatures::isOn(ShowFeatures::Blocking))
+        cm.add(ContextMenu::Kind, BlockingView::saveActionText(), [this]() { saveBlockingFromPlot(); })
+            ->setObjectName(QStringLiteral("plotSaveBlocking"));
 
     // Shortcuts are on the actions (Qt shows them), not typed into the names.
     /* Group ▸: a new group (Ctrl+G), a group already on the layer to add

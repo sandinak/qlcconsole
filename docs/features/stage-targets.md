@@ -345,6 +345,10 @@ the front rank on the apron. **Blocking** keeps one target for them and
 moves it per cue, so the same look ("Front Rank warm") lights them
 wherever they are. Theatre calls the places *spike marks*.
 
+A new show starts without it: tick **Blocking** in **View ▸ Workspace ▸ Tabs &
+Features…**. A show that already uses it opens with it on
+([Features](getting-started.md#features)).
+
 - **A blocking** is a named set of target places. **Default** is where the
   targets stand when nothing says otherwise. Another blocking ("Apron
   number") moves some targets; the rest stay where Default has them. A

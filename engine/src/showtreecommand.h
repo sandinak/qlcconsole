@@ -158,6 +158,11 @@ public:
          *  a command starting with an attribute (`colour Blue`, `dimmer 45`)
          *  or `release on|off` acts on all of them. */
         QList<QPair<quint32, quint32>> layers;
+        /** The cues (or hits) selected in the tree, in tree order: a command
+         *  that names none (`skip`, `fade 3`, `delete`, `copy`, `dup`…) acts on
+         *  all of them, as the right-click menu does. Counts only while the
+         *  selected cue (@a cue) is one of them. */
+        QList<quint32> cues;
         /** The Library's Recent palettes, newest first: a typed value
          *  reuses one of these before any other (after In this cue list). */
         QList<quint32> recentPalettes;
@@ -585,9 +590,40 @@ private:
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
      *  -- in @a list, its main list, or a sub-cue of it -- in list order,
-     *  else the selected one. Returns why not ("" ok). */
+     *  else the selected ones (selectedCues()). Returns why not ("" ok). */
     QString cueRange(const QString &verb, const QString &rest, const ShowTree::CueList *list,
                      const Context &ctx, QList<quint32> *cues) const;
+    /** @a line starts with a group's (set's, fixture's) name, though its first
+     *  word could be an attribute ("Dim 2 colour Blue"). */
+    bool startsWithTarget(const QString &line) const;
+    /** The cues a command that names none acts on: every one selected in the
+     *  tree, else the selected cue. */
+    static QList<quint32> selectedCues(const Context &ctx);
+    /** The layers it acts on: every one selected, else the selected layer. */
+    static QList<QPair<quint32, quint32>> selectedLayers(const Context &ctx);
+
+    // Several cues at once and `update`: showtreecommandcues.cpp
+    /** `cue <cue> thru <cue> [, <cue>…] …` (@a line): what follows, done in
+     *  each of those cues; nothing follows: they are selected
+     *  (Result::context.cues). False: not such a line, @a res untouched. */
+    bool runOnCues(const QString &line, const Context &context, Result *res);
+    /** Do @a one in each of @a cues, with @a ctx on that cue. A cue that
+     *  plays the same without it (it tracks it from the one before) is left
+     *  as it was. @a said: where it was set and where it tracks on to.
+     *  Returns why not ("" ok). */
+    QString onEachCue(const QList<quint32> &cues, Context *ctx, const std::function<QString()> &one, QString *said);
+    /** For Tab: @a head is `cue <cue> thru <cue> [, <cue>…]` and what is typed
+     *  of the command after it, in @a rest as a line of its own, with
+     *  @a on those cues. False: it isn't, or the cues aren't all there yet. */
+    bool afterCues(const QString &head, const Context &context, QString *rest, Context *on) const;
+    /** The words that may follow the cues @a head names. */
+    QStringList wordsAfterCues(const QString &head) const;
+    /** "1.0.5 thru 1.0.8, 1.1.0" */
+    QString cueRunText(const QList<quint32> &cues) const;
+    /** `update`: @a look on @a targets, in the cue whose value the selected
+     *  cue plays (its own label added to @a where). Returns why not. */
+    QString updateValue(const Context &ctx, const QList<ShowTree::Target> &targets, const ShowTree::Look &look,
+                        QStringList *where);
     /** Reusable layers and cues by name: what `use` takes. */
     QStringList reusableNames() const;
     static QStringList keywords();
