@@ -172,11 +172,16 @@ nelf=0
 while IFS= read -r f; do
   [ "$(head -c4 "$f" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ] || continue
   nelf=$((nelf+1))
+  # What this file itself asks for: a system library's own needs are the
+  # system's business, unless they are missing.
+  direct=" $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
   LD_LIBRARY_PATH="$LDP" ldd "$f" 2>/dev/null | while read -r a b c _; do
     rel="${f#$D/}"
     if [ "$b" = "=>" ]; then
       if [ "$c" = not ]; then echo "MISSING	$rel	$a"
-      elif [ "${c#$D/}" = "$c" ]; then echo "SYSTEM	$rel	$a	$c"; fi
+      elif [ "${c#$D/}" = "$c" ]; then
+        case "$direct" in *" $a "*|"  ") echo "SYSTEM	$rel	$a	$c" ;; esac
+      fi
     fi
   done >> "$WORK/deps.txt"
   if command -v readelf >/dev/null; then

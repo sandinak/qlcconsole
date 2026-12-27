@@ -20,11 +20,12 @@ cleanup() { docker rm -f "$BOX" > /dev/null 2>&1 || true; [ -z "$XPID" ] || kill
 trap cleanup EXIT
 
 exec 3> "$OUT/display"
-Xvfb -displayfd 3 -screen 0 1600x1000x24 -nolisten tcp > "$OUT/xvfb.log" 2>&1 &
+# (without a build's LD_LIBRARY_PATH, which is for the app)
+env -u LD_LIBRARY_PATH Xvfb -displayfd 3 -screen 0 1600x1000x24 -nolisten tcp > "$OUT/xvfb.log" 2>&1 &
 XPID=$!
-for _ in $(seq 50); do [ -s "$OUT/display" ] && break; sleep 0.2; done
+for _ in $(seq 150); do [ -s "$OUT/display" ] && break; sleep 0.2; done
 D="$(cat "$OUT/display")"
-[ -n "$D" ] || { echo "distro-check: Xvfb did not start" >&2; exit 2; }
+[ -n "$D" ] || { echo "distro-check: Xvfb did not start" >&2; sed 's/^/distro-check: Xvfb: /' "$OUT/xvfb.log" >&2; exit 2; }
 
 docker run -d --name "$BOX" --network host --ipc host -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "$HERE/release-check.sh:/rc/release-check.sh:ro" -v "$AI:/rc/$(basename "$AI"):ro" -v "$OUT:/out" \
@@ -64,11 +65,11 @@ seen=""
 for _ in $(seq 60); do
   # A child of the root window that is really mapped, with our class.
   ! grep -qs '^exit ' "$OUT/window.log" || break
-  if xwininfo -display ":$D" -root -tree 2>/dev/null | grep -qi '"qlcconsole'; then seen=1; break; fi
+  if env -u LD_LIBRARY_PATH xwininfo -display ":$D" -root -tree 2>/dev/null | grep -qi '"qlcconsole'; then seen=1; break; fi
   sleep 1
 done
 [ -z "$seen" ] || sleep 10
-command -v import > /dev/null && import -display ":$D" -window root "$OUT/window.png" || true
+command -v import > /dev/null && env -u LD_LIBRARY_PATH import -display ":$D" -window root "$OUT/window.png" || true
 if [ -n "$seen" ] && ! grep -q '^exit ' "$OUT/window.log"; then
   echo "ok - window: opened on $IMAGE and still running"
 else

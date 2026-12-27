@@ -10,7 +10,7 @@
 #      minimal; the xcb GL integrations; image formats (svg, jpeg, gif, ico);
 #      the SVG icon engine; the FFmpeg multimedia backend; TLS; the compose /
 #      ibus input contexts.
-#   2. Every library any ELF file in the tree needs, copied into usr/lib,
+#   2. Every library any ELF file in the tree itself needs, copied into usr/lib,
 #      until nothing new turns up -- except the base system every desktop
 #      has (BASE below: glibc, libstdc++, GL/EGL/X11/xcb, fontconfig,
 #      freetype, glib, dbus, ALSA/PulseAudio, libusb, libudev, ...; roughly
@@ -66,8 +66,13 @@ while :; do
   round=$((round + 1))
   added=0; missing=""
   while IFS= read -r f; do
+    # Only what the file itself asks for: ldd also lists what the base system's
+    # libraries need (Kerberos's libcrypto, HarfBuzz's graphite2), and those
+    # must come from the same system as they do.
+    direct=" $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
     while read -r name arrow path _; do
       [ "$arrow" = "=>" ] || continue
+      case "$direct" in *" $name "*) ;; *) continue ;; esac
       if [ "$path" = not ]; then
         echo "$name" | grep -Eq "$BASE" || missing="$missing $name(${f#$APPDIR/})"
         continue

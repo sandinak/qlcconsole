@@ -325,6 +325,8 @@ jobs:
       - name: Run the AppImage on Rocky, Fedora and Ubuntu
         if: ${{ matrix.task == 'build-v4' }}
         run: |
+          # --reinstall: the package cache above restores xvfb without all it needs
+          sudo apt-get install -y -q --reinstall xvfb xkb-data x11-xkb-utils > /dev/null
           sudo apt-get install -y -q x11-utils imagemagick > /dev/null
           mkdir -p distro-check
           pids=()
@@ -339,7 +341,9 @@ jobs:
           for k in "${!images[@]}"; do
             if wait "${pids[$k]}"; then r=passed; else r=FAILED; failed=1; fi
             echo "== ${images[$k]}: $r"
-            grep -E '^not ok|window:|^distro-check|passed,' "distro-check/${images[$k]//[\/:]/-}.log" || true
+            log="distro-check/${images[$k]//[\/:]/-}.log"
+            grep -E '^not ok|window:|^distro-check|passed,' "$log" || true
+            [ "$r" = passed ] || { echo "-- the end of $log:"; tail -40 "$log"; }
           done
           exit $failed
 
