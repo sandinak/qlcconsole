@@ -1993,6 +1993,8 @@ private:
     class OperationRegistry *m_operations = nullptr;
     /** AI Assist in the command line (null without QLC_AI_ASSIST). */
     class AiCommandLine *m_ai = nullptr;
+    /** Tab in the command line, and the list of choices it opens over it. */
+    class CommandCompleter *m_completer = nullptr;
     QStringList m_commandHistory;
     QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;

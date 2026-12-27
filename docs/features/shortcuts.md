@@ -203,7 +203,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **:** (in the tree) | To the command line at the bottom ([The command line](show-tree.md#the-command-line)) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **Esc** (anywhere else in the tab) | The Workbench docked: back out a level, then **↩ Show Tree**. Otherwise the Look Editor under the page closes (**↩ Back** on it does the same). Nothing to back out of: the tree (or the Library) lets go of its selection |
-| **Tab** (in the command line) | Complete the word; again, the next match |
+| **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](show-tree.md#tab-completion)) |
 | `help` / `?` (in the command line) | Every word, or `help <word>` with examples |
 | ↑ / ↓ (in the command line) | Earlier / later commands |
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |

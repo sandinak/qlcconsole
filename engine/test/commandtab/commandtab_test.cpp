@@ -91,7 +91,7 @@ void CommandTab_Test::initTestCase()
     group("USTs", { m_movers[3] });
     group("Cyc", { m_movers[4] });
     group("Truss Wash", { m_movers[5] });
-    group("House", { m_dims[0] });
+    m_doc->fixtureGroup(group("House", { m_dims[0] }))->setPath("Front");
     for (const char *g : { "US", "SL", "SR" })
         group(g, { m_dims[1] });
     m_blue = palette(QLCPalette::Color, "Blue", "#0000ff");
@@ -230,6 +230,28 @@ void CommandTab_Test::aFormSaysWhatComesNext()
     if (!looks.isEmpty())
         got << looks;
     QCOMPARE(reads ? got.join(' ') : QString("-"), next);
+}
+
+/* Under the choices stands how the command goes on: the ways to say it that
+   what is typed leaves open. */
+void CommandTab_Test::onlyTheWaysThatStillFit()
+{
+    auto ways = [this](const char *line) { return m_cmd->offer(line, m_ctx).syntax; };
+    const QString all = Cmd::word("hold")->syntax;
+    QVERIFY(all.contains("hold go") && all.contains("<seconds>"));
+    QVERIFY2(ways("hold ").contains("hold go") && ways("hold ").contains("hold <seconds>"), qPrintable(ways("hold ")));
+    QVERIFY2(ways("hold go ").startsWith("hold go") && !ways("hold go ").contains("<seconds>"), qPrintable(ways("hold go ")));
+    QVERIFY2(!ways("copy layer ").contains("copy cue"), qPrintable(ways("copy layer ")));
+    QVERIFY2(ways("copy layer ").contains("copy layer <layer>"), qPrintable(ways("copy layer ")));
+    // A look's word has one form: its own.
+    QCOMPARE(ways("Towers dimmer "), Cmd::word("dimmer")->syntax);
+
+    // Written back as it was read.
+    CommandForm::Next n;
+    const QString form = "fade [in|out] <seconds> [<cue> [thru <cue>]] [, <cue>…]";
+    QVERIFY(CommandForm(form, "fade", {}).read("fade ", [](const QString &) { return CommandForm::Slot(); },
+                                               [](int) { return false; }, &n));
+    QCOMPARE(n.forms, QStringList({ form }));
 }
 
 /* A word added to the table without a form Tab can read, a slot nobody
@@ -412,6 +434,9 @@ void CommandTab_Test::aNameByAnyWordOrASlip()
     QCOMPARE(m_cmd->complete("wash", m_ctx), QString("Truss Wash "));
     QCOMPARE(names("twoers"), QStringList({ "Towers" }));   // two keys the wrong way round
     QCOMPARE(m_cmd->complete("Towers colour nvay", m_ctx), QString("Towers colour Navy "));
+    // A group is found by its folder; by its own name it is there once.
+    QCOMPARE(names("Fron"), QStringList({ "Front/House" }));
+    QCOMPARE(names("Hous"), QStringList({ "House" }));
     // What is typed right is never "put right".
     QVERIFY(names("xyzzy").isEmpty());
     QCOMPARE(m_cmd->complete("xyzzy", m_ctx), QString("xyzzy"));

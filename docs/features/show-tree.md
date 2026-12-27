@@ -2732,6 +2732,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
 - **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
+- **Tab shows what can come next** and completes the word
+  ([Tab completion](#tab-completion)).
 - **The syntax, when you want it.** The lines that sum up the words are
   folded away. Show them with the **?** button beside the line, with **?**
   typed first in the line, or with **F1** while the line has the
@@ -2892,52 +2894,48 @@ command line reads, so it is always right. The table above is a summary.
 
 ### Tab completion
 
-**Tab** completes the word you are typing, from what the line takes there:
+Press **Tab** and a list opens over the line with everything that can come
+next, likeliest first. It stays with the line as you type, until you run it,
+empty it or press **Esc**.
 
-| After | Tab offers |
+![Tab's list over the command line](../images/command-tab.png)
+
+- **Only what fits is there.** After groups, the attributes; after `colour`,
+  colours; after `include`, the cues; after `release` or `delete layer`,
+  the layers this cue has. Each says what it is: a palette's
+  colour, a cue's name and song, what a layer plays now.
+- **Likeliest first:** the selected cue's own layers, the palettes you picked
+  lately, those used in this cue list, then the rest by name. Cues start at
+  the selected one.
+- **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
+  cues of that song. A letter wrong finds it too, when nothing else fits.
+- **Under the choices** it says what you can type that no list has (a level, a
+  gel, seconds), and how the command goes on: optional parts in [ ],
+  alternatives with |.
+
+| Key | In the list |
 |---|---|
-| nothing yet | the command words, groups (also by folder path) and fixtures |
-| a group or fixture | more groups, or the attributes |
-| an attribute | that kind's palettes (an effect's for `effect`), and `none`, `off`, `clear` |
-| `cue` | `look`, `+` and the list's cue numbers |
-| `cue` and a number | the cue modes and `base` |
-| `include` | the list's cue numbers |
-| `fade`, `hold` and a time · `track`, `block`, `cueonly`, `default` | the list's cue numbers, `thru` |
-| `timecode` · `called` | `none` (`at`); after the time, the cue numbers |
-| `delete` | `cue`, `layer`, the cue numbers; after `layer`, groups and functions |
-| `add` · `remove` | groups and fixtures, then `to` · `from` and the layer's |
-| `renumber` · `move` | `song`, `to` and the cue numbers · the cue numbers, `before`, `after` |
-| `target` | the stage targets, `to`, then the marks, the stage areas, `home` and `off stage` |
-| `needswork` | `off` and the cue numbers |
-| `list` | the cue lists (the selected production's first) |
-| `production` | `current`, `none` and the productions; after a name, `current` |
-| `sub` (and a name) | `follow`, `subgo`, `subend` |
-| `function` | the functions |
-| `release` | groups and fixtures, and the functions of ▣ layers |
-| `record` | `selected`, `running`, `lit` |
-| `set "name"` | groups |
-| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
-| `aim` | stage targets and Aim palettes |
-| `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
-| groups, then `in` | the parent's groups |
-| `copy` | `cue`, `layer`, then cue numbers or groups |
-| `use` | the reusable layers and cues |
-| `convert` · `detach` | `apply` · `list` |
-| `palette` | the palette types, the palettes, `folder` |
-| `palette` and a palette | `rename`, `move`, `dup`, `delete`, `edit`; after `move`, the folders and `none` |
-| `palette folder` | the palette folders, then `rename`, `delete` |
-| `hit` (or `look`) | the production's hits; after a name, `in` and the hit folders |
-| `adopt` | the functions |
-| `help` | every word |
+| **Tab** | Completes the word as far as it is sure. Pressed again, puts the next choice in the line |
+| **⇧Tab** | The one before |
+| **↑ ↓** | Move through the choices. **Tab** then takes the one marked and goes on to the next word |
+| Click | Takes that one |
+| **Space** | Goes on to the next word |
+| **Enter** | Runs the line as it stands |
+| **Esc** | Closes the list and puts back what you typed |
 
-- **One match:** Tab puts it in, with a space after it.
-- **Several matches:** Tab completes the part they share and shows them
-  beside the line (ten at a time, the current one in [brackets]). **Tab
-  again** puts in the next one, round and round. With nothing typed yet,
-  Tab only lists them, and Tab again steps through.
-- **Names with spaces** complete as one word (`AT W` → `AT W ALL`).
+- **When only one fits,** Tab puts it in whole and the list shows what comes
+  after it. So `tow` Tab `col` Tab `bl` Tab types *Towers colour Blue*.
+- **The line is what runs.** Nothing in the list happens by itself: a choice
+  goes in the line, and Enter runs the line.
+- **In the middle of a line** Tab completes the word the cursor is in and
+  leaves the rest alone.
+- **A line may start with an attribute** (`colour`, `dimmer`) while layers are
+  selected, and Tab knows it.
 - **Quotes.** A name you begin with a quote is closed for you. A name with a
   `,` or `+` in it is put in quotes.
+- With the list closed, **↑ ↓** recall earlier commands.
+
+Every word the line knows completes this way, in Build's command bar too.
 
 In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
 (or the last palette change).
@@ -4295,7 +4293,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **:** (in the tree) | To the command line |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **?** first, or **F1** (in the command line) | Show the syntax lines (F1 again, or the **?** button: hide them) |
-| **Tab** (in the command line) | Complete the word; again, the next match |
+| **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
 | ↑ / ↓ (in the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
 | ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line: type `undo`) |

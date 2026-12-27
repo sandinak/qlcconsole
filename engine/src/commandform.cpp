@@ -235,6 +235,37 @@ CommandForm::CommandForm(const QString &syntax, const QString &word, const QStri
     }
 }
 
+QString CommandForm::text(const Node &n)
+{
+    auto joined = [&n](const char *between) {
+        QStringList out;
+        for (const Node &part : n.parts)
+            out << text(part);
+        return out.join(QLatin1String(between));
+    };
+    switch (n.kind)
+    {
+        case Node::Word:
+            return n.text;
+        case Node::Place:
+            return n.text.startsWith(QLatin1Char('"')) || n.text.startsWith(QLatin1Char('#'))
+                       ? n.text : QStringLiteral("<%1>").arg(n.text);
+        case Node::Row:
+            return joined(" ").replace(QLatin1String(" ,"), QLatin1String(","));
+        case Node::OneOf:
+            return joined("|");
+        case Node::Optional:
+            return QStringLiteral("[%1]").arg(joined(" | "));
+        case Node::Again:
+            return joined("") + QChar(0x2026);
+        case Node::Looks:
+            return QStringLiteral("<attribute> <value>") + QChar(0x2026);
+        case Node::Anything:
+            break;
+    }
+    return QString(QChar(0x2026));
+}
+
 /****************************************************************************
  * A line, along a form
  ****************************************************************************/
@@ -437,15 +468,20 @@ bool CommandForm::read(const QString &head, const SlotReader &fits, const LooksR
             return false;
         first = m_word;
     }
+    bool reads = false;
     for (const Node &form : m_forms)
     {
         if (!own(form))
             continue;
         Node rest = form;
         rest.parts.removeFirst();
+        w.reads = false;
         for (int to : w.walk(rest, at))
             if (w.spaces(to) >= head.length())
                 w.reads = true;
+        if (w.reads)
+            next->forms << text(form);
+        reads |= w.reads;
     }
-    return w.reads;
+    return reads;
 }

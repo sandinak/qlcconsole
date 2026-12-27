@@ -36,6 +36,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "commandcompleter.h"
 #include "showlevel.h"
 #include "qlcpalette.h"
 #include "function.h"
@@ -82,8 +83,8 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_line = new QLineEdit(this);
     m_line->setObjectName(QStringLiteral("buildCommand"));
     m_line->setPlaceholderText(tr("Type a command (: from the scenes list) — e.g. Towers colour Blue dimmer 45"));
-    m_line->setToolTip(tr("Type what you'd say, for the scene loaded in the Workbench. Tab completes every "
-                          "word, Enter runs, ↑ recalls, Esc closes the help. Every line is one undo step. "
+    m_line->setToolTip(tr("Type what you'd say, for the scene loaded in the Workbench. Tab lists what can "
+                          "come next and completes the word, Enter runs, ↑ recalls, Esc closes the help. Every line is one undo step. "
                           "The Show Tree's cue words (cue, list, record…) answer there only."));
     m_line->setFocusPolicy(Qt::ClickFocus);
     QFont mono(QStringLiteral("Menlo"));
@@ -128,6 +129,7 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_syntax->setVisible(syntax);
     m_syntaxButton->setChecked(syntax);
     connect(m_syntaxButton, &QToolButton::toggled, this, &BuildCommandBar::setSyntaxShown);
+    m_completer = new CommandCompleter(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
     connect(m_line, &QLineEdit::returnPressed, this, [this]() {
         if (runLine(m_line->text()))
             m_line->clear();
@@ -136,6 +138,7 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
 
 BuildCommandBar::~BuildCommandBar()
 {
+    delete m_completer;                 // it asks the commander
     delete m_operations;
     delete m_commander;
 }
@@ -222,6 +225,15 @@ QMimeData *BuildCommandBar::mimeFor(const ShowTreeCommand::BuildEdit &edit)
     return mime;
 }
 
+ShowTreeCommand::Context BuildCommandBar::context(ShowTreeCommand::BuildEdit *edit) const
+{
+    ShowTreeCommand::Context ctx;
+    ctx.build = edit;
+    if (m_host.recentPalettes)
+        ctx.recentPalettes = m_host.recentPalettes();
+    return ctx;
+}
+
 bool BuildCommandBar::runLine(const QString &line)
 {
     if (m_host.workbenchLent && m_host.workbenchLent())
@@ -230,10 +242,7 @@ bool BuildCommandBar::runLine(const QString &line)
         return false;
     }
     ShowTreeCommand::BuildEdit edit;
-    ShowTreeCommand::Context ctx;
-    ctx.build = &edit;
-    if (m_host.recentPalettes)
-        ctx.recentPalettes = m_host.recentPalettes();
+    const ShowTreeCommand::Context ctx = context(&edit);
 
 #ifdef QLC_AI_ASSIST
     // What AI Assist is asked with: no cue, and not this line's edit (it
@@ -359,19 +368,10 @@ bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
         }
         if (ke->text() == QLatin1String("?") && m_line->text().trimmed().isEmpty())
             setSyntaxShown(true);
-        if (ke->key() == Qt::Key_Tab)
+        // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
+        if (m_completer->keyPress(ke))
         {
-            ShowTreeCommand::Context ctx;
-            QStringList options;
-            int current = -1;
-            m_line->setText(m_commander->tab(m_line->text(), ctx, &options, &current));
-            QStringList shown;
-            const int from = current < 10 ? 0 : current - 9;
-            for (int i = from; i < options.count() && shown.count() < 10; ++i)
-                shown << (i == current ? QStringLiteral("[%1]").arg(options.at(i)) : options.at(i));
-            if (options.count() > from + shown.count())
-                shown << tr("+%1 more").arg(options.count() - from - shown.count());
-            setMessage(options.count() > 1 ? shown.join(QStringLiteral(" · ")) : QString(), true);
+            setMessage(QString(), true);
             return true;
         }
         if (ke->key() == Qt::Key_Escape)

@@ -73,6 +73,7 @@ struct ShowTreeCommand::Reading
     QSet<QString> words;                //!< those that are a command's own words
     QStringList places;                 //!< the slots open here ("cue", "seconds")
     QHash<QString, ChoiceKind> kinds;   //!< a slot's own names (a cue list, a song), by lower-case name
+    QStringList forms;                  //!< the ways the command goes on from here
     Place place;
 };
 
@@ -484,6 +485,7 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading 
     if (!out->reads)
         return false;
     out->places = next.places;
+    out->forms = next.forms;
     out->words = QSet<QString>(next.words.begin(), next.words.end());
     out->names = next.words;
     for (const QString &place : std::as_const(next.places))
@@ -760,6 +762,9 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
         offer.word = show.light.contains(p.first) || word(p.first) == nullptr
                          ? word(QStringLiteral("layer")) : word(p.first);
 
+    offer.syntax = !reading.forms.isEmpty() ? reading.forms.join(QStringLiteral(" | "))
+                   : offer.word == nullptr ? QString() : offer.word->syntax;
+
     // How well a name fits what was typed: 0 it begins so, 1 a word in it
     // does, 2 it is in there, -1 it doesn't.
     auto fit = [&partial](const QString &name) {
@@ -847,6 +852,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             const QString plays = layerWords(l);
             const CueList *list = m_st->listOfCue(context.cue);
             const int from = list == nullptr || l.own ? -1 : list->indexOf(l.fromCue);
+            c.lights = l.target.signature();
             c.meaning = !plays.isEmpty() ? plays : l.target.isOpaque() ? tr("▣ function") : tr("in this cue");
             if (from >= 0)
                 c.meaning = tr("%1 (from %2)").arg(c.meaning, m_st->cueNumber(*list, from));
@@ -1140,6 +1146,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             else
             {
                 const FixtureGroup *g = m_doc->fixtureGroup(l.id);
+                if (l.path && g != nullptr && fits(g->name()) >= 0)
+                    continue;           // it's there by its own name
                 const int lights = g == nullptr ? 0 : int(g->fixtureList().count());
                 c.meaning = lights == 1 ? tr("1 light") : tr("%1 lights").arg(lights);
                 if (g != nullptr && !g->path().isEmpty() && !l.path)

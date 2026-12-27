@@ -305,6 +305,7 @@ public:
         /** A few words on it: a cue's name, what a layer plays, "now Blue". */
         QString meaning;
         quint32 id = 0xFFFFFFFF;
+        QString lights;     //!< a layer's (ShowTree::Target::signature())
         /** Of the selected cue: a layer it has, a palette on the layer now. */
         bool here = false;
     };
@@ -325,8 +326,11 @@ public:
         /** What can be typed that no list has ("a level, 0 to 100"); empty:
          *  nothing. */
         QString typeIn;
-        /** The word whose syntax says how the line goes on; null: none. */
+        /** The word the line is at; null: none. */
         const Word *word = nullptr;
+        /** How the line goes on: the word's syntax, less the ways to say it
+         *  that what is typed already rules out. */
+        QString syntax;
         bool reads = false;     //!< the head is one the line takes
 
         /** The line with choice @a index in it. */
@@ -354,6 +358,8 @@ public:
      *  @a current: the one shown (-1: the common part). */
     QString tab(const QString &line, const Context &context, QStringList *options = nullptr,
                 int *current = nullptr, int step = 1);
+    /** The list was closed: the next Tab starts afresh. */
+    void endTab() { m_tabCycles = false; }
     /** What tab() offered last: the list over the line shows it. */
     const Offer &tabOffer() const { return m_tab; }
     /** The words that may come after @a head (a whole number of words);
