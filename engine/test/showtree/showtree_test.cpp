@@ -6532,9 +6532,9 @@ void ShowTree_Test::commandLineCompletes()
     QCOMPARE(cmd.complete("Towers col", ctx), QString("Towers colour "));
     QCOMPARE(cmd.complete("rec", ctx), QString("record "));
     QCOMPARE(cmd.complete("record ru", ctx), QString("record running "));
-    // After a ',' or a '+': the next group's name.
-    QCOMPARE(cmd.complete("Towers,To", ctx, &options), QString("Towers,To"));
-    QCOMPARE(options, QStringList({ "Tops", "Towers" }));
+    // After a ',' or a '+': the next group's name (Towers is on the line already).
+    QCOMPARE(cmd.complete("Towers,To", ctx, &options), QString("Towers,Tops "));
+    QCOMPARE(options, QStringList({ "Tops" }));
     QCOMPARE(cmd.complete("Towers+Top", ctx), QString("Towers+Tops "));
     QCOMPARE(cmd.complete("cue ", ctx, &options), QString("cue "));
     QVERIFY(options.contains("1"));
@@ -6819,7 +6819,7 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     // Attributes after a target, palettes by attribute.
     QTest::newRow("attribute") << "Towers col" << "Towers colour " << "colour";
     QTest::newRow("attribute after fixture") << "T1-CW sh" << "T1-CW shutter " << "shutter";
-    QTest::newRow("fixture or attribute") << "T1-CW dim" << "T1-CW dim" << "Dim 8";
+    QTest::newRow("attribute or a fixture") << "T1-CW dim" << "T1-CW dimmer " << "Dim 8";
     QTest::newRow("colour") << "Towers colour Bl" << "Towers colour Blu" << "Blush";
     QTest::newRow("colour spaces") << "Towers colour Deep" << "Towers colour Deep Blue " << "Deep Blue";
     QTest::newRow("colour quoted") << "Towers colour \"Deep B" << "Towers colour \"Deep Blue\" " << "Deep Blue";
@@ -6845,20 +6845,21 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     // Record choices.
     QTest::newRow("record") << "record ru" << "record running " << "running";
     QTest::newRow("record list") << "record " << "record " << "lit";
-    // Release takes targets only.
-    QTest::newRow("release") << "release Tow" << "release Towers " << "Towers";
+    // Release takes a layer the cue has.
+    QTest::newRow("release") << "release To" << "release Tops " << "Tops";
+    QTest::newRow("release what it hasn't") << "release Tow" << "release Tow" << "";
     // Delete, renumber, move, a layer's groups, cues named after a value.
     QTest::newRow("delete") << "del" << "delete " << "delete";
     QTest::newRow("delete number") << "delete 1.25" << "delete 1.25 " << "1.25";
     QTest::newRow("delete layer") << "delete la" << "delete layer " << "layer";
-    QTest::newRow("delete layer group") << "delete layer Tow" << "delete layer Towers " << "Towers";
+    QTest::newRow("delete layer group") << "delete layer To" << "delete layer Tops " << "Tops";
     QTest::newRow("renumber song") << "renumber so" << "renumber song " << "song";
     QTest::newRow("renumber to") << "renumber 1.25 t" << "renumber 1.25 to " << "to";
     QTest::newRow("move after") << "move 1.25 af" << "move 1.25 after " << "after";
     QTest::newRow("move after number") << "move after 1.25" << "move after 1.25 " << "1.25";
     QTest::newRow("add group") << "add Tow" << "add Towers " << "Towers";
     QTest::newRow("add to or a fixture") << "add Towers t" << "add Towers t" << "to";
-    QTest::newRow("remove from") << "remove Towers from AT W F" << "remove Towers from AT W Floor " << "AT W Floor";
+    QTest::newRow("remove from") << "remove Towers from T" << "remove Towers from Tops " << "Tops";
     QTest::newRow("fade number") << "fade 3 1.25" << "fade 3 1.25 " << "1.25";
     QTest::newRow("hold thru") << "hold 3 1.25 th" << "hold 3 1.25 thru " << "thru";
     QTest::newRow("target name") << "target Ann" << "target Announcer " << "Announcer";
@@ -6964,7 +6965,7 @@ void ShowTree_Test::commandLineTabCyclesAndRuns()
     int current = -2;
     QString line = cmd.tab("Towers colour Bl", ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blu"));
-    QCOMPARE(options, QStringList({ "Blue", "Blush" }));
+    QCOMPARE(options, QStringList({ "Blue", "Blush", "Deep Blue" }));
     QCOMPARE(current, -1);
     line = cmd.tab(line, ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blue"));
@@ -6973,12 +6974,14 @@ void ShowTree_Test::commandLineTabCyclesAndRuns()
     QCOMPARE(line, QString("Towers colour Blush"));
     QCOMPARE(current, 1);
     line = cmd.tab(line, ctx, &options, &current);
+    QCOMPARE(line, QString("Towers colour Deep Blue"));
+    line = cmd.tab(line, ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blue"));
     // Nothing typed yet: the list, then each in turn.
     QCOMPARE(cmd.tab("record ", ctx, &options), QString("record "));
-    QCOMPARE(options, QStringList({ "lit", "running", "selected" }));
-    QCOMPARE(cmd.tab("record ", ctx), QString("record lit"));
-    QCOMPARE(cmd.tab("record lit", ctx), QString("record running"));
+    QCOMPARE(options, QStringList({ "selected", "running", "lit" }));
+    QCOMPARE(cmd.tab("record ", ctx), QString("record selected"));
+    QCOMPARE(cmd.tab("record selected", ctx), QString("record running"));
     // Typed on: starts afresh.
     QCOMPARE(cmd.tab("Tow", ctx), QString("Towers "));
 
