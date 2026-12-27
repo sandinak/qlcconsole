@@ -9709,6 +9709,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     for (const char *g : { "Towers", "USTs", "Steps", "US", "SL", "SR" })
         group(g, { m_fixtures[0] });
     colour("Blue");
+    colour("Navy");
     colour("Red");
     dimmer(255, "Full");
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
@@ -9747,7 +9748,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     // The words run() dispatches on, and the ones after a group.
     const QStringList parsed = { "target", "cue", "list", "track", "block", "cueonly", "default", "base", "release",
                                  "include", "function", "fn", "record", "dup", "undo", "redo", "set", "name", "rename",
-                                 "layer", "copy", "paste", "help", "?", "in", "none", "off", "clear",
+                                 "layer", "copy", "replace", "paste", "help", "?", "in", "none", "off", "clear",
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",
                                  "group", "grouping", "cross", "gobo", "zoom", "beam", "focus", "frost", "iris",
                                  "shutter", "strobe", "effect", "fx", "formation", "reusable", "use", "unlink", "detach",

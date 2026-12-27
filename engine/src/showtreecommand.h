@@ -79,6 +79,16 @@ class FixtureGroup;
  *   reusable ["name"]            Make reusable: the selected layer (else cue)
  *   use BackStage                a reusable layer in the cue / a reusable cue after it
  *   unlink                       Unlink here: a plain copy of its own
+ *   copy [cue 1.0.2] to 1.0.5    one thing onto another: a cue, a layer
+ *   copy layer Towers to 1.0.5 thru 1.0.8        (from 1.0.2: another cue's),
+ *   copy Towers colour to 1.0.5  some of its looks,
+ *   copy Towers to Steps         one group like another,
+ *   copy list "Act 1" to "Act 2" · copy production "Fall" to "Spring"
+ *                                what isn't there is made; what is there is
+ *                                replaced, asked first (Result::question: y
+ *                                or n is the next line; `anyway` at the end
+ *                                doesn't ask). Without a `to`: for paste
+ *   replace Blue with Navy [<cues> | list]       a palette in every look there
  *   detach · detach list         a layer to a plain scene; the list to a plain chaser
  *   convert · convert apply      Convert to tracking: the plan, then do it
  *   palette colour "Amber 2" #ffb000 [in "01-Song"]   a new palette (R2)
@@ -185,6 +195,14 @@ public:
         /** Nothing ran: a name typed without quotes could be more than a
          *  name. The message has the line to type; no spell-check, no AI. */
         bool needsQuotes = false;
+        /** Not ok, nothing run: the line would replace something, and this
+         *  is what it asks ("Replace 1.0.5 Chorus? It has 4 layers…"; also
+         *  the message). `y` as the next line does it, `n` or any other
+         *  line leaves it; the line with `anyway` at its end doesn't ask. */
+        QString question;
+        /** The line only answered the question before it (y, n): not a line
+         *  to recall. */
+        bool answer = false;
         /** The line's word is hidden at the show's level (the UI's gate):
          *  the registry key. The message says so; nothing ran. */
         QString levelKey;
@@ -198,6 +216,17 @@ public:
     static void setLevelGate(const LevelGate &gate);
 
     Result run(const QString &line, const Context &context);
+    /** A line asked its question (Result::question) and has no answer yet. */
+    bool isAsking() const { return !m_asked.line.isEmpty(); }
+    /** The question goes: the line it was about is not run. */
+    void dropQuestion() { m_asked = Asked(); }
+
+    /** The words that name layer @a layerId of cue @a cueId in a line typed
+     *  with that cue selected ("Towers", "Towers Steps", "Haze"); empty:
+     *  none do. For a menu to run the line a person could have typed. */
+    QString layerWords(quint32 cueId, quint32 layerId) const;
+    /** The attribute word that names a look's @a key ("colour"; empty: none). */
+    static QString attributeWord(const QString &key);
 
     /** The one command line's spell-check (no AI, nothing run): @a line with
      *  its misspelt words put right -- a word of the grammar, a cue number's
@@ -491,6 +520,54 @@ private:
     /** A match as it goes in the line: quoted when it must be. */
     static QString typed(const QString &name, bool quoted);
 
+    /** `copy … to …` (showtreecommandcopy.cpp): one thing, as the line
+     *  names it, and what it goes onto. */
+    struct Onto
+    {
+        enum Kind
+        {
+            Cues,           //!< cue @a cue onto @a cues, and as new cues @a numbers
+            Layers,         //!< @a layers of @a cue into @a cues
+            Looks,          //!< looks @a keys of @a layers (none: the cue's own) in @a cues
+            Groups,         //!< looks @a keys (empty: all) of a layer of @a cue on @a targets in cue @a cues
+            Times,          //!< only the times of cue @a cue on @a cues
+            Hits,           //!< hit @a cue as a hit of cues @a cues too
+            Songs,          //!< song @a song of @a list onto @a over, else as @a name in list @a onto
+            List,           //!< cue list @a list onto @a onto, else into @a production as @a name
+            Productions     //!< production @a production onto @a onto, else a new one @a name
+        };
+        Kind kind = Cues;
+        quint32 cue = 0xFFFFFFFF;
+        QList<quint32> layers;
+        QStringList keys;
+        QList<quint32> cues;
+        QStringList numbers;
+        quint32 numbersIn = 0xFFFFFFFF;     //!< the list the new cues go in
+        QList<ShowTree::Target> targets;
+        quint32 list = 0xFFFFFFFF;
+        quint32 production = 0xFFFFFFFF;
+        quint32 onto = 0xFFFFFFFF;
+        QString name;
+        ShowTree::Section song, over;
+        bool move = false;                  //!< the layers leave @a cue
+    };
+    /** The songs of list @a listId called @a name (its name, "2", or as its
+     *  row reads); null: the one selected. The selected one, of several alike. */
+    QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
+    /** What @a onto would replace, as a question; empty: nothing. */
+    QString ontoQuestion(const Onto &onto) const;
+    /** Does it: @a res gets its message, @a ctx where it leaves the
+     *  selection. Returns why not ("" ok). */
+    QString ontoDo(const Onto &onto, Result *res, Context *ctx);
+    /** What the copy of cue @a from as cue @a to doesn't have of it: its
+     *  sub-cues and hits, and layers that only track into it. */
+    QString ontoLeft(quint32 from, quint32 to) const;
+    QString cueWords(quint32 cueId) const;
+    QString cuesWords(const QList<quint32> &cues) const;
+    QString layersWords(quint32 cueId, const QList<quint32> &layers) const;
+    /** "Colour and Dimmer": the kinds of @a looks (those of @a keys). */
+    static QString looksWords(const QList<ShowTree::Look> &looks, const QStringList &keys = QStringList());
+
     QStringList groupNames() const;
     QStringList setNames() const;
     /** The Stage Groups with lights in them, by lower-case name, and their
@@ -611,6 +688,16 @@ private:
     VcPageMaker m_vcPageMaker;
     EffectSettings m_effectSettings;
     std::function<QString(bool)> m_replayer;
+
+    // The line that asked before it replaces something, waiting for y or n.
+    struct Asked
+    {
+        QString line;
+        Context context;
+        QString question;
+    };
+    Asked m_asked;
+    QString m_answered;     // the question a `y` answered, while its line runs
 
     /** targetNames() while Tab reads one line from several starts. */
     mutable const QStringList *m_targets = nullptr;

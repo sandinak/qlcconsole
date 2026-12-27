@@ -124,6 +124,10 @@ void CommandTab_Test::initTestCase()
     m_verse = st->addCueNumbered(m_ctx.list, "1.0.1", "Verse");
     m_chorus = st->addCueNumbered(m_ctx.list, "1.0.2", "Chorus");
     st->addCueNumbered(m_ctx.list, "1.0.10", "Verse Two");
+    // The song of 1.0.1, for `copy song`.
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    const QList<Section> songs = st->sections(m_ctx.list);
+    QVERIFY(songs.count() > 1 && st->setSectionName(m_ctx.list, songs.at(1), "Opener"));
     m_ctx.cue = m_setup;
     m_cmd = new ShowTreeCommand(m_doc, st);
     for (const char *line : { "Steps colour Red", "Towers colour Blue dimmer Full", "USTs dimmer 45" })

@@ -138,6 +138,18 @@ static QString smallWordMeaning(const QString &command, const QString &word)
         { "record lit", "Everything lit now, as a new cue" },
         { "copy cue", "Cues, by number" },
         { "copy layer", "A layer of the selected cue" },
+        { "copy list", "A cue list, all of it" },
+        { "copy production", "A production, all of it" },
+        { "copy song", "A song's cues" },
+        { "copy times", "Only a cue's fades and hold" },
+        { "copy hit", "A hit, to another cue" },
+        { "copy from", "The cue it comes from" },
+        { "dup cue", "A cue, by number" },
+        { "move layer", "A layer, to another cue" },
+        { "replace list", "In the whole cue list" },
+        { "swap list", "In the whole cue list" },
+        { "swap with", "Between names of several words" },
+        { "anyway", "Replaces what is there, doesn't ask" },
         { "delete cue", "The selected cue" },
         { "delete layer", "A layer of the selected cue" },
         { "thru", "To another cue, and all between" },
@@ -271,8 +283,8 @@ QString ShowTreeCommand::typeIn(const Place &p, const Reading &reading)
             s = tr("0 to 100");
         else if (place == QLatin1String("marker") || place == QLatin1String("show"))
             s = tr("a marker, or a time (1:23)");
-        else if (madeByName(place))
-            s = tr("a new name");
+        else if (madeByName(place) && (p.tokens.contains(QLatin1String("to")) || p.first != QLatin1String("copy")))
+            s = tr("a new name");           // what is copied is there; where it goes may not be
         else if (!fitsShow(place))
             s = place;
         if (!s.isEmpty() && !say.contains(s))
@@ -919,7 +931,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
     if (p.haveCue && !p.target.isEmpty())
         now = show.cue.layer(p.target);
     QSet<quint32> playing, inList;
-    if (!p.key.isEmpty() || p.first == QLatin1String("palette") || p.first == QLatin1String("pal"))
+    if (!p.key.isEmpty() || p.first == QLatin1String("palette") || p.first == QLatin1String("pal")
+        || p.first == QLatin1String("replace"))
     {
         if (now != nullptr)
             for (auto it = now->values.constBegin(); it != now->values.constEnd(); ++it)
@@ -952,7 +965,13 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
                 if (!palettes.contains(pal->name().toLower()))
                     palettes.insert(pal->name().toLower(), pal);
         }
+    // One palette for another: of the kind of the one named.
+    const QLCPalette *instead = p.first == QLatin1String("replace") && p.last == QLatin1String("with")
+                                    ? palettes.value(head.trimmed().mid(int(p.first.length())).chopped(4)
+                                                         .remove(QLatin1Char('"')).trimmed().toLower()) : nullptr;
     auto paletteChoice = [&](const QLCPalette *pal) {
+        if (instead != nullptr && (pal == instead || pal->type() != instead->type()))
+            return;
         Choice c;
         c.kind = PaletteChoice;
         c.name = pal->name();
@@ -1081,20 +1100,25 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             if (c.meaning.isEmpty() && word(n) != nullptr)
                 c.meaning = firstClause(word(n)->what);
             // After what there is to name, where that is a few things.
-            put(c, p.cueLayers || reading.places.contains(QLatin1String("type")) ? 2 : 1, given);
+            // Doesn't ask: last, behind every place it can go.
+            put(c, n == QLatin1String("anyway") ? 8
+                   : p.cueLayers || reading.places.contains(QLatin1String("type")) ? 2 : 1, given);
             continue;
         }
         // Its slots: a cue list, a song, a hit, a folder.
         const auto kind = reading.kinds.constFind(low);
-        if (kind != reading.kinds.constEnd() && !p.cueLayers)
+        if (kind != reading.kinds.constEnd() && (!p.cueLayers || kind.value() == HitChoice))
         {
             c.kind = kind.value();
             c.meaning = c.kind != PlaceChoice ? nameWords(c.kind, n, context, show, &c.id)
                         : reading.places.contains(QLatin1String("marker")) ? tr("a marker")
                         : reading.places.contains(QLatin1String("station")) ? tr("a crew station")
                         : reading.places.contains(QLatin1String("blocking")) ? tr("a blocking") : tr("on the stage");
-            // In the show's own order.
-            put(c, 2, given);
+            // In the show's own order; the one named already (copy list A
+            // to …) behind the others.
+            const bool named = (QLatin1Char(' ') + head.toLower().remove(QLatin1Char('"')) + QLatin1Char(' '))
+                                   .contains(QLatin1Char(' ') + low + QLatin1Char(' '));
+            put(c, named ? 7 : p.cueLayers ? 3 : 2, given);
             continue;
         }
         if (reading.places.contains(QLatin1String("word")))

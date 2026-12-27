@@ -2886,7 +2886,7 @@ void ShowTreeView_Test::dropsOnTheCuePage()
         // The page lights up while the drag is over it, and only then.
         const QImage plain = page->grab().toImage();
         QScopedPointer<QMimeData> mime(idsMime(FixtureGroupSource::fixtureGroupMimeType(), { usts->id() }));
-        QDragEnterEvent over(onPage, Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent over(dragPos(onPage), Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(page, &over);
         const QImage lit = page->grab().toImage();
         QVERIFY(lit.pixel(page->width() / 2, page->height() - 4) != plain.pixel(page->width() / 2, page->height() - 4));
@@ -11873,6 +11873,226 @@ void ShowTreeView_Test::commandLineAsksTheRegistry()
     QVERIFY(!view.commandLine()->placeholderText().contains("AI Assist"));   // off: no chrome
 }
 
+/* `copy cue … to …` on a cue that has something asks in the line: nothing
+   runs until y; n, Esc or another line leaves it as it was. What only makes
+   something new doesn't ask. */
+void ShowTreeView_Test::aCopyOverSomethingAsksInTheLine()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *steps = group("Steps", 2, 1);
+    const quint32 blue = colour(Qt::blue, "Blue");
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Fall");
+    const quint32 list = st->addCueList(prod, "Act 1", ListMode::NonTracking);
+    const quint32 c1 = st->addCueNumbered(list, "1", "Opener");
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(towers->id())), st->lookForPalette(blue)));
+    const quint32 c2 = st->addCueNumbered(list, "2", "Verse");
+    QVERIFY(st->setLayerLook(c2, st->addLayer(c2, groupTarget(steps->id())), st->lookForPalette(full)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QLineEdit *line = view.commandLine();
+    const QString plain = line->placeholderText();
+    const int depth = st->undoDepth();
+    auto type = [&](const QString &text) {
+        line->setText(text);
+        QTest::keyClick(line, Qt::Key_Return);
+    };
+
+    // It asks, in the line's own message, and the line is empty for the answer.
+    type("copy cue 1 to 2");
+    QVERIFY2(view.isCommandAsking(), qPrintable(view.commandMessage()));
+    QVERIFY2(view.commandMessage().contains("Verse") && view.commandMessage().contains("y"),
+             qPrintable(view.commandMessage()));
+    QVERIFY(line->text().isEmpty());
+    QCOMPARE(line->placeholderText(), QString("y or n"));
+    QCOMPARE(st->undoDepth(), depth);
+    const QString shotDir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!shotDir.isEmpty())
+    {
+        QTest::qWait(50);       // the message's own height
+        view.grab().save(QDir(shotDir).filePath("copy-cue-asks.png"));
+    }
+
+    // Tab has nothing to complete now, and doesn't wipe the question away.
+    const QString question = view.commandMessage();
+    QTest::keyClick(line, Qt::Key_Tab);
+    QVERIFY(view.isCommandAsking() && line->text().isEmpty());
+    QCOMPARE(view.commandMessage(), question);
+
+    // n: nothing changed, and the line is as it was.
+    type("n");
+    QVERIFY(!view.isCommandAsking());
+    QCOMPARE(line->placeholderText(), plain);
+    QCOMPARE(st->undoDepth(), depth);
+    QVERIFY(st->cue(c2)->layer(st->cue(c2)->layers.first().id)->target == groupTarget(steps->id()));
+
+    // Esc is a no too, and doesn't leave the line.
+    type("copy cue 1 to 2");
+    QVERIFY(view.isCommandAsking());
+    line->setFocus();
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(!view.isCommandAsking());
+    QCOMPARE(st->undoDepth(), depth);
+    QCOMPARE(line->placeholderText(), plain);
+
+    // Another line: the question is gone, and a y after it does nothing.
+    type("copy cue 1 to 2");
+    type("cue 1");
+    QVERIFY(!view.isCommandAsking());
+    QCOMPARE(line->placeholderText(), plain);
+    QVERIFY(!view.runCommand("y"));
+    QCOMPARE(st->undoDepth(), depth);
+
+    // y: done, one undo step, and the copy is what is selected.
+    line->clear();
+    type("copy cue 1 to 2");
+    type("y");
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(st->cue(c2)->layers.count(), 1);
+    QVERIFY(st->cue(c2)->layers.first().target == groupTarget(towers->id()));
+    QCOMPARE(st->cue(c2)->name, QString("Verse"));          // it keeps its own name
+    QCOMPARE(view.currentId(), c2);
+    // ↑ brings the command back, not the y.
+    line->setFocus();
+    QTest::keyClick(line, Qt::Key_Up);
+    QCOMPARE(line->text(), QString("copy cue 1 to 2"));
+    line->clear();
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(c2)->layers.first().target == groupTarget(steps->id()));
+
+    // `anyway`, and a number no cue has: no question.
+    QVERIFY(view.runCommand("copy cue 1 to 2 anyway"));
+    QVERIFY(view.runCommand("copy cue 1 to 3"));
+    QCOMPARE(st->cueList(list)->cues.count(), 3);
+    QCOMPARE(view.currentId(), st->cueList(list)->cues.last().id);
+    // Two cues trade places: the row stays, what it holds is the other's.
+    QVERIFY(view.runCommand("cue 1"));
+    QVERIFY2(view.tree()->currentItem()->text(0).contains("Opener"), qPrintable(view.tree()->currentItem()->text(0)));
+    QVERIFY2(view.runCommand("swap 1 2"), qPrintable(view.commandMessage()));
+    QVERIFY2(view.tree()->currentItem()->text(0).startsWith("1")
+                 && view.tree()->currentItem()->text(0).contains("Verse"),
+             qPrintable(view.tree()->currentItem()->text(0)));
+    // A layer moved: the cue it is in now is selected, with it.
+    QVERIFY2(view.runCommand("cue 3") && view.runCommand("Steps colour Blue") && view.runCommand("move layer Steps to 1"),
+             qPrintable(view.commandMessage()));
+    QCOMPARE(st->cueList(list)->cues.first().layers.count(), 2);
+    QCOMPARE(view.currentCueId(), st->cueList(list)->cues.first().id);
+    // A production copied to a new name is selected.
+    QVERIFY(view.runCommand("copy production \"Fall\" to \"Spring\""));
+    QVERIFY(st->production(view.currentId()) != nullptr);
+    QCOMPARE(st->production(view.currentId())->name, QString("Spring"));
+}
+
+/* Copy Colour to Cues… on a look's row: what `copy Towers colour to 2 thru 3`
+   does, with the same question, and the line you could have typed after. */
+void ShowTreeView_Test::copyLookToCuesFromTheMenu()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *steps = group("Steps", 2, 1);
+    const quint32 blue = colour(Qt::blue, "Blue");
+    const quint32 red = colour(Qt::red, "Red");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const Target tgt = groupTarget(towers->id());
+    const quint32 c1 = st->addCueNumbered(list, "1", "One");
+    const quint32 l1 = st->addLayer(c1, tgt);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(blue)));
+    const quint32 s1 = st->addLayer(c1, groupTarget(steps->id()));
+    QVERIFY(st->setLayerLook(c1, s1, st->lookForPalette(red)));
+    const quint32 c2 = st->addCueNumbered(list, "2", "Two");
+    const quint32 c3 = st->addCueNumbered(list, "3", "Three");
+    QVERIFY(st->setLayerLook(c3, st->addLayer(c3, tgt), st->lookForPalette(red)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    QStringList asked;
+    bool yes = false;
+    view.setConfirm([&](const QString &title, const QString &text, const QString &) {
+        asked << title + ": " + text;
+        return yes;
+    });
+    auto item = [&](QMenu *menu) -> QAction * {
+        for (QAction *a : menu->actions())
+            if (a->objectName() == "stCopyLookTo")
+                return a;
+        return nullptr;
+    };
+    auto ask = [&](const QString &key, const QString &cues) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMenu menu;
+        view.fillAttributeMenu(&menu, c1, l1, tgt, tgt, key);
+        QAction *a = item(&menu);
+        if (a == nullptr || !a->isEnabled())
+            return false;
+        a->trigger();
+        QLineEdit *to = view.findChild<QLineEdit *>("stPickerCues");
+        if (to == nullptr)
+            return false;
+        to->setText(cues);
+        view.findChild<QPushButton *>("stPickerApply")->click();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return true;
+    };
+
+    // Not set here: greyed, and says why.
+    {
+        QMenu menu;
+        view.fillAttributeMenu(&menu, c1, l1, tgt, tgt, KeyDimmer);
+        QVERIFY(item(&menu) != nullptr);
+        QCOMPARE(item(&menu)->text(), QString("Copy Dimmer to Cues…"));
+        QVERIFY(!item(&menu)->isEnabled());
+        QVERIFY(item(&menu)->toolTip().contains("isn't set here"));
+    }
+
+    // Cue 2 has nothing there: no question. The line you could have typed.
+    int depth = st->undoDepth();
+    QVERIFY(ask(KeyColour, "2"));
+    QVERIFY2(asked.isEmpty(), qPrintable(asked.join('\n')));
+    const QLabel *no = view.findChild<QLabel *>("stPickerCuesWhy");
+    QVERIFY2(st->undoDepth() == depth + 1, qPrintable(no != nullptr ? no->text() : QString()));
+    QCOMPARE(st->cue(c2)->layers.count(), 1);
+    QCOMPARE(st->cue(c2)->layers.first().look(KeyColour)->palettes, QList<quint32>({ blue }));
+    QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY2(hint->text().contains("copy Towers colour to 2"), qPrintable(hint->text()));
+
+    // Cue 3 is red: it asks; Cancel leaves it, Replace replaces it, in one step.
+    depth = st->undoDepth();
+    QVERIFY(ask(KeyColour, "2 thru 3"));
+    QCOMPARE(asked.count(), 1);
+    QVERIFY2(asked.first().startsWith("Copy Colour to Cues: "), qPrintable(asked.first()));
+    QCOMPARE(st->undoDepth(), depth);
+    QVERIFY(!view.isCommandAsking());
+    yes = true;
+    QVERIFY(ask(KeyColour, "2 thru 3"));
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(st->cue(c3)->layers.first().look(KeyColour)->palettes, QList<quint32>({ blue }));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c3)->layers.first().look(KeyColour)->palettes, QList<quint32>({ red }));
+
+    // No such cue: nothing runs, the strip comes back with what was typed and why.
+    depth = st->undoDepth();
+    QVERIFY(ask(KeyColour, "Towers"));
+    QCOMPARE(st->undoDepth(), depth);
+    QLineEdit *to = view.findChild<QLineEdit *>("stPickerCues");
+    QVERIFY(to != nullptr);
+    QCOMPARE(to->text(), QString("Towers"));
+    QVERIFY(!view.findChild<QLabel *>("stPickerCuesWhy")->text().isEmpty());
+    const QString shotDir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!shotDir.isEmpty())
+        view.grab().save(QDir(shotDir).filePath("copy-look-to-cues.png"));
+    view.findChild<QPushButton *>("stPickerCancel")->click();
+    QCOMPARE(st->undoDepth(), depth);
+}
+
 /* One command line (AI_ASSIST.md section 7): a command runs as typed; a typo
    puts the corrected command in the line (nothing runs; Enter runs it, Esc
    puts back what was typed); plain words with AI Assist off say where to
@@ -17815,9 +18035,9 @@ void ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging()
         return mime;
     };
     auto over = [&](QMimeData *mime, const QPoint &at) {
-        QDragEnterEvent enter(at, Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(rows->viewport(), &enter);
-        QDragMoveEvent move(at, Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(rows->viewport(), &move);
         return move.dropAction();
     };
@@ -17891,9 +18111,9 @@ void ShowTreeView_Test::aDragLightsUpWhatItLandsOn()
     QScopedPointer<QMimeData> same(idsMime(FixtureGroupSource::fixtureGroupMimeType(), { towers->id() }));
     QScopedPointer<QMimeData> level(idsMime(FunctionsTreeWidget::paletteDragMimeType(), { full }));
     auto over = [&](QMimeData *mime, const QPoint &at) {
-        QDragEnterEvent enter(at, Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(dragPos(at), Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(tree->viewport(), &enter);
-        QDragMoveEvent move(at, Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(dragPos(at), Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(tree->viewport(), &move);
         return move.isAccepted();
     };

@@ -66,7 +66,7 @@ static const QStringList &severalCuesWords()
     static const QStringList words {
         "track", "block", "cueonly", "cue-only", "default", "skip", "unskip", "hold", "follow", "subgo", "fade",
         "curve", "delete", "copy", "dup", "nomib", "allowmib", "textcolour", "textcolor", "needswork", "inline",
-        "look", "layer"
+        "replace", "swap", "look", "layer"
     };
     return words;
 }

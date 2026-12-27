@@ -261,6 +261,8 @@ private slots:
      *  button, remembered. */
     void commandSyntaxFoldsAwayAndIsRemembered();
     void commandLineAsksTheRegistry();
+    void aCopyOverSomethingAsksInTheLine();
+    void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
     void oneCommandLineTypoOrLanguage();
     void liveOllamaTypoOrLanguage();
