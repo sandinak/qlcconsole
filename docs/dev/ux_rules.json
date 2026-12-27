@@ -1563,8 +1563,94 @@
     "enforced": true,
     "why": "2026-12-19, approving the 0.7 depth plan: \"I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people.\" The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.",
     "example": {
-      "right": "Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸",
-      "wrong": "Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold"
+      "right": "Cue page at Standard: Number, Name, In, Out, Next cue plays on, More Cue Settings (6) ▸, Layers, Cue looks",
+      "wrong": "Text colour, Reuse and Curve open on the page, the lights below the fold"
+    }
+  },
+  {
+    "id": "UX-87",
+    "theme": "Ease of use",
+    "title": "Set the intent, not the channel",
+    "rule": "A person sets what they want to see (a colour, a level, a strobe, an aim) and the app works out which of each light's channels make it, using the light's own where it has one and another way where it hasn't. A channel is never a setting of its own on a cue, a layer or an effect; only the raw tools (Simple Desk, the channel console, a fixture's Test) show channels.",
+    "check": "review",
+    "checks": [
+      "review",
+      "test:effectinstance_test::strobeUsesEachLightsOwn"
+    ],
+    "enforced": false,
+    "why": "2026-12-23: \"the code should be smart enough to handle that case .. strobe should almost be it's own configurable setting per cue ( or an effect probably better ) and that takes advantage of any strobing feature per fixture\". Built as the Strobe effect; the layer page still had a Shutter row that set the channel. 2026-12-27: \"we're not gonna operate them as a separate channel .. eg it was interpreted by intent .. vs discrtely set\", and \"lets make sure that makes it into the rules for the design of this tool so we don't rehash again\". A shutter opens by itself on a light given a level (auto-open), a strobe is the Strobe effect: the shutter channel where the light has one, by level where it has none. What a show already sets on such a channel keeps its row, so nothing set is hidden.",
+    "example": {
+      "right": "Effect: Strobe, 3 flashes a second, on spots with a strobe channel and pars without one",
+      "wrong": "Shutter: 135 on the layer page, or a Strobe row that only some of the layer's lights answer"
+    }
+  },
+  {
+    "id": "UX-88",
+    "theme": "Ease of use",
+    "title": "Draw a shape, don't only name it",
+    "rule": "A choice between shapes (a fade curve) draws each one beside its name, in the closed box as well as in the list, wherever it is picked.",
+    "check": "test:itemicons_test::aFadeCurveShowsItsShape",
+    "checks": [
+      "test:itemicons_test::aFadeCurveShowsItsShape",
+      "test:showtreeview_test::aLooksDelayAndCurveFromItsMenu"
+    ],
+    "enforced": true,
+    "why": "2026-12-27, of the cue's Curve: \"also for fade curve.. can we show it as well as say it\". The box said Straight, Smooth, Ease in, Ease out, and only a mouseover said what they do.",
+    "example": {
+      "right": "Curve: a small drawn S, then \"Smooth\"",
+      "wrong": "Curve: \"Smooth\", its shape in a tooltip"
+    }
+  },
+  {
+    "id": "UX-89",
+    "theme": "Feedback & state",
+    "title": "What a drop lands on lights up",
+    "rule": "While something is dragged, what it would land on (the page, the row, the line between two rows) lights up; there is no separate box to drop on, and a list with nothing in it says in one grey line what to drag there.",
+    "check": "test:showtreeview_test::aDragLightsUpWhatItLandsOn",
+    "checks": [
+      "test:showtreeview_test::aDragLightsUpWhatItLandsOn",
+      "test:showtreeview_test::dropsOnTheCuePage",
+      "test:showtreeview_test::theCuePagesLayersAreReorderedByDragging"
+    ],
+    "enforced": true,
+    "why": "2026-12-27, of the cue page's dashed box: \"I don't think we need the target space anymore ?\", then \"when we DO that kinda drag .. would be good to hilight the target when we get to it.. so we know what's happening\".",
+    "example": {
+      "right": "Towers dragged over cue 2's row: the row lights up",
+      "wrong": "A dashed \"Drop groups here\" box at the end of the page"
+    }
+  },
+  {
+    "id": "UX-90",
+    "theme": "Layout",
+    "title": "A line of buttons starts at the left",
+    "rule": "Buttons that wrap to a line of their own start at the left edge, under what they belong to, never alone at the right.",
+    "check": "test:showtreeview_test::theBarsButtonsStartAtTheLeftOnALineOfTheirOwn",
+    "checks": [
+      "test:showtreeview_test::theBarsButtonsStartAtTheLeftOnALineOfTheirOwn"
+    ],
+    "enforced": true,
+    "why": "2026-12-27, of the bar over the cue page in a narrow window: \"why are the buttons at the top right justified. . seems off .. should be left or centered?\"",
+    "example": {
+      "right": "EDITING 1.3.1 Verse 2, and under it from the left edge PREVIEW [Play] [Screens Only]",
+      "wrong": "The same buttons on their own line against the right edge"
+    }
+  },
+  {
+    "id": "UX-91",
+    "theme": "Consistency across views",
+    "title": "Advanced is teal, and says why",
+    "rule": "The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts \"Advanced:\" and says what it is for; no tags or badges.",
+    "check": "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
+    "checks": [
+      "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
+      "test:fieldrow_test::anAdvancedNameIsTealInEveryTheme",
+      "review"
+    ],
+    "enforced": true,
+    "why": "2026-12-27: \"we should note what is advanced in the view somehow so it's clear to the user at least on first pass.. also how does a user know what advanced unlocks .. can we have a mouseover?\", then of an ADV tag: \"adv seems a bit much .. can we use color to denote ?\"",
+    "example": {
+      "right": "Then, in teal; mouseover \"Advanced: jump to another cue, or loop back to an earlier one. Folded at Standard (View ▸ Workspace).\"",
+      "wrong": "Then [ADV]"
     }
   }
 ]

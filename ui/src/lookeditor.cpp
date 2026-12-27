@@ -194,6 +194,7 @@ protected:
 #include "spreadpreview.h"
 #include "formationeditor.h"
 #include "fadeshape.h"
+#include "itemicons.h"
 #include "morefold.h"
 
 namespace
@@ -498,12 +499,13 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     moreLay->addWidget(new QLabel(tr("Curve"), m_fadeMoreRow));
     m_fadeCurve = new QComboBox(m_fadeMoreRow);
     m_fadeCurve->setObjectName("lookFadeCurve");
-    m_fadeCurve->addItem(tr("the cue's"), int(FadeShape::Inherit));
+    m_fadeCurve->setIconSize(QSize(20, 20));
+    m_fadeCurve->addItem(ItemIcons::fadeCurveIcon(FadeShape::Inherit), tr("the cue's"), int(FadeShape::Inherit));
     m_fadeCurve->setItemData(0, tr("The curve of the cue that plays the scene; straight anywhere else."),
                              Qt::ToolTipRole);
     for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
     {
-        m_fadeCurve->addItem(FadeShape::label(shape), shape);
+        m_fadeCurve->addItem(ItemIcons::fadeCurveIcon(shape), FadeShape::label(shape), shape);
         m_fadeCurve->setItemData(m_fadeCurve->count() - 1, FadeShape::hint(shape), Qt::ToolTipRole);
     }
     connect(m_fadeCurve, QOverload<int>::of(&QComboBox::activated), this, &LookEditor::slotFadeShapeChanged);

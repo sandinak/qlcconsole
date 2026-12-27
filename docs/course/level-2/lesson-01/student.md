@@ -64,7 +64,7 @@ Should the scream still have the white flash? Why?
 
 9. With the chorus selected, click **+ Cue**, type `Flash`, press
    **Return**: **1.0.2.5 Flash**.
-10. Drag **StepTops** onto the dashed box, then **White** and **Full**
+10. Drag **StepTops** onto the cue's page, then **White** and **Full**
     onto its row.
 11. On the Flash's **Tracking** tab, set **Mode** to **Cue-only**: **C**
     under **M**.

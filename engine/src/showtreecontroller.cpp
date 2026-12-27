@@ -2445,6 +2445,13 @@ QList<quint32> ShowTreeController::moveLayers(const QList<QPair<quint32, quint32
         Cue *dest = cueIn(ps, toCueId, &toList);
         if (dest == nullptr)
             return false;
+        auto order = [dest]() {
+            QList<quint32> out;
+            for (const Layer &l : std::as_const(dest->layers))
+                out << l.id;
+            return out;
+        };
+        const QList<quint32> was = order();
         // The layers asked for, once each; a layer whose parent comes too
         // is carried by it (children go with their parent).
         struct Item { quint32 cue; Layer layer; Target parentTarget; bool root; };
@@ -2559,6 +2566,13 @@ QList<quint32> ShowTreeController::moveLayers(const QList<QPair<quint32, quint32
                 place = at + 1;
             }
             made << l.id;
+        }
+        // Let go where they were: nothing moved, so no undo step.
+        if (order() == was && std::all_of(moving.cbegin(), moving.cend(),
+                                          [toCueId](const Item &it) { return it.cue == toCueId; }))
+        {
+            reason = tr("It is already there.");
+            return false;
         }
         return true;
     });

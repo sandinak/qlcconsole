@@ -100,7 +100,7 @@ The wave's **Timing** tab has the choice: **On the next GO: Finish the wave** or
 **Stuck?** The search finds nothing: clear the box first. Nothing twinkles
 in the designer: **Try on** has no lights picked. No *Its own colour*: use
 the ⋯ on the **Dimmer effect** row. Not twinkling in the cue: drop it on
-the **Steps** row, not the dashed box.
+the **Steps** row, not beside it on the page.
 
 ## Exit ticket
 

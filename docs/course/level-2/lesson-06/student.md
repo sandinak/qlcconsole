@@ -45,7 +45,7 @@ When would you fire each one?
    beside it.
 3. Right-click **Spring Show** → **+ Hit**. Name it `Red Stab`,
    **Return**.
-4. Drag **TrussW-RGB** onto the dashed box; **Red** and **Full** onto its
+4. Drag **TrussW-RGB** onto the cue's page; **Red** and **Full** onto its
    row.
 5. **+ Hit** again: `Glow`, **Lanterns**, **Amber**, **Full**.
 6. Again: `Faces`, **AT-W-ALL**, **White**, **Full**, then **Center** on
@@ -140,7 +140,7 @@ Do one:
 - **App:** download [`lesson-2-6-finish.qlcc`](../../shows/lesson-2-6-finish.qlcc).
   Right-click **Hits** → **+ Hit** for an encore look, then **Make VC
   Page** again: a new button, the others stay. A glow eases in where a
-  stab snaps: on Glow's page set **Fade in** and **Fade out** to `2`.
+  stab snaps: on Glow's page set **Fades: In** and **Out** to `2`.
   Fire your hits over the song in Operate. Bring in
   `Lesson2-6-Home-yourname.qlcc` (save in Design).
 - **Paper:** four hit cards for a vamp (a name for what it does, the

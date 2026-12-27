@@ -16,10 +16,14 @@ tab, the Show Tree, the footer and a board, in every theme.
 | **Muted** | there but not acting | EDITING · NOT ON STAGE / SCREENS ONLY, an Operate pick, tracked values |
 | **Rehearse** | the show runs for real, editing open | REHEARSAL on the Run tab and the mode button (Rehearsal mode) |
 | **Safe** | a hazard that can't fire | SAFE, KEPT OFF and LOCKED OUT on the Simple Desk, the hazard lockout |
+| **Advanced** | a setting that is out of the way below the Advanced level | its name (never its value or control) on the cue's Edit page, and More Cue Settings, which holds them |
 
 Each role has a **text** colour (for words on the page) and a **fill** (for
 a chip or a row), with **onFill** for words on the fill. Never colour
-alone: every state also has a word or a symbol (▶, ◉, ▲, ✕).
+alone: every state also has a word or a symbol (▶, ◉, ▲, ✕). Advanced has its
+word on hover ("Advanced: ...") and at the end of its accessible name; a whole
+advanced section colours its heading once and leaves its rows plain
+(`FieldRow`, `ui/src/fieldrow.h`).
 
 ## How the colours are made
 

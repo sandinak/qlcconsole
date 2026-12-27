@@ -77,6 +77,7 @@
 #include "chaser.h"
 #include "collection.h"
 #include "track.h"
+#include "showfeatures.h"
 #include "showfunction.h"
 #include "efx.h"
 #include "rgbmatrix.h"
@@ -2090,6 +2091,8 @@ void ProgrammingManager::initPowerTimer()
     m_powerTimer = new QTimer(this);
     m_powerTimer->setInterval(500);
     connect(m_powerTimer, &QTimer::timeout, this, &ProgrammingManager::powerTick);
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, this,
+            &ProgrammingManager::updatePowerEstimateActive);
     // A fixture added, re-patched, its definition or circuit changed: the
     // estimate reads more than the levels.
     connect(m_doc, &Doc::modified, this, [this]() { m_powerDirty = true; });
@@ -2148,8 +2151,8 @@ void ProgrammingManager::updatePowerEstimateActive()
 {
     // The estimate lives in the app status bar (always visible in Design
     // mode), so the timer runs whenever we're in Design mode — regardless of
-    // which tab is on screen.
-    const bool active = (m_doc->mode() == Doc::Design);
+    // which tab is on screen. Off for the show (Tabs & Features), it stops.
+    const bool active = m_doc->mode() == Doc::Design && ShowFeatures::isOn(ShowFeatures::Power);
     if (m_powerTimer != nullptr)
     {
         if (active)

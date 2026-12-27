@@ -90,6 +90,7 @@ add_library(${module_name}
     fixtureremap.cpp fixtureremap.h fixtureremap.ui
     fixtureselection.cpp fixtureselection.h fixtureselection.ui
     fixturetreewidget.cpp fixturetreewidget.h
+    fieldrow.cpp fieldrow.h
     flowlayout.cpp flowlayout.h
     functioneditorguard.cpp functioneditorguard.h
     functionliveeditdialog.cpp functionliveeditdialog.h
@@ -305,7 +306,7 @@ add_library(${module_name}
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h

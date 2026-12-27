@@ -140,7 +140,7 @@ released leaving cue 1.0.1 Verse*.
    press **Return**.
    - *You should see:* **1.0.2.5 Flash** between the chorus and the
      scream (a point cue, Lesson 1.5).
-10. Drag **StepTops** (Groups → Steps) onto the dashed box, then drag
+10. Drag **StepTops** (Groups → Steps) onto the cue's page, then drag
     **White** and **Full** onto its row.
     - *You should see:* the riser tops white.
 11. On the Flash's page (**Tracking** tab), set **Mode** to **Cue-only**.
@@ -170,7 +170,7 @@ released leaving cue 1.0.1 Verse*.
 | There's no Release box | You clicked a grey row in the chorus. Click **1.0.1 Verse**, then its own StepTops row. |
 | The new cue is 1.0.3.5 | You had the Scream selected. Undo (⌘Z), click **1.0.2 Chorus**, then **+ Cue**. |
 | The scream still has white step tops | Set the Flash's **Mode** to **Cue-only**. |
-| The step tops are dark in the flash too | Drop **White** and **Full** on the Flash's StepTops row, not on the dashed box. |
+| The step tops are dark in the flash too | Drop **White** and **Full** on the Flash's StepTops row, not beside it on the page. |
 | Something else went wrong | Undo (⌘Z) one step at a time. |
 
 ## Done early? (Extension)
@@ -178,7 +178,7 @@ released leaving cue 1.0.1 Verse*.
 **A base cue.** Released layers go back to the **base cue**, or dark if
 it doesn't light them.
 
-1. Click **1.0.0 Pose**. Drag **StepTops** onto its dashed box, then
+1. Click **1.0.0 Pose**. Drag **StepTops** onto its page, then
    **Blue** and **10%** onto its row.
 2. On the Pose's page (**Tracking** tab), tick **The list's base cue (released layers go
    back to it)**. The Pose's row shows **base** under **F**.
