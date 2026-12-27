@@ -10,6 +10,7 @@
     effect.name         = "Spotlight Chase";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.description  = "Hot spot chases across the rig with a dimmer trail";
     effect.author       = "QLC+";
     effect.fixtureTypes = ["moving", "dimmer", "rgb"];

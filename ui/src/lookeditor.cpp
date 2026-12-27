@@ -4556,7 +4556,20 @@ void LookEditor::rebuildEffectDynWidget()
         QComboBox *dir = new QComboBox(row);
         dir->setObjectName(QStringLiteral("spreadDirection"));
         dir->addItems({ tr("Forward"), tr("Reverse"), tr("Centre out"), tr("Ends in") });
-        dir->setCurrentIndex(int(hostSpread.direction));
+        /* The names are the way the wave is seen to run; what a show stores
+           is the way the phases are dealt, which most scripts play from the
+           other end (SpreadLayer::turned()). A spread that was never set
+           starts Forward. */
+        const SpreadLayer::Leads leads = tmpScript.spreadLeads();
+        const bool neverSet = !hostSpread.isActive()
+            && !p->effectParamValues().contains(SpreadLayer::paramName("Direction"));
+        dir->setCurrentIndex(int(neverSet ? SpreadLayer::Forward
+                                          : SpreadLayer::turned(hostSpread.direction, hostSpread.axis,
+                                                                hostSpread.wings, leads)));
+        dir->setToolTip(tr("Which way the effect runs across the heads. Forward is the way the "
+                           "order beside it is named: the first head to the last, stage left to "
+                           "right, from the top down, out from the target. Centre out starts in "
+                           "the middle, Ends in at both ends."));
         QSpinBox *wings = new QSpinBox(row);
         wings->setObjectName(QStringLiteral("spreadWings"));
         wings->setRange(1, 8);
@@ -4572,14 +4585,17 @@ void LookEditor::rebuildEffectDynWidget()
         for (QWidget *w : { (QWidget *)axis, (QWidget *)dir, (QWidget *)wings, (QWidget *)blocks })
             w->setEnabled(hostSpread.isActive());
 
-        auto store = [this, amount, axis, dir, wings, blocks]() {
+        auto store = [this, amount, axis, dir, wings, blocks, leads]() {
             if (m_loading) return;
             QLCPalette *pp = m_doc->palette(m_paletteId);
             if (!pp || pp->type() != QLCPalette::Effect) return;
             const bool wasOn = SpreadLayer::fromParams(pp->effectParamValues()).isActive();
             pp->setEffectParamValue(SpreadLayer::paramName("Amount"), amount->value());
             pp->setEffectParamValue(SpreadLayer::paramName("Axis"), axis->currentIndex());
-            pp->setEffectParamValue(SpreadLayer::paramName("Direction"), dir->currentIndex());
+            pp->setEffectParamValue(SpreadLayer::paramName("Direction"),
+                                    SpreadLayer::turned(SpreadLayer::Direction(dir->currentIndex()),
+                                                        SpreadLayer::Axis(axis->currentIndex()),
+                                                        wings->value(), leads));
             pp->setEffectParamValue(SpreadLayer::paramName("Wings"), wings->value());
             pp->setEffectParamValue(SpreadLayer::paramName("Blocks"), blocks->value());
             m_doc->setModified();

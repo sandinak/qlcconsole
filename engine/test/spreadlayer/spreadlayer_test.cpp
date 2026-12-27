@@ -278,6 +278,196 @@ void SpreadLayer_Test::everyScriptThatTakesItUsesIt()
     QVERIFY2(checked >= 23, qPrintable(QString("only %1 scripts take the host spread").arg(checked)));
 }
 
+void SpreadLayer_Test::turnedNamesTheWayItRuns()
+{
+    typedef SpreadLayer S;
+    // Turning twice gives what was stored, so showing and storing never drift.
+    for (int leads = S::LargestPhase; leads <= S::NoLead; ++leads)
+        for (int axis = S::Order; axis <= S::AroundTarget; ++axis)
+            for (int wings = 1; wings <= 4; ++wings)
+                for (int d = S::Forward; d <= S::EndsIn; ++d)
+                    QCOMPARE(S::turned(S::turned(S::Direction(d), S::Axis(axis), wings, S::Leads(leads)),
+                                       S::Axis(axis), wings, S::Leads(leads)), S::Direction(d));
+
+    /* Every axis, against the phases: the heads in the order the axis is
+       named (stage left first, the front first, the top first). Forward has
+       to start at the first of them and run to the last. */
+    const int n = 8;
+    for (int axis = S::Order; axis <= S::AroundTarget; ++axis)
+    {
+        QVector<S::Point> pts = line(n);
+        for (int i = 0; i < n; ++i)
+        {
+            pts[i].row = i;
+            const double a = (i + 0.5) * 2 * M_PI / n;
+            switch (axis)
+            {
+                case S::StageX:       pts[i].pos = QVector3D(float(n - i), 0, 0); break;
+                case S::StageY:       pts[i].pos = QVector3D(0, float(n - i), 0); break;
+                case S::StageZ:       pts[i].pos = QVector3D(0, 0, float(n - i)); break;
+                case S::FromTarget:   pts[i].pos = QVector3D(float(i + 1), 0, 0); break;
+                case S::AroundTarget: pts[i].pos = QVector3D(float(-3 * std::sin(a)), float(3 * std::cos(a)), 0); break;
+                default: break;
+            }
+        }
+        for (S::Leads leads : { S::LargestPhase, S::SmallestPhase })
+        {
+            // How soon each head plays: the leading phase is the soonest.
+            auto wait = [&](S::Direction name, int wings) {
+                S::Settings s = settings(1, S::turned(name, S::Axis(axis), wings, leads), wings);
+                s.axis = S::Axis(axis);
+                QVector<double> w = S::phases(pts, s);
+                for (double &v : w)
+                    v = leads == S::LargestPhase ? -v : v;
+                return w;
+            };
+            const QByteArray where = QString("axis %1 leads %2").arg(axis).arg(leads).toUtf8();
+            const QVector<double> fwd = wait(S::Forward, 1), rev = wait(S::Reverse, 1);
+            for (int i = 1; i < n; ++i)
+            {
+                QVERIFY2(fwd.at(i) > fwd.at(i - 1), where.constData());
+                QVERIFY2(rev.at(i) < rev.at(i - 1), where.constData());
+            }
+            const QVector<double> out = wait(S::CentreOut, 1), in = wait(S::EndsIn, 1);
+            QVERIFY2(out.at(n / 2) < out.at(0) && out.at(n / 2) < out.at(n - 1), where.constData());
+            QVERIFY2(in.at(0) < in.at(n / 2) && in.at(n - 1) < in.at(n / 2), where.constData());
+            // Two wings: the first part as named, the other its mirror.
+            const QVector<double> two = wait(S::Forward, 2);
+            for (int i = 1; i < n / 2; ++i)
+                QVERIFY2(two.at(i) > two.at(i - 1), where.constData());
+            for (int i = 0; i < n; ++i)
+                QVERIFY2(qAbs(two.at(i) - two.at(n - 1 - i)) < 1e-9, where.constData());
+        }
+    }
+    // A place, not a moment: nothing to turn.
+    QCOMPARE(S::turned(S::Forward, S::Order, 1, S::NoLead), S::Forward);
+    QCOMPARE(S::turned(S::CentreOut, S::StageX, 2, S::NoLead), S::CentreOut);
+}
+
+/* The effects whose spread is a wave across the heads. Left out: the ones
+   whose phase is a place (spreadLeads "none"). */
+void SpreadLayer_Test::everyWaveRunsTheWayItsNameSays_data()
+{
+    QTest::addColumn<QString>("file");
+    QDir dir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts");
+    int waves = 0;
+    foreach (const QString &file, dir.entryList({ "*.js" }, QDir::Files))
+    {
+        EffectScript script;
+        if (!script.load(dir.filePath(file)) || !script.takesHostSpread()
+            || script.spreadLeads() == SpreadLayer::NoLead)
+            continue;
+        QTest::newRow(qPrintable(file)) << file;
+        ++waves;
+    }
+    QVERIFY(waves >= 20);
+}
+
+/* Plays each one and watches which way it goes, by how far each head's
+   output lags its neighbour's. */
+void SpreadLayer_Test::everyWaveRunsTheWayItsNameSays()
+{
+    QFETCH(QString, file);
+    EffectScript script;
+    QVERIFY(script.load(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/" + file));
+    QJSEngine *e = script.engine();
+    const int n = 12;
+    const double tick = 0.02;
+    const int frames = 260, most = 40;
+
+    QJSValue params = e->newObject();
+    foreach (const EffectScript::ParamDef &pd, script.paramDefs())
+        if (pd.name == "rate" || pd.name == "speed" || pd.name == "panRate" || pd.name == "tiltRate")
+            params.setProperty(pd.name, 0.5);
+    if (file == "gobo-chase.js")
+        params.setProperty("rate", 3.0);            // six gobos: a cycle every 2 s
+    if (file == "matrix-box-chase.js")
+    {
+        params.setProperty("timing", 1);            // free, not on the beat
+        params.setProperty("speed", 6.0);
+    }
+    if (file == "matrix-noise.js")
+    {
+        params.setProperty("speed", 0.0);           // the clouds only drift, so there's a way to see
+        params.setProperty("drift", 12.0);
+    }
+
+    for (SpreadLayer::Direction name : { SpreadLayer::Forward, SpreadLayer::Reverse,
+                                         SpreadLayer::CentreOut, SpreadLayer::EndsIn })
+    {
+        const QVector<double> ph = SpreadLayer::phases(line(n),
+            settings(1, SpreadLayer::turned(name, SpreadLayer::Order, 1, script.spreadLeads())));
+        QJSValue fixtures = e->newArray(uint(n));
+        for (int i = 0; i < n; ++i)
+        {
+            QJSValue f = e->newObject();
+            f.setProperty("id", i + 1);
+            f.setProperty("head", 0);
+            f.setProperty("heads", 1);
+            f.setProperty("name", QString("F%1").arg(i + 1));
+            for (const char *cap : { "hasRGB", "hasDimmer", "hasPanTilt", "hasColorWheel",
+                                     "hasGobo", "hasShutter", "hasZoom" })
+                f.setProperty(cap, true);
+            f.setProperty("panRange", 540);
+            f.setProperty("tiltRange", 270);
+            f.setProperty("lensMin", 10.0);
+            f.setProperty("lensMax", 40.0);
+            f.setProperty("phase", ph.at(i));
+            fixtures.setProperty(quint32(i), f);
+        }
+        QJSValue state = script.newState();
+        // What each head sends, frame by frame: every number, scaled alike.
+        QVector<QVector<QMap<QString, double>>> seen(frames);
+        for (int t = 0; t < frames; ++t)
+        {
+            QJSValue inputs = e->newObject();
+            inputs.setProperty("_time", t * tick);
+            inputs.setProperty("_beat", 0.0);
+            inputs.setProperty("_bpm", 0.0);
+            inputs.setProperty("_beatCount", 0);
+            inputs.setProperty("_beatPos", 0.0);
+            inputs.setProperty("_spread", true);
+            inputs.setProperty("_spreadAmount", 1.0);
+            const QJSValue out = script.callTick(fixtures, inputs, e->newObject(), params,
+                                                 state, e->newObject());
+            for (int i = 0; i < n; ++i)
+            {
+                QMap<QString, double> v;
+                const QVariantMap m = out.property(quint32(i)).toVariant().toMap();
+                for (auto it = m.constBegin(); it != m.constEnd(); ++it)
+                    v[it.key()] = it.value().toDouble() * (it.value().toDouble() <= 1.0 ? 255.0 : 1.0);
+                seen[t] << v;
+            }
+        }
+        // The shift, in frames, that puts head b's output on head a's.
+        auto lag = [&](int a, int b) {
+            double best = -1;
+            int at = 0;
+            for (int k = 0; k <= 2 * most; ++k)
+            {
+                const int shift = k % 2 != 0 ? (k + 1) / 2 : -(k / 2);      // the nearest first
+                double err = 0;
+                for (int t = most; t < frames - most; ++t)
+                    for (auto it = seen.at(t).at(b).constBegin(); it != seen.at(t).at(b).constEnd(); ++it)
+                        err += std::pow(it.value() - seen.at(t - shift).at(a).value(it.key()), 2);
+                if (best < 0 || err < best * 0.98 - 1e-6)
+                {
+                    best = err;
+                    at = shift;
+                }
+            }
+            return at;
+        };
+        const int low = lag(2, 3), high = lag(8, 9);
+        const QString says = QString("direction %1: head 4 is %2 frames after head 3, head 10 %3 after head 9")
+                                 .arg(int(name)).arg(low).arg(high);
+        QVERIFY2(name == SpreadLayer::Forward || name == SpreadLayer::EndsIn ? low > 0 : low < 0,
+                 qPrintable(says));
+        QVERIFY2(name == SpreadLayer::Forward || name == SpreadLayer::CentreOut ? high > 0 : high < 0,
+                 qPrintable(says));
+    }
+}
+
 /* The instance hands each head its phase, and tells the script it's on. */
 void SpreadLayer_Test::theHostSpreadReachesTheScript()
 {

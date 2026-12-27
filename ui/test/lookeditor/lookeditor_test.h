@@ -31,6 +31,7 @@ private slots:
      *  Tree's rows, for every bundled effect (UX-77). */
     void aParamReadsTheSameInTheLookEditorAndTheShowTree();
     /** A position or zoom look on lights that can't do it says so */
+    void anOldSpreadKeepsItsMotionAndShowsItsRealName();
     void aLookTheTargetsCantDoIsSaid();
     /** An Aim look on a line shows the line's Spread; the slider and the
      *  box move together, write the look's param, and the strip shows where
