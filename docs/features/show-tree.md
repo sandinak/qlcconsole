@@ -1216,6 +1216,11 @@ target, or *Centre stage* with none; pick a target to aim the layer there),
 and **Front / Behind**, its two colours as swatches, there whichever way its
 Colours is set (a colour picked on *Fire* switches it to *Front and Behind*).
 
+**Catch** and **Color Catch** ([what they do](effects.md#catch)) run on the
+layer's lights that can't point: **Runs on** says how many, and that the
+rest are what they catch. With **Catches: A Person** a **Person** row says
+who (the layer's Aim target; *Nobody* until you pick one).
+
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,
 over every layer of the cue's own, laid out by where the fixtures stand.

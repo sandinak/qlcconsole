@@ -8804,7 +8804,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         QComboBox *combo = new QComboBox(cell);
         combo->setObjectName(QStringLiteral("stEffectStartsFrom:%1").arg(key));
         EffectParamSlider::wheelOnlyWhenFocused(combo);
-        combo->addItem(tr("Centre stage"), QVariant::fromValue(quint32(invalidId())));
+        combo->addItem(r.noTarget, QVariant::fromValue(quint32(invalidId())));
         QList<const StageTarget *> targets;
         if (const MonitorProperties *mp = m_doc->monitorProperties())
             for (const StageTarget *t : mp->stageTargets())

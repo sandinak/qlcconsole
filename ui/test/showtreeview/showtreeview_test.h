@@ -373,6 +373,7 @@ private slots:
     void anEffectForkFoldsBackIntoItsPalette();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void aCatchSaysWhoItCatchesAndWhatItRunsOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();

@@ -134,6 +134,7 @@ static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance
 EffectScriptRunner::EffectScriptRunner(Doc *doc)
     : QObject(doc)
     , m_doc(doc)
+    , m_stageBeams(doc)
 {
     m_cache.rescan();
     m_presetCache.rescan();
@@ -538,6 +539,12 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         }
         if (m_failures.remove(pid) > 0)
             emit failuresChanged();
+
+        /* It reacts to beams: each head is followed from where it was
+           before this GO sent it anywhere (keepStage()). */
+        inst->setStageBeams(&m_stageBeams);
+        if (inst->wantsBeams())
+            m_stageBeams.watch(m_stageBeams.movers(), ShowClock::nowMs());
 
         // Its fade in: its depth comes up from 0 with its scene's start.
         effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
@@ -1192,6 +1199,8 @@ void EffectScriptRunner::slotTick()
         m_midiDirty = false;
         publishMidiData();
     }
+
+    m_stageBeams.begin(ShowClock::nowMs());
 
     QMutexLocker locker(&m_instanceMutex);
     bool anyTicked = false;

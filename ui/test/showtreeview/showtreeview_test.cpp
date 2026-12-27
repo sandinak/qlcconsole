@@ -16622,6 +16622,76 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
 }
 
+/* Catch on the layer page: a layer with a spot and pars says it runs on the
+   pars, and that the spot is what they catch; A Person brings a row that
+   says who, picked there (the layer's Aim target). */
+void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    // A spot beside them on the layer.
+    QLCFixtureDef *def = new QLCFixtureDef;
+    def->setManufacturer("Test");
+    def->setModel("Spot");
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("Mode");
+    const QList<QPair<QString, QLCChannel::Group> > chans = {
+        { "Pan", QLCChannel::Pan }, { "Tilt", QLCChannel::Tilt }, { "Dimmer", QLCChannel::Intensity } };
+    for (int i = 0; i < chans.size(); ++i)
+    {
+        QLCChannel *ch = new QLCChannel;
+        ch->setName(chans.at(i).first);
+        ch->setGroup(chans.at(i).second);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, i);
+    }
+    def->addMode(mode);
+    Fixture *spot = new Fixture(m_doc);
+    spot->setName("Spot");
+    spot->setFixtureDefinition(def, mode);
+    spot->setAddress(400);
+    QVERIFY(m_doc->addFixture(spot));
+
+    QLCPalette *fx = scriptEffect(m_doc, "Catch", "catch.js");
+    StageTarget *singer = m_doc->monitorProperties()->addStageTarget();
+    singer->setName("Singer");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Sweep");
+    Target t;
+    t.groups << pars->id();
+    t.fixtures << spot->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    QCOMPARE(key, KeyIntensity);
+    QVERIFY(view.selectNode(l1, c1));
+    const QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+    QVERIFY2(runsOn.contains("2 of 3 fixtures") && runsOn.contains("Spot can point: caught, not catching"),
+             qPrintable(runsOn));
+    // The beams of the layer: nobody to pick.
+    QVERIFY(rowFor(view.attributeRows(), "Catches").contains("Beams in This Layer"));
+    QVERIFY(rowFor(view.attributeRows(), "Person").isEmpty());
+
+    fx->setEffectParamValue("catches", 2.0);
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Nobody | no Aim look"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QComboBox *who = view.findChild<QComboBox *>(QString("stEffectStartsFrom:%1").arg(key));
+    QVERIFY(who != nullptr);
+    QCOMPARE(who->currentText(), QString("Nobody"));
+    QVERIFY(who->findText("Centre stage") < 0);
+    QVERIFY(who->findText("Singer") > 0);
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), singer->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Singer | "));
+}
+
 /* Review fixes (F8): an undo pressed while a slider's move still settles
    takes that move back (it is not re-applied after); a fork carried into a
    later cue offers no fold back there (only where it is set); a colour

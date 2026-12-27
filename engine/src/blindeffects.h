@@ -22,6 +22,7 @@
 #include <QString>
 
 #include "qlcengine_export.h"
+#include "stagebeams.h"
 
 class Doc;
 class EffectInstance;
@@ -59,6 +60,10 @@ public:
      *  effect's. */
     QHash<quint32, QByteArray> apply(QHash<quint32, QByteArray> levels) const;
 
+    /** Whether one of them reacts to moving beams (Catch): it reads them off
+     *  the blind look, so apply() has to be given every light of the cue. */
+    bool wantsBeams() const;
+
 private:
     /** What plays: each scene's effect looks and their scripts. */
     QString signatureOf(const QList<quint32> &sceneIds) const;
@@ -67,6 +72,9 @@ private:
     QList<EffectInstance *> m_instances;
     QString m_signature;
     qint64 m_clockMs = 0;
+    /** The beams of the blind look as apply() last made it: never the live
+     *  stage's. */
+    mutable StageBeams m_stage;
 };
 
 #endif // BLINDEFFECTS_H

@@ -2193,6 +2193,22 @@ bool Universe::tryPreGMValues(QByteArray *out) const
     return true;
 }
 
+bool Universe::tryFrames(QByteArray *before, QByteArray *sent) const
+{
+    if (before == nullptr || sent == nullptr || !m_frameMutex.tryLock())
+        return false;
+    // Copies of the bytes into the reader's own buffers (see tryPreGMValues()).
+    auto copy = [](const QByteArray &from, QByteArray *to) {
+        to->resize(from.size());
+        if (!from.isEmpty())
+            memcpy(to->data(), from.constData(), size_t(from.size()));
+    };
+    copy(*m_preGMValues, before);
+    copy(*m_postGMValues, sent);
+    m_frameMutex.unlock();
+    return true;
+}
+
 uchar Universe::preGMValue(int address) const
 {
     /* Below zero too: an inert channel (a fixture in the inventory, not

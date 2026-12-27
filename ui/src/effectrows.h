@@ -66,9 +66,12 @@ public:
         /** "scope": the shared effect palette a change can go to
          *  (Everywhere); "fork": the palette this one-off was forked from;
          *  "frontBehind": the Front and Behind colour palettes, in order
-         *  (up to two); "startsFrom": the stage target (none: centre). */
+         *  (up to two); "startsFrom": the stage target (none: noTarget). */
         QList<quint32> palettes;
         quint32 targetId = 0xFFFFFFFF;
+        /** "startsFrom": what the layer having no target is called ("Centre
+         *  stage" for a spread, "Nobody" for the person Catch follows). */
+        QString noTarget;
         /** "frontBehind": the colours are the layer's, not the effect's own. */
         bool fromLayer = false;
     };
@@ -91,7 +94,8 @@ public:
     /** "Runs on" alone (the cue page's cue-level effects): "Left + Right ·
      *  4 fixtures", or "· 2 of 4 fixtures (Pars have no pan/tilt)". With
      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
-     *  free rotation. */
+     *  free rotation; with "fixed" (Catch), those that can point: "4 of 6
+     *  fixtures (Spots can point: caught, not catching)". */
     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,
                               const QStringList &fixtureTypes = QStringList());
 

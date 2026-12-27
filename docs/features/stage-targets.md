@@ -836,6 +836,10 @@ than 1' 8" up). A light on a truss, a pipe, a tower or a hanger never is.
 A **mover on the floor** is not a floor light either: it points, so the
 Aim look aims it up at the subject like any other head.
 
+Other lights can follow the subject too: a **Catch** effect with **Catches:
+A Person** on any layer brings up the pars whose light they walk through
+([Catch](effects.md#catch)).
+
 ### Where the operator stands
 
 A spot operator is not always out front: a side tower, a balcony rail, a

@@ -81,6 +81,10 @@ public:
      *  (`effect.targetDistance`: Fire Spread, Spell Spread): the layer page
      *  offers "Starts from" for it. */
     static bool scriptStartsFromTarget(const QString &path);
+    /** Whether the script at @p path reacts to moving beams or a person
+     *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
+     *  point, and the layer page asks who the person is. */
+    static bool scriptCatches(const QString &path);
     /** Whether the script at @p path plays in steps (EffectScript::runSteps():
      *  a zip, a flash): Once with its Length on auto is one of them. */
     static bool scriptRunsBySteps(const QString &path);

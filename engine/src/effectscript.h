@@ -206,6 +206,12 @@ public:
      *  and floorRadius -- worked out again when the subject or the heads
      *  move. Declared as `effect.floorFollow = true`. */
     bool        wantsFloorFollow() const { return m_wantsFloorFollow; }
+    /** It reacts to where moving lights' beams, or a person, are (the Catch
+     *  effects, LightCatch): it runs on lights that cannot point (the
+     *  fixture type "fixed"), and each tick gets what each head has caught
+     *  as "_caught", by the look's catches and reach. Declared as
+     *  `effect.catches = true`. */
+    bool        wantsCaught() const { return m_wantsCaught; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -377,6 +383,7 @@ private:
     bool        m_wantsFloorPlace = false;
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
+    bool        m_wantsCaught = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;
