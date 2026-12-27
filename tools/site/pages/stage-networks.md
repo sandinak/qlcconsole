@@ -3,7 +3,6 @@ slug: stage-networks
 title: Stage networks
 menu_order: 3
 parent: hardware
-toc: yes
 ---
 How the signal gets from the computer to the lights, for a small show, a
 medium one and a large one. Each grows into the next, and the lights and
