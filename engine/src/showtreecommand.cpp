@@ -3180,7 +3180,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             kind = QStringLiteral("cue");
             if (!left.isEmpty() && !readsAsCues(left))
             {
-                QList<quint32> called, near;
+                QList<quint32> called, own;
                 for (quint32 h : m_st->allHits())
                 {
                     quint32 p = invalidId();
@@ -3190,10 +3190,10 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     called << h;
                     quint32 at = invalidId();
                     if (m_st->hitScope(h, &at) == HitScope::Cue && at == ctx.cue)
-                        near << h;
+                        own << h;
                 }
-                if (!near.isEmpty())
-                    called = near;              // the selected cue's own first
+                if (!own.isEmpty())
+                    called = own;               // the selected cue's own first
                 if (called.isEmpty())
                     return tr("No hit “%1”.").arg(name);
                 *known = true;
