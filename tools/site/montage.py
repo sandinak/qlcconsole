@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 #
-# The front page's hero montage: a silent loop of the app's own pictures,
-# each pulling back from a close-up to the whole picture (never cropped at
-# the end), a caption beneath, crossfading into the next.
+# The front page's videos, from the app's own pictures and clips, a
+# caption beneath each, crossfading into the next:
+# - the hero: a short silent loop of the best moments (HERO);
+# - the workflow: the whole story on one stage, start to finish, watched
+#   on purpose with its controls (WORKFLOW).
 #
-#   python3 tools/site/montage.py            # writes tools/site/assets/hero-montage-N.mp4 and -N-poster.jpg
+#   python3 tools/site/montage.py   # writes tools/site/assets/hero-montage-N.* and workflow-N.*
 #
 # Stills and clips recorded from the app (tools/site-reel.sh) take turns.
 # Needs Pillow and ffmpeg.
@@ -16,8 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 # load.py finds an uploaded file by its name, so a new cut needs a new
 # name: bump CUT and change home.html to match.
-CUT = 6
-OUT = os.path.join(HERE, "assets", f"hero-montage-{CUT}")
+CUT = 7
+ASSETS = os.path.join(HERE, "assets")
 W, H, FPS = 1280, 800, 30
 HOLD, FADE = 3.4, 0.6          # seconds a scene is alone, seconds of crossfade
 STAGE = (22, 24, 28)
@@ -28,15 +30,27 @@ AMBER = (255, 159, 46)
 REEL = os.environ.get("QC_REEL", os.path.join(HERE, "reel"))
 
 # Stills: (picture, caption, where the close-up starts: (x, y), 0..1).
-# Clips:  ("clip:NAME", caption, seconds to skip at its start); NAME-1280.mp4 in REEL.
-SCENES = [
+# Clips:  ("clip:NAME", caption, seconds to skip at its start[, seconds to keep]);
+#         NAME-1280.mp4 in REEL.
+WORKFLOW = [
     # One story on one stage: laid out, looks and cues built on it, lit, GO.
-    ("clip:studio", "Design the stage in the Lighting Studio", 0.0),
+    ("clip:inventory", "Add your fixtures to the Inventory", 0.0),
+    ("clip:studio", "Place them on the stage in the Lighting Studio", 0.0),
     ("clip:look", "Build a look on that rig", 0.0),
     ("clip:tree", "Write the show cue by cue", 0.0),
     ("clip:rig", "See that stage lit in 3D in the Rig Overview", 0.1),
     ("clip:go", "Run it: press GO", 0.0),
     ("clip:focus", "Focus from the stage with a game controller", 0.0),
+    ("clip:followspot", "Follow a performer with a follow spot", 0.0),
+]
+POSTER = "clip:rig"     # the scene each poster is taken from
+
+# The hero: the moments that say it at a glance, a few seconds each.
+HERO = [
+    ("clip:studio", "Design the stage in the Lighting Studio", 4.0, 4.0),
+    ("clip:rig", "See it lit in 3D in the Rig Overview", 0.1, 4.5),
+    ("clip:go", "Run the show: press GO", 0.0, 4.5),
+    ("clip:followspot", "Follow a performer with a follow spot", 1.0, 5.0),
 ]
 
 FONT = next((f for f in ("/usr/share/fonts/opentype/inter/Inter-Bold.otf",
@@ -81,12 +95,14 @@ def scene_frame(b, aim, t):
     return frame
 
 
-def clip_frames(name, skip, tmp):
+def clip_frames(name, skip, keep, tmp):
     """A clip's frames at the montage's rate, fitted whole above the caption
     strip: a list of JPEG paths."""
     d = os.path.join(tmp, name)
     os.makedirs(d, exist_ok=True)
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(skip), "-i", os.path.join(REEL, name + "-1280.mp4"),
+    span = ["-t", str(keep)] if keep else []
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(skip), *span,
+                    "-i", os.path.join(REEL, name + "-1280.mp4"),
                     "-vf", f"fps={FPS},scale={W}:{H - BAR}:force_original_aspect_ratio=decrease,"
                            f"pad={W}:{H - BAR}:(ow-iw)/2:(oh-ih)/2:color=0x16181c",
                     "-q:v", "2", os.path.join(d, "%04d.jpg")], check=True)
@@ -94,12 +110,17 @@ def clip_frames(name, skip, tmp):
 
 
 def main():
+    render(HERO, os.path.join(ASSETS, f"hero-montage-{CUT}"))
+    render(WORKFLOW, os.path.join(ASSETS, f"workflow-{CUT}"))
+
+
+def render(SCENES, OUT):
     tmp = OUT + "-work"
     os.makedirs(tmp, exist_ok=True)
     scenes = []          # (life in seconds, frame(local, cap) function)
-    for src, cap, how in SCENES:
+    for src, cap, how, *keep in SCENES:
         if src.startswith("clip:"):
-            files = clip_frames(src[5:], how, tmp)
+            files = clip_frames(src[5:], how, keep[0] if keep else None, tmp)
 
             def frame(local, with_cap=True, files=files, cap=cap):
                 f = Image.new("RGB", (W, H), STAGE)
@@ -137,7 +158,10 @@ def main():
             f = Image.blend(fr(life - FADE + j / FPS, False), nfr(j / FPS, False), a)
             caption(f, SCENES[i if a < 0.5 else (i + 1) % len(scenes)][1])   # one caption at a time
             put(f)
-    scenes[0][1](scenes[0][0]).save(OUT + "-poster.jpg", quality=85)   # the whole first picture
+    # The poster (what shows before it plays, and all a reduced-motion
+    # visitor sees): the lit stage, POSTER's scene at its middle.
+    pi = next(i for i, s in enumerate(SCENES) if s[0] == POSTER)
+    scenes[pi][1](scenes[pi][0] / 2).save(OUT + "-poster.jpg", quality=85)
     src = ["-framerate", str(FPS), "-i", os.path.join(frames_dir, "%05d.jpg")]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-crf", "28", "-preset", "slow", "-movflags", "+faststart", "-an", OUT + ".mp4"], check=True)
