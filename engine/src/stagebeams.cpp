@@ -48,6 +48,14 @@ static const qint64 kMoversMs = 1000;
 /** Looks started within this long are one GO (keep()). */
 static const qint64 kOneGoMs = 100;
 
+/** A head turns once it is this far (a chord, so near enough radians) from
+ *  where it pointed: a quarter of a degree. */
+static const float kTurned = 0.0044f;
+
+/** Not looked at for this long, a head is met anew: what it did meanwhile is
+ *  not a turn seen now. */
+static const qint64 kMetAnewMs = 500;
+
 /** The stage before a GO counts for effects heard of within this long. */
 static const qint64 kKeptMs = 250;
 
@@ -133,6 +141,7 @@ void StageBeams::leaveStage()
     m_given.clear();
     m_heads.clear();
     m_followers.clear();
+    m_turns.clear();
     ++m_tick;
 }
 
@@ -253,6 +262,23 @@ void StageBeams::step(const Fixture *fx, int head, const QByteArray &values, dou
     tilt = f.tilt;
 }
 
+bool StageBeams::moves(quint32 fid, int head, const QVector3D &dir)
+{
+    Turn &t = m_turns[(quint64(fid) << 32) | quint32(head + 1)];
+    if (t.seen < 0 || m_nowMs < t.seen || m_nowMs - t.seen > kMetAnewMs)
+    {
+        t.dir = dir;
+        t.turned = -1;
+    }
+    else if ((dir - t.dir).lengthSquared() > kTurned * kTurned)
+    {
+        t.dir = dir;
+        t.turned = m_nowMs;
+    }
+    t.seen = m_nowMs;
+    return t.turned >= 0 && m_nowMs - t.turned < parkedMs();
+}
+
 const QVector<StageBeams::Beam> &StageBeams::beamsOf(quint32 fid)
 {
     Head &known = m_heads[fid];
@@ -300,6 +326,7 @@ const QVector<StageBeams::Beam> &StageBeams::beamsOf(quint32 fid)
         BeamOcclusion::ownMounts(mp, fid, m_mounts);
         b.origin = frame.position;
         b.dir = dir;
+        b.moving = moves(fid, head, dir);
         b.lands = b.level > 0.0f && landing(m_doc, model, b.origin, b.dir, m_mounts, b.at, b.onFloor);
     }
     known.beams.resize(out);

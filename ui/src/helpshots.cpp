@@ -94,7 +94,6 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "stagebeams.h"
-#include "lightcatch.h"
 #include "righeads.h"
 #include "stagetarget.h"
 #include "qlcpalette.h"
@@ -1743,11 +1742,11 @@ QList<HelpShots::Shot> HelpShots::shots()
             (fx->name().startsWith(QLatin1String("Mover")) ? movers : pars) << fx->id();
         if (mon == NULL || pars.size() < 4)
             return f;
-        // Where the third par's light meets the deck.
-        const QVector3D from = RigHeads::fixtureCentre(doc, pars.at(2));
+        // Where the first par's light meets the deck.
+        const QVector3D from = RigHeads::fixtureCentre(doc, pars.at(0));
         QVector3D dir, at;
         bool onFloor = false;
-        if (!RigHeads::fixedThrow(doc, pars.at(2), dir)
+        if (!RigHeads::fixedThrow(doc, pars.at(0), dir)
             || !StageBeams::landing(doc, BeamOcclusion::Model(), from, dir, QVector<BeamOcclusion::Exclude>(), at, onFloor))
             return f;
         StageTarget *mark = mon->m_props->addStageTarget();
@@ -1767,8 +1766,9 @@ QList<HelpShots::Shot> HelpShots::shots()
             catchShow->second << p->id();
             return p->id();
         };
-        auto scene = [&](const QList<quint32> &lights, const QList<quint32> &looks) {
+        auto scene = [&](const QString &name, const QList<quint32> &lights, const QList<quint32> &looks) {
             Scene *s = new Scene(doc);
+            s->setName(name);
             for (quint32 id : lights)
                 s->addFixture(id);
             for (quint32 id : looks)
@@ -1777,11 +1777,15 @@ QList<HelpShots::Shot> HelpShots::shots()
             catchShow->first << s->id();
             s->start(doc->masterTimer(), FunctionParent::master());
         };
-        scene(movers, { look(QLCPalette::Aim, QVariant()), look(QLCPalette::Dimmer, 255),
-                        look(QLCPalette::Color, QStringLiteral("#2040ff")) });
-        QLCPalette *effect = doc->palette(look(QLCPalette::Effect, QStringLiteral("Catch")));
-        effect->setEffectParamValue(QStringLiteral("catches"), LightCatch::AnyBeam);
-        scene(pars, { look(QLCPalette::Dimmer, 255), look(QLCPalette::Color, QStringLiteral("#ffa040")), effect->id() });
+        QLCPalette *sweep = doc->palette(look(QLCPalette::Effect, QStringLiteral("Sweep")));
+        sweep->setEffectParamValue(QStringLiteral("panSweep"), 0.02);       // slowly, about the mark
+        sweep->setEffectParamValue(QStringLiteral("speed"), 0.2);
+        sweep->setEffectParamValue(QStringLiteral("cascade"), 0.0);
+        scene(QStringLiteral("Sweep"), movers, { look(QLCPalette::Aim, QVariant()), look(QLCPalette::Dimmer, 255),
+                                                 look(QLCPalette::Color, QStringLiteral("#2040ff")), sweep->id() });
+        const quint32 effect = look(QLCPalette::Effect, QStringLiteral("Catch"));
+        scene(QStringLiteral("Catch"), pars, { look(QLCPalette::Dimmer, 255),
+                                               look(QLCPalette::Color, QStringLiteral("#ffa040")), effect });
         mon->showStageOverview();
         QElapsedTimer swung;                // the heads turn to it at their own speed
         for (swung.start(); swung.elapsed() < 4000; )

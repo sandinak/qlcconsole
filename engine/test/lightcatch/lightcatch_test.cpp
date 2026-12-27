@@ -45,6 +45,7 @@
 #include "qlcchannel.h"
 #include "stagebeams.h"
 #include "aimsolver.h"
+#include "righeads.h"
 #include "movespeed.h"
 #include "scenery.h"
 #include "fixture.h"
@@ -552,6 +553,128 @@ void LightCatch_Test::aStepBarCatchesCellByCell()
     }
 }
 
+void LightCatch_Test::aWideLightCountsFromItsMiddle()
+{
+    /* A strip with no lens (180 degrees in its definition) and a wide wash
+       light the whole stage: they are not in a beam wherever it lands. */
+    Fixture *s = spot(m_doc, pipeAt(m_doc, -3), 0, 0);
+    Truss *front = pipeAt(m_doc, 1);
+    for (double degrees : { 180.0, 120.0 })
+    {
+        Fixture *wide = par(m_doc, front, -3, degrees > 150 ? 40 : 60);
+        QLCPhysical ph = wide->fixtureMode()->physical();
+        ph.setLensDegreesMin(degrees);
+        ph.setLensDegreesMax(degrees);
+        wide->fixtureMode()->setPhysical(ph);
+        lit(m_doc, s, 255, kWhite);
+        StageBeams stage(m_doc);
+        LightCatch c(m_doc);
+        c.setCells({ { wide->id(), 0 } });
+        point(m_doc, s, QVector3D(-3, 1, 0));
+        settle(stage);
+        QVERIFY(levelOf(c.beams(stage, LightCatch::LayerBeams, { s->id() }, 1.0)) > 0.99f);
+        point(m_doc, s, QVector3D(0, 1, 0));
+        settle(stage);
+        QCOMPARE(levelOf(c.beams(stage, LightCatch::LayerBeams, { s->id() }, 1.0)), 0.0f);
+        QVERIFY(levelOf(c.beams(stage, LightCatch::LayerBeams, { s->id() }, 4.0)) > 0.2f);
+        // A person the same: three metres off is not in it.
+        QVERIFY(levelOf(c.person(stage, true, QVector3D(-3, 1, 0), 1.0)) > 0.99f);
+        QCOMPARE(levelOf(c.person(stage, true, QVector3D(0, 1, 0), 1.0)), 0.0f);
+    }
+}
+
+void LightCatch_Test::aLightInATrussAnswersOverTheFloorUnderIt()
+{
+    /* A pixel bar inside a truss lights the truss, not the stage: it counts
+       from the floor under it, cell by cell. */
+    Fixture *s = spot(m_doc, pipeAt(m_doc, 3), 0, 0);
+    Truss *over = pipeAt(m_doc, 0);
+    Fixture *bar = add(m_doc, "Truss Bar", { kDim, kRed, kGreen, kBlue }, 40, 40, 4000);
+    hang(m_doc, bar, over, 0);
+    FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(bar->id());
+    rp.placement = FixtureRigProps::Inside;
+    m_doc->monitorProperties()->setFixtureRigProps(bar->id(), rp);
+    QVector3D dir;
+    QVERIFY(!RigHeads::fixedThrow(m_doc, bar->id(), dir));
+    lit(m_doc, s, 255, kWhite);
+    StageBeams stage(m_doc);
+    LightCatch c(m_doc);
+    QVector<LightCatch::Cell> cells;
+    for (int h = 0; h < 40; ++h)
+        cells << LightCatch::Cell{ bar->id(), h };
+    c.setCells(cells);
+    const QVector<QVector3D> at = RigHeads::headPositions(m_doc, bar->id());
+    QCOMPARE(at.size(), 40);
+    const float left = at.first().x(), right = at.last().x();
+    QVERIFY(qAbs(right - left) > 3.0f);
+    point(m_doc, s, QVector3D(left, at.first().y(), 0));
+    settle(stage);
+    const QVector<LightCatch::Caught> got = c.beams(stage, LightCatch::LayerBeams, { s->id() }, 1.0);
+    QVERIFY2(levelOf(got, 0) > 0.95f, qPrintable(QString::number(levelOf(got, 0))));
+    QCOMPARE(levelOf(got, 39), 0.0f);
+    // The beam away from under it: nothing, though it leaves right beside it.
+    point(m_doc, s, QVector3D(0, 6, 0));
+    settle(stage);
+    const QVector<LightCatch::Caught> none = c.beams(stage, LightCatch::LayerBeams, { s->id() }, 1.0);
+    for (int h = 0; h < 40; ++h)
+        QCOMPARE(levelOf(none, h), 0.0f);
+}
+
+void LightCatch_Test::aParkedWashIsNotAMovingBeam()
+{
+    /* Washes stand on the stage cue after cue. Any Moving Beam is the ones
+       that move: with the parked ones counted, what they cover is held up. */
+    Fixture *wash = spot(m_doc, pipeAt(m_doc, 3), 0, 0), *mover = spot(m_doc, pipeAt(m_doc, -3), 0, 20);
+    Fixture *p = par(m_doc, pipeAt(m_doc, 1), -3, 40);
+    const QVector3D mark(-3, 1, 0), off(2, 1, 0);
+    lit(m_doc, wash, 128, kWhite);
+    lit(m_doc, mover, 255, kWhite);
+    point(m_doc, wash, mark);
+    point(m_doc, mover, off);
+    StageBeams stage(m_doc);
+    LightCatch c(m_doc);
+    c.setCells({ { p->id(), 0 } });
+    qint64 now = 1000;
+    float top = 0.0f;
+    auto run = [&](int ms, int source, const QList<quint32> &movers) {
+        float level = 0.0f;
+        top = 0.0f;
+        for (int k = 0; k < ms / 20; ++k)
+        {
+            stage.begin(now += 20);
+            level = levelOf(c.beams(stage, source, movers, 1.0));
+            top = qMax(top, level);
+        }
+        return level;
+    };
+    run(2000, LightCatch::AnyBeam, {});
+    QCOMPARE(top, 0.0f);
+    // The layer's own beam counts, still or not.
+    QVERIFY(qAbs(run(200, LightCatch::LayerBeams, { wash->id() }) - 0.5f) < 0.02f);
+    // The other one arrives: up, for as long as it moves and a moment after.
+    point(m_doc, mover, mark);
+    QVERIFY(run(2500, LightCatch::AnyBeam, {}) > 0.99f);
+    QCOMPARE(run(6000, LightCatch::AnyBeam, {}), 0.0f);
+    // A slow swing about it, two degrees each way in 12 seconds: never parked.
+    float least = 1.0f;
+    for (int k = 0; k < 24 * 50; ++k)
+    {
+        point(m_doc, mover, mark + QVector3D(0.6f * float(qSin(k / 50.0 * 2.0 * M_PI / 12.0)), 0, 0));
+        stage.begin(now += 20);
+        const float level = levelOf(c.beams(stage, LightCatch::AnyBeam, {}, 1.0));
+        if (k > 100)
+            least = qMin(least, level);
+    }
+    QVERIFY2(least > 0.6f, qPrintable(QString::number(least)));
+    // Not asked for a while, and turned meanwhile: met where it is, parked.
+    point(m_doc, mover, off);
+    run(8000, LightCatch::AnyBeam, {});
+    point(m_doc, mover, mark);
+    now += 60000;
+    run(1000, LightCatch::AnyBeam, {});
+    QCOMPARE(top, 0.0f);
+}
+
 void LightCatch_Test::aLightBehindTheDrapeDoesNotCatch()
 {
     // The beam lands just in front of the drape, the par's light just behind it.
@@ -762,9 +885,10 @@ void LightCatch_Test::neverBrighterThanTheLayer()
 void LightCatch_Test::aLayerWithNoMoversCatchesAny()
 {
     Sweep s(m_doc, "catch.js", { { "trail", 0.0 }, { "fadeUp", 0.0 } });
-    s.aim(true);
     // The par alone in a layer, the mover in another.
     s.scene->removeFixture(s.spotF->id());
+    QCOMPARE(s.run(200).at(0), 0);
+    s.aim(true);
     QCOMPARE(s.run(1000).at(0), -1);
     // A dark mover of its own: that is what it listens to, and it is dark.
     Fixture *dark = spot(m_doc, pipeAt(m_doc, -3), 2, 100);
@@ -773,6 +897,9 @@ void LightCatch_Test::aLayerWithNoMoversCatchesAny()
     // Any Moving Beam: the other layer's again.
     s.fx->setEffectParamValue("catches", 1);
     s.inst->reloadParamsFromPalette();
+    s.aim(false);
+    QCOMPARE(s.run(1000).at(0), 0);
+    s.aim(true);
     QCOMPARE(s.run(1000).at(0), -1);
 }
 
@@ -914,7 +1041,8 @@ void LightCatch_Test::aCueFadeNeverShowsALightWithNoBeam()
     QLCPalette *fx = effect(m_doc, "catch.js");
     fx->setEffectParamValue("trail", 0.0);
     fx->setEffectParamValue("fadeUp", 0.0);
-    Scene *pars = layer(m_doc, { p }, { look(m_doc, QLCPalette::Dimmer, 200), fx });
+    // (The spot on its layer too: its beam counts parked.)
+    Scene *pars = layer(m_doc, { s, p }, { look(m_doc, QLCPalette::Dimmer, 200), fx });
     pars->setPaletteFade(fx->id(), Scene::FadeFollow, Scene::FadeFollow);
     pars->setFadeInSpeed(600);
     pars->setFadeOutSpeed(600);

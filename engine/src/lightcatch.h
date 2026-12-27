@@ -67,8 +67,8 @@ public:
     /** What it catches (the effects' "catches" setting). */
     enum Source
     {
-        LayerBeams = 0,     ///< the moving lights of its own layer; with none there, any
-        AnyBeam,            ///< every moving light of the show that is lit
+        LayerBeams = 0,     ///< the moving lights of its own layer, still or not; with none there, any
+        AnyBeam,            ///< every light of the show that can point, while it moves
         Person              ///< the layer's Aim target, as the follow spot's floor lights
     };
     static QString sourceKey();     ///< "catches"
@@ -102,7 +102,9 @@ public:
     void moved() { m_placed = false; }
 
     /** What each head has caught of the beams of @p movers (LayerBeams with
-     *  none that can point, and AnyBeam: every one in the show). */
+     *  none that can point, and AnyBeam: every one in the show that moves,
+     *  StageBeams::Beam::moving -- a wash parked on the stage would hold
+     *  everything it covers up). */
     const QVector<Caught> &beams(StageBeams &stage, int source, const QList<quint32> &movers, double reach);
     /** What each has caught of someone standing at @p at (metres; only where
      *  on the stage counts); @p there false: nobody. */

@@ -99,7 +99,7 @@ docs/design/DEPTH_PLAN.md, on next):
 
 | Item | Branch / PR | State |
 |---|---|---|
-| Catch and Color Catch: lights that can't point come up, duck or take the colour as a moving light's beam sweeps through theirs, or as a person walks through it (his ask 2026-12-27, [design](../design/CATCH.md); ROI: a look other desks need a tracking system or hand-built zones for, from the plot and follow spot code we have; two effects in the list, no new model, tab or menu item) | `claude/project-thread-yqmjqy` | built 12-27; pool `--strict` and every cue of the February show compared left |
+| Catch and Color Catch: lights that can't point come up, duck or take the colour as a moving light's beam sweeps through theirs, or as a person walks through it (asked 2026-12-27, [design](../design/CATCH.md); ROI: a look other desks need a tracking system or hand-built zones for, from the plot and follow spot code we have; two effects in the list, no new model, tab or menu item) | `claude/project-thread-yqmjqy` | built 12-27, PR #226; every cue of the February show plays the same; pool `--strict` left |
 | Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
 | Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
 | Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |

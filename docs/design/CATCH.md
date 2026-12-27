@@ -29,6 +29,13 @@ Beam**: no layer to pick, and it follows a cue whose movers change layers.
 A choice of one group can come later if two sweeps at once need telling
 apart.
 
+**Any Moving Beam means moving.** On the February show's rig six tower
+washes stand on the steps through whole songs. Counted, they held every step
+bar up and no sweep could be seen in them. So a head that has stood still
+for 3 seconds (`StageBeams::parkedMs()`) is not a moving beam; that is
+longer than a slow sweep takes to turn round. In *Beams in This Layer* the
+person chose the beams, and one that stops on a par holds it up.
+
 ## The rules
 
 1. **Where a light counts from.** A light in or on the floor
@@ -37,11 +44,16 @@ apart.
    throws (`RigHeads::fixedThrow()` and its beam angle) where it lands, and
    between there and head height over it (1.7 m), so a backlight that is on
    the singer's face in the par's light counts though it lands two metres in
-   front of the par's pool. A single uplight on the deck has both.
+   front of the par's pool. A single uplight on the deck has both. A light
+   with no throw at all (a pixel bar inside a truss, a lantern) lights
+   itself: from the floor under it.
 2. **How much.** 1 with the beam's edge on the middle of the light's own
    pool, eased down to 0 as the two part (`LightCatch::share()`); *Reach*
    scales the pool. A person near a floor light is `FloorFollow::level()`
-   itself: the same share the follow spot's Floor Lights gives.
+   itself: the same share the follow spot's Floor Lights gives. A pool is
+   never taken wider than a par's (1.2 m, `kMostPool`): a strip with 180
+   degrees in its definition, or a 120 degree uplight, was in some beam 99%
+   of the time.
 3. **Only light counts.** Times how lit the beam is: its dimmer, its
    brightest emitter, 0 with its shutter closed. Before the Grand Master and
    Blackout, which dim the light that answers too.

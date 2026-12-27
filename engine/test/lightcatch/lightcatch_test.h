@@ -46,6 +46,9 @@ private slots:
     void aParCatchesABeamThatCrossesItAtHeadHeight();
     void halfABeamBringsHalf();
     void aStepBarCatchesCellByCell();
+    void aWideLightCountsFromItsMiddle();
+    void aLightInATrussAnswersOverTheFloorUnderIt();
+    void aParkedWashIsNotAMovingBeam();
     void aLightBehindTheDrapeDoesNotCatch();
     void twoBeamsMixTheirColours();
     void aPersonBringsUpWhatTheyWalkThrough();

@@ -35,6 +35,10 @@ static const float kFloorPool = float(FloorFollow::kDefaultRadiusM);
 /** The least a light's pool is taken to be (metres): a pin spot's would
  *  need a beam dead on it. */
 static const float kLeastPool = 0.15f;
+/** And the most (metres): a strip with no lens throws half the room, a wide
+ *  wash the whole stage, and would never be out of a beam. Those count from
+ *  the middle of their light, about what a PAR covers. */
+static const float kMostPool = 1.2f;
 /** Someone standing, from their middle to their side (metres). */
 static const float kBody = 0.3f;
 /** This much over or under a floor light a beam still counts as at it
@@ -47,6 +51,12 @@ QString LightCatch::reachKey()  { return QStringLiteral("reach"); }
 bool LightCatch::catches(const Fixture *fx)
 {
     return FloorFollow::cannotPoint(fx) && FixtureRest::takesStrobe(fx);
+}
+
+/** How wide a light's own pool is taken to be, @p along from it. */
+static float poolAt(float along, float tanHalf)
+{
+    return qBound(kLeastPool, along * tanHalf, kMostPool);
 }
 
 LightCatch::LightCatch(Doc *doc)
@@ -110,14 +120,19 @@ void LightCatch::place(StageBeams &stage)
         /* A bar in the floor is a line of cells to walk along, not a light
            on something else; a single uplight there is both. */
         l.throws = !(l.stands && bar) && RigHeads::fixedThrow(m_doc, fid, l.dir);
-        if (!l.stands && !l.throws)
-            continue;       // inside a prop, or rigged so nothing says where it points
+        /* In a truss or a prop, or a lantern: it lights itself, or nothing
+           says where it points. It answers over the floor under it, as a
+           light standing there would. */
+        const bool glows = !l.stands && !l.throws;
+        l.stands = l.stands || glows;
         l.first = int(m_places.size());
         for (int i : of.value(fid))
         {
             const int h = m_cells.at(i).head;
             Place p;
             p.at = h >= 0 && h < heads.size() ? heads.at(h) : centre;
+            if (glows)
+                p.at.setZ(mp->platformHeightAt(p.at.x(), p.at.y()));
             p.answer = i;
             m_places << p;
         }
@@ -226,10 +241,11 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
 {
     place(stage);
     QVector<StageBeams::Beam> lit;
-    const QList<quint32> &from = source == AnyBeam || movers.isEmpty() ? stage.movers() : movers;
+    const bool any = source == AnyBeam || movers.isEmpty();
+    const QList<quint32> &from = any ? stage.movers() : movers;
     for (quint32 fid : from)
         for (const StageBeams::Beam &b : stage.beamsOf(fid))
-            if (b.level > 0.0f)
+            if (b.level > 0.0f && (b.moving || !any))
                 lit << b;
     clear();
     if (lit.isEmpty() || m_lights.isEmpty())
@@ -248,8 +264,8 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
             // Nowhere near it: passed over whole.
             const float along = qBound(0.0f, QVector3D::dotProduct(l.middle - b.origin, b.dir), reachM);
             const float gap = (l.middle - (b.origin + b.dir * along)).length();
-            const float pool = l.throws ? l.length * l.tanHalf : 0.0f;
-            const float most = qMax(kLeastPool, qMax(pool, l.stands ? kFloorPool : 0.0f)) * wide;
+            const float pool = l.throws ? poolAt(l.length, l.tanHalf) : 0.0f;
+            const float most = qMax(pool, l.stands ? kFloorPool : 0.0f) * wide;
             if (gap > l.size + (along + l.size) * b.tanHalf + most)
                 continue;
 
@@ -295,7 +311,7 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
                         }
                         const QVector3D mine = p.at + l.dir * t;
                         const float d = (mine - (b.origin + b.dir * s)).length();
-                        const float w = share(d, s * b.tanHalf, qMax(kLeastPool, t * l.tanHalf) * wide);
+                        const float w = share(d, s * b.tanHalf, poolAt(t, l.tanHalf) * wide);
                         if (w > best && !inTheWay(b.origin + b.dir * qMax(0.0f, s - 0.6f),
                                                   p.at + l.dir * qMax(0.0f, t - 0.3f)))
                             best = w;
@@ -354,7 +370,7 @@ const QVector<LightCatch::Caught> &LightCatch::person(StageBeams &stage, bool th
                     if (t <= 0.0f || t > l.length + kBody)
                         continue;   // behind it, or past what its light lands on
                     const float d = (body - (p.at + l.dir * t)).length();
-                    best = qMax(best, share(d, kBody, qMax(kLeastPool, t * l.tanHalf) * wide));
+                    best = qMax(best, share(d, kBody, poolAt(t, l.tanHalf) * wide));
                 }
             if (best <= 0.0f)
                 continue;

@@ -21,7 +21,7 @@
     effect.notes = "Put it on a layer with color pars, uplights or step bars. When the beam of a moving light crosses the light of one of them, it takes the beam's color, and it goes back to the layer's own color over the Trail when the beam moves on. A light with no color of its own from the layer comes up in the beam's color and goes back dark. It changes the color only; add Catch to the same layer to bring the lights up with it. Which lights count, and from where, is as for Catch.";
 
     effect.parameters = [
-        { name: "catches", label: "Catches", description: "Whose color the lights take. Beams in This Layer: the moving lights of the same layer, or every one when it has none",
+        { name: "catches", label: "Catches", description: "Whose color the lights take. Beams in This Layer: the moving lights of the same layer; with none in it, as Any Moving Beam. Any Moving Beam: every light in the show that can point, while it moves (one parked for 3 seconds does not count)",
           defaultValue: 0, values: ["Beams in This Layer", "Any Moving Beam"] },
         { name: "trail", label: "Trail", description: "How long a light takes to go back to the layer's color once the beam has moved on, in seconds", unit: "s",
           min: 0, max: 10, defaultValue: 1 },

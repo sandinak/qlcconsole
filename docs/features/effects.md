@@ -583,12 +583,16 @@ crosses the steps; an uplight answers when the beam reaches it.
    palette that fades).
 2. Add **Catch** to the same layer. It changes only the lights that can't
    point.
+
+   If the moving lights already have a layer of their own, or play from an
+   earlier cue, give the pars or step bars their own layer with a Colour, a
+   Dimmer and Catch: it answers every beam that moves.
 3. Set the layer's Dimmer to how bright they should get. Catch never goes
    above it.
 
 | Setting | Does |
 |---|---|
-| **Catches** | **Beams in This Layer**: the moving lights of the same layer (every moving light, when the layer has none of its own). **Any Moving Beam**: all of them, whatever layer they are on. **A Person**: whoever the layer's Aim follows, one a follow spot moves too. Pick who on the **Person** row under it |
+| **Catches** | **Beams in This Layer**: the moving lights of the same layer, moving or not (with none in the layer, as Any Moving Beam). **Any Moving Beam**: every light in the show that can point, whatever layer it is on, while it moves. **A Person**: whoever the layer's Aim follows, one a follow spot moves too. Pick who on the **Person** row under it |
 | **When It Arrives** | **Come Up** to the layer's level, or **Duck** away from it |
 | **Trail** | How long a light takes to go back once the beam has moved on, in seconds (1) |
 
@@ -615,6 +619,15 @@ What counts:
   plot never catches: the layer page's **Runs on** says which.
 - **Only a lit beam counts.** At half it brings a light half way; dark, or
   with its shutter closed, not at all.
+- **A parked wash is not a moving beam.** With **Any Moving Beam** a head
+  that has stood still for 3 seconds doesn't count, so the washes that light
+  the stage all through a song don't hold every light up. On the layer
+  itself (**Beams in This Layer**) a beam counts for as long as it is there.
+- **A wide light counts from the middle of its light**, about as much as a
+  par covers. A strip with no lens lights half the stage, and would always
+  be in some beam.
+- **A light inside a truss or a prop, and a lantern,** throws nothing on the
+  stage: it answers when the beam lands under it.
 - **The beam has to get there.** A head that snaps across the stage brings
   the par up when the beam arrives, not when the cue fires, and a closed
   curtain or a wall in the way stops it.
