@@ -11810,6 +11810,18 @@ void ShowTreeView_Test::aCopyOverSomethingAsksInTheLine()
     QVERIFY(view.runCommand("copy cue 1 to 3"));
     QCOMPARE(st->cueList(list)->cues.count(), 3);
     QCOMPARE(view.currentId(), st->cueList(list)->cues.last().id);
+    // Two cues trade places: the row stays, what it holds is the other's.
+    QVERIFY(view.runCommand("cue 1"));
+    QVERIFY2(view.tree()->currentItem()->text(0).contains("Opener"), qPrintable(view.tree()->currentItem()->text(0)));
+    QVERIFY2(view.runCommand("swap 1 2"), qPrintable(view.commandMessage()));
+    QVERIFY2(view.tree()->currentItem()->text(0).startsWith("1")
+                 && view.tree()->currentItem()->text(0).contains("Verse"),
+             qPrintable(view.tree()->currentItem()->text(0)));
+    // A layer moved: the cue it is in now is selected, with it.
+    QVERIFY2(view.runCommand("cue 3") && view.runCommand("Steps colour Blue") && view.runCommand("move layer Steps to 1"),
+             qPrintable(view.commandMessage()));
+    QCOMPARE(st->cueList(list)->cues.first().layers.count(), 2);
+    QCOMPARE(view.currentCueId(), st->cueList(list)->cues.first().id);
     // A production copied to a new name is selected.
     QVERIFY(view.runCommand("copy production \"Fall\" to \"Spring\""));
     QVERIFY(st->production(view.currentId()) != nullptr);

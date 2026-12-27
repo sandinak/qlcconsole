@@ -2036,6 +2036,14 @@ where, and nothing has to be selected first:
   "Spring"`** copy the whole thing with everything in it. A name nothing has
   yet makes a new one. `copy list "Act 1" to production "Spring"` puts a copy
   of the list there.
+- **`copy song "Opener" to "Finale"`** puts the cues of one song in place of
+  another's, numbered in it. Finale keeps its number, its name and its start
+  time. A name no song has makes a new song at the end, and `to list "Act 2"`
+  copies the song into another cue list.
+- **`copy 1.1.2.H1 to 1.1.4`** (or `copy hit "Stab" to 1.1.4`) gives another
+  cue the same hit. Onto a hit (`to 1.1.4.H1`) it takes that one's place.
+- **`copy times 1.0.2 to 1.0.5 thru 1.0.8`** copies only how the cue goes: its
+  fades, their curve and its hold. The looks stay.
 
 When what you copy onto already has something in it, the line **asks first**
 and says what would go: *Replace 1.0.5 Verse? It has 3 layers. It keeps its
@@ -2052,6 +2060,19 @@ line under the tree shows what you could have typed.
 Navy wherever those cues use Blue. `replace Blue with Navy` does the selected
 cue and `replace Blue with Navy list` the whole cue list. The palettes
 themselves don't change. The line says how many looks it changed.
+
+**Moving and trading places.** **`move layer Towers to 1.0.5`** takes the layer
+out of the selected cue and puts it in that one (or on other lights: `move
+layer Towers to Steps`). It asks first, as a copy does, when it would take
+another's place.
+
+**`swap 1.0.2 1.0.5`** makes two cues trade places. Each goes where the other
+was with its name, looks, times, notes, sub-cues and hits. The numbers, the
+song names and the times on the clock stay where they are. **`swap Towers
+Steps`** makes two groups trade looks in the selected cue; put cue numbers or
+`list` at the end to do it in those cues or in the whole cue list. When a name
+has several words, say `with` between the two: `swap Towers with Back to
+Front`. Nothing is lost in a swap, so it doesn't ask.
 
 **Dragging a layer.** Press on a layer row and drag it: onto a **cue**, a
 sub-cue or a **hit** row it joins that cue, at the end; onto another **layer
@@ -2817,6 +2838,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
 | `copy Towers to Steps` | Steps looks like Towers in the selected cue |
 | `copy list "Act 1" to "Act 2"` · `copy list "Act 1" to production "Spring"` · `copy production "Fall" to "Spring"` | A whole cue list or production onto another, or to a new name |
+| `copy song "Opener" to "Finale"` · `copy song "Opener" to list "Act 2"` | A song's cues in place of another's, as a new song (a name no song has), or into another cue list |
+| `copy 1.1.2.H1 to 1.1.4` · `copy hit "Stab" to 1.1.4 thru 1.1.6` · `copy 1.1.2.H1 to 1.1.4.H1` | A hit, to other cues or onto another hit |
+| `copy times 1.0.2 to 1.0.5 thru 1.0.8` | Only the cue's fades, their curve and its hold |
+| `move layer Towers to 1.0.5` | The layer goes from the selected cue into that one. It asks before it takes another's place |
+| `swap 1.0.2 1.0.5` | [Two cues trade places](#record-and-duplicate); the numbers stay |
+| `swap Towers Steps` · `swap Towers Steps 1.0.1 thru 1.0.9` · `swap Towers Steps list` | Two groups trade looks: in the selected cue, in those cues, or in the whole list |
 | `… anyway` · `y` · `n` | Doesn't ask · answers what the line asked: replace it, or leave it as it is |
 | `replace Blue with Navy` · `replace Blue with Navy 1.0.1 thru 1.0.9` · `replace Blue with Navy list` | Another palette wherever this one is used: in the selected cue, in those cues, or in the whole list |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
