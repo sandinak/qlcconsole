@@ -2867,7 +2867,7 @@ void ShowTreeView_Test::dropsOnTheCuePage()
         // The page lights up while the drag is over it, and only then.
         const QImage plain = page->grab().toImage();
         QScopedPointer<QMimeData> mime(idsMime(FixtureGroupSource::fixtureGroupMimeType(), { usts->id() }));
-        QDragEnterEvent over(onPage, Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent over(dragPos(onPage), Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(page, &over);
         const QImage lit = page->grab().toImage();
         QVERIFY(lit.pixel(page->width() / 2, page->height() - 4) != plain.pixel(page->width() / 2, page->height() - 4));
@@ -17676,9 +17676,9 @@ void ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging()
         return mime;
     };
     auto over = [&](QMimeData *mime, const QPoint &at) {
-        QDragEnterEvent enter(at, Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(rows->viewport(), &enter);
-        QDragMoveEvent move(at, Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(rows->viewport(), &move);
         return move.dropAction();
     };
@@ -17752,9 +17752,9 @@ void ShowTreeView_Test::aDragLightsUpWhatItLandsOn()
     QScopedPointer<QMimeData> same(idsMime(FixtureGroupSource::fixtureGroupMimeType(), { towers->id() }));
     QScopedPointer<QMimeData> level(idsMime(FunctionsTreeWidget::paletteDragMimeType(), { full }));
     auto over = [&](QMimeData *mime, const QPoint &at) {
-        QDragEnterEvent enter(at, Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(dragPos(at), Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(tree->viewport(), &enter);
-        QDragMoveEvent move(at, Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(dragPos(at), Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(tree->viewport(), &move);
         return move.isAccepted();
     };
