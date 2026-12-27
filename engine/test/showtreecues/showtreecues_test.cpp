@@ -19,6 +19,9 @@
 
 #include <climits>
 #include <QtTest>
+#include <QXmlStreamWriter>
+#include <QRegularExpression>
+#include <QBuffer>
 
 #include "stdprelude.h"
 #define private public
@@ -803,6 +806,321 @@ void ShowTreeCues_Test::tabOffersThePageSettings()
         QVERIFY2(ShowTreeCommand::word(w) != nullptr, w);
         QVERIFY2(ShowTreeCommand::showTreeOnlyWord(w), w);
     }
+}
+
+/****************************************************************************
+ * The rule the other way round (UX-92): the mouse did it, the line says it
+ ****************************************************************************/
+
+void ShowTreeCues_Test::aShow()
+{
+    cue("1", { "Towers dimmer Full colour Blue", "Steps colour Red" });
+    for (const char *n : { "2", "3", "4", "5", "6" })
+        cue(n);
+    ShowTreeCommand::Context ctx = m_ctx;
+    ctx.cue = at("3")->id;
+    QVERIFY(m_cmd->run("Cyc dimmer Half", ctx).ok);
+    m_doc->monitorProperties()->addBlockingSet("Apron number");
+    m_doc->showTree()->clearUndo();
+}
+
+QString ShowTreeCues_Test::saved() const
+{
+    QByteArray xml;
+    QBuffer buffer(&xml);
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buffer);
+    w.setAutoFormatting(true);
+    w.writeStartElement("ShowTree");
+    for (const Production &p : m_doc->showTree()->productions())
+        saveXML(&w, p);
+    w.writeEndElement();
+    static const QRegularExpression known(" (ID|Collection|Chaser|Function|Unlinked)=\"\\d+\"");
+    return QString::fromUtf8(xml).remove(known);
+}
+
+QString ShowTreeCues_Test::lineFor(const Does &does, const QStringList &numbers, bool *done)
+{
+    ShowTreeController *st = m_doc->showTree();
+    QList<Production> before;
+    int steps = 0;
+    const QMetaObject::Connection c = connect(st, &ShowTreeController::edited, this,
+                                              [&](const QList<Production> &was) {
+        before = was;
+        ++steps;
+    });
+    *done = does(*this, st);
+    disconnect(c);
+    if (steps != 1)
+        qWarning() << steps << "undo steps";
+    select(numbers);
+    return m_cmd->typedChange(before, m_ctx);
+}
+
+void ShowTreeCues_Test::whatTheMouseDidHasItsLine_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<Does>("does");
+    QTest::addColumn<QString>("line");
+    typedef ShowTreeCues_Test T;
+    typedef ShowTreeController C;
+    const QStringList run { "2", "3", "4" };
+    auto ids = [](T &t, const QStringList &numbers) {
+        QList<quint32> out;
+        for (const QString &n : numbers)
+            out << t.at(n)->id;
+        return out;
+    };
+    auto target = [](T &t, const QString &name) {
+        Target g;
+        g.groups << t.m_groups.value(name);
+        return g;
+    };
+    auto look = [](T &t, const QString &palette) {
+        Look l;
+        for (const QLCPalette *p : t.m_doc->palettes())
+            if (p->name() == palette)
+            {
+                l.key = t.m_doc->showTree()->keyForPalette(p->id());
+                l.palettes << p->id();
+            }
+        return l;
+    };
+
+    QTest::newRow("skip") << run << Does([=](T &t, C *st) { return st->setCuesSkipped(ids(t, run), true); })
+                          << "skip 2 thru 4";
+    QTest::newRow("one skipped") << QStringList("3") << Does([=](T &t, C *st) { return st->setCuesSkipped(ids(t, { "3" }), true); })
+                                 << "skip 3";
+    QTest::newRow("skip, apart") << QStringList({ "2", "5" })
+                                 << Does([=](T &t, C *st) { return st->setCuesSkipped(ids(t, { "2", "5" }), true); })
+                                 << "skip 2, 5";
+    QTest::newRow("no black") << run << Does([=](T &t, C *st) { return st->setCuesNoMoveInBlack(ids(t, run), true); })
+                              << "nomib 2 thru 4";
+    QTest::newRow("needs work") << run << Does([=](T &t, C *st) { return st->setCuesNeedsWork(ids(t, run), true); })
+                                << "needswork 2 thru 4";
+    QTest::newRow("fast") << run << Does([=](T &t, C *st) { return st->setCuesFast(ids(t, run), true); })
+                          << "fast 2 thru 4";
+    QTest::newRow("venue focus") << QStringList("3")
+                                 << Does([=](T &t, C *st) { return st->setCuesFocusCall(ids(t, { "3" }), true); })
+                                 << "venuefocus 3";
+    QTest::newRow("mix") << QStringList("3") << Does([](T &t, C *st) { return st->setCueMixOverlap(t.at("3")->id, true); })
+                         << "mix 3";
+    QTest::newRow("curve") << run << Does([=](T &t, C *st) { return st->setCuesFadeShape(ids(t, run), 1); })
+                           << "curve smooth 2 thru 4";
+    QTest::newRow("red text") << run << Does([=](T &t, C *st) { return st->setCuesColour(ids(t, run), "#112233"); })
+                              << "textcolour #112233 2 thru 4";
+    QTest::newRow("red list") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setListColour(t.m_ctx.list, textColours().first().hex);
+    }) << QString("textcolour %1 list").arg(textColours().first().name.toLower());
+    QTest::newRow("blocking") << run << Does([=](T &t, C *st) {
+        return st->setCuesBlocking(ids(t, run), t.m_doc->monitorProperties()->blockingSets().last().id);
+    }) << "blocking \"Apron number\" 2 thru 4";
+    QTest::newRow("block") << QStringList("3") << Does([](T &t, C *st) { return st->setCueMode(t.at("3")->id, CueMode::Block); })
+                           << "block 3";
+    QTest::newRow("cue-only, several") << run << Does([=](T &t, C *st) {
+        st->beginBatch("Cue mode");
+        for (quint32 id : ids(t, run))
+            st->setCueMode(id, CueMode::CueOnly);
+        st->endBatch(true);
+        return true;
+    }) << "cueonly 2 thru 4";
+    auto change = [](const char *number, const std::function<void(Cue &)> &how) {
+        return Does([=](T &t, C *st) {
+            Cue c = *t.at(number);
+            how(c);
+            return st->setCue(c);
+        });
+    };
+    QTest::newRow("fade in") << QStringList("3") << change("3", [](Cue &c) { c.fadeIn = 1500; }) << "fade in 1.5 3";
+    QTest::newRow("fade out") << QStringList("3") << change("3", [](Cue &c) { c.fadeOut = 250; }) << "fade out 0.25 3";
+    QTest::newRow("both fades") << QStringList("3") << change("3", [](Cue &c) { c.fadeIn = c.fadeOut = 3000; }) << "fade 3 3";
+    QTest::newRow("two fades") << QStringList("3") << change("3", [](Cue &c) { c.fadeIn = 1000; c.fadeOut = 4000; })
+                               << "fade in 1 out 4 3";
+    QTest::newRow("auto-follow") << QStringList("3") << change("3", [](Cue &c) { c.hold = 2000; }) << "hold 2 3";
+    QTest::newRow("named") << QStringList("3") << change("3", [](Cue &c) { c.name = "Big chorus"; })
+                           << "cue 3 rename \"Big chorus\"";
+    QTest::newRow("timecode") << QStringList("3") << Does([](T &t, C *st) { return st->setCueTimecode(t.at("3")->id, 83000); })
+                              << "timecode 00:01:23:00 3";
+    QTest::newRow("called at") << QStringList("3") << Does([](T &t, C *st) { return st->setCueCalledAt(t.at("3")->id, 62500); })
+                               << "called at 1:02.5 3";
+    QTest::newRow("link") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setCueLink(t.at("3")->id, t.at("5")->id, Cue::LoopNone);
+    }) << "link 5";
+    QTest::newRow("loop") << QStringList("5") << Does([](T &t, C *st) {
+        return st->setCueLink(t.at("4")->id, t.at("2")->id, 3);
+    }) << "loop 2 thru 4 3";
+    QTest::newRow("base") << QStringList("3") << Does([](T &t, C *st) { return st->setBaseCue(t.m_ctx.list, t.at("3")->id); })
+                          << "base";
+    QTest::newRow("list's black") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setListMoveInBlack(t.m_ctx.list, MoveInBlack::Off);
+    }) << "mib off list";
+    QTest::newRow("list renamed") << QStringList("3") << Does([](T &t, C *st) {
+        CueList l = *st->cueList(t.m_ctx.list);
+        return t.m_cmd->run("list rename \"Act One\"", t.m_ctx).ok && l.name != st->cueList(l.id)->name;
+    }) << "list \"Act 1\" rename \"Act One\"";
+
+    // Looks and layers.
+    QTest::newRow("a look picked") << QStringList("2") << Does([=](T &t, C *st) {
+        return st->setTargetLook(t.at("2")->id, target(t, "Towers"), look(t, "Half"));
+    }) << "Towers dimmer Half";
+    QTest::newRow("a look changed") << QStringList("1") << Does([=](T &t, C *st) {
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, look(t, "Red"));
+    }) << "Towers colour Red";
+    QTest::newRow("a fader") << QStringList("1") << Does([=](T &t, C *st) {
+        Look l;
+        l.key = KeyDimmer;
+        l.palettes << st->createInlinePalette(QLCPalette::Dimmer, { qRound(30 * 255 / 100.0) }, "30%");
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, l);
+    }) << "Towers dimmer 30";
+    QTest::newRow("a colour mixed") << QStringList("1") << Does([=](T &t, C *st) {
+        Look l;
+        l.key = KeyColour;
+        l.palettes << st->createInlinePalette(QLCPalette::Color,
+                                              { QLCPalette::colorToString(QColor("#33aa55"), QColor(Qt::black)) }, "Green");
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, l);
+    }) << "Towers colour #33aa55";
+    QTest::newRow("off here") << QStringList("1") << Does([=](T &t, C *st) {
+        Look l;
+        l.key = KeyDimmer;
+        l.none = true;
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, l);
+    }) << "Towers dimmer none";
+    QTest::newRow("cleared") << QStringList("1") << Does([=](T &t, C *st) {
+        Look l;
+        l.key = KeyDimmer;
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, l);
+    }) << "Towers dimmer clear";
+    QTest::newRow("its own fade") << QStringList("1") << Does([=](T &t, C *st) {
+        Look l = *t.at("1")->layers.first().look(KeyColour);
+        l.fadeIn = l.fadeOut = 2000;
+        l.delay = 500;
+        return st->setLayerLook(t.at("1")->id, t.at("1")->layers.first().id, l);
+    }) << "Towers colour fade 2 delay 0.5";
+    QTest::newRow("a cue look") << QStringList("2") << Does([=](T &t, C *st) {
+        return st->setCueLook(t.at("2")->id, look(t, "Blue"));
+    }) << "cue look colour Blue";
+    QTest::newRow("one look, several cues") << QStringList({ "2", "4" }) << Does([=](T &t, C *st) {
+        // Cue 3 has the Cyc at Half between them.
+        st->beginBatch("Look");
+        st->setTargetLook(t.at("2")->id, target(t, "Cyc"), look(t, "Full"));
+        st->setTargetLook(t.at("4")->id, target(t, "Cyc"), look(t, "Full"));
+        st->endBatch(true);
+        return true;
+    }) << "Cyc dimmer Full";
+    QTest::newRow("two layers dropped") << QStringList("4") << Does([=](T &t, C *st) {
+        st->beginBatch("Drop");
+        st->setTargetLook(t.at("4")->id, target(t, "Towers"), look(t, "Red"));
+        st->setTargetLook(t.at("4")->id, target(t, "Cyc"), look(t, "Red"));
+        st->endBatch(true);
+        return true;
+    }) << "Towers, Cyc colour Red";
+    QTest::newRow("release") << QStringList("1") << Does([](T &t, C *st) {
+        return st->setLayerRelease(t.at("1")->id, t.at("1")->layers.first().id, true);
+    }) << "release Towers";
+    QTest::newRow("a layer deleted") << QStringList("1") << Does([](T &t, C *st) {
+        return st->removeLayer(t.at("1")->id, t.at("1")->layers.first().id);
+    }) << "delete layer Towers";
+    QTest::newRow("a group added") << QStringList("1") << Does([](T &t, C *st) {
+        return st->addToLayer(t.at("1")->id, t.at("1")->layers.first().id, { t.m_groups.value("Cyc") }, {});
+    }) << "add Cyc to Towers";
+
+    // Cues.
+    QTest::newRow("cues deleted") << QStringList("1") << Does([=](T &t, C *st) {
+        st->beginBatch("Delete");
+        for (quint32 id : ids(t, { "4", "5", "6" }))
+            st->removeCue(id);
+        st->endBatch(true);
+        return true;
+    }) << "delete 4 thru 6";
+    QTest::newRow("dragged") << QStringList("1") << Does([](T &t, C *st) {
+        return st->moveCues({ t.at("2")->id }, t.at("4")->id, true);
+    }) << "move 2 after 4";
+    QTest::newRow("two dragged") << QStringList("1") << Does([](T &t, C *st) {
+        return st->moveCues({ t.at("4")->id, t.at("5")->id }, t.at("2")->id, false);
+    }) << "move 4, 5 after 1";
+    QTest::newRow("renumbered") << QStringList("1") << change("6", [](Cue &c) { c.number = "9"; }) << "renumber 6 to 9";
+    QTest::newRow("a new cue") << QStringList("6") << Does([](T &t, C *st) { return st->addCue(t.m_ctx.list, 5, QString()) != 0; })
+                               << "cue +";
+    QTest::newRow("duplicated") << QStringList("3") << Does([](T &t, C *st) {
+        return !st->pasteCues({ t.at("3")->id }, t.at("3")->id).isEmpty();
+    }) << "dup";
+}
+
+void ShowTreeCues_Test::whatTheMouseDidHasItsLine()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(Does, does);
+    QFETCH(QString, line);
+    aShow();
+    ShowTreeController *st = m_doc->showTree();
+    bool done = false;
+    const QString before = saved();
+    const QString typed = lineFor(does, selected, &done);
+    QVERIFY(done);
+    QCOMPARE(typed, line);
+    // Typed, it is the same show, in one undo step.
+    const QString mouse = saved();
+    QVERIFY(mouse != before);
+    QVERIFY(st->undoShared());
+    QCOMPARE(saved(), before);
+    select(selected);
+    const int steps = st->undoDepth();
+    QVERIFY(runs(typed));
+    QCOMPARE(saved(), mouse);
+    QCOMPARE(st->undoDepth(), steps + 1);
+}
+
+void ShowTreeCues_Test::noLineWhereNoneSaysItAll_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<Does>("does");
+    typedef ShowTreeCues_Test T;
+    typedef ShowTreeController C;
+    QTest::newRow("two things at once") << QStringList("3") << Does([](T &t, C *st) {
+        Cue c = *t.at("3");
+        c.skip = true;
+        c.fadeIn = 2000;
+        return st->setCue(c);
+    });
+    QTest::newRow("not alike") << QStringList({ "2", "3" }) << Does([](T &t, C *st) {
+        st->beginBatch("Fades");
+        Cue a = *t.at("2"), b = *t.at("3");
+        a.fadeIn = 1000;
+        b.fadeIn = 2000;
+        const bool ok = st->setCue(a) && st->setCue(b);
+        st->endBatch(true);
+        return ok;
+    });
+    QTest::newRow("nothing types it") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setCuesBurstLimit({ t.at("3")->id }, 5000);
+    });
+    QTest::newRow("typed, it would leave out the cues that track it") << QStringList({ "2", "3" }) << Does([](T &t, C *st) {
+        Target steps;
+        steps.groups << t.m_groups.value("Steps");
+        Look half;
+        half.key = KeyDimmer;
+        for (const QLCPalette *p : t.m_doc->palettes())
+            if (p->name() == "Half")
+                half.palettes = { p->id() };
+        st->beginBatch("Look");
+        const bool ok = st->setTargetLook(t.at("2")->id, steps, half) && st->setTargetLook(t.at("3")->id, steps, half);
+        st->endBatch(true);
+        return ok;
+    });
+    QTest::newRow("a look in a cue not selected") << QStringList("3") << Does([](T &t, C *st) {
+        return st->removeLayer(t.at("1")->id, t.at("1")->layers.first().id);
+    });
+}
+
+void ShowTreeCues_Test::noLineWhereNoneSaysItAll()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(Does, does);
+    aShow();
+    bool done = false;
+    const QString typed = lineFor(does, selected, &done);
+    QVERIFY(done);
+    QCOMPARE(typed, QString());
 }
 
 QTEST_MAIN(ShowTreeCues_Test)

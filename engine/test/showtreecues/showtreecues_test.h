@@ -61,8 +61,19 @@ private slots:
     void splitAndMergeTyped();
     void cutTidyAndReplayTyped();
     void tabOffersThePageSettings();
+    void whatTheMouseDidHasItsLine_data();
+    void whatTheMouseDidHasItsLine();
+    void noLineWhereNoneSaysItAll_data();
+    void noLineWhereNoneSaysItAll();
 
 private:
+    /** What the mouse did, on the show aShow() makes. */
+    typedef std::function<bool(ShowTreeCues_Test &t, ShowTreeController *st)> Does;
+    void aShow();
+    /** @a does it, with cues @a numbers selected after it: typedChange(). */
+    QString lineFor(const Does &does, const QStringList &numbers, bool *done);
+    /** The tree as it would be saved, but for the numbers it is known by. */
+    QString saved() const;
     ShowTreeCommand::Result run(const QString &line);
     /** @a line runs; the context goes on from it. */
     bool runs(const QString &line);

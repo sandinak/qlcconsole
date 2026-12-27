@@ -2798,6 +2798,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Several cues at once.** Select them in the tree, or name them first:
   `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
   right-click menu does, in one undo step ([below](#several-cues-at-once)).
+- **It shows the line for what the mouse did.** Skip three cues from the
+  right-click menu and the line says *Or type: skip 1.0.5 thru 1.0.7*; drag a
+  cue, set a fade on its page or drop a palette on a layer, and it says the
+  words for that. Click them to put them in the line, to run again or change.
+  It says nothing when no single line does all of it, and nothing about what
+  you typed yourself.
 
 | Type | Does |
 |---|---|
@@ -2932,6 +2938,16 @@ the value tracks on into the cue after the last.
 
 A word that is one cue's by nature (`note`, `renumber`, `name`, `timecode`,
 `record`) says so and changes nothing.
+
+**With the mouse:** with several cues selected, the page beside the tree is
+for all of them. It has their **fades** and curve, what the next cue waits
+for (**GO**, or **Auto-follow after** a time), **Mode**, **Skip** and
+**Don't move in black into them**. A field reads *mixed* where the cues
+don't agree, and leaves them alone until you set it. **One look** at the
+bottom puts a look on a group in every one of them: pick the group, the
+attribute and the look, then **Set in All 4**. Each change is the line you
+could have typed, which the command line then shows, and one undo step.
+Several hits selected have a page too, with their fades and Hold.
 
 **Names** are the Library's (groups, fixtures, palettes, functions), matched
 whole and ignoring case; the longest name that fits wins. A name with spaces

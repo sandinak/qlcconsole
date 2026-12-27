@@ -703,10 +703,9 @@ static QString buildTimingText(const QString &word)
                                                           "are under Fade Settings in the look's editor.");
 }
 
-static constexpr int NoCurve = -2;
 
 /** smooth, easein, easeout, straight; with @p look also cue. */
-static int curveShape(const QString &word, bool look)
+int ShowTreeCommand::curveShape(const QString &word, bool look)
 {
     const QString w = word.toLower();
     if (look && w == QLatin1String("cue"))

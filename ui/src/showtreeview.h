@@ -70,6 +70,7 @@ class QMimeData;
 class QTimer;
 class QCheckBox;
 class QFormLayout;
+class SeveralCuesPage;
 class QTextBrowser;
 class QLabel;
 class QFrame;
@@ -1096,6 +1097,11 @@ public:
      *  the keyboard, as : in the tree does. */
     void focusCommandLine();
     bool isCommandLineVisible() const;
+    /** By the command line: "<did>. Or type: <line>", the line a link that
+     *  puts it there. Empty: nothing. */
+    void showTyped(const QString &line, const QString &did = QString());
+    /** The line showTyped() shows now; empty: none. */
+    QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
     /** A line asked before it replaces something ("Replace 1.0.5
@@ -1471,6 +1477,9 @@ private:
     void updateInspector();
     void updateButtons();
     void showCuePage(const ShowTree::CueList &list, int index);
+    /** The cues to show on one page: two or more selected, all cues or all
+     *  hits, the current one among them; else none. */
+    QList<quint32> cuesForOnePage() const;
     void showLayerPage(const ShowTree::CueList &list, int index, const ShowTree::Layer *own,
                        const ShowTree::ResolvedLayer *resolved);
     /** Several layers selected: one page editing them together. */
@@ -1759,6 +1768,8 @@ private:
     QComboBox *m_listBase;
     QLabel *m_listInfo;
     QWidget *m_cuePage;
+    /** Several cues (or hits) selected: one page for all of them. */
+    SeveralCuesPage *m_several = nullptr;
     QLineEdit *m_cueNumber;
     QLineEdit *m_cueName;
     NoteEdit *m_cueNote;
@@ -1988,6 +1999,17 @@ private:
     bool m_commandMsgError = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
+    /** UX-92: after a change made with the mouse, a key or a board, the line
+     *  that would have made it stands by the command line ("Or type: skip
+     *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
+    void noteEdit(const QList<ShowTree::Production> &before);
+    /** Drop it: the tree changed again, or a line was run. */
+    void clearTyped();
+    QList<ShowTree::Production> m_typedBefore;
+    bool m_typedPending = false;
+    bool m_inCommand = false;
+    QString m_typedLine;
+    QString m_typedText;                    //!< as it stands there
     QTextBrowser *m_commandHelp = nullptr;
     QLabel *m_commandSyntax = nullptr;
     QToolButton *m_commandSyntaxButton = nullptr;
@@ -2075,6 +2097,11 @@ private:
     QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
     /** @a cues selected in the tree, the first the current one. */
     void selectCues(const QList<quint32> &cues);
+    /** Run @a line with @a cues selected, whatever is, and leave the
+     *  selection be: the page for several cues' way (UX-92). */
+    bool runForCues(const QString &line, const QList<quint32> &cues);
+    /** What a line came to, on the command line's message. */
+    void showResult(const ShowTreeCommand::Result &result);
     /** `dup` typed (@a line) where ⌘D asks: duplicateOrAddCue(), said on the
      *  command line. */
     bool runDuplicate(const QString &line);

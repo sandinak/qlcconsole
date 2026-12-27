@@ -179,6 +179,31 @@ bool ShowTreeCommand::runOnCues(const QString &line, const Context &context, Res
     return true;
 }
 
+static int valuesIn(const Cue &cue)
+{
+    int n = int(cue.looks.count() + cue.layers.count());
+    for (const Layer &l : cue.layers)
+        n += int(l.looks.count());
+    return n;
+}
+
+bool ShowTreeCommand::oneTracksItAlready(CueList list, const CueList &now, const QList<quint32> &cues) const
+{
+    for (quint32 id : cues)
+    {
+        const int at = list.indexOf(id);
+        const Cue *c = now.cue(id);
+        if (at < 0 || c == nullptr)
+            continue;
+        const bool more = valuesIn(*c) > valuesIn(list.cues.at(at));
+        const Stage before = more ? stageOf(m_st->resolved(list).at(at)) : Stage();
+        list.cues[at] = *c;
+        if (more && stageOf(m_st->resolved(list).at(at)) == before)
+            return true;
+    }
+    return false;
+}
+
 QString ShowTreeCommand::onEachCue(const QList<quint32> &cues, Context *ctx, const std::function<QString()> &one,
                                    QString *said)
 {
@@ -189,12 +214,6 @@ QString ShowTreeCommand::onEachCue(const QList<quint32> &cues, Context *ctx, con
         const int at = l == nullptr ? -1 : l->indexOf(cueId) + offset;
         const QList<ResolvedCue> all = l == nullptr ? QList<ResolvedCue>() : m_st->resolved(*l);
         return at >= 0 && at < all.count() ? all.at(at) : ResolvedCue();
-    };
-    auto valuesIn = [](const Cue &cue) {
-        int n = int(cue.looks.count() + cue.layers.count());
-        for (const Layer &l : cue.layers)
-            n += int(l.looks.count());
-        return n;
     };
     const Stage after = stageOf(resolvedAt(cues.last(), 1));
     QString error;

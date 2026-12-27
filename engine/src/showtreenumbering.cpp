@@ -642,6 +642,12 @@ bool ShowTreeController::moveCues(const QList<quint32> &cueIds, quint32 anchorCu
     return ok;
 }
 
+bool ShowTreeController::moveCuesIn(QList<Production> &productions, const QList<quint32> &cueIds,
+                                    quint32 anchorCueId, bool after)
+{
+    return applyMove(productions, cueIds, anchorCueId, after, nullptr, nullptr);
+}
+
 QList<ShowTreeController::Renumbered> ShowTreeController::renumberLevelPlan(quint32 cueId, int start, int step,
                                                                             QString *why) const
 {

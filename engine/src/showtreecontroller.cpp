@@ -965,6 +965,7 @@ bool ShowTreeController::edit(const QString &label,
     if (notesBefore != m_notes.count())
         emit notesChanged();
     flushClashes();
+    emit edited(oldTree);
     return true;
 }
 
@@ -1062,6 +1063,7 @@ void ShowTreeController::endBatch(bool keep)
     emit changed();
     emit notesChanged();
     flushClashes();
+    emit edited(m_batchProductions);
 }
 
 quint32 ShowTreeController::addProduction(const QString &name, Numbering numbering)

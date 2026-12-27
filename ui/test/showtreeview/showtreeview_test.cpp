@@ -12060,8 +12060,7 @@ void ShowTreeView_Test::copyLookToCuesFromTheMenu()
     QVERIFY2(st->undoDepth() == depth + 1, qPrintable(no != nullptr ? no->text() : QString()));
     QCOMPARE(st->cue(c2)->layers.count(), 1);
     QCOMPARE(st->cue(c2)->layers.first().look(KeyColour)->palettes, QList<quint32>({ blue }));
-    QLabel *hint = view.findChild<QLabel *>("stDropHint");
-    QVERIFY2(hint->text().contains("copy Towers colour to 2"), qPrintable(hint->text()));
+    QCOMPARE(view.typedLine(), QString("copy Towers colour to 2"));
 
     // Cue 3 is red: it asks; Cancel leaves it, Replace replaces it, in one step.
     depth = st->undoDepth();

@@ -549,6 +549,9 @@ public:
     /** Move and renumber them so (one undo step, "Move cue"). A Looks
      *  section's looks just move: they have no numbers to keep in order. */
     bool moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why = nullptr);
+    /** The same on @a productions, not the show's: what such a move gives. */
+    static bool moveCuesIn(QList<ShowTree::Production> &productions, const QList<quint32> &cueIds,
+                           quint32 anchorCueId, bool after);
 
     struct Renumbered
     {
@@ -3103,6 +3106,10 @@ private slots:
 signals:
     /** The tree changed (an edit, undo, load). */
     void changed();
+    /** One undo step was made (not an undo or a redo of one), from @a before:
+     *  after changed(). What a line would have said it is read from the two
+     *  (ShowTreeCommand::typedChange()). */
+    void edited(const QList<ShowTree::Production> &before);
 
 private:
     void loadState(QXmlStreamReader &root, bool snapshot);

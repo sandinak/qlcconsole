@@ -33,6 +33,7 @@
 class Doc;
 class Function;
 class FixtureGroup;
+class QLCPalette;
 
 /** @addtogroup engine Engine
  * @{
@@ -214,6 +215,8 @@ public:
      *  command."). The engine knows no levels; the UI installs this. */
     typedef std::function<QString(const QString &word, QString *sentence)> LevelGate;
     static void setLevelGate(const LevelGate &gate);
+    /** Is @a word hidden at the show's level (setLevelGate())? */
+    static bool levelHides(const QString &word);
 
     Result run(const QString &line, const Context &context);
     /** A line asked its question (Result::question) and has no answer yet. */
@@ -227,6 +230,32 @@ public:
     QString layerWords(quint32 cueId, quint32 layerId) const;
     /** The attribute word that names a look's @a key ("colour"; empty: none). */
     static QString attributeWord(const QString &key);
+
+    // The line that would have done it, for what the mouse did (UX-92), in
+    // showtreecommandtyped.cpp. Each is empty where no line would do just
+    // the same.
+    /** Groups, group sets, Stage Groups and fixtures as one layer's names. */
+    QString typedTarget(const ShowTree::Target &target) const;
+    /** "dimmer Half", "gobo none", "effect Sinelon colour Red fade 2" */
+    QString typedLook(const ShowTree::Look &look) const;
+    /** "colour Blue": the palette as a line sets it. */
+    QString typedPalette(quint32 paletteId) const;
+    /** A look's own fade, delay and curve: "fade 2 delay 1", "fade cue" */
+    static QString typedTiming(const ShowTree::Look &look);
+    /** What of it differs from @a was's. */
+    static QString typedTiming(const ShowTree::Look &now, const ShowTree::Look &was);
+    /** "smooth": a FadeShape as `curve` takes it. */
+    static QString typedCurve(int shape);
+    /** "1.0.5 thru 1.0.8, 1.1.0" */
+    QString typedCues(const QList<quint32> &cues) const;
+    /** The line that makes the change from @a before (the tree before an
+     *  undo step, ShowTreeController::edited()) to the tree as it is, typed
+     *  with @a context selected: "skip 1.0.5 thru 1.0.8", "Towers dimmer
+     *  Half", "move 1.0.3 after 1.0.7". Empty where no one line says all of
+     *  it. In showtreecommandchange.cpp. */
+    QString typedChange(const QList<ShowTree::Production> &before, const Context &context) const;
+    /** A name as a line takes it, in quotes where it needs them among @a known. */
+    static QString typedName(const QString &name, const QStringList &known = QStringList());
 
     /** The one command line's spell-check (no AI, nothing run): @a line with
      *  its misspelt words put right -- a word of the grammar, a cue number's
@@ -450,6 +479,9 @@ public:
                               const QString &value, QSet<quint32> *made, QString *said)> set;
         /** On the palette, for every cue that plays it. */
         std::function<QString(quint32 palette, const QString &name, const QString &value, QString *said)> setEverywhere;
+        /** The settings @a now has and @a was hasn't, as typed ("speed 2 size
+         *  40"); empty: they differ in what can't be. */
+        std::function<QString(quint32 was, quint32 now)> typed;
         /** The palette of the show that @a palette came from, else itself. */
         std::function<quint32(quint32 palette)> source;
     };
@@ -482,8 +514,6 @@ private:
      *  command meant for that cue? */
     bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
-    /** Is @a word hidden at the show's level (setLevelGate())? */
-    static bool levelHides(const QString &word);
     /** Edit distance where swapping two neighbours ("recrod") costs one. */
     static int typoDistance(const QString &a, const QString &b);
     /** The line's words (a quoted name is one word, quotes kept off). */
@@ -638,6 +668,9 @@ private:
      *  as it was. @a said: where it was set and where it tracks on to.
      *  Returns why not ("" ok). */
     QString onEachCue(const QList<quint32> &cues, Context *ctx, const std::function<QString()> &one, QString *said);
+    /** Would onEachCue() leave one of @a cues of @a list as it was, making
+     *  them what they are in @a now? */
+    bool oneTracksItAlready(ShowTree::CueList list, const ShowTree::CueList &now, const QList<quint32> &cues) const;
     /** For Tab: @a head is `cue <cue> thru <cue> [, <cue>…]` and what is typed
      *  of the command after it, in @a rest as a line of its own, with
      *  @a on those cues. False: it isn't, or the cues aren't all there yet. */
@@ -673,6 +706,28 @@ private:
     /** Those of the effects playing in the selected cue. */
     QStringList effectSettingsIn(const Context &context) const;
     QStringList stationNames() const;
+    /** attributeKey()'s other way: "colour" for a colour look's key. */
+    static QString typedAttribute(const QString &key);
+    /** "dimmer 45", "colour #33aa55": a palette by its value alone. */
+    static QString typedValue(const QLCPalette *palette, const QString &key);
+    static QString typedTextColour(const QString &hex);
+    struct CueWords;
+    /** typedChange()'s parts. Each makes on its @a made what it could say;
+     *  empty (or false): no line says it. @a selected: typed on the
+     *  selected cue only. */
+    QString typedLooks(const QList<ShowTree::Look> &was, const QList<ShowTree::Look> &now,
+                       QList<ShowTree::Look> *made) const;
+    QString typedLayers(const ShowTree::Cue &was, const ShowTree::Cue &now, const Context &context,
+                        QList<ShowTree::Layer> *made, bool *selected) const;
+    bool typedCue(const ShowTree::CueList &list, const ShowTree::Cue &was, const ShowTree::Cue &now,
+                  const Context &context, ShowTree::Cue *made, QList<CueWords> *said) const;
+    QString typedCall(const QList<ShowTree::CrewCall> &was, const QList<ShowTree::CrewCall> &now) const;
+    QString typedNewCues(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added) const;
+    bool typedMove(const QList<ShowTree::Production> &before, const ShowTree::CueList &was,
+                   const ShowTree::CueList &now, ShowTree::CueList *made, QString *line) const;
+    /** `curve <word>`; NoCurve: not one. @a look: "cue" too, the look's own. */
+    static constexpr int NoCurve = -2;
+    static int curveShape(const QString &word, bool look);
     /** Reusable layers and cues by name: what `use` takes. */
     QStringList reusableNames() const;
     static QStringList keywords();

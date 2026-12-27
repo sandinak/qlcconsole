@@ -115,6 +115,8 @@ add_library(${module_name} SHARED
     showtreecompletion.cpp
     commandform.cpp commandform.h
     showtreecommandpage.cpp
+    showtreecommandtyped.cpp
+    showtreecommandchange.cpp
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
     showtreebridge.cpp

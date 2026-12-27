@@ -150,6 +150,48 @@ ShowTreeCommand::EffectSettings EffectTyped::settings(Doc *doc)
             return QStringList();
         return def.enumValues.isEmpty() ? QStringList(switchWords(def).values()) : def.enumValues;
     };
+    s.typed = [doc](quint32 was, quint32 now) {
+        const QLCPalette *a = doc->palette(was), *b = doc->palette(now);
+        if (a == nullptr || b == nullptr || a->type() != QLCPalette::Effect || b->type() != QLCPalette::Effect
+            || a->scriptPath() != b->scriptPath())
+            return QString();
+        const QMap<QString, double> have = a->effectParamValues(), set = b->effectParamValues();
+        QStringList out;
+        QSet<QString> known;
+        for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(b->scriptPath()))
+        {
+            known.insert(pd.name);
+            if (have.contains(pd.name) == set.contains(pd.name) && qFuzzyCompare(1.0 + have.value(pd.name), 1.0 + set.value(pd.name)))
+                continue;
+            if (!canType(pd))
+                return QString();
+            const QString label = EffectRows::paramLabel(pd).toLower();
+            if (!set.contains(pd.name))
+            {
+                out << label + QStringLiteral(" default");
+                continue;
+            }
+            // As its row reads, where that is the whole of it.
+            const double v = set.value(pd.name);
+            QString said;
+            for (const QString &way : { EffectRows::valueText(pd, v), QString::number(v, 'g', 6) })
+            {
+                double back = 0.0;
+                bool clear = false;
+                if (said.isEmpty() && read(b, pd, way, &back, &clear).isEmpty() && !clear && qAbs(back - v) < 1e-4)
+                    said = way.contains(QLatin1Char(' ')) ? QStringLiteral("\"%1\"").arg(way) : way;
+            }
+            if (said.isEmpty())
+                return QString();
+            out << label + QLatin1Char(' ') + said;
+        }
+        // Something else of it too (a drawn path, a picture).
+        for (const QMap<QString, double> &values : { have, set })
+            for (auto it = values.constBegin(); it != values.constEnd(); ++it)
+                if (!known.contains(it.key()) && have.value(it.key()) != set.value(it.key()))
+                    return QString();
+        return out.join(QLatin1Char(' '));
+    };
     s.source = [doc](quint32 palette) {
         const quint32 from = EffectRows::forkSource(doc, doc->palette(palette));
         return from == QLCPalette::invalidId() ? palette : from;
