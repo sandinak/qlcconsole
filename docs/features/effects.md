@@ -605,7 +605,7 @@ Under **More Effect Settings**:
 | **Reach** | How near is near enough: 100% is each light's own pool, more reaches further out |
 | **Fade Up** | How long a light takes to react as the beam arrives (0.15 s) |
 | **Level With No Beam** | With Come Up: what a light keeps while nothing is on it, of the layer's level (0%) |
-| **Level in the Beam** | With Duck: what it goes down to (10%) |
+| **Level When Ducked** | With Duck: what it goes down to (10%) |
 
 **Color Catch** is the same for colour: a light takes the beam's colour as
 it passes and goes back to the layer's own over the Trail. Two beams on one

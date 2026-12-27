@@ -37,7 +37,7 @@
           min: 0, max: 5, defaultValue: 0.15, tune: true },
         { name: "away", label: "Level With No Beam", description: "The share of the layer's level a light keeps while nothing is on it", unit: "%",
           min: 0, max: 100, defaultValue: 0, tune: true, activeWhen: [{ param: "arrive", is: [0] }] },
-        { name: "under", label: "Level in the Beam", description: "The share of the layer's level a light ducks to while the beam is on it", unit: "%",
+        { name: "under", label: "Level When Ducked", description: "The share of the layer's level a light ducks to while the beam is on it", unit: "%",
           min: 0, max: 100, defaultValue: 10, tune: true, activeWhen: [{ param: "arrive", is: [1] }] }
     ];
 
