@@ -40,6 +40,7 @@ private slots:
     void rightToLeftIsMirrored();
     void aNameSaysWhatItsFieldSays();
     void aSetFieldWearsADot();
+    void theHeadingIsLevelWithTheFirstLine();
     void anAdvancedNameIsTealInEveryTheme();
     void anAdvancedNameIsPlainInClassic();
     void aListIsAsWideAsItsLongestItem();

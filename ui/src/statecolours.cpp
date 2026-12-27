@@ -53,7 +53,7 @@ const Seed &seed(StateColours::Role role)
         /* Muted   */ { "#a9b4c2", "#4f5660", "#b88a58", "#4a515b", "#3a1f10" },
         /* Rehearse*/ { "#c6a4ff", "#5b2d9a", "#e8c870", "#6a3fa8", "#5a3a00" },
         /* Safe    */ { "#8fc49a", "#1b6e20", "#e8c060", "#8fc49a", "#5a4a00" },
-        /* Advanced*/ { "#5cc8c4", "#00656b", "#f0a878", "#1f7f7c", "#6a3a18" },
+        /* Advanced*/ { "#5cc8c4", "#00656b", "#cdd860", "#1f7f7c", "#4e5410" },
     };
     const int i = qBound(0, int(role), int(sizeof(seeds) / sizeof(seeds[0])) - 1);
     return seeds[i];

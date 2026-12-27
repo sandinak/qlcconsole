@@ -135,6 +135,10 @@ public:
 
     explicit FieldRow(QWidget *parent = nullptr);
 
+    /** The row's own name, in the form beside it: kept level with the row's
+     *  first line, however many lines it takes. */
+    void setHeading(FieldLabel *heading);
+
     /** Add @p field after @p name (empty: no name, for a button that says
      *  what it does); its label, or null. */
     FieldLabel *add(const QString &name, QWidget *field, Width width = Natural);
@@ -163,8 +167,10 @@ protected:
 
 private:
     void fitHeight();
+    void levelHeading();
 
     FieldFlow *m_flow;
+    QPointer<FieldLabel> m_heading;
 };
 
 /** @} */

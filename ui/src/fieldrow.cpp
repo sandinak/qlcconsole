@@ -493,6 +493,13 @@ FieldRow::FieldRow(QWidget *parent)
     setSizePolicy(policy);
 }
 
+void FieldRow::setHeading(FieldLabel *heading)
+{
+    m_heading = heading;
+    heading->setAlignment(Qt::AlignLeading | Qt::AlignTop);
+    levelHeading();
+}
+
 FieldLabel *FieldRow::add(const QString &name, QWidget *field, Width width)
 {
     FieldLabel *label = nullptr;
@@ -573,4 +580,24 @@ void FieldRow::fitHeight()
     const int h = m_flow->heightForWidth(width());
     if (h != minimumHeight())
         setMinimumHeight(h);
+    levelHeading();
+}
+
+/* A form centres a name on the first 30 px or so of its row: right beside one
+   line of fields, 5 px low beside two. */
+void FieldRow::levelHeading()
+{
+    if (m_heading.isNull())
+        return;
+    for (const FieldFlow::Cell &c : m_flow->cells())
+    {
+        if (c.field->isEmpty())
+            continue;
+        const int middle = c.name != nullptr ? c.name->geometry().center().y()
+                                             : c.field->geometry().top() + firstLineOf(c.field) / 2;
+        const int top = qMax(0, middle - m_heading->fontMetrics().height() / 2);
+        if (top != m_heading->contentsMargins().top())
+            m_heading->setContentsMargins(0, top, 0, 0);
+        return;
+    }
 }

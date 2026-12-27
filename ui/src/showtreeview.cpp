@@ -17222,9 +17222,15 @@ QString ShowTreeView::layerDropHint(const QList<LayerRef> &refs, quint32 cueId, 
                              [cueId](const LayerRef &ref) { return ref.first == cueId; }))
     {
         const Layer *prev = after == ShowTreeController::layerFirst ? nullptr : dest->layer(after);
-        return prev == nullptr ? tr("Move %1 to the top").arg(what)
-                               : tr("Move %1 below “%2”").arg(what, !prev->name.isEmpty() ? prev->name
-                                                                    : m_st->targetLabel(prev->target));
+        auto named = [this](const Layer &l) { return !l.name.isEmpty() ? l.name : m_st->targetLabel(l.target); };
+        if (prev != nullptr)
+            return tr("Move %1 below “%2”").arg(what, named(*prev));
+        // Above the first of the others: "to the top" isn't, under the
+        // layers that track in.
+        for (const Layer &l : dest->layers)
+            if (std::none_of(refs.cbegin(), refs.cend(), [&l](const LayerRef &ref) { return ref.second == l.id; }))
+                return tr("Move %1 above “%2”").arg(what, named(l));
+        return tr("Move %1 to the top").arg(what);
     }
     const QString onto = m_st->cueLabel(*list, list->indexOf(cueId));
     QString text = copy ? tr("Copy %1 into %2").arg(what, onto) : tr("Move %1 into %2").arg(what, onto);

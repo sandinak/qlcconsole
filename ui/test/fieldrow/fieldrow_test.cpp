@@ -23,6 +23,7 @@
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QtTest>
 
 #include "fieldrow_test.h"
@@ -250,6 +251,40 @@ void FieldRow_Test::aSetFieldWearsADot()
     QVERIFY(!name.toolTip().contains("Set on this cue"));
 }
 
+/* The row's name reads on the same line as its first field, on one line or on
+   three: 5 px low beside two, it looked like the name of something else. */
+void FieldRow_Test::theHeadingIsLevelWithTheFirstLine()
+{
+    QWidget page;
+    QFormLayout *form = new QFormLayout(&page);
+    FieldRow *row = new FieldRow(&page);
+    FieldLabel *heading = FieldLabel::heading("Fades", &page);
+    row->setHeading(heading);
+    form->addRow(heading, row);
+    form->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
+    QLabel *link = new QLabel("a link");
+    FieldLabel *first = row->add("Controls here", link);
+    QComboBox *box = new QComboBox();
+    box->addItem("Straight");
+    row->add("Curve", box);
+    row->add("Out", new QDoubleSpinBox());
+    page.show();
+    QSet<int> lines;
+    for (int width : { 700, 330, 220, 700 })
+    {
+        page.resize(width, 300);
+        for (int i = 0; i < 4; ++i)
+            QCoreApplication::processEvents();
+        lines << lineCount(row);
+        const int name = first->mapTo(&page, first->rect().center()).y();
+        const int said = heading->mapTo(&page, heading->contentsRect().topLeft()).y()
+                         + heading->fontMetrics().height() / 2;
+        QVERIFY2(qAbs(name - said) <= 1, qPrintable(QString("%1 px: the heading at %2, its first field at %3")
+                                                        .arg(width).arg(said).arg(name)));
+    }
+    QVERIFY(lines.count() >= 2);
+}
+
 /* Teal, by the theme, in the page's name only -- also after the theme changes
    while the page is up, in either order the app does it (the window's
    stylesheet set again put the last theme's colour back: dark teal on a dark
@@ -274,7 +309,12 @@ void FieldRow_Test::anAdvancedNameIsTealInEveryTheme()
         p.setWidth(600 + theme);
         const QColor teal = StateColours::text(StateColours::Advanced);
         QCOMPARE(name->palette().color(QPalette::WindowText).name(), teal.name());
-        QVERIFY(plain->palette().color(QPalette::WindowText) != teal);
+        // Told apart from the names beside it: Red Shift's first one was a
+        // shade of its own text and nobody would have seen it.
+        const QColor beside = plain->palette().color(QPalette::WindowText);
+        const int apart = qMax(qAbs(beside.red() - teal.red()),
+                               qMax(qAbs(beside.green() - teal.green()), qAbs(beside.blue() - teal.blue())));
+        QVERIFY2(apart >= 40, qPrintable(QString("theme %1: %2 beside %3").arg(theme).arg(teal.name(), beside.name())));
         QVERIFY(box->palette().color(QPalette::Text) != teal);
     }
 }

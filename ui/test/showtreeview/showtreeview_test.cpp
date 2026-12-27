@@ -17619,7 +17619,7 @@ void ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging()
         QScopedPointer<QMimeData> mime(mimeOf(c2, lf));
         QCOMPARE(over(mime.data(), top), Qt::MoveAction);
         QCOMPARE(view.cueLayerDropLine(), rowRect("Towers").top());
-        QCOMPARE(hint->text(), QString("Move “Floor” to the top"));
+        QCOMPARE(hint->text(), QString("Move “Floor” above “Towers”"));
         // Over USTs' lower half: under it.
         over(mime.data(), rowRect("USTs").bottomLeft() + QPoint(40, -2));
         QCOMPARE(view.cueLayerDropLine(), rowRect("USTs").bottom() + 1);

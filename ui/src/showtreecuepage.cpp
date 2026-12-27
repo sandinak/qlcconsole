@@ -45,7 +45,9 @@ QList<QWidget *> ShowTreeView::addCueAreas(QWidget *inner)
     auto area = [this, inner](const QString &name, const char *objectName) {
         FieldRow *row = new FieldRow(inner);
         row->setObjectName(QLatin1String(objectName));
-        m_cueForm->addRow(FieldLabel::heading(name, inner), row);
+        FieldLabel *heading = FieldLabel::heading(name, inner);
+        row->setHeading(heading);
+        m_cueForm->addRow(heading, row);
         return row;
     };
     m_cueAreaCue = area(tr("Cue"), "stCueAreaCue");

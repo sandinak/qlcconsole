@@ -46,6 +46,9 @@ Settings** is teal too, since it holds them. The mouseover starts "Advanced:"
 and says what the setting is for and where the level is changed; a screen
 reader hears "Then, Advanced". Classic QLC+ has no levels and no teal.
 
+In Red Shift it is a yellow-green: teal has too much blue, and a shade of that
+theme's own text could not be told from it.
+
 Not green, amber, red, blue, violet or grey: those say what a cue or a light
 is doing (docs/dev/STATE_COLOURS.md).
 
