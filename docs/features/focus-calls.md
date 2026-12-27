@@ -108,8 +108,8 @@ by hand, and which fixture type and mode it was. It also holds the room's
 
 **Still at the venue?** It is asked only when the venue isn't clear. When you
 open a show whose applied venue was last changed more than 20 hours ago:
-with **Venues** turned off for the show (View ▸ Workspace ▸ Tabs &
-Features…) nothing is asked; with only one venue on file, that one is used;
+with **Venues** turned off for the show (View ▸ Workspace ▸
+Custom…) nothing is asked; with only one venue on file, that one is used;
 with several, the one whose room output this network reaches is used, and
 the status bar says so. Otherwise the laptop asks "Still at Lincoln HS?" in
 a window that stays in front of every other and opens on the main window's

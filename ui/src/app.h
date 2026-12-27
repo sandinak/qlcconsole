@@ -373,8 +373,13 @@ public:
     bool requestLevel(int level);
     /** View ▸ Workspace's view items: setWorkspaceView(), except Classic
      *  in a show at the Student level, which asks the PIN in Teaching
-     *  (Q344) and then shows QLC+'s tabs in full for this session. */
+     *  (Q344) and then shows QLC+'s tabs in full for this session. The
+     *  other two put the show's own tabs and features away, with Back to
+     *  Custom in the notice line. */
     void chooseWorkspaceView(WorkspaceView view);
+    /** Custom… is the ticked item: the show has tabs of its own, or a
+     *  feature off, and the view isn't Classic (which shows neither). */
+    bool workspaceIsCustom() const;
     /** The tabs the level hides now (Build, Functions, Simple Desk and the
      *  Timeline at Student), by label. */
     QStringList levelHiddenTabs() const;
@@ -407,8 +412,18 @@ private:
     /** Run and Connections can't be hidden (Q262). */
     static bool tabIsRequired(const QString &label);
     void closeOpenedTab(int index);
-    /** View ▸ Workspace ▸ Tabs & Features… (Q262, Q293). */
-    void slotChooseTabs();
+    /** The show has tabs of its own or a feature off, whatever the view. */
+    bool showHasOwnWorkspace() const;
+    /** View ▸ Workspace ▸ Custom…: slotChooseTabs(), on the show's own set
+     *  even after a stock view was picked over it. */
+    void chooseCustomWorkspace();
+    /** The Tabs & Features window (Q262, Q293). False when it was cancelled,
+     *  or put the defaults back. */
+    bool slotChooseTabs();
+    /** The show's own tabs and features, put away by picking a stock view
+     *  (from @p view), until the show is custom again or another is opened. */
+    void putCustomAway(WorkspaceView view);
+    void bringCustomBack();
     /** The level (ShowLevel) put on the window: the tabs, the bound menu
      *  items and their More lines, the Window menu's More Tabs line, the
      *  level items and the footer chip. Run on every level change. */
@@ -442,7 +457,8 @@ private:
     void dropResumeNotice();
     QString m_resumeNotice;                 //!< its words while it may show
 public:
-    /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
+    /** The show's own tab set, empty for the view's default (View ▸
+     *  Workspace ▸ Custom…). */
     QStringList customTabs() const;
     void setCustomTabs(const QStringList &tabs, bool markModified = true);
 private:
@@ -1153,9 +1169,17 @@ private:
     void openContextWindow(QWidget *context, const QString &tabLabel);
     QList<QWidget *> m_parkedContexts;      ///< views with no tab (parkContext())
     bool m_functionsWindowShown = false;    ///< setFunctionsWindowShown()
-    QStringList m_customTabs;               ///< View ▸ Tabs…: the show's own set (empty: the view's)
+    QStringList m_customTabs;               ///< the show's own set (empty: the view's)
+    struct PutAwayCustom
+    {
+        bool valid = false;
+        WorkspaceView view = ConsoleView;
+        QStringList tabs;
+        QSet<int> off;
+    };
+    PutAwayCustom m_putAwayCustom;          ///< putCustomAway()
     QStringList m_openTabs;                 ///< opened on demand, closable (Simple Desk)
-    QAction *m_chooseTabsAction = nullptr;
+    QAction *m_chooseTabsAction = nullptr;  ///< View ▸ Workspace ▸ Custom…
     QAction *m_venueAction = nullptr;       ///< View ▸ Venue… (hidden with Venues off)
 public slots:
     void slotReattachContext();

@@ -171,11 +171,19 @@ private slots:
     void runAndConnectionsCantBeUnchecked();   // and every other box works from a click
     /** Findability (board Q293): the feature shipped with tests for what it
      *  does but none for whether a person can find it. Walks the real menu
-     *  path -- View ▸ Workspace ▸ Tabs & Features…, its text, its place in
+     *  path -- View ▸ Workspace ▸ Custom…, its text, its place in
      *  the Workspace submenu -- and triggers the menu action itself (not
      *  slotChooseTabs() by hand) to check it opens the real dialog. */
     void tabsAndFeaturesIsFindableFromViewWorkspace();
-    /** Q293: View ▸ Workspace ▸ Tabs & Features… turns each feature off for
+    /** The owner, 2026-12-27: Everything stayed ticked over a set of tabs of
+     *  their own. Custom… is ticked, alone, once a tab or feature was
+     *  changed; a cancelled window, Classic and Restore Defaults leave or
+     *  bring back the view's own tick; saved with the show. */
+    void customIsTickedOnceTheWorkspaceIsChanged();
+    /** A stock view picked over it is that view as it comes, with Back to
+     *  Custom; Custom… opens on the set put away; gone with the show. */
+    void pickingAViewPutsCustomAwayAndBack();
+    /** Q293: View ▸ Workspace ▸ Custom… turns each feature off for
      *  the show -- its footer chip, menu items and pages put away -- and on
      *  again brings them back; the show is marked changed. */
     void eachFeatureSwitchHidesWhatItOwns();
@@ -206,7 +214,7 @@ private slots:
     /** Q293 review: with Control Surfaces off the Run tab's Pad button stays
      *  while the pad has a state (Stopped after the emergency stop). */
     void thePadButtonStaysWhileThePadHasAState();
-    /** Q293 review: Classic opens Tabs & Features (tabs greyed, features
+    /** Q293 review: Classic opens the Tabs & Features window (tabs greyed, features
      *  usable); its footer right-click offers only the Grand Master. */
     void classicCanStillTurnFeaturesBackOn();
     /** Q293: no switch for the follow spot -- the Rig Overview's Operator

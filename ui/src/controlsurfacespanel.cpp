@@ -212,8 +212,8 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         outer->addLayout(head);
     }
     m_featureOff = new QLabel(tr("Control surfaces are off for this show: triggers and the encoder "
-                                 "bank are put away. Turn them on in View ▸ Workspace ▸ Tabs & "
-                                 "Features…. The emergency stop is always here."), this);
+                                 "bank are put away. Turn them on in View ▸ Workspace ▸ "
+                                 "Custom…. The emergency stop is always here."), this);
     m_featureOff->setObjectName(QStringLiteral("surfacesFeatureOff"));
     m_featureOff->setWordWrap(true);
     m_featureOff->setStyleSheet(QStringLiteral("color: gray;"));

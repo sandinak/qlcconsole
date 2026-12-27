@@ -103,8 +103,8 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     m_empty->setStyleSheet(QStringLiteral("color: gray;"));
     m_empty->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     lay->addWidget(m_empty);
-    m_featureOff = new QLabel(tr("Control surfaces are off for this show (View ▸ Workspace ▸ Tabs & "
-                                 "Features…): the triggers and the encoder bank are put away, and a "
+    m_featureOff = new QLabel(tr("Control surfaces are off for this show (View ▸ Workspace ▸ "
+                                 "Custom…): the triggers and the encoder bank are put away, and a "
                                  "learned control still fires. The emergency stop is always here."), this);
     m_featureOff->setObjectName(QStringLiteral("controlMapFeatureOff"));
     m_featureOff->setWordWrap(true);

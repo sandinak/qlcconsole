@@ -74,7 +74,8 @@ shown(key) = view has its tab            (View ▸ Workspace; Tabs & Features' t
   Everything-only tabs (Build, Functions, Simple Desk) behind their switch
   path. It looks like Student-in-qlcconsole with three more Window-menu
   entries.
-- **Tabs & Features** stays the fine-grained switch, and the level is a
+- **Tabs & Features** (View ▸ Workspace ▸ **Custom…** since 0.7, the ticked
+  item while the show's tabs or features are its own) stays the fine-grained switch, and the level is a
   ceiling over it. A feature the level hides shows in that dialog greyed,
   with "Standard level". A feature turned off stays off at every level. The
   same law holds as for features: **hidden, never stopped.** A cue that uses
@@ -320,7 +321,7 @@ Standard (Q-L4):
 |---|---|---|---|
 | File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Upgrade This Show… | all 12 | same |
 | Edit | Undo, Redo, New | same | same |
-| View | Workspace ▸ (views, **levels**, Tabs & Features…), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
+| View | Workspace ▸ (views and Custom…, **levels**), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
 | Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Fixture Definitions…, Import, Export, Remap, Patch List, Channels Fade | same |
 | Control | Design/Operate, Blackout, Stop All, GO, Back, Sub GO, Sub Back; Fold: Dump DMX, Live Edit ▸, Follow MTC, Exit Timeline Control, Hold at End, Clear Hold at End | all 13 | same |
 | Window | the level's tab jumps, one "More tabs at Standard…", Rig Overview, Put Back ▸, Put All Back, Move to Its Own Window, Shift-Click…, Minimize | all | same |

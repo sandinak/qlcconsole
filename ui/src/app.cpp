@@ -1919,6 +1919,7 @@ void App::clearDocument()
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
     m_customTabs.clear();
+    m_putAwayCustom = PutAwayCustom();
     ShowFeatures::instance()->reset();
     // The level, and any PIN unlock with it, end with the show (Q342).
     ShowLevel::instance()->resetForShow();
@@ -4425,7 +4426,8 @@ void App::initMenuBar()
     /* ---- View: tools + jump to a workspace tab ---- */
     QMenu* viewMenu = mb->addMenu(tr("&View"));
     /* View ▸ Workspace (board Q35/Q36): which tabs show -- Classic QLC+,
-       qlcconsole or Everything. Saved with the show; only the tabs change. */
+       qlcconsole, Everything, or Custom… once the show has tabs or features
+       of its own. Saved with the show; only the tabs change. */
     {
         QMenu *workspace = viewMenu->addMenu(tr("Workspace"));
         workspace->setObjectName(QStringLiteral("viewWorkspaceMenu"));
@@ -4454,6 +4456,14 @@ void App::initMenuBar()
             connect(a, &QAction::triggered, this, [this, view]() { chooseWorkspaceView(view); });
             m_workspaceViewActions << a;
         }
+        /* The fourth of the choices, and the one ticked once anything was
+           changed in its window (the owner, 2026-12-27: Everything stayed
+           ticked over a set of tabs of their own). */
+        m_chooseTabsAction = workspace->addAction(tr("Custom…"));
+        m_chooseTabsAction->setObjectName(QStringLiteral("viewTabsAction"));
+        m_chooseTabsAction->setCheckable(true);
+        group->addAction(m_chooseTabsAction);
+        connect(m_chooseTabsAction, &QAction::triggered, this, &App::chooseCustomWorkspace);
         /* The level beside the view (board Q249): how much each tab shows.
            Saved with the show; a Teaching show asks the PIN to go up. */
         workspace->addSeparator();
@@ -4469,12 +4479,6 @@ void App::initMenuBar()
             connect(a, &QAction::triggered, this, [this, l]() { requestLevel(l); });
             m_levelActions << a;
         }
-        workspace->addSeparator();
-        m_chooseTabsAction = workspace->addAction(tr("Tabs && Features…"));
-        m_chooseTabsAction->setObjectName(QStringLiteral("viewTabsAction"));
-        m_chooseTabsAction->setToolTip(tr("Choose and order the tabs along the bottom, and turn features "
-                                          "on or off; saved with the show"));
-        connect(m_chooseTabsAction, &QAction::triggered, this, &App::slotChooseTabs);
         updateWorkspaceViewActions();
         viewMenu->addSeparator();
     }
@@ -7763,7 +7767,7 @@ QStringList App::effectiveViewTabs() const
     QStringList order;
     if (m_workspaceView != ClassicView && !m_customTabs.isEmpty())
     {
-        // View ▸ Tabs… (Q262): the show's own set, in its own order.
+        // View ▸ Workspace ▸ Custom… (Q262): the show's own set, in its own order.
         order = m_customTabs;
     }
     else
@@ -7866,7 +7870,7 @@ void App::closeOpenedTab(int index)
     applyWorkspaceTabs();
 }
 
-void App::slotChooseTabs()
+bool App::slotChooseTabs()
 {
     /* Classic keeps QLC+'s own tabs (its list is greyed), but a show's
        features can always be turned back on from here (Q293). */
@@ -7879,7 +7883,8 @@ void App::slotChooseTabs()
         ? tr("Classic QLC+ keeps QLC+'s own tabs: switch to the qlcconsole or Everything "
              "view (View ▸ Workspace) to choose them. The features below work in every view.")
         : tr("Click a tab to show or hide it, and drag it into order. "
-             "Connections and Run are always there. Saved with the show.\n"
+             "Connections and Run are always there. Saved with the show, as Custom "
+             "in View ▸ Workspace.\n"
              "Simple Desk opens from Window ▸ Simple Desk (⇧⌘D).");
     QLabel *hint = new QLabel(hintText, &dlg);
     hint->setWordWrap(true);
@@ -8011,7 +8016,7 @@ void App::slotChooseTabs()
         dlg.reject();
     });
     if (dlg.exec() != QDialog::Accepted)
-        return;
+        return false;
     QSet<int> off;
     for (int i = 0; i < features->count(); ++i)
         if (features->item(i)->checkState() != Qt::Checked)
@@ -8043,14 +8048,14 @@ void App::slotChooseTabs()
             if (ask.clickedButton() == clear)
                 venues->setActiveVenue(QString());
             else if (ask.clickedButton() != keep)
-                return;         // Cancel: nothing changes
+                return false;   // Cancel: nothing changes
         }
         sf->setOffSet(off);
         if (m_doc != NULL)
             m_doc->setModified();
     }
     if (classic)
-        return;
+        return true;
     QStringList chosen;
     for (int i = 0; i < list->count(); ++i)
     {
@@ -8059,6 +8064,7 @@ void App::slotChooseTabs()
             chosen << it->data(Qt::UserRole).toString();
     }
     setCustomTabs(chosen);
+    return true;
 }
 
 bool App::tabInView(const QString &label) const
@@ -8290,17 +8296,37 @@ void App::updateShowTreeNotice()
     m_statusShowTreeNotice->setVisible(show);
 }
 
+bool App::showHasOwnWorkspace() const
+{
+    return !m_customTabs.isEmpty() || !ShowFeatures::instance()->offSet().isEmpty();
+}
+
+bool App::workspaceIsCustom() const
+{
+    // Classic shows QLC+'s own tabs whatever the show asks (Q262).
+    return m_workspaceView != ClassicView && showHasOwnWorkspace();
+}
+
 void App::updateWorkspaceViewActions()
 {
+    const bool custom = workspaceIsCustom();
     foreach (QAction *a, m_workspaceViewActions)
-        a->setChecked(a->data().toInt() == int(m_workspaceView));
+        a->setChecked(!custom && a->data().toInt() == int(m_workspaceView));
     if (m_chooseTabsAction != nullptr)      // Classic keeps QLC+'s tabs; its features still switch
     {
+        m_chooseTabsAction->setChecked(custom);
         m_chooseTabsAction->setEnabled(true);
         m_chooseTabsAction->setToolTip(m_workspaceView == ClassicView
             ? tr("Turn features on or off for this show (Classic keeps QLC+'s own tabs)")
-            : tr("Choose and order the tabs along the bottom, and turn features on or off; saved "
+            : tr("Choose this show's tabs and their order, and turn features on or off; saved "
                  "with the show"));
+    }
+    // Custom again: nothing is put away, and the offer to go back is done with.
+    if (custom)
+    {
+        m_putAwayCustom = PutAwayCustom();
+        if (m_viewNotice != nullptr && m_viewNotice->property("backToCustom").toBool())
+            hideViewNotice();
     }
 }
 
@@ -8361,12 +8387,60 @@ void App::chooseWorkspaceView(WorkspaceView view)
         }
         m_classicAllowed = true;
     }
+    /* A view picked by name is that view as it comes: the show's own tabs and
+       features are put away, or the pick would do nothing and Custom… stay
+       ticked. Classic never showed them. */
+    if (view != ClassicView && showHasOwnWorkspace())
+        putCustomAway(m_workspaceView == ClassicView ? view : m_workspaceView);
     if (view == ConsoleView && m_workspaceView == ClassicView)
-    {
         switchFromClassic();
+    else
+        setWorkspaceView(view);
+    if (view == ClassicView || !m_putAwayCustom.valid || m_viewNotice == nullptr)
         return;
-    }
-    setWorkspaceView(view);
+    showViewNotice(tr("Showing the %1 view. Your Custom tabs and features are kept until this show is closed.")
+                       .arg(workspaceViewName(view)),
+                   tr("Back to Custom"), [this]() { bringCustomBack(); });
+    m_viewNotice->setProperty("backToCustom", true);
+}
+
+void App::putCustomAway(WorkspaceView view)
+{
+    PutAwayCustom kept;
+    kept.valid = true;
+    kept.view = view;
+    kept.tabs = m_customTabs;
+    kept.off = ShowFeatures::instance()->offSet();
+    setCustomTabs(QStringList());
+    ShowFeatures::instance()->reset();
+    m_putAwayCustom = kept;         // after: being custom forgets it (updateWorkspaceViewActions())
+    if (m_doc != NULL)
+        m_doc->setModified();
+}
+
+void App::bringCustomBack()
+{
+    const PutAwayCustom kept = m_putAwayCustom;
+    if (!kept.valid)
+        return;
+    setWorkspaceView(kept.view);
+    setCustomTabs(kept.tabs);
+    ShowFeatures::instance()->setOffSet(kept.off);
+    if (m_doc != NULL)
+        m_doc->setModified();
+}
+
+void App::chooseCustomWorkspace()
+{
+    /* Custom… after a look at another view: the window opens on the show's
+       own set, not on that view's; Cancel leaves the view as it was. */
+    const WorkspaceView was = m_workspaceView;
+    const bool back = was != ClassicView && !workspaceIsCustom() && m_putAwayCustom.valid;
+    if (back)
+        bringCustomBack();
+    if (!slotChooseTabs() && back && workspaceIsCustom())
+        chooseWorkspaceView(was);
+    updateWorkspaceViewActions();       // the click ticked it, changed or not
 }
 
 bool App::requestLevel(int level)
@@ -8526,6 +8600,7 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
     m_viewNotice->setProperty("staysOnClick", false);
+    m_viewNotice->setProperty("backToCustom", false);
     MessageLog::instance()->add(text, false);
     setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
@@ -9020,8 +9095,10 @@ void App::showContext(const QString &tabLabel)
     }
 
     /* Not in this view (View ▸ Workspace): show everything, and say so --
-       the show is the same, only the tabs on show change. */
-    if (!tabInView(tabLabel) && contextWidget(tabLabel) != nullptr
+       the show is the same, only the tabs on show change. With tabs of the
+       show's own no view brings it: it opens in a window, below. */
+    if ((m_workspaceView == ClassicView || m_customTabs.isEmpty())
+        && !tabInView(tabLabel) && contextWidget(tabLabel) != nullptr
         && workspaceViewTabs(EverythingView).contains(tabLabel))
     {
         const WorkspaceView was = m_workspaceView;
@@ -9272,7 +9349,8 @@ void App::reportBug()
 {
     BugReportContext context;
     context.doc = m_doc;
-    context.viewName = workspaceViewName(m_workspaceView);
+    context.viewName = workspaceIsCustom() ? tr("%1 (Custom)").arg(workspaceViewName(m_workspaceView))
+                                           : workspaceViewName(m_workspaceView);
     context.showPath = fileName();
     context.layoutReport = [this]() { return LayoutDiagnostics::report(this); };
     context.logLines = BugReportDialog::recentLogLines();
@@ -10035,6 +10113,7 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
         if (!known)
             view = defaultViewForLoadedShow();
         m_customTabs.clear();
+        m_putAwayCustom = PutAwayCustom();
         const QStringList all = workspaceViewTabs(EverythingView), keys = tabKeys();
         foreach (const QString &k, tabsAttr.split(QLatin1Char('|'), Qt::SkipEmptyParts))
             if (keys.contains(k))
@@ -10134,14 +10213,14 @@ void App::writeShowAttributes(QXmlStreamWriter &doc) const
     doc.writeAttribute(KXMLQLCWorkspaceView, workspaceViewKey(m_workspaceView));
     if (!m_customTabs.isEmpty())
     {
-        // View ▸ Tabs…: English keys in Everything's order's names.
+        // View ▸ Workspace ▸ Custom…: English keys in Everything's order's names.
         const QStringList all = workspaceViewTabs(EverythingView), keys = tabKeys();
         QStringList out;
         foreach (const QString &t, m_customTabs)
             out << keys.value(all.indexOf(t));
         doc.writeAttribute(QStringLiteral("Tabs"), out.join(QLatin1Char('|')));
     }
-    /* Tabs & Features…: the features turned off, by key; an older reader
+    /* View ▸ Workspace ▸ Custom…: the features turned off, by key; an older reader
        (and this one, for a feature it doesn't know) skips it. */
     if (!ShowFeatures::instance()->offAttribute().isEmpty())
         doc.writeAttribute(QStringLiteral("FeaturesOff"), ShowFeatures::instance()->offAttribute());
@@ -10861,8 +10940,8 @@ void App::updateMastersHeldChip()
     }
     m_statusMastersHeldLabel->setText(parts.join(QStringLiteral(" · ")));
     m_statusMastersHeldLabel->setToolTip(tip.join(QLatin1Char('\n')) + QStringLiteral("\n\n")
-        + tr("Its own footer chip is put away (View ▸ Footer, or View ▸ Workspace ▸ Tabs & "
-             "Features…); this stays while it is held, so a live master is never hidden."));
+        + tr("Its own footer chip is put away (View ▸ Footer, or View ▸ Workspace ▸ "
+             "Custom…); this stays while it is held, so a live master is never hidden."));
     if (m_statusMastersHeldLabel->isHidden())
     {
         m_statusMastersHeldLabel->show();
@@ -11061,7 +11140,7 @@ void App::populateFooterMenu()
         else if (featureOff)
         {
             a->setEnabled(false);
-            a->setToolTip(tr("Off for this show: View ▸ Workspace ▸ Tabs & Features…"));
+            a->setToolTip(tr("Off for this show: View ▸ Workspace ▸ Custom…"));
         }
         else
             a->setToolTip(tr("Show or hide this chip on this computer. It also stays out of the way "
@@ -11923,6 +12002,7 @@ void App::updateVenueFooter()
 void App::applyShowFeatures()
 {
     ShowFeatures *sf = ShowFeatures::instance();
+    updateWorkspaceViewActions();       // Custom… is ticked while one is off
     // The footer: the four optional chips, the venue chip and Show Review's.
     applyFooterChips();
     updateVenueFooter();

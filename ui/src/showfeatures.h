@@ -28,7 +28,7 @@
 
 /**
  * The open show's features, each on or off (board Q293): View ▸ Workspace ▸
- * Tabs & Features…, saved with the show beside its tab choice (Q262).
+ * Custom…, saved with the show beside its tab choice (Q262).
  *
  * A feature that is off is HIDDEN, never stopped: its menu items, footer
  * chip and pages go away, the show keeps its data, and switching it back

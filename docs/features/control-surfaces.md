@@ -2710,7 +2710,7 @@ button under the Control Map table.
   still works.
 - It is saved with the show. A QLC+ 4 build opens the show and skips it.
 - **No switch hides it.** With **Control Surfaces** turned off for the show
-  (View ▸ Workspace ▸ Tabs & Features…, see
+  (View ▸ Workspace ▸ Custom…, see
   [Features](getting-started.md#features)) the triggers and the encoder bank
   are put away, but the **Emergency Stop…** button stays and the stop still
   fires.
@@ -4664,8 +4664,8 @@ and **Cycle**, plug it in, let go.
    through a GO until you move that fader again. With a moving head's pan
    held on the desk or a slider too: the head does not move.
 3. **Desk STOP with the switch off:** learn **Emergency Stop…** on a desk
-   button, then turn **Control Surfaces** off (View ▸ Workspace ▸ Tabs &
-   Features…). Start a scene and press the button in Design, with a Learn
+   button, then turn **Control Surfaces** off (View ▸ Workspace ▸
+   Custom…). Start a scene and press the button in Design, with a Learn
    Trigger… dialog open, and in Operate. *Expect:* ALL OFF each time.
 4. **A locked phone:** set a show PIN, open the Run page on the phone and do
    **not** unlock it. Start the list from the laptop. *Expect:* the PIN

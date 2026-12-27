@@ -4559,10 +4559,11 @@ void AppViews_Test::runAndConnectionsCantBeUnchecked()
 
 /* Findability (board Q293): the feature shipped in 0.5.2 with tests for what
    it does but nothing testing that a person can find it. Walk the path a
-   person clicks -- the menu bar's View menu, its Workspace submenu, "Tabs &
-   Features…" in its place there -- and trigger the real menu action (not
-   App::slotChooseTabs() by hand) to check it opens the real dialog, titled
-   as the menu calls it. A future rename or move of the item breaks this. */
+   person clicks -- the menu bar's View menu, its Workspace submenu, "Custom…"
+   in its place there (it was "Tabs & Features…" at the foot of the menu until
+   0.7) -- and trigger the real menu action (not App::slotChooseTabs() by hand)
+   to check it opens the real dialog. A future rename or move of the item
+   breaks this. */
 void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
 {
     QMenu *view = nullptr;
@@ -4586,15 +4587,16 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
     foreach (QAction *a, workspace->actions())
         if (a->objectName() == QStringLiteral("viewTabsAction"))
             tabsAndFeatures = a;
-    QVERIFY2(tabsAndFeatures != nullptr, "Tabs & Features… sits in the Workspace submenu");
-    QCOMPARE(tabsAndFeatures->text(), QString("Tabs && Features…"));
+    QVERIFY2(tabsAndFeatures != nullptr, "Custom… sits in the Workspace submenu");
+    QCOMPARE(tabsAndFeatures->text(), QString("Custom…"));
 
-    // Its place in the submenu: last, after the three view choices and the
-    // separator that sets it apart from them.
+    // Its place in the submenu: the fourth choice, right after Everything and
+    // ticked like the other three; the levels follow, after a separator.
     const QList<QAction *> items = workspace->actions();
-    QCOMPARE(items.last(), tabsAndFeatures);
-    QVERIFY2(items.size() >= 2 && items.at(items.size() - 2)->isSeparator(),
-             "a separator sets Tabs & Features… apart from the view choices");
+    QCOMPARE(items.indexOf(tabsAndFeatures), 3);
+    QCOMPARE(items.at(2)->objectName(), QString("viewWorkspaceEverything"));
+    QVERIFY(tabsAndFeatures->isCheckable());
+    QVERIFY(items.at(4)->isSeparator());
 
     // Triggering the menu item itself -- not calling slotChooseTabs() --
     // opens the real dialog.
@@ -4614,7 +4616,224 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
     QVERIFY2(opened, "the menu item opened the Tabs & Features dialog");
 }
 
-/* View ▸ Workspace ▸ Tabs & Features…, as a person uses it: tick or untick
+/* View ▸ Workspace ▸ Custom…, as a person uses it: @p act runs in the open
+   window with its tabs list and its buttons, and closes it. */
+static bool inCustomWindow(App *app, const std::function<void(QDialog *, QListWidget *, QDialogButtonBox *)> &act)
+{
+    bool ran = false;
+    QTimer::singleShot(100, app, [&]() {
+        QDialog *dlg = app->findChild<QDialog *>("chooseTabsDialog");
+        if (dlg == nullptr)
+            return;
+        QListWidget *list = dlg->findChild<QListWidget *>("chooseTabsList");
+        QDialogButtonBox *box = dlg->findChild<QDialogButtonBox *>("chooseTabsButtons");
+        if (list != nullptr && box != nullptr)
+        {
+            act(dlg, list, box);
+            ran = true;
+        }
+        if (dlg->isVisible())
+            dlg->reject();
+    });
+    app->menuBar()->findChild<QAction *>("viewTabsAction")->trigger();
+    return ran;
+}
+
+/* The ticked choices of View ▸ Workspace, the levels left out. */
+static QStringList tickedWorkspace(App *app)
+{
+    QStringList out;
+    foreach (QAction *a, app->menuBar()->findChild<QMenu *>("viewWorkspaceMenu")->actions())
+    {
+        if (a->isSeparator())
+            break;
+        if (a->isChecked())
+            out << a->text();
+    }
+    return out;
+}
+
+static void tickTab(QListWidget *list, const QString &tab, bool on)
+{
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->data(Qt::UserRole).toString() == tab)
+            list->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+}
+
+static QStringList tickedTabs(QListWidget *list)
+{
+    QStringList out;
+    for (int i = 0; i < list->count(); ++i)
+        if (!(list->item(i)->flags() & Qt::ItemIsUserCheckable) || list->item(i)->checkState() == Qt::Checked)
+            out << list->item(i)->data(Qt::UserRole).toString();
+    return out;
+}
+
+void AppViews_Test::customIsTickedOnceTheWorkspaceIsChanged()
+{
+    m_app->clearDocument();
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    const struct { App::WorkspaceView view; QString name; } views[] = {
+        { App::ConsoleView, "qlcconsole" }, { App::EverythingView, "Everything" } };
+    for (const auto &v : views)
+    {
+        m_app->setWorkspaceView(v.view);
+        const QStringList own = barTexts(m_app);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        // Opened and cancelled, or OK with nothing changed: still the view's.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->accept(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+
+        // A tab changed: Custom…, and only it.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *list, QDialogButtonBox *) {
+            tickTab(list, "Fixtures", false);
+            dlg->accept();
+        }));
+        QVERIFY(!barTexts(m_app).contains("Fixtures"));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        // Opened again and cancelled: still Custom….
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        // Restore Defaults: the view it was made from.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+            box->button(QDialogButtonBox::RestoreDefaults)->click();
+        }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        QCOMPARE(barTexts(m_app), own);
+
+        // A feature off is a change too; on again, it is the view's.
+        ShowFeatures::instance()->setOn(ShowFeatures::Power, false);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        ShowFeatures::instance()->setOn(ShowFeatures::Power, true);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+    }
+
+    // Classic shows QLC+'s own tabs whatever the show asks: Classic is ticked.
+    m_app->setWorkspaceView(App::ConsoleView);
+    m_app->setCustomTabs({ "Fixtures", "Run" });
+    m_app->setWorkspaceView(App::ClassicView);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+    QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+
+    // Saved with the show: ticked again as it opens, and not in the next one.
+    m_app->setWorkspaceView(App::EverythingView);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QTemporaryDir dir;
+    const QString path = dir.filePath("custom.qxw");
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+}
+
+void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
+{
+    m_app->resize(1400, 860);
+    m_app->show();
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    QAction *toClassic = m_app->menuBar()->findChild<QAction *>("viewWorkspaceClassic");
+    QAction *toConsole = m_app->menuBar()->findChild<QAction *>("viewWorkspaceConsole");
+    QAction *toAll = m_app->menuBar()->findChild<QAction *>("viewWorkspaceEverything");
+    QVERIFY(toClassic && toConsole && toAll);
+    ShowFeatures *sf = ShowFeatures::instance();
+    const QStringList console = barTexts(m_app);
+    const QStringList chosen = { "Connections", "Virtual Console", "Fixtures", "Run" };
+    m_app->setCustomTabs(chosen);
+    sf->setOn(ShowFeatures::Power, false);
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+
+    // The view it was made from, picked: that view, not a pick that does nothing.
+    m_app->doc()->resetModified();
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+    QCOMPARE(barTexts(m_app), console);
+    QVERIFY(sf->offSet().isEmpty());
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Back to Custom"));
+
+    // Another view after it, and Classic: the way back is still there.
+    toAll->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+    QCOMPARE(barTexts(m_app).size(), 10);
+    toClassic->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    toAll->trigger();
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY2(m_app->m_viewNoticeText->text().contains("Everything view"),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    viewShot(m_app, "view-back-to-custom.png");
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);         // what it was made from
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(sf->offSet(), QSet<int>({ int(ShowFeatures::Power) }));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // Custom… itself, after another view: its window opens on the show's own
+    // set. Cancel stays in the view picked; OK is Custom again.
+    toAll->trigger();
+    QStringList offered;
+    QVERIFY(inCustomWindow(m_app, [&offered](QDialog *dlg, QListWidget *list, QDialogButtonBox *) {
+        offered = tickedTabs(list);
+        dlg->reject();
+    }));
+    QCOMPARE(offered, chosen);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+    QCOMPARE(barTexts(m_app).size(), 10);
+    QVERIFY(sf->offSet().isEmpty());
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->accept(); }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(sf->offSet(), QSet<int>({ int(ShowFeatures::Power) }));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // A jump to a tab the set leaves out opens it in a window; the view under
+    // the set, which Restore Defaults goes back to, is not changed by it.
+    m_app->showContext("Lighting Studio");
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QCOMPARE(barTexts(m_app), chosen);
+    DetachedContext *window = nullptr;
+    foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+        if (dw->centralWidget() == Monitor::instance())
+            window = dw;
+    QVERIFY(window != nullptr);
+    window->close();
+    QVERIFY(inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+        box->button(QDialogButtonBox::RestoreDefaults)->click();
+    }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+
+    // Another show: nothing kept from the last one, nothing offered.
+    m_app->setCustomTabs(chosen);
+    toAll->trigger();
+    m_app->clearDocument();
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    toAll->trigger();
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+}
+
+/* View ▸ Workspace ▸ Custom…, as a person uses it: tick or untick
    the features named (by their row), then OK. False when the page has no
    features list. */
 static QMenu *rightClickFooter(App *app, const QPoint &at);
@@ -5867,7 +6086,7 @@ void AppViews_Test::rightClickingAFooterItemHidesIt()
     item = viewFooterItem(m_app, "gm");
     QVERIFY(!item->isEnabled());
     QCOMPARE(item->text(), QStringLiteral("Grand Master (off for this show)"));
-    QVERIFY2(item->toolTip().contains("Tabs & Features"), qPrintable(item->toolTip()));
+    QVERIFY2(item->toolTip().contains("View ▸ Workspace ▸ Custom…"), qPrintable(item->toolTip()));
 }
 
 void AppViews_Test::viewFooterSaysWhatHasNothingToShow()

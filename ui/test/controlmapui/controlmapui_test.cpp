@@ -3329,7 +3329,7 @@ void ControlMapUi_Test::surfacesOffKeepsTheStop()
     const auto restore = qScopeGuard([]() { ShowFeatures::instance()->reset(); });
     ShowFeatures::instance()->setOn(ShowFeatures::ControlSurfaces, false);
     QVERIFY(hub->findChild<QLabel *>("surfacesFeatureOff")->isVisibleTo(hub));
-    QVERIFY(hub->findChild<QLabel *>("surfacesFeatureOff")->text().contains("Tabs & Features"));
+    QVERIFY(hub->findChild<QLabel *>("surfacesFeatureOff")->text().contains("View ▸ Workspace ▸ Custom…"));
     QCOMPARE(hub->status("map"), QString("Off for this show"));
     QCOMPARE(hub->status("encoder"), QString("Off for this show"));
     QVERIFY(!hub->setUpButton("map")->isEnabled());

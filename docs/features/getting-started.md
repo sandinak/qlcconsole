@@ -447,14 +447,21 @@ colour of its own.
   Functions tabs' full rows of buttons. The footer shows only
   the Grand Master and Ready.
 - **Everything** — every tab (Shows reads Timeline here too).
+- **Custom…** — your own set. It opens the **Tabs & Features** window, and it
+  is the ticked one whenever the show's tabs or [features](#features) are not
+  the view's own.
 
-**View ▸ Workspace ▸ Tabs & Features…** picks which tabs the qlcconsole and
-Everything views show and in what order: click a tab to show or hide it,
-drag it into place. Connections (where a dead output shows) is always
+In **Tabs & Features**, click a tab to show or hide it, and drag it into
+place. Connections (where a dead output shows) is always
 first and Run (the pad's status) always last; they have no box to untick. The choice is saved with the show and comes back when it
 opens; a show without one gets its view's tabs, and Restore Defaults puts
-them back (and turns every feature back on). Classic QLC+ keeps QLC+'s own
-tabs: there the tab list is greyed, and the features below still switch.
+them back (and turns every feature back on).
+
+Pick **qlcconsole** or **Everything** and you get that view as it comes, with
+every tab of its own and every feature on. Your Custom set is kept until the
+show is closed: **Back to Custom**, in the line at the top, brings it back,
+and **Custom…** opens on it. Classic QLC+ keeps QLC+'s own tabs whatever the
+show has: there the tab list is greyed, and the features below still switch.
 
 ### Levels
 
@@ -529,7 +536,7 @@ instructor's PIN.
 
 ### Features
 
-The same page turns **features** off and on for the show. A show that
+The same window (**View ▸ Workspace ▸ Custom…**) turns **features** off and on for the show. A show that
 never tours needs no venue chip; a class that doesn't use a desk needs no
 Control Map. A feature turned off is **put away, not stopped**: its footer
 chip, its menu items and its pages go, the show keeps everything it had
