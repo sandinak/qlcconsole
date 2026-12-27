@@ -309,6 +309,10 @@ void FieldRow_Test::anAdvancedNameIsTealInEveryTheme()
         p.setWidth(600 + theme);
         const QColor teal = StateColours::text(StateColours::Advanced);
         QCOMPARE(name->palette().color(QPalette::WindowText).name(), teal.name());
+        // Greyed, it is nearer the page: it was as bright as a live one.
+        const QColor page = pal.color(QPalette::Window), off = name->palette().color(QPalette::Disabled, QPalette::WindowText);
+        QVERIFY2(qAbs(off.lightness() - page.lightness()) < qAbs(teal.lightness() - page.lightness()) - 10,
+                 qPrintable(QString("theme %1: greyed %2, live %3").arg(theme).arg(off.name(), teal.name())));
         // Told apart from the names beside it: Red Shift's first one was a
         // shade of its own text and nobody would have seen it.
         const QColor beside = plain->palette().color(QPalette::WindowText);

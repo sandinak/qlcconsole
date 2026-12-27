@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QLayout>
@@ -78,9 +79,16 @@ void AdvancedMark::apply()
     if (ShowLevel::instance()->applies())
     {
         QPalette pal;
-        // Disabled too: a greyed control's name still says what it is.
+        // Greyed: the same teal, half way into the page, so a control that
+        // can't be used doesn't look like one that can.
+        const QColor on = ink(), page = QApplication::palette().color(QPalette::Window);
+        const QColor off = QColor::fromRgbF((on.redF() + page.redF()) / 2, (on.greenF() + page.greenF()) / 2,
+                                            (on.blueF() + page.blueF()) / 2);
         for (QPalette::ColorRole role : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
-            pal.setColor(role, ink());
+        {
+            pal.setColor(role, on);
+            pal.setColor(QPalette::Disabled, role, off);
+        }
         m_name->setPalette(pal);
     }
     m_applying = false;
@@ -94,7 +102,7 @@ bool AdvancedMark::eventFilter(QObject *watched, QEvent *event)
     if (watched == m_name && !m_applying
         && (event->type() == QEvent::ApplicationPaletteChange
             || (event->type() == QEvent::PaletteChange && ShowLevel::instance()->applies()
-                && m_name->palette().color(QPalette::WindowText) != ink())))
+                && m_name->palette().color(QPalette::Active, QPalette::WindowText) != ink())))
         apply();
     return QObject::eventFilter(watched, event);
 }
