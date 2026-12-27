@@ -58,6 +58,7 @@ private slots:
     /** A hit learned on a free key fires and lights its lamp, which stays
      *  lit through what repaints the board (bench: it stayed dark). */
     void aLearnedHitLightsItsLamp();
+    void theDownRowPlaysTheCuesHits();
     /** Phase R: the board's dump after a replug (both shapes) GOes
      *  nothing; a release and press after the burst is one GO. */
     void theReplugDumpGoesNothingOnThePmj();

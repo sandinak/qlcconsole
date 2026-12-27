@@ -35,6 +35,7 @@ namespace
 {
 const QString kXTouch = QStringLiteral("Behringer X-Touch");
 const QString kMaize = QStringLiteral("MaizeDMX Playback Controller");
+const QString kPmj = QStringLiteral("PMJ Black 1");
 
 QByteArray saved(const HB *hits)
 {
@@ -82,6 +83,13 @@ void HitButtons_Test::theDefaults()
     QCOMPARE(hits->job(kMaize, 128), HB::cueHit(1));
     QCOMPARE(hits->job(kMaize, 137), HB::cueHit(10));
     QCOMPARE(hits->job(kMaize, 143), HB::showHit(1));
+    // The PMJ's Down row, on GO's own row: H1 to H10. Its Up row keeps its reset.
+    for (int n = 1; n <= 10; ++n)
+    {
+        QCOMPARE(hits->job(kPmj, quint32(32896 + n)), HB::cueHit(n));
+        QCOMPARE(hits->job(kPmj, quint32(32907 + n)), int(HB::Nothing));
+    }
+    QCOMPARE(hits->job(kPmj, 32896), int(HB::Nothing));     // GO
     // Not a hit button at all.
     QCOMPARE(hits->job(kXTouch, 222), int(HB::Nothing));
     QCOMPARE(hits->padJob(GamepadRole::Start), int(HB::Nothing));

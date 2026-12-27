@@ -352,11 +352,11 @@ Every hit in the Show Tree already has a button on the game controller and on
 the boards below. A button always plays the same hit of the cue you are in:
 it never moves when you add or delete another hit, and it never takes turns.
 
-| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | nanoKONTROL2 |
-|---|---|---|---|---|
-| The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | S 1 to 4 |
-| The cue's **H5** and up | none | none | keys 5 to 10 | S 5 to 8 |
-| **Show 1** and up | D-pad ▲ ▶ ▼ ◀ (1 to 4) | none | ◁ 1 to 10 | R 1 to 8 |
+| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | PMJ Blackout X1 | nanoKONTROL2 |
+|---|---|---|---|---|---|
+| The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | 1-Down to 4-Down | S 1 to 4 |
+| The cue's **H5** and up | none | none | keys 5 to 10 | 5-Down to 10-Down | S 5 to 8 |
+| **Show 1** and up | D-pad ▲ ▶ ▼ ◀ (1 to 4) | none | ◁ 1 to 10 | none | R 1 to 8 |
 
 - **H1** is the hit numbered [H1](show-tree.md#hits-busking) in the cue that is
   on. **Show 1** is a hit that belongs to a song, a cue list, the production
@@ -367,7 +367,8 @@ it never moves when you add or delete another hit, and it never takes turns.
   [Hold](show-tree.md#hits-busking), then fades out by itself; an effect set
   to run once plays to its end.
 - **The lamps:** dim when the key has a hit to play, bright while it plays,
-  dark when it has none.
+  dark when it has none. The PMJ's keys always glow a little, so there a key
+  is lit when it has a hit to play and blinks while it plays.
 - **In Design** the buttons play the hits of the cue you are viewing, over
   that cue, as a preview: machinery and hazards stay as they are. The game
   controller has to be armed there too.
