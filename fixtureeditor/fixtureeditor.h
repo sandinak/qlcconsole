@@ -61,6 +61,9 @@ public:
     void setFileName(QString path);
     QString fileName() const;
 
+    /** "Manufacturer Model" as typed so far; "New Fixture" before either. */
+    QString definitionName() const;
+
     bool modified() const;
     void setModified(bool modified = true);
 

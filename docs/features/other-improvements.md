@@ -19,7 +19,13 @@ tab, or its own window when it has been broken out (right-click a tab →
 Window**),
 which the menu marks "in its own window". **Put Back in Main Window**
 returns one, **Put All Back in Main Window** all of them; **Minimize** (⌘M)
-as usual. **Rig Overview…** (⇧⌘R) is here too. Effects have no item of
+as usual. **Rig Overview…** (⇧⌘R) is here too, and under it **every other
+window that is open**: Control Surfaces, the DMX Monitor, the help, a
+dialog left open behind the main window. The one in front is ticked;
+choosing one brings it forward, also when it is minimized. The Fixture
+Editor is a program of its own, with its own icon in the Dock or taskbar,
+but what it has open is listed here as well (*Fixture Editor — Chauvet
+Hurricane*). Effects have no item of
 their own: they live in the Library's Effects (Show Tree) and [Build ▸ Effects](build.md#making-effects) (Everything view). A tab that the workspace view hides (**View ▸
 Workspace**) switches the view to **Everything** when you choose it, with
 a line above the tabs to go back; see

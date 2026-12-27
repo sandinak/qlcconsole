@@ -35,6 +35,7 @@ add_executable(${module_name} WIN32
     repairdialog.cpp repairdialog.h
     problemspanel.cpp problemspanel.h
     util.h
+    windowlistserver.cpp windowlistserver.h
     ${QM_FILES}
 )
 
@@ -626,6 +627,14 @@ qt_add_resources(${module_name} "qlcui"
 # The window icon at every size (AppUtil::setApplicationIdentity).
 qt_add_resources(fixtureeditor_appicon_files "../resources/icons/hicolor/appicons.qrc")
 target_sources(${module_name} PRIVATE ${fixtureeditor_appicon_files})
+if(APPLE)
+    # And in the Dock, where it would wear qlcconsole.app's.
+    qt_add_resources(${module_name} "dockicon"
+        PREFIX "/dockicon"
+        BASE "../resources/icons/macos"
+        FILES "../resources/icons/macos/qlcconsole-fixtureeditor.png"
+    )
+endif()
 
 install(TARGETS ${module_name}
     DESTINATION ${INSTALLROOT}/${BINDIR}

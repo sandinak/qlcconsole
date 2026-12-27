@@ -31,6 +31,8 @@
 #include "qlcfile.h"
 #include "apputil.h"
 #include "app.h"
+#include "fixtureeditorlink.h"
+#include "windowlistserver.h"
 
 // Single-instance handoff: qlcconsole's "Edit Fixture Definition..." launches
 // this binary fresh every time (QProcess::startDetached(), see
@@ -239,6 +241,11 @@ int main(int argc, char** argv)
         });
         QObject::connect(client, &QLocalSocket::disconnected, client, &QLocalSocket::deleteLater);
     });
+
+    /* qlcconsole's Window menu lists what is open here. */
+    WindowListServer windowList([&app]() { return app.openDefinitions(); },
+                                [&app](int id) { app.showDefinition(id); });
+    windowList.listen(FixtureEditorLink::defaultServerName());
 
     if (FXEDArgs::fixture.isEmpty() == false)
     {

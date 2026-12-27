@@ -35,6 +35,7 @@ add_library(${module_name}
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
+    fixtureeditorlink.cpp fixtureeditorlink.h
     contextmenus.cpp contextmenus.h
     rigmenus.cpp rigmenus.h
     menusections.cpp menusections.h
@@ -453,6 +454,9 @@ if(APPLE)
     # WindowSpace's macOS side: a dialog stays on its main window's Space.
     target_sources(${module_name} PRIVATE windowspace_mac.mm)
     set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # The Window menu brings the Fixture Editor, another program, in front.
+    target_sources(${module_name} PRIVATE fixtureeditorlink_mac.mm)
+    set_source_files_properties(fixtureeditorlink_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     # The Brother P-touch over USB and Bluetooth (ptouchprinter.cpp): Brother has no Mac printer driver.
     target_sources(${module_name} PRIVATE ptouchusb_mac.mm ptouchbluetooth_mac.mm)
     set_source_files_properties(ptouchusb_mac.mm ptouchbluetooth_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
