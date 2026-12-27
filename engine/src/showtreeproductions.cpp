@@ -306,7 +306,7 @@ QString copyName(const QString &name, const QStringList &taken)
 
 } // namespace
 
-quint32 ShowTreeController::pasteCueList(quint32 listId, quint32 toProductionId, bool nameAsIs)
+quint32 ShowTreeController::pasteCueList(quint32 listId, quint32 toProductionId, bool nameAsIs, const QString &name)
 {
     quint32 fromProduction = invalidId();
     const CueList *src = cueList(listId, &fromProduction);
@@ -333,7 +333,9 @@ quint32 ShowTreeController::pasteCueList(quint32 listId, quint32 toProductionId,
             for (const CueList &l : p.lists)
                 taken << l.name;
             // Pasted into another production: the name it had, when free.
-            if (!nameAsIs || taken.contains(copies.first().name))
+            if (!name.isEmpty())
+                copies.first().name = name;
+            else if (!nameAsIs || taken.contains(copies.first().name))
                 copies.first().name = copyName(src->name, taken);
             for (const CueList &l : copies)
                 p.lists << l;
@@ -352,20 +354,15 @@ quint32 ShowTreeController::duplicateCueList(quint32 listId)
     return pasteCueList(listId, pid, false);
 }
 
-quint32 ShowTreeController::pasteProduction(quint32 productionId, int *songHits)
+/** A copy of @a src with the ids of @a map: its lists, hits, main list,
+ *  running order and script follow. Its own id and name are the caller's. */
+static Production copyOfProduction(const Production &src, const CopyMap &map,
+                                   const std::function<quint32()> &newId, int *songHits)
 {
-    if (songHits != nullptr)
-        *songHits = 0;
-    const Production *src = production(productionId);
-    if (src == nullptr)
-        return invalidId();
-    CopyMap map;
-    planCopy(src->lists, [this] { return newId(); }, &map);
-    Production p = *src;
-    p.id = newId();
+    Production p = src;
     p.lists.clear();
-    for (const CueList &l : src->lists)
-        p.lists << copyOfList(l, map, [this] { return newId(); }, songHits);
+    for (const CueList &l : src.lists)
+        p.lists << copyOfList(l, map, newId, songHits);
     if (p.mainList != invalidId())
         p.mainList = mapped(map.lists, p.mainList);
     for (RunningSong &r : p.runningOrder)
@@ -378,16 +375,161 @@ quint32 ShowTreeController::pasteProduction(quint32 productionId, int *songHits)
         }
     for (ScriptAnchor &a : p.listlessScript.anchors)
         a.cue = mapped(map.cues, a.cue);
+    return p;
+}
+
+quint32 ShowTreeController::pasteProduction(quint32 productionId, int *songHits, const QString &name)
+{
+    if (songHits != nullptr)
+        *songHits = 0;
+    const Production *src = production(productionId);
+    if (src == nullptr)
+        return invalidId();
+    CopyMap map;
+    planCopy(src->lists, [this] { return newId(); }, &map);
+    Production p = copyOfProduction(*src, map, [this] { return newId(); }, songHits);
+    p.id = newId();
     const quint32 id = p.id;
-    const bool ok = edit(tr("Duplicate production"), [&](QList<Production> &ps) {
+    const bool ok = edit(name.isEmpty() ? tr("Duplicate production") : tr("Copy production"), [&](QList<Production> &ps) {
         QStringList taken;
         for (const Production &have : ps)
             taken << have.name;
-        p.name = copyName(src->name, taken);
+        p.name = name.isEmpty() ? copyName(src->name, taken) : name;
         ps << p;
         return true;
     });
     return ok ? id : invalidId();
+}
+
+/** What a list written over keeps: its place and what points at it. */
+static void keepPlace(CueList &copy, const CueList &over)
+{
+    copy.id = over.id;
+    copy.chaser = over.chaser;
+    copy.source = over.source;
+    copy.inPlace = over.inPlace;
+    copy.originals = over.originals;
+}
+
+bool ShowTreeController::copyCueListOnto(quint32 listId, quint32 toListId, QString *why)
+{
+    quint32 fromProduction = invalidId(), toProduction = invalidId();
+    const CueList *src = cueList(listId, &fromProduction), *dst = cueList(toListId, &toProduction);
+    if (src == nullptr || dst == nullptr || listId == toListId || src->looks || dst->looks || src->isSubCues()
+        || dst->isSubCues())
+        return false;
+    if (runningCue(toListId) != invalidId())
+    {
+        if (why != nullptr)
+            *why = tr("%1 is running: stop it first.").arg(dst->name);
+        return false;
+    }
+    QList<CueList> parts { *src };
+    for (const CueList &sub : production(fromProduction)->lists)
+        if (sub.isSubCues() && src->indexOf(sub.subOf) >= 0)
+            parts << sub;
+    CopyMap map;
+    planCopy(parts, [this] { return newId(); }, &map);
+    map.lists.insert(listId, toListId);
+    QList<CueList> copies;
+    for (const CueList &part : parts)
+        copies << copyOfList(part, map, [this] { return newId(); });
+    keepPlace(copies.first(), *dst);
+    copies.first().name = dst->name;
+    copies.first().note = dst->note;
+    // A hit living at a cue that goes: at the new cue of its number.
+    QHash<quint32, quint32> now;
+    for (int i = 0; i < dst->cues.count(); ++i)
+    {
+        const int at = indexOfNumber(copies.first(), cueNumber(*dst, i));
+        if (at >= 0)
+            now.insert(dst->cues.at(i).id, copies.first().cues.at(at).id);
+    }
+    return edit(tr("Copy cue list"), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+        {
+            if (p.id != toProduction)
+                continue;
+            for (CueList &l : p.lists)
+            {
+                if (l.id == toListId)
+                    l = copies.first();
+                else if (l.looks)
+                    for (Cue &hit : l.cues)
+                        if (hit.scope == HitScope::Cue)
+                            hit.scopeOf = mapped(now, hit.scopeOf);
+            }
+            // The sub-cues of the cues that went go with them (normalizeLooks).
+            p.lists << copies.mid(1);
+            return true;
+        }
+        return false;
+    });
+}
+
+bool ShowTreeController::copyProductionOnto(quint32 productionId, quint32 toProductionId, QString *why)
+{
+    const Production *src = production(productionId), *dst = production(toProductionId);
+    if (src == nullptr || dst == nullptr || src == dst)
+        return false;
+    for (const CueList &l : dst->lists)
+        if (!l.looks && !l.isSubCues() && runningCue(l.id) != invalidId())
+        {
+            if (why != nullptr)
+                *why = tr("%1 is running: stop it first.").arg(l.name);
+            return false;
+        }
+    // Which list each copy takes the place of: the main list the main list,
+    // the Hits section the Hits section, else the one of its name.
+    QHash<quint32, const CueList *> over;
+    QSet<quint32> taken;
+    auto pair = [&](const CueList *from, const CueList *to) {
+        if (from == nullptr || to == nullptr || over.contains(from->id) || taken.contains(to->id))
+            return;
+        over.insert(from->id, to);
+        taken.insert(to->id);
+    };
+    pair(src->list(src->mainCueList()), dst->list(dst->mainCueList()));
+    pair(src->looks(), dst->looks());
+    for (const CueList &a : src->lists)
+        for (const CueList &b : dst->lists)
+            if (!a.looks && !b.looks && !a.isSubCues() && !b.isSubCues()
+                && a.name.compare(b.name, Qt::CaseInsensitive) == 0)
+                pair(&a, &b);
+    CopyMap map;
+    planCopy(src->lists, [this] { return newId(); }, &map);
+    for (auto it = over.constBegin(); it != over.constEnd(); ++it)
+        map.lists.insert(it.key(), it.value()->id);
+    Production p = copyOfProduction(*src, map, [this] { return newId(); }, nullptr);
+    p.id = dst->id;
+    p.name = dst->name;
+    for (int i = 0; i < p.lists.count(); ++i)
+        if (const CueList *old = over.value(src->lists.at(i).id))
+        {
+            keepPlace(p.lists[i], *old);
+            // A hit of the same name in the same kind of place: a button on
+            // the Virtual Console that fires it fires the copy.
+            QSet<quint32> used;
+            for (Cue &hit : p.lists[i].cues)
+                for (const Cue &was : old->cues)
+                    if (old->looks && hit.collection == invalidId() && was.collection != invalidId()
+                        && !used.contains(was.collection) && was.scope == hit.scope
+                        && was.name.compare(hit.name, Qt::CaseInsensitive) == 0)
+                    {
+                        hit.collection = was.collection;
+                        used.insert(was.collection);
+                    }
+        }
+    const bool ok = edit(tr("Copy production"), [&](QList<Production> &ps) {
+        for (Production &have : ps)
+            if (have.id == p.id)
+            {
+                have = p;
+                return true;
+            }
+        return false;
+    });
+    return ok;
 }
 
 quint32 ShowTreeController::duplicateReusableCue(quint32 reusableId)
