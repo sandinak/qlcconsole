@@ -28,6 +28,7 @@
 #include "stagetarget.h"
 #include "paletteops.h"
 #include "qlcpalette.h"
+#include "crewcalls.h"
 #include "fixture.h"
 #include "qlcfile.h"
 #include "scene.h"
@@ -108,6 +109,8 @@ void CommandTab_Test::initTestCase()
     edge->setName("DS-Edge");
     edge->makeLine();
     mp->addStageTarget()->setName("Announcer");
+    mp->addBlockingSet("Apron number");
+    m_doc->crewCalls()->addStation("House");
     Scene *haze = new Scene(m_doc);
     haze->setName("Haze");
     m_doc->addFunction(haze);

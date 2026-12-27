@@ -373,6 +373,7 @@ private slots:
     void anEffectSettingGoesEverywhereWhenAsked();
     void anEffectSliderPlaysLiveAndKeepsOnLetGo();
     void anEffectForkFoldsBackIntoItsPalette();
+    void anEffectsSettingsTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
     void anEffectRowEditUndoesAsOneStep();

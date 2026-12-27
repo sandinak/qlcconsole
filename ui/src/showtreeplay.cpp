@@ -873,7 +873,7 @@ void ShowTreeView::boardReplay()
     replayPicked(false);
 }
 
-void ShowTreeView::replayPicked(bool layerOnly)
+void ShowTreeView::replayPicked(bool layerOnly, QString *reason)
 {
     const quint32 cueId = currentCueId();
     if (m_doc->isLocked() || cueId == invalidId())
@@ -896,11 +896,22 @@ void ShowTreeView::replayPicked(bool layerOnly)
     if (!m_st->replay(cueId, layerId, &why))
     {
         m_st->pickCue(cueId);
-        if (!why.isEmpty())
+        if (reason != nullptr)
+            *reason = why.isEmpty() ? tr("There is nothing to replay.") : why;
+        else if (!why.isEmpty())
             QToolTip::showText(QCursor::pos(), why, this);
     }
     updatePageRig();
     slotPreviewChanged();
+}
+
+QString ShowTreeView::replayTyped(bool layerOnly)
+{
+    if (m_doc->isLocked())
+        return tr("Replay is for editing: in Operate, GO plays the cues.");
+    QString why;
+    replayPicked(layerOnly, &why);
+    return why;
 }
 
 void ShowTreeView::replayNode(quint32 cueId, quint32 layerId, const Target &target)

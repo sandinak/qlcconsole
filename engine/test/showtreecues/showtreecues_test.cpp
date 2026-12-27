@@ -26,7 +26,9 @@
 #undef private
 
 #include "showtreecues_test.h"
+#include "monitorproperties.h"
 #include "showtreecontroller.h"
+#include "crewcalls.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "fixture.h"
@@ -515,6 +517,291 @@ void ShowTreeCues_Test::updateSaysWhatItCannotDo()
         QCOMPARE(inside("1"), QString("Towers: Full"));
         QCOMPARE(inside("2"), QString());
         QCOMPARE(m_doc->showTree()->undoDepth(), depth);
+    }
+}
+
+/* The cue page's settings, typed: on every cue selected or named, one undo
+   step, `off` (or track) back again, and said when it is so already. */
+void ShowTreeCues_Test::pageSettingsTyped_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("back");
+    QTest::addColumn<std::function<bool(const Cue &)>>("has");
+    typedef std::function<bool(const Cue &)> Has;
+    QTest::newRow("blocking") << "blocking Apron number" << "blocking track"
+                              << Has([](const Cue &c) { return c.blocking != invalidId() && c.blocking != 0; });
+    QTest::newRow("blocking, quoted") << "blocking \"apron number\"" << "blocking track"
+                              << Has([](const Cue &c) { return c.blocking != invalidId() && c.blocking != 0; });
+    QTest::newRow("blocking default") << "blocking default" << "blocking track"
+                                      << Has([](const Cue &c) { return c.blocking == 0; });
+    QTest::newRow("fast") << "fast" << "fast off" << Has([](const Cue &c) { return c.fast; });
+    QTest::newRow("mix") << "mix on" << "mix off" << Has([](const Cue &c) { return c.mixOverlap; });
+    QTest::newRow("venuefocus") << "venuefocus" << "venuefocus off" << Has([](const Cue &c) { return c.focusCall; });
+    QTest::newRow("anchor") << "anchor" << "anchor off" << Has([](const Cue &c) { return c.tcAnchor; });
+}
+
+void ShowTreeCues_Test::pageSettingsTyped()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, back);
+    typedef std::function<bool(const Cue &)> Has;
+    QFETCH(Has, has);
+    m_doc->monitorProperties()->addBlockingSet("Apron");
+    m_doc->monitorProperties()->addBlockingSet("Apron number");
+    for (const char *n : { "1", "2", "3", "4" })
+        cue(n);
+    ShowTreeController *st = m_doc->showTree();
+    select({ "2", "3" });
+    const QList<quint32> selected = m_ctx.cues;
+    int depth = st->undoDepth();
+    QVERIFY(runs(line));
+    QVERIFY(!has(*at("1")) && has(*at("2")) && has(*at("3")) && !has(*at("4")));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(m_ctx.cues, selected);
+    // So already: said, no step.
+    ShowTreeCommand::Result r = run(line);
+    QVERIFY2(r.ok && r.message.contains("already so"), qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(runs(back));
+    QVERIFY(!has(*at("2")) && !has(*at("3")));
+    QVERIFY(st->undo());
+    QVERIFY(has(*at("2")) && has(*at("3")));
+    // Named, whatever is selected.
+    r = run(line + " 4");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("4"), qPrintable(r.message));
+    QVERIFY(has(*at("4")));
+    QVERIFY(runs(back + " 1 thru 4"));
+    QVERIFY(!has(*at("2")) && !has(*at("3")) && !has(*at("4")));
+}
+
+void ShowTreeCues_Test::pageSettingsSayWhatTheyCannotDo()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1");
+    select({ "1" });
+    const int depth = st->undoDepth();
+    auto says = [&](const QString &line, const char *what) {
+        const ShowTreeCommand::Result r = run(line);
+        if (r.ok || !r.message.contains(what))
+            qWarning() << line << "->" << r.message;
+        return !r.ok && r.message.contains(what);
+    };
+    QVERIFY(says("blocking Apron", "The show has none"));
+    m_doc->monitorProperties()->addBlockingSet("Front rank");
+    QVERIFY(says("blocking Apron", "There are: Front rank"));
+    QVERIFY(says("blocking", "blocking <name>"));
+    QVERIFY(says("fast 9", "no cue 9"));
+    QVERIFY(says("override", "for hits"));
+    QVERIFY(says("call House go \"Go\"", "no crew station"));
+    const quint32 sub = st->addSubCue(at("1")->id, "One a");
+    m_ctx.cue = sub;
+    m_ctx.cues = { sub };
+    m_ctx.list = st->listOfCue(sub)->id;
+    QVERIFY(says("fast", "own cues"));
+    QVERIFY(says("anchor", "own cues"));
+    QVERIFY(runs("mix"));
+    const quint32 hit = st->addHit(HitScope::Cue, st->listOfCue(sub)->subOf, "Stab");
+    m_ctx.cue = hit;
+    m_ctx.cues = { hit };
+    m_ctx.list = st->listOfCue(hit)->id;
+    QVERIFY(says("blocking default", "not hits"));
+    QVERIFY(says("venuefocus", "not hits"));
+    QVERIFY(st->undoDepth() > depth);
+}
+
+void ShowTreeCues_Test::crewCallsTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 house = m_doc->crewCalls()->addStation("House");
+    m_doc->crewCalls()->addStation("House lights");
+    for (const char *n : { "1", "2", "3" })
+        cue(n);
+    select({ "2" });
+    auto call = [&](const char *n, quint32 station) {
+        for (const CrewCall &c : st->cueCalls(at(n)->id))
+            if (c.station == station)
+                return QString("%1 / %2").arg(c.standby, c.go);
+        return QString("none");
+    };
+    const int depth = st->undoDepth();
+    QVERIFY(runs("call House standby \"House to half\" go \"House half\" 1 thru 2"));
+    QCOMPARE(call("1", house), QString("House to half / House half"));
+    QCOMPARE(call("2", house), QString("House to half / House half"));
+    QCOMPARE(call("3", house), QString("none"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // One part: the other stays. Without quotes, the rest of the line.
+    QVERIFY(runs("call house go House out"));
+    QCOMPARE(call("2", house), QString("House to half / House out"));
+    QVERIFY(runs("call House none 1"));
+    QCOMPARE(call("1", house), QString("none"));
+    ShowTreeCommand::Result r = run("call Fly go \"x\"");
+    QVERIFY2(!r.ok && r.message.contains("There are: House, House lights"), qPrintable(r.message));
+    r = run("call House lights");
+    QVERIFY2(!r.ok && r.message.contains("call House lights standby"), qPrintable(r.message));
+}
+
+void ShowTreeCues_Test::hitSettingsTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1");
+    const quint32 a = st->addHit(HitScope::Cue, at("1")->id, "Stab");
+    const quint32 b = st->addHit(HitScope::Cue, at("1")->id, "Ooh");
+    select({ "1" });
+    QVERIFY(runs("override H1 thru H2"));
+    QVERIFY(st->isOverrideHit(a) && st->isOverrideHit(b));
+    m_ctx.list = st->listOfCue(a)->id;
+    m_ctx.cue = b;
+    m_ctx.cues = { a, b };
+    QVERIFY(runs("override off"));
+    QVERIFY(!st->isOverrideHit(a) && !st->isOverrideHit(b));
+    // Sub GO: in turn, or skipped.
+    QVERIFY(st->isHitOnSubGo(a));
+    const int depth = st->undoDepth();
+    QVERIFY(runs("subgo off"));
+    QVERIFY(!st->isHitOnSubGo(a) && !st->isHitOnSubGo(b));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    m_ctx.cues = { b };
+    QVERIFY(runs("subgo"));
+    QVERIFY(!st->isHitOnSubGo(a) && st->isHitOnSubGo(b));
+    QVERIFY(!run("subgo maybe").ok);
+}
+
+void ShowTreeCues_Test::bringAndStartHereTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1", { "Towers dimmer Full", "Steps dimmer Full" });
+    cue("2");
+    cue("3");
+    const QString before = plays("3");
+    select({ "3" });
+    int depth = st->undoDepth();
+    QVERIFY(runs("bring Towers"));
+    QCOMPARE(inside("3"), QString("Towers: Full"));
+    QCOMPARE(inside("1"), QString("Towers: Full | Steps: Full"));
+    QCOMPARE(plays("3"), before);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(st->cue(m_ctx.cue)->layers.first().id, run("bring Steps").layer == invalidId()
+                                                         ? invalidId() : st->cue(m_ctx.cue)->layers.first().id);
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    // Start Here Instead: the cues before no longer have it, said.
+    depth = st->undoDepth();
+    const ShowTreeCommand::Result r = run("starthere Towers");
+    QVERIFY2(r.ok && r.message.contains("no longer in 1, 2"), qPrintable(r.message));
+    QCOMPARE(inside("1"), QString("Steps: Full"));
+    QCOMPARE(inside("3"), QString("Towers: Full"));
+    QCOMPARE(plays("3"), before);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // Nothing carried in, no groups, several cues.
+    for (const char *line : { "bring Cyc", "bring", "starthere Nowhere" })
+        QVERIFY2(!run(line).ok, line);
+    select({ "2", "3" });
+    QVERIFY(run("bring Steps").message.contains("one cue at a time"));
+}
+
+void ShowTreeCues_Test::splitAndMergeTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1", { "Towers Steps dimmer Full" });
+    select({ "1" });
+    m_ctx.layer = at("1")->layers.first().id;
+    int depth = st->undoDepth();
+    QVERIFY(runs("split"));
+    QCOMPARE(inside("1"), QString("Towers: Full | Steps: Full"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(runs("merge Towers, Steps"));
+    QCOMPARE(at("1")->layers.count(), 1);
+    QCOMPARE(at("1")->layers.first().target.groups.count(), 2);
+    QCOMPARE(m_ctx.layer, at("1")->layers.first().id);
+    QCOMPARE(st->undoDepth(), depth + 2);
+    // Named, and the layers selected.
+    QVERIFY(runs("split Towers Steps"));
+    m_ctx.layers = { qMakePair(m_ctx.cue, at("1")->layers.at(0).id), qMakePair(m_ctx.cue, at("1")->layers.at(1).id) };
+    QVERIFY(runs("merge"));
+    QCOMPARE(at("1")->layers.count(), 1);
+    // Not what they can do.
+    QVERIFY(runs("split"));
+    QVERIFY(!run("split Towers").ok);
+    QVERIFY(run("merge Towers").message.contains("two layers or more"));
+    QVERIFY(runs("Towers dimmer Half"));
+    ShowTreeCommand::Result r = run("merge Towers, Steps");
+    QVERIFY2(!r.ok && !r.message.isEmpty(), qPrintable(r.message));
+}
+
+void ShowTreeCues_Test::cutTidyAndReplayTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1", { "Towers dimmer Full" });
+    cue("2", { "Steps dimmer Full" });
+    cue("3");
+    // Cut and paste move the layer.
+    select({ "2" });
+    m_ctx.cues.clear();
+    m_ctx.layer = at("2")->layers.first().id;
+    QVERIFY(runs("cut"));
+    QCOMPARE(inside("2"), QString("Steps: Full"));
+    select({ "3" });
+    QVERIFY(runs("paste"));
+    QCOMPARE(inside("2"), QString());
+    QCOMPARE(inside("3"), QString("Steps: Full"));
+    select({ "3" });
+    QVERIFY(run("cut").message.contains("Cut takes layers"));
+    // Tidy: what only sets again what tracks in goes, and plays the same.
+    const quint32 half = m_doc->palettes().first()->id();
+    Q_UNUSED(half)
+    Target towers;
+    towers.groups << m_groups.value("Towers");
+    const Look full = *at("1")->layers.first().look(KeyDimmer);
+    st->setLayerLook(at("2")->id, st->addLayer(at("2")->id, towers), full);
+    const QString before = plays("2");
+    const int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("tidy");
+    QVERIFY2(r.ok && r.message.contains("1 repeat"), qPrintable(r.message));
+    QCOMPARE(inside("2"), QString());
+    QCOMPARE(plays("2"), before);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(!run("tidy").ok);
+    // Replay: the view's own; nothing in the show changes.
+    QList<bool> asked;
+    m_cmd->setReplayer([&asked](bool layerOnly) { asked << layerOnly; return QString(); });
+    QVERIFY(runs("replay"));
+    m_ctx.layer = at("3")->layers.first().id;
+    QVERIFY(runs("replay"));
+    QCOMPARE(asked, QList<bool>({ false, true }));
+    m_cmd->setReplayer([](bool) { return QString("Nothing changes in this cue"); });
+    r = run("replay");
+    QVERIFY(!r.ok && r.message.contains("Nothing changes"));
+    QVERIFY(!run("replay now").ok);
+    QCOMPARE(st->undoDepth(), depth + 1);
+}
+
+void ShowTreeCues_Test::tabOffersThePageSettings()
+{
+    m_doc->monitorProperties()->addBlockingSet("Apron number");
+    m_doc->crewCalls()->addStation("House");
+    cue("1");
+    cue("2");
+    select({ "1" });
+    auto offers = [&](const QString &head) {
+        QStringList out;
+        return m_cmd->candidates(head, m_ctx, &out) ? out : QStringList({ "(doesn't read)" });
+    };
+    QCOMPARE(offers("blocking"), QStringList({ "default", "track", "Apron number" }));
+    QCOMPARE(offers("blocking Apron number"), QStringList({ "1", "2" }));
+    QCOMPARE(offers("blocking Apron number 1"), QStringList({ "thru" }));
+    QCOMPARE(offers("blocking Nowhere"), QStringList({ "(doesn't read)" }));
+    QCOMPARE(offers("fast"), QStringList({ "off", "1", "2" }));
+    QCOMPARE(offers("fast off"), QStringList({ "1", "2" }));
+    QCOMPARE(offers("call"), QStringList({ "House" }));
+    QCOMPARE(offers("call House"), QStringList({ "standby", "go", "none" }));
+    QVERIFY(offers("bring").contains("Towers"));
+    QVERIFY(offers("tidy").isEmpty());
+    for (const char *w : { "blocking", "fast", "mix", "anchor", "venuefocus", "call", "override", "bring",
+                           "starthere", "split", "merge", "cut", "tidy", "replay" })
+    {
+        QVERIFY2(ShowTreeCommand::word(w) != nullptr, w);
+        QVERIFY2(ShowTreeCommand::showTreeOnlyWord(w), w);
     }
 }
 

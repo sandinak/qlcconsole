@@ -138,8 +138,9 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "(Auto-follow; 0 when left out). On a main cue it is the cue's hold: the next cue plays by "
             "itself <seconds> after this one has faded in; follow go waits for GO again.",
             { "follow 0.5", "follow", "follow go" }, { "subgo", "sub", "hold" });
-        add("subgo", "subcues", "subgo",
-            "The selected sub-cue waits for Sub GO (⌥⌘↩).",
+        add("subgo", "subcues", "subgo | subgo off",
+            "The selected sub-cue waits for Sub GO (⌥⌘↩). On a cue's hit: Sub GO fires it in its turn, or "
+            "(off) skips it.",
             { "subgo" }, { "follow", "sub", "subend" });
         add("subend", "subcues", "subend stop | subend loop",
             "At the end of the selected cue's sub-cues (or the selected sub-cue's cue): stop -- Sub GO at "
@@ -315,12 +316,13 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "Towers beam clear" }, { "gobo", "zoom" }, { "focus", "frost", "iris" }, true);
         add("shutter", "looks", "<groups> shutter <palette> | none | clear", "The Shutter (and strobe) look.",
             { "Towers shutter none" }, { "dimmer" }, { "strobe" }, true);
-        add("effect", "looks", "<groups> effect <palette> [colour <palette>] [dimmer <palette>] [fade <seconds> | in <s> out <s> | cue | atonce] [delay <s>] [curve <name>] | none | clear",
+        add("effect", "looks", "<groups> effect <palette> [<setting> <value>…] [colour <palette>] [dimmer <palette>] [fade <seconds> | in <s> out <s> | cue | atonce] [delay <s>] [curve <name>] | <groups> effect <setting> <value>… | none | clear",
             "An effect; a colour or dimmer right after it is the effect's own. On the cue: one effect "
             "across its layers (those setting that effect themselves are left out). fade is how the "
             "effect comes in and goes (cue: with the cue's fades, the default for a new one; atonce: "
             "starts and stops at full); effect <palette> fade 2 alone changes the fades of the effect "
-            "already there and keeps its looks.",
+            "already there and keeps its looks. A setting is one of its rows (Speed, Size…; Tab lists them), "
+            "for this cue only: palette <effect> speed 2 changes it wherever it plays.",
             { "Steps effect Sinelon colour Red", "cue look effect Sinelon", "Steps effect none",
               "Steps effect Sinelon fade 2", "Steps effect Sinelon fade in 2 out 0.5", "Steps effect Sinelon fade atonce" },
             { "colour" }, { "fx" }, true);
@@ -445,12 +447,14 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
                                    "[group each|pairs|threes|fours|halves] [cross swap|mirror] [in <folder>] | "
                                    "palette <palette> rename \"name\" | palette <palette> move <folder>|none | "
                                    "palette <palette> dup | palette <palette> delete [anyway] | palette <palette> edit | "
+                                   "palette <effect palette> <setting> <value> [<setting> <value>]… | "
                                    "palette folder <folder> [rename \"name\" | delete]",
             "Palettes as the Library keeps them: a new one of a type (colour, dimmer, position, aim, beam, gobo, "
             "zoom, shutter, strobe, effect, formation -- a line aim's Spread / Grouping / Cross, any of them, "
             "stacked with any Aim), named, valued and filed if you say so, opened in the Look Editor; a "
             "palette renamed, moved to a folder (folders hold any type), duplicated, deleted (refused while "
-            "something uses it, unless anyway -- then every use is cleared with it) or edited; folders made, renamed, deleted (what is in one moves "
+            "something uses it, unless anyway -- then every use is cleared with it) or edited; an effect's settings "
+            "(speed 2 size 40, runs once) changed in every cue that plays it; folders made, renamed, deleted (what is in one moves "
             "up). One undo step each.",
             { "palette colour \"Amber 2\" #ffb000", "palette formation \"Pairs crossed\" spread 0 group pairs cross mirror", "palette dimmer \"Half\" 50 in \"Levels\"",
               "palette Blue rename \"Navy\"", "palette Blue move \"01-Song\"", "palette Blue dup",
@@ -490,6 +494,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "undo", "redo" }, {}, { "redo" });
         add("help", "help", "help [<word>] | ?", "This: every word, or one word's syntax and examples.",
             { "help", "help spread", "?" }, {}, { "?" });
+        t += pageWords();
         return t;
     }();
     return table;
@@ -612,7 +617,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
         "vcpage", "adopt", "wb", "workbench", "name", "rename", "function", "fn", "new", "go",
         "add", "remove", "delete", "note", "target", "needswork", "renumber", "move", "timecode", "called" };
-    return only.contains(word.toLower());
+    return only.contains(word.toLower()) || isPageWord(word);
 }
 
 QStringList ShowTreeCommand::keywords()
@@ -1729,6 +1734,24 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     }
     if (w0 == QLatin1String("palette") || w0 == QLatin1String("pal"))
         return runPalette(r.src, context);
+    if (w0 == QLatin1String("replay"))
+    {
+        // Nothing is changed: the selected cue, layer or hit plays again.
+        r.word();
+        if (!r.atEnd())
+            res.message = tr("replay -- then nothing more");
+        else if (m_st->cue(context.cue) == nullptr)
+            res.message = tr("Select a cue first.");
+        else if (m_replayer)
+            res.message = m_replayer(context.layer != invalidId());
+        else if (!m_st->replay(context.cue, context.layer, &res.message) && res.message.isEmpty())
+            res.message = tr("There is nothing to replay.");
+        res.ok = res.message.isEmpty();
+        if (res.ok)
+            res.message = tr("✓ replay");
+        res.keepSelection = true;
+        return res;
+    }
     // cue 1.0.5 thru 1.0.8 …: the words after it, in each of those cues.
     if (!buildMode && runOnCues(r.src, context, &res))
         return res;
@@ -2144,7 +2167,89 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     QString updateError;
 
     // attribute value, attribute value… on @a layers (none: the cue's looks)
+    QSet<quint32> ownEffects;       // the cue's own copies of an effect this line made
     auto assigns = [&](const QList<quint32> &layers) -> QString {
+        // The effect a layer plays under @a key: its palette (invalid: none).
+        auto playing = [&](quint32 lid, const QString &key) -> quint32 {
+            const CueList *now = m_st->cueList(ctx.list);
+            const int at = now == nullptr ? -1 : now->indexOf(ctx.cue);
+            const Cue *c = m_st->cue(ctx.cue);
+            const Layer *l = c == nullptr ? nullptr : c->layer(lid);
+            if (at < 0 || l == nullptr)
+                return QLCPalette::invalidId();
+            const QList<ResolvedCue> rc = m_st->resolved(*now);
+            const ResolvedLayer *rl = rc.at(at).layer(l->target);
+            if (rl == nullptr || !rl->values.contains(key))
+                return QLCPalette::invalidId();
+            const Look on = rl->values.value(key).look;
+            return on.none || on.palettes.isEmpty() ? QLCPalette::invalidId() : on.palettes.first();
+        };
+        // Steps effect Sinelon speed 3, where Sinelon plays with settings of
+        // its own: they stay, as its looks do when only its timing is typed.
+        auto playsAlready = [&](quint32 pid, const QString &key) -> bool {
+            if (!m_effectSettings.names || !m_effectSettings.source || layers.isEmpty()
+                || Reader(r).name(effectSettingNames(pid)).isEmpty())
+                return false;
+            return std::all_of(layers.begin(), layers.end(), [&](quint32 lid) {
+                const quint32 now = playing(lid, key);
+                return now != QLCPalette::invalidId() && m_effectSettings.source(now) == pid;
+            });
+        };
+        // speed 2 size 40…: the settings of the effect under @a key (empty:
+        // the one playing on the layers that has them). @a known: what it
+        // has. Returns why not; nothing read when the next word isn't one.
+        auto effectSettings = [&](const QString &key, QStringList *known) -> QString {
+            if (!m_effectSettings.names || !m_effectSettings.set)
+                return QString();
+            QString on = key;
+            quint32 pid = QLCPalette::invalidId();
+            if (on.isEmpty())
+            {
+                QStringList with;       // the effects playing there that have it
+                for (quint32 lid : layers)
+                    for (const QLCPalette *have : m_doc->palettes())
+                    {
+                        const QString k = m_st->keyForPalette(have->id());
+                        if (!isEffectKey(k) || playing(lid, k) != have->id()
+                            || Reader(r).name(effectSettingNames(have->id())).isEmpty())
+                            continue;
+                        if (!with.contains(k))
+                            with << k;
+                        pid = have->id();
+                    }
+                if (with.count() > 1)
+                    return tr("Two effects play there: name the one, as in effect <name> %1 …").arg(r.peek());
+                if (with.isEmpty())
+                    return QString();
+                on = with.first();
+            }
+            else if (!layers.isEmpty())
+                pid = playing(layers.first(), on);
+            *known = pid == QLCPalette::invalidId() ? QStringList() : effectSettingNames(pid);
+            for (;;)
+            {
+                const QString name = r.name(*known);
+                if (name.isEmpty())
+                    return QString();
+                if (buildMode)
+                    return tr("An effect's settings are the Look Editor's in Build.");
+                if (!updating.isEmpty())
+                    return tr("update: not an effect's settings. palette <effect> %1 … changes it everywhere.")
+                               .arg(name.toLower());
+                QString value = m_effectSettings.values ? r.name(m_effectSettings.values(pid, name)) : QString();
+                if (value.isEmpty())
+                    value = r.quoted();
+                if (value.isEmpty())
+                    value = r.word();
+                for (quint32 lid : layers)
+                {
+                    QString said;
+                    const QString why = m_effectSettings.set(ctx.cue, lid, on, name, value, &ownEffects, &said);
+                    if (!why.isEmpty())
+                        return why;
+                }
+            }
+        };
         QString effect;         // the effect just set: a colour/dimmer after it is its own
         QString timed;          // the look just set: a fade / delay / curve after it is its own
         static const int KeepFade = -3;     // a fade the line doesn't name: as it is
@@ -2484,7 +2589,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             {
                 const QString name = r.name(paletteNames(KeyEffectPrefix));
                 if (name.isEmpty())
-                    return tr("No effect “%1”. Tab lists them.").arg(r.peek());
+                {
+                    // Steps effect speed 2: a setting of the one playing there.
+                    QStringList known;
+                    const QString why = effectSettings(QString(), &known);
+                    if (why.isEmpty() && known.isEmpty())
+                        return tr("No effect “%1”. Tab lists them.").arg(r.peek());
+                    if (!why.isEmpty())
+                        return why;
+                    ++n;
+                    continue;
+                }
                 const QLCPalette *p = nullptr;
                 for (const QLCPalette *have : m_doc->palettes())
                     if (have->name().compare(name, Qt::CaseInsensitive) == 0
@@ -2529,10 +2644,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         m_st->setLayerLook(ctx.cue, lid, start);
                     }
                 }
-                else
+                else if (!playsAlready(p->id(), look.key))
                 {
                     setLook(look);
                 }
+                QStringList known;
+                const QString why = effectSettings(look.key, &known);
+                if (!why.isEmpty())
+                    return why;
                 effect = timed = look.key;
                 ++n;
                 continue;
@@ -4285,7 +4404,19 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     {
         r.word();
         const QList<quint32> subs = selectedCues(ctx);
-        if (!m_st->isSubCue(ctx.cue))
+        if (w0 == QLatin1String("subgo") && std::all_of(subs.begin(), subs.end(), [this](quint32 id) {
+                return m_st->isLook(id); }) && !subs.isEmpty())
+        {
+            // On a cue's hit: Sub GO fires it in its turn, or skips it.
+            const QString how = r.word().toLower();
+            if ((!how.isEmpty() && how != QLatin1String("on") && how != QLatin1String("off")) || !r.atEnd())
+                error = tr("subgo [off]");
+            else
+                m_st->setHitsOnSubGo(subs, how != QLatin1String("off"));
+            res.message = how == QLatin1String("off") ? tr("Sub GO skips %1").arg(cueRunText(subs))
+                                                      : tr("Sub GO fires %1 in turn").arg(cueRunText(subs));
+        }
+        else if (!m_st->isSubCue(ctx.cue))
             error = tr("Select a sub-cue first (sub \"name\" makes one).");
         else if (!std::all_of(subs.begin(), subs.end(), [this](quint32 id) { return m_st->isSubCue(id); }))
             error = tr("Some of the cues selected are not sub-cues: select only sub-cues, or only cues.");
@@ -4664,6 +4795,100 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             m_st->setTargetRelease(ctx.cue, t, !now);
         }
     }
+    else if (isPageSetting(w0))
+    {
+        // The cue page's settings, tidy, cut (showtreecommandpage.cpp).
+        r.word();
+        const QString rest = r.src.mid(r.i).trimmed();
+        r.i = int(r.src.length());
+        error = runPageSetting(w0, rest, list, ctx, &res.message);
+        res.keepSelection = true;
+    }
+    else if (w0 == QLatin1String("bring") || w0 == QLatin1String("starthere"))
+    {
+        // The menu's Bring Into This Cue and Start Here Instead, on the
+        // layers carried into the selected cue.
+        r.word();
+        const QList<Target> ts = targets();
+        const bool bring = w0 == QLatin1String("bring");
+        if (ctx.cues.count() > 1)
+            error = oneAtATime(int(ctx.cues.count()));
+        else if (ts.isEmpty() || !r.atEnd())
+            error = r.atEnd() ? tr("%1 <groups>").arg(w0) : tr("Don't know “%1”.").arg(r.peek());
+        QList<quint32> lost;
+        for (const Target &t : ts)
+        {
+            QString why;
+            QList<quint32> from;
+            if (error.isEmpty() && !(bring ? m_st->bringIntoCue(ctx.cue, t, &why)
+                                           : m_st->startLayerHere(ctx.cue, t, &why, &from)))
+                error = why;
+            for (quint32 id : std::as_const(from))
+                if (!lost.contains(id))
+                    lost << id;
+            if (const Cue *c = m_st->cue(ctx.cue))
+                for (const Layer &l : c->layers)
+                    if (l.target == t)
+                        res.layer = l.id;
+        }
+        if (error.isEmpty() && !bring && !lost.isEmpty())
+            res.message = tr("%1; no longer in %2").arg(r.src, cueRunText(lost));
+    }
+    else if (w0 == QLatin1String("split") || w0 == QLatin1String("merge"))
+    {
+        // split · split Towers USTs · merge · merge Towers, USTs: the layers
+        // named, else those selected.
+        r.word();
+        const bool splits = w0 == QLatin1String("split");
+        QList<QPair<quint32, quint32>> refs;
+        QString why;
+        if (r.atEnd())
+            refs = selectedLayers(ctx);
+        else
+            for (quint32 lid : ownLayers(&why))
+                refs << qMakePair(ctx.cue, lid);
+        if (!why.isEmpty())
+            error = why;
+        else if (refs.isEmpty())
+            error = splits ? tr("Select a layer first (or: split <groups>).")
+                           : tr("Select the layers first (or: merge <groups>, <groups>).");
+        else if (splits)
+        {
+            int made = 0;
+            for (const QPair<quint32, quint32> &ref : std::as_const(refs))
+            {
+                QList<quint32> into;
+                if (!m_st->splitLayer(ref.first, ref.second, &into, &why))
+                {
+                    error = why;
+                    break;
+                }
+                made += int(into.count());
+                if (!into.isEmpty())
+                    res.layer = into.first();
+            }
+            res.message = tr("split into %1 layers").arg(made);
+            res.keepSelection = refs.count() > 1;
+        }
+        else if (refs.count() < 2)
+            error = tr("Merge takes two layers or more: select them, or merge Towers, USTs.");
+        else if (!std::all_of(refs.begin(), refs.end(), [&refs](const QPair<quint32, quint32> &ref) {
+                     return ref.first == refs.first().first; }))
+            error = tr("Merge takes the layers of one cue.");
+        else
+        {
+            QList<quint32> ids;
+            for (const QPair<quint32, quint32> &ref : std::as_const(refs))
+                ids << ref.second;
+            ctx.cue = refs.first().first;
+            res.layer = m_st->mergeLayers(ctx.cue, ids, &why);
+            if (res.layer == invalidId())
+                error = why;
+            res.message = tr("merged %1 layers").arg(refs.count());
+        }
+        ctx.layers.clear();
+        ctx.layer = res.layer;
+    }
     else if (w0 == QLatin1String("update"))
     {
         // update Towers dimmer Half (with a layer selected, update dimmer
@@ -5015,6 +5240,7 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
         if (pid == QLCPalette::invalidId() && ops->isManaged(have->id())
             && have->name().compare(name, Qt::CaseInsensitive) == 0)
             pid = have->id();
+    const int afterName = r.i;
     const QString op = r.word().toLower();
     res.keepSelection = true;
     if (op.isEmpty() || op == QLatin1String("edit"))
@@ -5071,6 +5297,34 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
             return fail(tr("Couldn't delete “%1”.").arg(name));
         res.message = uses.isEmpty() ? tr("deleted “%1”").arg(name)
                                      : tr("deleted “%1”, cleared from %2").arg(name, PaletteOps::usageSummary(uses));
+    }
+    else if (m_doc->palette(pid)->type() == QLCPalette::Effect && m_effectSettings.names && m_effectSettings.setEverywhere)
+    {
+        // palette Sinelon speed 2 size 40: the effect's settings, for every
+        // cue that plays it.
+        const QStringList known = m_effectSettings.names(pid);
+        r.i = afterName;
+        QStringList parts;
+        while (!r.atEnd())
+        {
+            const QString setting = r.name(known);
+            if (setting.isEmpty())
+                return fail(tr("“%1” has no setting “%2”. It has: %3.").arg(name, r.peek(), known.join(QStringLiteral(", "))));
+            QString value = m_effectSettings.values ? r.name(m_effectSettings.values(pid, setting)) : QString();
+            if (value.isEmpty())
+                value = r.quoted();
+            if (value.isEmpty())
+                value = r.word();
+            QString said;
+            const QString why = m_effectSettings.setEverywhere(pid, setting, value, &said);
+            if (!why.isEmpty())
+                return fail(why);
+            parts << said;
+        }
+        const QList<PaletteOps::Use> uses = ops->usage(pid);
+        res.message = tr("“%1” %2").arg(name, parts.join(QStringLiteral(", ")));
+        if (!uses.isEmpty())
+            res.message += tr(", wherever it plays: %1").arg(PaletteOps::usageSummary(uses));
     }
     else
         return fail(tr("palette <name> rename \"new\" | move <folder> | dup | delete | edit"));
@@ -5310,6 +5564,38 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
  * What may come next in a line of looks (the commands: CommandForm)
  ****************************************************************************/
 
+QStringList ShowTreeCommand::effectSettingNames(quint32 palette) const
+{
+    // Not one that reads as something else after an effect (`spread`, which
+    // is the layer's own; `fade`): palette <effect> spread sets that one.
+    QStringList out;
+    if (m_effectSettings.names)
+        for (const QString &n : m_effectSettings.names(palette))
+        {
+            const QString first = n.section(QLatin1Char(' '), 0, 0);
+            if (attributeKey(first).isEmpty() && !isTimingWord(first))
+                out << n;
+        }
+    return out;
+}
+
+QStringList ShowTreeCommand::effectSettingsIn(const Context &context) const
+{
+    QStringList out;
+    const CueList *list = m_effectSettings.names ? m_st->cueList(context.list) : nullptr;
+    const int at = list == nullptr ? -1 : list->indexOf(context.cue);
+    if (at < 0)
+        return out;
+    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    for (const ResolvedLayer &l : resolved.at(at).layers)
+        for (auto it = l.values.constBegin(); it != l.values.constEnd(); ++it)
+            if (isEffectKey(it.key()) && !it.value().look.none && !it.value().look.palettes.isEmpty())
+                for (const QString &n : effectSettingNames(it.value().look.palettes.first()))
+                    if (!out.contains(n, Qt::CaseInsensitive))
+                        out << n;
+    return out;
+}
+
 bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QStringList *out, int from) const
 {
     // Read @a head as run() would, word by word, and say what may come next.
@@ -5468,6 +5754,8 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                     for (const QString &m : colourMacroNames())
                         if (!out->contains(m, Qt::CaseInsensitive))
                             *out << m;
+                if (key == KeyEffectPrefix)
+                    *out += effectSettingsIn(context);
                 *out += plain;
                 return true;
             }
@@ -5492,7 +5780,47 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
             }
             if (aim && !r.name(stageTargetNames()).isEmpty())
                 continue;
-            if (!r.name(paletteNames(key)).isEmpty())
+            const bool named = !r.name(paletteNames(key)).isEmpty();
+            if (key == KeyEffectPrefix && m_effectSettings.names)
+            {
+                // Its settings, after its name or straight after effect.
+                QStringList known;
+                for (const QLCPalette *p : m_doc->palettes())
+                    if (isEffectKey(m_st->keyForPalette(p->id())))
+                        for (const QString &n : effectSettingNames(p->id()))
+                            if (!known.contains(n, Qt::CaseInsensitive))
+                                known << n;
+                bool any = named;
+                for (;;)
+                {
+                    if (r.atEnd() && any)
+                    {
+                        *out = effectSettingsIn(context) + attributeWords()
+                               + QStringList({ "fade", "delay", "curve" });
+                        return true;
+                    }
+                    const QString setting = r.name(known);
+                    if (setting.isEmpty())
+                        break;
+                    any = true;
+                    QStringList choices;
+                    for (const QLCPalette *p : m_doc->palettes())
+                        if (m_effectSettings.values && isEffectKey(m_st->keyForPalette(p->id())))
+                            for (const QString &v : m_effectSettings.values(p->id(), setting))
+                                if (!choices.contains(v, Qt::CaseInsensitive))
+                                    choices << v;
+                    if (r.atEnd())
+                    {
+                        *out = choices;
+                        return true;
+                    }
+                    if (r.name(choices).isEmpty() && r.quoted().isEmpty())
+                        r.word();
+                }
+                if (any)
+                    continue;
+            }
+            if (named)
                 continue;
             if (key == KeyColour && !r.name(colourMacroNames()).isEmpty())
                 continue;

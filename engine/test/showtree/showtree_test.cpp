@@ -9724,6 +9724,8 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     edge->setName("DS-Edge");
     edge->makeLine();
     m_doc->monitorProperties()->addStageTarget()->setName("Announcer");
+    m_doc->monitorProperties()->addBlockingSet("Apron number");
+    m_doc->crewCalls()->addStation("House");
     Scene *haze = new Scene(m_doc);
     haze->setName("Haze");
     m_doc->addFunction(haze);

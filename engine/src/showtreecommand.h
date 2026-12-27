@@ -404,7 +404,33 @@ public:
     typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
 
+    /** An effect's own settings (Speed, Size, Direction…) by the names its
+     *  rows show: `Steps effect speed 2`, `palette Sinelon speed 2`. They are
+     *  the script's, shown and read as the rows do, so the view's
+     *  (EffectTyped). Each set() returns why not ("" ok), @a said what the
+     *  setting is now ("Speed 2"). Without them, no setting is typed. */
+    struct EffectSettings
+    {
+        /** The settings of effect palette @a palette that can be typed. */
+        std::function<QStringList(quint32 palette)> names;
+        /** What setting @a name can be, when it is a list ("left", "right"). */
+        std::function<QStringList(quint32 palette, const QString &name)> values;
+        /** In the cue, on the layer: this cue's own from then on. @a made:
+         *  the one-off palettes this line has made so far. */
+        std::function<QString(quint32 cue, quint32 layer, const QString &key, const QString &name,
+                              const QString &value, QSet<quint32> *made, QString *said)> set;
+        /** On the palette, for every cue that plays it. */
+        std::function<QString(quint32 palette, const QString &name, const QString &value, QString *said)> setEverywhere;
+        /** The palette of the show that @a palette came from, else itself. */
+        std::function<quint32(quint32 palette)> source;
+    };
+    void setEffectSettings(const EffectSettings &settings) { m_effectSettings = settings; }
+
 public:
+    /** `replay`: the view's own Replay, of the row selected (@a layerOnly: the
+     *  layer alone); returns why not ("" ok). Without it, the engine's. */
+    void setReplayer(const std::function<QString(bool layerOnly)> &replayer) { m_replayer = replayer; }
+
     /** A group made per head type is named "<fixtures> · <type>" ("Mover ·
      *  Ring"): its type alone ("Ring") names it too, when one group only
      *  ends so and nothing else is called that. Short name (lower case) ->
@@ -547,6 +573,29 @@ private:
      *  cue plays (its own label added to @a where). Returns why not. */
     QString updateValue(const Context &ctx, const QList<ShowTree::Target> &targets, const ShowTree::Look &look,
                         QStringList *where);
+
+    // The cue page's settings and the layer menu's actions: showtreecommandpage.cpp
+    /** words()' rows for them. */
+    static QList<Word> pageWords();
+    static bool isPageWord(const QString &word);
+    /** One that runPageSetting() runs (not the layers' own: bring, starthere,
+     *  split, merge; nor replay). */
+    static bool isPageSetting(const QString &word);
+    /** For Tab after `palette <effect> …`: @a palette is the effect, and the
+     *  setting whose value comes next (empty: a setting does). */
+    QString effectSettingAt(const QString &head, quint32 *palette) const;
+    /** @a word, with @a rest of the line after it. @a said: what it did.
+     *  Returns why not ("" ok). */
+    QString runPageSetting(const QString &word, QString rest, const ShowTree::CueList *list, const Context &ctx,
+                           QString *said);
+    /** `call <station> …` (@a rest). */
+    QString runCall(QString rest, const ShowTree::CueList *list, const Context &ctx, QString *said);
+    QStringList blockingNames() const;
+    /** The settings of effect palette @a palette that can follow an effect. */
+    QStringList effectSettingNames(quint32 palette) const;
+    /** Those of the effects playing in the selected cue. */
+    QStringList effectSettingsIn(const Context &context) const;
+    QStringList stationNames() const;
     /** Reusable layers and cues by name: what `use` takes. */
     QStringList reusableNames() const;
     static QStringList keywords();
@@ -560,6 +609,8 @@ private:
     ShowTreeController *m_st;
     RecordChooser m_recordChooser;
     VcPageMaker m_vcPageMaker;
+    EffectSettings m_effectSettings;
+    std::function<QString(bool)> m_replayer;
 
     /** targetNames() while Tab reads one line from several starts. */
     mutable const QStringList *m_targets = nullptr;

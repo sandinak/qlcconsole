@@ -114,6 +114,7 @@
 #include "linespread.h"
 #include "effectdesigner.h"
 #include "effectrows.h"
+#include "effecttyped.h"
 #include "effectparamslider.h"
 #include "effectorigin.h"
 #include "lengthspinbox.h"
@@ -2316,6 +2317,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, quint32 hitId, QString *message) {
         return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
     });
+    m_commander->setEffectSettings(EffectTyped::settings(m_doc));
+    m_commander->setReplayer([this](bool layerOnly) { return replayTyped(layerOnly); });
     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
     // section 4): its questions, else the grammar above, unchanged.
     m_operations = new OperationRegistry(m_doc, m_commander);
@@ -17437,7 +17440,14 @@ bool ShowTreeView::runCommand(const QString &line)
         return true;
     }
 #endif
-    ShowTreeCommand::Result r = m_operations->runLine(line, ctx);
+    // A part of the show that is off says so, as its hidden row can't.
+    const bool off = !ShowFeatures::isOn(ShowFeatures::Blocking)
+                     && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
+    ShowTreeCommand::Result r;
+    if (off)
+        r.message = tr("Blocking is off for this show. Turn it on in View ▸ Workspace ▸ Tabs & Features….");
+    else
+        r = m_operations->runLine(line, ctx);
     // One line (docs/design/AI_ASSIST.md section 7): a line that isn't a
     // command is spell-checked here first, then (AI Assist on, Design) asked
     // of the assistant with the parser's error. Neither runs anything.
@@ -17448,7 +17458,7 @@ bool ShowTreeView::runCommand(const QString &line)
         ShowLevel::instance()->offer(r.levelKey, r.message);
         return false;
     }
-    if (!r.ok && r.help.isEmpty() && !r.needsQuotes)
+    if (!off && !r.ok && r.help.isEmpty() && !r.needsQuotes)
     {
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))

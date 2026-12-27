@@ -1599,7 +1599,10 @@ private:
     void boardReplay();
     /** Replay the cue selected, or only its layer @a layerId; docked, in
      *  the Workbench. */
-    void replayPicked(bool layerOnly);
+    /** @a reason: why there was nothing to replay goes there, not in a tooltip. */
+    void replayPicked(bool layerOnly, QString *reason = nullptr);
+    /** `replay` typed: why not ("" ok). */
+    QString replayTyped(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */

@@ -163,6 +163,7 @@
 #include "outputrulekeeper.h"
 #include "qlcpalette.h"
 #include "effectrows.h"
+#include "effecttyped.h"
 #include "effectrowsboard.h"
 #include <QElapsedTimer>
 #include "effectruns.h"
@@ -16586,6 +16587,82 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
                  ->effectParamValues().value("panRate"), kept);
 }
 
+/* An effect's rows, typed (UX-92): in the cue it is this cue's own copy, one
+   undo step however many settings the line has; on the palette, every cue. */
+void ShowTreeView_Test::anEffectsSettingsTyped()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.selectNode(c1));
+    QVERIFY2(view.runCommand("Pars effect Phaser"), qPrintable(view.commandMessage()));
+    const QString key = st->keyForPalette(fxId);
+    auto value = [&](quint32 cue, const char *param) {
+        QString text;
+        for (const EffectRows::Row &r : EffectRows::rows(m_doc, st->resolved(*st->cueList(list))
+                                                                     .at(st->cueList(list)->indexOf(cue)).layers.first(),
+                                                         key,
+                                                         st->resolved(*st->cueList(list))
+                                                             .at(st->cueList(list)->indexOf(cue)).layers.first()
+                                                             .values.value(key),
+                                                         QString(), {}))
+            if (r.id == QLatin1String(param))
+                return r.value;
+        return -1.0;
+    };
+    QCOMPARE(value(c1, "panRate"), 1.0);
+
+    // In cue 2, where it only tracks in: two settings, one step, this cue's.
+    QVERIFY(view.selectNode(c2));
+    const int steps = st->undoSteps().count();
+    const quint64 stamp = m_doc->paletteOps()->undoStamp();
+    QVERIFY2(view.runCommand("Pars effect Pan cycles per second 2.5 Tilt cycles per second 0.5"),
+             qPrintable(view.commandMessage()));
+    QCOMPARE(value(c2, "panRate"), 2.5);
+    QCOMPARE(value(c2, "tiltRate"), 0.5);
+    QCOMPARE(value(c1, "panRate"), 1.0);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QCOMPARE(st->undoSteps().count(), steps + 1);
+    QCOMPARE(m_doc->paletteOps()->undoStamp(), stamp);
+    QVERIFY(st->undoShared());
+    QCOMPARE(value(c2, "panRate"), 1.0);
+    QVERIFY(st->redoShared());
+    QCOMPARE(value(c2, "panRate"), 2.5);
+    // Named as it plays: its other settings stay.
+    QVERIFY(view.selectNode(c2));
+    QVERIFY2(view.runCommand("Pars effect Phaser Pan cycles per second 3"), qPrintable(view.commandMessage()));
+    QCOMPARE(value(c2, "panRate"), 3.0);
+    QCOMPARE(value(c2, "tiltRate"), 0.5);
+
+    // The palette's own: wherever it plays, said.
+    QVERIFY2(view.runCommand("palette Phaser Pan cycles per second 2 runs once"), qPrintable(view.commandMessage()));
+    QVERIFY2(view.commandMessage().contains("wherever it plays"), qPrintable(view.commandMessage()));
+    QCOMPARE(value(c1, "panRate"), 2.0);
+    QCOMPARE(EffectRunsMenu::settings(m_doc->palette(fxId)).runs, 1);
+    QCOMPARE(value(c2, "panRate"), 3.0);
+
+    // Out of its range, not one it has: said, nothing changed.
+    const int now = st->undoSteps().count();
+    QVERIFY(!view.runCommand("Pars effect Pan cycles per second 900"));
+    QVERIFY2(view.commandMessage().contains("from"), qPrintable(view.commandMessage()));
+    QVERIFY(!view.runCommand("palette Phaser wobble 2"));
+    QVERIFY2(view.commandMessage().contains("no setting “wobble”"), qPrintable(view.commandMessage()));
+    QCOMPARE(st->undoSteps().count(), now);
+    // Tab: its rows' names after effect.
+    ShowTreeCommand command(m_doc, st);
+    command.setEffectSettings(EffectTyped::settings(m_doc));
+    QStringList next;
+    QVERIFY(command.candidates("Pars effect", view.commandContext(), &next));
+    QVERIFY(next.contains("Phaser") && next.contains("Pan cycles per second"));
+}
+
 /* A cue that changed a setting for itself plays a fork that remembers its
    palette: the page offers to fold it back (its settings become the
    palette's, the cue plays the palette again: one undo step), and the
@@ -17933,9 +18010,15 @@ void ShowTreeView_Test::blockingOffIsAwayButStillPlays()
     QVERIFY(view.selectNode(st->cueList(list)->cues.at(1).id));
     QVERIFY(view.selectNode(c1));
     QCOMPARE(shown(), QStringList());
+    // Typed: it says where to turn it on, and changes nothing.
+    QVERIFY(!view.runCommand("blocking default"));
+    QVERIFY2(view.commandMessage().contains("Tabs & Features"), qPrintable(view.commandMessage()));
+    QCOMPARE(st->cueOwnBlocking(c1), apron);
 
     sf->setOn(ShowFeatures::Blocking, true);
     QTRY_COMPARE(shown(), all);
+    QVERIFY2(view.runCommand("blocking default"), qPrintable(view.commandMessage()));
+    QCOMPARE(st->cueOwnBlocking(c1), MonitorProperties::defaultBlocking());
 }
 
 /* The bar over the cue and layer pages: its buttons, on a line of their own

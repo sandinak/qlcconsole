@@ -228,6 +228,12 @@ static QString smallWordMeaning(const QString &command, const QString &word)
         { "time", "Seconds on each colour" },
         { "from", "Where it starts" },
         { "off", "Takes it away" },
+        { "blocking default", "The stage as it is set up" },
+        { "blocking track", "As in the cue before" },
+        { "call standby", "What its phone says to stand by" },
+        { "call go", "What it says at the GO" },
+        { "call none", "No call for that station" },
+        { "subgo off", "Sub GO passes it over" },
     };
     const char *text = meanings.value(command + QLatin1Char(' ') + word, nullptr);
     if (text == nullptr)
@@ -299,7 +305,8 @@ static bool fitsShow(const QString &slot)
 {
     static const QSet<QString> known { "cue", "groups", "parent", "fixture", "layer", "palette", "type", "attribute",
                                        "function", "list", "production", "song", "reusable", "hit", "folder", "hit folder",
-                                       "target", "mark", "stage area", "marker", "show", "colour", "word" };
+                                       "target", "mark", "stage area", "marker", "show", "colour", "word",
+                                       "blocking", "station", "setting" };
     return known.contains(slot) || slot.endsWith(QLatin1String(" palette"));
 }
 
@@ -425,6 +432,16 @@ CommandForm::Slot ShowTreeCommand::fitting(const QString &slot, const Context &c
                 for (const ShowMarker &m : show->markers())
                     s.names << m.label;
     }
+    else if (slot == QLatin1String("blocking"))
+    {
+        *kind = PlaceChoice;
+        s.names = blockingNames();
+    }
+    else if (slot == QLatin1String("station"))
+    {
+        *kind = PlaceChoice;
+        s.names = stationNames();
+    }
     else if (slot == QLatin1String("colour"))
         for (const TextColour &t : textColours())
             s.names << t.name.toLower();
@@ -476,7 +493,17 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading 
     // As the forms name them: <cue number> is <cue>.
     auto fits = [&](const QString &name) {
         ChoiceKind kind = WordChoice;
-        const CommandForm::Slot s = fitting(name, context, &kind);
+        CommandForm::Slot s = fitting(name, context, &kind);
+        if (name == QLatin1String("setting") || name == QLatin1String("value"))
+        {
+            // palette Phaser speed 2: that effect's.
+            quint32 effect = QLCPalette::invalidId();
+            const QString setting = effectSettingAt(head, &effect);
+            if (effect != QLCPalette::invalidId() && name == QLatin1String("setting") && m_effectSettings.names)
+                s.names = m_effectSettings.names(effect);
+            else if (!setting.isEmpty() && m_effectSettings.values)
+                s.names = m_effectSettings.values(effect, setting);
+        }
         slot.insert(name, s);
         kindOf.insert(name, kind);
         return s;
@@ -831,20 +858,22 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
 
     // --- The selected cue's layers, where lights stand.
     const bool bare = p.tokens.isEmpty();
+    const bool carried = p.first == QLatin1String("untrack") || p.first == QLatin1String("bring")
+                         || p.first == QLatin1String("starthere");
     if (p.lights && p.haveCue && p.key.isEmpty() && (bare || p.cueLayers || p.joined || p.last == QLatin1String("layer"))
         && p.first != QLatin1String("set") && !(p.first == QLatin1String("add") && !p.cueLayers))
     {
         int order = 0;
         for (const ResolvedLayer &l : show.cue.layers)
         {
-            if (l.target.isOpaque() && (!p.cueLayers || p.first == QLatin1String("untrack")
+            if (l.target.isOpaque() && (!p.cueLayers || carried
                                         || p.first == QLatin1String("add") || p.first == QLatin1String("remove")))
                 continue;
-            // untrack: only what is carried in.
-            if (p.first == QLatin1String("untrack") && l.own)
+            // untrack, bring, starthere: only what is carried in.
+            if (carried && l.own)
                 continue;
             // copy, delete, add, remove: a layer of the cue's own.
-            if (p.cueLayers && !l.own && p.first != QLatin1String("untrack") && p.first != QLatin1String("release"))
+            if (p.cueLayers && !l.own && !carried && p.first != QLatin1String("release"))
                 continue;
             Choice c;
             c.kind = LayerChoice;
@@ -1005,7 +1034,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
                 continue;
             }
             c.kind = p.key == KeyColour ? ValueChoice : WordChoice;
-            c.meaning = p.key == KeyColour ? tr("a slot of a colour ring") : smallWordMeaning(p.attribute, low);
+            c.meaning = p.key == KeyColour ? tr("a slot of a colour ring")
+                        : p.key == KeyEffectPrefix ? tr("a setting of the effect here") : smallWordMeaning(p.attribute, low);
             put(c, 5, given);
             continue;
         }
@@ -1060,7 +1090,9 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
         {
             c.kind = kind.value();
             c.meaning = c.kind != PlaceChoice ? nameWords(c.kind, n, context, show, &c.id)
-                        : reading.places.contains(QLatin1String("marker")) ? tr("a marker") : tr("on the stage");
+                        : reading.places.contains(QLatin1String("marker")) ? tr("a marker")
+                        : reading.places.contains(QLatin1String("station")) ? tr("a crew station")
+                        : reading.places.contains(QLatin1String("blocking")) ? tr("a blocking") : tr("on the stage");
             // In the show's own order.
             put(c, 2, given);
             continue;

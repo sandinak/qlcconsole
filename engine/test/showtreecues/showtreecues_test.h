@@ -52,6 +52,15 @@ private slots:
     void updateChangesItWhereItWasSet();
     void updateSaysWhatItCannotDo();
     void tabGoesOnAfterThem();
+    void pageSettingsTyped_data();
+    void pageSettingsTyped();
+    void pageSettingsSayWhatTheyCannotDo();
+    void crewCallsTyped();
+    void hitSettingsTyped();
+    void bringAndStartHereTyped();
+    void splitAndMergeTyped();
+    void cutTidyAndReplayTyped();
+    void tabOffersThePageSettings();
 
 private:
     ShowTreeCommand::Result run(const QString &line);

@@ -219,6 +219,7 @@ add_library(${module_name}
     effectfit.cpp effectfit.h
     effectorigin.cpp effectorigin.h
     effectrows.cpp effectrows.h effectrowsboard.h
+    effecttyped.cpp effecttyped.h
     effectparamslider.cpp effectparamslider.h
     attributesections.cpp attributesections.h
     effectrunsmenu.cpp effectrunsmenu.h

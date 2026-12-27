@@ -2783,12 +2783,16 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue 1.0.5 thru 1.0.8 Towers dimmer 50` · `cue 1.0.5 thru 1.0.8 fade 3` | Does what follows in each of those cues, and leaves the selection where it was ([Several cues at once](#several-cues-at-once)) |
 | `update Towers dimmer 50` · `update dimmer 50` | **Update Cue**: changes the value in the cue that set it, not in this one, and says which cue that was. The short one is for the layer selected |
 | `Steps effect Sinelon colour Red` | An effect, and its own colour |
+| `Steps effect speed 2` · `Steps effect Sinelon speed 2 size 40` | An effect's settings, by the names on its rows, for this cue only (it becomes the cue's own). `default` puts one back. A rate can be typed as the time one cycle takes: `speed 2s` |
+| `palette Sinelon speed 2 runs once` | The same on the effect's palette: every cue that plays it, and it says which. `runs loop`, `once` or a number |
 | `Towers gobo none` (or `off`) | None: off here |
 | `Towers gobo clear` | Clear: inherit again (`effect none` / `clear` covers every effect there) |
 | `Steps colour #33aa55` | Reuses the palette that plays exactly that, else makes one ([how](#values-you-pick-or-type)) |
 | `Steps dimmer 45` (or `45%`) | The same for a level, 0–100 |
 | `function Haze look, House lights` | Functions played as they are, a layer each |
 | `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
+| `bring Towers` · `starthere Towers` | On a layer the cue carries in (a grey row): **Bring Into This Cue**, or **Start Here Instead**, which says the cues that no longer have it |
+| `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
 | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
@@ -2796,6 +2800,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
 | `target Announcer to DSC` · `target Announcer to Podium` · `to home` · `to off stage` | The selected cue moves that [stage target](#target-moves) there, to a stage area or a mark of the show, and it stays until a cue moves it again. The line says how many cues change |
 | `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
+| `blocking Apron number` · `blocking default` · `blocking track` | The selected cue's **Blocking**: one of the show's, Default, or the cue before's. Cues can be named after it, as after every setting below: `blocking Apron number 0.0.3 thru 0.0.5` |
+| `fast` · `fast off` · `mix` · `mix off` · `venuefocus` · `venuefocus off` · `anchor` · `anchor off` | The cue page's ticks: **Fast: Next GO Never Held**, **Overlapping layers mix**, **Make this a venue focus cue**, a timecode **Anchor** |
+| `call House standby "House to half" go "House half"` · `call House none` | What that [crew station](show-control.md#crew-calls) is told at the cue. The part you don't type stays as it was |
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
@@ -2813,16 +2820,20 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
 | `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
 | `unlink` | **Unlink Here**: the selected layer (else cue) keeps what it is, as its own |
 | `detach` · `detach list` | The selected layer to a plain scene; the selected list to a plain chaser |
 | `convert` · `convert apply` | **Convert to Tracking**: what would change, in the help pane; then do it |
+| `tidy` | **Tidy Repeats** on the selected list: it plays as before |
+| `replay` | **Replay** of the selected cue, layer or hit |
 | `palette colour "Amber 2" #ffb000` · `palette dimmer "Half" 50 in "Levels"` | A **new palette** of that type (colour, dimmer, position, aim, beam, gobo, zoom, shutter, strobe, effect), valued and filed if you say so; it opens in the Look Editor |
 | `palette Amber rename "Amber 3"` · `move "01-Song"` · `move none` · `dup` · `edit` | Rename, file in a folder (or none), duplicate, open in the Look Editor |
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
+| `override` · `override off` · `subgo` · `subgo off` | The selected hits: **Override**, and whether **Sub GO** fires them in turn |
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
