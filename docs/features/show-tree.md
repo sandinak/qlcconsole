@@ -219,7 +219,7 @@ and field together.
 |---|---|
 | **Cue** | **Number**, **Name**, **Text colour** |
 | **Fades** | **In**, **Out**, **Curve** ([Fade curves and delays](#fade-curves-and-delays)); a hit's **Hold** |
-| **Cueing** | **Next cue plays on** (GO, or Auto-follow after a wait), **Then** ([Jump to another cue, or loop](#jump-to-another-cue-or-loop)), **Sub GO**. A hit's row is **Firing**: *Fired by*, **When**, **Control**, **Override** |
+| **Cueing** | **Next cue plays on** (GO, or Auto-follow after a wait), **Then** (go on to another cue, or loop: see [Tracking](#tracking)), **Sub GO**. A hit's row is **Firing**: *Fired by*, **When**, **Control**, **Override** |
 | **Blocking** | Where the stage targets stand from this cue on, with the feature on ([Blocking](#blocking)) |
 | **Links** | The controls that act at this cue, and **Make Reusable…** |
 | **Layers** | What is on stage in the cue. Drag a layer up or down to change the order |

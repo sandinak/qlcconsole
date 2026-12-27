@@ -17453,7 +17453,11 @@ void ShowTreeView_Test::theCuePageFitsWholeAtEverySizeAndLevel()
                     QVERIFY(view.selectNode(cue));
                     view.showCueTab(ShowTreeView::CueEditTab);
                     view.setCueMoreOpen(open);
+                    /* A row that wraps says so once it has its width, and the
+                       page is laid out again: judge it when that has run, not
+                       however far a busy machine got in 20 ms. */
                     QTest::qWait(20);
+                    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
                     const QString at = QString("%1%2, %3, %4 wide: ").arg(l.value(), open ? " with More open" : "",
                                                                          cue == hit ? "a hit" : "a cue")
                                            .arg(size.width());
