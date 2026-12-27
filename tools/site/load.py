@@ -65,6 +65,7 @@ NAV = [
             ("Keep them up to date", "/hardware/fixture-definitions/#keep-them-up-to-date"),
             ("Your inventory", "/hardware/fixture-definitions/#your-inventory")]),
         ("DMX out", "/hardware/#dmx-out", [
+            ("Stage networks", "/hardware/stage-networks/"),
             ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
             ("USB DMX interfaces", "/features/usb-dmx/"),
             ("OLA bridges", "/features/ola/"),
