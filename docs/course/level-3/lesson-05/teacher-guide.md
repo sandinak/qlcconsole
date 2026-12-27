@@ -57,7 +57,7 @@ Play the first minute of the song. Ask the class to clap at each change of secti
 1. **Connections ▸ Devices ▸ Show control & sync**: read the three rows aloud, then the Web access row. "These are the four ways the outside world reaches the show."
 2. On the start file, click the list, tick **Follow timecode**, and type one time. Show the Run tab's **at** on the row.
 3. If you have a timecode source (Branson's QLab laptop sending MTC, or an LTC clip into the audio input), start it: the Run tab's header shows the clock, the list goes to each cue as it passes, and under the list it says what is next and in how many seconds. Stop the clock and nothing moves; start it again and it carries on. Jump it back: nothing plays for the jump, and the cues after it play as the clock reaches them.
-4. Phone: **Show Settings**, tick **Allow GO from the phone Run page** (leave off afterwards), open **/run** on a phone from the QR beside **Web access**. Tap GO; the show moves. Tap Stop once: it asks again.
+4. Phone: **Settings ▸ Crew & Phones**, tick **Allow GO from the phone Run page** (leave off afterwards), open **/run** on a phone from the QR beside **Web access**. Tap GO; the show moves. Tap Stop once: it asks again.
 5. Pad: the Run tab's **Pad:** button to **Run**. Press A: nothing. Hold LB + RB for half a second: the light bar turns orange, **Pad: ARMED**, and it stays armed. Hold LT (the safety) and press A: GO. B is Back, X and Y the sub-cue GO and Back, and RT fires the armed hit: arm a hit on the cue and the Run tab names it under what GO plays (**Hit ▸** and its name), the footer's Pad chip too (**Pad: ARMED**, then the same line); the next pull lets it go (the line says *off*). Holding all four (LB + RB + LT + RT) stops everything: **Pad: STOPPED**, red, until you arm again. Hold LB + RB again to disarm. The pad never picks the list; the Run tab does.
 
 ## 3. Hands-on (20 min)
@@ -102,7 +102,7 @@ With Branson's QLab laptop on the show network: turn on **OSC in** or **MIDI Sho
 
 ## Answer key
 
-- **Exit ticket:** 1 — It lands on the beat every night and no one has to watch the music; the op is free to watch the stage. A person's GO is a little late and a little different each time. 2 — QLab's cues still say 1.0.2, and 1.0.2 is now a different look. The numbers are an address the sound op has written down. 3 — Timecode leaves it alone. GO still plays it: by hand, or by number from QLab. 4 — In File ▸ Show Settings…, **Allow GO from the phone Run page**. The show's PIN, if it has one, asked once per browser session. The student handout never carries the setting.
+- **Exit ticket:** 1 — It lands on the beat every night and no one has to watch the music; the op is free to watch the stage. A person's GO is a little late and a little different each time. 2 — QLab's cues still say 1.0.2, and 1.0.2 is now a different look. The numbers are an address the sound op has written down. 3 — Timecode leaves it alone. GO still plays it: by hand, or by number from QLab. 4 — In Settings ▸ Crew & Phones, **Allow GO from the phone Run page**. The show's PIN, if it has one, asked once per browser session. The student handout never carries the setting.
 
 ## How this lesson was checked
 

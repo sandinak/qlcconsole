@@ -147,7 +147,7 @@ is on. The pad rumbles once, long, only when the held press was its own: a
 Back held from a board (the PMJ, a FaderPort), a key or OSC never buzzes a
 pad nobody pressed. It stays a few seconds.
 
-Set the time in **Settings ▸ General ▸ Show Controls ▸ Double-GO guard**
+Set the time in **Settings ▸ Running ▸ Double-GO guard**
 (up to 5 s, in tenths): the longest a GO is held, and the whole window
 for Back, Sub GO, Sub Back and Stop. **Off** (0) turns it off. It belongs
 to this computer, not the show; a cue's **Fast** belongs to the show.
@@ -612,9 +612,9 @@ the microphone on the phone's keyboard and say it. Then press **NOTE**
   phone: take it back on the laptop.* Undo on the laptop does. In the
   Notes pane the note is by **Phone**.
 - A note changes the show but no output, so it works with **Allow GO from
-  the phone Run page** off. It needs a show PIN: set one in **File ▸ Show
-  Settings…**, and type it on the phone when the page asks. Without one
-  the box says *Set a show PIN (File ▸ Show Settings…) to send notes.*
+  the phone Run page** off. It needs a show PIN: set one in **Settings ▸
+  Operate & PIN**, and type it on the phone when the page asks. Without one
+  the box says *Set a show PIN (Settings ▸ Operate & PIN) to send notes.*
 - One note a second from a phone, up to 500 characters each. With the pad
   not walking, the page says so and keeps nothing.
 
@@ -737,7 +737,7 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 1. On the laptop, in the Show Tree, drop a colour palette (for example
    **Blue**, from the Library's palettes) on the first layer of the main
-   list's cue 2. In **File ▸ Show Settings…** set a PIN (for example
+   list's cue 2. In **Settings ▸ Operate & PIN** set a PIN (for example
    **4321**) and leave **Allow GO from the phone Run page** off (a note
    does not need it). On a phone, open the Run page (the QR code beside
    **Open:** in **Connections ▸ Devices ▸ Show control & sync ▸ Web
@@ -888,7 +888,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 If qlcconsole stops in the middle of a show without closing it — a crash,
 a force-quit, the battery or the power — open the same show again (with
-**Open the Last Show at Start** in Settings ▸ General it opens by itself)
+**Open the last show** in Settings ▸ Starting & Saving it opens by itself)
 and switch to **Operate**. The **Run** tab says where the show was:
 
 > The show was at cue 2.3.1 (Main) when it stopped. Load it?
@@ -1025,11 +1025,10 @@ apply.
 
 ### Set it up
 
-1. In qlcconsole: **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-   access**, tick **Start web access with this show** and **Reachable from
-   other devices on the network** (Companion on the same computer needs only
-   the first).
-2. **File ▸ Show Settings…**, tick **Allow GO from the phone Run page**.
+1. In qlcconsole: **Settings ▸ Network**, tick **Start web pages with this
+   show** and set **Every page opens on** to **The show's network only**
+   (Companion on the same computer needs only the tick).
+2. **Settings ▸ Crew & Phones**, tick **Allow GO from the phone Run page**.
    This is off in every show until you do. If the show has a PIN, you give it
    to Companion in the connection's settings.
 3. In Companion, **Settings ▸ Developer modules path**: the `tools` folder's
@@ -1126,12 +1125,14 @@ exported MIDI file) or a tap per section set the starts, and **ripple** /
 **stretch** shift everything after a cut. See [Song sections on the
 timecode](show-tree.md#song-sections-on-the-timecode).
 
-The page's **Web access** section starts the web server (the Virtual
-Console in a browser) whenever this show opens, on the port you pick; see
+The page's **Web access** section has the addresses to open, the Run page's
+QR code, and how it stands. **Web Pages in Settings…** goes to where it is
+turned on, **[Settings ▸ Network](settings.md#network)**: the web server (the
+Virtual Console in a browser) then starts whenever this show opens, on the
+port you pick; see
 [Web access saved with the show](other-improvements.md#web-access-saved-with-the-show).
-Who can reach it is the choice beside **Reachable from other devices**:
-**All networks**, **Show network only**, or **Show network when there, else
-all (testing)**, which answers on the show network only whenever this
+**Every page opens on** says who can reach it; **The show's network, else
+all** answers on the show network only whenever this
 computer is on it and on every network while it is not. **Status** says
 which in words, such as *Reachable from the show network only
 (172.18.2.0/24)* or *No show network: reachable from every network, for
@@ -1144,7 +1145,7 @@ lights, a follow spot, the fly rail. Each of those is a **crew station**,
 and its operator gets the calls on their own phone, beside the console's
 cue list.
 
-**Name the stations.** **File ▸ Show Settings ▸ Crew**: type a name
+**Name the stations.** **Settings ▸ Crew & Phones ▸ Edit…**: type a name
 (**House**, **Fly rail**, **Spot 1**) and **Add**: the station is in the
 show at once and its QR shows beside the list with the address it opens.
 Adding one starts web access if it is off, as the spotters' phones do:
@@ -1163,12 +1164,12 @@ meanwhile is let go.
 **Print Sheets…** makes a page for each phone user: see [A sheet for each
 phone user](#a-sheet-for-each-phone-user).
 
-**The phones' network.** The **Phones' network** row at the top of the Crew
-tab says which network the crew's and spotters' phones are on. It lists
-this computer's network interfaces with their address and subnet
-(*en7 · 10.20.0.1/24*), after **Automatic (show network, else all)**,
-which is what a show has until you pick one: the show network when this
-computer is on it, else every network. Pick the crew network and **Apply**:
+**The phones' network.** **Settings ▸ Network ▸ Phones join** says which
+network the crew's and spotters' phones are on. It lists this computer's
+network interfaces with their address (*en7, 10.20.0.1*), after
+**Automatic (the show's network)**, which is what a show has until you pick
+one: the show network when this computer is on it, else every network. The
+Crew and Hazards tabs say which it is. Pick the crew network:
 
 - the crew and spotter pages answer on this computer's address there, and
   every crew and spotter QR, its caption and the printed sheets use that address;
@@ -1180,7 +1181,7 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   subnet;
 - the Hazards tab uses the same setting and says where it is set; it has
   no picker of its own while a network is picked.
-- with **Show network only** (or Show network when there) and this
+- with **The show's network only** (or **The show's network, else all**) and this
   computer not on the show network but on the crew network, web access
   now starts on the crew network's address alone, for the phone pages;
   the console's own pages are then for this computer only. It never
@@ -1237,8 +1238,9 @@ apart from the house Wi-Fi and the rig:
 5. **Ideally a separate network port from Art-Net / sACN**: phone traffic
    never shares the rig's wire, and unplugging one never takes the other.
 
-Then pick that interface in **Show Settings ▸ Crew ▸ Phones' network**,
-**Apply**, and print the cards.
+Then pick that interface in **Settings ▸ Network ▸ Phones join**, type the
+Wi-Fi's name and password under it, and print the cards: each then has a code
+that joins the Wi-Fi beside the one that opens the page.
 
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;
@@ -1314,7 +1316,7 @@ button:
   within three seconds, the answer stands. Later than that, the phone asks
   again.
 - **A follow spot on a game controller** at the desk has no phone. Add a
-  station for its operator (**File ▸ Show Settings ▸ Crew**, *Follow
+  station for its operator (**Settings ▸ Crew & Phones ▸ Edit…**, *Follow
   spot*) and tick it by hand, or let them scan its QR and answer on their
   own phone.
 - **Ask Again** clears every answer and asks everyone. **End Check** stops
@@ -1325,18 +1327,18 @@ spotters still arm on their own phones, as ever.
 
 ### Check it on two phones
 
-1. Open a show with a cue list of at least three cues. In **File ▸ Show
-   Settings ▸ Crew** press **Set Crew PIN…** and type 4321 twice. Type
+1. Open a show with a cue list of at least three cues. In **Settings ▸
+   Crew & Phones ▸ Edit…** press **Set Crew PIN…** and type 4321 twice. Type
    **House**, **Add**, type **Fly rail**, **Add**. Expected, with no Apply:
    the list reads **House — phone: none** and House's QR shows beside it.
-2. Close Show Settings. In the Show Tree select the **second** cue, open its
+2. Close both windows. In the Show Tree select the **second** cue, open its
    **Notes** tab, press **Calls…**, type *House to half* under Standby and
    *House out* under GO on the **House** row, **OK**. The Calls row reads
    **House**.
-3. Phone 1: scan House's QR (Show Settings ▸ Crew, House selected). The page
+3. Phone 1: scan House's QR (Settings ▸ Crew & Phones ▸ Edit…, House selected). The page
    asks for the crew PIN; type 4321, **Unlock**. Expected: the header says
    **House**, the big box says **NO CALL**, and **COMING UP** lists *House
-   to half — cue 2*. Show Settings ▸ Crew now says **House — phone:
+   to half — cue 2*. Settings ▸ Crew & Phones ▸ Edit… now says **House — phone:
    connected**.
 4. Phone 2: scan **Fly rail**'s QR but do not give the PIN. Expected: only
    the PIN box; nothing of the show, not even the station's name.
@@ -1352,7 +1354,7 @@ spotters still arm on their own phones, as ever.
    shows **STANDBY** with a plain **Standing by** button again (not ✓), and
    the Run tab's NEXT row says **House — no ack**.
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
-   banner on the phone, and Show Settings ▸ Crew says **House — phone:
+   banner on the phone, and Settings ▸ Crew & Phones ▸ Edit… says **House — phone:
    none**.
 10. Turn phone 1's Wi-Fi back on and type the PIN on phone 2. On the
     **Run** tab press **Ready Check**. Expected: a blue *are you ready?* box
@@ -1364,10 +1366,12 @@ spotters still arm on their own phones, as ever.
 
 ### A sheet for each phone user
 
-**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+**Settings ▸ Crew & Phones ▸ Edit…** (or **Hazards**) **▸ Print Sheets…** makes a
 page to hand to each person with a phone, crew and spotters alike:
 
-- their **QR code** and the address it opens, and the **crew PIN**;
+- their **QR code** and the address it opens, and the **crew PIN**. With the
+  Wi-Fi's name set (**Settings ▸ Network ▸ Wi-Fi name**), a first code joins
+  the Wi-Fi and the second opens the page;
 - **what they do**, in your own words (type it in the window; it is kept
   with the show), then the buttons their phone has. A spotter's page names
   each hazard they watch, who else must clear it, and its clearance and

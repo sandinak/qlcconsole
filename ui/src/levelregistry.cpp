@@ -95,7 +95,7 @@ const QList<LevelRegistry::Row> &LevelRegistry::rows()
         makeRow("vc.design",            L::Standard, L::Grey, tr("Building Virtual Console pages by hand (Make VC Page builds them at Student)")),
         makeRow("vc.settings",          L::Standard, L::Grey, tr("The Virtual Console's settings")),
         // Settings
-        makeRow("settings.advanced",    L::Standard, L::Grey, tr("Settings ▸ Advanced")),
+        makeRow("settings.output",      L::Standard, L::Grey, tr("When lights come on by themselves (Settings ▸ Output)")),
         makeRow("settings.performance", L::Standard, L::Grey, tr("This computer's tuning (Settings ▸ Performance)")),
         makeRow("settings.ai",          L::Standard, L::Grey, tr("AI Assist's settings")),
         // Tabs (the Window menu names them)
@@ -109,7 +109,7 @@ const QList<LevelRegistry::Row> &LevelRegistry::rows()
                 QStringLiteral("Shows")),
         // Advanced (Q343): the effect script editor moves up from Standard.
         makeRow("effects.script",       L::Advanced, L::Fold, tr("Writing effect scripts")),
-        // ...and with it, Settings ▸ Advanced's Scripts and Effects boxes (Q343).
+        // ...and with it, Settings' Scripts and Effect scripts (Q343).
         makeRow("settings.scripts",     L::Advanced, L::Grey, tr("The script settings: which editor opens an effect script, "
                                                                  "and letting a show's scripts run programs")),
         /* Advanced's expert settings (Q343). The universe threads were

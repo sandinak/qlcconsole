@@ -69,7 +69,7 @@ private slots:
     void universeThreadsAreSavedPerComputer();
     void theMachineItemKnowsTheArchitecture();
     void batteryAndHeatAndThePi();
-    void wifiMattersMostWhenItCarriesDmx();
+    void wifiMattersOnlyWhenDmxCanGoOutByIt();
     void localNetworkOnlyWhenEveryOutputFails();
     void anOutputWaitingForItsNetworkIsNotSending();
     void screenLockFollowsKeepDisplayAwake();

@@ -590,7 +590,7 @@ A controller dropping out or coming back is announced, and warnings, refusals, "
 
 ### UX-54 Remote GO is off until the show allows it
 
-A GO from the phone or web page is refused until Show Settings allow remote GO, and the Operate PIN still applies.
+A GO from the phone or web page is refused until the show allows it (Settings ▸ Crew & Phones), and the Operate PIN still applies.
 
 - **Why:** 2026-11-03 (Q204).
 - **Check:** `appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt`, `appviews_test::aPinKeepsTheShowInOperate` (enforced)

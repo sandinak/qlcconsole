@@ -323,7 +323,7 @@ void HelpBrowser_Test::venueChecklistMatchesCode()
     for (const HouseRole::StandardCue &c : HouseRole::standardCues())
         QVERIFY2(flat.contains(c.name), qPrintable(c.name));
     // Lengths follow Settings > Units, never a hard-coded unit.
-    QVERIFY(flat.contains(QStringLiteral("Settings ▸ Units")));
+    QVERIFY(flat.contains(QStringLiteral("Settings ▸ Appearance ▸ Units")));
 }
 
 QTEST_MAIN(HelpBrowser_Test)

@@ -70,8 +70,8 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    flame or CO₂ jet (**Burst**) fires only while the spotter holds their
    **Hazard hold** button, pressed after you call them on standby (the
    footer shows the call; a button held down before it never counts).
-   Who spots each hazard is the show's: **File ▸ Show Settings ▸
-   Hazards** gives each hazard its list of spotters — the board operator,
+   Who spots each hazard is the show's: **Settings ▸ Hazards ▸
+   Edit…** gives each hazard its list of spotters — the board operator,
    people holding HOLD on their phones, or both — and **every** spotter
    on the list must hold before it fires, so a jet watched by two
    spotters needs both hands. Fog, haze and lasers (**Running**) run once
@@ -91,7 +91,7 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    cue that reaches a hazard the spotter hasn't let fire skips it, and the
    footer says so.
 
-8. **Settings** (⌘,) → **Advanced**: leave **"On when not in use"
+8. **Settings** (⌘,) ▸ **Output**: leave **"On when not in use"
    fixtures come on** at **When you switch to Operate**. Close Settings.
 9. Click the **Show Tree** tab (⇧⌘4), click the **Command** line, and type
    each line, then **Return**:

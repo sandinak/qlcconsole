@@ -197,6 +197,9 @@ void SystemTuning::probeHost(Probe *p, bool deep)
                 continue;
             hasAddress = true;
             p->wirelessAddresses << e.ip().toString();
+            for (const QString &dmx : std::as_const(p->dmxAddresses))
+                p->wirelessSharesDmxNetwork = p->wirelessSharesDmxNetwork
+                    || (e.prefixLength() > 0 && QHostAddress(dmx).isInSubnet(e.ip(), e.prefixLength()));
         }
         if (hasAddress && p->wirelessUp.contains(iface.name()) == false)
             p->wirelessUp << iface.name();
@@ -423,22 +426,51 @@ void SystemTuning::appendHostItems(const Probe &p, QList<Item> *items)
         Item it;
         it.key = QStringLiteral("wifi");
         it.title = tr("Wi-Fi");
-        it.what = tr("Wi-Fi holds packets back to save power and retries them on its own. "
-                     "Art-Net or sACN over Wi-Fi then arrives in bursts.");
+        const QString up = p.wirelessUp.join(QStringLiteral(", "));
+        const QString bursts = tr("Wi-Fi holds packets back to save power and retries them on its own. "
+                                  "Art-Net or sACN over Wi-Fi then arrives in bursts, and fades look jerky.");
         bool carriesDmx = false;
         for (const QString &address : p.dmxAddresses)
             carriesDmx = carriesDmx || p.wirelessAddresses.contains(address);
+        /* Wi-Fi being on is not a problem by itself: only when the DMX goes
+           out by it, or can (the owner, 2026-12-27: "if it's not a routing
+           issue what's the risk"). An output keeps to its own network, so
+           it can move only to a Wi-Fi on the same one. */
         if (p.wirelessUp.isEmpty())
         {
             it.status = Good;
+            it.what = bursts;
             it.state = tr("no Wi-Fi in use");
+        }
+        else if (!carriesDmx && p.dmxAddresses.isEmpty() && p.networkOutputs > 0)
+        {
+            it.status = Advice;
+            it.what = bursts;
+            it.state = tr("on: %1. Nothing is being sent yet, so where the DMX will go isn't known").arg(up);
+        }
+        else if (!carriesDmx && p.dmxAddresses.isEmpty())
+        {
+            it.status = Good;
+            it.what = tr("Nothing to do: this show sends no DMX over a network, so Wi-Fi can't slow it.");
+            it.state = tr("on: %1. No network DMX in this show").arg(up);
+        }
+        else if (!carriesDmx && !p.wirelessSharesDmxNetwork)
+        {
+            it.status = Good;
+            it.what = tr("Nothing to do: this show's DMX leaves by the cable, and Wi-Fi is on another network, so "
+                         "DMX can't move over to it.");
+            it.state = tr("on, not carrying DMX: %1").arg(up);
         }
         else
         {
             it.status = CanImprove;
             it.important = carriesDmx;
-            it.state = carriesDmx ? tr("carrying DMX: %1").arg(p.wirelessUp.join(QStringLiteral(", ")))
-                                  : tr("Wi-Fi up: %1").arg(p.wirelessUp.join(QStringLiteral(", ")));
+            it.what = carriesDmx ? bursts
+                                 : bursts + QLatin1Char(' ')
+                                       + tr("Wi-Fi and the cable are on the same network here: if the cable isn't "
+                                            "ready when the show opens, DMX can leave by Wi-Fi instead.");
+            it.state = carriesDmx ? tr("carrying DMX: %1").arg(up)
+                                  : tr("on the same network as the cable: %1").arg(up);
             if (p.os == OsLinux)
             {
                 QStringList cmds;

@@ -622,16 +622,20 @@ Wi-Fi — must not put show traffic on it. Each show can say which networks
 its output belongs on, its **rig networks**, and network output then goes
 out only from this computer's interfaces on them.
 
-Set them in **Settings → General → Network**: **This show's rig networks** takes one
+Set them in **Settings ▸ Show Network**: **Networks** takes one
 or more IPv4 networks, separated by commas (for example 172.18.0.0/20).
 They are checked as you type — an address without its /size, or anything
-that isn't an IPv4 network, is pointed out in red and OK waits until it
-reads right — and they are saved with the show. A show that has none but
+that isn't an IPv4 network, is pointed out in red and the show keeps the
+networks it had until it reads right — and they are saved with the show. A show that has none but
 already has network patches offers the networks its patches were saved
 with (the grey example in the box, and **Use These**); nothing is filled in
 until you say so.
 
-While **Only transmit on rig networks** is on (it is unless you turn it
+**Settings ▸ Network** draws it: which universe goes out where, what is held,
+and, on a network that isn't the show's, **Allow DMX on …** to add it
+([Settings](settings.md#network)).
+
+While **Only send on the show's network** there is on (it is unless you turn it
 off; it is a setting of this computer, not the show), every Art-Net,
 E1.31 (sACN), OSC, WLED and DDP output is checked:
 
@@ -651,14 +655,14 @@ E1.31 (sACN), OSC, WLED and DDP output is checked:
 The footer says so in red, beside the readiness chip: **"Output held — not
 on the rig network (172.18.0.0/20). Connected: en0 10.4.12.7"** — the
 show's networks and where this computer actually is. Hover it for each
-universe and why; click it to open the setting. In Devices a held patch
+universe and why; click it for the picture of what
+goes where, with the way out. In Devices a held patch
 reads "held: … — kept, resumes on the rig network".
 
-**Transmit Anyway, This Session…** (in the same place) lets output go out
+**Send Anyway…** (in Settings ▸ Network) lets output go out
 wherever this computer is, after asking. It lasts until qlcconsole quits or
 another show is opened, is never saved, and the footer says "Transmitting
-anyway" the whole time; the same button then reads **Check the rig network
-again**.
+anyway" the whole time; the same button then reads **Check the Network Again**.
 
 A show with **no rig networks** set transmits as it always did, with an
 amber footer note suggesting you set them. Turning the check off shows an

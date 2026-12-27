@@ -56,7 +56,7 @@ circuits come in with their
 
 - **Relays**: Switch (relay), Ignore Blackout, Ignore the Grand Master,
   On when not in use. They come on when you switch to Operate; **Settings
-  ▸ Advanced ▸ Output** (saved with the show) can make it when the show
+  ▸ Output** (saved with the show) can make it when the show
   opens instead.
 - **House, work and backstage**: Ignore Blackout, Ignore the Grand Master.
 - **GM exempt** (`$$Options X`): Ignore the Grand Master.

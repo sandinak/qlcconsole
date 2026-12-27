@@ -225,7 +225,7 @@ public:
      *  Design. Kept for the session. */
     bool previewScreensOnly() const { return m_screensOnly; }
     void setPreviewScreensOnly(bool on);
-    /** Settings ▸ Show Tree ▸ "Preview in Design": "stage" (default: On
+    /** Settings ▸ Editing ▸ "Preview in Design": "stage" (default: On
      *  stage), "screens" (Screens only) or "auto" (Screens only while a
      *  list runs for real, On stage when none does; a click on the bar
      *  holds until the next start or stop). */

@@ -104,7 +104,7 @@ private slots:
     /** "set the h,w,d by the configured measurement type": one Settings
      *  entry, kept for the person, read by the fixture editor too. */
     void settingsChoosesTheUnits();
-    void settingsAdvancedHoldsAutoOpen();
+    void settingsOutputHoldsAutoOpen();
     void reopenLastShowDecision();
     void theUpdateChannelsAreStableAndBeta();
     void reopenLastShowCheckboxRoundTrips();
@@ -290,10 +290,10 @@ private slots:
     /** Q81: renaming a fixture in the Fixtures tree (Return, type, Return)
      *  is a rig undo step: Edit ▸ Undo puts the old name back. */
     void renamingAFixtureInTheTreeIsARigStep();
-    /** Settings ▸ Advanced ▸ Output: when "On when not in use" fixtures
+    /** Settings ▸ Output: when "On when not in use" fixtures
      *  come on -- OK sets the show's choice (saved with it), Cancel leaves
      *  it. */
-    void settingsAdvancedHoldsOnWhenNotInUse();
+    void settingsOutputHoldsOnWhenNotInUse();
     /** Board Q417 A: Settings ▸ Advanced has no Game controllers group
      *  (the Controller Test is a page of Control ▸ Control Surfaces…). */
     void settingsHasNoControllerTest();
@@ -319,7 +319,7 @@ private slots:
     /** The DMX Monitor (QLC+ 4's Monitor) opens from Classic's toolbar and
      *  View, and shows each patched fixture's channels. */
     void theDmxMonitorIsInClassic();
-    /** Settings ▸ General ▸ Start new shows in the Classic view. */
+    /** Settings ▸ Starting & Saving ▸ Start new shows in the Classic view. */
     void newShowsCanStartInClassic();
     void qlcPlus4SettingsAreBroughtOverFromSettings();
     /** A .qxw save holding what QLC+ 4 drops says so once, after saving. */

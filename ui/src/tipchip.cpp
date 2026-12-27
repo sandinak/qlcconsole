@@ -216,5 +216,5 @@ void TipChip::turnOffTips()
     close(true);
     Tips::instance()->setEnabled(false);
     if (QStatusBar *bar = qobject_cast<QStatusBar *>(parentWidget()))
-        bar->showMessage(tr("Tips are off. View ▸ Tips or Settings ▸ General turns them back on."), 10000);
+        bar->showMessage(tr("Tips are off. View ▸ Tips or Settings ▸ Appearance turns them back on."), 10000);
 }

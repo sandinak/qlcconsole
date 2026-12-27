@@ -80,7 +80,7 @@ public:
      *  number of milliseconds (tick() is in ms, and every fade adds it up;
      *  60 Hz would make each frame 16 ms and every fade 4% slow). */
     static QList<uint> frameRates();
-    /** The rates Settings ▸ Advanced ▸ Engine offers (a subset of
+    /** The rates Settings ▸ Performance ▸ Engine offers (a subset of
      *  frameRates()). */
     static QList<uint> offeredFrameRates();
     /** @p hz, or the nearest of frameRates() (50 for 0). */

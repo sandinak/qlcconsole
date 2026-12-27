@@ -57,7 +57,7 @@ private slots:
     void mscOnOneChosenInput();
     void theRowsInConnectionsDevices();
     /** Web access, the show's own setting: edited here, its state shown. */
-    void theWebAccessBoxEditsTheShow();
+    void theWebAccessBoxSaysHowItStands();
     void theQrCodeReadsBackAsTheAddress();
     void theWebBoxShowsTheRunPageAsAQrCode();
     void theQLabOutBoxEditsTheShow();

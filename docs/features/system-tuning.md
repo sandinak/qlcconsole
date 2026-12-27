@@ -21,7 +21,7 @@ that compute and send each universe: **Standard** (ordinary threads),
 **Responsive** (macOS: a higher quality of service) or **Real-time**
 (macOS: a time-constraint thread; Linux: real-time priority, when the user
 may have it). It is saved on this computer, not in the show, and applies
-when you press OK. Real-time is the default on macOS and Linux; Windows has
+at once. Real-time is the default on macOS and Linux; Windows has
 no choice yet. On a Mac, a very large show runs as Standard even when this
 is set to Real-time, because that many real-time threads would hold up the
 DMX timer. The limit depends on the Mac's performance cores: 905 universes
@@ -44,9 +44,9 @@ An item marked **●** is important: the footer says so during Operate.
 The app never changes a system setting that needs an administrator, and
 never asks for a password. Those are yours to do, with the command shown.
 
-## The engine (Settings ▸ Advanced, Advanced level)
+## The engine (Advanced level)
 
-At the **Advanced** level, **Settings ▸ Advanced ▸ Engine** sets two
+At the **Advanced** level, **Settings ▸ Performance ▸ Engine** sets two
 things for this computer, and both take effect the next time the app
 starts (the engine never changes its frame mid-show):
 

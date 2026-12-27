@@ -1868,11 +1868,11 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
         return QString();
 
     /* Teaching mode: nothing real leaves the computer until the teacher
-       allows it (File ▸ Show Settings). */
+       allows it (Settings ▸ Teaching). */
     if (m_teachingHold && (isNetworkOutput(lineName, params)
                            || isLocalHardwareOutput(lineName, params, plugin)))
         return m_teachingShowHold
-            ? tr("Teaching mode holds real output (File \342\226\270 Show Settings allows it)")
+            ? tr("Teaching mode holds real output (Settings \342\226\270 Teaching allows it)")
             : tr("Rehearse holds real output until the rehearsal ends");
     if (rigGateActive() == false)
         return QString();

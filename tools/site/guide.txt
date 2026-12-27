@@ -154,7 +154,8 @@ troubleshooting/symptoms | Troubleshooting by symptom | @trouble-index
 = Reference | Every key, every setting, and the words the app uses. | keys
 keys | Keyboard and mouse | shortcuts.md
 glossary | Glossary | glossary.md
-workspace | The window, the footer and settings | other-improvements.md@intro other-improvements.md#window-menu other-improvements.md#the-footer-chip-by-chip other-improvements.md#readiness-footer other-improvements.md#cloud-storage other-improvements.md#advanced-settings
+settings | Settings | settings.md other-improvements.md#auto-open-shutters
+workspace | The window and the footer | other-improvements.md@intro other-improvements.md#window-menu other-improvements.md#the-footer-chip-by-chip other-improvements.md#readiness-footer other-improvements.md#cloud-storage
 updates | Software updates | updates.md
 ~ definition-updates
 ~ effects/script-api

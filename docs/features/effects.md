@@ -1114,7 +1114,7 @@ shows the look's heads where they stand, coloured by phase (the same colour
 is the same moment in the cycle; a cross marks the target).
 
 On **Stage Shape**: **Size** (the shape's radius) and **Height** are lengths,
-shown and typed in the unit Settings ▸ Units picks; a closed shape gives each head its phase as its place
+shown and typed in the unit Settings ▸ Appearance ▸ Units picks; a closed shape gives each head its phase as its place
 round the outline (amount 1 = evenly round it once); a **Line** runs the
 heads end to end at amount 1. Any direction works: *reverse* walks them the
 other way round, *centre out* / *ends in* and **wings** pair heads up on

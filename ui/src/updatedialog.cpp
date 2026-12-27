@@ -129,10 +129,10 @@ void UpdateDialog::refresh()
     const UpdateInstaller::Method how = UpdateInstaller::method(&why);
     QString busy;
     const bool safe = m_manager->canInstallNow(&busy);
-    // The show hold (Settings > Software Update): nothing downloads or installs.
+    // The show hold (Settings ▸ Updates & Security): nothing downloads or installs.
     const QString held = UpdateChecker::holdReason();
     const QString heldHint = tr("%1 Nothing is downloaded or installed until then; "
-                                "the dates are in Settings > General > Software Update.").arg(held);
+                                "the dates are in Settings ▸ Updates & Security.").arg(held);
 
     m_install->setVisible(false);
     m_install->setEnabled(true);

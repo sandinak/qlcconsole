@@ -36,7 +36,7 @@ teacher says. It can be turned into a deck as it is.*
 
 ## 5. When the relay comes on
 
-- Settings ▸ Advanced ▸ Output: **When you switch to Operate** (our
+- Settings ▸ Output: **When you switch to Operate** (our
   choice) or **When the show opens**.
 
 ## 6. Your turn

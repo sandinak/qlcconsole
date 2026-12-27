@@ -199,7 +199,7 @@ void FocusMenu::fill(QMenu *menu, Doc *doc, QWidget *parent, const std::function
         VenueMenu::fill(venuesMenu, doc, parent);
     }
 
-    /* Teaching mode (File, Show Settings) shows the scramble practice; a
+    /* Teaching mode (Settings ▸ Teaching) shows the scramble practice; a
        show that is not a teaching show doesn't list it. */
     if (doc->teachingSettings()->enabled() && calls)
     {

@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 ## Why
 
@@ -627,7 +627,7 @@ head swings its pan right round whatever the turn. So a follow spot on a
 front truss just inside the grid still counts as out front, and a head
 whose seam is within 10° of the stage's edge counts as on it. The turn never changes on its
 own: not when a calibration is nudged, the head moves a little, the grid
-is resized or Settings ▸ Units changes. The app looks at it only at clear
+is resized or Settings ▸ Appearance ▸ Units changes. The app looks at it only at clear
 moments in Design — a head placed or dragged on the plot, a position typed
 in Fixture Properties, a fixture patched for the first time out of the
 inventory — and changes it then only when the stage now crosses the seam,
@@ -849,7 +849,7 @@ and right is their right. Nobody turns the picture round in their head.
   Each one sets where they stand, which way they face and a usual eye
   height. Change **facing** in 15° steps for an operator who stands at an
   angle (0° looks upstage, 90° toward stage left), and **eye** for their
-  height above the stage floor, in the unit **Settings → Units** picks. The
+  height above the stage floor, in the unit **Settings ▸ Appearance ▸ Units** picks. The
   row says whose it is: *For DUALSHOCK 4 in Main Hall*.
 - **From the pad**: hold the **left stick click (LS, L3)** and push either
   stick toward centre stage as you stand, then let go of the click. The
@@ -891,11 +891,11 @@ Where you see it:
 ### How fast, and how fine
 
 A follow spot moves at the speed its look sets, measured on the stage, in
-the unit **Settings → Units** picks. Open the Followspot effect (Build's
+the unit **Settings ▸ Appearance ▸ Units** picks. Open the Followspot effect (Build's
 Workbench, or the cue's layer in the Show Tree):
 
 - **Top Speed** -- how fast the subject moves with the left stick pushed
-  all the way: a brisk walk by default (6 ft/s, shown in your Settings ▸ Units). Raise it for a
+  all the way: a brisk walk by default (6 ft/s, shown in your Settings ▸ Appearance ▸ Units). Raise it for a
   dancer who runs, lower it for a lecture. It takes a speed typed in any
   unit (6 ft/s, 1.8 m/s).
 - **Fine Stick** -- the right stick moves the subject too, at this share of
@@ -941,7 +941,7 @@ plays, a step at a time: the **Framing Size** ten points a step, the
 the **Beam Angle** a degree or more. Never past what the lenses can do:
 when every head is at its widest (or narrowest) the footer says so --
 *◎ Follow: … · stick · Width 9' (widest)* -- and the pad goes no further
-that way. The footer says the size in the unit **Settings → Units** picks
+that way. The footer says the size in the unit **Settings ▸ Appearance ▸ Units** picks
 (*Waist Up 110%*, *Width 4' 6"*, *Beam 13°*). It is for the run.
 **Save Positions** (enabled by the pad's change alone) keeps it in the look
 it was made on -- the Workbench's, or a running cue's -- as one undo step:
@@ -981,7 +981,7 @@ Where you can see it:
 - **The Show Tree**: **follow** under Flags on the cue and its layer, lit
   green while it follows.
 
-Person Height, Width on Subject and the footer's size show in the unit **Settings → Units**
+Person Height, Width on Subject and the footer's size show in the unit **Settings ▸ Appearance ▸ Units**
 picks (5' 7" in feet), and take a length typed in any unit: 5' 6", 5.5 ft,
 66 in, `1.676 m`. So do the target editor's heights.
 

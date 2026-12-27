@@ -64,8 +64,8 @@ qlcconsole -f -o show.qlcc          # full screen, as QLC+ 4's -f ("-f resize" f
 qlcconsole -h                       # every option
 ```
 
-To start on the show you had open last, tick **Settings ▸ General ▸ Open
-the Last Show at Start** (this computer's, off at first). It opens the top
+To start on the show you had open last, tick **Settings ▸ Starting & Saving ▸ Open
+the last show** (this computer's, off at first). It opens the top
 of **File ▸ Open Recent**; a show named with **-o** is opened instead.
 Hold **Shift** while the app starts to skip it once, for a show that will
 not load. If that show has moved or been deleted, the footer says **Last
@@ -83,7 +83,7 @@ starting in that folder. The show already open stays as it is, and
 nothing is written.
 
 Web access is off unless started with **-w** or the show asks for it
-(**Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**), and
+(**Settings ▸ Network ▸ Start web pages with this show**), and
 listens on this computer only unless told otherwise; see
 [Web access](other-improvements.md#web-access) for reaching it from a
 tablet and setting up users.
@@ -121,7 +121,7 @@ tablet and setting up users.
   changes, its recovery copy. **Save As** to another folder copies the
   pictures there with the new show.
 - **Autosave** writes a recovery copy every 5 minutes while there are
-  unsaved changes (**Settings ▸ General ▸ Autosave**: on or off, 1 to 60
+  unsaved changes (**Settings ▸ Starting & Saving ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
   the time. For a show never saved, the next launch offers to **recover
   the unsaved work**. For a saved show the copy is *Show*.qlcc.autosave
@@ -222,15 +222,14 @@ older version ends on any of these signals without saving.
 
 ### Show settings
 
-**File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on four tabs: **General** (below),
-**Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)) — **Crew**, the crew
-stations' phones ([Crew calls](show-control.md#crew-calls)) — and **Hit
-Buttons**, which button plays which hit ([Hit
-buttons](show-control.md#hit-buttons)). It's only open
-in Design; running the show, the other three tabs open to read (the
-footer's Hazards chip, the Run tab's **Spotters…**).
+**File ▸ Show Settings…** opens [Settings](settings.md) at the pages that are
+saved with the show, not on this computer: opening in Operate and the
+[PIN](settings.md#operate--pin), the hazards and who watches them
+([Spotters](fixture-manager.md#spotters)), the crew stations' phones ([Crew
+calls](show-control.md#crew-calls)), output, the show's networks, its tabs and
+features, and [Teaching mode](teaching.md). While the show runs in Operate
+they open to read. Which button plays which hit is in **Control Surfaces**
+([Hit buttons](show-control.md#hit-buttons)).
 
 The File menu is in four groups: opening a show (**New**, **New from
 Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
@@ -239,34 +238,6 @@ Settings…** and **Upgrade This Show…** while the
 show has something to upgrade); then **Settings** and **Quit** (in the
 qlcconsole menu on a Mac). This computer's boards and desk are **Control ▸
 Control Surfaces…**, first in the Control menu.
-
-- **Open this show in Operate**: opening the show goes straight to
-  Operate, ready to run, as the **-p** command-line option does.
-- **Set PIN…**: a PIN of 4 to 8 digits, for phones, Teaching mode and
-  unlocking the patch. **Change PIN…** and **Remove PIN** ask for the
-  current PIN first. A PIN alone never holds you in Operate.
-- **Going back to Design asks for the PIN**: off until you tick it, and
-  only for a show with a PIN. Leaving Operate for Design or Rehearsal
-  (the mode button, the footer switch, Control ▸ Design, ⌘F12) then asks
-  for the PIN, and Live Edit is off. Use it to keep a running show safe
-  from a curious click at the desk: a school concert, a lobby left
-  running. Shows saved before this was off by default open with it off.
-  The web page's Design / Operate toggle asks for the PIN, on this
-  computer, whenever the show has one.
-- **Allow GO from the phone Run page**: web access serves a Run page for
-  a phone or tablet (see [The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
-  Off in every show until you tick it; with a PIN set, the page asks for
-  the PIN once per session.
-- **Teaching mode**: marks the show as a classroom show, for students. The
-  same PIN guards turning it off. See [Teaching mode](teaching.md).
-
-The PIN is kept in the show file as a salted hash, not as the digits. It
-stops a click, not someone who edits the show file. Keep a copy of the show
-without the PIN, in case it's forgotten. Changes apply when you press OK,
-except what a phone needs: the PIN (**Set PIN…**, **Remove PIN**), a
-spotter or crew station added, the phones tick and **New QR** take effect
-at once, each its own step. **⌘Z** in the window takes back the last;
-**Cancel** takes back every one.
 
 ### Choosing a computer
 
@@ -344,7 +315,7 @@ The measurements, charts and method are on the
    chip that loses its room shrinks to its icon before it goes. The mode
    is the top bar's one **Design** / **Operate** button, not a footer chip.
 
-**Settings ▸ General ▸ Show Controls** can put the show controls in the status bar
+**Settings ▸ Appearance** can put the show controls in the status bar
 instead, at its right end beside Ready and the other show chips: the top
 is then the tab's own tools alone. It changes at once, no restart, and the
 shortcuts are the same either way (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux) Stop all, ⌘F12 Design / Operate).
@@ -377,7 +348,7 @@ can do. **Design** is for building: you see what you make, and nothing
 you didn't start runs. **Operate** is for the show: it runs for real and
 the things that could spoil it are locked. Switch with **⌘F12**, the top
 bar's mode button or the footer's mode chip; a show can
-open straight into Operate (**File ▸ Show Settings ▸ Open this show in
+open straight into Operate (**Settings ▸ Operate & PIN ▸ Open this show in
 Operate**, or **-p**).
 
 | | Design | Operate |
@@ -387,7 +358,7 @@ Operate**, or **-p**).
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
-| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
+| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ Control Surfaces) |
 | Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
@@ -412,7 +383,7 @@ colour of its own.
 
 - **As in Operate:** the cue lists own the stage; boards, pads, the phone,
   triggers and the Virtual Console are live; show-only fixtures fire from
-  the show; the patch, fixtures, universes and Show Settings are locked.
+  the show; the patch, fixtures, universes and the show's settings are locked.
 - **As in Design:** picking a cue in the Show Tree or the Workbench shows
   it on the rig (a GO takes the stage back, as in Design), and every cue,
   look, timing and note edit works. **Stop List** takes one press, and a
@@ -500,11 +471,11 @@ to a class carries its level to every student's computer.
 - **Standard** — every qlcconsole tool. A show made before levels opens
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
-  **Script ▾** (writing your own effect scripts) is here, and so are
-  Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
-  Standard, with the level in their tooltip), with its **Engine** box
-  (frame rate, output thread priority, Copy Engine Diagnostics:
-  [system-tuning.md](system-tuning.md#the-engine-settings--advanced-advanced-level)).
+  **Script ▾** (writing your own effect scripts) is here, and so are three
+  boxes in Settings (greyed at Standard, with the level in their tooltip):
+  Editing's **Effect Scripts**, Updates & Security's **Scripts** and
+  Performance's **Engine** (frame rate, output thread priority, Copy Engine
+  Diagnostics: [The engine](system-tuning.md#the-engine-advanced-level)).
   The Show Tree's layer rows show the raw value beside a palette's name
   (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
@@ -594,7 +565,7 @@ marks the show changed, but it isn't an undo step. QLC+ ignores it when it
 opens the file. A show saved without a view opens in **Classic QLC+** if
 it is an old QLC+ show with no Show Tree, and in **qlcconsole** otherwise.
 A new show, and the first launch, start in **qlcconsole** — or in
-**Classic QLC+** with **Settings ▸ General ▸ Start new shows in the
+**Classic QLC+** with **Settings ▸ Starting & Saving ▸ Start new shows in the
 Classic view** ticked (this computer's setting, off at first; a show you
 open keeps its own view). **View ▸ Workspace** is the one place to change
 a show's view.
@@ -729,8 +700,8 @@ faster way to do what you just did, with **Show Me**, **Got It** and **⋯**.
 - **Got It** puts it away for good. **Show Me** takes you to the place it
   means. **⋯ ▸ Don't Show This Tip** turns that one off, and
   **⋯ ▸ Turn Off Tips** turns them all off.
-- **View ▸ Tips** turns tips on and off. **Settings ▸ General ▸ Tips** is the
-  same switch, with **Show Tips Again** (every tip you've seen or turned off
+- **View ▸ Tips** turns tips on and off. **Settings ▸ Appearance ▸ Tips** is the
+  same switch, with **Show Again** (every tip you've seen or turned off
   can show again, and the offers you answered "Never" to ask again) and
   **All Tips…** (every tip at once, each with its own box).
 - A tip never pops up over a dialog or a notice, and at most one shows every

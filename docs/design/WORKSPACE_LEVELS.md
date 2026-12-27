@@ -285,32 +285,33 @@ there, so it stays at every level.
 | Edit Focus Calls…, Venues: switch, make, the venue page, clash check | Grey (the teacher sets them; a student runs them) | shown | shown |
 | Focus This Cue / Refine | Grey | shown | shown |
 
-### Settings and Show Settings ([appsettings.cpp](../../ui/src/appsettings.cpp), [showsettingsdialog.cpp](../../ui/src/showsettingsdialog.cpp))
+### Settings ([appsettings.cpp](../../ui/src/appsettings.cpp), [appsettingspages.cpp](../../ui/src/appsettingspages.cpp))
 
 | Item | Student | Standard | Advanced |
 |---|---|---|---|
-| Settings ▸ General, Appearance | shown | shown | shown |
-| Settings ▸ Advanced (Output for this show, Auto-open shutters, Game controllers, Scripts, Effects) | Grey page with the switch line; Auto-open shutters' state is read out | shown | shown, plus §2.1 |
-| Settings ▸ Performance | Grey page (Before the House Opens still reads it) | shown | shown, plus §2.1 |
-| Settings ▸ AI Assist | Grey page | shown | shown |
-| File ▸ Show Settings… (Operate, Teaching, PIN) | shown; its Teaching and PIN parts ask the PIN as today | shown | shown |
+| Appearance, Editing, Running, Starting & Saving, Control Surfaces, Network, Updates & Security | shown (Network ▸ Web Pages Grey) | shown (Editing ▸ Effect Scripts and Updates & Security ▸ Scripts Grey, §2.1) | shown |
+| Output (this show's, with the shutters' tick) | Grey page with the switch line; the shutters' state is read out | shown | shown |
+| Performance | Grey page (Before the House Opens still reads it) | shown | shown, plus §2.1 |
+| AI Assist | Grey page | shown | shown |
+| Operate & PIN, Teaching, Crew & Phones, Hazards, Show Network, Tabs & Features (File ▸ Show Settings… opens Settings there) | shown; its Teaching and PIN parts ask the PIN as today | shown | shown |
 
 #### 2.1 What Advanced adds (board Q10)
 
 Q10's "a tab for advanced config" shipped on 2026-10-21 as Settings ▸
-Advanced, and today everyone sees it. So that Standard stays today's
+Advanced, and everyone saw it (gone since 2026-12-27: each of its boxes is
+on the page of what it is about). So that Standard stays today's
 surface, Advanced adds **new** expert controls, never ones taken out of
 Standard (Q-L4):
 
-- **Settings ▸ Advanced ▸ Engine**: settings that exist only as QSettings or
+- **Settings ▸ Performance ▸ Engine**: settings that exist only as QSettings or
   environment values today: the engine's frame rate, real-time universe
   threads (the perf/host-leverage branch's A/B), output thread priority,
   autosave interval.
 - **Raw values beside names**: the Show Tree's layer rows and the Look
   Editor show the DMX value next to the palette name, and the Run tab's
   What changes line can show channels.
-- **The effect script editor** and the script folder (Settings ▸ Advanced
-  ▸ Scripts) move up one level, from Standard to Advanced. This is the one
+- **The effect script editor** and the script folder (Settings ▸ Editing
+  ▸ Effect Scripts) move up one level, from Standard to Advanced. This is the one
   Standard loss, and it needs Q-L4's yes.
 - **Diagnostics**: Copy Layout Report and the engine's per-universe timing,
   in the Help ▸ Troubleshooting submenu that already exists.

@@ -176,7 +176,7 @@ function paint(){
   $('fdelta').textContent=f.delta||'';
   var left=Math.max(0,(st.total||0)-(st.checked||0));
   $('progress').textContent=(st.checked||0)+' saved, '+left+' to go'+(st.unsaved?' · '+st.unsaved+' not saved':'');
-  if(st.remote===false)msg('Remote control is off in Show Settings (Allow remote GO).');
+  if(st.remote===false)msg('Remote control is off (Settings \u25b8 Crew & Phones, Allow GO from the phone Run page).');
   if(st.remote&&st.pin&&!unlocked&&$('lock').className!=='show')askPin('')}
 function askPin(err){$('lock').className='show';$('pinerr').textContent=err||''}
 function press(r){if(canSend())send('QLC+FOCUS|press|'+r)}
@@ -213,7 +213,7 @@ function connect(){
     if(p[0]==='FOCUS'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
     else if(p[0]==='FOCUS'&&p[1]==='pong'){var t=parseFloat(p[2]);if(pings[p[2]]){delete pings[p[2]];QPad.rtt(Math.round(performance.now()-t))}}
     else if(p[0]==='FOCUS'&&p[1]==='ack'){
-      if(p[3]==='refused')msg('Refused: remote control is off in Show Settings.');
+      if(p[3]==='refused')msg('Refused: remote control is off (Settings \u25b8 Crew & Phones).');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing')msg('Nothing to do: is focus running on the console?');
       else msg('')}

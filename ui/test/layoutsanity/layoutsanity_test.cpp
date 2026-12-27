@@ -1034,10 +1034,10 @@ QList<Screen> screens()
          << screen(QStringLiteral("Universe patch editor"), [](App *app) -> QWidget * {
                 return new InputOutputPatchEditor(nullptr, 0, docOf(app)->inputOutputMap(), docOf(app));
             })
-         << screen(QStringLiteral("Preferences"), [](App *app) -> QWidget * {
+         << screen(QStringLiteral("Settings"), [](App *app) -> QWidget * {
                 return new AppSettings(app);
             })
-         << screen(QStringLiteral("Show Settings"), [](App *app) -> QWidget * {
+         << screen(QStringLiteral("Hazards & Crew"), [](App *app) -> QWidget * {
                 return new ShowSettingsDialog(docOf(app));
             })
          << screen(QStringLiteral("Show Status"), [](App *) -> QWidget * {
@@ -2163,9 +2163,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
             settle();
             QLabel *status = page->findChild<QLabel *>(QStringLiteral("scWebStatus"));
             QGroupBox *box = page->findChild<QGroupBox *>(QStringLiteral("scWebGroup"));
-            QCheckBox *network = page->findChild<QCheckBox *>(QStringLiteral("scWebNetwork"));
-            QComboBox *reach = page->findChild<QComboBox *>(QStringLiteral("scWebReach"));
-            QVERIFY(status != nullptr && box != nullptr && network != nullptr && reach != nullptr);
+            QVERIFY(status != nullptr && box != nullptr);
             scroll.ensureWidgetVisible(status);
             settle();
             const QString at = QStringLiteral("%1 %2x%3").arg(QLatin1String(st.name)).arg(sz.width()).arg(sz.height());
@@ -2178,9 +2176,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
                 QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-") + file)));
                 QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-") + file)));
             }
-            // The boxes show the setting, and the status says that same reach.
-            QCOMPARE(network->isChecked(), st.network);
-            QCOMPARE(reach->currentData().toInt(), int(st.reach));
+            // The status says the reach Settings ▸ Network has.
             const bool saysShow = status->text().contains(QStringLiteral("show network only"), Qt::CaseInsensitive);
             const bool showOnly = st.on && (st.reach == ShowWebAccess::ShowNetworkOnly
                                             || (st.reach == ShowWebAccess::ShowNetworkWhenThere

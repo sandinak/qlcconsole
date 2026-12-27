@@ -2024,7 +2024,7 @@ void MainBar_Test::thePlacementRoundTripsAndSwitchesLive()
             QVERIFY2(w->geometry().right() <= sc.left() + 1,
                      qPrintable(QString("%1 %2").arg(w->metaObject()->className(), w->objectName())));
 
-    // Read back by the next Settings, and back again.
+    // Read back by the next opening of Settings, and back again.
     {
         AppSettings dlg(m_app, m_app);
         QComboBox *combo = dlg.findChild<QComboBox *>(QStringLiteral("settingsShowControls"));

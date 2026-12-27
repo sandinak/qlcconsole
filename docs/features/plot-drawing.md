@@ -20,7 +20,7 @@ One landscape page:
   truss or a boom in the wings, is in the frame too. The drawing goes on
   the page as a 300 dpi picture; the keys and the title block are text.
 - **A scale bar** under the drawing, a round length in the unit chosen in
-  **Settings ▸ Units**: whole feet (feet and inches is the default), or
+  **Settings ▸ Appearance ▸ Units**: whole feet (feet and inches is the default), or
   metres in 1-2-5 steps. The plot is drawn to fit the page, so measure with
   the bar, not a ruler's markings.
 - **Symbol key**: one row for each kind of fixture on the plot (its
@@ -50,7 +50,7 @@ in **Plot layers** to print it.
   the room behind the rig turns white. It is not to scale, so it has no
   scale bar.
 - **Paper**: Letter, Legal, Tabloid, A4 or A3. Letter is the first choice
-  when Settings ▸ Units is in feet or inches, A4 when it is metric.
+  when Settings ▸ Appearance ▸ Units is in feet or inches, A4 when it is metric.
 - **Background**: **White (for print)**, the first choice, saves ink and
   leaves room for notes in pencil; **As on screen** keeps the Studio's dark
   background (for a screen or a projector). Remembered for the next sheet.

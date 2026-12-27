@@ -27,9 +27,6 @@
 #include "phoneqrsheet.h"
 #include "phonesheetdialog.h"
 
-class QCheckBox;
-class QLabel;
-class QLineEdit;
 class QPushButton;
 class QTabWidget;
 class HazardSettingsPage;
@@ -60,20 +57,19 @@ struct HandoutOptions
  */
 
 /**
- * File ▸ Show Settings: settings saved with the show that aren't about
- * its patch or its cues. Two tabs: General (open in Operate, the PIN,
- * Teaching mode) and Hazards (hazard workflow H1, board Q406: the show's
- * spotters and who holds each hazard, HazardSettingsPage). Changes apply
- * on OK. In Operate only the Hazards tab opens, read-only. A third tab,
- * Crew, names the show's crew stations and shows their phones' QRs
- * (CrewSettingsPage, docs/design/CREW_CALLS.md); read-only in Operate too.
+ * Hazards & Crew (Settings ▸ This Show ▸ Hazards, Crew & Phones ▸ Edit…):
+ * who watches what in this show, taken whole on OK. Two tabs: Hazards
+ * (hazard workflow H1, board Q406: the show's spotters and who holds each
+ * hazard, HazardSettingsPage) and Crew, the show's crew stations and their
+ * phones' QRs (CrewSettingsPage, docs/design/CREW_CALLS.md). Read-only in
+ * Operate. The show's other settings are pages of Settings (AppSettings);
+ * what their PIN rules are is here, as statics.
  *
  * What a phone needs works at once, each its own step: a crew station or
  * spotter added, Spotters use their phones, New QR, the crew PIN and the
- * show's PIN (Set PIN…, Remove PIN). Undo (⌘Z) takes back the last; Cancel
- * takes back every one since the window opened (or since Apply), and any
- * phone that paired meanwhile is let go. A refused OK or Apply changes
- * none of them.
+ * show's PIN (Set PIN…). Undo (⌘Z) takes back the last; Cancel takes back
+ * every one since the window opened (or since Apply), and any phone that
+ * paired meanwhile is let go. A refused OK or Apply changes none of them.
  */
 class ShowSettingsDialog final : public QDialog
 {
@@ -84,8 +80,8 @@ public:
      *  layout's plain minimum says. */
     QSize minimumSizeHint() const override;
 
-    enum Page { General, Hazards, Crew };
-    explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = General);
+    enum Page { Hazards, Crew };
+    explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = Hazards);
 
     QTabWidget *tabs() const { return m_tabs; }
     HazardSettingsPage *hazardsPage() const { return m_hazards; }
@@ -94,11 +90,10 @@ public:
     /** Opened to read only (in Operate): OK applies nothing */
     bool isReadOnly() const { return m_readOnly; }
 
-    /** Open Show Settings on @p page: every hazard surface (the footer
-     *  chip, the Run tab, Fixture Properties, Show Review, Control ▸ Control Surfaces…)
-     *  opens the Hazards tab this way. The app's opener runs it (modal,
-     *  then a handout or reset it asked for); with none (tests), a dialog
-     *  is shown and returned. */
+    /** Open it on @p page: every hazard surface (the footer chip, the Run
+     *  tab, Fixture Properties, Show Review, Control ▸ Control Surfaces…)
+     *  opens the Hazards tab this way. The app's opener runs it (modal);
+     *  with none (tests), a dialog is shown and returned. */
     static ShowSettingsDialog *openPage(Doc *doc, QWidget *parent, Page page);
     static void setOpener(const std::function<void(QWidget *, Page)> &opener);
 
@@ -142,14 +137,26 @@ public:
      *  never asks. True when it is as asked now. */
     static bool setPhoneGo(Doc *doc, QWidget *parent, bool on);
 
-    /** The user pressed Make Student Handout (after the settings were
-     *  applied): the caller runs the handout dialog next. */
-    bool handoutRequested() const { return m_handoutRequested; }
+    /** Set PIN… (Settings ▸ Operate & PIN): the current one asked first,
+     *  unless it is in @p setHere (set in that window), then a new one, in
+     *  the show at once. False when nothing changed. */
+    static bool changeShowPin(Doc *doc, QWidget *parent, QStringList *setHere);
+    /** Remove PIN…: the current one asked as above. Refused, with @p why,
+     *  while the spotters use their phones: those need a PIN. */
+    static bool removeShowPin(Doc *doc, QWidget *parent, const QStringList &setHere, QString *why);
 
-    /** The user pressed Reset to Handout and gave the PIN (if any) and
-     *  confirmed: the dialog closed without applying its other changes, and
-     *  the caller puts the show back to its handout state. */
-    bool resetRequested() const { return m_resetRequested; }
+    /** The ticks of Settings ▸ Teaching */
+    enum class TeachingFlag { TeachingOn, AllowOutput, AllowShowControl, HoldInBlind, TipsForStudents };
+    /** Put one of them on or off. Turning Teaching mode off, letting output
+     *  or show control through (sending it in Blind again too), and tips for
+     *  students either way ask for the show's PIN when it has one. Teaching
+     *  mode on sets the show to the Student level (Q341); off, the level on
+     *  screen becomes the show's and the other ticks go. False when nothing
+     *  changed. */
+    static bool setTeachingFlag(Doc *doc, QWidget *parent, TeachingFlag flag, bool on);
+    /** Reset to Handout…: the PIN (if any), then "are you sure?". True to go
+     *  on (App::resetToHandout()). */
+    static bool confirmResetToHandout(Doc *doc, QWidget *parent);
 
     /** A Teaching show asks before its patch changes (adding, removing or
      *  re-addressing fixtures): true to go on. Always true for a show that
@@ -178,8 +185,9 @@ public:
      *  then takes testHandout() as its options. */
     static HandoutOptions &testHandout();
     static void setTestMode(bool on);
+    static bool testMode();
     static QStringList &testAnswers();
-    /** Test mode: why the last Apply / OK / Remove PIN was refused */
+    /** Test mode: why the last Apply or OK was refused */
     static QString &lastRefusal();
 
 public slots:
@@ -192,22 +200,14 @@ protected:
      *  pressed by it, never OK from elsewhere */
     void keyPressEvent(QKeyEvent *e) override;
 
-private slots:
-    void slotSetPin();
-    void slotRemovePin();
-    void slotHandout();
-    void slotReset();
-    void updateEnabled();
-
 private:
     void fitToScreen();
-    void updatePinText();
     /** Why no phone QR can be printed now; empty: they can */
     QString noQrReason() const;
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */
     bool applyAll();
-    /** Set PIN… (General and Hazards): the current PIN asked first (unless
+    /** Set PIN… (Hazards): the current PIN asked first (unless
      *  set in this window), then a new one, in the show at once. True when
      *  the show then has a PIN. */
     bool changePin();
@@ -219,29 +219,12 @@ private:
 
 private:
     Doc *m_doc;
-    QCheckBox *m_openInOperate;
-    QCheckBox *m_remoteGo;
-    QCheckBox *m_lockDesign;
-    QCheckBox *m_teaching;
-    QCheckBox *m_allowOutput;
-    QCheckBox *m_allowShowControl;
-    QCheckBox *m_holdBlindControl;
-    QCheckBox *m_tipsForStudents = nullptr;
-    QLineEdit *m_lesson;
-    QLineEdit *m_link;
-    QPushButton *m_handout;
-    bool m_handoutRequested = false;
-    bool m_resetRequested = false;
-    QPushButton *m_reset;
     QTabWidget *m_tabs = nullptr;
     HazardSettingsPage *m_hazards = nullptr;
     CrewSettingsPage *m_crew = nullptr;
     /** Opened while the show ran (Operate): only to read, whatever the
      *  mode at OK (safety re-review S4) */
     bool m_readOnly = false;
-    QLabel *m_pinText;
-    QPushButton *m_setPin;
-    QPushButton *m_removePin;
     QPushButton *m_apply = nullptr;
     /** The show's PIN now (it is set at once) */
     QString m_newPinHash;

@@ -1085,7 +1085,7 @@
     "id": "UX-54",
     "theme": "Safety in Operate",
     "title": "Remote GO is off until the show allows it",
-    "rule": "A GO from the phone or web page is refused until Show Settings allow remote GO, and the Operate PIN still applies.",
+    "rule": "A GO from the phone or web page is refused until the show allows it (Settings ▸ Crew & Phones), and the Operate PIN still applies.",
     "check": "test:appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt",
     "checks": [
       "test:appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt",

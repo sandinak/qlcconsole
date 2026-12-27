@@ -631,7 +631,7 @@ App::~App()
 
 void App::startup(const QString &cliWorkspaceFile)
 {
-    // -o always wins; else the last show, if Settings ▸ General asks for it
+    // -o always wins; else the last show, if Settings ▸ Starting & Saving asks for it
     // (never under the offscreen/minimal test platforms; Shift skips it).
     QString lastNotFound;
     const QString platform = QGuiApplication::platformName();
@@ -1304,11 +1304,7 @@ void App::init()
        steady DMX timing then */
     new SystemTuning(m_doc, this);
     ShowStatus::instance()->setAction(SystemTuning::statusKey(), tr("Open Settings ▸ Performance"),
-        [this](QWidget *, const QVariantList &) {
-            AppSettings settings(this, this);
-            settings.showPerformance();
-            settings.exec();
-        });
+        [this](QWidget *, const QVariantList &) { openSettings(QStringLiteral("performance")); });
     connect(m_inputNotices, &InputDeviceNotices::notice,
             this, &App::showInputDeviceNotice);
     // It is all right again before anyone saw it: nothing left to see.
@@ -2108,6 +2104,8 @@ void App::initDoc()
         InputOutputManager::instance()->setShowControlListener(m_showControlListener);
     if (InputOutputManager::instance() != NULL)
     {
+        connect(InputOutputManager::instance(), &InputOutputManager::settingsRequested,
+                this, [this](const QString &page) { openSettings(page); });
         connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
                 this, [this]() { showContext(tr("Virtual Console")); });
         // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
@@ -2122,13 +2120,12 @@ void App::initDoc()
         if (web->state() == ShowWebAccess::Failed)
             ShowStatus::instance()->setStatus("webaccess.port", ShowStatus::Warning,
                 tr("Web access could not start"),
-                tr("Connections ▸ Show control & sync ▸ Web access: pick another port, "
-                   "or close what holds it."),
+                tr("Settings ▸ Network ▸ Port: pick another, or close what holds it."),
                 QStringList() << web->message());
         else
             ShowStatus::instance()->clearStatus("webaccess.port");
     });
-    /* A crew network set (Show Settings ▸ Crew ▸ Phones' network) that this computer is not on:
+    /* A crew network set (Settings ▸ Network ▸ Phones join) that this computer is not on:
        the phones cannot reach their pages. In the footer until it is here, Automatic, or web
        access is off. */
     auto crewNetworkStatus = [this]() {
@@ -2138,7 +2135,7 @@ void App::initDoc()
                 web->crewNetworkMissing() ? tr("The crew network %1 is not on this computer").arg(web->crewNetwork())
                                           : tr("The crew network %1 overlaps the show network").arg(web->crewNetwork()),
                 tr("Connect this computer's crew network interface, or pick another network in File ▸ "
-                   "Show Settings ▸ Crew ▸ Phones' network."),
+                   "Settings ▸ Network ▸ Phones join."),
                 QStringList() << web->crewNetworkSentence());
         else
             ShowStatus::instance()->clearStatus("webaccess.crewnet");
@@ -2153,8 +2150,8 @@ void App::initDoc()
         else
             ShowStatus::instance()->setStatus("webaccess.crewpin", ShowStatus::Warning,
                 tr("Wrong PINs from the crew network"),
-                tr("If it is not your crew, change the show's PIN in File ▸ Show Settings…, or pick another phones' "
-                   "network in File ▸ Show Settings ▸ Crew."),
+                tr("If it is not your crew, change the show's PIN in Settings ▸ Operate & PIN, or pick another phones' "
+                   "network in Settings ▸ Network."),
                 QStringList() << alert);
     });
     connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, crewNetworkStatus);
@@ -3202,7 +3199,7 @@ static QString designLockWords(const QString &ask)
 {
     return App::tr("This show asks for its PIN to leave Operate. %1\n\n"
                    "To turn this off: once in Design, untick \"Going back to Design asks for the PIN\" "
-                   "in File ▸ Show Settings…").arg(ask);
+                   "in Settings ▸ Operate & PIN.").arg(ask);
 }
 
 void App::slotModeRehearsal()
@@ -3273,41 +3270,64 @@ void App::dropResumeNotice()
         hideViewNotice();
 }
 
-void App::openShowSettings(int page)
+AppSettings *App::openSettings(const QString &page, QWidget *parent)
 {
-    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Hazards ? ShowSettingsDialog::Hazards
-                                        : page == ShowSettingsDialog::Crew  ? ShowSettingsDialog::Crew
-                                                                            : ShowSettingsDialog::General;
-    if (m_doc->mode() != Doc::Design && at == ShowSettingsDialog::General)
-        return;
-    /* Running the show: the Hazards (or Crew) tab to read, beside the console --
-       never a modal window over the GO. */
+    if (parent == nullptr)
+        parent = this;
+    /* Running the show: beside the console, to read and for what is this
+       computer's -- never a modal window over the GO. */
     if (m_doc->mode() != Doc::Design)
     {
-        ShowSettingsDialog *view = new ShowSettingsDialog(m_doc, this, at);
+        AppSettings *open = findChild<AppSettings *>(QString(), Qt::FindDirectChildrenOnly);
+        if (open == nullptr)
+        {
+            open = new AppSettings(this, parent);
+            open->setAttribute(Qt::WA_DeleteOnClose);
+        }
+        open->showPage(page.isEmpty() ? m_settingsPage : page);
+        open->show();
+        open->raise();
+        open->activateWindow();
+        return open;
+    }
+    AppSettings settings(this, parent);
+    settings.showPage(page.isEmpty() ? m_settingsPage : page);
+    settings.exec();
+    m_settingsPage = settings.lastPage();
+    return nullptr;
+}
+
+void App::openShowSettings(int page, QWidget *parent)
+{
+    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Crew ? ShowSettingsDialog::Crew
+                                                                         : ShowSettingsDialog::Hazards;
+    if (parent == nullptr)
+        parent = this;
+    /* Running the show: to read, beside the console -- never a modal window
+       over the GO. */
+    if (m_doc->mode() != Doc::Design)
+    {
+        ShowSettingsDialog *view = new ShowSettingsDialog(m_doc, parent, at);
         view->setAttribute(Qt::WA_DeleteOnClose);
         view->show();
         return;
     }
-    ShowSettingsDialog dlg(m_doc, this, at);
+    ShowSettingsDialog dlg(m_doc, parent, at);
     dlg.exec();
-    if (dlg.resetRequested())
-    {
-        resetToHandout();
+}
+
+void App::makeStudentHandout(QWidget *parent)
+{
+    HandoutOptions options;
+    QString why;
+    if (!ShowSettingsDialog::askHandoutOptions(m_doc, parent, &options))
         return;
-    }
-    if (dlg.handoutRequested())
-    {
-        HandoutOptions options;
-        QString why;
-        if (ShowSettingsDialog::askHandoutOptions(m_doc, this, &options)
-            && !writeStudentHandout(options, &why))
-            QMessageBox::warning(this, tr("Make Student Handout"), why);
-        else if (!options.path.isEmpty() && why.isEmpty())
-            QMessageBox::information(this, tr("Make Student Handout"),
-                                     tr("The handout is in %1. This show is as it was.")
-                                     .arg(QDir::toNativeSeparators(options.path)));
-    }
+    if (!writeStudentHandout(options, &why))
+        QMessageBox::warning(parent, tr("Make Student Handout"), why);
+    else if (!ShowSettingsDialog::testMode())
+        QMessageBox::information(parent, tr("Make Student Handout"),
+                                 tr("The handout is in %1. This show is as it was.")
+                                 .arg(QDir::toNativeSeparators(options.path)));
 }
 
 void App::resetToHandout()
@@ -3428,7 +3448,7 @@ bool App::writeStudentHandout(const HandoutOptions &options, QString *why)
 
 void App::slotModeDesign()
 {
-    /* A show set to ask for its PIN here (File ▸ Show Settings, off by
+    /* A show set to ask for its PIN here (Settings ▸ Operate & PIN, off by
        default) stays in Operate unless it is given. */
     ShowOperate *lock = m_doc->operateSettings();
     if (m_doc->isLocked() && lock != nullptr && lock->locksDesign()
@@ -3562,14 +3582,9 @@ void App::slotModeChanged(Doc::Mode mode)
            a quiet line, never a dialog. */
         m_teachingNoticeShown = true;
         showViewNotice(tr("This show is in Teaching mode. Practice features are on and real output "
-                          "is %1. For a real show, turn Teaching mode off in File ▸ Show Settings.")
+                          "is %1. For a real show, turn Teaching mode off in Settings ▸ Teaching.")
                        .arg(m_doc->teachingSettings()->allowOutput() ? tr("allowed") : tr("held")),
-                       tr("Show Settings…"), [this]() {
-                           if (m_doc->mode() == Doc::Design)
-                               openShowSettings();
-                           else
-                               hideViewNotice();
-                       });
+                       tr("Teaching Settings…"), [this]() { openSettings(QStringLiteral("teaching")); });
     }
     updateTeachingStatus();
     // A video track still in Build or Train: said going into Operate.
@@ -3593,8 +3608,6 @@ void App::slotModeChanged(Doc::Mode mode)
         m_fileOpenAction->setEnabled(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(false);
-        if (m_fileShowSettingsAction != nullptr)
-            m_fileShowSettingsAction->setEnabled(false);
         updateLiveEditActions();
 
         m_modeToggleAction->setIcon(QIcon(":/design.png"));
@@ -3628,8 +3641,6 @@ void App::slotModeChanged(Doc::Mode mode)
         setBlindView(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(true);
-        if (m_fileShowSettingsAction != nullptr)
-            m_fileShowSettingsAction->setEnabled(true);
         if (m_controlBlindAction != NULL)
         {
             m_controlBlindAction->setEnabled(true);
@@ -3956,7 +3967,7 @@ void App::initActions()
                                          [this]() { return m_controlBlindAction != NULL && m_controlBlindAction->isChecked(); });
     connect(m_controlBlindAction, &QAction::toggled, m_doc->controlMap(), &ControlMap::refreshLamps);
     /* The double-GO guard (board Q233; its rules at ShowControl::run()):
-       this computer's window, from Settings ▸ General ▸ Show Controls. A
+       this computer's window, from Settings ▸ Appearance. A
        hold shows on the footer's Next chip at once, not at the next poll. */
     m_doc->showControl()->setGoGuardMs(goGuardMs());
     /* The Blackout key guard (board Q369): every board key's Blackout held
@@ -4042,7 +4053,7 @@ void App::initActions()
     m_appSettingsAction->setObjectName(QStringLiteral("appSettings"));
     m_appSettingsAction->setShortcut(QKeySequence(tr("CTRL+,", "Settings")));
     m_appSettingsAction->setMenuRole(QAction::PreferencesRole);
-    connect(m_appSettingsAction, SIGNAL(triggered(bool)), this, SLOT(slotAppSettings()));
+    connect(m_appSettingsAction, &QAction::triggered, this, [this]() { openSettings(); });
 
     if (QLCFile::hasWindowManager() == false)
     {
@@ -4214,16 +4225,18 @@ void App::initMenuBar()
         level->bind(collect, QStringLiteral("file.collect"));
         fileMenu->addSeparator();
 
-        // Settings saved with the show (Q180): open in Operate, the PIN,
-        // Teaching, the spotters and the crew stations.
+        // Settings at This Show: what is saved with the show (Q180). In
+        // Operate too, to read.
         m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
         m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
         // The show's settings beside the app's: ⌘, and ⇧⌘, on every tab.
         m_fileShowSettingsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma));
         m_fileShowSettingsAction->setShortcutContext(Qt::ApplicationShortcut);
-        m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
-                                                "Teaching mode, its PIN, the spotters and the crew"));
-        connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
+        m_fileShowSettingsAction->setToolTip(tr("Settings, at the pages saved with this show: Operate and "
+                                                "its PIN, output, its network, hazards, the crew, Teaching, "
+                                                "tabs and features"));
+        connect(m_fileShowSettingsAction, &QAction::triggered, this,
+                [this]() { openSettings(QStringLiteral("operate")); });
         fileMenu->addAction(m_fileShowSettingsAction);
 
         // Upgrade this show (docs/design/WORKFLOW_DESIGN.md §3.7): the W5 converter
@@ -4529,13 +4542,13 @@ void App::initMenuBar()
     m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows (right-click one in the footer to hide it)"));
     connect(m_footerMenu, &QMenu::aboutToShow, this, &App::populateFooterMenu);
     /* View ▸ Tips (docs/design/TIPS.md): this computer's switch, the same
-       one as Settings ▸ General ▸ Tips (the owner chose both, 2026-12-18). */
+       one as Settings ▸ Appearance ▸ Tips (the owner chose both, 2026-12-18). */
     m_viewTipsAction = viewMenu->addAction(tr("Tips"));
     m_viewTipsAction->setObjectName(QStringLiteral("viewTips"));
     m_viewTipsAction->setCheckable(true);
     m_viewTipsAction->setChecked(Tips::enabled());
     m_viewTipsAction->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
-                                    "did. Never in Operate. Settings ▸ General ▸ Tips brings back the ones "
+                                    "did. Never in Operate. Settings ▸ Appearance ▸ Tips brings back the ones "
                                     "you've seen."));
     connect(m_viewTipsAction, &QAction::toggled, this, [](bool on) { Tips::instance()->setEnabled(on); });
 
@@ -4728,7 +4741,7 @@ void App::initMenuBar()
             slotDetachContext(m_tab->currentIndex());
     });
     /* Shift-click a tab to open it in a window is a preference, not a
-       window: Settings ▸ Appearance ▸ Window (WORKSPACE_LEVELS §3). */
+       window: Settings ▸ Appearance (WORKSPACE_LEVELS §3). */
     windowMenu->addSeparator();
     QAction *minimize = windowMenu->addAction(tr("Minimize"));
     minimize->setShortcut(QKeySequence(QStringLiteral("CTRL+M")));
@@ -5006,7 +5019,7 @@ void App::offerQlcPlusSettings()
 
     const QString question = tr("QLC+ 4's settings are on this computer:\n%1\n\n"
         "Bring them over to qlcconsole? QLC+ itself is not changed, and a setting "
-        "qlcconsole already has is kept. You can do this later in Settings ▸ General.")
+        "qlcconsole already has is kept. You can do this later in Settings ▸ Starting & Saving.")
         .arg(LegacySettings::describe(plan));
     const bool yes = (m_startupWindow != NULL)
             ? m_startupWindow->askYesNo(question)
@@ -7537,6 +7550,15 @@ App::WorkspaceView App::workspaceViewFromKey(const QString &key, bool *ok)
     return ConsoleView;
 }
 
+QStringList App::tabsShown() const
+{
+    QStringList shown;
+    for (int i = 0; i < m_tab->count(); ++i)
+        if (m_tab->isTabVisible(i))
+            shown << tabDisplayLabel(m_tab->tabBar()->tabData(i).toString());
+    return shown;
+}
+
 QString App::workspaceViewName(WorkspaceView view)
 {
     switch (view)
@@ -7870,6 +7892,46 @@ void App::closeOpenedTab(int index)
     applyWorkspaceTabs();
 }
 
+bool App::setFeaturesOff(const QSet<int> &off, QWidget *parent)
+{
+    ShowFeatures *sf = ShowFeatures::instance();
+    if (off == sf->offSet())
+        return true;
+    VenueCorrections *venues = m_doc != NULL && m_doc->programmer() != NULL
+                                   ? m_doc->programmer()->venueCorrections() : nullptr;
+    /* Venues turned off with one applied: its corrections are on the rig,
+       so say so and ask, never leave the chip standing without a word. */
+    if (off.contains(ShowFeatures::Venues) && sf->on(ShowFeatures::Venues)
+        && venues != nullptr && venues->isActive())
+    {
+        QMessageBox ask(parent);
+        ask.setObjectName(QStringLiteral("venueOffPrompt"));
+        ask.setProperty("helpTopic", QStringLiteral("venues.md"));
+        ask.setIcon(QMessageBox::Question);
+        ask.setWindowTitle(tr("Turn Venues Off"));
+        ask.setText(tr("%1 is applied to the rig.").arg(venues->activeVenue()));
+        ask.setInformativeText(tr("Turning Venues off: clear the venue so its corrections leave "
+                                  "the rig, or keep it applied (it stays in the footer so it is "
+                                  "never live unseen)."));
+        QPushButton *clear = ask.addButton(tr("Clear the Venue and Turn Off"), QMessageBox::AcceptRole);
+        clear->setObjectName(QStringLiteral("venueOffClear"));
+        QPushButton *keep = ask.addButton(tr("Keep It Applied"), QMessageBox::ActionRole);
+        keep->setObjectName(QStringLiteral("venueOffKeep"));
+        QPushButton *cancel = ask.addButton(QMessageBox::Cancel);
+        ask.setDefaultButton(keep);
+        ask.setEscapeButton(cancel);
+        ask.exec();
+        if (ask.clickedButton() == clear)
+            venues->setActiveVenue(QString());
+        else if (ask.clickedButton() != keep)
+            return false;   // Cancel: nothing changes
+    }
+    sf->setOffSet(off);
+    if (m_doc != NULL)
+        m_doc->setModified();
+    return true;
+}
+
 bool App::slotChooseTabs()
 {
     /* Classic keeps QLC+'s own tabs (its list is greyed), but a show's
@@ -8021,39 +8083,8 @@ bool App::slotChooseTabs()
     for (int i = 0; i < features->count(); ++i)
         if (features->item(i)->checkState() != Qt::Checked)
             off.insert(features->item(i)->data(Qt::UserRole).toInt());
-    if (off != sf->offSet())
-    {
-        /* Venues turned off with one applied: its corrections are on the rig,
-           so say so and ask, never leave the chip standing without a word. */
-        if (off.contains(ShowFeatures::Venues) && sf->on(ShowFeatures::Venues)
-            && venues != nullptr && venues->isActive())
-        {
-            QMessageBox ask(this);
-            ask.setObjectName(QStringLiteral("venueOffPrompt"));
-            ask.setProperty("helpTopic", QStringLiteral("venues.md"));
-            ask.setIcon(QMessageBox::Question);
-            ask.setWindowTitle(tr("Turn Venues Off"));
-            ask.setText(tr("%1 is applied to the rig.").arg(venues->activeVenue()));
-            ask.setInformativeText(tr("Turning Venues off: clear the venue so its corrections leave "
-                                      "the rig, or keep it applied (it stays in the footer so it is "
-                                      "never live unseen)."));
-            QPushButton *clear = ask.addButton(tr("Clear the Venue and Turn Off"), QMessageBox::AcceptRole);
-            clear->setObjectName(QStringLiteral("venueOffClear"));
-            QPushButton *keep = ask.addButton(tr("Keep It Applied"), QMessageBox::ActionRole);
-            keep->setObjectName(QStringLiteral("venueOffKeep"));
-            QPushButton *cancel = ask.addButton(QMessageBox::Cancel);
-            ask.setDefaultButton(keep);
-            ask.setEscapeButton(cancel);
-            ask.exec();
-            if (ask.clickedButton() == clear)
-                venues->setActiveVenue(QString());
-            else if (ask.clickedButton() != keep)
-                return false;   // Cancel: nothing changes
-        }
-        sf->setOffSet(off);
-        if (m_doc != NULL)
-            m_doc->setModified();
-    }
+    if (!setFeaturesOff(off, this))
+        return false;               // Cancel: nothing changes
     if (classic)
         return true;
     QStringList chosen;
@@ -8909,7 +8940,7 @@ bool App::runCommand(const ShowControl::Request &request, ShowControl::Route rou
     }
 
     /* 2. Refused: the phone Run page's GO while the show does not allow
-       remote GO (Show Settings; off by default) -- not the emergency
+       remote GO (Settings ▸ Crew & Phones; off by default) -- not the emergency
        stop: ShowControl::webNeedsRemoteGo() says which (board Q256), the
        rule the web server reads too. decided: Operate's PIN and
        Teaching lock Design, not GO (can change); the PIN is the page's, once
@@ -8917,7 +8948,7 @@ bool App::runCommand(const ShowControl::Request &request, ShowControl::Route rou
     if (route == ShowControl::RouteWeb && ShowControl::webNeedsRemoteGo(request.command)
             && !m_doc->operateSettings()->remoteGo())
     {
-        emit sc->commandHandled(tr("%1 from the web page: remote GO is off in Show Settings")
+        emit sc->commandHandled(tr("%1 from the web page: GO from phones is off in Settings ▸ Crew & Phones")
                                 .arg(ShowControl::commandName(request.command)), false);
         return false;
     }
@@ -9470,12 +9501,6 @@ void App::showShowControlSettings()
     InputOutputManager::instance()->showShowControlPage();
 }
 
-void App::slotAppSettings()
-{
-    AppSettings settings(this, this);
-    settings.exec();
-}
-
 void App::slotRecentFileClicked(QAction *recent)
 {
     if (recent == NULL)
@@ -9919,7 +9944,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             if (m_cueResume != nullptr)
                 m_cueResume->showOpened(show);
 
-            /* "Open this show in Operate" (File ▸ Show Settings): once
+            /* "Open this show in Operate" (Settings ▸ Operate & PIN): once
                it's up, as -p does (after startup's own Design). */
             if (m_doc->operateSettings()->openInOperate())
                 QTimer::singleShot(0, this, [this]() {
@@ -12096,7 +12121,7 @@ void App::initStatusBar()
         updateVenueFooter();
     }
 
-    // Teaching mode (File > Show Settings): a chip while the show is a
+    // Teaching mode (Settings ▸ Teaching): a chip while the show is a
     // teaching show, in every view. A click opens its menu.
     m_statusTeachingLabel = new QLabel(tr("TEACHING"), this);
     m_statusTeachingLabel->setObjectName(QStringLiteral("footerTeaching"));
@@ -12142,7 +12167,7 @@ void App::initStatusBar()
         ShowReviewPanel::setJumper([this](QWidget *parent, const QString &jump, const QVariantList &data) {
             return reviewJump(parent, jump, data);
         });
-        // Every hazard surface opens the show's Hazards tab here (H1).
+        // Every hazard surface opens the show's Hazards & Crew window here (H1).
         ShowSettingsDialog::setOpener([this](QWidget *, ShowSettingsDialog::Page page) {
             openShowSettings(page);
         });
@@ -12159,9 +12184,7 @@ void App::initStatusBar()
         preshow.autosaveFailure = [this]() { return m_autosaveFailure; };
         preshow.turnAutosaveOn = [this]() { setAutosaveEnabled(true); };
         preshow.openPerformance = [this](QWidget *parent) {
-            AppSettings settings(this, parent != nullptr ? parent : this);
-            settings.showPerformance();
-            settings.exec();
+            openSettings(QStringLiteral("performance"), parent);
             if (PreshowCheck::shared() != nullptr)
                 PreshowCheck::shared()->refresh();
         };
@@ -13325,7 +13348,7 @@ bool App::eventFilter(QObject *watched, QEvent *event)
     if (watched == m_statusRigNetLabel && event->type() == QEvent::MouseButtonPress)
     {
         if (m_doc != NULL && m_doc->inputOutputMap()->teachingHold())
-            openShowSettings();
+            openSettings(QStringLiteral("teaching"));
         else
             showRigNetworkSettings();
         return true;
@@ -14560,7 +14583,7 @@ QString App::rigNetworkFooterText(const InputOutputMap::TransmitGateStatus &st, 
                 return tr("Output held — Rehearse holds real output until the rehearsal ends. "
                           "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);
             if (st.teaching)
-                return tr("Output held — Teaching mode holds real output (File ▸ Show Settings). "
+                return tr("Output held — Teaching mode holds real output (Settings ▸ Teaching). "
                           "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);
             if (st.held >= st.networkOutputs)
                 return tr("Output held — not on the rig network (%1). Connected: %2")
@@ -14758,7 +14781,7 @@ void App::updateHazardFooter()
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())
         tip << QString() << tr("Last:") << QStringList(log.mid(qMax(0, int(log.size()) - 5)));
-    tip << QString() << tr("Click to set who spots each hazard (Show Settings ▸ Hazards).");
+    tip << QString() << tr("Click to set who spots each hazard (Settings ▸ Hazards).");
     m_statusHazardLabel->setToolTip(tip.join(QLatin1Char('\n')));
     m_statusHazardLabel->setAccessibleName(k->hazardChipText());
     if (m_statusHazardLabel->isHidden())
@@ -14935,7 +14958,7 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     }
     if (jump == QLatin1String("showsettings"))
     {
-        openShowSettings();
+        openSettings(QStringLiteral("operate"), parent);
         return true;
     }
     // FIX-22 (hazard workflow H1): who spots what is the show's; the keys this computer's.
@@ -15183,7 +15206,7 @@ void App::updateTeachingStatus()
         ShowStatus::instance()->setStatus("teaching.operate", ShowStatus::Warning,
                                           tr("Teaching mode is on"),
                                           tr("This show is in Teaching mode. For a real show, turn it off "
-                                             "in File \342\226\270 Show Settings."));
+                                             "in Settings \342\226\270 Teaching."));
     else
         ShowStatus::instance()->clearStatus("teaching.operate");
     updateWindowTitle();
@@ -15216,17 +15239,17 @@ void App::showTeachingMenu()
         menu.addAction(tr("Unlock Advanced…"), this, [this]() { requestLevel(ShowLevel::Advanced); })
             ->setObjectName(QStringLiteral("teachingUnlockAdvanced"));
     menu.addSeparator();
-    QAction *settings = menu.addAction(tr("Teaching Settings…"), this, [this]() { openShowSettings(); });
-    settings->setEnabled(m_doc->mode() == Doc::Design);
-    settings->setToolTip(tr("File \342\226\270 Show Settings: turn Teaching mode off, let real output through"));
+    QAction *settings = menu.addAction(tr("Teaching Settings…"), this,
+                                       [this]() { openSettings(QStringLiteral("teaching")); });
+    settings->setToolTip(tr("Settings ▸ Teaching: turn Teaching mode off, let real output through"));
     menu.exec(QCursor::pos());
 }
 
 void App::showRigNetworkSettings()
 {
-    AppSettings settings(this, this);
-    settings.focusRigNetworks();
-    settings.exec();
+    // Held, or let out anyway: the picture says where, and has the way out. None set yet: where they go.
+    openSettings(m_doc->inputOutputMap()->rigNetworks().isEmpty() ? QStringLiteral("shownetwork")
+                                                                  : QStringLiteral("network"));
 }
 
 void App::showStatusDetails()

@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 ## Why
 
@@ -97,7 +97,7 @@ and counts out to each side; its corner says which side is which (**SR | SL**,
 or **SL | SR** with the plot turned round). The footer's readout does the
 same: **SR 3.20**, **CL**, **SL 1.50**. That's the same zero as the target
 readouts below. Set a **⌖ 0,0** and the rulers count from your point instead.
-The rulers count grid squares; the corner names your unit from **Settings ▸
+The rulers count grid squares; the corner names your unit from **Settings ▸ Appearance ▸
 Units** when a square is one of it (**ft**), or says what a square is in it
 when the grid is in another unit (**1 = 3' 3 3/8"** for a metre grid read
 in feet).
@@ -1129,7 +1129,7 @@ for per-LED looks in step with the rest of the show (more traffic).
 
 A **wand** is a staff with an LED strip or fairy string wound round it,
 driven by a WLED. Set a pixel fixture's **Pixel path** to **Wand (wound round
-a staff)**. Every length below is shown and typed in your unit (Settings ▸
+a staff)**. Every length below is shown and typed in your unit (Settings ▸ Appearance ▸
 Units):
 
 - **Wand length**: the staff, 4 ft unless set.
@@ -1185,7 +1185,7 @@ through, in the order the string runs from its first LED.
   next) and **Delete Anchor**.
 - **Edit Anchors…**: every anchor as a table for exact values: **Across**
   and **Depth** (as on the plot's rulers) and **Height**, in your unit
-  (Settings ▸ Units), the **Pinned LED** and **Reverse**. Pins that don't
+  (Settings ▸ Appearance ▸ Units), the **Pinned LED** and **Reverse**. Pins that don't
   count up along the string, or one past its last LED, are refused, in
   words.
 - **String length**: as for a wand, the lit string first LED to last. A
@@ -1396,7 +1396,7 @@ are in tabs. It opens on the tab you used last (Fixture the first time);
   back; Shift drags free of the grid); type X or Y and the dot moves. Its
   dimension lines say how far it is from the plaster line and how far
   *SR* or *SL* of the centre line (stage right and left as the performer
-  sees them), in your Settings ▸ Units. A fixture on a truss, pipe or
+  sees them), in your Settings ▸ Appearance ▸ Units. A fixture on a truss, pipe or
   tower shows where its mount puts it and cannot be dragged: the map
   says so. (With several fixtures selected there is no map: X and Y
   differ.) A fixture on a truss, pipe or tower also has **On Its Mount**,
@@ -1464,8 +1464,8 @@ body still moves it, and a locked fixture, layer or plot does not turn.
 
 **Right-click a fixture** on the plot ▸ **Mounting & Facing ▸** for **Facing
 (Pan Zero) ▸** (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting
-Height…** (its height above the stage deck, in your units from Settings →
-General → Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
+Height…** (its height above the stage deck, in your units from Settings ▸ Appearance ▸
+Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
 and **Mount on ▸**. This is the plot's own and comes first, with the locks and
 layers. Under it is the fixture's own menu — **Fixture Properties…**,
 **Fixture ▸**, **Group ▸**, **Use in Cue ▸**, **Locate**, **Patch…**,
@@ -2047,7 +2047,7 @@ props, images and nodes:
 - **Units are yours, not the show's.** Every length you read or type —
   H/V/Z readouts, dimension and height labels, every length field, the
   mounting height, reports and CSV columns, the focus remote — uses
-  **Settings → General → Units**, exactly: `12' 6 1/4"` with feet and
+  **Settings ▸ Appearance ▸ Units**, exactly: `12' 6 1/4"` with feet and
   inches (the default, read like a tape measure to the nearest 1/8"),
   `150 1/4"` with inches, `3.81 m`, `381 cm` or `3810 mm` with the metric
   ones. Any field takes a length typed in any unit, fractions or decimals
@@ -2058,7 +2058,7 @@ props, images and nodes:
   saved in — the stage stays the same size, converted exactly — and is
   saved in them (whole numbers for older versions, the exact size beside
   them). The first show you ever open decides for you, once, if you had
-  never chosen: one saved in feet sets **Settings → General → Units** to feet.
+  never chosen: one saved in feet sets **Settings ▸ Appearance ▸ Units** to feet.
 - **Select ▸ All Similar** — on anything on the plot (or its Plot layers
   row), every one of the same kind (see the rule above); on a fixture
   group's Plot layers row, the groups in the same folder made of the
@@ -2358,7 +2358,7 @@ can't show a plane seen edge-on: the legend says to switch to Top or Angled.
 - **Subject height** and **Dark under** — the arrow beside Light Map. The
   height is above the deck under each point, so a person on a riser is
   measured higher; 5' 6" unless you change it. Below **Dark under** (10 fc,
-  108 lx, unless you change it) a place is dark. Both are in Settings ▸
+  108 lx, unless you change it) a place is dark. Both are in Settings ▸ Appearance ▸
   Units' units (feet and foot-candles, or metres and lux) and are saved
   with the show; Show Review's **PWR-14** uses the same two numbers.
 - **Cost** — off, it costs nothing. On, it is worked out away from the
@@ -2952,8 +2952,7 @@ every game controller is in the list on the left, under **Game Controllers**
 (see [Game controllers](control-surfaces.md#game-controllers)); pick it and
 press **Test This Controller**. **Controller Test…**, next to **Use** in
 Quick focus's setup, opens the window there with the test on. (It was a
-window of its own, also in Settings → Advanced → Game controllers; that
-group is gone.)
+window of its own, and in Settings too; that group is gone.)
 
 At the top is a **picture of the controller**, labelled with its own
 names: A, B, LB, RT, View and Menu on an Xbox pad; Cross, Circle, L1, R2,

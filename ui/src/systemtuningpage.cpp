@@ -25,16 +25,27 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
 #include <QClipboard>
 #include <QLabel>
 #include <QLocale>
+#include <QTimer>
 
 #include "systemtuningpage.h"
 #include "systemprobe.h"
 
-SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent)
-    : QWidget(parent)
+namespace
+{
+/** Settings ▸ Performance's own settings apply at once: the hold and the
+ *  footer follow */
+void applyTuning()
+{
+    if (SystemTuning::instance() != nullptr)
+        SystemTuning::instance()->apply();
+}
+}
+
+SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent, FirstLook look)
+    : SettingsPage(parent)
     , m_doc(doc)
 {
     setObjectName(QStringLiteral("settingsPerformance"));
@@ -48,86 +59,43 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent)
         return p;
     };
 
-    QVBoxLayout *layout = new QVBoxLayout(this);
-
-    QGroupBox *operate = new QGroupBox(tr("During Operate"), this);
-    QVBoxLayout *opLayout = new QVBoxLayout(operate);
+    addSection(tr("During Operate"), QStringLiteral("tuningOperate"));
 #if defined(Q_OS_MACOS)
-    m_fullSpeed = new QCheckBox(tr("Run at full speed (no App Nap, no idle sleep)"), operate);
+    const QString speed = tr("Run at full speed (no App Nap, no idle sleep)");
 #else
-    m_fullSpeed = new QCheckBox(tr("Run at full speed (no power throttling, no idle sleep)"), operate);
+    const QString speed = tr("Run at full speed (no power throttling, no idle sleep)");
 #endif
-    m_fullSpeed->setObjectName(QStringLiteral("tuningFullSpeed"));
-    m_fullSpeed->setChecked(SystemTuning::fullSpeedInOperate());
-    m_display = new QCheckBox(tr("Keep the display awake"), operate);
-    m_display->setObjectName(QStringLiteral("tuningDisplay"));
-    m_display->setChecked(SystemTuning::keepDisplayAwakeInOperate());
-    if (SystemProbe::canHoldFullSpeed() == false)
-    {
-        const QString why = tr("This system has nothing for the app to hold: see the list below.");
-        m_fullSpeed->setEnabled(false);
-        m_fullSpeed->setToolTip(why);
-        m_display->setEnabled(false);
-        m_display->setToolTip(why);
-    }
-    m_warn = new QCheckBox(tr("Say in Show Status when something marked important below is off"), operate);
-    m_warn->setObjectName(QStringLiteral("tuningWarn"));
-    m_warn->setChecked(SystemTuning::warnInOperate());
-    opLayout->addWidget(m_fullSpeed);
-    opLayout->addWidget(m_display);
-    opLayout->addWidget(m_warn);
-    layout->addWidget(operate);
+    m_fullSpeed = addCheck(QStringLiteral("tuningFullSpeed"), speed,
+        tr("Keeps the system from slowing the app down, or going to sleep, while a show runs."),
+        &SystemTuning::fullSpeedInOperate,
+        [](bool on) { SystemTuning::setFullSpeedInOperate(on); applyTuning(); }, true);
+    m_display = addCheck(QStringLiteral("tuningDisplay"), tr("Keep the display awake"),
+        tr("The screen doesn't dim or lock while a show runs, so the operator is never left typing a password."),
+        &SystemTuning::keepDisplayAwakeInOperate,
+        [](bool on) { SystemTuning::setKeepDisplayAwakeInOperate(on); applyTuning(); }, true);
+    m_warn = addCheck(QStringLiteral("tuningWarn"),
+        tr("Say in Show Status when something marked important below is off"),
+        tr("So you hear about it before the show, not during it."), &SystemTuning::warnInOperate,
+        [](bool on) { SystemTuning::setWarnInOperate(on); applyTuning(); }, true);
+    showWhatCanBeHeld(SystemProbe::canHoldFullSpeed());
 
-    /* How the universe threads are scheduled: this computer's, saved here */
-    QGroupBox *engine = new QGroupBox(tr("DMX output"), this);
-    engine->setObjectName(QStringLiteral("tuningEngine"));
-    QFormLayout *engineLayout = new QFormLayout(engine);
-    m_universeThreads = new QComboBox(engine);
-    m_universeThreads->setObjectName(QStringLiteral("tuningUniverseThreads"));
-    const Universe::ThreadPriority def = Universe::defaultThreadPriority();
-    for (Universe::ThreadPriority pr : { Universe::PriorityStandard, Universe::PriorityResponsive,
-                                         Universe::PriorityRealtime })
-    {
-        if (!Universe::threadPrioritySupported(pr))
-            continue;
-        QString text = SystemTuning::universeThreadsText(pr);
-        if (pr == def)
-            text = tr("%1 (default)").arg(text);
-        m_universeThreads->addItem(text, int(pr));
-    }
-    m_universeThreads->setCurrentIndex(qMax(0, m_universeThreads->findData(int(SystemTuning::universeThreads()))));
-    m_universeThreads->setToolTip(tr("How the system schedules the threads that compute and send each "
-                                     "universe. Real-time keeps frames on time on a busy computer, for a "
-                                     "little more CPU. Standard: ordinary threads."));
-    if (Universe::threadPriorityOverridden())
-    {
-        m_universeThreads->setEnabled(false);
-        m_universeThreads->setToolTip(tr("Set for this run by QLC_UNIVERSE_SCHED, which overrides it."));
-    }
-    engineLayout->addRow(tr("Universe threads"), m_universeThreads);
-    m_universeThreadsNote = new QLabel(engine);
-    m_universeThreadsNote->setObjectName(QStringLiteral("tuningUniverseThreadsNote"));
-    m_universeThreadsNote->setWordWrap(true);
-    m_universeThreadsNote->hide();
-    engineLayout->addRow(QString(), m_universeThreadsNote);
-#if defined(Q_OS_MACOS)
-    /* A thread that has been real-time can't take a QoS class again */
-    QLabel *restart = new QLabel(tr("From Real-time to Responsive takes effect after a restart."), engine);
-    restart->setObjectName(QStringLiteral("tuningUniverseThreadsRestart"));
-    restart->setWordWrap(true);
-    engineLayout->addRow(QString(), restart);
-#endif
-    engine->setVisible(m_universeThreads->count() > 1);
-    layout->addWidget(engine);
+    addCheckSection();
+    addEngineSection();
 
-    QGroupBox *check = new QGroupBox(tr("This computer"), this);
-    QVBoxLayout *checkLayout = new QVBoxLayout(check);
-    QLabel *intro = new QLabel(tr("What helps every DMX frame leave on time (50 a second), and what could "
-                                  "get in the way during a show. "
-                                  "The app changes nothing here that needs an administrator: "
-                                  "copy the command, or follow the steps."), check);
-    intro->setWordWrap(true);
-    checkLayout->addWidget(intro);
+    /* The full-speed item follows the box */
+    connect(m_fullSpeed, &QCheckBox::toggled, this, &SystemTuningPage::showFound);
+    connect(m_display, &QCheckBox::toggled, this, &SystemTuningPage::showFound);
+
+    if (look == LookNow)
+        checkAgain();
+}
+
+void SystemTuningPage::addCheckSection()
+{
+    QGroupBox *check = addSection(tr("What could get in the way on this computer"), QStringLiteral("tuningCheck"));
+    addNote(tr("What helps every DMX frame leave on time (50 a second), and what could get in the way during a "
+               "show. Point at a line for the reason, and for the fix when there is one. The app changes nothing "
+               "here that needs an administrator: copy the command, or follow the steps."));
 
     m_tree = new QTreeWidget(check);
     m_tree->setObjectName(QStringLiteral("tuningItems"));
@@ -135,59 +103,160 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent)
     m_tree->setHeaderLabels(QStringList() << tr("Status") << tr("Item") << tr("Now"));
     m_tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_tree->setMinimumHeight(120);
-    checkLayout->addWidget(m_tree, 1);
+    // The page scrolls, not the list in it: every line shows (showFound()).
+    m_tree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    addRow(QString(), QString(), m_tree);
+    addSearchWords(m_tree, tr("mains power battery Wi-Fi temperature screen sleep lock backups Time Machine "
+                              "updates memory disk network permission timer processor"));
 
-    m_what = new QLabel(check);
+    /* What the selected line is about, and the fix: all one row */
+    QWidget *details = new QWidget(check);
+    details->setObjectName(QStringLiteral("tuningDetails"));
+    QVBoxLayout *lines = new QVBoxLayout(details);
+    lines->setContentsMargins(0, 0, 0, 0);
+    m_what = new QLabel(details);
+    m_what->setObjectName(QStringLiteral("tuningWhat"));
     m_what->setWordWrap(true);
-    checkLayout->addWidget(m_what);
-    m_howTo = new QLabel(check);
+    lines->addWidget(m_what);
+    m_howTo = new QLabel(details);
+    m_howTo->setObjectName(QStringLiteral("tuningHowTo"));
     m_howTo->setWordWrap(true);
     m_howTo->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    checkLayout->addWidget(m_howTo);
+    lines->addWidget(m_howTo);
 
     QHBoxLayout *cmdRow = new QHBoxLayout();
-    m_command = new QPlainTextEdit(check);
+    m_command = new QPlainTextEdit(details);
     m_command->setObjectName(QStringLiteral("tuningCommand"));
     m_command->setReadOnly(true);
     m_command->setMaximumHeight(m_command->fontMetrics().lineSpacing() * 4);
-    m_copy = new QPushButton(tr("Copy"), check);
+    m_copy = new QPushButton(tr("Copy"), details);
     m_copy->setObjectName(QStringLiteral("tuningCopy"));
     m_copy->setToolTip(tr("Copy the command, to paste in a terminal"));
+    m_copy->setAutoDefault(false);
     cmdRow->addWidget(m_command, 1);
     cmdRow->addWidget(m_copy, 0, Qt::AlignTop);
-    checkLayout->addLayout(cmdRow);
+    lines->addLayout(cmdRow);
 
     QHBoxLayout *againRow = new QHBoxLayout();
-    QPushButton *again = new QPushButton(tr("Check Again"), check);
+    QPushButton *again = new QPushButton(tr("Check Again"), details);
     again->setObjectName(QStringLiteral("tuningCheckAgain"));
+    again->setAutoDefault(false);
     againRow->addWidget(again, 0, Qt::AlignTop);
-    m_fullCheck = new QLabel(check);
+    m_fullCheck = new QLabel(details);
     m_fullCheck->setObjectName(QStringLiteral("tuningFullCheck"));
     m_fullCheck->setWordWrap(true);
     againRow->addWidget(m_fullCheck, 1);
-    checkLayout->addLayout(againRow);
-    layout->addWidget(check, 1);
+    lines->addLayout(againRow);
+    addRow(QString(), QString(), details);
 
     connect(m_tree, &QTreeWidget::currentItemChanged, this, [this]() { showSelected(); });
     connect(m_copy, &QPushButton::clicked, this, &SystemTuningPage::copyCommand);
-    connect(again, &QPushButton::clicked, this, &SystemTuningPage::refresh);
-    /* The full-speed item follows the box, before OK */
-    connect(m_fullSpeed, &QCheckBox::toggled, this, &SystemTuningPage::showFound);
-    connect(m_display, &QCheckBox::toggled, this, &SystemTuningPage::showFound);
+    connect(again, &QPushButton::clicked, this, &SystemTuningPage::checkAgain);
+}
 
-    refresh();
+void SystemTuningPage::addEngineSection()
+{
+    /* The engine's timing: what the frame rate and the timer thread are
+       here, and the diagnostics to paste in a report. The frame rate and
+       the priority apply from the app's next start: the engine's frame
+       never changes mid-run. */
+    addSection(tr("Engine"), QStringLiteral("settingsEngine"),
+               QStringLiteral("system-tuning.md#the-engine-advanced-level"));
+    Choices rates;
+    const uint saved = MasterTimer::savedFrameRate();
+    bool offered = false;
+    for (uint hz : MasterTimer::offeredFrameRates())
+    {
+        offered = offered || hz == saved;
+        rates << qMakePair(hz == 50 ? tr("%1 frames a second (standard)").arg(hz)
+                                    : tr("%1 frames a second").arg(hz), QVariant(hz));
+    }
+    if (!offered)       // set by hand, or the stress tool
+        rates << qMakePair(tr("%1 frames a second").arg(saved), QVariant(saved));
+    m_frameRate = addChoice(QStringLiteral("settingsFrameRate"), tr("Frame rate"),
+        tr("How often the engine works out and sends every universe. More frames make fast effects and fades "
+           "smoother and cost more of the computer in proportion (100 is twice 50's work); fewer suit a slow "
+           "computer or slow DMX interfaces. From the next start."), rates,
+        []() { return QVariant(MasterTimer::savedFrameRate()); },
+        [](const QVariant &hz) {
+            if (hz.toUInt() != MasterTimer::savedFrameRate())
+                MasterTimer::setSavedFrameRate(hz.toUInt());
+        }, QVariant(50u));
+    m_timerPriority = addChoice(QStringLiteral("settingsTimerPriority"), tr("Output thread priority"),
+        tr("Real-time: the thread that sends every frame runs ahead of everything else, so frames leave on time "
+           "on a busy computer. Normal: it waits its turn like any program (for a computer shared with audio "
+           "software that needs it more). From the next start."),
+        { { tr("Real-time (recommended)"), true }, { tr("Normal"), false } },
+        []() { return QVariant(MasterTimer::realtimeWanted()); },
+        [](const QVariant &rt) {
+            if (rt.toBool() != MasterTimer::realtimeWanted())
+                MasterTimer::setRealtimeWanted(rt.toBool());
+        }, true);
+
+    /* How the universe threads are scheduled: this computer's, saved here */
+    const Universe::ThreadPriority def = Universe::defaultThreadPriority();
+    Choices threads;
+    for (Universe::ThreadPriority pr : { Universe::PriorityStandard, Universe::PriorityResponsive,
+                                         Universe::PriorityRealtime })
+    {
+        if (!Universe::threadPrioritySupported(pr))
+            continue;
+        const QString text = SystemTuning::universeThreadsText(pr);
+        threads << qMakePair(pr == def ? tr("%1 (default)").arg(text) : text, QVariant(int(pr)));
+    }
+    QString tip = tr("How the system schedules the threads that compute and send each universe. Real-time keeps "
+                     "frames on time on a busy computer, for a little more CPU. Standard: ordinary threads.");
+#if defined(Q_OS_MACOS)
+    /* A thread that has been real-time can't take a QoS class again */
+    tip += QLatin1Char(' ') + tr("From Real-time to Responsive takes effect after a restart.");
+#endif
+    m_universeThreads = addChoice(QStringLiteral("tuningUniverseThreads"), tr("Universe threads"), tip, threads,
+        []() { return QVariant(int(SystemTuning::universeThreads())); },
+        [](const QVariant &pr) {
+            SystemTuning::setUniverseThreads(Universe::ThreadPriority(pr.toInt()));
+            applyTuning();
+        }, QVariant(int(def)));
+    if (Universe::threadPriorityOverridden())
+    {
+        m_universeThreads->setEnabled(false);
+        setTip(m_universeThreads, tr("Set for this run by QLC_UNIVERSE_SCHED, which overrides it."));
+    }
+    m_universeThreadsNote = addNote(QString(), QStringLiteral("tuningUniverseThreadsNote"));
+    setAvailable(m_universeThreadsNote, false);
+    if (m_universeThreads->count() <= 1)
+        setAvailable(m_universeThreads, false);
+
+    QPushButton *diag = addButton(QStringLiteral("settingsCopyDiagnostics"), tr("Engine diagnostics"),
+        tr("Copy"), tr("Copies the engine's frame rate, its timer's scheduling, a frame's cost, late "
+                       "and dropped frames and each universe's outputs, to paste in a report."),
+        [this]() {
+            QGuiApplication::clipboard()->setText(SystemTuning::engineDiagnostics(m_doc));
+            QPushButton *button = findChild<QPushButton *>(QStringLiteral("settingsCopyDiagnostics"));
+            button->setText(tr("Copied"));
+            QTimer::singleShot(1500, button, [button]() { button->setText(tr("Copy")); });
+        });
+    Q_UNUSED(diag)
+    addNote(tr("The frame rate and the output thread's priority apply the next time the app starts."));
 }
 
 void SystemTuningPage::setProbe(const std::function<SystemTuning::Probe()> &probeFn)
 {
     m_probe = probeFn;
-    refresh();
+    checkAgain();
 }
 
-void SystemTuningPage::refresh()
+void SystemTuningPage::showEvent(QShowEvent *e)
 {
+    SettingsPage::showEvent(e);
+    if (!m_looked)
+        checkAgain();
+}
+
+void SystemTuningPage::checkAgain()
+{
+    m_looked = true;
     m_found = m_probe();
+    showWhatCanBeHeld(m_found.fullSpeedSupported);
     showFound();
     /* Say why screen lock, backups and programs may be a minute old */
     const QDateTime last = SystemTuning::lastFullCheck();
@@ -197,13 +266,24 @@ void SystemTuningPage::refresh()
         : tr("Screen lock, backups and other programs are checked only outside Operate."));
 }
 
+void SystemTuningPage::showWhatCanBeHeld(bool canHold)
+{
+    for (QCheckBox *box : { m_fullSpeed, m_display })
+    {
+        box->setEnabled(canHold);
+        setTip(box, canHold ? QString() : tr("This system has nothing for the app to hold: see the list below."));
+    }
+}
+
 void SystemTuningPage::showFound()
 {
+    if (!m_looked)
+        return;
     SystemTuning::Probe p = m_found;
     p.fullSpeedInOperate = m_fullSpeed->isChecked();
     p.keepDisplayAwake = m_display->isChecked();
     m_items = SystemTuning::check(p);
-    m_universeThreadsNote->setVisible(p.universesPastRealtime());
+    setAvailable(m_universeThreadsNote, p.universesPastRealtime());
     m_universeThreadsNote->setText(p.universesPastRealtime()
         ? tr("This show runs as Standard: it has %1 universes, and this computer runs up to %2 in Real-time.")
               .arg(p.universeThreads).arg(p.universeRealtimeLimit)
@@ -223,7 +303,14 @@ void SystemTuningPage::showFound()
         row->setText(0, status);
         row->setText(1, it.title);
         row->setText(2, it.state);
-        row->setToolTip(2, it.state);
+        /* Why it matters, and the fix: on the line itself (the owner,
+           2026-12-27: "you note a problem but not why") */
+        QStringList why;
+        why << QStringLiteral("%1: %2").arg(it.title, it.state) << it.what;
+        if (it.status != SystemTuning::Good && !it.howTo.isEmpty())
+            why << it.howTo;
+        for (int column = 0; column < 3; ++column)
+            row->setToolTip(column, why.join(QStringLiteral("\n\n")));
         row->setData(0, Qt::UserRole, it.key);
         if (it.status == SystemTuning::CanImprove)
             row->setForeground(0, QColor(0xd0, 0x8a, 0x1c));
@@ -243,6 +330,9 @@ void SystemTuningPage::showFound()
     if (select == nullptr)
         select = m_tree->topLevelItem(0);
     m_tree->setCurrentItem(select);
+    const int row = m_tree->topLevelItemCount() > 0 ? m_tree->sizeHintForRow(0) : 0;
+    m_tree->setFixedHeight(m_tree->header()->sizeHint().height() + row * m_tree->topLevelItemCount()
+                           + 2 * m_tree->frameWidth() + 2);
     showSelected();
 }
 
@@ -273,15 +363,4 @@ void SystemTuningPage::copyCommand()
     if (m_command->toPlainText().isEmpty())
         return;
     QGuiApplication::clipboard()->setText(m_command->toPlainText());
-}
-
-void SystemTuningPage::apply()
-{
-    SystemTuning::setFullSpeedInOperate(m_fullSpeed->isChecked());
-    SystemTuning::setKeepDisplayAwakeInOperate(m_display->isChecked());
-    SystemTuning::setWarnInOperate(m_warn->isChecked());
-    if (m_universeThreads->count() > 1 && m_universeThreads->isEnabled())
-        SystemTuning::setUniverseThreads(Universe::ThreadPriority(m_universeThreads->currentData().toInt()));
-    if (SystemTuning::instance() != nullptr)
-        SystemTuning::instance()->apply();
 }

@@ -11837,7 +11837,7 @@ private:
  * blacked-out house it lights the room. Colour, level and count are settings
  * so it can be dialled down to something you can stand next to, or up when the
  * rig is in daylight. Read at flash time rather than cached, so a change in
- * Preferences applies to the very next Locate without a restart.
+ * Settings applies to the very next Locate without a restart.
  */
 #define SETTINGS_LOCATE_COLOR     "monitor/locate/color"
 #define SETTINGS_LOCATE_INTENSITY "monitor/locate/intensity"
@@ -11863,6 +11863,21 @@ int Monitor::locateFlashes()
     QSettings s;
     const int v = s.value(SETTINGS_LOCATE_FLASHES, 3).toInt();
     return qBound(1, v, 10);
+}
+
+void Monitor::setLocateColor(const QColor &color)
+{
+    QSettings().setValue(SETTINGS_LOCATE_COLOR, color.name());
+}
+
+void Monitor::setLocateIntensity(int level)
+{
+    QSettings().setValue(SETTINGS_LOCATE_INTENSITY, qBound(1, level, 255));
+}
+
+void Monitor::setLocateFlashes(int count)
+{
+    QSettings().setValue(SETTINGS_LOCATE_FLASHES, qBound(1, count, 10));
 }
 
 /** Values that make a fixture visible for LOCATE, at the configured colour and

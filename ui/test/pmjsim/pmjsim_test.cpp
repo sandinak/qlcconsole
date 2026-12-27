@@ -47,6 +47,7 @@
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "appsettings.h"
+#include "settingspage.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
 #include "surfacescenarios.h"
@@ -990,18 +991,17 @@ void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
         QCOMPARE(combo->itemText(1), QStringLiteral("Always guarded"));
         QCOMPARE(combo->itemText(2), QStringLiteral("Never guarded"));
         QCOMPARE(combo->currentData().toInt(), int(BlackoutKeyGuard::GuardedInOperate));
-        // Beside the double-GO guard, in Show Controls.
-        QWidget *goGuard = dlg.findChild<QWidget *>(QStringLiteral("settingsGoGuard"));
-        QVERIFY(goGuard != nullptr);
-        QCOMPARE(combo->parentWidget(), goGuard->parentWidget());
+        // With the boards, on this computer's page.
+        QVERIFY(dlg.page(QStringLiteral("surfaces"))->isAncestorOf(combo));
         combo->setCurrentIndex(combo->findData(int(BlackoutKeyGuard::AlwaysGuarded)));
         const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
         if (!dir.isEmpty())
         {
             QDir().mkpath(dir);
+            dlg.showPage(QStringLiteral("surfaces"));
             dlg.show();
             settle(100);
-            QVERIFY(combo->parentWidget()->grab().save(
+            QVERIFY(dlg.grab().save(
                 QStringLiteral("%1/%2-settings-blackout-guard.png")
                     .arg(dir, qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after")))));
         }
@@ -1014,9 +1014,8 @@ void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
         QComboBox *combo = dlg.findChild<QComboBox *>(QStringLiteral("settingsBlackoutKeyGuard"));
         QCOMPARE(combo->currentData().toInt(), int(BlackoutKeyGuard::AlwaysGuarded));
         combo->setCurrentIndex(combo->findData(int(BlackoutKeyGuard::NeverGuarded)));
-        static_cast<QDialog &>(dlg).reject();       // Cancel keeps it
+        QCOMPARE(guard->mode(), BlackoutKeyGuard::NeverGuarded);    // at once
     }
-    QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
 }
 
 int main(int argc, char **argv)

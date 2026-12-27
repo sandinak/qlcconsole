@@ -214,14 +214,14 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         ++row;
     }
     /* Hazard workflow H1 (board Q406 A): who spots what is the show's,
-       edited in Show Settings ▸ Hazards; this window keeps only this
+       edited in Settings ▸ Hazards; this window keeps only this
        computer's keys. One line and a button there. */
     m_spotterHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                    .arg(tr("Spotters (saved with the show)").toHtmlEscaped(),
                                         tr("Each hazard fires only while every spotter on its list holds (arms) "
                                            "it. The Board operator holds with the Hazard hold above; the others "
                                            "from their phones. Name them and give each hazard its spotters in "
-                                           "Show Settings ▸ Hazards.").toHtmlEscaped()),
+                                           "Settings ▸ Hazards.").toHtmlEscaped()),
                                hazardsPage);
     m_spotterHead->setObjectName(QStringLiteral("deskSpotterHead"));
     m_spotterHead->setWordWrap(true);
@@ -229,7 +229,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     hazardGrid->addWidget(m_spotterHead, hr++, 0, 1, 3);
     m_openSpotters = new QPushButton(tr("Open the Show's Spotters…"), hazardsPage);
     m_openSpotters->setObjectName(QStringLiteral("deskOpenSpotters"));
-    m_openSpotters->setToolTip(tr("Show Settings ▸ Hazards: the show's spotters and who holds each hazard."));
+    m_openSpotters->setToolTip(tr("Settings ▸ Hazards: the show's spotters and who holds each hazard."));
     connect(m_openSpotters, &QPushButton::clicked, this, [this]() {
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
     });

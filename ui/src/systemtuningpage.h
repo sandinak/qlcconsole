@@ -18,9 +18,9 @@
 #ifndef SYSTEMTUNINGPAGE_H
 #define SYSTEMTUNINGPAGE_H
 
-#include <QWidget>
 #include <functional>
 
+#include "settingspage.h"
 #include "systemtuning.h"
 #include "qlcui_export.h"
 
@@ -30,31 +30,35 @@ class QTreeWidget;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QShowEvent;
 
 /** @addtogroup ui UI
  * @{
  */
 
 /**
- * Settings ▸ Performance: the "during Operate" settings, and this
- * computer's check (SystemTuning::check()) -- each item's status, and for
- * the selected one what it does, and the command to copy or the steps.
+ * Settings ▸ Performance: the "during Operate" settings, this computer's
+ * check (SystemTuning::check()) -- each item's status, with why it matters
+ * and the fix on its mouse-over, and under the list for the selected one,
+ * with the command to copy -- and the engine's timing (the Advanced level,
+ * board Q343).
  */
-class QLC_UI_EXPORT SystemTuningPage final : public QWidget
+class QLC_UI_EXPORT SystemTuningPage final : public SettingsPage
 {
     Q_OBJECT
 
 public:
-    explicit SystemTuningPage(Doc *doc, QWidget *parent = nullptr);
-
-    /** Save the settings and apply them (the dialog's OK) */
-    void apply();
+    /** When the first look at the computer runs: as the page is made, or as
+     *  it is first shown (it starts system tools, so Settings opened on
+     *  another page doesn't wait for it) */
+    enum FirstLook { LookNow, LookWhenShown };
+    explicit SystemTuningPage(Doc *doc, QWidget *parent = nullptr, FirstLook look = LookNow);
 
     /** Tests: what the check looks at */
     void setProbe(const std::function<SystemTuning::Probe()> &probeFn);
 
-    /** Run the check again (the "Check again" button) */
-    void refresh();
+    /** Run the check again (the "Check Again" button) */
+    void checkAgain();
 
     /** Copy the selected item's command to the clipboard */
     void copyCommand();
@@ -67,31 +71,45 @@ public:
     QPushButton *copyButton() const { return m_copy; }
     QLabel *fullCheckLabel() const { return m_fullCheck; }
     /** Universe threads: Standard / Responsive / Real-time, each item's
-     *  data a Universe::ThreadPriority; hidden where there is no choice */
+     *  data a Universe::ThreadPriority; its row is away where there is no
+     *  choice */
     QComboBox *universeThreadsCombo() const { return m_universeThreads; }
+    QComboBox *frameRateCombo() const { return m_frameRate; }
+    QComboBox *timerPriorityCombo() const { return m_timerPriority; }
+
+protected:
+    void showEvent(QShowEvent *e) override;
 
 private:
+    void addCheckSection();
+    void addEngineSection();
     void showSelected();
     /** The list again from what was last found, without looking again */
     void showFound();
+    /** Full speed and the display are greyed where the system has nothing
+     *  for the app to hold */
+    void showWhatCanBeHeld(bool canHold);
 
 private:
     Doc *m_doc;
     std::function<SystemTuning::Probe()> m_probe;
     SystemTuning::Probe m_found;
     QList<SystemTuning::Item> m_items;
+    bool m_looked = false;
 
     QCheckBox *m_fullSpeed;
-    QComboBox *m_universeThreads = nullptr;
-    QLabel *m_universeThreadsNote = nullptr;    ///< Standard for this show, and why
     QCheckBox *m_display;
     QCheckBox *m_warn;
-    QTreeWidget *m_tree;
-    QLabel *m_what;
-    QLabel *m_howTo;
-    QPlainTextEdit *m_command;
-    QPushButton *m_copy;
-    QLabel *m_fullCheck;
+    QComboBox *m_frameRate = nullptr;
+    QComboBox *m_timerPriority = nullptr;
+    QComboBox *m_universeThreads = nullptr;
+    QLabel *m_universeThreadsNote = nullptr;    ///< Standard for this show, and why
+    QTreeWidget *m_tree = nullptr;
+    QLabel *m_what = nullptr;
+    QLabel *m_howTo = nullptr;
+    QPlainTextEdit *m_command = nullptr;
+    QPushButton *m_copy = nullptr;
+    QLabel *m_fullCheck = nullptr;
 };
 
 /** @} */

@@ -475,8 +475,8 @@ job.
 
 - **GO, STOP and Hazards**: this computer's STOP, Grand Master, GO and Back
   ([This computer's desk](#this-computers-desk)), and under them its Hazard
-  hold, Hazard arm and Hazard kill keys. The show's spotters are in **File ▸
-  Show Settings ▸ Hazards**.
+  hold, Hazard arm and Hazard kill keys. The show's spotters are in **Settings
+  ▸ Hazards ▸ Edit…**.
 - **Control Map**: every trigger of the show in one table (a scene, an effect,
   a cue list, a cue or a hit, and the control that fires it), **Emergency
   Stop…** and the Encoder bank. **Assign to Control…** (right-click a cue
@@ -1110,7 +1110,7 @@ written into the show until you **Store** it.
 
 A pad can show **where a spotter is** for the whole crew to see: **Spotter
 Status ▸ N** is a **lamp-only job** (spotter N of the show's list, the order
-of **File ▸ Show Settings ▸ Hazards**). It is saved with the show, so it
+of **Settings ▸ Hazards ▸ Edit…**). It is saved with the show, so it
 works in **Design and in Operate** alike. **Put the Spotters on This Board**
 (under the board's map, on the APC mini mk2 and the APC40 mkII) gives every
 spotter of the show one pad each, on the board's free pads, top row first
@@ -1204,7 +1204,7 @@ gets it moved to **Scene 8** the next time the board is seen.
 ### A Blackout key
 
 Every board key that turns Blackout on or off follows one setting, the
-**Blackout key guard** (**Settings ▸ General ▸ Show Controls**, this
+**Blackout key guard** (**Settings ▸ Control Surfaces**, this
 computer's): a Blackout job from the map on any board, the PMJ's **O**, and
 a Virtual Console Blackout button played from a board.
 
@@ -1403,7 +1403,7 @@ Operate, as a show's trigger does.
      length to the one **Print Key Labels** gives.
   4. Print.
 
-  The key sizes follow **Settings ▸ Units**. The measured ones are from the
+  The key sizes follow **Settings ▸ Appearance ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
   LPD8's 30 across is an estimate: check one against a rule before you cut a
   sheet (see **Key labels** in the checklist below).
@@ -2321,7 +2321,7 @@ keep the jobs they had.
   it follows again.
 - **The main clock's strip** (*Main*): **SEL** taps it, the **V-Pot** nudges
   it, and **REC** turns **Listen** on: the clock follows the beat heard on
-  the audio input (pick the input in Settings ▸ Audio). Listening, the
+  the audio input (pick the input in Connections, under Audio). Listening, the
   strip is green and reads *MIC* and the tempo; **REC** again stops. Listen
   is for busking: a timed show follows its Timeline, and a tap is still the
   quickest fix.
@@ -2719,8 +2719,8 @@ On **Companion**, the **ALL OFF** preset needs the key **held for one
 second**, so a brush on the Stream Deck does not stop the show. It is not on
 any dial, and it works with *Allow GO from the phone Run page* off and
 **needs no PIN** (board Q323): ALL OFF and Stop from Companion or the phone
-page never wait on the show's PIN; everything else does. That switch (File ▸
-Show Settings…) is Companion's too: GO, Back, Stop and every other run
+page never wait on the show's PIN; everything else does. That switch
+(Settings ▸ Crew & Phones) is Companion's too: GO, Back, Stop and every other run
 command from a Stream Deck follow it as the phone does; only ALL OFF does
 not.
 
@@ -3787,7 +3787,7 @@ the APC40 mkII plugged in.
 
 ### Spotter status on a board: APC mini mk2
 
-Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+Needs a show with spotters: in **Settings ▸ Hazards ▸ Edit…** add **SL
 pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
 pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
 phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
@@ -3828,7 +3828,7 @@ and **LSO**'s phone with their QRs.
 
 ### Spotter status on a board: APC40 mkII
 
-Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+Needs a show with spotters: in **Settings ▸ Hazards ▸ Edit…** add **SL
 pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
 pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
 phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
@@ -3871,7 +3871,7 @@ and **LSO**'s phone with their QRs.
 
 Needs the P1-M alone (no other board), on USB, in iCON iMap's **Logic** mode
 on **DAW 1** (the console writes that layout to it with the labels), and a phone for each spotter. Needs a show with spotters: in
-**File ▸ Show Settings ▸ Hazards** add **SL pyro** and **LSO**, give a CO2
+**Settings ▸ Hazards ▸ Edit…** add **SL pyro** and **LSO**, give a CO2
 jet (a Burst hazard fired by a cue) to **SL pyro** and a hazer (a Running
 hazard) to **LSO**, tick **Spotters use their phones** and press **Apply**
 (it needs a show PIN). Pair **SL pyro**'s phone and **LSO**'s phone with
@@ -3905,7 +3905,7 @@ their QRs.
    *Expect:* **CUT**, light off.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
    **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
-9. In **File ▸ Show Settings ▸ Hazards** rename **SL pyro** to **SL CO2** and
+9. In **Settings ▸ Hazards ▸ Edit…** rename **SL pyro** to **SL CO2** and
    press **Apply**. *Expect:* within a second the panel says **SL CO2**.
 10. Switch the P1-M off and on again (its power switch, or unplug its USB
     cable for five seconds and plug it back), then press its **green** key.

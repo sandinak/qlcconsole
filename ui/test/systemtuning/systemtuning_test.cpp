@@ -174,6 +174,8 @@ void SystemTuning_Test::linuxGovernorWifiKernelAndPi()
 
     p.governors = QStringList() << QStringLiteral("performance");
     p.wirelessUp = QStringList() << QStringLiteral("wlan0") << QStringLiteral("wlan1");
+    p.dmxAddresses << QStringLiteral("10.0.1.20");
+    p.wirelessSharesDmxNetwork = true;
     p.preemptRt = true;
     p.model = QStringLiteral("Raspberry Pi 5 Model B Rev 1.0");
     items = SystemTuning::check(p);
@@ -281,6 +283,8 @@ void SystemTuning_Test::importantProblemsAreOnlyTheImportantOnes()
 {
     SystemTuning::Probe p = linuxProbe();
     p.wirelessUp = QStringList() << QStringLiteral("wlan0");
+    p.dmxAddresses << QStringLiteral("10.0.1.20");
+    p.wirelessSharesDmxNetwork = true;
     QList<SystemTuning::Item> problems = SystemTuning::importantProblems(SystemTuning::check(p));
     /* governor and Wi-Fi can improve, but only the timer is important */
     QCOMPARE(problems.count(), 1);
@@ -452,6 +456,12 @@ void SystemTuning_Test::thePageListsTheItemsAndCopiesTheCommand()
     /* The first thing to improve is selected, its command shown */
     QCOMPARE(tree->currentItem(), tree->topLevelItem(0));
     QVERIFY(tree->topLevelItem(0)->text(0).contains(QLatin1String("Can improve")));
+    /* The reason and the fix are on the line itself, in every column */
+    for (int column = 0; column < 3; ++column)
+    {
+        QVERIFY(tree->topLevelItem(0)->toolTip(column).contains(items.at(0).what));
+        QVERIFY(tree->topLevelItem(0)->toolTip(column).contains(items.at(0).howTo));
+    }
     QVERIFY(page.commandEdit()->isVisible());
     QVERIFY(page.commandEdit()->toPlainText().contains(QLatin1String("rtprio 95")));
 
@@ -467,7 +477,7 @@ void SystemTuning_Test::thePageListsTheItemsAndCopiesTheCommand()
     QVERIFY(page.copyButton()->isVisible() == false);
 
     /* Check again keeps the selection */
-    page.refresh();
+    page.checkAgain();
     QCOMPARE(tree->currentItem()->data(0, Qt::UserRole).toString(), QStringLiteral("kernel"));
 }
 
@@ -480,16 +490,17 @@ void SystemTuning_Test::thePageSavesItsSettings()
     m_doc->setMode(Doc::Operate);
 
     SystemTuningPage page(m_doc);
+    page.setProbe([]() { SystemTuning::Probe p; p.fullSpeedSupported = true; return p; });
     QCOMPARE(page.fullSpeedCheck()->isChecked(), true);
     QCOMPARE(page.displayCheck()->isChecked(), true);
     QCOMPARE(page.warnCheck()->isChecked(), true);
+    QCOMPARE(page.changedCount(), 0);
     page.fullSpeedCheck()->setChecked(false);
     page.warnCheck()->setChecked(false);
-    /* Nothing saved before OK */
-    QCOMPARE(SystemTuning::fullSpeedInOperate(), true);
-    page.apply();
+    /* Saved as it is made, and marked as off its default */
     QCOMPARE(SystemTuning::fullSpeedInOperate(), false);
     QCOMPARE(SystemTuning::warnInOperate(), false);
+    QCOMPARE(page.changedCount(), 2);
     /* ... and applied: let go during this Operate */
     QCOMPARE(tuning.isHeld(), false);
     QCOMPARE(calls.last(), qMakePair(false, false));
@@ -817,7 +828,7 @@ void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
         QDir().mkpath(shots);
         page.grab().save(shots + QStringLiteral("/performance-1024.png"));
     }
-    QCOMPARE(note->isHidden(), false);
+    QVERIFY(note->isVisibleTo(&page));
     QCOMPARE(note->text(), QStringLiteral("This show runs as Standard: it has 1024 universes, and this "
                                           "computer runs up to 905 in Real-time."));
     QList<SystemTuning::Item> items = SystemTuning::check(p);
@@ -831,16 +842,16 @@ void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
     /* At the limit: Real-time, and no note */
     p.patchedUniverses = p.universeThreads = 905;
     p.universeScheduling = Universe::ThreadsRealtime;
-    page.refresh();
-    QCOMPARE(note->isHidden(), true);
+    page.checkAgain();
+    QVERIFY(!note->isVisibleTo(&page));
     QCOMPARE(find(SystemTuning::check(p), QStringLiteral("universes"))->state,
              QStringLiteral("real-time (Real-time)"));
 
     /* The environment asked for it: it is what runs */
     p.universeThreads = 1024;
     p.universePriorityOverridden = true;
-    page.refresh();
-    QCOMPARE(note->isHidden(), true);
+    page.checkAgain();
+    QVERIFY(!note->isVisibleTo(&page));
 }
 
 void SystemTuning_Test::universeThreadsAreSavedPerComputer()
@@ -861,17 +872,13 @@ void SystemTuning_Test::universeThreadsAreSavedPerComputer()
     QCOMPARE(combo->currentData().toInt(), int(Universe::defaultThreadPriority()));
     QVERIFY(combo->currentText().contains(QLatin1String("(default)")));
 #if defined(Q_OS_MACOS)
-    // Real-time to Responsive needs a restart there, and the page says so
-    QLabel *restart = page.findChild<QLabel *>(QStringLiteral("tuningUniverseThreadsRestart"));
-    QVERIFY(restart != nullptr);
-    QVERIFY(restart->text().contains(QLatin1String("restart")));
+    // Real-time to Responsive needs a restart there, and its mouse-over says so
+    QVERIFY(combo->toolTip().contains(QLatin1String("restart")));
 #endif
-    /* Another one: saved, and in effect, on OK only */
+    /* Another one: saved, and in effect, at once */
     const Universe::ThreadPriority other = Universe::defaultThreadPriority() == Universe::PriorityStandard
                                            ? Universe::PriorityRealtime : Universe::PriorityStandard;
     combo->setCurrentIndex(combo->findData(int(other)));
-    QCOMPARE(Universe::threadPriority(), Universe::defaultThreadPriority());
-    page.apply();
     QCOMPARE(SystemTuning::universeThreads(), other);
     QCOMPARE(Universe::threadPriority(), other);
     QVERIFY(QSettings().contains(QStringLiteral("tuning/universeThreads")));
@@ -960,23 +967,42 @@ void SystemTuning_Test::batteryAndHeatAndThePi()
     QVERIFY(find(items, QStringLiteral("pi"))->state.contains(QLatin1String("power supply")));
 }
 
-void SystemTuning_Test::wifiMattersMostWhenItCarriesDmx()
+void SystemTuning_Test::wifiMattersOnlyWhenDmxCanGoOutByIt()
 {
+    auto wifi = [](const SystemTuning::Probe &p) {
+        const QList<SystemTuning::Item> items = SystemTuning::check(p);
+        const SystemTuning::Item *it = find(items, QStringLiteral("wifi"));
+        return it != nullptr ? *it : SystemTuning::Item();
+    };
     SystemTuning::Probe p = macProbe();
-    QCOMPARE(find(SystemTuning::check(p), QStringLiteral("wifi"))->status, SystemTuning::Good);
+    QCOMPARE(wifi(p).status, SystemTuning::Good);
 
+    /* On, with no network DMX in the show: nothing for it to slow */
     p.wirelessUp << QStringLiteral("en0");
     p.wirelessAddresses << QStringLiteral("192.168.1.20");
-    p.dmxAddresses << QStringLiteral("172.18.2.40");
-    QList<SystemTuning::Item> items = SystemTuning::check(p);
-    QCOMPARE(find(items, QStringLiteral("wifi"))->status, SystemTuning::CanImprove);
-    QVERIFY(find(items, QStringLiteral("wifi"))->important == false);
-    QVERIFY(find(items, QStringLiteral("wifi"))->command.isEmpty());
+    QCOMPARE(wifi(p).status, SystemTuning::Good);
 
+    /* Network DMX that isn't sending yet: can't be told */
+    p.networkOutputs = 1;
+    QCOMPARE(wifi(p).status, SystemTuning::Advice);
+
+    /* The DMX by the cable, Wi-Fi on another network: fine, and it says why */
+    p.dmxAddresses << QStringLiteral("172.18.2.40");
+    QCOMPARE(wifi(p).status, SystemTuning::Good);
+    QVERIFY(wifi(p).state.startsWith(QLatin1String("on, not carrying DMX")));
+    QVERIFY(wifi(p).what.contains(QLatin1String("on another network")));
+
+    /* Both on one network: DMX can move over, so it is worth saying */
+    p.wirelessSharesDmxNetwork = true;
+    QCOMPARE(wifi(p).status, SystemTuning::CanImprove);
+    QVERIFY(wifi(p).important == false);
+    QVERIFY(wifi(p).command.isEmpty());
+    QVERIFY(wifi(p).what.contains(QLatin1String("on the same network")));
+
+    /* Carrying it: important */
     p.dmxAddresses << QStringLiteral("192.168.1.20");
-    items = SystemTuning::check(p);
-    QVERIFY(find(items, QStringLiteral("wifi"))->important);
-    QVERIFY(find(items, QStringLiteral("wifi"))->state.startsWith(QLatin1String("carrying DMX")));
+    QVERIFY(wifi(p).important);
+    QVERIFY(wifi(p).state.startsWith(QLatin1String("carrying DMX")));
 }
 
 void SystemTuning_Test::localNetworkOnlyWhenEveryOutputFails()
@@ -1468,7 +1494,7 @@ void SystemTuning_Test::thePageLooksLightlyInOperate()
     m_doc->setMode(Doc::Design);
 
     /* Outside Operate the page's look is the full one, and says when */
-    page.refresh();
+    page.checkAgain();
     QVERIFY(SystemTuning::lastFullCheck().isValid());
     QVERIFY(page.fullCheckLabel()->text().contains(
         QLocale().toString(SystemTuning::lastFullCheck().time(), QLocale::ShortFormat)));

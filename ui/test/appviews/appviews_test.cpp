@@ -118,6 +118,8 @@
 #include "patchlock.h"
 #include "dmxmonitorwindow.h"
 #include "appsettings.h"
+#include "settingspage.h"
+#include "settingssidebar.h"
 #include "shutterautoopen.h"
 #include "measurementunits.h"
 #include "functionmanager.h"
@@ -483,7 +485,7 @@ void AppViews_Test::shiftClickBreaksATabOutDoubleClickDoesNot()
         QTRY_COMPARE(tabs->count(), count);
     }
 
-    /* Turned off in Settings ▸ Appearance ▸ Window (it left the Window
+    /* Turned off in Settings ▸ Appearance (it left the Window
        menu, a preference not a window): a Shift-click is just a click. */
     QVERIFY(m_app->menuBar()->findChild<QAction *>("windowShiftClick") == nullptr);
     {
@@ -1319,7 +1321,7 @@ void AppViews_Test::settingsChoosesTheUnits()
         AppSettings dlg(m_app);
         QComboBox *units = dlg.findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo"));
         QCOMPARE(units->currentData().toInt(), int(MeasurementUnits::Inches));
-        dlg.reject();   // Cancel keeps it
+        dlg.reject();   // Esc closes it; nothing to take back
     }
     QCOMPARE(MeasurementUnits::preferredLength(), MeasurementUnits::Inches);
     MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
@@ -1389,7 +1391,7 @@ void AppViews_Test::reopenLastShowCheckboxRoundTrips()
     QVERIFY(!App::reopenLastShow());
 }
 
-/* Settings ▸ General ▸ Software Update: the channels are named for what
+/* Settings ▸ Updates & Security: the channels are named for what
    is published -- Stable, and Beta (a GitHub pre-release) -- not after a
    feature that was once only in the betas ("Pre-releases too (e.g. Show
    Tree)" outlived the Show Tree betas by a dozen releases). */
@@ -1406,41 +1408,24 @@ void AppViews_Test::theUpdateChannelsAreStableAndBeta()
     dlg.reject();
 }
 
-void AppViews_Test::settingsAdvancedHoldsAutoOpen()
+/* Auto-open shutters is the show's: on This Show ▸ Output, put on or off as
+   it is ticked, whichever way the window closes. */
+void AppViews_Test::settingsOutputHoldsAutoOpen()
 {
     ShutterAutoOpen *ao = m_app->doc()->shutterAutoOpen();
     QVERIFY(ao->isEnabled());
+    m_app->doc()->resetModified();
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        // General, Appearance, Advanced, Performance; AI Assist after them
-        // when it is built in (QLC_AI_ASSIST).
-        QVERIFY(tabs->count() == 4 || (tabs->count() == 5 && tabs->tabText(4) == QStringLiteral("AI Assist")));
-        QCOMPARE(tabs->tabText(3), QStringLiteral("Performance"));
-        QVERIFY(tabs->widget(3)->findChild<QTreeWidget *>(QStringLiteral("tuningItems")) != nullptr);
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Appearance"));
-        QCOMPARE(tabs->tabText(2), QStringLiteral("Advanced"));
-        QWidget *adv = tabs->widget(2);
-        QCheckBox *box = adv->findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"));
+        QCheckBox *box = dlg.page(QStringLiteral("output"))
+                             ->findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"));
         QVERIFY(box != nullptr);
         QVERIFY(box->isChecked());
-        // The expert settings moved there; everyday ones stay on General.
         // Show control is set up in Connections ▸ Devices only (Q84).
-        QVERIFY(adv->findChild<QPushButton *>(QStringLiteral("settingsOpenShowControl")) == nullptr);
-        QVERIFY(adv->findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo")) == nullptr);
-        QVERIFY(tabs->widget(0)->findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo")) != nullptr);
-        dlg.showAdvanced();
-        QCOMPARE(tabs->currentIndex(), 2);
-
+        QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("settingsOpenShowControl")) == nullptr);
         box->setChecked(false);
-        dlg.reject();                   // Cancel keeps it
-    }
-    QVERIFY(ao->isEnabled());
-    {
-        AppSettings dlg(m_app);
-        dlg.findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"))->setChecked(false);
-        dlg.accept();
+        QVERIFY(ao->isEnabled() == false);
+        dlg.reject();                   // Esc closes it, and takes nothing back
     }
     QVERIFY(ao->isEnabled() == false);
     QVERIFY(m_app->doc()->isModified());
@@ -1475,8 +1460,7 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
 
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QWidget *look = tabs->widget(1);
+        QWidget *look = dlg.page(QStringLiteral("appearance"));
         QCOMPARE(look->objectName(), QStringLiteral("settingsAppearance"));
         QComboBox *theme = look->findChild<QComboBox *>("settingsTheme");
         QComboBox *style = look->findChild<QComboBox *>("settingsToolbarStyle");
@@ -1490,8 +1474,9 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
         QGroupBox *footer = look->findChild<QGroupBox *>("settingsFooter");
         QVERIFY(footer != nullptr);
         QVERIFY(footer->findChildren<QCheckBox *>().isEmpty());
-        // Toolbar style is here only, not on General.
-        QVERIFY(tabs->widget(0)->findChild<QComboBox *>("settingsToolbarStyle") == nullptr);
+        // Tips are here too (the owner, 2026-12-27), and in one place.
+        QCOMPARE(dlg.findChildren<QCheckBox *>("settingsShowTips").count(), 1);
+        QVERIFY(look->findChild<QCheckBox *>("settingsShowTips") != nullptr);
 
         theme->setCurrentIndex(theme->findData(int(App::ThemeRedShift)));
         style->setCurrentIndex(style->findData(int(App::TabTextOnly)));
@@ -1505,26 +1490,31 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(settings.value("workspace/theme").toInt(), int(App::ThemeRedShift));
     QCOMPARE(m_app->tabLabelMode(), int(App::TabTextOnly));
     QCOMPARE(settings.value("workspace/tabLabelMode").toInt(), int(App::TabTextOnly));
-    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // OK leaves the chips alone
+    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // the chips are left alone
     QCOMPARE(SpeedMastersFooter::beatStyle(), SpeedMasterButton::Bar);
     QCOMPARE(SpeedMastersFooter::beatWhen(), SpeedMastersFooter::Always);
 
-    // Cancel keeps what is set.
+    // Opened again: what is set, marked, and ↺ goes back to the default.
     {
         AppSettings dlg(m_app);
+        SettingsPage *look = dlg.page(QStringLiteral("appearance"));
         QComboBox *theme = dlg.findChild<QComboBox *>("settingsTheme");
         QCOMPARE(theme->currentData().toInt(), int(App::ThemeRedShift));
-        theme->setCurrentIndex(theme->findData(int(App::ThemeBlue)));
+        QToolButton *back = look->backButton(theme);
+        QVERIFY(back != nullptr && !back->isHidden());
+        back->click();
+        QCOMPARE(theme->currentData().toInt(), int(App::ThemeDefault));
+        QVERIFY(back->isHidden());
         dlg.reject();
     }
-    QCOMPARE(m_app->theme(), int(App::ThemeRedShift));
+    QCOMPARE(m_app->theme(), int(App::ThemeDefault));
 }
 
 /* Findability (board Q65): the footer chips were once in Settings ▸
    Appearance ▸ Footer; someone who looks there is told where they are now
    (View ▸ Footer, or a right-click on the footer). Walk the real path -- the File menu's
-   Settings… action, the Appearance tab, the Footer group box -- and open
-   the dialog through the menu action itself, not the AppSettings
+   Settings… action, the Appearance page in the list, the Footer group box --
+   and open the window through the menu action itself, not the AppSettings
    constructor. A future rename or move of any of the three breaks this. */
 void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
 {
@@ -1542,17 +1532,20 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
     QCOMPARE(settingsAction->text(), QString("&Settings…"));   // the menu text as shown
 
     QVERIFY(settingsAction->isEnabled());
-    bool sawAppearanceTab = false, sawFooterGroup = false;
+    bool sawAppearancePage = false, sawFooterGroup = false;
     QTimer::singleShot(100, m_app, [&]() {
         AppSettings *dlg = m_app->findChild<AppSettings *>();
         QVERIFY(dlg != nullptr);
-        QTabWidget *tabs = dlg->findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        // Its place: the second tab, named as it reads.
-        QWidget *appearance = tabs->widget(1);
-        sawAppearanceTab = (appearance != nullptr
-                             && appearance->objectName() == QStringLiteral("settingsAppearance")
-                             && tabs->tabText(1) == QString("Appearance"));
+        // Its place: in the list, named as it reads, opened by a click there.
+        const QList<QListWidgetItem *> found = dlg->sidebar()->findItems(QStringLiteral("Appearance"), Qt::MatchExactly);
+        QWidget *appearance = dlg->page(QStringLiteral("appearance"));
+        if (found.count() == 1)
+        {
+            dlg->sidebar()->scrollToItem(found.first());
+            QTest::mouseClick(dlg->sidebar()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              dlg->sidebar()->visualItemRect(found.first()).center());
+            sawAppearancePage = dlg->currentPage() == QStringLiteral("appearance") && appearance->isVisible();
+        }
         if (appearance != nullptr)
         {
             QGroupBox *footer = appearance->findChild<QGroupBox *>(QStringLiteral("settingsFooter"));
@@ -1567,8 +1560,8 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
         dlg->reject();
     });
     settingsAction->trigger();
-    QVERIFY2(sawAppearanceTab, "Settings… opened on a tab named Appearance, second in the dialog");
-    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group that says where the chips are chosen");
+    QVERIFY2(sawAppearancePage, "Settings… lists a page named Appearance, and a click opens it");
+    QVERIFY2(sawFooterGroup, "the Appearance page has a Footer group that says where the chips are chosen");
 }
 
 void AppViews_Test::theViewMenuIsOnlyViews()
@@ -1763,23 +1756,21 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
         QCheckBox *only = dlg.findChild<QCheckBox *>("settingsRigNetworkOnly");
         QLabel *error = dlg.findChild<QLabel *>("settingsRigNetworksError");
         QPushButton *anyway = dlg.findChild<QPushButton *>("settingsTransmitAnyway");
-        QDialogButtonBox *box = dlg.findChild<QDialogButtonBox *>();
-        QVERIFY(edit && only && error && anyway && box);
+        QVERIFY(edit && only && error && anyway);
         QCOMPARE(edit->text(), QString("172.18.0.0/20"));
         QVERIFY(only->isChecked());
         QVERIFY(anyway->isEnabled());
 
-        // Validated as typed: OK waits for something that parses
+        // Validated as typed: the show takes only what parses
         edit->setText("172.18.0.0/20, 172.18/20");
-        QVERIFY(error->isHidden() == false);
         QVERIFY(error->text().contains("172.18/20"));
-        QVERIFY(box->button(QDialogButtonBox::Ok)->isEnabled() == false);
+        emit edit->editingFinished();
+        QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.0.0/20");
 
         edit->setText("172.18.0.0/20, 10.20.1.9/16");
-        QVERIFY(error->isHidden());
-        QVERIFY(box->button(QDialogButtonBox::Ok)->isEnabled());
+        QVERIFY(error->text().isEmpty());
         only->setChecked(false);
-        dlg.accept();
+        dlg.accept();       // what is typed and not yet taken is taken
     }
     QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.0.0/20" << "10.20.0.0/16");
     QVERIFY(m_app->doc()->isModified());   // the networks are the show's
@@ -1792,14 +1783,8 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
                  QString("172.18.0.0/20, 10.20.0.0/16"));
         QVERIFY(dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->isChecked() == false);
         dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->setChecked(true);
-        dlg.reject();   // Cancel changes nothing
-    }
-    QVERIFY(iom->transmitGateEnabled() == false);
-
-    {
-        AppSettings dlg(m_app);
-        dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->setChecked(true);
-        dlg.accept();
+        QVERIFY(iom->transmitGateEnabled());
+        dlg.reject();
     }
     QVERIFY(iom->transmitGateEnabled());
 
@@ -1833,10 +1818,10 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
         QVERIFY(edit->placeholderText().contains("172.18.2.0/24"));
         QPushButton *use = dlg.findChild<QPushButton *>("settingsRigUseSuggested");
         QVERIFY(use != nullptr);
+        QVERIFY(iom->rigNetworks().isEmpty());
         use->click();
         QCOMPARE(edit->text(), QString("172.18.2.0/24"));
-        dlg.reject();
-        QVERIFY(iom->rigNetworks().isEmpty());
+        QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.2.0/24");
     }
     iom->forgetOfflinePatches(0);
     iom->setRigNetworks(QStringList());
@@ -2304,7 +2289,7 @@ void AppViews_Test::aWebGoIsRefusedUntilTheShowAllowsIt()
     QVERIFY(!list->isRunning());
     QVERIFY(!handled.isEmpty());
     QVERIFY(!handled.last().at(1).toBool());
-    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("remote GO is off")));
+    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("GO from phones is off")));
     // ...while the console's own routes are not asked
     QVERIFY(sc->run(r, ShowControl::RouteKey));
     QTRY_VERIFY_WITH_TIMEOUT(list->isRunning(), 5000);
@@ -2328,7 +2313,7 @@ void AppViews_Test::aWebGoIsRefusedUntilTheShowAllowsIt()
     QTRY_VERIFY_WITH_TIMEOUT(!list->isRunning(), 5000);
     // Every other page command still asks.
     QVERIFY(!sc->run(r, ShowControl::RouteWeb));
-    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("remote GO is off")));
+    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("GO from phones is off")));
     QVERIFY(!list->isRunning());
 }
 
@@ -2565,9 +2550,9 @@ void AppViews_Test::renamingAFixtureInTheTreeIsARigStep()
 }
 
 /* CHANGELOG 0.2.2, Output rules: "On when not in use (full whenever nothing
-   sets it, from the switch to Operate or when the show opens: Settings ▸
-   Advanced ▸ Output)". */
-void AppViews_Test::settingsAdvancedHoldsOnWhenNotInUse()
+   sets it, from the switch to Operate or when the show opens)", now in
+   Settings ▸ Output, under the show. */
+void AppViews_Test::settingsOutputHoldsOnWhenNotInUse()
 {
     Doc *doc = m_app->doc();
     OutputRuleKeeper *keeper = doc->outputRuleKeeper();
@@ -2601,18 +2586,10 @@ void AppViews_Test::settingsAdvancedHoldsOnWhenNotInUse()
     };
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        QVERIFY(tabs->widget(2)->findChild<QComboBox *>(QStringLiteral("settingsOnAtOpenWhen")) != nullptr);
+        QVERIFY(dlg.page(QStringLiteral("output"))
+                    ->findChild<QComboBox *>(QStringLiteral("settingsOnAtOpenWhen")) != nullptr);
+        QVERIFY(!doc->isModified());    // looking changes nothing
         QVERIFY(pick(dlg, OutputRuleKeeper::OnAtShowOpen));
-        dlg.reject();                   // Cancel leaves it
-    }
-    QCOMPARE(keeper->onAtOpenWhen(), OutputRuleKeeper::OnAtOperate);
-    QVERIFY(!doc->isModified());
-    {
-        AppSettings dlg(m_app);
-        QVERIFY(pick(dlg, OutputRuleKeeper::OnAtShowOpen));
-        dlg.accept();
     }
     QCOMPARE(keeper->onAtOpenWhen(), OutputRuleKeeper::OnAtShowOpen);
     QVERIFY(keeper->onAtOpenArmed());   // on now, with no switch to Operate
@@ -4200,7 +4177,7 @@ void AppViews_Test::eachWorkspaceViewShowsItsTabs()
         QVERIFY(dlg.findChild<QComboBox *>("settingsWorkspaceView") == nullptr);
         dlg.accept();
     }
-    QCOMPARE(m_app->workspaceView(), App::ClassicView);   // OK left it alone
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);   // Settings left it alone
     toAll->trigger();
     QCOMPARE(m_app->workspaceView(), App::EverythingView);
     QVERIFY(toAll->isChecked());
@@ -7131,7 +7108,7 @@ void AppViews_Test::aShowOpensLockedWhenTheUserAsks()
     m_app->clearDocument();
 }
 
-/* QLC+ 4's settings (LegacySettings): Settings ▸ General offers them when
+/* QLC+ 4's settings (LegacySettings): Settings ▸ Starting & Saving offers them when
    QLC+ 4 left some (here the test's own file, QLC_QLCPLUS_SETTINGS, set by
    ui/test/common/testsettings.cpp), asks, copies, and File ▸ Open Recent
    shows the shows at once. The start-up offer itself is skipped offscreen. */
@@ -7564,32 +7541,31 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QAction *settingsAction = m_app->findChild<QAction *>("fileShowSettings");
     QVERIFY(settingsAction != nullptr && settingsAction->isEnabled());
 
-    // Show Settings: a PIN (a short one is asked again), and Open in Operate
+    // Settings ▸ Operate & PIN: a PIN (a short one is asked again), and Open
+    // in Operate. Each works as it is done.
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
         QPushButton *set = dlg.findChild<QPushButton *>("showSettingsSetPin");
         QPushButton *remove = dlg.findChild<QPushButton *>("showSettingsRemovePin");
         QCheckBox *openIn = dlg.findChild<QCheckBox *>("showSettingsOpenInOperate");
-        QVERIFY(set && remove && openIn);
+        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
+        QVERIFY(set && remove && openIn && lock);
         QVERIFY(!remove->isEnabled());
+        QVERIFY(!lock->isEnabled());        // of which PIN?
         ShowSettingsDialog::testAnswers() = { "12", "2468", "1357" };   // too short; no match
         set->click();
-        QVERIFY(!dlg.pinWillBeSet());
+        QVERIFY(!doc->operateSettings()->hasPin());
         ShowSettingsDialog::testAnswers() = { "2468", "2468" };
         set->click();
-        QVERIFY(dlg.pinWillBeSet());
+        QVERIFY(doc->operateSettings()->hasPin());
         QVERIFY(remove->isEnabled());
         openIn->setChecked(true);
         QCheckBox *remote = dlg.findChild<QCheckBox *>("showSettingsRemoteGo");
         QVERIFY(remote != nullptr && !remote->isChecked());
         remote->setChecked(true);
         // Setting a PIN never ticks the Design lock: it is ticked by hand
-        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
-        QVERIFY(lock != nullptr && lock->isEnabled() && !lock->isChecked());
+        QVERIFY(lock->isEnabled() && !lock->isChecked());
         lock->setChecked(true);
-        // The PIN is in the show at once (its own step, Cancel takes it back); the rest waits for OK
-        QVERIFY(doc->operateSettings()->hasPin());
-        QVERIFY(!doc->operateSettings()->remoteGo());
         dlg.accept();
     }
     QVERIFY(doc->operateSettings()->remoteGo());
@@ -7600,10 +7576,15 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
 
     QVERIFY(doc->operateSettings()->locksDesign());
 
-    // Operate: locked. No settings, no Live Edit
+    // Operate: locked. The show's settings only to read, no Live Edit
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
-    QVERIFY(!settingsAction->isEnabled());
+    {
+        AppSettings dlg(m_app);
+        QVERIFY(dlg.page(QStringLiteral("operate"))->isReadOnly());
+        QVERIFY(!dlg.findChild<QPushButton *>("showSettingsRemovePin")->isEnabled());
+        QVERIFY(!dlg.findChild<QCheckBox *>("showSettingsLockDesign")->isEnabled());
+    }
     QAction *liveEdit = nullptr;
     for (QAction *a : m_app->findChildren<QAction *>())
         if (a->text() == QObject::tr("Live Edit a Function"))
@@ -7621,20 +7602,26 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     ShowSettingsDialog::testAnswers() = { "2468" };
     m_app->slotModeToggle();
     QCOMPARE(doc->mode(), Doc::Design);
-    QVERIFY(settingsAction->isEnabled());
 
-    // Changing the PIN asks for the current one first
+    // Taking the PIN off asks for it first, and so does changing it
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
+        QPushButton *set = dlg.findChild<QPushButton *>("showSettingsSetPin");
+        QPushButton *remove = dlg.findChild<QPushButton *>("showSettingsRemovePin");
         ShowSettingsDialog::testAnswers() = { "0000" };
-        dlg.findChild<QPushButton *>("showSettingsRemovePin")->click();
-        QVERIFY(dlg.pinWillBeSet());
+        remove->click();
+        QVERIFY(doc->operateSettings()->hasPin());
+        ShowSettingsDialog::testAnswers() = { "0000", "1357", "1357" };
+        set->click();
+        QVERIFY(doc->operateSettings()->checkPin("2468"));
         ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.findChild<QPushButton *>("showSettingsRemovePin")->click();
-        QVERIFY(!dlg.pinWillBeSet());
-        dlg.reject();       // Cancel: the show keeps its PIN
+        remove->click();
+        QVERIFY(!doc->operateSettings()->hasPin());
+        ShowSettingsDialog::testAnswers() = { "2468", "2468" };
+        set->click();
     }
-    QVERIFY(doc->operateSettings()->hasPin());
+    QVERIFY(doc->operateSettings()->checkPin("2468"));
+    QVERIFY(doc->operateSettings()->locksDesign());
 
     // Saved with the show; it opens in Operate, still locked
     QTemporaryDir dir;
@@ -7911,7 +7898,7 @@ void AppViews_Test::liveEditFollowsTheLockInOperate()
     QVERIFY(!liveEdit->isEnabled());
 }
 
-/* Changelog: Open in Operate (File ▸ Show Settings) with no PIN: the saved
+/* Changelog: Open in Operate (Settings ▸ Operate & PIN) with no PIN: the saved
    show loads in Operate and Design is one click away, no prompt; a show
    without it loads in Design and stays there. */
 void AppViews_Test::openInOperateWithoutAPinLoadsInOperateAndLeavesFreely()
@@ -7936,9 +7923,9 @@ void AppViews_Test::openInOperateWithoutAPinLoadsInOperateAndLeavesFreely()
     QCOMPARE(doc->mode(), Doc::Design);
     QVERIFY(!doc->operateSettings()->openInOperate());
 
-    // Ticked in Show Settings (no PIN): saved with the show.
+    // Ticked in Settings (no PIN): saved with the show.
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
         QCheckBox *openIn = dlg.findChild<QCheckBox *>("showSettingsOpenInOperate");
         QVERIFY(openIn != nullptr);
         openIn->setChecked(true);
@@ -8061,90 +8048,58 @@ void AppViews_Test::teachingModeIsGuardedByThePin()
         m_app->clearDocument();
     });
 
+    AppSettings dlg(m_app);
+    auto tick = [&dlg](const char *name, bool on, const QStringList &answers = QStringList()) {
+        ShowSettingsDialog::testAnswers() = answers;
+        QCheckBox *box = dlg.findChild<QCheckBox *>(name);
+        box->setChecked(on);
+        return box->isChecked();        // what the page says after it
+    };
+    QCheckBox *allow = dlg.findChild<QCheckBox *>("showSettingsAllowOutput");
+    QVERIFY(allow != nullptr);
+
     // No PIN: ticking and unticking just works
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        QCheckBox *teaching = dlg.findChild<QCheckBox *>("showSettingsTeaching");
-        QCheckBox *allow = dlg.findChild<QCheckBox *>("showSettingsAllowOutput");
-        QVERIFY(teaching && allow);
-        QVERIFY(!allow->isEnabled());           // only in a teaching show
-        teaching->setChecked(true);
-        QVERIFY(allow->isEnabled());
-        QVERIFY(!doc->teachingSettings()->enabled());       // nothing until OK
-        dlg.accept();
-    }
+    QVERIFY(!allow->isEnabled());           // only in a teaching show
+    QVERIFY(tick("showSettingsTeaching", true));
+    QVERIFY(allow->isEnabled());
     QVERIFY(doc->teachingSettings()->enabled());
     QVERIFY(doc->teachingSettings()->holdsOutput());
     QVERIFY(doc->operateSettings()->setPin("2468"));
     doc->operateSettings()->setLockDesign(false);       // the PIN is for Teaching
     doc->resetModified();
 
-    // Off needs the PIN: wrong, or none, leaves it on and the dialog open
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        QCheckBox *teaching = dlg.findChild<QCheckBox *>("showSettingsTeaching");
-        teaching->setChecked(false);
-        ShowSettingsDialog::testAnswers() = { "1111" };
-        dlg.accept();
-        QVERIFY(dlg.result() != QDialog::Accepted);
-        QVERIFY(doc->teachingSettings()->enabled());
-        ShowSettingsDialog::testAnswers().clear();
-        dlg.accept();
-        QVERIFY(doc->teachingSettings()->enabled());
-        QVERIFY(!doc->isModified());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-        QCOMPARE(dlg.result(), int(QDialog::Accepted));
-    }
+    // Off needs the PIN: wrong, or none, leaves it on, and ticked
+    QVERIFY(tick("showSettingsTeaching", false, { "1111" }));
+    QVERIFY(doc->teachingSettings()->enabled());
+    QVERIFY(tick("showSettingsTeaching", false));
+    QVERIFY(doc->teachingSettings()->enabled());
+    QVERIFY(!doc->isModified());
+    QVERIFY(!tick("showSettingsTeaching", false, { "2468" }));
     QVERIFY(!doc->teachingSettings()->enabled());
     QVERIFY(doc->isModified());
     // A show setting, not an edit: Undo has no step for it
     QVERIFY(!doc->inputOutputMap()->teachingHold());
 
     // Letting real output through also asks
-    doc->teachingSettings()->setEnabled(true);
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsAllowOutput")->setChecked(true);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();
-        QVERIFY(!doc->teachingSettings()->allowOutput());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(tick("showSettingsTeaching", true));
+    QVERIFY(!tick("showSettingsAllowOutput", true, { "9999" }));
+    QVERIFY(!doc->teachingSettings()->allowOutput());
+    QVERIFY(tick("showSettingsAllowOutput", true, { "2468" }));
     QVERIFY(doc->teachingSettings()->allowOutput());
     QVERIFY(!doc->inputOutputMap()->teachingHold());
 
     // Q203: letting show control through (or sending it in Blind) asks too;
     // holding more does not
     QVERIFY(!doc->teachingSettings()->allowShowControl());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsAllowShowControl")->setChecked(true);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();
-        QVERIFY(!doc->teachingSettings()->allowShowControl());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(!tick("showSettingsAllowShowControl", true, { "9999" }));
+    QVERIFY(!doc->teachingSettings()->allowShowControl());
+    QVERIFY(tick("showSettingsAllowShowControl", true, { "2468" }));
     QVERIFY(doc->teachingSettings()->allowShowControl());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsHoldBlindControl")->setChecked(true);
-        ShowSettingsDialog::testAnswers().clear();
-        dlg.accept();                                   // holding more: no PIN
-        QCOMPARE(dlg.result(), int(QDialog::Accepted));
-    }
+    QVERIFY(tick("showSettingsHoldBlindControl", true));            // holding more: no PIN
     QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsHoldBlindControl")->setChecked(false);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();                                   // sending in Blind again: PIN
-        QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(tick("showSettingsHoldBlindControl", false, { "9999" }));   // sending in Blind again: PIN
+    QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
+    QVERIFY(!tick("showSettingsHoldBlindControl", false, { "2468" }));
     QVERIFY(!doc->teachingSettings()->holdShowControlInBlind());
 
     // The lock-Design box is only for a show with a PIN, and off unless
@@ -8414,25 +8369,29 @@ void AppViews_Test::aHandoutResetsToItself()
     QCOMPARE(m_app->loadXML(work), QFile::NoError);
     QVERIFY(m_app->doc()->teachingSettings()->hasHandoutSnapshot());
 
-    // The dialog: the button is there and on for a handout; the PIN is asked
+    // Settings ▸ Teaching: the button is there and on for a handout; the PIN is asked
     ShowSettingsDialog::setTestMode(true);
     {
-        ShowSettingsDialog dlg(m_app->doc());
+        AppSettings dlg(m_app);
+        dlg.show();
         QPushButton *reset = dlg.findChild<QPushButton *>("showSettingsReset");
         QVERIFY(reset != nullptr);
         QVERIFY(reset->isEnabled());
+        m_app->doc()->fixtureGroups().first()->setName("A student's");
         ShowSettingsDialog::testAnswers() = { "0000" };         // wrong PIN: nothing
         reset->click();
-        QVERIFY(!dlg.resetRequested());
+        QVERIFY(dlg.isVisible());
         ShowSettingsDialog::testAnswers() = { "9753" };
         reset->click();
-        QVERIFY(dlg.resetRequested());
+        QVERIFY(!dlg.isVisible());
+        // The show, once the window is out of the way
+        QTRY_COMPARE(m_app->doc()->fixtureGroups().first()->name(), QString("Front wash"));
     }
 
     // A show that is not a handout has nothing to go back to
     m_app->clearDocument();
     {
-        ShowSettingsDialog dlg(m_app->doc());
+        AppSettings dlg(m_app);
         QPushButton *reset = dlg.findChild<QPushButton *>("showSettingsReset");
         QVERIFY(reset != nullptr);
         QVERIFY(!reset->isEnabled());
@@ -9757,7 +9716,8 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
 }
 
 /* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
-   words, 2026-12-24: "cmd shift , should be show settings"). */
+   words, 2026-12-24: "cmd shift , should be show settings"): one window since
+   2026-12-27, opened at what is saved with the show. */
 void AppViews_Test::shiftCmdCommaOpensShowSettings()
 {
     m_app->clearDocument();
@@ -9790,8 +9750,9 @@ void AppViews_Test::shiftCmdCommaOpensShowSettings()
         m_app->activateWindow();        // the last dialog took the activation with it
         QVERIFY(QTest::qWaitForWindowActive(m_app));
         QTimer::singleShot(0, m_app, [&opened]() {
-            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
+            AppSettings *dlg = qobject_cast<AppSettings *>(QApplication::activeModalWidget());
             QVERIFY(dlg != nullptr);
+            QCOMPARE(dlg->currentPage(), QStringLiteral("operate"));
             ++opened;
             dlg->reject();
         });
@@ -9800,12 +9761,17 @@ void AppViews_Test::shiftCmdCommaOpensShowSettings()
     }
     QCOMPARE(appOpened.count(), 0);
 
-    // Greyed in Operate, as the menu item is: the key opens nothing.
+    // In Operate too, to read: beside the console, never over its GO.
     m_app->slotModeOperate();
     QCOMPARE(m_app->doc()->mode(), Doc::Operate);
-    QSignalSpy showOpened(show, &QAction::triggered);
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
     QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
-    QCOMPARE(showOpened.count(), 0);
+    AppSettings *beside = m_app->findChild<AppSettings *>();
+    QVERIFY(beside != nullptr && beside->isVisible() && !beside->isModal());
+    QVERIFY(beside->page(QStringLiteral("operate"))->isReadOnly());
+    beside->close();
+    QTRY_VERIFY(m_app->findChild<AppSettings *>() == nullptr);
     m_app->slotModeDesign();
 }
 

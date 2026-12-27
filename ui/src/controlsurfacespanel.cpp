@@ -155,7 +155,8 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
           { tr("Companion and Stream Deck"),
             tr("A Stream Deck through Bitfocus Companion, over this show's web access."),
             tr("Set Up…"),
-            tr("Open Web access: turn it on, then add the qlcconsole module in Companion.") } },
+            tr("Open Web access: Web Pages in Settings… turns it on. Then add the qlcconsole module in "
+               "Companion.") } },
         { QStringLiteral("pads"),
           { tr("Game pads"),
             tr("Pad Run and the focus tools from a game controller."),
