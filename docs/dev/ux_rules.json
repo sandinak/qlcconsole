@@ -1566,5 +1566,21 @@
       "right": "Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸",
       "wrong": "Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold"
     }
+  },
+  {
+    "id": "UX-92",
+    "theme": "Ease of use",
+    "title": "Type it or click it",
+    "rule": "Anything a person can type they can also do with the mouse, even if it takes more clicks, and both use the same words, ask the same question before an overwrite, give the same result and are the same one Undo step. Typing is for speed (ranges, repeats, one thing onto many), the mouse for work done by eye, and after a menu action the command line shows what could have been typed.",
+    "check": "review",
+    "checks": [
+      "review"
+    ],
+    "enforced": false,
+    "why": "2026-12-27, of copying one cue onto another by typing: \"we wanna start to think about more of workflow like that where cli will distinctly be easier .. but also do we need to balance with mouse based workflow or do we limit the users to certain actions certain ways.\" The answer to balancing them by this rule: \"yes\". Copying one look to other cues had neither way.",
+    "example": {
+      "right": "Right-click a look ▸ Copy Look to Cues…, then under the tree: copy Towers colour to 1.0.5 thru 1.0.8",
+      "wrong": "With a layer selected, Duplicate in the menu copies the layer and dup typed copies its whole cue"
+    }
   }
 ]

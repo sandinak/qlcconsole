@@ -45,10 +45,10 @@ that have one. Change both files together.
 | Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86 | 7 | 1 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-92 | 8 | 1 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 54 tests, 23 review, 6 walker, 3 manual. 54 of 86 enforced.
+Main check: 54 tests, 24 review, 6 walker, 3 manual. 54 of 87 enforced.
 
 ## Units & numbers
 
@@ -1148,3 +1148,12 @@ A feature has a one-action default path (Use it), at most five named choices on 
 - **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
 - **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
 - **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`
+
+### UX-92 Type it or click it
+
+Anything a person can type they can also do with the mouse, even if it takes more clicks, and both use the same words, ask the same question before an overwrite, give the same result and are the same one Undo step. Typing is for speed (ranges, repeats, one thing onto many), the mouse for work done by eye, and after a menu action the command line shows what could have been typed.
+
+- **Why:** 2026-12-27, of copying one cue onto another by typing: "we wanna start to think about more of workflow like that where cli will distinctly be easier .. but also do we need to balance with mouse based workflow or do we limit the users to certain actions certain ways." The answer to balancing them by this rule: "yes". Copying one look to other cues had neither way.
+- **Check:** `review` (not yet enforced)
+- **Right:** `Right-click a look ▸ Copy Look to Cues…, then under the tree: copy Towers colour to 1.0.5 thru 1.0.8`
+- **Wrong:** `With a layer selected, Duplicate in the menu copies the layer and dup typed copies its whole cue`
