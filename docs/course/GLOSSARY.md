@@ -115,7 +115,7 @@ brackets.
 | **Palette folder** | A folder in the Library's Palettes; a folder per song (*01-Everybody Scream*) keeps the song's own palettes together. **Duplicate** copies a palette into one. [2.2] |
 | **⋯ (more)** | The button at the end of each row of a layer's page: **Set to**, **Level…**, **Colour…** and more. [1.2] |
 | **One-off value** | A level or colour you picked (Level…, Colour…) that isn't a palette: kept just for one layer. **Make reusable** turns it into a palette. [1.2] |
-| **Cue look** | A palette dropped on the cue itself (its dashed box): it reaches every layer of the cue that doesn't set that attribute itself. [1.2] |
+| **Cue look** | A palette dropped on the cue itself (its page or its row in the tree, not a layer): it reaches every layer of the cue that doesn't set that attribute itself. [1.2] |
 | **Undo / Redo** | ⌘Z reverses the last change on the tab in front; ⇧⌘Z reapplies it. On a tab with nothing to undo, **Edit → Undo** reads *Nothing to undo on this tab*. [1.2] |
 | **Library** | The panel on the left: groups, targets and palettes to drag. [1.1] |
 | **Rig Overview** | qlcconsole's 3D view of the stage, showing what the lights are doing. It's our stage in class. [0.8] |

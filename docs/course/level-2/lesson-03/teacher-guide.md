@@ -77,7 +77,7 @@ On the projector:
 1. Click **1.0.4 Solo** → **+ Cue** → `Bridge`, **Mode: Block**.
 2. Library → **All → Groups → Trusses**: click **Trusses SR**, ⌘-click
    **Trusses SL**, right-click → **Make Set…** → `Truss Sides`. Drag it
-   onto the dashed box; **Blue**, **Full**.
+   onto the cue's page; **Blue**, **Full**.
 3. Right-click the layer in the tree: point at **Layer Tools ▸ Split Layer** greyed out (a set
    is one layer). **Layer Tools ▸ Add Child Layer ▸ Trusses SR**, then **Amber** on it.
 4. Leave the Steps and the top row for the students.

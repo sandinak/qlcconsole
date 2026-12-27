@@ -90,7 +90,7 @@ handout up so they can read ahead):
    out the **⇢** under **M** beside the list (hover: a tracking list) and that the section's first number numbers the cues 1.0.1, 1.0.2…
 2. **+ Cue** → type `Pose`, Return.
 3. Library → **All → Groups → Trusses → TrussC-RGB**: drag it onto the
-   dashed box under **Layers**. Read the note in the top bar (just left of **Stop All**) aloud while dragging
+   cue's page under **Layers**. Read the note in the top bar (just left of **Stop All**) aloud while dragging
    (*"a new layer on TrussC-RGB in 1.0.1 Pose"*). "A **layer** is one group
    doing one thing in this cue." At Student the box sits under the name, no
    scrolling; text colour, blocking, skip and the like are behind the closed

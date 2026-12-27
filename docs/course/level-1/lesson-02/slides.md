@@ -54,7 +54,7 @@ teacher says. It can be turned into a deck as it is.*
 ## 9. A cue look
 
 - Picture: `images/lesson-1-2/cue-looks.png`
-- Drop a palette on the **dashed box**: it reaches every layer of the cue
+- Drop a palette on the **cue's page**: it reaches every layer of the cue
   that doesn't have its own.
 
 ## 10. Before and after

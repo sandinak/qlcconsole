@@ -11,6 +11,7 @@
 
 #include "blockingview.h"
 #include "showtreecontroller.h"
+#include "showfeatures.h"
 #include "monitorproperties.h"
 #include "blocking.h"
 #include "stagetarget.h"
@@ -50,6 +51,7 @@ BlockingView::BlockingView(Doc *doc)
         connect(st, &ShowTreeController::recordingMovesChanged, this, &BlockingView::refresh);
         connect(st, &ShowTreeController::changed, this, &BlockingView::refresh);
     }
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &BlockingView::refresh);
     refresh();
 }
 
@@ -120,6 +122,8 @@ void BlockingView::refresh()
         m_pick = followCue();       // the set was removed
     if (movesCue() != ShowTree::invalidId())
         m_pick = followCue();       // the plot shows the cue it records in
+    if (!ShowFeatures::isOn(ShowFeatures::Blocking))
+        m_pick = followCue();       // no button to see or change a pick by
     quint32 b = m_pick;
     if (b == followCue())
     {
@@ -166,6 +170,21 @@ quint32 BlockingView::savePositionsAs(Doc *doc, const QString &name, quint32 fro
                 t->setBlocked(id, t->blocked(from));
     doc->setModified();
     return id;
+}
+
+bool BlockingView::usedByShow(Doc *doc)
+{
+    if (doc == nullptr)
+        return false;
+    if (const MonitorProperties *mp = doc->monitorProperties(); mp != nullptr && !mp->blockingSets().isEmpty())
+        return true;
+    if (const ShowTreeController *st = doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+                for (const ShowTree::Cue &c : l.cues)
+                    if (!l.looks && c.blocking != ShowTree::invalidId())
+                        return true;
+    return false;
 }
 
 QString BlockingView::saveActionText()

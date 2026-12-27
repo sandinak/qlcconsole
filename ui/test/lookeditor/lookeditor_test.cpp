@@ -44,6 +44,7 @@
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
 #include "fadeshape.h"
+#include "itemicons.h"
 #include "fadetimespin.h"
 #include "morefold.h"
 #define private public
@@ -3299,6 +3300,9 @@ void LookEditor_Test::fadeSettingsAreBehindTheirFold()
 
     ed.m_fadeDelay->setValue(1.5);
     QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    for (int i = 0; i < ed.m_fadeCurve->count(); ++i)      // its shape beside its name
+        QCOMPARE(ed.m_fadeCurve->itemIcon(i).name(),
+                 ItemIcons::fadeCurveIcon(ed.m_fadeCurve->itemData(i).toInt()).name());
     ed.m_fadeCurve->setCurrentIndex(ed.m_fadeCurve->findText("Ease in"));
     emit ed.m_fadeCurve->activated(ed.m_fadeCurve->currentIndex());
     QCOMPARE(scene->paletteFade(red->id()).shape, int(FadeShape::EaseIn));

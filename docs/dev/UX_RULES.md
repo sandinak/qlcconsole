@@ -40,15 +40,15 @@ that have one. Change both files together.
 | Units & numbers | UX-01, UX-02, UX-03, UX-04, UX-05, UX-06, UX-63 | 7 | 5 |
 | Words | UX-07, UX-08, UX-09, UX-10, UX-11, UX-12, UX-13, UX-14, UX-15, UX-16, UX-17, UX-18, UX-19, UX-77, UX-84 | 15 | 9 |
 | Context-awareness | UX-20, UX-21, UX-22, UX-23, UX-24, UX-25, UX-82 | 7 | 6 |
-| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85 | 9 | 7 |
-| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81 | 11 | 9 |
-| Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
+| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85, UX-89 | 10 | 8 |
+| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81, UX-90 | 12 | 10 |
+| Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83, UX-91 | 10 | 8 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-87 | 8 | 1 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-87, UX-88 | 9 | 2 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 54 tests, 24 review, 6 walker, 3 manual. 54 of 87 enforced.
+Main check: 58 tests, 24 review, 6 walker, 3 manual. 58 of 91 enforced.
 
 ## Units & numbers
 
@@ -1146,8 +1146,8 @@ A feature has a one-action default path (Use it), at most five named choices on 
 
 - **Why:** 2026-12-19, approving the 0.7 depth plan: "I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people." The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.
 - **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
-- **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
-- **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`
+- **Right:** `Cue page at Standard: Number, Name, In, Out, Next cue plays on, More Cue Settings (6) ▸, Layers, Cue looks`
+- **Wrong:** `Text colour, Reuse and Curve open on the page, the lights below the fold`
 
 ### UX-87 Set the intent, not the channel
 
@@ -1157,3 +1157,39 @@ A person sets what they want to see (a colour, a level, a strobe, an aim) and th
 - **Check:** `review`, `effectinstance_test::strobeUsesEachLightsOwn` (not yet enforced)
 - **Right:** `Effect: Strobe, 3 flashes a second, on spots with a strobe channel and pars without one`
 - **Wrong:** `Shutter: 135 on the layer page, or a Strobe row that only some of the layer's lights answer`
+
+### UX-88 Draw a shape, don't only name it
+
+A choice between shapes (a fade curve) draws each one beside its name, in the closed box as well as in the list, wherever it is picked.
+
+- **Why:** 2026-12-27, of the cue's Curve: "also for fade curve.. can we show it as well as say it". The box said Straight, Smooth, Ease in, Ease out, and only a mouseover said what they do.
+- **Check:** `itemicons_test::aFadeCurveShowsItsShape`, `showtreeview_test::aLooksDelayAndCurveFromItsMenu` (enforced)
+- **Right:** `Curve: a small drawn S, then "Smooth"`
+- **Wrong:** `Curve: "Smooth", its shape in a tooltip`
+
+### UX-89 What a drop lands on lights up
+
+While something is dragged, what it would land on (the page, the row, the line between two rows) lights up; there is no separate box to drop on, and a list with nothing in it says in one grey line what to drag there.
+
+- **Why:** 2026-12-27, of the cue page's dashed box: "I don't think we need the target space anymore ?", then "when we DO that kinda drag .. would be good to hilight the target when we get to it.. so we know what's happening".
+- **Check:** `showtreeview_test::aDragLightsUpWhatItLandsOn`, `showtreeview_test::dropsOnTheCuePage`, `showtreeview_test::theCuePagesLayersAreReorderedByDragging` (enforced)
+- **Right:** `Towers dragged over cue 2's row: the row lights up`
+- **Wrong:** `A dashed "Drop groups here" box at the end of the page`
+
+### UX-90 A line of buttons starts at the left
+
+Buttons that wrap to a line of their own start at the left edge, under what they belong to, never alone at the right.
+
+- **Why:** 2026-12-27, of the bar over the cue page in a narrow window: "why are the buttons at the top right justified. . seems off .. should be left or centered?"
+- **Check:** `showtreeview_test::theBarsButtonsStartAtTheLeftOnALineOfTheirOwn` (enforced)
+- **Right:** `EDITING 1.3.1 Verse 2, and under it from the left edge PREVIEW [Play] [Screens Only]`
+- **Wrong:** `The same buttons on their own line against the right edge`
+
+### UX-91 Advanced is teal, and says why
+
+The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts "Advanced:" and says what it is for; no tags or badges.
+
+- **Why:** 2026-12-27: "we should note what is advanced in the view somehow so it's clear to the user at least on first pass.. also how does a user know what advanced unlocks .. can we have a mouseover?", then of an ADV tag: "adv seems a bit much .. can we use color to denote ?"
+- **Check:** `showtreeview_test::theCuePageSaysWhatIsAdvanced`, `fieldrow_test::anAdvancedNameIsTealInEveryTheme`, `review` (enforced)
+- **Right:** `Then, in teal; mouseover "Advanced: jump to another cue, or loop back to an earlier one. Folded at Standard (View ▸ Workspace)."`
+- **Wrong:** `Then [ADV]`

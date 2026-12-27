@@ -162,7 +162,7 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
       - *You should see:* **1.0.2.5 Fill** between the Chorus and the
         Scream. It's a **point cue**: it fits between two cues without
         changing either number.
-   2. Give it a look: drag **Lanterns** onto its drop area, then **White**
+   2. Give it a look: drag **Lanterns** onto its page, then **White**
       and **Full** onto the Lanterns row.
    3. The director changes their mind: the fill goes after the Solo.
       Drag the **1.0.2.5 Fill** row in the tree onto the lower half of

@@ -53,6 +53,7 @@
 #include "app.h"
 #include "programmingmanager.h"
 #include "programmingoutline.h"
+#include "showfeatures.h"
 #include "showtreeview.h"
 #include "treecuestack.h"
 #include "onview.h"
@@ -3745,6 +3746,8 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
    away -- found by its objectName -- and the tree's own page shows them all. */
 void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
 {
+    // An App made by a test before this one started a show without Blocking.
+    ShowFeatures::instance()->setOn(ShowFeatures::Blocking, true);
     const Show s = SHOW();
     ShowTreeView view(nullptr, m_doc);
     view.resize(1024, 640);

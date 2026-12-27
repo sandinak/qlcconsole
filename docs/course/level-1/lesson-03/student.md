@@ -52,8 +52,8 @@ In the solo, where will the audience look, and why?
 1. **File ▸ Open** → `lesson-1-3-start.qlcc`.
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
-3. Click **1.0.1 Verse**. Drag **AT-W-ALL** (Groups → AT) onto the dashed
-   box under **Layers**.
+3. Click **1.0.1 Verse**. Drag **AT-W-ALL** (Groups → AT) onto the cue's
+   page under **Layers**.
 4. Drag **Warm White**, then **Full**, onto the **AT-W-ALL** row. Light
    spills onto the floor and the house: the washes aren't aimed yet.
 
@@ -67,7 +67,7 @@ In the solo, where will the audience look, and why?
 6. Click **1.0.3 Scream**, then **+ Cue**, type `Solo`, press **Return**.
 7. On the Solo's page (**Tracking** tab), set **Mode** to **Block**. The grey rows go and
    the stage goes dark.
-8. Drag **AT-Spots** (Groups → AT) onto the dashed box.
+8. Drag **AT-Spots** (Groups → AT) onto the cue's page.
 9. Drag **White** and **Full** onto the **AT-Spots** row. Two pools of
    light land at the foot of the towers: no position yet.
 10. Drag **Soloist DS** (All → Targets) onto the **AT-Spots** row. Both
@@ -82,7 +82,7 @@ In the solo, where will the audience look, and why?
 
 12. A spot that opens before it has turned swings across the stage in
     view. Turn it in the dark first (a **mark**): click **1.0.0 Pose**,
-    drag **AT-Spots** onto the dashed box, then **Out** and **Soloist DS**
+    drag **AT-Spots** onto the cue's page, then **Out** and **Soloist DS**
     onto the **AT-Spots** row. The aim tracks through the Scream, so the
     heads are already on the singer; the Solo sets its own aim and opens
     them.

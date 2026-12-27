@@ -3903,7 +3903,7 @@ static double contrast(QRgb a, QRgb b)
     return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
 }
 
-void AppViews_Test::theDropAreaReadsInEveryTheme()
+void AppViews_Test::theEmptyCuesLineReadsInEveryTheme()
 {
     ShowTreeController *st = m_app->doc()->showTree();
     const quint32 list = st->addCueList(st->addProduction("P"), "L");
@@ -3911,9 +3911,9 @@ void AppViews_Test::theDropAreaReadsInEveryTheme()
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
     QVERIFY(view->selectNode(cue));
-    QLabel *zone = view->findChild<QLabel *>("stCueDropZone");
-    QVERIFY(zone != nullptr);
-    zone->resize(420, 90);
+    QLabel *line = view->findChild<QLabel *>("stCueNoLayers");
+    QVERIFY(line != nullptr);
+    line->resize(420, 40);
 
     const int was = m_app->theme();
     const int themes[] = { App::ThemeDefault, App::ThemeTan, App::ThemeBlue,
@@ -3924,7 +3924,7 @@ void AppViews_Test::theDropAreaReadsInEveryTheme()
         QCoreApplication::processEvents();
         // The words, against what is behind them: the commonest colour is
         // the page, the one furthest from it the text.
-        const QImage img = zone->grab().toImage();
+        const QImage img = line->grab().toImage();
         QHash<QRgb, int> counts;
         for (int y = 0; y < img.height(); ++y)
             for (int x = 0; x < img.width(); ++x)
@@ -4696,7 +4696,8 @@ static bool chooseFeaturesAnswering(App *app, const QMap<QString, bool> &want, c
 }
 
 static const QStringList kFeatureRows = { "Venues", "Power Estimate", "Grand Master", "Speed Masters",
-                                          "Engine Load", "Show Review", "Control Surfaces", "Focus Calls" };
+                                          "Engine Load", "Show Review", "Control Surfaces", "Focus Calls",
+                                          "Blocking" };
 
 static QMap<QString, bool> allFeatures(bool on)
 {
@@ -4866,6 +4867,7 @@ void AppViews_Test::everyFeatureSwitchRespondsThroughTheDialog()
     };
     doc->resetModified();
 
+    ShowFeatures::instance()->reset();          // Blocking too: a new show starts without it
     // Whether what @p row owns is shown now, as the person sees it.
     auto shown = [&](const QString &row) {
         if (row == "Venues")
@@ -4900,6 +4902,11 @@ void AppViews_Test::everyFeatureSwitchRespondsThroughTheDialog()
         }
         if (row == "Focus Calls")
             return focusShown("focusVenue") && focusShown("focusEditCalls") && !runFocus->isHidden();
+        if (row == "Blocking")
+        {
+            const QToolButton *plot = mon->findChild<QToolButton *>("blockingButton");
+            return plot != nullptr && !plot->isHidden();
+        }
         return false;
     };
     // Only @p off (if any) is away; every other feature still shown.
@@ -5032,6 +5039,70 @@ void AppViews_Test::turningVenuesOffAsksWhileAVenueIsApplied()
     QVERIFY(vc->venueNames().contains(name));       // cleared, not deleted
 }
 
+/* Blocking is the one feature a new show starts without (the owner,
+   2026-12-27: "if someone doesn't need it it doesn't need to appear"). A show
+   that uses it opens with it on; what the person chose is saved with the
+   show; a show left as it started says nothing in its file. */
+void AppViews_Test::aNewShowStartsWithoutBlocking()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    m_app->setWorkspaceView(App::ConsoleView);
+    ShowFeatures *sf = ShowFeatures::instance();
+    auto back = qScopeGuard([this]() { m_app->clearDocument(); });
+    // What the file says of its features ("FeaturesOn=Blocking").
+    auto said = [this, &dir](const char *name) {
+        const QString path = dir.filePath(name);
+        if (m_app->saveXML(path) != QFile::NoError)
+            return QString("not saved");
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return QString("not read");
+        const QString xml = QString::fromUtf8(f.readAll());
+        QStringList out;
+        static const QRegularExpression re("Features(On|Off)=\"([^\"]*)\"");
+        for (auto it = re.globalMatch(xml); it.hasNext(); )
+        {
+            const QRegularExpressionMatch m = it.next();
+            out << m.captured(1) + "=" + m.captured(2);
+        }
+        return out.join(QLatin1Char(' '));
+    };
+    m_app->clearDocument();
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+    QVERIFY(sf->isDefault());
+    QVERIFY(sf->on(ShowFeatures::Venues) && sf->on(ShowFeatures::FocusCalls));
+    QCOMPARE(said("new.qxw"), QString());
+
+    // Turned on before anything uses it: kept.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(!sf->isDefault());
+    QCOMPARE(said("asked.qxw"), QString("On=Blocking"));
+
+    // A show that uses it: on, with nothing to say.
+    MonitorProperties *mp = m_app->doc()->monitorProperties();
+    QVERIFY(mp->addBlockingSet("Apron number") != 0);
+    QCOMPARE(said("used.qxw"), QString());
+    // ... and turned off there: said, and the set stays in the show.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", false } }));
+    QCOMPARE(said("off.qxw"), QString("Off=Blocking"));
+
+    struct { const char *file; bool on; bool isDefault; int sets; } cases[] = {
+        { "asked.qxw", true, false, 0 }, { "new.qxw", false, true, 0 },
+        { "used.qxw", true, true, 1 },   { "off.qxw", false, false, 1 },
+        { "new.qxw", false, true, 0 },   // whatever the last show had
+    };
+    for (const auto &c : cases)
+    {
+        QCOMPARE(m_app->loadXML(dir.filePath(c.file)), QFile::NoError);
+        QVERIFY2(sf->on(ShowFeatures::Blocking) == c.on, c.file);
+        QVERIFY2(sf->isDefault() == c.isDefault, c.file);
+        QVERIFY2(m_app->doc()->monitorProperties()->blockingSets().count() == c.sets, c.file);
+        QVERIFY2(!m_app->doc()->isModified(), c.file);
+    }
+}
+
 void AppViews_Test::featuresAreSavedWithTheShow()
 {
     QTemporaryDir dir;
@@ -5042,7 +5113,7 @@ void AppViews_Test::featuresAreSavedWithTheShow()
     auto back = qScopeGuard([this]() { m_app->clearDocument(); });
     QAction *viewVenue = m_app->findChild<QAction *>(QStringLiteral("viewVenueAction"));
     QVERIFY(viewVenue != nullptr);
-    // Saved with everything on: nothing written (an older show reads the same).
+    // Saved as it started: nothing written (an older show reads the same).
     QCOMPARE(m_app->saveXML(plain), QFile::NoError);
     {
         QFile f(plain);
@@ -5060,7 +5131,7 @@ void AppViews_Test::featuresAreSavedWithTheShow()
         QVERIFY2(xml.contains("FeaturesOff=\"Venues|Review\""), xml.left(600).constData());
     }
 
-    m_app->clearDocument();             // a new show: every feature on
+    m_app->clearDocument();             // a new show: both on
     QVERIFY(viewVenue->isVisible());
     QVERIFY(!m_app->m_venueChip->isHidden());
     QCOMPARE(m_app->loadXML(path), QFile::NoError);
