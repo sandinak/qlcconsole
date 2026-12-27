@@ -288,6 +288,12 @@ QLC+ splits into an **engine** (no UI) and a Qt widgets **ui** layer.
   a string, never `MonitorProperties::gridUnits()` to pick the display unit
   (that is the grid's spacing only). Storage stays millimetres. The product
   default is feet and inches. `units_test` in the gate enforces this.
+- **Set the intent, not the channel** (decided 2026-12-27, UX-87). A cue,
+  layer or effect asks what a person wants to see (a colour, a level, a
+  strobe, an aim); the app picks each light's channels, its own strobe where
+  it has one, by level where it hasn't. Never add a row or a palette type for
+  a channel; a value an old show set on one keeps its row so it can be
+  cleared.
 - Scene/collection names follow `SS-PP.II-Description`; when duplicating, learn
   the pattern from siblings — don't hard-code (memory: show-naming-convention).
 - Match surrounding QLC+ style (it's stock Qt6/C++; existing files set the bar

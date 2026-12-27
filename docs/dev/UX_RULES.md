@@ -45,10 +45,10 @@ that have one. Change both files together.
 | Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86 | 7 | 1 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-87 | 8 | 1 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 54 tests, 23 review, 6 walker, 3 manual. 54 of 86 enforced.
+Main check: 54 tests, 24 review, 6 walker, 3 manual. 54 of 87 enforced.
 
 ## Units & numbers
 
@@ -1148,3 +1148,12 @@ A feature has a one-action default path (Use it), at most five named choices on 
 - **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
 - **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
 - **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`
+
+### UX-87 Set the intent, not the channel
+
+A person sets what they want to see (a colour, a level, a strobe, an aim) and the app works out which of each light's channels make it, using the light's own where it has one and another way where it hasn't. A channel is never a setting of its own on a cue, a layer or an effect; only the raw tools (Simple Desk, the channel console, a fixture's Test) show channels.
+
+- **Why:** 2026-12-23: "the code should be smart enough to handle that case .. strobe should almost be it's own configurable setting per cue ( or an effect probably better ) and that takes advantage of any strobing feature per fixture". Built as the Strobe effect; the layer page still had a Shutter row that set the channel. 2026-12-27: "we're not gonna operate them as a separate channel .. eg it was interpreted by intent .. vs discrtely set", and "lets make sure that makes it into the rules for the design of this tool so we don't rehash again". A shutter opens by itself on a light given a level (auto-open), a strobe is the Strobe effect: the shutter channel where the light has one, by level where it has none. What a show already sets on such a channel keeps its row, so nothing set is hidden.
+- **Check:** `review`, `effectinstance_test::strobeUsesEachLightsOwn` (not yet enforced)
+- **Right:** `Effect: Strobe, 3 flashes a second, on spots with a strobe channel and pars without one`
+- **Wrong:** `Shutter: 135 on the layer page, or a Strobe row that only some of the layer's lights answer`
