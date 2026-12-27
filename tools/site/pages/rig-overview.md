@@ -11,9 +11,9 @@ built into the app, not a separate visualiser, and it draws from the plot
 you laid out in the Lighting Studio. Press **⇧⌘R** in any view.
 
 <div class="qc-film"><video width="1280" height="800" autoplay muted loop playsinline preload="metadata"
-  poster="../assets/rig-overview-2-poster.jpg"
-  aria-label="The Rig Overview at 45 degrees: two trusses, movers and pars lighting the deck in haze as a cue plays">
-  <source src="../assets/rig-overview-2.mp4" type="video/mp4"></video></div>
+  poster="../assets/rig-overview-3-poster.jpg"
+  aria-label="The Rig Overview: a cyan wash fades up on the stage, then the movers bring white beams onto centre stage in haze">
+  <source src="../assets/rig-overview-3.mp4" type="video/mp4"></video></div>
 
 ## One stage, every cue
 
