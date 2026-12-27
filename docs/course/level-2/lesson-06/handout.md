@@ -69,10 +69,10 @@ Switch roles after each part.
    - *You should see:* a **Hits** section under the production, with a
      new hit selected and its page open.
 4. In its **Name** box type `Red Stab` and press **Return**.
-5. Drag **TrussW-RGB** onto the dashed box, then **Red** and **Full**
+5. Drag **TrussW-RGB** onto the cue's page, then **Red** and **Full**
    onto its row.
 6. Right-click **Spring Show** → **+ Hit** again. Name it `Glow`; drag
-   **Lanterns** onto the dashed box, then **Amber** and **Full**.
+   **Lanterns** onto the cue's page, then **Amber** and **Full**.
 7. Once more: `Faces`, with **AT-W-ALL**, **White** and **Full**, then
    drag **Center** (All → Targets) onto its row.
 

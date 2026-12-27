@@ -68,7 +68,7 @@ Switch roles after each part.
 
 3. Click **1.0.4 Solo**, then **+ Cue**, type `Bridge` and press
    **Return**. On its **Tracking** tab set **Mode** to **Block**: a
-   hard start (Lesson 2.1). On its **Edit** tab set **Fade in** to **0**: a
+   hard start (Lesson 2.1). On its **Edit** tab set **Fades: In** to **0**: a
    new cue takes the fades of the one before it, and the Solo's is 3 s.
    - *You should see:* **1.0.5 Bridge**, **B** under **M**, a dark stage.
 
@@ -81,7 +81,7 @@ Switch roles after each part.
 
 ![The group set in the Library](../../images/lesson-2-3/group-set.png)
 
-5. Drag **Truss Sides** onto the Bridge's dashed box. The top bar reads
+5. Drag **Truss Sides** onto the Bridge's page. The top bar reads
    *"one layer on Truss Sides in 1.0.5 Bridge"*.
 6. Drag **Blue**, then **Full**, onto the **Truss Sides** row.
    - *You should see:* both sides of the trusses blue: symmetric.
@@ -103,7 +103,7 @@ Switch roles after each part.
 
 ### The top row takes the line
 
-9. Drag **Steps** onto the dashed box, then **Blue** and **25%** onto its
+9. Drag **Steps** onto the cue's page, then **Blue** and **25%** onto its
    row.
 10. Hold **⇧** and drag **US** (Groups → Steps) onto the **Steps** row. The
     top bar reads *"a child layer on US under Steps in 1.0.5 Bridge: it
@@ -139,7 +139,7 @@ Switch roles after each part.
 **Split and merge.** Two groups dropped together are one layer.
 
 1. In the Library, click **CS**, ⌘-click **DS**, and drag them together
-   onto the Bridge's dashed box: one layer, **CS + DS**. Drop **Red** on
+   onto the Bridge's page: one layer, **CS + DS**. Drop **Red** on
    its row. It's lower in the cue than Steps, so where they overlap it
    wins: the CS and DS rows turn red.
 2. Right-click **CS + DS** in the tree → **Layer Tools ▸ Split Layer (One per Group)**:

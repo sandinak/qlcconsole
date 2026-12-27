@@ -161,6 +161,8 @@ Names come from the UI as built (the files named) and from
 | Library: functions (raw scenes, chasers), Ungrouped fixtures | Fold | shown | shown |
 | Cue page: number, name, note, fades, hold, mode, base, Skip, sub-cues, looks, layers, *Next cue receives*, Tracked in | shown | shown | shown |
 | Cue page: Overlapping layers mix, Don't move in black, Text colour | Grey | shown | shown |
+| Cue page: Text colour, Curve, Then, Sub GO, Links (their names teal: Advanced) | Fold behind More Cue Settings | Fold behind More Cue Settings | shown |
+| Cue page: Blocking (only where the show has the feature on) | Fold behind More Cue Settings | shown | shown |
 | Cue page: At timecode / Learn; list page: Follow timecode, Timecode row | Grey (Level 3.5) | shown | shown |
 | Cue page: Make This a Venue Focus Cue, Focus This Cue… | Grey (Level 3.6) | shown | shown |
 | List page: Convert to tracking…, Detach to Plain Chaser… | Fold | shown | shown |
@@ -212,7 +214,7 @@ Names come from the UI as built (the files named) and from
 | Item | Student | Standard | Advanced |
 |---|---|---|---|
 | Planes: Top, Front / Side, Angled; Rig Overview (⇧⌘R) | shown (course 0.8) | shown | shown |
-| Selecting on the plot, Why is this on? (⌘I), Blocking ▾ | shown (course 2.1, 2.5) | shown | shown |
+| Selecting on the plot, Why is this on? (⌘I), Blocking ▾ (with the feature on) | shown (course 2.1, 2.5) | shown | shown |
 | Overlay box: Normal, Stage only | shown | shown | shown |
 | Overlay box: Power, DMX, Network, Owner | Fold out of the box (one "More views at Standard" item) | shown | shown |
 | Focus ▾: Quick Focus, Venue Focus…, Practice (scramble)… (Teaching) | shown | shown | shown |

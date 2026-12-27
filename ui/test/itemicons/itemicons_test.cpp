@@ -63,6 +63,7 @@
 #include "doc.h"
 #include "monitorproperties.h"
 #include "fixturegroup.h"
+#include "fadeshape.h"
 #include "monitor/fixturevisualtraits.h"
 #include <QSignalSpy>
 
@@ -218,6 +219,55 @@ void ItemIcons_Test::thePieIsTheLevel()
     const qreal share = qreal(part) / full, q = qreal(quarter) / full;
     QVERIFY2(qAbs(share - 0.45) < 0.05, qPrintable(QString::number(share)));
     QVERIFY2(qAbs(q - 0.25) < 0.05, qPrintable(QString::number(q)));
+}
+
+/* The owner, 2026-12-27, of the fade curve: "can we show it as well as say it". */
+void ItemIcons_Test::aFadeCurveShowsItsShape()
+{
+    const int side = 128;       // 4 px to one of the icon's 32
+    // How high the line is (0..1) at @p t of the fade.
+    auto level = [](const QImage &img, qreal t) {
+        const int x = qRound((6 + 22 * t) * 4);
+        int top = -1, bottom = -1;
+        for (int y = 0; y < 28 * 4; ++y)        // not the axis under it
+            if (qAlpha(img.pixel(x, y)) > 200)
+            {
+                top = top < 0 ? y : top;
+                bottom = y;
+            }
+        return top < 0 ? -1.0 : (26 - (top + bottom) / 8.0) / 21;
+    };
+    QList<QImage> drawn;
+    for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+        drawn << fadeCurveIcon(shape).pixmap(QSize(side, side), 1.0).toImage();
+    const qreal early = level(drawn.at(FadeShape::Linear), 0.25), late = level(drawn.at(FadeShape::Linear), 0.75);
+    QVERIFY2(qAbs(early - 0.25) < 0.03 && qAbs(late - 0.75) < 0.03, qPrintable(QString("%1 %2").arg(early).arg(late)));
+    QVERIFY(level(drawn.at(FadeShape::SCurve), 0.25) < early - 0.1);
+    QVERIFY(level(drawn.at(FadeShape::SCurve), 0.75) > late + 0.1);
+    QVERIFY(level(drawn.at(FadeShape::EaseIn), 0.25) < early - 0.1);
+    QVERIFY(level(drawn.at(FadeShape::EaseIn), 0.75) < late - 0.1);
+    QVERIFY(level(drawn.at(FadeShape::EaseOut), 0.25) > early + 0.1);
+    QVERIFY(level(drawn.at(FadeShape::EaseOut), 0.75) > late + 0.1);
+
+    // At the size it is seen, no two are the same picture (the cue's own too).
+    QStringList names;
+    QList<QImage> small;
+    for (int shape = FadeShape::Inherit; shape <= FadeShape::EaseOut; ++shape)
+    {
+        const QIcon icon = fadeCurveIcon(shape);
+        QVERIFY(!names.contains(icon.name()));
+        names << icon.name();
+        const QImage img = icon.pixmap(QSize(20, 20), 1.0).toImage();
+        for (const QImage &other : std::as_const(small))
+        {
+            int differ = 0;
+            for (int y = 0; y < 20; ++y)
+                for (int x = 0; x < 20; ++x)
+                    differ += qAbs(qAlpha(img.pixel(x, y)) - qAlpha(other.pixel(x, y))) > 100 ? 1 : 0;
+            QVERIFY2(differ >= 10, qPrintable(QString("%1: %2 pixels").arg(icon.name()).arg(differ)));
+        }
+        small << img;
+    }
 }
 
 void ItemIcons_Test::aShutterLookShowsItsState()
@@ -859,6 +909,8 @@ void ItemIcons_Test::pictures()
             icons << shutterIcon(ShutterOpen) << shutterIcon(ShutterClosed) << shutterIcon(ShutterStrobe, 30)
                   << shutterIcon(ShutterStrobe, 90) << pointTargetIcon() << lineTargetIcon()
                   << buildIcon() << showTreeIcon() << runIcon() << hitIcon();
+            for (int shape = FadeShape::Inherit; shape <= FadeShape::EaseOut; ++shape)
+                icons << fadeCurveIcon(shape);
             for (FixtureKind k : { FixedWash, MovingSpot, MovingWash, MovingHead })
                 icons << kindIcon(k) << kindIcon(k, true);
             // A column each: 16 px at 1x and at 2x, then 32 px; all shown 64 wide.

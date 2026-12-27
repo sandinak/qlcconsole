@@ -79,10 +79,9 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
    {% include inapp.html do="Add a second song later" path="+ Section" see="GO plays one list, so a second song goes in this one, as a **section** with numbers of its own (2.0.0…). Don't make a second list. Lesson 3.8 does it." %}
 
 8. In the Library, open **All → Groups → Trusses** and drag
-   **TrussC-RGB** onto the dashed box under **Layers**, right under the
-   name (at Student the page keeps its other settings behind **More Cue
-   Settings**). The note in the top bar says where the drop lands: read
-   it before you let go.
+   **TrussC-RGB** onto the cue's page, where **Layers** says *No layers
+   yet*. The page lights up while you're over it, and the note in the top
+   bar says where the drop lands: read it before you let go.
 
    ![Dragging a group onto the cue](../../images/lesson-1-1/drop-group.png)
 
@@ -96,13 +95,13 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
 
 10. **+ Cue**, `Verse`, **Return**. The grey row is the cyc, tracked from
     Pose.
-11. From **Groups → Steps**, drag **StepTops** onto the dashed box, then
+11. From **Groups → Steps**, drag **StepTops** onto the cue's page, then
     **Warm White** and **75%** onto its row.
 
     ![The verse: a tracked row and a new layer](../../images/lesson-1-1/tracked-row.png)
 
 12. **+ Cue**, `Chorus`, **Return**.
-13. Drag **Steps** onto the dashed box, then **Magenta** and **Full** onto
+13. Drag **Steps** onto the cue's page, then **Magenta** and **Full** onto
     its row.
 14. Click the **Run** tab (⇧⌘7) and press **GO** (or Space) three times.
     If a line offers **Switch to Operate**, close it with **×**.

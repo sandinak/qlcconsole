@@ -82,8 +82,8 @@ and where it goes **to** (the aim).
 
 On the projector:
 
-1. Click **1.0.1 Verse**. Drag **AT-W-ALL** (Groups → AT) onto the dashed
-   box; drag **Warm White** and **Full** onto its row. Faces appear on the
+1. Click **1.0.1 Verse**. Drag **AT-W-ALL** (Groups → AT) onto the cue's
+   page; drag **Warm White** and **Full** onto its row. Faces appear on the
    front row. Point out the spill into the house: "It lights *something*,
    but we didn't choose where."
 2. Open **All → Targets** in the Library. Drag **Center** onto the
@@ -103,7 +103,7 @@ On the projector:
 
 | You see | Likely cause | Say |
 |---|---|---|
-| The aim landed somewhere unexpected | Dropped on the dashed box or another row | "Undo, and drop it on the **AT-W-ALL** row. Read the note in the top bar while you drag." |
+| The aim landed somewhere unexpected | Dropped on the cue's page or another row | "Undo, and drop it on the **AT-W-ALL** row. Read the note in the top bar while you drag." |
 | The Solo has all the earlier lights in it | Mode isn't **Block** | "Set **Mode** to **Block** on the Solo's page." |
 | Two pools of light on the floor by the towers | Expected: no position yet | "Where are they pointing? Give them a place to aim at." |
 | Hard to see the spots | Busy stage, or Room is bright | "Set **Room** to **Dim** in the Rig Overview." |

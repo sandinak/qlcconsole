@@ -68,7 +68,7 @@ Switch roles after each part.
    **+ Sub-cue**.
    - *You should see:* **1.0.2.1** under the chorus in the tree, its page
      open. Name it `Stomp` and press **Return**.
-4. Drag **Lanterns** onto the dashed box, then **White** and **Full**
+4. Drag **Lanterns** onto the cue's page, then **White** and **Full**
    onto its row. Its **Advance** reads **Sub GO**.
 5. Click **More ▾ → + Sub-cue** in the header. Name it `Stomp Out`, drag
    **Out** (Palettes → Dimmer) onto its **Lanterns** row.

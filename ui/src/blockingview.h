@@ -62,6 +62,8 @@ public:
     static quint32 savePositionsAs(Doc *doc, const QString &name, quint32 from);
     /** The menu/button text, the same everywhere. */
     static QString saveActionText();
+    /** @p doc's show has a blocking set, or a cue that says which it uses. */
+    static bool usedByShow(Doc *doc);
 
     /** What a drag changes when that isn't the targets' homes, else empty:
      *  "RECORDING MOVES IN 1.1.2 Solo Start: changes 16 cues, ...", "Moving

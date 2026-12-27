@@ -25,6 +25,7 @@
 #include "monitorproperties.h"
 #include "contextmenus.h"
 #include "blockingview.h"
+#include "showfeatures.h"
 #include "stagetarget.h"
 #include "targetitem.h"
 #include "heldprops.h"
@@ -254,6 +255,8 @@ void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32>
                }, anyOn ? QStringLiteral("ctxNotOnStage") : QStringLiteral("ctxBackOnStage"));
         return;
     }
+    if (!ShowFeatures::isOn(ShowFeatures::Blocking))
+        return;                         // the rest is about sets: off for the show
     const QList<MonitorProperties::BlockingSet> sets = props->blockingSets();
     if (set != MonitorProperties::defaultBlocking() || !sets.isEmpty())
     {

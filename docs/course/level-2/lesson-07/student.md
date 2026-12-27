@@ -42,8 +42,8 @@ Why is the stomp a Sub GO, and its end automatic?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.2 Chorus**; on its **Timing** tab, in the **Sub-cues** row click **+ Sub-cue**.
-   Name it `Stomp`, **Return**. Drag **Lanterns** onto the dashed
-   box; **White** and **Full** onto its row.
+   Name it `Stomp`, **Return**. Drag **Lanterns** onto the cue's
+   page; **White** and **Full** onto its row.
 4. **More ▾ → + Sub-cue**: `Stomp Out`. Drag **Out** onto its Lanterns
    row.
 5. **Advance**: **Auto-follow after**, type `0.5`, **Return**.

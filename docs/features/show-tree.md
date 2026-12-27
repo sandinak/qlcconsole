@@ -152,9 +152,9 @@ from the Library lands in the tree right beside it.
     the Shows tab's side list onto a track: a cue-list clip whose ticks
     are these cues' times, and dragging them there changes them here
     ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
-  - **A cue**'s page is in four tabs under its header: **Edit** (number,
-    name, **Text colour**, **Fade in**, **Fade out**, **Fade curve**, **Next cue plays on**, **Then**, layers, cue looks), **Tracking** (mode, base,
-    mix, includes, blocking, **Tracked in**, *Next cue receives*),
+  - **A cue**'s page is in four tabs under its header: **Edit** ([in
+    rows](#the-edit-tab-in-rows)), **Tracking** (mode, base,
+    mix, includes, **Tracked in**, *Next cue receives*),
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
     **Notes** (the note, **Needs work**, **Calls** — the cue's [crew
@@ -163,18 +163,15 @@ from the Library lands in the tree right beside it.
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
     The tab you pick stays picked as you click from cue to cue; a new cue
     opens on **Edit**, ready for its name.
-    **At the Student level** the **Edit** tab is the cue's three things in
-    order: its number and name, its **Layers** (the drop box in reach
-    without scrolling) and cue looks, then **Fade in**, **Fade out** and
-    **Next cue plays on**. The rest (text colour, reuse, blocking, controls
-    here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
-    is behind one closed row, **More Cue Settings ▸**, and the tab bar
-    reads **Edit · Tracking · Notes**. Open it and they are under it; the
-    greyed ones say which level has them. It stays open or closed for the
-    session. **At the Standard level** the **Edit** tab is in the same order
-    and has the same **More Cue Settings (N) ▸** row for **Fade curve**, **Then**, text colour,
-    reuse, blocking, controls here and the like; **Timing** stays its own tab.
-    **Advanced** keeps the page as above, every row open.
+    **What is Advanced** has a teal name; rest the pointer on the name to
+    read what it is for. At **Standard** those are behind one closed row,
+    **More Cue Settings ▸**: the text colour, the fade **Curve**, **Then**,
+    **Sub GO** and the **Links** row. Open it and each is in its own row
+    above. At **Student** the **Timing** tab's rows (skip, sub-cues, **At
+    timecode**…) and Blocking are behind it too, the tab bar reads **Edit ·
+    Tracking · Notes**, and the greyed ones say which level has them. It
+    stays open or closed for the session. **Advanced** shows everything.
+    The rows are in the same order at every level.
     Closed, the row's number is how many of those settings this cue has
     set (none set: no number); each one set has a **●** after its name,
     and a right-click on that name offers **Reset to Default**.
@@ -188,7 +185,7 @@ from the Library lands in the tree right beside it.
     ([A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
     **Focus This Cue…** ([Focus this cue](refine.md)), includes, fade in /
     out, hold, its **sub-cues** (and + Sub-cue), cue looks, every
-    layer on stage in it, a dashed drop area, and *Next cue receives*. A
+    layer on stage in it, and *Next cue receives*. A
     **sub-cue** shows **Advance** (Sub GO, or Auto-follow after a wait) in
     place of the mode, base, includes and hold. The **note** opens up
     while you type in it: Return applies it, Shift+Return starts a new
@@ -211,6 +208,25 @@ from the Library lands in the tree right beside it.
   is always there.
 
 The dividers between them can be dragged; their places are kept.
+
+### The Edit tab in rows
+
+A cue's **Edit** tab is one row for each part of the cue, in the same order
+at every level. In a narrow window a row carries on to the next line, name
+and field together.
+
+| Row | Holds |
+|---|---|
+| **Cue** | **Number**, **Name**, **Text colour** |
+| **Fades** | **In**, **Out**, **Curve** ([Fade curves and delays](#fade-curves-and-delays)); a hit's **Hold** |
+| **Cueing** | **Next cue plays on** (GO, or Auto-follow after a wait), **Then** ([Jump to another cue, or loop](#jump-to-another-cue-or-loop)), **Sub GO**. A hit's row is **Firing**: *Fired by*, **When**, **Control**, **Override** |
+| **Blocking** | Where the stage targets stand from this cue on, with the feature on ([Blocking](#blocking)) |
+| **Links** | The controls that act at this cue, and **Make Reusable…** |
+| **Layers** | What is on stage in the cue. Drag a layer up or down to change the order |
+| **Cue looks** | What the cue sets for all its layers |
+
+A **teal** name is an Advanced setting. Rest the pointer on it to read what
+it is for. Below the Advanced level it is behind **More Cue Settings ▸**.
 
 ### The programmer strip
 
@@ -338,8 +354,8 @@ the tree and the Workbench follows it.
 - **The editor pane**, beside the rows, edits what is selected:
   - nothing: the cue's own page (number, name, mode, fades, includes…),
     in four tabs under the header and the rows, which stay in view:
-    **Edit** (number, name, text colour, fades, **Next cue plays on**, layers, cue looks), **Tracking**
-    (mode, base, mix, includes, blocking, **Tracked in** and **Next cue
+    **Edit** ([in rows](#the-edit-tab-in-rows)), **Tracking**
+    (mode, base, mix, includes, **Tracked in** and **Next cue
     receives**), **Timing** (sub-cue advance, timecode, skip, fast) and
     **Notes** (the note, **Needs work**, **Calls**, venue focus, **Focus This Cue…**).
     A tab with something to look at says so in its title: **Tracking · 3**
@@ -649,9 +665,9 @@ Use your own group and palette names in place of Towers, USTs, Blue and Red.
    `01-Opener` (a leading number numbers its cues: the first is 1.0.0). A
    new list is **Tracking**.
 2. **+ Cue** → **1.0.0**. Type the name `Preshow`.
-3. Drag **Towers** from the Library (All → Fixture Groups) onto the dashed area of
-   the cue page: that makes a layer. Drag **Blue** and a dimmer palette onto
-   the layer's row.
+3. Drag **Towers** from the Library (All → Fixture Groups) onto the cue's
+   page, or onto the cue in the tree: that makes a layer. What will take it
+   lights up. Drag **Blue** and a dimmer palette onto the layer's row.
 4. **+ Cue** → **1.0.1** `Verse`. Towers is there already, grey: *tracked
    from 1.0.0 Preshow*.
    - Drag **USTs** onto the page and **Red** onto its row.
@@ -690,7 +706,8 @@ it: [Lesson 2.8, Typing the show](https://sandinak.github.io/qlcconsole/class/2-
 ## Adding layers
 
 Drag from the Library onto the **tree** or onto the **page** on the right;
-both take the same drops. The line at the top right says what a drop will
+both take the same drops. What will take the drop lights up: a cue's or a
+layer's row, or the page. The line at the top right says what a drop will
 do before you let go, for example *"one layer on Towers + USTs in 1.0.0
 Preshow (⌥: a layer for each group)"*.
 
@@ -721,6 +738,9 @@ Preshow (⌥: a layer for each group)"*.
   (or the selected layer's cue): *"New layer in 1.0.3 Out: Towers"*.
 - After a drop on the cue page, the cue stays selected, so you can keep
   dropping.
+- **To change the order**, drag a layer up or down, in the tree or in
+  **Layers** on the cue page: a line shows where it goes. Where two layers set
+  the same thing on the same light, the lower one wins. **⌥** makes a copy.
 
 **Without dragging.** In the Library, **Return** (or a double-click) does
 what a drop on the tree's selection would:
@@ -1443,8 +1463,8 @@ Each cue has a **mode** too, set on its page or by typing it:
 | **Block** (⊘) | nothing: only its own layers and includes | everything on stage |
 | **Cue-only** (◐) | the cue before | what it started from: its changes don't pass on |
 
-- **Mode from the menu.** Right-click a cue → **Skip, Blocking &
-  Mode ▸** → **Mode ▸** List default /
+- **Mode from the menu.** Right-click a cue → **Skip & Mode ▸**
+  (**Skip, Blocking & Mode ▸** with [Blocking](#blocking) on) → **Mode ▸** List default /
   Track / Block / Cue-only; with several cues selected it sets them all,
   one undo step. In the Workbench, a layer's right-click menu has the
   cue's **Cue Mode ▸** too.
@@ -1504,7 +1524,7 @@ After every change the top right names the cues it changed (*"Changed:
 …"*). That is the edited cue, the cues after it that track from it (up to a
 Block cue), and every cue that includes one of those.
 
-**Fades and what plays next.** A cue's **Fade in** and **Fade out** and
+**Fades and what plays next.** A cue's **Fades** (**In** and **Out**) and
 **Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
 cue waits for you. **Auto-follow after N s**: the next cue plays by itself
 N seconds after this one has faded in, as a chaser step does (0: at once).
@@ -1513,7 +1533,7 @@ takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 
 **Link: go on to another cue.** After a cue the list plays the next one,
-unless the cue's **Then** (under **Next cue plays on**; at the Student and
+unless the cue's **Then** (beside **Next cue plays on**; at the Student and
 Standard levels it is in **More Cue Settings**) says **Go to cue** and names
 another cue of the list. It goes there when you press GO, or by itself on
 Auto-follow. The cue it was in for (a verse cut tonight, a reprise that is
@@ -1558,8 +1578,8 @@ Every fade runs **Straight** unless you say otherwise: the same speed all
 the way. Two things can change that, and a cue that uses neither fades as
 it always has.
 
-**The cue's Fade curve** is on its page under **More Cue Settings** (open
-at Advanced), and shapes its fade in and its fade out:
+**The cue's Curve** is on its page's **Fades** row (behind **More Cue
+Settings** below Advanced), and shapes its fade in and its fade out:
 
 | Curve | How it goes |
 |---|---|
@@ -1622,7 +1642,7 @@ A cue can be **skipped** without deleting it: a song cut from tonight's
 set, a cue you are not ready for in rehearsal. Put it back the same way.
 
 - **To skip a cue:**
-  - right-click it → **Skip, Blocking & Mode ▸** → **Skip Cue** (on a
+  - right-click it → **Skip & Mode ▸** → **Skip Cue** (on a
     skipped cue: **Unskip Cue**);
   - select it and press **⌘/**;
   - tick **Skip: GO passes over it** on its page;
@@ -1792,8 +1812,13 @@ A cue's **Blocking** says where the stage targets stand from that cue on
 ([Blocking](stage-targets.md#blocking)): the apron number moves the front
 rank downstage, and every look aimed at them follows, with no second look.
 
+- **Turn it on first.** A new show starts without it: tick **Blocking** in
+  **View ▸ Workspace ▸ Tabs & Features…** ([Features](getting-started.md#features)).
+  A show that already uses blocking opens with it on. Turned off, its row,
+  menus and badges are put away; a cue that has a blocking keeps it and
+  plays it.
 - **On the cue page.** The **Blocking** row is on the **Edit** tab (the
-  one the page opens on): pick **Tracks (…)**, **Default** or a set. **Save Positions as Blocking…** makes a set from where
+  one the page opens on; at Student, behind **More Cue Settings**): pick **Tracks (…)**, **Default** or a set. **Save Positions as Blocking…** makes a set from where
   the targets stand in this cue now (a formation) and uses it from this
   cue on; **Rename…** renames the one
   the cue plays.
@@ -2948,7 +2973,7 @@ sight.
   computer.
 - **All**:
   - **Targets**: the stage's points, areas and lines ([Line aims](#line-aims));
-  - **Blocking**: **Default** and each saved set ([Blocking](#blocking)).
+  - **Blocking**, with the feature on: **Default** and each saved set ([Blocking](#blocking)).
     Drag one onto a cue, or onto the selected cues;
   - **Reusable**: the [reusable layers and cues](#reusable-layers-and-cues),
     each with how many use it (hover: *Used by*);
@@ -3049,9 +3074,9 @@ menus](fixture-manager.md#right-click-menus)):
   when one is selected;
 - a cue: **Open in Workbench** | **Assign to Control…** (a MIDI or OSC control or a key
   fires it: [the window](control-surfaces.md#assign-to-control) lists
-  who has each control, and a press there fires nothing), **Skip,
-  Blocking & Mode ▸** (**Skip Cue**, **Don't Move in Black into This Cue**,
-  **Blocking ▸**, **Mode ▸**), **Colour ▸**, **Record as New
+  who has each control, and a press there fires nothing), **Skip
+  & Mode ▸** (**Skip Cue**, **Don't Move in Black into This Cue**,
+  **Mode ▸**, and **Blocking ▸** with [Blocking](#blocking) on), **Colour ▸**, **Record as New
   Cue**, **Copy to a Hit** (what it puts on stage, as a new hit),
   **Renumber This Level…** (on a list that follows timecode, in
   **Renumber or Ripple Timecode ▸**; [Reordering and
