@@ -3480,19 +3480,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(makeBoardEditBar(m_layerPage));
         // What it holds: each group a link (to it in the Library), with ✕ to
         // take it out of the layer (never its last).
-        m_layerTracksText = new QLabel(m_layerPage);
-        m_layerTracksText->setObjectName("stLayerTracksText");
-        m_layerTracksText->setWordWrap(true);
-        m_layerTracksText->setTextFormat(Qt::RichText);
-        connect(m_layerTracksText, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
-        m_layerTracks = new TargetTracksView(m_doc, m_layerPage);
-        m_layerTracks->setObjectName("stLayerTracks");
-        m_layerTracks->setFixedHeight(160);
-        connect(m_layerTracks, &TargetTracksView::pickRequested, this, [this](quint32 target) {
-            const quint32 cueId = m_layerTracks->cueId();
-            m_layerTracks->setMove(cueId, target);
-            m_layerTracksText->setText(moveText(cueId, target));
-        });
+        m_layerMoves = new QLabel(m_layerPage);
+        m_layerMoves->setObjectName("stLayerMoves");
+        m_layerMoves->setWordWrap(true);
+        m_layerMoves->setTextFormat(Qt::RichText);
+        connect(m_layerMoves, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
         m_layerContents = new QLabel(m_layerPage);
         m_layerContents->setObjectName("stLayerContents");
         m_layerContents->setWordWrap(true);
@@ -3552,8 +3544,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             }
         });
         v->addWidget(m_layerContents);
-        v->addWidget(m_layerTracksText);
-        v->addWidget(m_layerTracks);
+        v->addWidget(m_layerMoves);
         m_layerReuse = new QLabel(m_layerPage);
         m_layerReuse->setObjectName("stLayerReuse");
         m_layerReuse->setWordWrap(true);
@@ -7725,7 +7716,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     // The board's encoders follow the layer open here (BoardCueEdit).
     setBoardOpenLayer(rl == nullptr ? invalidId() : cue.id,
                       own != nullptr ? own->target : rl != nullptr ? rl->target : Target());
-    showLayerTracks(cue.id, rl == nullptr ? invalidId() : rl->layerId);
+    showLayerMoves(cue.id, rl == nullptr ? invalidId() : rl->layerId);
     if (rl == nullptr)
     {
         m_layerContents->setVisible(false);

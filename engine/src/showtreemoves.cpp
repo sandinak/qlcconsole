@@ -440,8 +440,14 @@ QSet<quint32> ShowTreeController::targetsAimedAt(quint32 cueId, quint32 layerId)
             for (quint32 pid : s->runtimePalettes() + s->palettes())
             {
                 const QLCPalette *p = m_doc->palette(pid);
-                if (p != nullptr && p->type() == QLCPalette::Aim)
+                if (p == nullptr)
+                    continue;
+                if (p->type() == QLCPalette::Aim)
                     out << p->stageTargetId();
+                // An effect that starts from a target goes where it does.
+                const QMap<QString, quint32> bound = p->effectTargetBindings();
+                for (quint32 id : bound)
+                    out << id;
             }
         for (quint32 part : f->components())
             aims(part, depth + 1);
@@ -449,6 +455,60 @@ QSet<quint32> ShowTreeController::targetsAimedAt(quint32 cueId, quint32 layerId)
     bool found = false;
     for (quint32 fid : layerFunctions(cueId, layerId, &found))
         aims(fid, 0);
+    return out;
+}
+
+QSet<quint32> ShowTreeController::targetsFollowedBy(quint32 cueId, quint32 layerId) const
+{
+    QSet<quint32> out;
+    std::function<void(quint32, int)> follows = [&](quint32 fid, int depth) {
+        const Function *f = m_doc->function(fid);
+        if (f == nullptr || depth > 8)
+            return;
+        if (const Scene *s = qobject_cast<const Scene *>(f))
+        {
+            bool spot = false;
+            QSet<quint32> aims;
+            for (quint32 pid : s->runtimePalettes() + s->palettes())
+                if (const QLCPalette *p = m_doc->palette(pid))
+                {
+                    spot |= p->isFollowSpotEffect();
+                    if (p->type() == QLCPalette::Aim)
+                        aims << p->stageTargetId();
+                }
+            if (spot)
+                out += aims;
+        }
+        for (quint32 part : f->components())
+            follows(part, depth + 1);
+    };
+    bool found = false;
+    for (quint32 fid : layerFunctions(cueId, layerId, &found))
+        follows(fid, 0);
+    return out;
+}
+
+QStringList ShowTreeController::targetFollowers(quint32 cueId, quint32 targetId) const
+{
+    QStringList out;
+    ResolvedCue rc;
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr || !resolvedCue(cueId, &rc))
+        return out;
+    QSet<quint32> moving { targetId };
+    const quint32 set = cueBlocking(cueId);
+    for (const StageTarget *t : mp->stageTargets())
+        if (const StageTarget *who = mp->targetHolder(t, set); who != nullptr && who->id() == targetId)
+            moving << t->id();
+    QSet<quint32> seen;
+    for (const ResolvedLayer &rl : std::as_const(rc.layers))
+    {
+        if (rl.depth != 0 || seen.contains(rl.layerId))
+            continue;
+        seen << rl.layerId;
+        if (targetsAimedAt(cueId, rl.layerId).intersects(moving))
+            out << (rl.name.isEmpty() ? targetLabel(rl.target) : rl.name);
+    }
     return out;
 }
 

@@ -118,11 +118,17 @@ tracked set of information in the tree". Agreed with the user, 2026-12-24.
   tracks. Its menu: **Target … To ▸**, **Move on the Plot…**, **Send Home in
   This Cue**, **Delete Move**. The row, the undo step and the menu use the words
   the command line takes: `target Announcer to DSC`.
-- **The track** (`TargetTracksView`, on a move row's page and on the page of a
-  layer aimed at a moved target): the end of the cue's own move is dragged
+- **The track** (`TargetTracksView`, on a move row's page only: the track is the
+  target's, not that of a layer aimed at it): the end of the cue's own move is dragged
   there with no switch, since picking the row says which move is meant. The
   start is another cue's to change, a tracked move the cue's that made it: both
   link there. The drag previews through `setPreviewTargetState()`.
+- **Stage change or lighting move** is worked out per cue, never set
+  (`targetFollowers()`): one list of positions, since the same person matters
+  to light in one cue and not the next. A layer follows a target when it aims
+  at it, has an effect that starts from it, or aims at a prop in its hand. The
+  move's row names those layers, or says *no lights follow*. Only a follow
+  spot's layer (`targetsFollowedBy()`) says where its subject goes.
 - **Trying a move** (`StageTarget::setPreview()`): the readers answer with it
   for that set until it is cleared; nothing recorded changes, and a cue read on
   its own (an open `BlockingScope`) doesn't see it. A board's fader sets it part

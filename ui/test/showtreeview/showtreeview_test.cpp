@@ -13140,7 +13140,8 @@ void ShowTreeView_Test::targetMovesAreRowsUnderTheirCues()
 
 /* A move row's page: the stage from above, its track, and the end dragged
    to change where the target goes. One step a drag; a move that tracks in,
-   and Operate, only show. The same picture on a layer that aims at it. */
+   and Operate, only show. The row says whose lights follow it; a follow
+   spot's layer says where its subject goes, and no other layer does. */
 void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -13276,14 +13277,57 @@ void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
     QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
     QVERIFY(track->canDrag());
 
-    // The layer lit at it has the picture too, and only that layer's target.
+    // Whose lights follow it: the Announcer's row names the layer, the
+    // Singer's says none does.
+    QTreeWidgetItem *lit = view.findMove(c2, ann->id()), *stage = view.findMove(c2, singer->id());
+    QVERIFY(lit != nullptr && stage != nullptr);
+    QCOMPARE(lit->text(ShowTreeView::LooksCol), st->targetFollowers(c2, ann->id()).join(", "));
+    QCOMPARE(st->targetFollowers(c2, ann->id()), QStringList() << st->targetLabel(lights));
+    QVERIFY(!lit->icon(ShowTreeView::InfoCol).isNull());
+    QCOMPARE(stage->text(ShowTreeView::LooksCol), QString("no lights follow"));
+    QVERIFY(stage->icon(ShowTreeView::InfoCol).isNull());
+    QVERIFY2(words->text().contains("Lights that follow it in this cue: "), qPrintable(words->text()));
+
+    // The layer lit at it says nothing of the move: it is the target's.
     QTreeWidgetItem *row = view.findItem(layer, c2);
     QVERIFY(row != nullptr);
     view.m_tree->setCurrentItem(row);
-    TargetTracksView *onLayer = view.findChild<TargetTracksView *>("stLayerTracks");
-    QVERIFY(onLayer != nullptr && onLayer->isVisible());
-    QCOMPARE(onLayer->picked(), ann->id());
+    QLabel *onLayer = view.findChild<QLabel *>("stLayerMoves");
+    QVERIFY(onLayer != nullptr && !onLayer->isVisible());
+    QVERIFY(!track->isVisible());
     shot("move-layer.png");
+
+    // A follow spot does: who it is on, and where they go. Not the Singer.
+    QLCPalette *follow = new QLCPalette(QLCPalette::Effect, m_doc);
+    follow->setName("Followspot");
+    follow->setScriptPath("followspot.js");
+    m_doc->addPalette(follow);
+    FixtureGroup *front = group("Front Spot", 2, 1);
+    ShowTree::Target spot;
+    spot.groups << front->id();
+    const quint32 spotLayer = st->addLayer(c2, spot);
+    QVERIFY(st->setLayerLook(c2, spotLayer, st->lookForPalette(aim->id())));
+    QVERIFY(st->setLayerLook(c2, spotLayer, st->lookForPalette(follow->id())));
+    QTRY_VERIFY(view.findItem(spotLayer, c2) != nullptr);
+    QTRY_COMPARE(view.findMove(c2, ann->id())->text(ShowTreeView::LooksCol).split(", ").size(), 2);
+    view.m_tree->setCurrentItem(view.findItem(spotLayer, c2));
+    QVERIFY(onLayer->isVisible());
+    QVERIFY2(onLayer->text().startsWith(QString("On <a href=\"move:%1:%2\">Announcer</a>, going to ")
+                                            .arg(c2).arg(ann->id())), qPrintable(onLayer->text()));
+    QVERIFY(!onLayer->text().contains("Singer"));
+    shot("move-followspot.png");
+    emit onLayer->linkActivated(QString("move:%1:%2").arg(c2).arg(ann->id()));
+    QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
+    QVERIFY(track->isVisible());
+    shot("move-row-lights.png");
+    // Tracked in, the subject doesn't move in this cue: no line.
+    QVERIFY(st->targetsFollowedBy(c3, spotLayer).contains(ann->id()));
+    if (QTreeWidgetItem *tracked = view.findItem(spotLayer, c3))
+    {
+        view.m_tree->setCurrentItem(tracked);
+        QVERIFY(!onLayer->isVisible());
+    }
+    row = view.findItem(layer, c2);
 
     // In the Workbench docked in the tab: the same pages, in its editor.
     {
@@ -13304,10 +13348,10 @@ void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
         drag(QPointF(4, 5), true);
         QCOMPARE(st->undoDepth(), was + 1);
         QTRY_VERIFY(!track->isHidden() && track->isVisible() && track->picked() == ann->id());
-        view.m_tree->setCurrentItem(view.findItem(layer, c2));
+        view.m_tree->setCurrentItem(view.findItem(spotLayer, c2));
         QTRY_VERIFY(onLayer->isVisible());
-        QVERIFY(view.dockedWorkbench()->isAncestorOf(onLayer));
-        shot("move-workbench-layer.png");
+        QVERIFY(view.dockedWorkbench()->isAncestorOf(onLayer) && !track->isVisible());
+        shot("move-workbench-followspot.png");
         view.closeWorkbench();
         view.setWorkbenchLender(nullptr, nullptr);
     }

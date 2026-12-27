@@ -1845,8 +1845,13 @@ dashed.
   link goes to that move. A grey row links to the cue that made the move.
 - In Operate it only shows.
 
-A layer whose lights aim at a target the cue moves shows the same picture on
-its page.
+**Which moves matter to lighting.** The app works it out for each cue; there is
+nothing to set. A move that lights follow has a small beam on its row, and the
+**Looks** column names those layers. A move that no light follows only changes
+the stage, and its row says *no lights follow*. The same move can be one in this
+cue and the other in the next. A follow spot's layer says where its subject goes
+(*On Announcer, going to DSC in this cue.*, with a link to the move); other
+layers don't, since the move is the target's.
 
 **Marks** are the show's own stage targets that aren't people, lines or things
 someone carries (a podium, a piano, a plain mark). A mark named like a stage
