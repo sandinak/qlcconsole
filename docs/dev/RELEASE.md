@@ -9,7 +9,8 @@ qlcconsole releases are published to
 - **Windows** — the NSIS installer (`…-win64-setup.exe`; per user, no admin) and the MSI for school IT (`…-win64.msi`, same CI job) built by CI's
   `build-windows` job. Not code-signed.
 - **Linux** — the x86_64 AppImage built by CI's `build-linux` job
-  (`build-v4`).
+  (`build-v4`), in a RHEL 9 compatible container so it runs on RHEL, Rocky
+  and Alma 9 and later, Fedora, and Ubuntu 22.04 and later.
 - **Raspberry Pi (arm64)** — a `.deb` built on the Pi 5 by
   `platforms/linux/make-pi-deb.sh --remote rpi5` (recipe and install check in
   [RASPI.md](RASPI.md)): `make pi`. **Internal**: built and checked with
@@ -434,7 +435,7 @@ mpg123), the Pi `.deb` names them through `dpkg-shlibdeps`.
 |---|---|---|
 | macOS | `platforms/macos/release-check.sh <dmg> [--host <ssh-host>]` (`make release-check`) | here, and a clean Mac with `--host` (e.g. EvoAudio, Intel macOS 13) |
 | Windows | `powershell -ExecutionPolicy Bypass -File platforms\windows\release-check.ps1 <setup.exe>` | the Windows VM (under `~/qlcconsole-windows`), and CI's `build-windows` job |
-| Linux | `platforms/linux/release-check.sh <AppImage> [--host <ssh-host>]` | CI's `build-v4` job, and a clean Ubuntu 22.04 / 24.04 with no Qt (below) |
+| Linux | `platforms/linux/release-check.sh <AppImage> [--host <ssh-host>]` | CI's `build-v4` job, then CI's `linux-distros` job on Rocky 9 and 10, Fedora, and Ubuntu 22.04 and 24.04 (below) |
 
 Every installer ships Qt's offscreen platform plugin, so the checks run the
 app headless with what it ships. (`--offscreen-plugin` / `-OffscreenDir`
@@ -511,7 +512,17 @@ What makes the AppImage self-contained is `platforms/linux/appimage-bundle.sh`
 library any ELF in the tree needs except the base system of a desktop Linux
 (glibc, libstdc++, GL/X11/xcb, fontconfig, freetype, glib, dbus,
 ALSA/PulseAudio, libusb, libudev -- the same list the check accepts), then
-`$ORIGIN`-relative RUNPATHs. The real test is a machine with none of the
+`$ORIGIN`-relative RUNPATHs. It is built in AlmaLinux 9
+(`platforms/linux/el9-build-box.sh`), because a program needs at least the
+glibc it was built with: 0.6.1, built on Ubuntu 22.04 (glibc 2.35), does not
+start on RHEL 9 (2.34). The check's `elf.glibc` fails anything newer.
+libOpenGL and the libxkbcommon pair are bundled, as RHEL 9 desktops can lack
+them; the two halves of that pair must come from the same version.
+
+`platforms/linux/distro-check.sh <image> <AppImage> <out dir>` runs the check
+in a container of another system with only a desktop's base libraries, then
+opens Sample.qxw in a real window there. CI's `linux-distros` job does that on
+every run. By hand, the real test is a machine with none of the
 build's libraries: a clean Ubuntu 22.04 (and 24.04) with only that base
 system installed -- no Qt, no FFmpeg, no libftdi/FFTW/libmad. On the Linux
 build host these are minbase debootstrap chroots, `/srv/clean-jammy` and

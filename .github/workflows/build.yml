@@ -168,6 +168,18 @@ jobs:
         if: ${{ startsWith( matrix.task, 'coverage') }}
         run: sudo gem install coveralls-lcov
 
+      # The AppImage is built, tested and bundled inside a RHEL 9 compatible
+      # container, so it starts on RHEL 9 and everything newer
+      # (platforms/linux/el9-build-box.sh). $BOX in front of a command runs it
+      # there; it is empty for the coverage leg, which stays on Ubuntu.
+      - name: Start the RHEL 9 build box
+        if: ${{ matrix.task == 'build-v4' }}
+        run: |
+          CCACHE_DIR="${CCACHE_DIR:-$PWD/.ccache}"
+          echo "CCACHE_DIR=$CCACHE_DIR" >> $GITHUB_ENV
+          echo "BOX=platforms/linux/el9-build-box.sh run" >> $GITHUB_ENV
+          platforms/linux/el9-build-box.sh start /opt/Qt "$CCACHE_DIR"
+
       - name: Print program versions and username
         run: |
           echo "CXX:"
@@ -182,7 +194,7 @@ jobs:
       - name: Configure for v4 build
         if: ${{ matrix.task == 'build-v4' }}
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake/" -Dappimage=ON -DINSTALL_ROOT=${INSTALL_ROOT} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          $BOX cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake/" -Dappimage=ON -DINSTALL_ROOT=${INSTALL_ROOT} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Configure for coverage build
         if: ${{ matrix.task == 'coverage-build-v4' }}
@@ -190,11 +202,11 @@ jobs:
           cmake -DCMAKE_PREFIX_PATH="/opt/Qt/$QT_VERSION/gcc_64/lib/cmake" -Dcoverage=ON -DINSTALL_ROOT=${INSTALL_ROOT} -B build
 
       - name: Build
-        run: cmake --build build --parallel `nproc`
+        run: $BOX cmake --build build --parallel `nproc`
 
       - name: Test
         if: ${{ ! startsWith( matrix.task, 'coverage') }}
-        run: cmake --build build --target check
+        run: $BOX cmake --build build --target check
 
       - name: Test with Coverage
         if: ${{ startsWith( matrix.task, 'coverage') }}
@@ -219,7 +231,7 @@ jobs:
       - name: Install
         if: ${{ ! startsWith( matrix.task, 'coverage') }}
         run: |
-          cmake --build build --target install
+          $BOX cmake --build build --target install
           cp -v resources/icons/svg/qlcconsole.svg ${INSTALL_ROOT}
           cp -v resources/icons/png/qlcconsole.png ${INSTALL_ROOT}
           cp -v platforms/linux/qlcconsole.desktop ${INSTALL_ROOT}
@@ -241,8 +253,8 @@ jobs:
       - name: Strip Binaries (v4)
         if: ${{ matrix.task == 'build-v4' }}
         run: |
-          strip -v ${INSTALL_ROOT}/usr/bin/qlcconsole
-          find ${INSTALL_ROOT}/usr/lib/ -name libqlcplusengine.so.1.0.0 -exec strip -v {} \;
+          $BOX strip -v ${INSTALL_ROOT}/usr/bin/qlcconsole
+          $BOX find ${INSTALL_ROOT}/usr/lib/ -name libqlcplusengine.so.1.0.0 -exec strip -v {} \;
 
       - name: Delete unused files for AppImage
         if: ${{ ! startsWith( matrix.task, 'coverage') }}
@@ -260,7 +272,7 @@ jobs:
       # it with nothing else from here.
       - name: Bundle libraries and plugins (AppImage)
         if: ${{ matrix.task == 'build-v4' }}
-        run: platforms/linux/appimage-bundle.sh ${INSTALL_ROOT} ${QTDIR}
+        run: $BOX platforms/linux/appimage-bundle.sh ${INSTALL_ROOT} ${QTDIR}
 
       - name: Build AppImage
         if: ${{ ! startsWith( matrix.task, 'coverage') }}
@@ -304,6 +316,46 @@ jobs:
           name: release-check-linux
           path: release-check-linux
           if-no-files-found: warn
+
+  # The AppImage from the job above on the systems it is for, each with only a
+  # desktop's base libraries: release-check.sh, then a real window.
+  linux-distros:
+    needs: build-linux
+    # The coverage leg failing says nothing about the AppImage.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    name: AppImage on ${{matrix.image}}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - rockylinux/rockylinux:9
+          - rockylinux/rockylinux:10
+          - fedora:latest
+          - ubuntu:22.04
+          - ubuntu:24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the AppImage
+        uses: actions/download-artifact@v4
+        with:
+          name: build-v4-AppImage
+
+      - name: Run it on ${{matrix.image}}
+        run: |
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q xvfb x11-utils imagemagick > /dev/null
+          platforms/linux/distro-check.sh "${{matrix.image}}" *.AppImage distro-check \
+            --version "$(cat VERSION)"
+
+      - name: Store the results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: distro-check-${{ strategy.job-index }}
+          path: distro-check
 
 
   build-windows:

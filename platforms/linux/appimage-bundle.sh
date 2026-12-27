@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes an AppImage staging tree (an AppDir, after `cmake --install` with
 # -Dappimage=ON) self-contained, so the AppImage runs on a stock desktop
-# Linux (Ubuntu 22.04 and later) with no Qt and none of qlcconsole's other
+# Linux (RHEL 9, Ubuntu 22.04 and later) with no Qt and none of qlcconsole's other
 # libraries installed:
 #
 #   platforms/linux/appimage-bundle.sh <AppDir> <QTDIR>
@@ -32,8 +32,11 @@ command -v patchelf >/dev/null || { echo "appimage-bundle: patchelf is needed" >
 
 # What a desktop Linux has (keep in step with BASE in release-check.sh; this
 # one bundles a few more: the xcb-util family and libxcb-xinerama, which a
-# stock Ubuntu desktop can lack and Qt's xcb plugin needs).
-BASE='^(ld-linux.*|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libnsl|libstdc\+\+|libgcc_s|libatomic|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libGLESv2|libdrm|libgbm|libX11|libX11-xcb|libxcb|libxcb-(dri2|dri3|glx|present|sync|xfixes|shm|randr|render|shape|xkb)|libXau|libXdmcp|libXext|libXrender|libXrandr|libXfixes|libXi|libXcursor|libXinerama|libxkbcommon|libxkbcommon-x11|libSM|libICE|libfontconfig|libfreetype|libharfbuzz|libexpat|libz|libuuid|libdbus-1|libglib-2\.0|libgobject-2\.0|libgthread-2\.0|libgmodule-2\.0|libgio-2\.0|libasound|libpulse.*|libudev|libsystemd|libgpg-error|libgcrypt|libcap|libselinux|libpcre.*|libmount|libblkid|libffi|libbz2|liblzma|libzstd|liblz4|libbrotli.*|libpng16|libkeyutils|libkrb5.*|libk5crypto|libcom_err|libgssapi_krb5|libusb-1\.0|libsndfile|libFLAC|libogg|libvorbis.*|libopus|libmpg123|libmp3lame|libasyncns|libwrap|libapparmor)\.so'
+# stock Ubuntu desktop can lack and Qt's xcb plugin needs; and libOpenGL and
+# libxkbcommon-x11, which RHEL 9 desktops can lack. libxkbcommon comes with the
+# latter: they share private structures, and one half from here with the
+# system's other half crashes as the first window opens).
+BASE='^(ld-linux.*|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libnsl|libstdc\+\+|libgcc_s|libatomic|libGL|libEGL|libGLX|libGLdispatch|libGLESv2|libdrm|libgbm|libX11|libX11-xcb|libxcb|libxcb-(dri2|dri3|glx|present|sync|xfixes|shm|randr|render|shape|xkb)|libXau|libXdmcp|libXext|libXrender|libXrandr|libXfixes|libXi|libXcursor|libXinerama|libSM|libICE|libfontconfig|libfreetype|libharfbuzz|libexpat|libz|libuuid|libdbus-1|libglib-2\.0|libgobject-2\.0|libgthread-2\.0|libgmodule-2\.0|libgio-2\.0|libasound|libpulse.*|libudev|libsystemd|libgpg-error|libgcrypt|libcap|libselinux|libpcre.*|libmount|libblkid|libffi|libbz2|liblzma|libzstd|liblz4|libbrotli.*|libpng16|libkeyutils|libkrb5.*|libk5crypto|libcom_err|libgssapi_krb5|libusb-1\.0|libsndfile|libFLAC|libogg|libvorbis.*|libopus|libmpg123|libmp3lame|libasyncns|libwrap|libapparmor)\.so'
 
 say() { echo "appimage-bundle: $*"; }
 
