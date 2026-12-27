@@ -6390,8 +6390,25 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
     qInfo().noquote() << "[2.7] after GO:" << run->nowText() << "| sub next" << run->findChild<QWidget *>("crSubNext")
                       << "| lantern" << channelValue(doc, "Lantern 1", "Master Dimmer");
     QCOMPARE(channelValue(doc, "Lantern 1", "Master Dimmer"), 0);
+    /* The stomp is only up for half a second, and a busy machine (the
+       coverage run) can leave this thread that long between two looks: the
+       lantern's highest level sent is written down as it goes out. */
+    QObject watch;
+    auto peak = std::make_shared<std::atomic<int>>(-1);
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("Lantern 1"))
+            for (quint32 c = 0; c < fx->channels(); ++c)
+                if (fx->channel(c)->name() == QLatin1String("Master Dimmer"))
+                {
+                    const int address = int(fx->address() + c);
+                    connect(doc->inputOutputMap()->universes().at(int(fx->universe())), &Universe::universeWritten, &watch,
+                            [peak, address](quint32, const QByteArray &data) {
+                                if (address < data.size() && uchar(data.at(address)) > peak->load())
+                                    peak->store(uchar(data.at(address)));
+                            }, Qt::DirectConnection);
+                }
     press(run, "crSubGo");
-    QTRY_COMPARE_WITH_TIMEOUT(channelValue(doc, "Lantern 1", "Master Dimmer"), 255, kRigWait);
+    QTRY_COMPARE_WITH_TIMEOUT(peak->load(), 255, kRigWait);
     waitUntil([run]() { return run->nowText().contains(QStringLiteral("Stomp")); }, 400);
     qInfo().noquote() << "[2.7] after Sub GO:" << run->nowText();
     if (!dir.isEmpty())
