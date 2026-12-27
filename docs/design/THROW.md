@@ -72,7 +72,13 @@ as the follow spot's Floor Radius).
      from the line its own light goes along, at any height and any distance
      in front of it (Catch counts people's heights only: a ball is not a
      person). So a bar lights behind the ball as the house sees it. Its pool
-     counts as 3' at most, or a wide flood would be up the whole way;
+     is capped as Catch caps it (`kMostPool`, 1.2 m, about a par's), or a
+     wide flood would be up the whole way;
+   - a light with no throw of its own (`RigHeads::fixedThrow()` says no: a
+     pixel bar inside a truss, a lantern) as if it faced the house. Catch
+     counts those from the floor under them, which suits a beam or a person.
+     A ball passes high, and on the February rig those are the eight truss
+     bars, the ones that should show it going by;
    - a light that stands on the floor or in a step, cell by cell, by how far
      it is from the spot **under** the ball, whatever the height. That is the
      follow spot's Floor Lights rule. Measured in space instead, a throw over
@@ -105,7 +111,8 @@ as the follow spot's Floor Radius).
    the look's **Delay** at the Wind Up plus the Flight Time, and Fire Spread
    the same way. Pyro and flame stay on their own keys with their spotters.
 9. **It is a light like any other once it is out.** A Catch on **Any Moving
-   Beam** answers the heads that follow the ball.
+   Beam** answers the heads that follow the ball (they turn, which is what
+   that setting counts), not the ball itself.
 10. **A show without a Throw plays the same**, and works nothing of this out.
 
 ## Tried on the February rig
@@ -133,9 +140,10 @@ settled.
   as the ball passes 4' 6" and more over them. By rule 3, 27 to 31% of the
   6,144 cells answer on the way, at most 9% at once, each for about 0.2 s.
   That is why there is a Trail.
-- Pixel bars on the four trusses: about half their cells answer (57% to
-  the stage right fountain, 45% to the stage left one), each for a quarter
-  of the flight. The four truss washes: three of them, and two.
+- Pixel bars inside the four trusses, facing the house: about half their
+  cells answer (59% to the stage right fountain, 47% to the stage left one),
+  each for a quarter to a third of the flight. The four truss washes: three
+  of them, and two.
 
 ## How it works
 
