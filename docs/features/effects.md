@@ -578,6 +578,8 @@ moving light sweeps the stage, each par comes up while the beam is in its
 light and fades back behind it; a step bar lights cell by cell as the beam
 crosses the steps; an uplight answers when the beam reaches it.
 
+![Eight moving lights in blue swept over to stage right. Of the row of eight pars, the five whose light the beams are in are up in amber, and the other three are dark](../images/effects-catch.png)
+
 1. Put the moving lights and the pars, uplights or step bars on one layer,
    and give the moving lights their movement (a Sweep, a Ballyhoo, a
    palette that fades).
