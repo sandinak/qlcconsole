@@ -20,6 +20,7 @@
 #include <QtTest>
 
 #include "qlcfixturedef_test.h"
+#include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -317,6 +318,67 @@ void QLCFixtureDef_Test::copy()
 
     delete fd;
     delete copy;
+}
+
+/* dink's library is links into a synced folder: saving one kept the edit on
+   that computer, in a loose file where the link was (2026-12-27). */
+void QLCFixtureDef_Test::saveKeepsALink()
+{
+#ifdef Q_OS_WIN
+    QSKIP("a .lnk is not a symbolic link");
+#else
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("synced")) && QDir(dir.path()).mkpath(QStringLiteral("app")));
+    const QString real = dir.filePath(QStringLiteral("synced/a.qxf"));
+    const QString link = dir.filePath(QStringLiteral("app/a.qxf"));
+
+    QLCFixtureDef def;
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Dimmer"));
+    QVERIFY(def.addChannel(ch));
+    QLCFixtureMode *mode = new QLCFixtureMode(&def);
+    mode->setName(QStringLiteral("1 Channel"));
+    mode->insertChannel(ch, 0);
+    QVERIFY(def.addMode(mode));
+    def.setManufacturer(QStringLiteral("Make"));
+    def.setModel(QStringLiteral("Before"));
+    def.setType(QLCFixtureDef::Laser);
+    QCOMPARE(def.saveXML(real), QFile::NoError);
+    QVERIFY(QFile::link(real, link));
+
+    def.setModel(QStringLiteral("After"));
+    QCOMPARE(def.saveXML(link), QFile::NoError);
+    QVERIFY(QFileInfo(link).isSymLink());
+    QLCFixtureDef read;
+    QCOMPARE(read.loadXML(real), QFile::NoError);
+    QCOMPARE(read.model(), QStringLiteral("After"));
+    // Nothing left beside either.
+    QCOMPARE(QDir(dir.filePath(QStringLiteral("app"))).entryList(QDir::Files | QDir::Hidden).size(), 1);
+    QCOMPARE(QDir(dir.filePath(QStringLiteral("synced"))).entryList(QDir::Files | QDir::Hidden).size(), 1);
+
+    // One that points nowhere becomes a file, as before.
+    const QString dead = dir.filePath(QStringLiteral("app/b.qxf"));
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("gone.qxf")), dead));
+    QCOMPARE(def.saveXML(dead), QFile::NoError);
+    QVERIFY(!QFileInfo(dead).isSymLink());
+
+    // The app's own definitions are never written: the link goes, not the file.
+    const QDir shipped = QLCFixtureDefCache::systemDefinitionDirectory();
+    const QFileInfoList own = shipped.entryInfoList({ QStringLiteral("*.qxf") }, QDir::Files);
+    if (own.isEmpty())
+        QSKIP("no definitions of the app's here");
+    QFile first(own.first().absoluteFilePath());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    const QByteArray before = first.readAll();
+    first.close();
+    const QString toApp = dir.filePath(QStringLiteral("app/c.qxf"));
+    QVERIFY(QFile::link(own.first().absoluteFilePath(), toApp));
+    QCOMPARE(def.saveXML(toApp), QFile::NoError);
+    QVERIFY(!QFileInfo(toApp).isSymLink());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    QCOMPARE(first.readAll(), before);
+#endif
 }
 
 void QLCFixtureDef_Test::saveLoadXML()
