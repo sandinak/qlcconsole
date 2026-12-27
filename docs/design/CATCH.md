@@ -66,6 +66,10 @@ apart.
   control pad, Highlight. A head is worked out once a tick for all that ask,
   and not at all while nothing does: a show without a Catch does none of
   this (`LightCatch_Test::nothingIsWorkedOutWithoutACatch`).
+- The effect starts a frame or more after its scene does (the main thread
+  hears of it), when a head snapped by the same GO already reads as there.
+  So a scene with an effect keeps the stage's last frames as it is about to
+  write its first (`StageBeams::keep()`), and the heads set off from those.
 - `LightCatch` (engine): where each fixed light counts from, kept until the
   rig or what stands on the stage changes, and the share of each head. A
   light with no beam near it is passed over whole.

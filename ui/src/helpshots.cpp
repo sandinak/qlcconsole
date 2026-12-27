@@ -18,6 +18,7 @@
 */
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QApplication>
 #include <QTreeWidgetItemIterator>
 #include <QDialogButtonBox>
@@ -90,6 +91,15 @@
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
+#include "effectscriptrunner.h"
+#include "effectscriptcache.h"
+#include "stagebeams.h"
+#include "lightcatch.h"
+#include "righeads.h"
+#include "stagetarget.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "scene.h"
 #include "monitorlayerspanel.h"
 #include "hanger.h"
 #include "tower.h"
@@ -104,16 +114,12 @@
 #include "refinesession.h"
 #include "fixturegroup.h"
 #include "refinepanel.h"
-#include "stagetarget.h"
 #include "focuscalls.h"
 #include "gamepadrole.h"
 #include "helpshots.h"
-#include "qlcpalette.h"
 #include "powerdistribution.h"
 #include "powerdistributiondialog.h"
 #include "powerdistributionwidget.h"
-#include "fixture.h"
-#include "scene.h"
 #include "app.h"
 #include "doc.h"
 
@@ -1720,6 +1726,89 @@ QList<HelpShots::Shot> HelpShots::shots()
                 mon->m_props->removePlatform(p->id());
         mon->m_graphicsView->updatePlatforms();
         mon->m_graphicsView->updateTargets();
+        doc->resetModified();
+    } };
+
+    /* Catch: the movers swept over to stage left in blue, and of the row of
+       pars only the ones whose light the beams are in are up. Taken out
+       again afterwards. */
+    auto catchShow = std::make_shared<QPair<QList<quint32>, QList<quint32>>>();     // functions, palettes
+    auto catchMark = std::make_shared<quint32>(0xFFFFFFFF);
+    list << Shot{ QStringLiteral("effects-catch"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        QList<quint32> movers, pars;
+        for (const Fixture *fx : doc->fixtures())
+            (fx->name().startsWith(QLatin1String("Mover")) ? movers : pars) << fx->id();
+        if (mon == NULL || pars.size() < 4)
+            return f;
+        // Where the third par's light meets the deck.
+        const QVector3D from = RigHeads::fixtureCentre(doc, pars.at(2));
+        QVector3D dir, at;
+        bool onFloor = false;
+        if (!RigHeads::fixedThrow(doc, pars.at(2), dir)
+            || !StageBeams::landing(doc, BeamOcclusion::Model(), from, dir, QVector<BeamOcclusion::Exclude>(), at, onFloor))
+            return f;
+        StageTarget *mark = mon->m_props->addStageTarget();
+        mark->setName(QStringLiteral("HelpShot Sweep"));
+        mark->setPosition(at);
+        *catchMark = mark->id();
+        auto look = [&](QLCPalette::PaletteType type, const QVariant &value) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(catchShow->second.size()));
+            if (type == QLCPalette::Aim)
+                p->setStageTargetId(mark->id());
+            else if (type == QLCPalette::Effect)
+                p->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(value.toString()));
+            else
+                p->setValue(value);
+            doc->addPalette(p);
+            catchShow->second << p->id();
+            return p->id();
+        };
+        auto scene = [&](const QList<quint32> &lights, const QList<quint32> &looks) {
+            Scene *s = new Scene(doc);
+            for (quint32 id : lights)
+                s->addFixture(id);
+            for (quint32 id : looks)
+                s->addPalette(id);
+            doc->addFunction(s);
+            catchShow->first << s->id();
+            s->start(doc->masterTimer(), FunctionParent::master());
+        };
+        scene(movers, { look(QLCPalette::Aim, QVariant()), look(QLCPalette::Dimmer, 255),
+                        look(QLCPalette::Color, QStringLiteral("#2040ff")) });
+        QLCPalette *effect = doc->palette(look(QLCPalette::Effect, QStringLiteral("Catch")));
+        effect->setEffectParamValue(QStringLiteral("catches"), LightCatch::AnyBeam);
+        scene(pars, { look(QLCPalette::Dimmer, 255), look(QLCPalette::Color, QStringLiteral("#ffa040")), effect->id() });
+        mon->showStageOverview();
+        QElapsedTimer swung;                // the heads turn to it at their own speed
+        for (swung.start(); swung.elapsed() < 4000; )
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        settle();
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        for (quint32 id : std::as_const(catchShow->first))
+            if (Function *fn = doc->function(id))
+            {
+                fn->stopAndWait();
+                doc->deleteFunction(id);
+            }
+        for (quint32 id : std::as_const(catchShow->second))
+            doc->deletePalette(id);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+            mon->m_props->removeStageTarget(*catchMark);
         doc->resetModified();
     } };
 
