@@ -821,6 +821,77 @@ QList<HelpShots::Clip> HelpShots::clips()
         list << c;
     }
 
+    /* The Rig Overview page's clip, calm (owner 12-27: the 6 s rig clip was
+       "wayyy to fast .. looks over done"): the same stage, the Opening cue's
+       cyan wash fading up, then the Movers in cue bringing the movers' white
+       beams onto centre stage, the camera drifting 10 degrees over 15 s. No
+       effects, no swing. */
+    {
+        Clip c;
+        c.name = QStringLiteral("rigcalm");
+        c.lengthMs = 15000;
+        auto view = std::make_shared<QPointer<StructureStudioView>>();
+        auto camera = std::make_shared<StructureStudioView::Camera>();
+        auto chaser = std::make_shared<QPointer<Chaser>>();
+        auto stepped = std::make_shared<bool>(false);
+        auto go = [](Chaser *ch, int step) {
+            ChaserAction action;
+            action.m_action = ChaserSetStepIndex;
+            action.m_stepIndex = step;
+            action.m_masterIntensity = 1.0;
+            action.m_stepIntensity = 1.0;
+            action.m_fadeMode = Chaser::FromFunction;
+            ch->setAction(action);
+        };
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            *stepped = false;
+            if (newShow())
+            {
+                runRest();
+                const ShowTree::CueList *l = doc->showTree()->cueList(show->list);
+                Chaser *ch = l != NULL ? qobject_cast<Chaser *>(doc->function(l->chaser)) : NULL;
+                *chaser = ch;
+                if (ch == NULL)
+                    fprintf(stderr, "[REEL] rigcalm: no cue list to light the stage\n");
+            }
+            *view = overview(QSize(kReelWidth, kReelHeight));
+            if (view->isNull())
+                return v;
+            *camera = (*view)->camera();
+            v.grab = view->data();
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (!chaser->isNull())
+            {
+                if (ms >= 800 && !(*chaser)->isRunning())
+                {
+                    go(chaser->data(), 0);      // Opening: the cyan wash, 2 s fade
+                    (*chaser)->start(doc->masterTimer(), FunctionParent::master());
+                }
+                else if (ms >= 6500 && !*stepped)
+                {
+                    *stepped = true;
+                    go(chaser->data(), 1);      // Movers in: white beams on centre
+                }
+            }
+            if (!view->isNull())
+            {
+                StructureStudioView::Camera cam = *camera;
+                cam.azimuth = -16.0 + 10.0 * ms / 15000.0;
+                cam.elevation = 27.0;
+                (*view)->setCamera(cam);
+            }
+        };
+        c.cleanup = [=]() {
+            stopAll();
+            closeOverview();
+        };
+        list << c;
+    }
+
     /* Building a look: Build's Workbench on a scene, its colour look open,
        the colour picked round the wheel while the rig follows (small,
        lower right). */
@@ -1690,7 +1761,7 @@ QList<HelpShots::Clip> HelpShots::clips()
        and cues before the stage is lit by them, then GO, then focus, then the follow spot. */
     const QStringList story = { QStringLiteral("inventory"), QStringLiteral("studio"),
                                 QStringLiteral("connections"), QStringLiteral("look"), QStringLiteral("tree"),
-                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus"),
+                                QStringLiteral("rig"), QStringLiteral("rigcalm"), QStringLiteral("go"), QStringLiteral("focus"),
                                 QStringLiteral("followspot") };
     QList<Clip> ordered;
     for (const QString &name : story)
