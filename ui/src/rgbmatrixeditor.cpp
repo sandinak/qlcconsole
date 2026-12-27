@@ -331,7 +331,7 @@ void RGBMatrixEditor::fillFixtureGroupCombo()
     m_fixtureGroupCombo->clear();
     m_fixtureGroupCombo->addItem(tr("None"));
 
-    QListIterator <FixtureGroup*> it(m_doc->fixtureGroups());
+    QListIterator <FixtureGroup*> it(m_doc->fixtureGroupsByName());
     while (it.hasNext() == true)
     {
         FixtureGroup* grp(it.next());

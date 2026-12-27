@@ -138,6 +138,7 @@ void GenericDMXSource::writeDMX(MasterTimer* timer, QList<Universe *> ua)
             {
                 fader = universe->requestFader();
                 fader->setHoldsShowOnly(m_holdsShowOnly.load());
+                fader->setNotACommand(m_holdsShowOnly.load());  // nor moves a curtain
                 m_fadersMap[universe->id()] = fader;
             }
 

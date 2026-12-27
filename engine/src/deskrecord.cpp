@@ -1047,6 +1047,11 @@ void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 cha
         return;
     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->assignListening())
         return;
+    /* Let go already at the device, the main thread having been busy: this
+       press is older than that let-go (heard next), so it holds nothing. */
+    if (role == HazardHold && m_doc->inputOutputMap() != nullptr
+        && m_doc->inputOutputMap()->hazardFastPath()->letGoAtDevice())
+        return;
     m_down.insert(k);
     if (role == HazardHold)
         keeper->setHazardHold(true);

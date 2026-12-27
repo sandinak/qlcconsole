@@ -18,10 +18,13 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QStringList>
 #include <QMetaEnum>
 #include <QPainter>
+#include <algorithm>
+#include <climits>
 #include <iostream>
 #include <QString>
 #include <QDebug>
@@ -989,48 +992,90 @@ const QList <QLCCapability*> QLCChannel::capabilities() const
     return m_capabilities;
 }
 
+/** Whether @p cap holds the light dark: off, closed, blackout. */
+static bool isDarkRange(const QLCCapability *cap)
+{
+    if (cap->preset() == QLCCapability::ShutterClose)
+        return true;
+    if (cap->preset() == QLCCapability::ShutterOpen)
+        return false;
+    QString n = cap->name().toLower().simplified();
+    n.remove(QLatin1Char('(')).remove(QLatin1Char(')'));
+    if (n == QLatin1String("off") || n == QLatin1String("none") || n == QLatin1String("nothing"))
+        return true;
+    static const QRegularExpression dark(QStringLiteral(
+        "\\b(closed?|black-?out|light off|laser off|lamp off)\\b"));
+    return dark.match(n).hasMatch();
+}
+
+/** Whether @p cap makes the light flash, or run by itself. */
+static bool isEffectRange(const QLCCapability *cap)
+{
+    switch (cap->preset())
+    {
+        case QLCCapability::RampUpSlowToFast:
+        case QLCCapability::RampUpFastToSlow:
+        case QLCCapability::RampDownSlowToFast:
+        case QLCCapability::RampDownFastToSlow:
+        case QLCCapability::RampUpFrequency:
+        case QLCCapability::RampUpFreqRange:
+        case QLCCapability::RampDownFrequency:
+        case QLCCapability::RampDownFreqRange:
+            return true;
+        default:
+            return cap->isStrobe() || cap->isPulse();
+    }
+}
+
 uchar QLCChannel::dimmerCeiling() const
 {
-    int ceiling = 255;
-    foreach (QLCCapability *cap, m_capabilities)
+    // One range is one meaning; nearly every channel, and this is asked per frame.
+    if (m_capabilities.size() < 2)
+        return UCHAR_MAX;
+
+    QList<const QLCCapability *> ranges;
+    bool shared = false;
+    foreach (const QLCCapability *cap, m_capabilities)
     {
-        bool isEffect = false;
-        switch (cap->preset())
-        {
-            case QLCCapability::StrobeSlowToFast:
-            case QLCCapability::StrobeFastToSlow:
-            case QLCCapability::StrobeRandom:
-            case QLCCapability::StrobeRandomSlowToFast:
-            case QLCCapability::StrobeRandomFastToSlow:
-            case QLCCapability::StrobeFrequency:
-            case QLCCapability::StrobeFreqRange:
-            case QLCCapability::PulseSlowToFast:
-            case QLCCapability::PulseFastToSlow:
-            case QLCCapability::PulseFrequency:
-            case QLCCapability::PulseFreqRange:
-            case QLCCapability::RampUpSlowToFast:
-            case QLCCapability::RampUpFastToSlow:
-            case QLCCapability::RampDownSlowToFast:
-            case QLCCapability::RampDownFastToSlow:
-            case QLCCapability::RampUpFrequency:
-            case QLCCapability::RampUpFreqRange:
-            case QLCCapability::RampDownFrequency:
-            case QLCCapability::RampDownFreqRange:
-            case QLCCapability::ShutterClose:
-                isEffect = true;
-                break;
-            default:
-                break;
-        }
-        if (isEffect && int(cap->min()) - 1 < ceiling)
-            ceiling = int(cap->min()) - 1;
+        ranges << cap;
+        shared = shared || isEffectRange(cap) || cap->preset() == QLCCapability::ShutterClose;
+    }
+    if (shared == false)
+        return UCHAR_MAX;
+    std::sort(ranges.begin(), ranges.end(),
+              [](const QLCCapability *a, const QLCCapability *b) { return a->min() < b->min(); });
+
+    // Not the light's level either: the fixture runs itself, or restarts.
+    static const QRegularExpression itself(QStringLiteral(
+        "\\b(sound|music|audio|auto|automatic|reset|stand-?alone|stand-?by|program\\w*|macro\\w*)\\b"));
+    // "100% to 0%": full is its bottom, so its top is no ceiling.
+    static const QRegularExpression falling(QStringLiteral("\\b100 ?%? ?(->|-|>|to) ?0\\b"));
+
+    int ceiling = 0;
+    foreach (const QLCCapability *cap, ranges)
+    {
+        const QString name = cap->name().toLower();
+        if (ceiling == 0 && isDarkRange(cap))
+            continue;       // "Closed" under the dimmer
+        if (isEffectRange(cap) || isDarkRange(cap) || itself.match(name).hasMatch())
+            break;
+        if (falling.match(name).hasMatch())
+            return UCHAR_MAX;
+        ceiling = cap->max();
     }
 
-    // Whole channel looked like an effect (shouldn't happen for an intensity
-    // channel): fall back to no clamping rather than a dead 0 ceiling.
-    if (ceiling < 1)
-        ceiling = 255;
-    return uchar(ceiling);
+    // Nothing steady at the bottom: no ceiling, rather than a dead 0 one.
+    return ceiling > 0 ? uchar(ceiling) : uchar(UCHAR_MAX);
+}
+
+uchar QLCChannel::levelToValue(uchar level) const
+{
+    return uchar(int(level) * int(dimmerCeiling()) / UCHAR_MAX);
+}
+
+uchar QLCChannel::valueToLevel(uchar value) const
+{
+    return uchar(qMin(int(UCHAR_MAX), int(value) * UCHAR_MAX / int(dimmerCeiling())));
 }
 
 QLCCapability* QLCChannel::searchCapability(uchar value) const

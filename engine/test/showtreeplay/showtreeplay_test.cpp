@@ -29,6 +29,7 @@
 #define private public
 #define protected public
 #include "mastertimer.h"
+#include "fixturerest.h"
 #include "universe.h"
 #undef protected
 #undef private
@@ -2045,6 +2046,38 @@ void ShowTreePlay_Test::stopAllAndAllOffReleaseOverrides()
     QVERIFY(!coll->isRunning());
     QCOMPARE(int(v[1]), 0);
     QCOMPARE(int(v[0]), 0);
+}
+
+/* Fade and stop with a cue previewed in Design (2026-12-23): the preview plays
+   over everything, and its fader, faded out by the stop, was never let go --
+   its zero stayed over the next GO, in Operate too. */
+void ShowTreePlay_Test::fadeAndStopOverAPreviewLeavesTheNextGoLit()
+{
+    FixtureGroup *a = group("A", { m_fixtures[0] });
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    const quint32 listId = oneListProduction("Dance", a->id(), 1, full, &prod);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    MasterTimer *timer = m_doc->masterTimer();
+
+    st->pickCue(st->cueList(listId)->cues.at(0).id);
+    QCOMPARE(int(settle(5)[0]), 255);
+
+    // It waits for the timer's thread to stop everything.
+    timer->start();
+    FixtureRest::stopAll(m_doc, 100);
+    timer->stop();
+    st->stopPreview();                  // the Show Tree left
+    QCOMPARE(int(settle(20)[0]), 0);
+
+    m_doc->setMode(Doc::Operate);
+    go(chaser);
+    QCOMPARE(int(settle(10)[0]), 255);
+    QVERIFY(chaser->isRunning());
+    chaser->stop(FunctionParent::master());
+    settle(5);
+    m_doc->setMode(Doc::Design);
 }
 
 /* Saved as Override="1" (absent: a plain hit, as before); undo takes it

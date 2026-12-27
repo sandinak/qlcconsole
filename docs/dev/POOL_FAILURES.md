@@ -64,17 +64,36 @@ hour each. It asks only when that fails or Universal Control doesn't come back.
 gives it back. Swap began at about 20 GB lost, and the pool's swap limit (half the RAM)
 came at 32 to 36 GB.
 
+Until 2026-12-24 the figure also counted memory that programs had already freed
+("reusable" pages, `sysctl vm.page_reusable_count`). macOS takes those back when it
+needs them, so they are no loss, and they are now left out. brm2 had seemed to lose
+8.9 GB within 41 minutes of a restart, and all of it was this; of val's 74.6 GB after
+five days, 5.7 was. The older figures above include it.
+On a Mac that swaps it also came out too low, because swapped pages were added at their
+compressed size. Now the kernel's own count is used (`vm.compressor.pages_compressed`):
+dink's 16.4 GB became 24.5.
+
 So `platforms/macos/gate-mem.sh` measures both leaks on every Mac, and the pool skips a
 Mac where together they pass **75% of RAM** (`GATE_POOL_LEAK_PCT`): 27 GB on ender. It
 is measured again for each run, so a restarted Mac is back by itself. When no host can
 be used and this Mac is over the limit too, a waiting run waits up to
 `GATE_POOL_PATIENCE` and then fails with that reason.
 
+newaudio can clear it without anybody there: its disk isn't locked with FileVault and it
+logs in by itself. With `NA_RESTART=newaudio` in `poolwatch.conf` (empty, the default, is
+off) the watchdog restarts it when it is over that limit, at most once in 12 hours. It
+takes newaudio's gate lock first, and lets it be while a gate holds it, a run waits for
+it, it is in `maint.txt`, qlcconsole is open on it, or someone used it in the last 30
+minutes. It never restarts another Mac, whatever the setting says. After that it checks
+that newaudio started again, has its Qt and got the memory back, and leaves a note on
+/you. Not back at the first check after 20 minutes (checks are 15 minutes apart), or back
+and not well: an ask.
+
 ## Moving the watchdog to another Mac
 
 On the new lead Mac: give it `local` in `gate-hosts.conf` (and the old one its ssh
 address, or take it out), run `make poolwatch-install`, and set `OWN=`, `TRAVEL=`,
-`PEERS=`, `WATCHER=` and `UC_RESTART=` in its `poolwatch.conf`. A Mac that travels goes
+`PEERS=`, `WATCHER=`, `UC_RESTART=` and `NA_RESTART=` in its `poolwatch.conf`. A Mac that travels goes
 in `~/qlcconsole-tools/maint.txt` there: out of the pool and never an ask. On the old
 Mac run `tools/poolwatch/install.sh --remove`, so only one watchdog writes the build
 host's beat. The /you page and the older monitors (hostwatch, poolaudit) live on the

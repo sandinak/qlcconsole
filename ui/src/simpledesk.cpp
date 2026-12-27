@@ -168,6 +168,11 @@ SimpleDesk::~SimpleDesk()
     QSettings settings;
     settings.setValue(SETTINGS_SPLITTER, m_splitter->saveState());
 
+    // The cue list lets go first: it is still asked for rows as this hides,
+    // after the engine has deleted its cue stacks.
+    if (CueStackModel *model = qobject_cast<CueStackModel *>(m_cueStackView->model()))
+        model->setCueStack(NULL);
+
     Q_ASSERT(m_engine != NULL);
     delete m_engine;
     m_engine = NULL;
@@ -415,11 +420,10 @@ uchar SimpleDesk::getAbsoluteChannelValue(uint address)
     else
     {
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-        int uni = address >> 9;
+        const uint uni = address >> 9;
         uint channel = address & 0x01FF;
-        if (uni >= ua.count())
-            return 0;
-        uchar value = ua.at(uni)->preGMValue(channel);
+        // Let go whatever is asked: kept, the show's output stops for good
+        const uchar value = uni < uint(ua.count()) ? ua.at(int(uni))->preGMValue(channel) : 0;
         m_doc->inputOutputMap()->releaseUniverses(false);
         return value;
     }

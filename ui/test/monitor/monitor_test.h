@@ -652,6 +652,7 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
@@ -1010,6 +1011,9 @@ private slots:
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();
+    void aSlippedClickMovesNothing();
+    void undoPutsADraggedLightBackInEveryView_data();
+    void undoPutsADraggedLightBackInEveryView();
     /** A drag on anything held still -- the plot locked, or its layer --
      *  moves, hides, deletes and stores nothing, in plan or elevation: a
      *  locked riser in a tight deck used to be snapped, pushed off its

@@ -65,6 +65,7 @@
 #include "channelsselection.h"
 #include "addchannelsgroup.h"
 #include <functional>
+#include "sortmemory.h"
 #include "fixturemanager.h"
 #include "showlevel.h"
 #include "wledfixture.h"
@@ -686,7 +687,8 @@ void FixtureManager::initDataView()
     m_fixtures_tree->setIconSize(QSize(32, 32));
     m_fixtures_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_fixtures_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_fixtures_tree->sortByColumn(KColumnAddress, Qt::AscendingOrder);
+    // By address until a header is clicked; then as it was left, every start.
+    SortMemory::remember(m_fixtures_tree, QStringLiteral("fixtures"), KColumnAddress);
     // Allow dragging fixtures out onto the group editor's layout grid, and
     // dragging fixture groups onto folders within the tree.
     m_fixtures_tree->setDragEnabled(true);
@@ -2101,7 +2103,7 @@ void FixtureManager::updateGroupMenu()
         m_groupMenu->addSeparator();
 
     // Then every fixture group, with valid data().
-    foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+    foreach (FixtureGroup* grp, m_doc->fixtureGroupsByName())
     {
         QAction* a = m_groupMenu->addAction(grp->name());
         a->setData((qulonglong) grp);
@@ -3848,7 +3850,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             }
             return groupMenu;
         };
-        const QList<FixtureGroup*> groups = m_doc->fixtureGroups();
+        const QList<FixtureGroup*> groups = m_doc->fixtureGroupsByName();
         bool canRebuild = false;
         if (selGroups.size() == 1)
         {

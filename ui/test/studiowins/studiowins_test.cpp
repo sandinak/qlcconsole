@@ -535,6 +535,68 @@ void StudioWins_Test::aStrobePresetChannelAtZeroIsSteadyInTheRigOverview()
     QVERIFY(dark);
 }
 
+/* His star lasers (2026-12-23): Strobe's 0-9 is named "No strobe", with no
+   preset. The word "strobe" alone blinked them whenever they were lit. */
+void StudioWins_Test::noStrobeIsSteadyInTheRigOverview()
+{
+    Doc doc(nullptr);
+    Fixture *fx = makePar(&doc);
+    QVERIFY(fx != nullptr);
+    QLCChannel *sh = fx->fixtureMode()->channel(2);
+    foreach (QLCCapability *cap, sh->capabilities())
+        sh->removeCapability(cap);
+    QVERIFY(sh->addCapability(new QLCCapability(0, 9, "No strobe")));
+    QVERIFY(sh->addCapability(new QLCCapability(10, 255, "Strobe, speed is from slow to fast")));
+
+    QCOMPARE(beamExtras(fx, vals(255, 121, 0)).strobeHz, 0.0);
+    QCOMPARE(beamExtras(fx, vals(255, 121, 9)).strobeHz, 0.0);
+    QVERIFY(beamExtras(fx, vals(255, 121, 10)).strobeHz >= 1.0);
+    QVERIFY(beamExtras(fx, vals(255, 121, 255)).strobeHz > 5.0);
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.setLocked(true);
+    v.setLiveValues(true);
+    v.setBeams(true);
+    v.setAmbient(0.0);
+    v.setPlane(StructureStudioView::Top);
+    v.resize(900, 600);
+    v.reload();
+
+    fx->setOwnChannelValues(vals(255, 121, 0));         // Base: 121
+    for (int i = 0; i <= 20; ++i)
+    {
+        const int lit = redPixels(frame(v, i * 0.1));
+        QVERIFY2(lit > 100, qPrintable(QString("at %1 s the steady laser drew %2 px").arg(i * 0.1).arg(lit)));
+    }
+    fx->setOwnChannelValues(vals(255, 121, 128));       // told to strobe, it does
+    bool dark = false;
+    for (int i = 0; i <= 20 && !dark; ++i)
+        dark = redPixels(frame(v, i * 0.05)) == 0;
+    QVERIFY(dark);
+}
+
+/* A dimmer with a strobe on top is full at the top of its steady range: drawn
+   so, not at half. */
+void StudioWins_Test::fullUnderAStrobeIsDrawnFull()
+{
+    Doc doc(nullptr);
+    Fixture *fx = makePar(&doc);
+    QVERIFY(fx != nullptr);
+    QLCChannel *dim = fx->fixtureMode()->channel(1);
+    foreach (QLCCapability *cap, dim->capabilities())
+        dim->removeCapability(cap);
+    QVERIFY(dim->addCapability(new QLCCapability(0, 134, "Dimmer")));
+    QVERIFY(dim->addCapability(new QLCCapability(135, 239, "Strobe speed (slow -> fast)")));
+    QVERIFY(dim->addCapability(new QLCCapability(240, 255, "Open")));
+
+    QColor colour;
+    uchar level = 0;
+    QVERIFY(fixtureHeadLiveState(fx, vals(255, 134, 15), 0, colour, level));
+    QCOMPARE(int(level), 255);
+    QVERIFY(fixtureHeadLiveState(fx, vals(255, 67, 15), 0, colour, level));
+    QCOMPARE(int(level), 127);
+}
+
 void StudioWins_Test::numberingFollowsThePlotOrderAndOneUndoRestores()
 {
     Doc doc(nullptr);

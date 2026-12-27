@@ -32,6 +32,7 @@
 
 #include <QMap>
 #include <QFont>
+#include <algorithm>
 #include "showfeatures.h"
 #include "patchlist.h"
 #include "treekeepview.h"
@@ -1486,8 +1487,24 @@ void FixtureTreeWidget::updateTree()
         groupsRoot->setExpanded(true);
         m_groupFolders[QString()] = groupsRoot;
 
-        foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+        /* By name in every folder, folders among them: a group has no address,
+           universe or model, so a sort on those columns ties and keeps this
+           order. It used to be the order they were made in ("everytime I
+           start the fixture groups are unsorted"). Put in order here, not
+           with sortChildren(): that lays the whole view out per folder. */
+        QList<QPair<QStringList, FixtureGroup *> > byPlace;
+        foreach (FixtureGroup *grp, m_doc->fixtureGroups())
+            byPlace << qMakePair(grp->path().split('/', Qt::SkipEmptyParts) << grp->name(), grp);
+        std::stable_sort(byPlace.begin(), byPlace.end(), [](const auto &a, const auto &b) {
+            const int n = qMin(a.first.size(), b.first.size());
+            for (int i = 0; i < n; i++)
+                if (const int cmp = a.first.at(i).compare(b.first.at(i), Qt::CaseInsensitive))
+                    return cmp < 0;
+            return a.first.size() < b.first.size();
+        });
+        for (const auto &place : byPlace)
         {
+            FixtureGroup *grp = place.second;
             // Nest the group under its folder path (if any), under the root.
             QTreeWidgetItem* grpItem = new QTreeWidgetItem(groupFolderItem(grp->path()));
             updateGroupItem(grpItem, grp);

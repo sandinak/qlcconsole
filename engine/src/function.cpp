@@ -1314,6 +1314,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     {
         g.parentGate = GenericFader::creationGateOf(source.id());
         g.parentStamp = GenericFader::creationStampOf(source.id());
+        g.parentRehearsal = GenericFader::creationRehearsalOf(source.id());
         /* Started by a function from outside the MasterTimer's scope (a
            VC cue list's crossfader stepping on the main thread): its
            parent's gate all the same, looked up where that is safe --
@@ -1323,6 +1324,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
             {
                 g.parentGate = parent->previewGate();
                 g.parentStamp = parent->showStamp();
+                g.parentRehearsal = parent->rehearsalGate();
             }
     }
     /* S3: started by a function, it takes that one's stamp (storeGateLocked()
@@ -1342,14 +1344,32 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     return g;
 }
 
+bool Function::storeRehearsalLocked()
+{
+    if (m_sourceGates.isEmpty())
+        return false;           // stopping: as it was
+    bool rehearsal = true;
+    for (SourceGate &g : m_sourceGates)
+    {
+        /* A function's start counts as its parent's does, latched as the
+           stamp is: a cue a Script launched stays one after it ends. */
+        if (!g.notTheShow && !g.command)
+            g.command = !g.parentRehearsal || !g.parentRehearsal->load(std::memory_order_acquire);
+        if (g.command)
+            rehearsal = false;
+    }
+    return m_rehearsalGate->exchange(rehearsal, std::memory_order_acq_rel) != rehearsal;
+}
+
 bool Function::storeGateLocked()
 {
+    const bool rehearsalChanged = storeRehearsalLocked();
     if (s_showOnlyInUse.load(std::memory_order_relaxed) == false)
     {
         // No Show-only fixture: nothing reads it (OutputRuleKeeper marks a
         // channel only after the gates are worked out for real).
         m_showStamp->store(0, std::memory_order_release);
-        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false;
+        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false || rehearsalChanged;
     }
     bool any = false;
     quint32 best = 0;
@@ -1391,7 +1411,7 @@ bool Function::storeGateLocked()
         changed = m_showStamp->exchange(best, std::memory_order_acq_rel) != best;
         changed = (m_previewGate->exchange(false, std::memory_order_acq_rel) != false) || changed;
     }
-    return changed;
+    return changed || rehearsalChanged;
 }
 
 void Function::refreshPreviewGate()

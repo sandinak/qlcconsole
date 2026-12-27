@@ -635,7 +635,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
                 /* Run the function unless it's supposed to be stopped */
                 // Show only: the faders it makes follow what started it.
                 function->refreshPreviewGate();
-                GenericFader::CreationScope faderScope(&function->previewGate(), &function->showStamp(), function->id());
+                GenericFader::CreationScope faderScope(&function->previewGate(), &function->showStamp(), function->id(),
+                                                        &function->rehearsalGate());
                 if (function->stopped() == false && m_stopAllFunctions == false)
                 {
                     if (firstIteration)
@@ -683,7 +684,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
         foreach (Function* f, startQueue)
         {
             f->refreshPreviewGate();
-            GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id());
+            GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id(),
+                                                    &f->rehearsalGate());
             if (m_functionList.contains(f))
             {
                 // Started again while running: from where start() put it.

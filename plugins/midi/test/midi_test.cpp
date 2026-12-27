@@ -19,8 +19,14 @@
 
 #include <QTest>
 #include <QCoreApplication>
+#include <QSignalSpy>
+#include <mutex>
+#include <thread>
 
 #include "midiendpointfilter.h"
+#include "midiplugin.h"
+#include "midiinputdevice.h"
+#include "fakemidienumerator.h"
 
 #define private public
 #include "midi_test.h"
@@ -226,6 +232,54 @@ void Midi_Test::onlyBoardsThatAreHereAreLines()
     // The key the bench and the plugin share.
     QCOMPARE(QString::fromLatin1(MidiEndpointFilter::testBenchOwnerKey()),
              QStringLiteral("org.qlcconsole.testBenchOwner"));
+}
+
+void Midi_Test::aValueIsSaidAtOnceOnItsLine()
+{
+    FakeMidi::list({ QStringLiteral("One"), QStringLiteral("Two") });
+    MidiPlugin plugin;
+    plugin.init();
+    QCOMPARE(plugin.inputs(), QStringList({ QStringLiteral("One"), QStringLiteral("Two") }));
+    QVERIFY(plugin.openInput(1, 0));
+
+    struct Said { quint32 line; quint32 channel; uchar value; };
+    std::mutex lock;
+    QList<Said> said;
+    connect(&plugin, &QLCIOPlugin::inputReadAtOnce, this, [&](quint32 line, quint32 channel, uchar value) {
+        std::lock_guard<std::mutex> l(lock);
+        said << Said { line, channel, value };
+    }, Qt::DirectConnection);
+    QSignalSpy heard(&plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    auto send = [](const QString &board, uint channel, uchar value) {
+        MidiInputDevice *dev = FakeMidi::input(board);
+        std::thread([=]() { dev->emitValueChanged(channel, value); }).join();
+    };
+
+    // No event handled since: only what is said at once is out.
+    send(QStringLiteral("Two"), 130, 255);
+    QCOMPARE(said.size(), 1);
+    QCOMPARE(said.at(0).line, 1u);
+    QCOMPARE(said.at(0).channel, 130u);
+    QCOMPARE(said.at(0).value, uchar(255));
+    QCOMPARE(heard.count(), 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(heard.count(), 1);
+
+    // The first board goes: the second is on its line, still open.
+    FakeMidi::list({ QStringLiteral("Two") });
+    plugin.rescan();
+    send(QStringLiteral("Two"), 130, 0);
+    QCOMPARE(said.size(), 2);
+    QCOMPARE(said.at(1).line, 0u);
+
+    // Closed and opened again: once each, not twice; closed: nothing.
+    plugin.closeInput(0, 0);
+    QVERIFY(plugin.openInput(0, 0));
+    send(QStringLiteral("Two"), 131, 255);
+    QCOMPARE(said.size(), 3);
+    plugin.closeInput(0, 0);
+    send(QStringLiteral("Two"), 131, 0);
+    QCOMPARE(said.size(), 3);
 }
 
 QTEST_MAIN(Midi_Test)

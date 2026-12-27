@@ -206,6 +206,15 @@ public:
     /** Returns the value unit type of a preset as string */
     QString presetUnits() const;
 
+    /** Whether this range flashes the light. By its preset, else by its name,
+     *  for the many definitions that only name their ranges: "Strobe slow to
+     *  fast", "Strobing", "Strobo". "No strobe", "Strobe off" and "Strobe
+     *  open" are the strobe not running. The one place that decides it. */
+    bool isStrobe() const;
+
+    /** The same for a pulse ("Pulse effect in sequences"). */
+    bool isPulse() const;
+
 protected:
     Preset m_preset;
 

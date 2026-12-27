@@ -459,6 +459,15 @@ public:
      *  Returns NULL if no modifier has been assigned */
     ChannelModifier *channelModifier(quint32 idx);
 
+    /** What full is on @p idx before its modifier: its definition's steady
+     *  top (QLCChannel::dimmerCeiling()), or with a modifier the highest value
+     *  it still keeps at or under that top. So a modifier that already does
+     *  the limiting ("LED - No strobe") gets 255: limited once, not twice. */
+    uchar levelCeiling(quint32 idx) const;
+
+    /** A level (0-255) as the value to give channel @p idx. */
+    uchar levelToValue(quint32 idx, uchar level) const;
+
 protected:
     /** Find and store channel numbers (pan, tilt, intensity) */
     void findChannels();

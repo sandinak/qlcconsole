@@ -49,6 +49,7 @@
 #include "functionselection.h"
 #include "collectioneditor.h"
 #include "audioplugincache.h"
+#include "sortmemory.h"
 #include "functionmanager.h"
 #include "contextmenus.h"
 #include "rgbmatrixeditor.h"
@@ -1085,7 +1086,7 @@ void FunctionManager::initTree()
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setSortingEnabled(true);
-    m_tree->sortByColumn(COL_NAME, Qt::AscendingOrder);
+    SortMemory::remember(m_tree, QStringLiteral("functions"), COL_NAME);
     m_tree->setDragEnabled(true);
     m_tree->setAcceptDrops(true);
     m_tree->setDragDropMode(QAbstractItemView::InternalMove);
