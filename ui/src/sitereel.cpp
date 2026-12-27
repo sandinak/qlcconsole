@@ -895,6 +895,128 @@ QList<HelpShots::Clip> HelpShots::clips()
         list << c;
     }
 
+    /* The Rig Overview page's clip as a song (owner 12-27: "something that
+       shows capability w/o looking like the operator was busking for
+       something at 180bpm .. basics of a verse .. prechorus .. and chorus
+       look with hits"; the pan is fine, the ballyhoo was not). Its own cue
+       list on the same stage: Verse (low blue pars, movers dim on centre; the demo has no blue or magenta looks, so colours by number),
+       Pre-chorus (magenta, a little more), Chorus (amber pars, white beams
+       full), then four white hits on the pars, one a second, over the
+       chorus. The camera turns slowly round the stage all the way. */
+    {
+        Clip c;
+        c.name = QStringLiteral("rigsong");
+        c.lengthMs = 24000;
+        auto view = std::make_shared<QPointer<StructureStudioView>>();
+        auto camera = std::make_shared<StructureStudioView::Camera>();
+        auto chaser = std::make_shared<QPointer<Chaser>>();
+        auto step = std::make_shared<int>(0);
+        auto hit = std::make_shared<QPointer<Function>>();
+        auto go = [](Chaser *ch, int index) {
+            ChaserAction action;
+            action.m_action = ChaserSetStepIndex;
+            action.m_stepIndex = index;
+            action.m_masterIntensity = 1.0;
+            action.m_stepIntensity = 1.0;
+            action.m_fadeMode = Chaser::FromFunction;
+            ch->setAction(action);
+        };
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            *step = 0;
+            *chaser = NULL;
+            *hit = NULL;
+            ShowTreeView *tv = treeView();
+            if (newShow() && tv != NULL)
+            {
+                ShowTreeController *st = doc->showTree();
+                const quint32 song = st->addCueList(show->production, QStringLiteral("Song"));
+                tv->selectNode(song);
+                settle();
+                const char *const lines[] = {
+                    "cue + \"Verse\"",
+                    "Pars colour #2340ff dimmer 45",
+                    "Movers colour #4a6cff dimmer 35 aim Centre",
+                    "fade 3",
+                    "cue + \"Pre-chorus\"",
+                    "Pars colour #c21cff dimmer 70",
+                    "Movers colour #a88cff dimmer 60 aim Centre",
+                    "fade 3",
+                    "cue + \"Chorus\"",
+                    "Pars colour Amber dimmer Full",
+                    "Movers colour White dimmer Full aim Centre",
+                    "fade 1",
+                    "hit \"Lift\" for list",
+                    "Pars colour White dimmer Full",
+                };
+                for (const char *line : lines)
+                    if (!tv->runCommand(QString::fromUtf8(line)))
+                        fprintf(stderr, "[REEL] rigsong: refused: %s (%s)\n", line,
+                                qPrintable(tv->commandMessage()));
+                settle();
+                const QList<quint32> hits = st->hitsAt(ShowTree::HitScope::List, song);
+                if (!hits.isEmpty())
+                    *hit = doc->function(st->lookFunction(hits.first()));
+                if (hit->isNull())
+                    fprintf(stderr, "[REEL] rigsong: no hit\n");
+                const ShowTree::CueList *l = st->cueList(song);
+                Chaser *ch = l != NULL ? qobject_cast<Chaser *>(doc->function(l->chaser)) : NULL;
+                *chaser = ch;
+                if (ch == NULL)
+                    fprintf(stderr, "[REEL] rigsong: no cue list to light the stage\n");
+                else
+                {
+                    // Off the hit, or the tree keeps previewing it over the
+                    // Verse and holds the stage.
+                    tv->selectNode(song);
+                    settle();
+                    stopAll();
+                    go(ch, 0);      // Verse, from dark
+                    ch->start(doc->masterTimer(), FunctionParent::master());
+                }
+            }
+            *view = overview(QSize(kReelWidth, kReelHeight));
+            if (view->isNull())
+                return v;
+            *camera = (*view)->camera();
+            v.grab = view->data();
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (!chaser->isNull())
+            {
+                if (ms >= 7000 && *step == 0)
+                    go(chaser->data(), ++*step);        // Pre-chorus
+                if (ms >= 13000 && *step == 1)
+                    go(chaser->data(), ++*step);        // Chorus
+            }
+            if (!hit->isNull())
+            {
+                // Four hits a second apart from 16 s, each held 0.3 s.
+                const int t = ms - 16000;
+                const bool on = t >= 0 && t < 4000 && t % 1000 < 300;
+                Function *f = hit->data();
+                if (on && !f->isRunning())
+                    f->start(doc->masterTimer(), FunctionParent::master());
+                else if (!on && f->isRunning())
+                    f->stop(FunctionParent::master());
+            }
+            if (!view->isNull())
+            {
+                StructureStudioView::Camera cam = *camera;
+                cam.azimuth = -24.0 + 36.0 * ms / 24000.0;
+                cam.elevation = 26.0 + 4.0 * qSin(ms / 24000.0 * M_PI);
+                (*view)->setCamera(cam);
+            }
+        };
+        c.cleanup = [=]() {
+            stopAll();
+            closeOverview();
+        };
+        list << c;
+    }
+
     /* Building a look: Build's Workbench on a scene, its colour look open,
        the colour picked round the wheel while the rig follows (small,
        lower right). */
@@ -1764,7 +1886,7 @@ QList<HelpShots::Clip> HelpShots::clips()
        and cues before the stage is lit by them, then GO, then focus, then the follow spot. */
     const QStringList story = { QStringLiteral("inventory"), QStringLiteral("studio"),
                                 QStringLiteral("connections"), QStringLiteral("look"), QStringLiteral("tree"),
-                                QStringLiteral("rig"), QStringLiteral("rigcalm"), QStringLiteral("go"), QStringLiteral("focus"),
+                                QStringLiteral("rig"), QStringLiteral("rigcalm"), QStringLiteral("rigsong"), QStringLiteral("go"), QStringLiteral("focus"),
                                 QStringLiteral("followspot") };
     QList<Clip> ordered;
     for (const QString &name : story)
