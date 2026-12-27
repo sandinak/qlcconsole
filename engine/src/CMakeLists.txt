@@ -110,6 +110,8 @@ add_library(${module_name} SHARED
     speedmasters.cpp speedmasters.h
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
+    showtreecompletion.cpp
+    commandform.cpp commandform.h
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
     showtreebridge.cpp

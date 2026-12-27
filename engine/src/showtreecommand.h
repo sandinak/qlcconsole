@@ -28,8 +28,10 @@
 #include "qlcengine_export.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
+#include "commandform.h"
 
 class Doc;
+class Function;
 class FixtureGroup;
 
 /** @addtogroup engine Engine
@@ -243,21 +245,91 @@ public:
      *  Build answers "Show Tree only" to these. */
     static bool showTreeOnlyWord(const QString &word);
 
+    /** What a choice is: its icon in the list, and what a click in the tree
+     *  can put in the line (placed()). */
+    enum ChoiceKind
+    {
+        WordChoice,         //!< a word of the command line
+        AttributeChoice,    //!< colour, dimmer…
+        CueChoice,
+        HitChoice,
+        LayerChoice,        //!< a layer of the selected cue: its name, or its groups
+        GroupChoice,
+        StageGroupChoice,
+        FixtureChoice,
+        PaletteChoice,
+        FunctionChoice,
+        ReusableChoice,
+        ListChoice,
+        ProductionChoice,
+        SongChoice,
+        FolderChoice,
+        PlaceChoice,        //!< a stage target, a mark
+        ValueChoice         //!< a slot of a colour ring
+    };
+    /** One thing that may stand where the line is being typed. */
+    struct Choice
+    {
+        ChoiceKind kind = WordChoice;
+        QString name;       //!< as it is matched and shown
+        QString text;       //!< as it goes in the line (quoted where it must be)
+        /** A few words on it: a cue's name, what a layer plays, "now Blue". */
+        QString meaning;
+        quint32 id = 0xFFFFFFFF;
+        /** Of the selected cue: a layer it has, a palette on the layer now. */
+        bool here = false;
+    };
+    struct Word;
+    /** What Tab has for a line, likeliest first. */
+    struct Offer
+    {
+        QString head;           //!< the line before the word being typed
+        QString partial;        //!< that word so far
+        bool quoted = false;    //!< begun with a quote
+        /** Names that begin with what is typed, then those that have it
+         *  further in ("wash": Truss wash); with neither, a slip of a key
+         *  away. Within each: the selected cue's own first, then what was
+         *  picked lately or is used in the list, then the rest by name. */
+        QList<Choice> choices;
+        int begin = 0;          //!< how many of them begin with what is typed
+        bool sure = false;      //!< the first is plainly the one meant of several
+        /** What can be typed that no list has ("a level, 0 to 100"); empty:
+         *  nothing. */
+        QString typeIn;
+        /** The word whose syntax says how the line goes on; null: none. */
+        const Word *word = nullptr;
+        bool reads = false;     //!< the head is one the line takes
+
+        /** The line with choice @a index in it. */
+        QString with(int index) const;
+        /** One choice only fits: Tab puts it in whole, with a space. */
+        bool one() const;
+    };
+    /** What may come next in @a line for the show and the selection:
+     *  candidates(), less what can't be there (a layer the cue hasn't, a
+     *  word the level hides), ranked, each with what it means. */
+    Offer offer(const QString &line, const Context &context) const;
+    /** @a line with item @a id of @a kind put in -- after what is typed, or
+     *  in place of the word half typed -- as a click on it in the tree or
+     *  the Library means it. Empty: it can't stand there. */
+    QString placed(const QString &line, ChoiceKind kind, quint32 id, const Context &context) const;
+
     /** Tab: @a line with its last word completed as far as it is the same
-     *  in every word that fits there (keywords, cue numbers, cue lists,
-     *  groups and their folder paths, fixtures, palettes of the attribute
-     *  before, functions, cue modes, record choices); @a options lists them
-     *  (up to ten). A name with spaces completes as it can be typed; one
-     *  begun with a quote is closed. */
+     *  in every word that begins so (or whole, when one only fits);
+     *  @a options lists what fits (up to ten). A name with spaces completes
+     *  as it can be typed; one begun with a quote is closed. */
     QString complete(const QString &line, const Context &context, QStringList *options = nullptr) const;
     /** Tab pressed in the command line: complete() the first time; pressed
      *  again on what it gave, the next of several matches in turn (and
-     *  round). @a options: every match; @a current: the one shown (-1: the
-     *  common part). */
+     *  round; @a step -1, ⇧Tab: the one before). @a options: every match;
+     *  @a current: the one shown (-1: the common part). */
     QString tab(const QString &line, const Context &context, QStringList *options = nullptr,
-                int *current = nullptr);
-    /** The words that may come after @a head (a whole number of words) --
-     *  for the tests; false when @a head doesn't parse. */
+                int *current = nullptr, int step = 1);
+    /** What tab() offered last: the list over the line shows it. */
+    const Offer &tabOffer() const { return m_tab; }
+    /** The words that may come after @a head (a whole number of words);
+     *  false when @a head doesn't parse. What a command takes is read from
+     *  its row in words() (CommandForm); a line of looks, from the show. */
     bool candidates(const QString &head, const Context &context, QStringList *out) const;
 
     /** The one-line grammar for the hint under the command line. */
@@ -272,7 +344,7 @@ public:
         QStringList aliases;
         QString group;          //!< navigate, build, looks, tracking, record, undo, help
         bool attribute = false; //!< after a target: an attribute word
-        QString syntax;         //!< optional parts in [ ], alternatives with |
+        QString syntax;         //!< as CommandForm says: Tab reads it
         QString what;
         QStringList examples;   //!< each a whole command that parses
         QStringList related;
@@ -344,16 +416,41 @@ private:
      *  command meant for that cue? */
     bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
-    /** What Tab would do with @a line: the text before the word, the
-     *  matches (sorted), and whether the word was begun with a quote. */
-    struct Completion
-    {
-        QString head;
-        QString partial;
-        QStringList matches;
-        bool quoted = false;
-    };
-    Completion completion(const QString &line, const Context &context) const;
+    /** Is @a word hidden at the show's level (setLevelGate())? */
+    static bool levelHides(const QString &word);
+    /** Edit distance where swapping two neighbours ("recrod") costs one. */
+    static int typoDistance(const QString &a, const QString &b);
+    /** The line's words (a quoted name is one word, quotes kept off). */
+    static QStringList lineWords(const QString &line);
+    /** The longest of @a names at @a at in @a text (as a line reads it);
+     *  @a at is moved past it. Empty: none. */
+    static QString nameAt(const QString &text, int *at, const QStringList &names);
+
+    // Tab (showtreecompletion.cpp).
+    struct Place;
+    struct Names;
+    struct Reading;
+    enum Match { Begins, Anywhere, Slips };
+    Names namesFor(const Context &context) const;
+    Place placeOf(const QString &head, const Context &context, const Names &show, const Reading &reading) const;
+    Offer offerAt(const QString &head, const QString &partial, const Context &context, const Names &show,
+                  Match match) const;
+    static QString typeIn(const Place &place, const Reading &reading);
+    /** What candidates() finds, with what each name is. */
+    bool read(const QString &head, const Context &context, Reading *out) const;
+    /** candidates() for a line of looks; from character @a from on it is
+     *  attributes and values only (`cue look …`; -1: groups first). */
+    bool looksNext(const QString &head, const Context &context, QStringList *out, int from = -1) const;
+    /** What of the show fits a <slot> of a command's form. */
+    CommandForm::Slot fitting(const QString &slot, const Context &context, ChoiceKind *kind) const;
+    static const CommandForm &form(const Word *word);
+    static QString completed(const Offer &offer, const QString &line);
+    ShowTree::Target targetOf(const QStringList &typed, const Names &names) const;
+    QString layerText(const ShowTree::Target &target, const QString &name) const;
+    QString layerWords(const ShowTree::ResolvedLayer &layer) const;
+    QString lookWords(const ShowTree::Look &look) const;
+    QString nameWords(ChoiceKind kind, const QString &name, const Context &context, const Names &show, quint32 *id) const;
+    const Function *functionNamed(const QString &name, const Names &show) const;
     /** A match as it goes in the line: quoted when it must be. */
     static QString typed(const QString &name, bool quoted);
 
@@ -422,11 +519,12 @@ private:
     RecordChooser m_recordChooser;
     VcPageMaker m_vcPageMaker;
 
+    /** targetNames() while Tab reads one line from several starts. */
+    mutable const QStringList *m_targets = nullptr;
     // Tab pressed again: the next match.
+    Offer m_tab;
     QString m_tabLast;
-    QString m_tabHead;
-    QStringList m_tabMatches;
-    bool m_tabQuoted = false;
+    bool m_tabCycles = false;
     int m_tabIndex = -1;
 };
 
