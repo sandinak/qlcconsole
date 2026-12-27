@@ -435,7 +435,7 @@ mpg123), the Pi `.deb` names them through `dpkg-shlibdeps`.
 |---|---|---|
 | macOS | `platforms/macos/release-check.sh <dmg> [--host <ssh-host>]` (`make release-check`) | here, and a clean Mac with `--host` (e.g. EvoAudio, Intel macOS 13) |
 | Windows | `powershell -ExecutionPolicy Bypass -File platforms\windows\release-check.ps1 <setup.exe>` | the Windows VM (under `~/qlcconsole-windows`), and CI's `build-windows` job |
-| Linux | `platforms/linux/release-check.sh <AppImage> [--host <ssh-host>]` | CI's `build-v4` job, then CI's `linux-distros` job on Rocky 9 and 10, Fedora, and Ubuntu 22.04 and 24.04 (below) |
+| Linux | `platforms/linux/release-check.sh <AppImage> [--host <ssh-host>]` | CI's `build-v4` job, then the same job on Rocky 9 and 10, Fedora, and Ubuntu 22.04 and 24.04 (below) |
 
 Every installer ships Qt's offscreen platform plugin, so the checks run the
 app headless with what it ships. (`--offscreen-plugin` / `-OffscreenDir`
@@ -521,7 +521,7 @@ them; the two halves of that pair must come from the same version.
 
 `platforms/linux/distro-check.sh <image> <AppImage> <out dir>` runs the check
 in a container of another system with only a desktop's base libraries, then
-opens Sample.qxw in a real window there. CI's `linux-distros` job does that on
+opens Sample.qxw in a real window there. CI's `build-v4` job does that on
 every run. By hand, the real test is a machine with none of the
 build's libraries: a clean Ubuntu 22.04 (and 24.04) with only that base
 system installed -- no Qt, no FFmpeg, no libftdi/FFTW/libmad. On the Linux

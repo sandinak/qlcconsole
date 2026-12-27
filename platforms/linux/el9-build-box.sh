@@ -48,7 +48,7 @@ IN
     ;;
   run)
     shift
-    env=(-e LC_ALL=C.UTF-8 -e "HOME=$HOME")
+    env=(-e LC_ALL=C.UTF-8 -e "HOME=$HOME" -e "USER=$(id -un)")
     for v in $PASS; do [ -z "${!v:-}" ] || env+=(-e "$v=${!v}"); done
     exec docker exec -u "$(id -un)" -w "$PWD" "${env[@]}" "$BOX" "$@"
     ;;

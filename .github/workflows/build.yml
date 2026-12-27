@@ -317,45 +317,37 @@ jobs:
           path: release-check-linux
           if-no-files-found: warn
 
-  # The AppImage from the job above on the systems it is for, each with only a
-  # desktop's base libraries: release-check.sh, then a real window.
-  linux-distros:
-    needs: build-linux
-    # The coverage leg failing says nothing about the AppImage.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-22.04
-    name: AppImage on ${{matrix.image}}
-    strategy:
-      fail-fast: false
-      matrix:
-        image:
-          - rockylinux/rockylinux:9
-          - rockylinux/rockylinux:10
-          - fedora:latest
-          - ubuntu:22.04
-          - ubuntu:24.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch the AppImage
-        uses: actions/download-artifact@v4
-        with:
-          name: build-v4-AppImage
-
-      - name: Run it on ${{matrix.image}}
+      # The same AppImage on the systems it is for, each with only a desktop's
+      # base libraries: release-check.sh there, then a real window. All at
+      # once; here, not a job of its own, which would wait for coverage.
+      - name: Run the AppImage on Rocky, Fedora and Ubuntu
+        if: ${{ matrix.task == 'build-v4' }}
         run: |
-          sudo apt-get update -q > /dev/null
-          sudo apt-get install -y -q xvfb x11-utils imagemagick > /dev/null
-          platforms/linux/distro-check.sh "${{matrix.image}}" *.AppImage distro-check \
-            --version "$(cat VERSION)"
+          sudo apt-get install -y -q x11-utils imagemagick > /dev/null
+          mkdir -p distro-check
+          pids=()
+          images=(rockylinux/rockylinux:9 rockylinux/rockylinux:10 fedora:latest ubuntu:22.04 ubuntu:24.04)
+          for i in "${images[@]}"; do
+            n="${i//[\/:]/-}"
+            platforms/linux/distro-check.sh "$i" qlcconsole-*.AppImage "distro-check/$n" --rev "${GIT_REV}" \
+              --version "$(cat VERSION)" > "distro-check/$n.log" 2>&1 &
+            pids+=($!)
+          done
+          failed=0
+          for k in "${!images[@]}"; do
+            if wait "${pids[$k]}"; then r=passed; else r=FAILED; failed=1; fi
+            echo "== ${images[$k]}: $r"
+            grep -E '^not ok|window:|^distro-check|passed,' "distro-check/${images[$k]//[\/:]/-}.log" || true
+          done
+          exit $failed
 
-      - name: Store the results
-        if: ${{ always() }}
+      - name: Store the results from those systems
+        if: ${{ always() && matrix.task == 'build-v4' }}
         uses: actions/upload-artifact@v4
         with:
-          name: distro-check-${{ strategy.job-index }}
+          name: distro-check
           path: distro-check
+          if-no-files-found: warn
 
 
   build-windows:
