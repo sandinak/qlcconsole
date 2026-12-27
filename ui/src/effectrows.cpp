@@ -236,19 +236,31 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     {
         Target missed;
         missed.fixtures = misses;
-        if (fixed)
-            return QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")),
-                onlyMovers ? tr("%1 of %2 fixtures (%3 can point: caught, not catching)")
-                             .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed))
-                           : tr("%1 of %2 fixtures (not %3)")
-                             .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed)));
         const QString what = spins ? tr("no free rotation")
                              : attr == KeyPosition ? tr("no pan/tilt")
                              : attr == KeyColour ? tr("no colour")
                              : attr == KeyBeam ? tr("no beam") : tr("no %1").arg(keyLabel(attr).toLower());
-        count = tr("%1 of %2 fixtures (%3 %4 %5)")
-                .arg(total - misses.count()).arg(total)
-                .arg(st->targetLabel(missed), misses.count() == 1 ? tr("has") : tr("have"), what);
+        if (fixed)
+            count = onlyMovers ? tr("%1 of %2 fixtures (%3 can point: caught, not catching)")
+                                 .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed))
+                               : tr("%1 of %2 fixtures (not %3)")
+                                 .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed));
+        else
+            count = tr("%1 of %2 fixtures (%3 %4 %5)")
+                    .arg(total - misses.count()).arg(total)
+                    .arg(st->targetLabel(missed), misses.count() == 1 ? tr("has") : tr("have"), what);
+    }
+    // Catch goes by the plot: a light with no place on it stays as if nothing came near.
+    if (fixed && doc->monitorProperties() != nullptr)
+    {
+        Target loose;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f) && !doc->monitorProperties()->containsFixture(f))
+                loose.fixtures << f;
+        if (!loose.fixtures.isEmpty())
+            count += loose.fixtures.count() == 1
+                     ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
+                     : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
     }
     return QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")), count);
 }

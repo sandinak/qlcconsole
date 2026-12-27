@@ -241,12 +241,12 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
     m_weight.fill(0.0f, m_caught.size());
     for (const StageBeams::Beam &b : std::as_const(lit))
     {
-        const float far = b.lands ? (b.at - b.origin).length() : StageBeams::reach();
-        const QVector3D end = b.origin + b.dir * far;
+        const float reachM = b.lands ? (b.at - b.origin).length() : StageBeams::reach();
+        const QVector3D end = b.origin + b.dir * reachM;
         for (const Light &l : std::as_const(m_lights))
         {
             // Nowhere near it: passed over whole.
-            const float along = qBound(0.0f, QVector3D::dotProduct(l.middle - b.origin, b.dir), far);
+            const float along = qBound(0.0f, QVector3D::dotProduct(l.middle - b.origin, b.dir), reachM);
             const float gap = (l.middle - (b.origin + b.dir * along)).length();
             const float pool = l.throws ? l.length * l.tanHalf : 0.0f;
             const float most = qMax(kLeastPool, qMax(pool, l.stands ? kFloorPool : 0.0f)) * wide;
@@ -268,13 +268,13 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
                     /* Where it stands: from the beam's middle, or from the
                        middle of where it lands (a step's bar is on the face,
                        the beam on the tread). */
-                    const float s = qBound(0.0f, QVector3D::dotProduct(p.at - b.origin, b.dir), far);
+                    const float s = qBound(0.0f, QVector3D::dotProduct(p.at - b.origin, b.dir), reachM);
                     float w = shareAt((p.at - (b.origin + b.dir * s)).lengthSquared(), s * b.tanHalf, kFloorPool * wide);
                     if (b.lands && w < 1.0f)
                     {
                         const float x = p.at.x() - end.x(), y = p.at.y() - end.y();
                         const float over = qMax(0.0f, std::fabs(p.at.z() - end.z()) - kStepHigh);
-                        w = qMax(w, shareAt(x * x + y * y + over * over, far * b.tanHalf, kFloorPool * wide));
+                        w = qMax(w, shareAt(x * x + y * y + over * over, reachM * b.tanHalf, kFloorPool * wide));
                     }
                     if (w > 0.0f && !inTheWay(b.origin + b.dir * qMax(0.0f, s - 0.6f), p.at))
                         best = w;
@@ -285,13 +285,13 @@ const QVector<LightCatch::Caught> &LightCatch::beams(StageBeams &stage, int sour
                        between a person's height and where it lands; and where
                        it lands, its widest. */
                     float s = 0.0f, t = 0.0f;
-                    nearest(b.origin, b.dir, far, p.at, l.dir, l.from, l.length, s, t);
+                    nearest(b.origin, b.dir, reachM, p.at, l.dir, l.from, l.length, s, t);
                     for (int look = 0; look < 2; ++look)
                     {
                         if (look == 1)
                         {
                             t = l.length;
-                            s = qBound(0.0f, QVector3D::dotProduct(p.at + l.dir * t - b.origin, b.dir), far);
+                            s = qBound(0.0f, QVector3D::dotProduct(p.at + l.dir * t - b.origin, b.dir), reachM);
                         }
                         const QVector3D mine = p.at + l.dir * t;
                         const float d = (mine - (b.origin + b.dir * s)).length();

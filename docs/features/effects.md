@@ -611,7 +611,8 @@ What counts:
 - **A hung light counts from its own light**: where it lands, and up to
   head height over that. A light on the floor or in a step counts from where
   it stands. So it goes by the [plot](lighting-studio.md): a light has to be
-  placed on it and pointed the way it really is.
+  placed on it and pointed the way it really is. A light that isn't on the
+  plot never catches: the layer page's **Runs on** says which.
 - **Only a lit beam counts.** At half it brings a light half way; dark, or
   with its shutter closed, not at all.
 - **The beam has to get there.** A head that snaps across the stage brings

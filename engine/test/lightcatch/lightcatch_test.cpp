@@ -449,9 +449,9 @@ void LightCatch_Test::aParCatchesABeamThatLandsInItsLight()
     QCOMPARE(levelOf(middle, 0), 0.0f);
     QCOMPARE(levelOf(middle, 1), 0.0f);
     // Unless they reach further out.
-    const QVector<LightCatch::Caught> far = c.beams(stage, LightCatch::LayerBeams, { s->id() }, 4.0);
-    QVERIFY(levelOf(far, 0) > 0.2f && levelOf(far, 1) > 0.2f);
-    QVERIFY(qAbs(levelOf(far, 0) - levelOf(far, 1)) < 0.15f);
+    const QVector<LightCatch::Caught> wider = c.beams(stage, LightCatch::LayerBeams, { s->id() }, 4.0);
+    QVERIFY(levelOf(wider, 0) > 0.2f && levelOf(wider, 1) > 0.2f);
+    QVERIFY(qAbs(levelOf(wider, 0) - levelOf(wider, 1)) < 0.15f);
 
     // A sweep across: up as it comes in, down as it goes.
     float top = 0.0f;

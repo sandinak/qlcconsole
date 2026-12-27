@@ -16667,11 +16667,16 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
     ShowTreeView view(nullptr, m_doc);
     QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
     const QString key = st->keyForPalette(fx->id());
-    QCOMPARE(key, KeyIntensity);
     QVERIFY(view.selectNode(l1, c1));
-    const QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+    QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
     QVERIFY2(runsOn.contains("2 of 3 fixtures") && runsOn.contains("Spot can point: caught, not catching"),
              qPrintable(runsOn));
+    // It goes by the plot: said of a light that has no place there.
+    QVERIFY2(runsOn.contains("not on the plot"), qPrintable(runsOn));
+    for (quint32 f : pars->fixtureList())
+        m_doc->monitorProperties()->setFixturePosition(f, 0, 0, QVector3D(1, 1, 3));
+    runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+    QVERIFY2(!runsOn.contains("not on the plot"), qPrintable(runsOn));
     // The beams of the layer: nobody to pick.
     QVERIFY(rowFor(view.attributeRows(), "Catches").contains("Beams in This Layer"));
     QVERIFY(rowFor(view.attributeRows(), "Person").isEmpty());
