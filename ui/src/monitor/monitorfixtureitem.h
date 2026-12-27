@@ -22,6 +22,7 @@
 
 #include <QGraphicsItem>
 #include <QStaticText>
+#include <QStringList>
 #include <QAbstractGraphicsShapeItem>
 #include <QFont>
 #include <QElapsedTimer>
@@ -34,6 +35,7 @@
 class Doc;
 class MonitorProperties;
 class QWidget;
+class QFontMetrics;
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -201,7 +203,14 @@ public:
 
     /** Enable/disable the possibility to move this item.
      *  When disabled the item stays selectable (lock mode) */
-    void setMovable(bool movable);
+    /** Whether a drag moves it, and -- on its own, since a light mounted on a
+     *  feature turns but does not move -- whether the rig may be edited.
+     *  @p aimable: whether its facing can be turned. A lock holds where a
+     *  light hangs, never how it points, so a locked one still is. */
+    void setMovable(bool movable, bool editable, bool aimable);
+    void setMovable(bool movable) { setMovable(movable, movable, movable); }
+    /** Whether its facing can be turned here (a mover, and aimable). */
+    bool facingTurnable() const { return m_hasPan && m_aimable; }
 
     /** Mark this fixture as bound to a truss (shows cyan border). */
     void setBoundToTruss(bool b) { m_boundToTruss = b; update(); }
@@ -233,6 +242,9 @@ public:
      *  name label or the selection halo that boundingRect() has to include.
      *  What actually covers something underneath is this, not the text. */
     QRectF iconRect() const { return QRectF(0, 0, m_width, m_height); }
+
+    /** How far outside iconRect() a click still finds it, in item units. */
+    qreal clickMargin() const;
 
     /** Where the icon body (not the label) actually sits, in SCENE
      *  coordinates -- the one "where is this fixture drawn" a truss/pipe
@@ -266,6 +278,11 @@ public:
     void refreshLabel();
     QString labelAbove() const { return m_labelTextAbove; }
     QString labelBelow() const { return m_labelTextBelow; }
+    /** The words below the icon as drawn: whole words to a line. */
+    QStringList labelLinesBelow() const { return m_labelLinesBelow; }
+    /** @p text (one field to a line) laid out @p width wide: broken only
+     *  between words, a word too long for the width elided. */
+    static QStringList labelLines(const QString &text, const QFontMetrics &fm, int width);
     /** The label's boxes in scene coordinates, for the overlap test. */
     QList<QRectF> labelSceneRects() const;
 
@@ -371,7 +388,7 @@ public:
      *  has it. */
     QPointF facingTip() const;
     /** Whether the facing arrow's head is a handle now (a mover, selected,
-     *  the rig unlocked and the fixture not locked). */
+     *  that can be aimed: locked or not). */
     bool facingHandleShown() const;
     /** Whether @p itemPos (item coordinates) is on that handle: round the
      *  arrow's head, never on the body itself. */
@@ -398,10 +415,30 @@ public:
      *  silhouette (Par/Bar/Generic look the same from every POV). */
     void setElevationView(bool on) { if (m_elevationView != on) { m_elevationView = on; update(); } }
 
+    /** Whether the plot this item is on is on screen. Hidden (another tab,
+     *  the window minimised), a change of the fixture's values only marks
+     *  the item stale: working out each head's colour, level and shutter 50
+     *  times a second for nobody was an eighth of the GUI thread while a
+     *  pixel cue played (CoupDeGras, 2026-12-17). Shown again, a stale item
+     *  catches up at once. MonitorGraphicsView sets it on hide and show. */
+    void setValuesLive(bool live)
+    {
+        m_valuesLive = live;
+        if (live && m_valuesStale)
+            slotUpdateValues();
+    }
+    bool valuesLive() const { return m_valuesLive; }
+    /** A change came while the plot was hidden: not drawn yet */
+    bool valuesStale() const { return m_valuesStale; }
+
 public slots:
     /** Update the fixture values for rendering, passing the
      *  universe array of values */
     void slotUpdateValues();
+    /** The fixture's values changed (Fixture::valuesChanged(), every
+     *  output frame while a cue plays): at the plot's pace
+     *  (MonitorGraphicsView::paceValues()), or not at all while hidden. */
+    void slotValuesChanged();
     void slotStrobeTimer();
 
 protected:
@@ -497,6 +534,7 @@ private:
     QRect m_labelRect;
     QRect m_labelRectAbove;
     QString m_labelTextAbove, m_labelTextBelow;
+    QStringList m_labelLinesBelow;      ///< m_labelTextBelow as drawn
     QStaticText m_labelStaticAbove, m_labelStaticBelow;   ///< laid out once, drawn each frame
 
     /** setViewHint(): the view's scale and turn. */
@@ -523,6 +561,8 @@ private:
     bool m_offRow        = false;
     bool m_showOnlyHeld  = false;
     bool m_editHeld = false;
+    bool m_valuesLive = true;       ///< setValuesLive()
+    bool m_valuesStale = false;
     bool m_parked = false;
 
     /** True if any head has a Pan channel (i.e. a moving head): only these
@@ -579,10 +619,12 @@ private:
     /** Over the arrow's head: its own cursor. */
     bool m_overHandle    = false;
 
-    /** True when the layout is unlocked (rig-setup mode): the facing arrow is
-     *  shown and Alt-drag rotation / facing menu are enabled. Mirrors the
-     *  ItemIsMovable flag set by MonitorGraphicsView::setLayoutLocked(). */
+    /** True when the layout is unlocked (rig-setup mode): every mover's facing
+     *  arrow is shown. Mirrors the ItemIsMovable flag set by
+     *  MonitorGraphicsView::setLayoutLocked(). */
     bool m_editable      = true;
+    /** Alt-drag, the arrow's handle and the Facing menu turn it. */
+    bool m_aimable       = true;
 
     /** Set once the pointer actually moves during a press, so a plain click
      *  (select / double-click) does not emit a spurious drop that re-snaps the

@@ -205,7 +205,8 @@ block it sees today). No new model, no new tab, no new track kind.
 **How it's drawn.** From `timecodeAnchors(listId)` and the cues' resolved
 times: a band per section (from its start to the next), a tick per timed cue
 (number + name on hover), a diamond on anchor cues, a dashed tick for a cue
-that counts from a section or anchor. Untimed cues are not on the clip; a
+that counts from a section or anchor. Untimed cues are GO pills between
+their neighbours in cue order (asked 2026-12-22; no time, no drag), and a
 badge says "3 GO-only cues". The clip spans its first time to its last time
 plus the last cue's fade (or a section end, if the last section has a
 marker end). Skipped cues are drawn greyed. Sub-cues and hits are not drawn.

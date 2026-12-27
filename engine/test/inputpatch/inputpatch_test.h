@@ -34,6 +34,12 @@ private slots:
     void defaults();
     void patch();
     void parameters();
+    /** What one plugin was told isn't replayed onto the next when its device
+     *  comes back (reconnect()); the same plugin on another line keeps it. */
+    void anotherPluginForgetsTheOldOnesParameters();
+    /** Only the patch's own line and universe reach the show, on the
+     *  channels its map gives them; a board's values stop with its patch. */
+    void onlyItsOwnLineReachesTheShow();
     /** A frame of input flushed on a universe thread reaches the GUI
      *  thread as ONE queued call, not one event per value per receiver,
      *  every value in it, in the patch's universe (pb5). */

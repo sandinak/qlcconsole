@@ -48,6 +48,7 @@ private slots:
     void aModeChangedByThePatchIsUndone();
     void hangersAreOnThePlot();
     void noLightZonesAreOnThePlot();
+    void houseFloorsAreOnThePlot();
     void aNoLightZoneDragsByItsOutline();
     void aLaserWindowStopsAtTheCyc();
     void aTapedLaserWindowAndTheBand();
@@ -63,6 +64,7 @@ private slots:
      *  Top view with their labels, moved from the same menu, and on the Rig
      *  Overview's floor. */
     void stageMarksAreDrawnOnThePlotAndTheOverview();
+    void theRigOverviewDrawsTheUpstageLine();
     /** Apron depth is one rig undo step a change: two changes, two undos,
      *  each back to the depth before it; Cancel leaves none. */
     void apronDepthIsOneUndoStepAChange();
@@ -72,6 +74,9 @@ private slots:
      *  their layer, with a menu and properties, and in Plot layers with
      *  their own eye and lock. */
     void stagePiecesAreObjectsOnThePlot();
+    void showingAStageLineIsAnUndoStep();
+    void aNumberLineIsAddedToTheStage();
+    void theRigCoversTheStageLines();
     /** Q147: their positions are entered and read in the show's unit. */
     void stagePiecePositionsFollowTheShowsUnit();
     /** Q147 regression: a riser at the deck's front is never moved by the
@@ -94,6 +99,7 @@ private slots:
     void theFooterReadoutNeverCoversTheViewControls();
     void initTestCase();
     void init();
+    void cleanup();
     void cleanupTestCase();
 
     void addTrussAccepted();
@@ -218,7 +224,7 @@ private slots:
      *  all (nor even called from paintEvent()). */
     void selectingAFixtureShowsItsOwnDimensionCallouts();
     void studioTrussDragBlockedWhenLocked();
-    void studioTrussDragBlockedWhenTrussLocked();
+    void studioTrussDragWorksWhileTheTrussIsLocked();
     void studioTrussDragInEveryPlane();
     /** Every plane moves a truss-mounted fixture in SOME direction -- including
      *  the top view of a vertical run, where there is no axis to slide along
@@ -239,6 +245,7 @@ private slots:
      *  editor's inspector moves the selected fixture's universe/address. */
     void theInspectorMovesAFixturesDmxAddress();
     void teachingAsksBeforeTheInspectorMovesAnAddress();
+    void undoingPastTheShowsLockAsks();
     /** "if I select all the fixtures in the left hand .. apply tilt/angle
      *  changes to all of them at same time .. auto distribute and
      *  multi-select to move them around". */
@@ -267,10 +274,12 @@ private slots:
     void aBarLitInSectionsLightsOnlyAboveThem();
     void aFixturesLightFollowsWhatItsDefinitionPutsOut();
     void stepBarsTippedUpstageWashTheTopOfTheCyc();
+    void panningKeepsTheWashOnTheCyc();
     void aPixelBarsLightComesFromItsLitPixels();
     void aBarHungOnATrussShinesOutOfItsFace();
     void aLanternHangsOffATowerAndGlowsAllRound();
     void aWledLanternShowsItsEffectLedByLed();
+    void pixelPropsRunTheirEffectsOnTheGuiThread();
     void aFrozenWledLanternStopsOnItsFrame();
     void aSockedTrussGlowsWithTheBarsInsideIt();
     void aTowerWearsItsFacesPlainOrPrinted();
@@ -484,6 +493,7 @@ private slots:
 
     /** The Studio's Inventory panel lists staged fixtures that are not on the plot yet. */
     void inventoryPanelListsEveryFixtureNotOnThePlot();
+    void theInventoryFollowsThePlotBeingRefilled();
     /** Dragging a staged fixture onto the plot places it where it was dropped. */
     void droppingAnInventoryFixtureOnThePlotPlacesIt();
     /** ...and dropping it onto a truss mounts it there, as a dragged fixture would. */
@@ -526,6 +536,12 @@ private slots:
     void aDragFromTheInventoryCarriesEverySelectedFixture();
     void theInventoryButtonShowsAndHidesThePanel();
     void addToInventoryFromTheStudioShowsTheNewFixture();
+    /** Every Add to Inventory, not only the first, shows in the Inventory at
+     *  once; a fixture deleted leaves it. */
+    void theInventoryListsWhatAddToInventoryMade();
+    /** A fixture group with lights on more than one layer is in the Inventory,
+     *  not in Plot layers: picked, renamed, its menu, dropped on a layer. */
+    void aFixtureGroupAcrossLayersIsInTheInventory();
     void aDropOnALockedPlotIsRefused();
     void addNetworkNodePlacesItWhereTheMenuWasOpened();
     void addNetworkNodeCancelledAddsNothing();
@@ -536,6 +552,7 @@ private slots:
     void editingANetworkNodeRebuildsThePlot();
     void theNetworkReportOpensFromTheStudio();
     void aFixtureOnATowerIsListedUnderThatTower();
+    void aDraggedLayerGoesWhereItIsDropped();
     /** "pipes/booms still list their fixtures loose in Layers": a fixture on
      *  a pipe or boom is listed under it, as on a tower. */
     void aFixtureOnAPipeOrBoomIsListedUnderIt();
@@ -557,6 +574,9 @@ private slots:
     void theTrussEditorsMenusOfferAddBar();
     void draggingATargetAnnouncesTheMove();
     void draggingATargetInABlockingLeavesDefault();
+    void aDragMovesTheHomeUnlessRecording();
+    void aMarkTakesItsMovesAlong();
+    void recordMovesInCueTurnsItselfOff();
     void aDropThatRedrawsThePlotMovesEveryTarget();
     void aMoverOnATopFaceStandsUpOrHangsDown();
     void aFixtureCanBeRaisedOntoATowersTopCap();
@@ -569,7 +589,17 @@ private slots:
     void anOpenMainDrapeShowsTheCycBehindIt();
     void aUWallIsDrawnRoundItsFrontWithItsTop();
     void aRoundedStageFrontIsDrawnAndLitRoundItsCurve();
+    void aLockedThingIsPickedAndOpens();
+    void aLockedEditorSaysSoAndEditsAnyway();
+    void aLockedLightAndStageLineEditAnyway();
+    void padlocksAreInTheLockColumn();
+    void unlockingALayerUnlocksEverythingOnIt();
+    void turnAndAlignLeaveWhatIsLocked();
     void aBeamPastTheEndOfTheCycStillWashesIt();
+    /** A pool across a riser's edges is lit right up to each of them, on the
+     *  top, the face and the deck below, wherever the beam has moved to. */
+    void aPoolRunsRightUpToARisersEdges();
+    void aPoolGoesRoundARisersCorner();
     void rotatingASelectionTurnsItAboutItsMiddle();
     void aTurnedDeckIsDrawnAndLitWhereItIs();
     void aSilkFlameRisesOnlyWhenItsRelayIsOn();
@@ -586,6 +616,9 @@ private slots:
     void aFixtureInTheFountainMovesAndTurnsWithIt();
     void aResizedPlotKeepsTheFountainSelected();
     void aFountainsFlameUnlocksWhereItShowsLocked();
+    void aFixtureGroupMountsLocksAndCopiesAsOne();
+    void mountedLightsAlignAlongTheirOwnFeature();
+    void aGroupMovesUpALevelOutOfItsGroup();
     void sprinkleLoopsRowsEditAndReadSegments();
     void aWledRingLaysItsPixelsOnTheWallTop();
     void aHeldWandGoesWithItsPerformer();
@@ -603,6 +636,7 @@ private slots:
     void keptLandingsFollowTheDecks();
     void aPoolOnADeckIsDrawn();
     void theGpuDrawsWhatTheCpuDraws();
+    void changingLightDoesNotMoveTheDepthRange();
     /** A test program never draws on the GPU unless its run asks with
      *  QLC_TEST_GPU=1, even when the test itself sets QLC_RIG_GPU=1: on
      *  macOS 27 each new peak of Metal test processes grew WindowServer
@@ -646,11 +680,13 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
      *  source's toggle is its own, and every locked thing -- fixtures on a
      *  locked layer included -- draws red and won't drag. */
+    void whatCanBeMovedLightsUpUnderThePointer();
     void anObjectAndItsLayerEachHaveALock();
     void aStagedFixturesTestDialogOffersNoDmxActions();
     /** UX-70: Identify and Reset are held, then put back */
@@ -943,6 +979,7 @@ private slots:
     void aClosedShutterEmitsNothingAStrobeStillDoes();
     void aLampWithNoColourEmitsNothingNotBlack();
     void everyColourModelTheEngineDefinesIsRead();
+    void aCmyMoverIsDrawnThroughItsWheelInBothViews();
     void pixelBarDrawsEachPixelInItsOwnColour();
     /** A new or opened show deletes the stage targets while the Doc is still
      *  emitting; the view's target items go first, so nothing reads a freed
@@ -968,6 +1005,12 @@ private slots:
     /** A lantern is a practical (hurricane / porch lantern): hook, cap,
      *  glass and base, glowing all round. */
     void aLanternIsAPracticalThatGlowsAllRound();
+    /** A plot on another tab works out no fixture's colour or level as the
+     *  values change; it shows each as it is now the moment it is back. */
+    void aHiddenPlotLeavesItsFixturesAlone();
+    /** A playing cue's values reach the plot at its live pace: the first at
+     *  once, a burst's last on the next live frame. */
+    void aPlayingCueIsDrawnAtThePlotsPace();
     /** A staff is a pole wound with LED strip: a helix from the side, a
      *  dot from above. */
     void aStaffIsAPoleWoundWithLedStrip();
@@ -994,10 +1037,17 @@ private slots:
     /** Fixture Properties → Test orientation → Aim at target sends the pan
      *  and tilt AimSolver gives a hung mover for that target */
     void testOrientationAimsWhereTheSolverSays();
+    /** Test orientation → Aim at centre stage (level): level, at the
+     *  middle of the stage from where the head hangs -- a bearing of its
+     *  own, not stage front's -- as AimSolver gives it */
+    void testOrientationAimsLevelAtCentreStage();
     void testMovesOnlyTheTestedHead();
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();
+    void aSlippedClickMovesNothing();
+    void undoPutsADraggedLightBackInEveryView_data();
+    void undoPutsADraggedLightBackInEveryView();
     /** A drag on anything held still -- the plot locked, or its layer --
      *  moves, hides, deletes and stores nothing, in plan or elevation: a
      *  locked riser in a tight deck used to be snapped, pushed off its
@@ -1005,6 +1055,7 @@ private slots:
     void aHeldObjectIsNeverMovedByADrag();
     void theLayersTreeSelectsEveryRowOnThePlot();
     void targetReadoutsStackAndALineShowsItsWhenSelected();
+    void namesOfTargetsAtOneSpotDoNotOverlap();
     void alignAndDistributeUseCentresAndKeepHeight();
     /** A folder's position lock refuses moving a member, and a folder
      *  inside it is held by it too */
@@ -1028,6 +1079,7 @@ private slots:
     /** Picked on the plot, picked in Plot layers: one row per object (where
      *  it is, not each fixture group listing it besides), only the branches
      *  holding them opened, the first scrolled into view */
+    void closedRowsInLayersStayClosed();
     void plotSelectionOpensOnlyItsBranchesInLayers();
     /** Plot layers' "Selected only" (off by default): the selection and
      *  what holds it, following the plot */
@@ -1123,6 +1175,7 @@ private slots:
     void shiftAddsAndALockHoldsInTheOneRule();
     void groupingOrLayeringOneMemberLeavesItsGroup();
     void aBuiltAssemblySelectsAndMovesWhole();
+    void aRowInAnAssemblyPicksOnlyItself();
     void aRightClickActsOnTheWholeSelection();
     void targetsDuplicateAndCopyPaste();
 
@@ -1133,6 +1186,10 @@ private slots:
     /** A Plot Layers drop onto a locked layer, or a vanished group, says why
      *  (wfaudit-silent-failures) */
     void aRefusedLayersDropSaysWhy();
+    void anAltClickOnTheArrowOpensTheWholeBranch();
+    void aLightDraggedOutOfAFixtureGroupLeavesIt();
+    void mountedLightsAreFiledInAGroup_data();
+    void mountedLightsAreFiledInAGroup();
 
     /** The pan turn (PanTurn): Fixture Properties' row and its three
      *  actions, each one undo step; Cancel puts it back; a 360 has none. */

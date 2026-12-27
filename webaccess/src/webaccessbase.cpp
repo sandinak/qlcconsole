@@ -40,6 +40,7 @@
 #include "outputrulekeeper.h"
 #include "inputpatch.h"
 #include "outputpatch.h"
+#include "showoperate.h"
 #include "audiocapture.h"
 #include "audiorenderer.h"
 #include "qhttpserver.h"
@@ -870,6 +871,15 @@ bool WebAccessBase::handleCommonWebSocketCommand(QHttpConnection *conn, WebAcces
             return true;
         if ((cmdList[1] == "PROFILE" || cmdList[1] == "PASSTHROUGH") && cmdList.count() < 4)
             return true;
+
+        // The show's connections are locked: not from the web page either.
+        if (m_doc->operateSettings()->lockPatch())
+        {
+            conn->webSocketWrite(QStringLiteral("ALERT|")
+                                 + tr("This show's connections and fixtures are locked. Unlock them in "
+                                      "qlcconsole to change them."));
+            return true;
+        }
 
         int universe = cmdList[2].toInt();
 

@@ -76,6 +76,7 @@ private slots:
     /* Node health from ArtPollReplies: ArtNetNodeWatch driven with
        fabricated replies and poll times. */
     void nodeWatchSilentAfterThreeMissedPolls();
+    void nodeWatchKnowsWhoNeverAnswered();
     void nodeWatchAnsweringAgainNeedsTwoIntervals();
     void nodeWatchNeverHeardIsNotFlagged();
     void nodeWatchPortShortIsDebouncedBothWays();
@@ -155,6 +156,12 @@ private slots:
     void pollIsAnsweredOncePerUniverse();
     void rdmCommandsGoToThePatchedNode();
     void rdmRepliesReachTheSignal();
+    /* RDM to a node's port, patched or not (docs/design/RDM_DISCOVERY.md) */
+    void rdmToAPortNeedsNoPatch();
+    void rdmTodControlFlushBytes();
+    void rdmTodInBlocksIsSaidOnce();
+    void rdmRepliesNameThePatchedUniverse();
+    void rdmTodAssemblyStaysBounded();
     void pollTickDrivesTheNodeWatchAndOffSubnetPolls();
     void problemsChangedIsNeverEmittedUnderTheLock();
     void steadySendsAnnounceNothing();
@@ -163,6 +170,8 @@ private slots:
     void legacyPartialOutputIPs();
     void failedWritesAreReported();
     void socketBound();
+    void theSharedSocketTakesOneWriterAtATime();
+    void aFailedSendKeepsItsOwnErrorText();
 
     /* What the plugin keeps for the show file: only what differs from the
        default, per universe and line; closing a universe drops its own */
@@ -175,6 +184,11 @@ private slots:
     void rdmSetCommandsCarryTheirValues();
     void rdmDiscoveryRepliesAreDecoded();
     void rdmMoreRepliesParse();
+    void rdmNackTimerAndSetRepliesAreNotData();
+    void rdmLabelsAndIdentifyParse();
+
+    /** Patching while the other universes send. */
+    void patchingWhileSendingIsSafe();
 
 public slots:
     /* Not a test: connected to problemsChanged() by

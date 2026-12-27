@@ -30,6 +30,7 @@
 #include <QMutex>
 #include <QElapsedTimer>
 #include <QTimer>
+#include <QStringList>
 #include <QSet>
 #include <QMap>
 #include <QSet>
@@ -181,6 +182,19 @@ public:
     /** Is the UDP socket capable of receiving packets ? */
     bool socketBound() const;
 
+    /** The lock on the UDP socket every controller shares. The universe
+     *  threads send DMX through it while the GUI thread sends polls, replies
+     *  and discovery and reads what arrives (ArtNetPlugin::slotReadyRead()).
+     *  Held only around a socket call: take no other lock while holding it. */
+    static QMutex &socketMutex();
+
+    /** The error, and its text, of the last write that failed on the calling
+     *  thread -- copied under socketMutex() by writeDatagram(). Read these,
+     *  never m_udpSocket->error()/errorString(), which another thread's
+     *  failing write may be reassigning at that moment. */
+    static QAbstractSocket::SocketError lastSendError();
+    static QString lastSendErrorString();
+
     /** This line's address is not on one of the show's rig networks while
      *  the gate is on (QLCIOPlugin::setTransmitNetworks()): it sends nothing.
      *  Only reads the cached flag: safe and free on any send path. */
@@ -191,8 +205,21 @@ public:
      *  (the networks changed; the engine's reconnect tick). */
     void refreshTransmitGate();
 
-    /** Send a RDM command */
+    /** Send a RDM command to where QLC+ @a universe is patched */
     bool sendRDMCommand(const quint32 universe, uchar command, QVariantList params);
+
+    /** Send a RDM command to one node's port, patched or not: discovery is
+     *  an ArtTodRequest (with @a flush, an ArtTodControl AtcFlush first, so
+     *  the node searches its line again instead of handing back the table it
+     *  holds); anything else an ArtRdm. A null @a node broadcasts. Replies
+     *  come back by rdmValueChanged with NODE_IP and PORT_ADDRESS. */
+    bool sendRDMToPort(const QHostAddress &node, quint32 portAddress, uchar command,
+                       QVariantList params, bool flush = false);
+
+    /** The QLC+ universe whose output goes to @a portAddress at @a node (or
+     *  by broadcast), else @a portAddress itself, as before (callers that
+     *  need to tell read PORT_ADDRESS and NODE_IP). */
+    quint32 universeForPort(const QHostAddress &node, quint32 portAddress) const;
 
     /** What is wrong with where each output universe goes, as
      *  (QLC+ universe, text) pairs -- "Art-Net to 172.18.2.50: not reachable
@@ -201,6 +228,11 @@ public:
      *  it to one (UINT_MAX: all). Changes are announced by problemsChanged().
      *  See SendHealth and ArtNetNodeWatch for when each is said. */
     QList<QPair<quint32, QString> > outputProblems(quint32 universe = UINT_MAX);
+
+    /** Whether where @a universe goes has answered since this line opened;
+     *  @a target, when given, is its address. A broadcast nobody has answered
+     *  for is not known: who would take it isn't said anywhere. */
+    QLCIOPlugin::TargetAnswer targetAnswer(quint32 universe, QString *target = nullptr);
 
     /** Is @a address one that every node on this line hears (the line's
      *  broadcast address, or the limited broadcast)? */
@@ -313,6 +345,16 @@ private:
     /** Each node's RDM capability, held steady across its replies (a junk
      *  Status1 made the Devices row flicker) and proven by ArtTodData */
     QHash<QHostAddress, ArtNetRdmFlag> m_rdmFlags;
+
+    /** A table of devices arriving in blocks (over 200 UIDs), by node,
+     *  Port-Address and bind index, until all of it is in */
+    struct TodAssembly
+    {
+        quint16 uidTotal = 0;
+        QStringList uids;
+        QSet<QString> seen;
+    };
+    QHash<QString, TodAssembly> m_todAssembly;
 
     /** Map of the QLC+ universes transmitted/received by this
      *  controller, with the related, specific parameters */

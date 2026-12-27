@@ -27,6 +27,7 @@
 #include "showtreemodel.h"
 
 class Doc;
+class Fixture;
 
 /**
  * What the checks of one Show Review run share (docs/design/SHOW_REVIEW.md
@@ -60,10 +61,21 @@ public:
     /** Cue list @a list resolved (cached by its id). */
     const QList<ShowTree::ResolvedCue> &resolved(const ShowTree::CueList &list);
 
+    /** How the show's songs run: ShowReview::songFlow(), or worked out from
+     *  the show (every plain cue list with songs). */
+    const ShowReview::SongGuess &songs();
+
     /** The fixtures a Show Tree target lights. */
     QList<quint32> targetFixtures(const ShowTree::Target &target) const;
 
     QString fixtureName(quint32 id) const;
+    /** @a ids by kind of fixture, most first: "8 LED Movinghead+Circle, 2
+     *  Junman" -- one line for a finding about many lights. */
+    QString kindsText(const QList<quint32> &ids) const;
+    /** The kind of fixture @a fx is, as a stable key and for people:
+     *  "Branson LED Movinghead+Circle" and "LED Movinghead+Circle". */
+    static QString kindKey(const Fixture *fx);
+    static QString kindName(const Fixture *fx);
     QString functionName(quint32 id) const;
     QString paletteName(quint32 id) const;
     /** "cue 2.5 Chorus (Act 1)" */
@@ -84,6 +96,8 @@ private:
     bool m_usedBuilt = false;
     QSet<quint32> m_used;
     QHash<quint32, QList<ShowTree::ResolvedCue>> m_resolved;
+    bool m_songsBuilt = false;
+    ShowReview::SongGuess m_songs;
 };
 
 namespace ShowReviewChecks

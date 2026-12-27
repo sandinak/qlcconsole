@@ -69,10 +69,20 @@ public:
      *  plugin's thread is waited for (the quiescence point, N4). */
     void detach();
 
+    /** The Hold is up at the device, though the main thread may not have
+     *  heard yet: a press it hears now is older than that let-go, and must
+     *  not count (DeskRecord). */
+    bool letGoAtDevice() const { return m_upAtDevice.load(std::memory_order_seq_cst); }
+    /** The controls changed: what was read is not theirs. */
+    void forgetDevice() { m_upAtDevice.store(false, std::memory_order_release); }
+
     /** One input value, any thread: Hold let go -> not held; Kill pressed
-     *  -> not held, not armed, every grant closed. */
-    void feed(quint32 universe, quint32 channel, uchar value)
+     *  -> not held, not armed, every grant closed. @p atOnce: from the
+     *  device's own thread, as it was read (QLCIOPlugin::inputReadAtOnce()).
+     *  True when it is one of the two controls. */
+    bool feed(quint32 universe, quint32 channel, uchar value, bool atOnce = false)
     {
+        bool ours = false;
         /* The handshake with detach() (fourth review R3): this side is
            "users++ then read alive", detach()'s is "alive = false then read
            users" -- a store followed by a load of another variable on each
@@ -83,9 +93,18 @@ public:
         if (m_alive.load(std::memory_order_seq_cst))
         {
             const quint64 k = key(universe, channel);
-            if (value == 0 && k == holdKey.load(std::memory_order_relaxed))
+            const bool isHold = k == holdKey.load(std::memory_order_relaxed);
+            ours = isHold || k == killKey.load(std::memory_order_relaxed);
+            // A press by the slow path alone is the newest there is.
+            if (isHold && (atOnce || value > 0))
+                m_upAtDevice.store(value == 0, std::memory_order_seq_cst);
+            if (value == 0 && isHold)
             {
-                m_hold->store(false, std::memory_order_release);
+                /* After m_upAtDevice, both seq_cst: a press the main thread
+                   is taking right now stores its "held", then looks at
+                   that (applyHazardHold()), so one of the two sees the
+                   other and the let-go stands. */
+                m_hold->store(false, std::memory_order_seq_cst);
                 if (m_letGo != nullptr)
                     m_letGo->fetch_add(1, std::memory_order_acq_rel);
             }
@@ -117,6 +136,7 @@ public:
             }
         }
         m_users.fetch_sub(1, std::memory_order_seq_cst);
+        return ours;
     }
 
 private:
@@ -135,6 +155,7 @@ public:
     static inline void (*s_testAfterKillCount)() = nullptr;
 
 private:
+    std::atomic<bool> m_upAtDevice { false };
     std::atomic<bool> m_alive { false };
     std::atomic<int> m_users { 0 };
 };

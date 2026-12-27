@@ -294,6 +294,7 @@ PatchList PatchList::build(Doc *doc, const QList<quint32> &ids)
             if (!r.ip.isEmpty())
                 r.host = doc->inputOutputMap()->targetAlias(r.ip);
             r.transport = f->transport() == Fixture::WledTransport ? QStringLiteral("WLED")
+                        : f->transport() == Fixture::DdpTransport  ? QStringLiteral("DDP")
                                                                    : QStringLiteral("Art-Net");
         }
 

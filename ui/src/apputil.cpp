@@ -19,6 +19,7 @@
 
 #include <QComboBox>
 #include <QStyleFactory>
+#include <QtMath>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QMessageBox>
@@ -32,6 +33,8 @@
 #include <QStyle>
 #include <QProxyStyle>
 #include <QScrollArea>
+#include <QTabBar>
+#include <QLayout>
 #include <QToolButton>
 #include <QScrollBar>
 #include <QAbstractSpinBox>
@@ -76,6 +79,8 @@
 #include "qlcphysical.h"
 #include "showstatus.h"
 #include "showembedding.h"
+#include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "fixturedefupdates.h"
 #include "qlcioplugin.h"
 #include "ioplugincache.h"
@@ -230,6 +235,8 @@ QStyle* AppUtil::saneStyle()
      bottom-right corner but leave it out of the button's size, so it sat on
      the text's last letter ("+ Effec▾", UX-34). The button is as much wider
      as the arrow, and its text is centred in what is left of it;
+   - every QTabWidget's strip is centred (a bare QTabBar is centred by its
+     layout: AppUtil::centreTabStrip());
    - with Settings ▸ Appearance ▸ "Always show scroll bars", scroll bars that
      never hide: macOS overlay ("transient") scroll bars are a style hint.
 
@@ -248,6 +255,11 @@ public:
     {
         if (hint == QStyle::SH_ScrollBar_Transient && m_persistentScrollBars)
             return 0;
+        /* Every tab strip centred over its page, on every platform and
+           theme (macOS centres some, Fusion none): one look for tabs, so
+           none is taken for a row of buttons. */
+        if (hint == QStyle::SH_TabBar_Alignment)
+            return Qt::AlignCenter;
         return QProxyStyle::styleHint(hint, option, widget, returnData);
     }
 
@@ -451,7 +463,10 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override
     {
         if (event->type() == QEvent::ApplicationPaletteChange && obj == QCoreApplication::instance())
+        {
             AppUtil::refreshLinkLabels();
+            AppUtil::refreshThemedSheets();
+        }
         return false;
     }
 };
@@ -593,6 +608,12 @@ QScrollArea *AppUtil::verticalScroller(QWidget *content, QWidget *parent)
     return area;
 }
 
+void AppUtil::centreTabStrip(QLayout *layout, QTabBar *bar)
+{
+    if (layout != nullptr && bar != nullptr)
+        layout->setAlignment(bar, Qt::AlignHCenter);
+}
+
 /*********************************************************************
  * Stylesheets
  *********************************************************************/
@@ -619,11 +640,160 @@ static QString bundledMainStyleSheet()
     return bundled;
 }
 
+namespace
+{
+double styleLuminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double styleContrast(const QColor &a, const QColor &b)
+{
+    const double la = styleLuminance(a), lb = styleLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+} // namespace
+
+QColor AppUtil::menuDisabledTextColor(const QPalette &pal)
+{
+    // default.qss: QMenu { background: palette(base); color: palette(window-text) }
+    QColor back = pal.color(QPalette::Active, QPalette::Base);
+    back.setAlpha(255);
+    QColor text = pal.color(QPalette::Active, QPalette::WindowText);
+    text.setAlpha(255);
+    const double enabled = styleContrast(text, back);
+
+    /* The theme's own disabled grey, when it reads and is visibly dimmer
+       (macOS gives a translucent one; Fusion's #bebebe is 1.9:1 on white). */
+    const QColor own = pal.color(QPalette::Disabled, QPalette::WindowText);
+    if (own.alpha() == 255 && styleContrast(own, back) >= 3.0
+        && styleContrast(own, back) * 1.5 <= enabled)
+        return own;
+
+    // Else the text, moved toward the background as far as 4.5:1 allows.
+    QColor c = text;
+    for (int step = 55; step >= 0; --step)
+    {
+        const qreal k = step / 100.0;
+        c = QColor::fromRgbF(text.redF() + (back.redF() - text.redF()) * k,
+                             text.greenF() + (back.greenF() - text.greenF()) * k,
+                             text.blueF() + (back.blueF() - text.blueF()) * k);
+        if (styleContrast(c, back) >= 4.5)
+            break;
+    }
+    return c;
+}
+
+QColor AppUtil::readableColor(QColor colour, const QColor &window, const QColor &base)
+{
+    const bool dark = styleLuminance(window) < 0.18;
+    for (int i = 0; i < 40; ++i)
+    {
+        if (styleContrast(colour, window) >= 4.5 && styleContrast(colour, base) >= 4.5)
+            break;
+        float h, sat, l, a;
+        colour.getHslF(&h, &sat, &l, &a);
+        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
+        colour = QColor::fromHslF(h, sat, l, a);
+    }
+    return colour;
+}
+
+namespace
+{
+/* From @p text toward @p back, as far as @p ratio on every one of @p fills. */
+QColor towardBack(const QColor &text, const QColor &back, const QList<QColor> &fills, double ratio)
+{
+    QColor c = text;
+    for (int step = 60; step >= 0; --step)
+    {
+        const qreal k = step / 100.0;
+        c = QColor::fromRgbF(text.redF() + (back.redF() - text.redF()) * k,
+                             text.greenF() + (back.greenF() - text.greenF()) * k,
+                             text.blueF() + (back.blueF() - text.blueF()) * k);
+        bool reads = true;
+        for (const QColor &f : fills)
+            reads = reads && styleContrast(c, f) >= ratio;
+        if (reads)
+            break;
+    }
+    return c;
+}
+
+QColor solid(QColor c)
+{
+    c.setAlpha(255);
+    return c;
+}
+
+const char *kThemedSheet = "themedSheet";
+
+QString filledIn(QString sheet)
+{
+    const QPalette pal = QApplication::palette();
+    sheet.replace(QLatin1String("@quiet-text@"), AppUtil::quietTextColor(pal).name());
+    static const QRegularExpression ink(QStringLiteral("@ink:(#[0-9a-fA-F]{6})@"));
+    for (QRegularExpressionMatch m = ink.match(sheet); m.hasMatch(); m = ink.match(sheet))
+        sheet.replace(m.captured(0),
+                      AppUtil::readableColor(QColor(m.captured(1)),
+                                             solid(pal.color(QPalette::Active, QPalette::Window)),
+                                             solid(pal.color(QPalette::Active, QPalette::Base))).name());
+    return sheet;
+}
+} // namespace
+
+QColor AppUtil::quietTextColor(const QPalette &pal)
+{
+    const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
+    return towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                      { window, solid(pal.color(QPalette::Active, QPalette::Base)),
+                        solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+}
+
+void AppUtil::setThemedSheet(QWidget *widget, const QString &sheet)
+{
+    if (widget == nullptr)
+        return;
+    widget->setProperty(kThemedSheet, sheet.contains(QLatin1Char('@')) ? QVariant(sheet) : QVariant());
+    const QString filled = filledIn(sheet);
+    if (widget->styleSheet() != filled)
+        widget->setStyleSheet(filled);
+}
+
+void AppUtil::setThemedText(QWidget *widget, const QColor &ink, const QString &extra)
+{
+    setThemedSheet(widget, QStringLiteral("color: %1; %2")
+                               .arg(ink.isValid() ? QStringLiteral("@ink:%1@").arg(ink.name())
+                                                  : QStringLiteral("@quiet-text@"), extra));
+}
+
+void AppUtil::refreshThemedSheets()
+{
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()) == nullptr)
+        return;
+    for (QWidget *w : QApplication::allWidgets())
+    {
+        const QVariant sheet = w->property(kThemedSheet);
+        if (sheet.isValid())
+            setThemedSheet(w, sheet.toString());
+    }
+}
+
 static QString withBundledDefault(const QString &component, const QString &userBlock)
 {
     if (component != "MAIN")
         return userBlock;
-    return bundledMainStyleSheet() + "\n" + userBlock;
+    QString bundled = bundledMainStyleSheet();
+    bundled.replace(QLatin1String("@menu-disabled-text@"),
+                    AppUtil::menuDisabledTextColor(QApplication::palette()).name());
+    const QPalette pal = QApplication::palette();
+    const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
+    // An edge that shows on every theme: 2:1 on the page.
+    bundled.replace(QLatin1String("@tab-edge@"),
+                    towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                               { window }, 2.0).name());
+    return bundled + "\n" + userBlock;
 }
 
 QString AppUtil::getStyleSheet(QString component)
@@ -1378,8 +1548,16 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 break;
             }
             /* Patched as its LEDs, it is the other way round: it hears
-               Art-Net or sACN, never the WLED output. */
-            if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
+               Art-Net or sACN (or DDP), never the WLED output. */
+            if (WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx)
+                && r == PatchPlanner::WledOtherOutput)
+                line = QCoreApplication::translate("AppUtil", "%1 is sent its LEDs by DDP, but %2 goes "
+                                                   "out as %3: it needs the DDP output")
+                           .arg(fx->name(), uni,
+                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
+                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                   : detail);
+            else if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
                 && detail == QLatin1String("WLED"))
                 line = QCoreApplication::translate("AppUtil", "%1 is patched as its LEDs, but %2 goes out "
                                                    "through WLED's API: it needs Art-Net or sACN")
@@ -1396,7 +1574,8 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 QCoreApplication::translate("AppUtil", "A WLED driven by its own API hears only a "
                                             "universe sent to its IP through the WLED output; one "
                                             "patched as its LEDs, only Art-Net or sACN universes sent "
-                                            "to it, one after another. Give It Its Own Universe moves "
+                                            "to it, one after another (or, by DDP, its universes "
+                                            "through the DDP output). Give It Its Own Universe moves "
                                             "each to its own (one undo)."),
                 items, ids);
     }
@@ -1562,6 +1741,43 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 items, ids, groups);
     }
 
+    /* Channel modifiers that are only a name here: no file on this computer
+       and no copy in the show. The name is kept; the channel has no curve and
+       no limit, which can matter (one keeps a dimmer out of its strobe range). */
+    {
+        QStringList items, groups;
+        QVariantList ids;
+        foreach (Fixture *fx, doc->fixtures())
+        {
+            if (fx == nullptr)
+                continue;
+            const QList<quint32> missing = fx->missingModifierChannels();
+            for (quint32 c : missing)
+            {
+                const QLCChannel *ch = fx->channel(c);
+                items << QCoreApplication::translate("AppUtil", "%1, channel %2 %3").arg(fx->name())
+                             .arg(c + 1).arg(ch != nullptr ? ch->name() : QString()).trimmed();
+                groups << fx->channelModifier(c)->name();
+                ids << fx->id();
+            }
+        }
+        if (items.isEmpty())
+            status->clearStatus("fixtures.nomodifier");
+        else
+            status->setStatus("fixtures.nomodifier", ShowStatus::Error,
+                QCoreApplication::translate("AppUtil", "%n channel(s) use a modifier this computer does not have",
+                                            "", items.count()),
+                QCoreApplication::translate("AppUtil", "Their values go out unchanged, with no curve and no "
+                                            "limit: a dimmer the modifier kept out of a strobe range can "
+                                            "strobe. The show keeps the modifier's name. To have it back, "
+                                            "open the show on the computer that has it and save it there "
+                                            "(the show then carries it), or put its .qxmt file into %1 and "
+                                            "open the show again.")
+                    .arg(QDir::toNativeSeparators(
+                        QLCModifiersCache::userTemplateDirectory().absolutePath())),
+                items, ids, groups);
+    }
+
     /* Files in cloud storage that are not on this machine -- an online-only
        placeholder (Synology Drive, iCloud, OneDrive...). Reading one waits on
        the cloud, and with it out of reach that wait was the whole startup, so
@@ -1673,7 +1889,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
     {
         QStringList items, groups;
         QVariantList keys;
-        bool allDefinitions = true;
+        bool allDefinitions = true, modifiers = false;
         foreach (const ShowEmbedding::Item &it, e->showOnly())
         {
             items << it.displayName();
@@ -1683,12 +1899,16 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
                        : QCoreApplication::translate("AppUtil", "In the show file"));
             if (it.kind != ShowEmbedding::FixtureDefinition)
                 allDefinitions = false;
+            if (it.kind == ShowEmbedding::Modifier)
+                modifiers = true;
         }
         if (items.isEmpty())
             status->clearStatus("embedded.showonly");
         else
             status->setStatus("embedded.showonly", ShowStatus::Ok,
-                allDefinitions
+                modifiers
+                    ? QCoreApplication::translate("AppUtil", "%n item(s) came with this show", "", items.count())
+                    : allDefinitions
                     ? QCoreApplication::translate("AppUtil", "%n definition(s) came with this show",
                                                   "", items.count())
                     : QCoreApplication::translate("AppUtil", "%n definition(s) and script(s) came with this show",

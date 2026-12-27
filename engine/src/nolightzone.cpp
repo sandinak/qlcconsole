@@ -69,12 +69,13 @@ bool NoLightZone::contains(const QVector3D &p) const
            && p.z() >= floorZ && p.z() <= floorZ + height;
 }
 
-bool NoLightZone::raySpan(const QVector3D &p, const QVector3D &d, double range, double &t0, double &t1) const
+bool NoLightZone::raySpan(const QVector3D &p, const QVector3D &d, double range, double &t0, double &t1,
+                          bool deckStop) const
 {
     t0 = 0.0;
     t1 = range;
     // The ray comes down to the floor and stops there.
-    if (d.z() < -1e-6f && p.z() > 0.0f)
+    if (deckStop && d.z() < -1e-6f && p.z() > 0.0f)
         t1 = qMin(t1, double(p.z()) / -double(d.z()));
     const double lo[3] = { double(x), double(y), double(floorZ) };
     const double hi[3] = { double(x) + double(width), double(y) + double(depth),
@@ -101,7 +102,8 @@ bool NoLightZone::raySpan(const QVector3D &p, const QVector3D &d, double range, 
     return true;
 }
 
-bool NoLightZone::hitByRay(const QVector3D &p, const QVector3D &d, double range, double *entryZ) const
+bool NoLightZone::hitByRay(const QVector3D &p, const QVector3D &d, double range, double *entryZ,
+                          bool deckStop) const
 {
     double t0, t1;
     if (contains(p))
@@ -110,7 +112,7 @@ bool NoLightZone::hitByRay(const QVector3D &p, const QVector3D &d, double range,
             *entryZ = double(p.z());
         return true;
     }
-    if (!raySpan(p, d, range, t0, t1))
+    if (!raySpan(p, d, range, t0, t1, deckStop))
         return false;
     if (entryZ != nullptr)
         *entryZ = double(p.z()) + double(d.z()) * t0;

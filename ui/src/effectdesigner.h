@@ -228,6 +228,7 @@ signals:
     void layerMade(quint32 cueId, quint32 layerId, quint32 sceneId, quint32 paletteId);
 
 protected:
+    void changeEvent(QEvent *event) override;
     void showEvent(QShowEvent *e) override;
     void hideEvent(QHideEvent *e) override;
 

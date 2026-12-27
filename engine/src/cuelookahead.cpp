@@ -27,8 +27,10 @@ static QList<CueLookahead::UpcomingCue> chaserUpcoming(Chaser *chaser, int horiz
     const int cur = chaser->currentStepIndex();
     if (cur < 0)
         return out;
-    const int next = chaser->computeNextStep(cur);
-    if (next < 0)
+    // What comes by itself, for a timed hold: round a loop, GO goes elsewhere.
+    const uint hold = chaser->currentStepDuration();
+    const int next = chaser->computeNextStep(cur, hold > 0 && hold < Function::infiniteSpeed());
+    if (next < 0 || next == cur)
         return out;
     ChaserStep *ns = chaser->stepAt(next);
     if (ns == NULL)

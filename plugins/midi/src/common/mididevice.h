@@ -53,6 +53,11 @@ public:
     QVariant uid() const;
     QString name() const;
 
+    /** The device's USB vendor:product ID, "vvvv:pppp" in lower-case hex,
+     *  as the enumerator read it (empty: not known, or not on USB). */
+    QString usbId() const { return m_usbId; }
+    void setUsbId(const QString &id) { m_usbId = id.toLower(); }
+
 private:
     void loadSettings();
     void saveSettings() const;
@@ -60,6 +65,7 @@ private:
 private:
     const QVariant m_uid;
     const QString m_name;
+    QString m_usbId;
 
 
     /************************************************************************

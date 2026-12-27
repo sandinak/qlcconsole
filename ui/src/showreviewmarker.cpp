@@ -150,6 +150,8 @@ QString ShowReviewMarker::tooltip(Doc *doc, const QList<ReviewFinding> &findings
                         .arg(meantNow ? QStringLiteral("✓") : severityMark(f.severity), f.check,
                              c != nullptr ? c->title.toHtmlEscaped() : QString(),
                              f.message.toHtmlEscaped());
+        for (const QString &detail : f.details)
+            block += QStringLiteral("<br><i>%1</i>").arg(detail.toHtmlEscaped());
         if (meantNow)
         {
             QString who = f.acceptedBy.isEmpty() ? tr("Meant: this light is on purpose.")

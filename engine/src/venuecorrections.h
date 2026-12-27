@@ -409,6 +409,10 @@ public:
     QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
     /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
     bool hasUnsavedRewrites() const { return m_rewriteUnsaved; }
+
+    /** Why the show's venue file could not be read when it was opened, in
+     *  words; empty when it was (or there is none) */
+    QString unreadableWhy() const { return m_unreadableWhy; }
     /** The laser class a venue's stored plot gives house fixture @p id
      *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
      *  highest over every venue */
@@ -481,6 +485,10 @@ signals:
     /** A hazard's pin in a stored house fixture could not be written beside
      *  the show (@p why): kept in memory, retried on the next save */
     void storedCopiesUnsaved(const QString &why);
+    /** The venue file had been changed by something else (another computer,
+     *  through a synced folder) since it was read here: that version was
+     *  kept beside the show as @p file before this one was written */
+    void otherVersionKept(const QString &file);
     void activeVenueChanged(const QString &name);
     void venuesChanged();
     /** renameVenue(): before activeVenueChanged(), so what is kept by the
@@ -511,6 +519,15 @@ private:
     int m_holdSaves = 0;
     bool m_savePending = false;
     bool m_writeFailed = false;
+    /** The show's venue file could not be read at open: why, until it is set
+     *  aside by the first save (keepUnreadable()) */
+    QString m_unreadableWhy;
+    bool keepUnreadable(QString *why);
+    /** What the venue file at m_diskPath held when last read or written here
+     *  (QLCFile::fingerprint()): anything else there now is not ours */
+    QString m_diskPath;
+    QByteArray m_diskFingerprint;
+    bool keepOtherVersion(const QByteArray &writing, QString *why);
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;

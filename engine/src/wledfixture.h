@@ -129,9 +129,25 @@ namespace WledFixture
     int ledsPerUniverse(bool rgbw);
 
     /** Whether @p fx's transport sends 512-channel universes (Art-Net,
-     *  sACN, DMX): where the universe span applies. A DDP transport would
-     *  answer false here and get one run of LEDs. */
+     *  sACN, DMX): where the universe span applies. A DDP transport answers
+     *  false here and gets one run of LEDs. */
     bool sendsUniverses(const Fixture *fx);
+
+    /** Whether @p fx is sent DDP, WLED's own pixel protocol (Network (WLED
+     *  pixels, DDP)): its LEDs as one run, by byte offset, no universes on
+     *  the device. In the show it still sits in 512-channel universes, one
+     *  after another from channel 1, each sent through the DDP output at
+     *  the offset its channels start at. */
+    bool sendsDdp(const Fixture *fx);
+
+    /** Whether a pixel WLED of @p leds LEDs from @p address reaches past
+     *  its first universe: laid out over universes (@p universes, Art-Net/
+     *  sACN), or as one run (DDP). */
+    bool runCrossesUniverses(int leds, bool rgbw, quint32 address, bool universes);
+
+    /** The universes a DDP pixel WLED of @p leds LEDs takes from channel 1
+     *  of its first: one run, so ceil(channels / 512). */
+    int ddpUniverseCount(int leds, bool rgbw);
 
     /** How many universes @p fx's channels reach into, from its own (1 for
      *  any fixture that fits in one). */
@@ -145,8 +161,8 @@ namespace WledFixture
      *  @p universeAddress >= 0: laid over universes from that address
      *  (0-based, universeSpan()) -- where a universe ends between LEDs, the
      *  channels left to its end are gaps (no head), so each universe starts
-     *  on an LED as WLED expects. -1: one run, no gaps (a transport without
-     *  universes). It belongs to the fixture given it (Fixture owns such a
+     *  on an LED as WLED expects. -1: one run, no gaps (DDP, a transport
+     *  without universes). It belongs to the fixture given it (Fixture owns such a
      *  definition). */
     QLCFixtureDef *pixelDefinition(const QLCFixtureDef *like, int leds, bool rgbw,
                                    int universeAddress = -1);

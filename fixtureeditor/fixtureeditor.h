@@ -183,6 +183,8 @@ public slots:
 
 private:
     EditPhysical *m_phyEdit;
+    /** The Hazard tab */
+    class EditHazard *m_hazardEdit = nullptr;
     QLCPhysical m_physicalClipboard;
 };
 

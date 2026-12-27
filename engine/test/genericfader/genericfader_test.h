@@ -48,6 +48,7 @@ private slots:
     void writeLoop();
     void fadeOutWhilePaused();
     void adjustIntensity();
+    void aFadeOutFollowsItsCurve();
 
 private:
     Doc* m_doc;

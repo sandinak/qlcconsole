@@ -41,8 +41,16 @@ void BlindEffects::setCue(quint32 cueId)
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     const ShowTree::Cue *c = st != nullptr ? st->cue(cueId) : nullptr;
     if (c != nullptr)
+    {
+        // A hit's over those of the cue under it, as it plays.
+        if (const ShowTree::Cue *under = st->cue(st->cueUnderHit(cueId)))
+            if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(under->collection)))
+                scenes = coll->functions();
         if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
-            scenes = coll->functions();
+            for (quint32 fid : coll->functions())
+                if (!scenes.contains(fid))
+                    scenes << fid;
+    }
     setScenes(scenes);
 }
 

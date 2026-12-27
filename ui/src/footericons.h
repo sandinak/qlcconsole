@@ -61,6 +61,25 @@ QLC_UI_EXPORT const Entry *find(const QString &id);
 QLC_UI_EXPORT QIcon icon(Glyph glyph, const QColor &colour, int size = 14);
 }
 
+/**
+ * How a footer chip's words are coloured, for every chip. A chip is drawn by
+ * its own sheet on the footer itself, or on a fill the sheet gives: a tool
+ * button's sheet says "border: none", else the macOS style draws its own
+ * button face under the words -- pale grey while macOS is in Light, under a
+ * dark theme's pale words too.
+ */
+namespace FooterChips
+{
+/** Gives @p chip @p sheet (only on a change). A "color: #rrggbb" or
+ *  "color: palette(link)" keeps its hue and is moved until it reads 4.5:1 on
+ *  the footer (the theme's window colour, or Blind's blue); a sheet with a
+ *  "background" is taken as it is. The sheet as written is kept in the
+ *  "chipSheet" property, for refresh(). */
+QLC_UI_EXPORT void setStyle(QWidget *chip, const QString &sheet);
+/** Every chip under @p root read again against the theme now on. */
+QLC_UI_EXPORT void refresh(QWidget *root);
+}
+
 /** The icon beside a chip, a footer item of its own: it stays when the chip
  *  is squeezed down to "icon only", and follows the chip's visibility. */
 class QLC_UI_EXPORT FooterBadge final : public QLabel

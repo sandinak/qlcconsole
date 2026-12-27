@@ -59,51 +59,61 @@
  <Channel Number="128">
   <Name>1</Name>
   <Type>Button</Type>
+  <Role>Hit 1</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="129">
   <Name>2</Name>
   <Type>Button</Type>
+  <Role>Hit 2</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="130">
   <Name>3</Name>
   <Type>Button</Type>
+  <Role>Hit 3</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="131">
   <Name>4</Name>
   <Type>Button</Type>
+  <Role>Hit 4</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="132">
   <Name>5</Name>
   <Type>Button</Type>
+  <Role>Hit 5</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="133">
   <Name>6</Name>
   <Type>Button</Type>
+  <Role>Hit 6</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="134">
   <Name>7</Name>
   <Type>Button</Type>
+  <Role>Hit 7</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="135">
   <Name>8</Name>
   <Type>Button</Type>
+  <Role>Hit 8</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="136">
   <Name>9</Name>
   <Type>Button</Type>
+  <Role>Hit 9</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="137">
   <Name>10</Name>
   <Type>Button</Type>
+  <Role>Hit 10</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="138">
@@ -136,51 +146,61 @@
  <Channel Number="143">
   <Name>Left 1</Name>
   <Type>Button</Type>
+  <Role>ShowHit 1</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="144">
   <Name>Left 2</Name>
   <Type>Button</Type>
+  <Role>ShowHit 2</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="145">
   <Name>Left 3</Name>
   <Type>Button</Type>
+  <Role>ShowHit 3</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="146">
   <Name>Left 4</Name>
   <Type>Button</Type>
+  <Role>ShowHit 4</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="147">
   <Name>Left 5</Name>
   <Type>Button</Type>
+  <Role>ShowHit 5</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="148">
   <Name>Left 6</Name>
   <Type>Button</Type>
+  <Role>ShowHit 6</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="149">
   <Name>Left 7</Name>
   <Type>Button</Type>
+  <Role>ShowHit 7</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="150">
   <Name>Left 8</Name>
   <Type>Button</Type>
+  <Role>ShowHit 8</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="151">
   <Name>Left 9</Name>
   <Type>Button</Type>
+  <Role>ShowHit 9</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="152">
   <Name>Left 10</Name>
   <Type>Button</Type>
+  <Role>ShowHit 10</Role>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="153">

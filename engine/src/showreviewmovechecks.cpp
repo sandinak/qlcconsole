@@ -16,7 +16,8 @@
 */
 
 /* Show Review's movement checks (docs/design/SHOW_REVIEW.md section 3.1):
-   MOV-01 moves in light, MOV-02 can't move in black, MOV-08 not marked
+   MOV-01 moves in light, MOV-02 can't move in black, MOV-15 a colour ring
+   left on in the dark, MOV-08 not marked
    before its first cue. They read each cue's resolved Position and Dimmer
    per head and use MoveSpeed for how long the move really takes. */
 
@@ -36,6 +37,10 @@
 #include "scene.h"
 #include "fixturegroup.h"
 #include "movespeed.h"
+#include "cueoutput.h"
+#include "collection.h"
+#include "qlccapability.h"
+#include "qlcchannel.h"
 #include "function.h"
 #include "fixture.h"
 #include "doc.h"
@@ -468,6 +473,176 @@ void mov14(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
 }
 
+/** The fixtures an effect plays on in @a functionId. */
+void effectFixtures(Doc *doc, quint32 functionId, QSet<quint32> &out, int depth = 0)
+{
+    Function *f = depth > 8 ? nullptr : doc->function(functionId);
+    if (const Collection *col = qobject_cast<const Collection *>(f))
+    {
+        for (quint32 mid : col->functions())
+            effectFixtures(doc, mid, out, depth + 1);
+        return;
+    }
+    const Scene *scene = qobject_cast<const Scene *>(f);
+    if (scene == nullptr)
+        return;
+    bool effect = false;
+    for (quint32 pid : scene->palettes())
+    {
+        const QLCPalette *pal = doc->palette(pid);
+        effect = effect || (pal != nullptr && pal->type() == QLCPalette::Effect);
+    }
+    if (!effect)
+        return;
+    for (quint32 fid : scene->fixtures())
+        out.insert(fid);
+    for (quint32 gid : scene->fixtureGroups())
+        if (const FixtureGroup *g = doc->fixtureGroup(gid))
+            for (quint32 fid : g->fixtureList())
+                out.insert(fid);
+}
+
+/* MOV-15: a colour ring (the LEDs round a mover's lens) still on in a cue
+   whose dimmer is down. What says "lit" is Move in Black's own rule
+   (CueOutput::lightChannels()). The ring is an LTP channel: it keeps its
+   last value when no look sets it, unless the light forces it to HTP. One
+   finding per kind of fixture in a list, however many lights and cues: one
+   decision, asked again when a light, the ring's colour or the cue that
+   turns it on changes (another dark cue after the same one is no news). A cue that sets the ring itself
+   with the dimmer down is a ring look, and isn't said. */
+void mov15(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    QHash<quint32, QVector<CueOutput::LightChannel>> ringed;
+    for (Fixture *fx : doc->fixtures())
+    {
+        const QVector<CueOutput::LightChannel> light = CueOutput::lightChannels(fx);
+        for (const CueOutput::LightChannel &l : light)
+            if (l.ring)
+            {
+                ringed.insert(fx->id(), light);
+                break;
+            }
+    }
+    if (ringed.isEmpty())
+        return;                                 // the cheap answer for most shows
+
+    const bool showMib = doc->programmer() != nullptr && doc->programmer()->isAutoMoveInBlack();
+    struct On { uchar value = 0; int from = -1; };
+    struct Left
+    {
+        int from = -1;                          // the cue that turned it on
+        QSet<quint32> fixtures;
+        QMap<quint32, QString> colours;         // fixture -> "White", for the fingerprint
+        QList<int> cues;                        // dark with the ring on
+    };
+    for (const auto &pl : plainLists(doc))
+    {
+        const CueList &list = *pl.second;
+        QHash<QPair<quint32, quint32>, On> held;            // (fixture, ring channel)
+        QMap<QPair<int, QString>, Left> found;              // (cue that lit it, kind)
+        for (int i = 0; i < list.cues.count(); ++i)
+        {
+            const Cue &cue = list.cues.at(i);
+            if (cue.skip)
+                continue;
+            const QHash<quint32, QHash<quint32, uchar>> sent = CueOutput::compute(doc, cue.collection);
+            QSet<quint32> moving;
+            effectFixtures(doc, cue.collection, moving);
+            for (auto it = ringed.constBegin(); it != ringed.constEnd(); ++it)
+            {
+                Fixture *fx = doc->fixture(it.key());
+                const QHash<quint32, uchar> values = sent.value(it.key());
+                bool lit = false, says = false;
+                for (const CueOutput::LightChannel &l : it.value())
+                {
+                    if (l.ring)
+                        continue;
+                    says = says || values.contains(l.channel);
+                    lit = lit || !l.darkAt(values.value(l.channel, 0));
+                }
+                // An effect with no level under it may light it: not known dark.
+                if (!says && moving.contains(it.key()))
+                    lit = true;
+                for (const CueOutput::LightChannel &l : it.value())
+                {
+                    if (!l.ring)
+                        continue;
+                    const QPair<quint32, quint32> key(it.key(), l.channel);
+                    const auto set = values.constFind(l.channel);
+                    if (set != values.constEnd())
+                    {
+                        On &on = held[key];
+                        if (on.from < 0 || on.value != set.value())
+                            on = { set.value(), i };        // tracked on: still its cue's
+                    }
+                    else if (fx->forcedHTPChannels().contains(int(l.channel)))
+                        held.remove(key);                   // HTP: nothing sets it, so it is off
+                    const On on = held.value(key);
+                    if (on.from < 0 || on.from == i || lit || l.darkAt(on.value))
+                        continue;
+                    Left &left = found[qMakePair(on.from, ReviewContext::kindKey(fx))];
+                    left.from = on.from;
+                    left.fixtures.insert(it.key());
+                    QLCCapability *cap = fx->channel(l.channel)->searchCapability(on.value);
+                    left.colours.insert(it.key(), cap != nullptr ? cap->name() : QString::number(on.value));
+                    if (!left.cues.contains(i))
+                        left.cues << i;
+                }
+            }
+        }
+        // One row a kind: what turned the ring on, and where it glows, inside it.
+        QMap<QString, QList<Left>> kinds;
+        for (auto it = found.constBegin(); it != found.constEnd(); ++it)
+            kinds[it.key().second] << it.value();
+        for (auto it = kinds.constBegin(); it != kinds.constEnd(); ++it)
+        {
+            QSet<quint32> lights;
+            QSet<int> dark;
+            QStringList causes, inside;
+            QByteArray print;
+            for (const Left &left : it.value())             // in cue order
+            {
+                lights += left.fixtures;
+                for (auto c = left.colours.constBegin(); c != left.colours.constEnd(); ++c)
+                    print += QByteArray::number(c.key()) + '@' + QByteArray::number(list.cues.at(left.from).id)
+                             + '=' + c.value().toUtf8() + ';';
+                QStringList colours = left.colours.values();
+                colours.removeDuplicates();
+                QStringList cues;
+                for (int c : left.cues)
+                {
+                    dark.insert(c);
+                    cues << doc->showTree()->cueLabel(list, c);
+                }
+                causes << QStringLiteral("%1 (%2)").arg(doc->showTree()->cueLabel(list, left.from),
+                                                        colours.join(QStringLiteral(", ")));
+                inside << tr("Turned on in %1, still on in the dark in: %2")
+                              .arg(causes.last(), cues.join(QStringLiteral(", ")));
+            }
+            QList<quint32> ids = lights.values();
+            std::sort(ids.begin(), ids.end());
+            QStringList names;
+            for (quint32 fid : std::as_const(ids))
+                names << ctx.fixtureName(fid);
+            const int first = *std::min_element(dark.constBegin(), dark.constEnd());
+            QString why = causes.first();
+            if (causes.count() > 1)
+                why = trn("%1 and %n more cue(s)", int(causes.count()) - 1).arg(why);
+            QString msg = trn("%1: the colour ring stays on with the light dark in %n cue(s), first %2. It was "
+                              "turned on in %3 and not turned off.", int(dark.count()))
+                              .arg(ctx.kindsText(ids), ctx.cueText(list, first), why);
+            if (effectiveMoveInBlack(showMib, list.moveInBlack, false))
+                msg += QLatin1Char(' ') + tr("Move in Black won't move these lights early, because the ring is lit.");
+            ReviewFinding f = ReviewContext::make(QStringLiteral("MOV-15"), ReviewFinding::Warning, msg,
+                { QStringLiteral("list:%1").arg(list.id), QStringLiteral("kind:%1").arg(it.key()) },
+                print, QStringLiteral("cue"), QVariantList() << list.cues.at(first).id);
+            f.details << tr("Lights: %1").arg(names.join(QStringLiteral(", "))) << inside;
+            out << f;
+        }
+    }
+}
+
 void mov01(ReviewContext &ctx, QList<ReviewFinding> &out) { walk(ctx, out, 1); }
 void mov02(ReviewContext &ctx, QList<ReviewFinding> &out) { walk(ctx, out, 2); }
 void mov08(ReviewContext &ctx, QList<ReviewFinding> &out) { walk(ctx, out, 8); }
@@ -503,5 +678,10 @@ QList<ShowReview::Check> ShowReviewChecks::moveChecks()
              "round the long way. The turn is stored with the head; Centre the Pan on Stage moves "
              "the seam off the stage (one undo step). When no turn can, turn the head's Facing toward "
              "the stage first. Nothing else changes the turn."), mov14 },
+        { QStringLiteral("MOV-15"), tr("Colour ring left on in the dark"), S::Movement,
+          tr("The ring of LEDs round a head's lens has no dimmer: with the light's own dimmer down it "
+             "still glows, and it keeps its last colour until something changes it. The audience sees "
+             "it in a dark cue, and move in black leaves the head alone because it isn't dark. One "
+             "warning covers every light of the kind."), mov15 },
     };
 }

@@ -917,6 +917,36 @@ QList<Issue> FixtureDefCheck::check(const QLCFixtureDef *def)
             it.value().size() == modes.size() ? QString() : it.value().join(QStringLiteral(", ")),
             it.key());
 
+    // What it says is dangerous (docs/design/HAZARD_MARKS.md)
+    const HazardMarks marks = HazardMarks::declaredBy(def);
+    if (marks.isHazard())
+    {
+        QStringList names, left;
+        foreach (const QLCChannel *ch, channels)
+            if (ch != nullptr)
+            {
+                names << ch->name();
+                if (!marks.allReviewed({ ch->name() }))
+                    left << ch->name();
+            }
+        for (auto it = marks.channels.constBegin(); it != marks.channels.constEnd(); ++it)
+            if (!names.contains(it.key()))
+                add(Issue::Warning, Issue::Hazard, QString(),
+                    QString("The Hazard tab names a channel it does not have: \"%1\".").arg(it.key()));
+        bool unclassed = modes.isEmpty() && HazardMarks::isUnclassedLaser(def, nullptr);
+        foreach (const QLCFixtureMode *mode, modes)
+            unclassed = unclassed || HazardMarks::isUnclassedLaser(def, mode);
+        if (unclassed)
+            add(Issue::Warning, Issue::Hazard, QString(),
+                QStringLiteral("A laser with no laser class: it counts as a hazard until its class is set."));
+        if (!left.isEmpty())
+            add(Issue::Warning, Issue::Hazard, left.first(),
+                left.size() == names.size()
+                    ? QStringLiteral("A hazard with no channel confirmed: all of them stay locked until it is armed.")
+                    : QString("A hazard with channels not confirmed: %1. They stay locked until it is armed.")
+                          .arg(left.join(QStringLiteral(", "))));
+    }
+
     return errors + warnings;
 }
 

@@ -161,6 +161,7 @@ private slots:
     /** The encoders turn the open layer, pending on stage; Record into
      *  Cue keeps it in the cue, one undo step. Nothing open: said. */
     void aBoardRecordsItsTurnsIntoTheCue();
+    void aBoardAimsOneLightOrTheWholeLayer();
     /** Update Cue on a layer only carried in keeps it in the cue it
      *  tracks from; Record makes it this cue's own. */
     void aBoardUpdatesWhereTheCueTracksFrom();

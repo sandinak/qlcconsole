@@ -473,6 +473,14 @@ bool DMXUSB::sendRDMCommand(quint32 universe, quint32 line, uchar command, QVari
     return false;
 }
 
+QString DMXUSB::rdmProblem(quint32 universe, quint32 line) const
+{
+    Q_UNUSED(universe)
+    if (line < quint32(m_outputs.size()))
+        return m_outputs.at(line)->rdmProblem();
+    return QString();
+}
+
 /*****************************************************************************
  * Hotplug
  *****************************************************************************/

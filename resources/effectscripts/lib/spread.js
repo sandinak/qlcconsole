@@ -87,26 +87,43 @@ var SPREAD = (function() {
         return Math.max(0, Math.min(1, frac)) * spread;
     };
 
+    /** Head @p i's partner across the target's line, -1 without one. */
+    S.mirrorOf = function(fixtures, i) {
+        var m = S.num(fixtures[i].mirrorOf, -1);
+        return m >= 0 && m < fixtures.length ? m : -1;
+    };
+
     /** When each head is reached: { at, last } -- at[i] in seconds from
      *  the start (S.arrival() of S.front(), a Float64Array in the heads'
      *  order), last the latest. Worked out again only when the heads'
      *  places (inputs._placesBuilt), how many there are, @p from, @p seed,
      *  @p spread or @p edge change: kept in @p state between ticks, not
-     *  redone a head a tick. */
-    S.arrivals = function(fixtures, inputs, from, seed, spread, edge, state) {
+     *  redone a head a tick.
+     *  @p match (Edge Match: Left and Right): a head and its partner across
+     *  the target's line (fixture.mirrorOf: effect.mirrorPairs) are reached
+     *  together, as one head half way between their two distances with one
+     *  Edge nudge -- so a rig that isn't quite mirrored still matches. Not
+     *  for a front in from stage left or right: that one is meant to reach
+     *  the sides apart. A head with no partner is as without it. */
+    S.arrivals = function(fixtures, inputs, from, seed, spread, edge, state, match) {
+        match = match === true && from !== 3 && from !== 4;
         var n = fixtures.length, built = inputs._placesBuilt;
         var c = state ? state._spreadAt : undefined;
         if (c !== undefined && built !== undefined && c.built === built && c.n === n
-            && c.from === from && c.seed === seed && c.spread === spread && c.edge === edge)
+            && c.from === from && c.seed === seed && c.spread === spread && c.edge === edge
+            && c.match === match)
             return c;
         var reach = S.front(inputs, from);
         var at = new Float64Array(n), last = 0;
         for (var i = 0; i < n; i++) {
-            at[i] = S.arrival(reach(fixtures[i]), i, seed, spread, edge);
+            var m = match ? S.mirrorOf(fixtures, i) : -1;
+            at[i] = m < 0 ? S.arrival(reach(fixtures[i]), i, seed, spread, edge)
+                          : S.arrival((reach(fixtures[i]) + reach(fixtures[m])) / 2,
+                                      Math.min(i, m), seed, spread, edge);
             if (at[i] > last)
                 last = at[i];
         }
-        c = { built: built, n: n, from: from, seed: seed, spread: spread, edge: edge,
+        c = { built: built, n: n, from: from, seed: seed, spread: spread, edge: edge, match: match,
               at: at, last: last };
         if (state && built !== undefined)
             state._spreadAt = c;
@@ -153,6 +170,78 @@ var SPREAD = (function() {
         if (o.r === 0 && o.g === 0 && o.b === 0)
             return { dimmer: 0 };
         return o;
+    };
+
+    /** Answers as numbers (EFFECTSCRIPT_API.md "Answers as numbers"), when
+       the host reads them that way: { keys, values }, a row of r, g, b, w,
+       dimmer a head and NaN for a key the head does not give (all NaN: left
+       to what is under it). Kept in @p state from tick to tick and cleared
+       here. null when the host reads only answer objects, or with no state:
+       then the script answers as ever. For a rig of thousands of heads, an
+       object a head a tick is most of what reading and collecting cost. */
+    S.KEYS = ["r", "g", "b", "w", "dimmer"];
+    S.answers = function(n, state) {
+        if (!state || typeof __packedAnswers === "undefined" || __packedAnswers !== true)
+            return null;
+        var P = state._answers;
+        if (P === undefined || P.values.length !== n * 5) {
+            P = { keys: S.KEYS, values: new Float64Array(n * 5) };
+            state._answers = P;
+        }
+        P.values.fill(NaN);
+        return P;
+    };
+
+    /** Answer @p o (r, g, b, w and dimmer read) as head @p i of @p P. */
+    S.put = function(P, i, o) {
+        var v = P.values, j = i * 5;
+        if (o.r !== undefined) v[j] = o.r;
+        if (o.g !== undefined) v[j + 1] = o.g;
+        if (o.b !== undefined) v[j + 2] = o.b;
+        if (o.w !== undefined) v[j + 3] = o.w;
+        if (o.dimmer !== undefined) v[j + 4] = o.dimmer;
+    };
+
+    /** S.light(), as head @p i of @p P: the same answer, no object. */
+    S.lightInto = function(P, i, f, c, level, levelled, wheel) {
+        var v = P.values, j = i * 5;
+        if (f.heads > 1) {
+            if (f.headRGB === false && !f.headWhite) {
+                v[j + 4] = level;                               // a dimmer pixel
+                return;
+            }
+            var m = levelled ? 1 : level;
+            var r = 0, g = 0, b = 0, w = 0;
+            if (f.headRGB === false) {
+                w = Math.round(Math.max(c.r, c.g, c.b) * m);   // a white pixel
+                v[j + 3] = w;
+            } else {
+                r = Math.round(c.r * m); g = Math.round(c.g * m); b = Math.round(c.b * m);
+                v[j] = r; v[j + 1] = g; v[j + 2] = b;
+            }
+            if (f.hasDimmer && level > 0)
+                v[j + 4] = 1;
+            else if (!f.hasDimmer && !r && !g && !b && !w) {
+                v[j] = NaN; v[j + 1] = NaN; v[j + 2] = NaN; v[j + 3] = NaN;
+                v[j + 4] = 0;               // black hands it back to the look
+            }
+            return;
+        }
+        if (f.hasColorWheel && !f.hasRGB) {
+            v[j] = wheel.r; v[j + 1] = wheel.g; v[j + 2] = wheel.b; v[j + 4] = level;
+            return;
+        }
+        if (f.hasDimmer) {
+            v[j] = c.r; v[j + 1] = c.g; v[j + 2] = c.b; v[j + 4] = level;
+            return;
+        }
+        var k = levelled ? 1 : level;
+        var r2 = Math.round(c.r * k), g2 = Math.round(c.g * k), b2 = Math.round(c.b * k);
+        if (r2 === 0 && g2 === 0 && b2 === 0) {
+            v[j + 4] = 0;
+            return;
+        }
+        v[j] = r2; v[j + 1] = g2; v[j + 2] = b2;
     };
 
     /** A head held dark (the front hasn't reached it, and the effect is

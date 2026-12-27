@@ -86,6 +86,9 @@ public:
     /** The smoothed velocity now, metres a second. */
     QPointF velocity() const;
     bool isActive() const;
+    /** Move the subject in Default though the live cue has a blocking (the
+     *  stick in Design, on a target the cue doesn't move: its home). */
+    void setMovesHome(bool on);
     /** Stop dead (the subject was put somewhere by something else). */
     void stop();
 
@@ -120,6 +123,7 @@ private:
     Scene *m_scene = nullptr;
     quint32 m_targetId = UINT_MAX;
     bool m_registered = false;
+    bool m_movesHome = false;
     int m_moves = 0;
     int m_frames = 0;       ///< MasterTimer frames that stepped this
     int m_framesSeen = -1;  ///< ...as the last mainTick() saw

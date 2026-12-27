@@ -35,10 +35,14 @@ private slots:
     void fanning();
 
     void colorHelpers();
+    void aLevelNeverLandsInASharedStrobe();
+    void aGelNeverLandsInASharedStrobe();
+    void aNoStrobeModifierIsNotLimitedTwice();
 
     void load();
     void loadWrongRoot();
     void save();
+    void earlyGoIsKeptAndOldEffectsStartOver();
     /** Palette folders are type-independent: an older show's type folders
      *  ("Palettes/Color/01-Song/") migrate on load, a saved show is marked so
      *  it never migrates again, and a folder named like a type survives. */
@@ -74,6 +78,9 @@ private slots:
     /** A look can name a ring slot that is no colour (a chase): the ring
      *  plays it, everything else the look's colour; saved with the show. */
     void aLookCanNameARingMacro();
+
+    /** isFollowSpotEffect(): by the script's file name, never its folder. */
+    void aFollowSpotIsToldByItsScript();
 };
 
 #endif

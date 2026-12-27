@@ -194,11 +194,12 @@ QRectF HandProps::bounds(StageTarget::Kind kind, const QPointF &feet, const QPoi
  * The right-click
  ****************************************************************************/
 
-void HandProps::fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &targets, quint32 blocking,
+void HandProps::fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &targets, quint32 shown, quint32 give,
+                         const std::function<void(const QList<quint32> &, const std::function<void(quint32)> &)> &hold,
                          const std::function<void(const std::function<void()> &)> &edit)
 {
     MonitorProperties *props = doc != nullptr ? doc->monitorProperties() : nullptr;
-    if (props == nullptr || targets.isEmpty() || !edit)
+    if (props == nullptr || targets.isEmpty() || !hold || !edit)
         return;
 
     QList<quint32> handProps, people;
@@ -224,21 +225,21 @@ void HandProps::fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &target
     if (!handProps.isEmpty())
     {
         QMenu *held = cm.addMenu(ContextMenu::Kind, tr("Held By"), QStringLiteral("plotHeldBy"));
-        held->setToolTip(tr("Who holds it in %1: it goes where they go").arg(props->blockingName(blocking)));
+        held->setToolTip(tr("Who holds it in %1: it goes where they go").arg(props->blockingName(shown)));
         const StageTarget *first = props->stageTarget(handProps.first());
         quint32 who = UINT_MAX;
-        const StageTarget::Hold now = first->holdIn(blocking, &who);
+        const StageTarget::Hold now = first->holdIn(shown, &who);
         QActionGroup *group = new QActionGroup(held);
-        auto item = [&](const QString &text, StageTarget::Hold hold, quint32 holder, const QString &name) {
+        auto item = [&](const QString &text, StageTarget::Hold how, quint32 holder, const QString &name) {
             QAction *a = held->addAction(text);
             a->setObjectName(name);
             a->setCheckable(true);
-            a->setChecked(now == hold && (hold != StageTarget::Hold::HeldBy || who == holder));
+            a->setChecked(now == how && (how != StageTarget::Hold::HeldBy || who == holder));
             group->addAction(a);
             const QList<quint32> ids = handProps;
-            QObject::connect(a, &QAction::triggered, held, [doc, ids, blocking, hold, holder, edit]() {
-                edit([doc, ids, blocking, hold, holder]() {
-                    HeldProps::setHold(doc->monitorProperties(), ids, blocking, hold, holder);
+            QObject::connect(a, &QAction::triggered, held, [doc, ids, how, holder, hold]() {
+                hold(ids, [doc, ids, how, holder](quint32 set) {
+                    HeldProps::setHold(doc->monitorProperties(), ids, set, how, holder);
                 });
             });
         };
@@ -255,19 +256,19 @@ void HandProps::fillMenu(ContextMenu &cm, Doc *doc, const QList<quint32> &target
        person in this blocking (the candles): one step, one undo. */
     if (!people.isEmpty())
     {
-        QMenu *give = cm.addMenu(ContextMenu::Kind,
+        QMenu *giveMenu = cm.addMenu(ContextMenu::Kind,
                                  people.size() > 1 ? tr("Give Each a Prop") : tr("Give a Prop"),
                                  QStringLiteral("plotGiveProp"));
-        give->setToolTip(tr("A new prop in the hand of each selected person, in %1")
-                             .arg(props->blockingName(blocking)));
+        giveMenu->setToolTip(tr("A new prop in the hand of each selected person, in %1")
+                             .arg(props->blockingName(give)));
         for (StageTarget::Kind k : { StageTarget::Kind::Staff, StageTarget::Kind::Candle })
         {
-            QAction *a = give->addAction(HeldProps::kindName(k));
+            QAction *a = giveMenu->addAction(HeldProps::kindName(k));
             a->setObjectName(QStringLiteral("give%1").arg(StageTarget::kindToString(k)));
             const QList<quint32> ids = people;
-            QObject::connect(a, &QAction::triggered, give, [doc, ids, k, blocking, edit]() {
-                edit([doc, ids, k, blocking]() {
-                    HeldProps::giveEach(doc->monitorProperties(), ids, k, blocking);
+            QObject::connect(a, &QAction::triggered, giveMenu, [doc, ids, k, give, edit]() {
+                edit([doc, ids, k, give]() {
+                    HeldProps::giveEach(doc->monitorProperties(), ids, k, give);
                 });
             });
         }

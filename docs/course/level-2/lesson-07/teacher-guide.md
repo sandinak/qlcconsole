@@ -75,10 +75,11 @@ inside a section.
 
 On the projector:
 
-1. Click **1.0.2 Chorus** → **Sub-cues: + Sub-cue**. Name it `Chorus`;
-   point out it has no layers: it's the chorus as it is, and it plays
-   with GO.
-2. Show the **Advance** row on a sub-cue page.
+1. Click **1.0.2 Chorus** → **Sub-cues: + Sub-cue**. Point out that GO
+   still plays the chorus itself; the new sub-cue, **1.0.2.1**, waits for
+   **Sub GO**.
+2. Show the **Advance** row on a sub-cue page, and **At the end** (Stop
+   or Loop to .1) on the chorus's page.
 3. Leave the stomp and the playing for the students.
 
 ## 3. Hands-on (20 min)
@@ -101,8 +102,8 @@ On the projector:
 
 - "Why don't the lanterns come into the Flash?" (*Sub-cues are
   cue-only: the Flash starts from the chorus's own state.*)
-- "Why is 1.0.2.1 empty?" (*The first sub-cue plays with GO; the stomp
-  must wait for its beat.*)
+- "Why doesn't the stomp come with GO?" (*GO plays the chorus itself;
+  the stomp must wait for its beat, so it's Sub GO.*)
 
 ## 5. The Level 2 check (5 min)
 
@@ -115,7 +116,8 @@ or are given a song; the at-home task starts the song map.
 
 ## Extension (fast groups)
 
-From the handout: a second stomp, **1.0.2.4**, Red, on Sub GO.
+From the handout: a second stomp, **1.0.2.3**, Red, on Sub GO; then
+**At the end: Loop to .1**, so every Sub GO after the last stomps again.
 
 ## At home
 
@@ -127,8 +129,9 @@ tried at 0.25 s; or, on paper, a chorus and its sub-cues. Plus the Level
 
 - **Exit ticket:** 1 — GO goes on to the next main cue (the song moves
   on); Sub GO steps to the next sub-cue of the cue that's playing (an
-  accent inside the section). 2 — the first sub-cue plays with GO, so
-  GO into the chorus played it; that's why it holds nothing new. 3 — it
+  accent inside the section). 2 — nothing: **At the end** is **Stop**,
+  so after the last sub-cue Sub GO does nothing more; set it to **Loop to
+  .1** and the next Sub GO plays 1.0.2.1 Stomp again. 3 — it
   goes on by itself half a second after the stomp has faded in: the
   stomp's end needs no one's timing, so the op's hands are free for the
   next one. 4 — what the sub-cues change doesn't pass on: the next cue
@@ -143,7 +146,7 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 `levelTwoWithTheMouse`, `lessonTwoSevenPlaysTheStomps`,
 `lessonTwoSevenExtension`) on the real app, offscreen: the **+ Sub-cue**
 link on the chorus's page and **More ▾ → + Sub-cue**, the numbers
-1.0.2.1–1.0.2.3 (and 1.0.2.4 for the extension), the names, the drops,
+1.0.2.1–1.0.2.2 (and 1.0.2.3 for the extension), the names, the drops,
 **Advance: Auto-follow after 0.5 s**; then in the Run tab: the chorus
 loaded and GO (the lanterns dark), **Sub GO** (Lantern 1 at full), Stomp
 Out by itself (dark again), and GO to 1.0.2.5 Flash (still dark). The

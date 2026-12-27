@@ -85,6 +85,24 @@ public:
     /** Get the timer tick frequency in Hertz */
     static uint frequency();
 
+    /** The frame rates the engine can run at: those whose frame is a whole
+     *  number of milliseconds (tick() is in ms, and every fade adds it up;
+     *  60 Hz would make each frame 16 ms and every fade 4% slow). */
+    static QList<uint> frameRates();
+    /** The rates Settings ▸ Advanced ▸ Engine offers (a subset of
+     *  frameRates()). */
+    static QList<uint> offeredFrameRates();
+    /** @p hz, or the nearest of frameRates() (50 for 0). */
+    static uint snapFrameRate(uint hz);
+    /** This computer's frame rate (QSettings mastertimer/frequency, snapped):
+     *  what the engine runs at from its next start. */
+    static uint savedFrameRate();
+    static void setSavedFrameRate(uint hz);
+    /** Whether the timer thread asks for real-time scheduling (QSettings
+     *  mastertimer/realtime, on unless turned off): from its next start. */
+    static bool realtimeWanted();
+    static void setRealtimeWanted(bool on);
+
     /** Get the length of one timer tick in milliseconds */
     static uint tick();
 
@@ -158,7 +176,8 @@ public:
         SchedulingUnknown = 0,  ///< the thread has not started yet
         SchedulingNormal,       ///< ordinary priority: no real-time mechanism here
         SchedulingRefused,      ///< real-time asked for, refused by the system
-        SchedulingRealtime      ///< real-time granted
+        SchedulingRealtime,     ///< real-time granted
+        SchedulingOff           ///< real-time turned off on this computer (realtimeWanted())
     };
 
     /** The timer thread's scheduling, as of its last start. */
@@ -185,6 +204,7 @@ private:
 
     /** The tests drive ticks by hand; a friend instead of a test-side
      *  `#define private public`, which breaks standard headers. */
+    friend class SteppedShow;       // the tests' hand-stepped clock
     friend class PadRun_Test;
     friend class SystemTuning_Test;
     friend class ShowTree_Test;
@@ -192,6 +212,7 @@ private:
     friend class PixelBoxes_Test;
     friend class SurfaceSim_Test;   // the surface simulator's (docs/dev/SURFACE_TESTS.md)
     friend class SurfacePages_Test;
+    friend class XTouchOne_Test;
     friend class PadSim_Test;
     friend class PmjSim_Test;
     friend class UniverseSched_Test;  // the matrix share, ticked by hand

@@ -34,6 +34,7 @@
 #include <QLabel>
 
 #include "whyonpanel.h"
+#include "helpbrowser.h"
 #include "previewkeep.h"
 #include "virtualconsole.h"
 #include "showtreecontroller.h"
@@ -341,6 +342,14 @@ WhyOnPanel::WhyOnPanel(Doc *doc, QWidget *parent)
     m_list->setToolTip(tr("What sets this light now, top-down: the highest layer first. Click a line to go there."));
     root->addWidget(m_list, 1);
 
+    // The order the lines are in, on one page.
+    QLabel *rules = new QLabel(QStringLiteral("<a href=\"what-wins.md\">%1</a>")
+                                   .arg(tr("What wins over what?").toHtmlEscaped()), this);
+    rules->setObjectName(QStringLiteral("whyOnRules"));
+    rules->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(rules, &QLabel::linkActivated, this, [](const QString &topic) { HelpBrowser::open(topic); });
+    root->addWidget(rules);
+
     QHBoxLayout *bar = new QHBoxLayout;
     m_plain = new QCheckBox(tr("Plain words"), this);
     m_plain->setObjectName(QStringLiteral("whyOnPlain"));
@@ -350,8 +359,8 @@ WhyOnPanel::WhyOnPanel(Doc *doc, QWidget *parent)
     bar->addWidget(m_plain);
     m_follow = new QCheckBox(tr("Follow selection"), this);
     m_follow->setObjectName(QStringLiteral("whyOnFollow"));
-    m_follow->setToolTip(tr("Move to the light selected in the plot, the Rig Overview, the Fixture "
-                            "Manager or the Workbench as you select it"));
+    m_follow->setToolTip(tr("Move to the light selected in the plot, the Rig Overview, the Fixtures "
+                            "tab or the Workbench as you select it"));
     m_follow->setChecked(followSelection());
     bar->addWidget(m_follow);
     bar->addStretch(1);
@@ -454,7 +463,7 @@ void WhyOnPanel::refresh()
     if (m_fixtureId == Fixture::invalidId() && m_address < 0)
     {
         m_subject->setText(actionText());
-        m_headline->setText(tr("Select a light (in the plot, the Rig Overview, the Fixture Manager or "
+        m_headline->setText(tr("Select a light (in the plot, the Rig Overview, the Fixtures tab or "
                                "the Workbench), then press %1.")
                             .arg(shortcut().toString(QKeySequence::NativeText)));
     }

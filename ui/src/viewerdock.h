@@ -57,6 +57,10 @@ public:
     VideoViewer *viewer() const { return m_viewer; }
     QString label() const { return m_label; }
 
+    /** @p w on its bar, after the title and before ⧉ and × (the page's own
+     *  controls: the Timeline's Rig) */
+    void addBarWidget(QWidget *w);
+
     /** The title bar's text (what is shown, or the label) */
     void setTitle(const QString &text);
     QString title() const;
@@ -94,6 +98,7 @@ private:
     QString m_label;
     /** The bar and the viewer: what moves between the page and the window */
     QWidget *m_body;
+    QWidget *m_bar;
     QLabel *m_title;
     QToolButton *m_breakButton;
     QToolButton *m_hideButton;

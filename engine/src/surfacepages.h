@@ -206,6 +206,7 @@ private:
         QString profile;
         QString identity;
         SurfaceLayout layout;
+        bool here = true;               //!< plugged in; not: its pages are only drawn and set up
         PageSet set;
         int page = 0;
         QHash<quint32, int> last;       //!< a knob's last position (MIDI 0-127)

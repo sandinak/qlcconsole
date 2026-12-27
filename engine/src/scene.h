@@ -29,6 +29,7 @@
 #include <QSet>
 
 #include "genericfader.h"
+#include "palettefade.h"
 #include "fadechannel.h"
 #include "scenevalue.h"
 #include "scenetransition.h"
@@ -404,19 +405,24 @@ public:
      *  FadeFollow (only on an effect: a Show Tree effect that follows its
      *  cue) is the fade this scene is started / stopped with. */
     static constexpr int FadeFollow = -2;
-    struct PaletteFade
-    {
-        int fadeInMs = -1;
-        int fadeOutMs = -1;
-        bool isEmpty() const { return fadeInMs == -1 && fadeOutMs == -1; }
-    };
+    using PaletteFade = ::PaletteFade;
 
+    /** The fade in / out times alone: its wait and its curve stay. */
     void setPaletteFade(quint32 paletteId, int fadeInMs, int fadeOutMs);
+    /** All of a look's timing: times, wait and curve. */
+    void setPaletteFade(quint32 paletteId, const PaletteFade &fade);
+    PaletteFade paletteFade(quint32 paletteId) const;
 
     /** The per-look fade-in / fade-out override for @a paletteId in ms, or -1
      *  if none is set for that direction. */
     int paletteFadeIn(quint32 paletteId) const;
     int paletteFadeOut(quint32 paletteId) const;
+
+    /** How each pan and tilt its looks set comes in when it starts on
+     *  @p fadeIn and @p shape: that look's own time, wait and curve where it
+     *  has them (EffectInstance::upKey(fixture, channel) -> as played, in
+     *  ms). @p beatMs: the scene's times are in beats of that; 0: in ms. */
+    QHash<quint64, PaletteFade> positionFades(uint fadeIn, int shape, int beatMs = 0) const;
 
     /** Snapshot of all per-palette fade overrides, keyed by palette id. Only
      *  palettes with an explicit override in either direction appear. */
@@ -472,6 +478,12 @@ public:
     LayoutSpan layoutSpan(quint32 paletteId) const;
     QHash<quint32, LayoutSpan> layoutSpans() const;
 
+    /** An effect runs across all this scene lights as the rig stands on the
+     *  plot, seen this way: a cue's layer on a Stage Group, whose lights
+     *  are in no fixture group. Set before it runs. NoPlotView unless set. */
+    void setPlotView(FixtureGroup::PlotView view) { m_plotView.store(int(view)); }
+    FixtureGroup::PlotView plotView() const { return FixtureGroup::PlotView(m_plotView.load()); }
+
     /** The fixtures look @a paletteId lays out over, once each and in look
      *  order: its span's (else the scene's own) groups' members, then its
      *  fixtures, less the ones it leaves out. */
@@ -487,10 +499,27 @@ public:
     void layoutFixtures(quint32 paletteId, QList<quint32> &into) const;
     void writtenFixtures(quint32 paletteId, QList<quint32> &into) const;
 
+    /** Where an effect of this scene takes a left-out fixture's base level
+     *  from (owner 2026-12-18): the scenes of the same cue that light it
+     *  instead -- a child layer's, a lower overlapping layer's. A dimmer
+     *  effect then scales that light's own level, not this scene's look
+     *  it leaves out. Several when the scene plays in several cues (it
+     *  tracks on): EffectInstance takes the last one that is running.
+     *  Set by the Show Tree's bake, and again as a show is opened
+     *  (ShowTreeController::learnLayerScenes()); never saved and not part of what the
+     *  scene plays (a child's new level doesn't make the parent a new
+     *  scene, so its effect plays on); any thread (m_bindingsMutex). */
+    void addBaseScene(quint32 fixtureId, quint32 sceneId);
+    QList<quint32> baseScenes(quint32 fixtureId) const;
+    QHash<quint32, QList<quint32> > baseScenes() const;
+
 private:
     /** Both guarded by m_bindingsMutex. */
     QHash<quint32, QList<quint32> > m_excluded;
     QHash<quint32, LayoutSpan> m_layoutSpans;
+    std::atomic<int> m_plotView{int(FixtureGroup::NoPlotView)};
+    /** addBaseScene(); m_bindingsMutex. */
+    QHash<quint32, QList<quint32> > m_baseScenes;
 
 private:
     QList<quint32> m_palettes;
@@ -530,6 +559,10 @@ public:
     void writeDMX(MasterTimer *timer, QList<Universe*> ua) override;
 
 private:
+    /** The channels a flash writes: baked values, then the looks on top, as
+     *  write() lays them out. Caller holds m_valueListMutex. */
+    QList<SceneValue> flashValuesLocked() const;
+
     bool m_flashOverrides;
     bool m_flashForceLTP;
     /** Show only: the stamp of the hand that pressed the flash */
@@ -559,6 +592,20 @@ public:
     void setEditOverride(bool on);
     bool editOverride() const;
 
+    /** The scene comes and goes at once: no fade of its own, of a look's or
+     *  of a transition, in or out, and its effects start and end with it (a
+     *  persistent one is not kept). For Replay in Design, which puts the
+     *  stage back to the look before a cue and then plays the cue
+     *  (ShowTreeController::replay()). Any thread; read as the scene starts
+     *  and as it stops. */
+    void setSnap(bool on) { m_snap = on; }
+    bool snap() const { return m_snap; }
+
+    /** The edit's preview (setEditOverride()) plays each look's own wait
+     *  too, as a GO does: Replay again. Read as the scene starts. */
+    void setPlayWaits(bool on) { m_playWaits = on; }
+    bool playWaits() const { return m_playWaits; }
+
     /** Put this scene's faders on top of the others at their priority, so
      *  it wins an LTP channel it shares with a scene that started after it.
      *  A cue list does this for its cue's members, in the cue's order, when
@@ -566,6 +613,17 @@ public:
      *  would otherwise stay under the ones the cue started (a cue that
      *  mixes, docs/design/SHOW_TREE_DESIGN.md). DMX thread. */
     void raiseFaders(QList<Universe *> ua);
+    /** raiseFaders() at the next few writes, from any thread: a scene
+     *  started this moment asks for its faders a write or two from now. A
+     *  previewed hit's, when the cue under it starts after it. */
+    void requestRaise() { m_raiseWrites = 4; }
+
+    /** A hit's scene with a colour and no intensity (Collection::preRun()):
+     *  on a light with no dimmer of its own a colour alone is a level, full.
+     *  Here it is not: a light nothing but the hit's own scenes @a hitScenes
+     *  has up stays dark, and takes the colour once something lights it. Set
+     *  before each start; over as the scene stops. */
+    void setColourOnly(bool on, const QSet<quint32> &hitScenes = QSet<quint32>());
 
 private:
     /** Bring the faders in line with setEditOverride(). Under
@@ -577,15 +635,28 @@ private:
     bool overrideWanted() const;
 
     std::atomic<bool> m_editOverride { false };
+    std::atomic<bool> m_snap { false };
+    std::atomic<bool> m_playWaits { false };
+    std::atomic<int> m_raiseWrites { 0 };   //!< requestRaise(): writes left
     bool m_editOverrideApplied = false;   //!< what the faders were built with
     /** Played by an override hit (its fadePriority() is
      *  Universe::HitOverride as its faders are built): they mix over what
      *  plays (GenericFader::startOverrideMix) and are let go of back to it. */
     bool m_hitOverrideApplied = false;
 
+    /** setColourOnly(), under m_valueListMutex: whose scenes don't count as
+     *  light, and what waits for a light to be lit (value, fade in). */
+    bool isUnlit(const QList<Universe *> &ua, quint32 fixtureId) const;
+    bool m_colourOnly = false;
+    QSet<quint32> m_colourOnlyScenes;
+    QHash<quint32, QList<QPair<SceneValue, PaletteFade> > > m_unlit;
+
 private:
     /** Internal helper method to abtract Scene value processing */
-    void processValue(MasterTimer *timer, QList<Universe*> ua, uint fadeIn, SceneValue &scv);
+    void processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteFade &fade, SceneValue &scv);
+    /** Look @p paletteId's fade in as it plays now: its own time, wait and
+     *  curve where set in @p set, else @p fadeIn and @p shape. */
+    static PaletteFade playedFadeIn(const PaletteFade &set, uint fadeIn, int shape);
 
     /** Check whether a fade out is needed and cleanup faders */
     void handleFadersEnd(MasterTimer* timer);

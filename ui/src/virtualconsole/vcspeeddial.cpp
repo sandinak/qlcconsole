@@ -234,6 +234,8 @@ bool VCSpeedDial::copyFrom(const VCWidget* widget)
 
     setFunctions(dial->functions());
     setSpeedMaster(dial->speedMaster());
+    if (dial->speedMaster() < 0)
+        m_dial->setValue(dial->m_dial->value());
     setAbsoluteValueRange(dial->absoluteValueMin(), dial->absoluteValueMax());
     setVisibilityMask(dial->visibilityMask());
     setResetFactorOnDialChange(dial->resetFactorOnDialChange());

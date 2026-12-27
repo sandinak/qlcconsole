@@ -22,6 +22,7 @@
 
 #include <QByteArray>
 #include <QVariant>
+#include <QMutex>
 #include <QThread>
 #include <atomic>
 
@@ -126,8 +127,26 @@ private:
     /** Extract the widget's unique serial number (printed on the bottom) */
     bool extractSerial();
 
+    /** Read the firmware version (Get Widget Parameters, label 3) */
+    bool extractFirmware();
+
+public:
+    /** The firmware version as the widget gave it (MSB.LSB, e.g. 0x012C
+     *  for 1.44); 0 when it didn't say */
+    quint16 firmwareVersion() const { return m_firmware; }
+
+    /** "1.44" for 0x012C */
+    static QString firmwareText(quint16 version);
+
+    /** An Enttec USB Pro (not a Mk2, not a DMXKing) with Enttec's DMX-only
+     *  firmware: 1.x. Enttec's API: the DMX-only firmware takes every
+     *  message but Send RDM (label 7), Send RDM Discovery Request (label
+     *  11) and receive RDM; the DMX/RDM firmware is 2.x (2.4). */
+    bool dmxOnlyFirmware() const;
+
 private:
     QString m_proSerial;
+    quint16 m_firmware = 0;
 
     /************************************************************************
      * Input
@@ -174,14 +193,30 @@ private:
 
     int readData(QByteArray &payload, bool &isMIDI, int RDM = None);
 
+    /** Bytes received and not yet handed out: this widget's only (an
+     *  incomplete packet waits here for the rest) */
+    QByteArray m_readBuffer;
+
 private:
-    /** Flag that indicates if the input/output thread is running */
-    bool m_isThreadRunning;
+    /** Whether the input/output thread is to run: set by open(), not by the
+     *  thread as it starts, so a stopThread() in between holds */
+    std::atomic<bool> m_isThreadRunning;
 
     /** Exchange queue between the main thread and
      *  the input/output thread to perform synchronous
      *  operations and guarantee thread safety */
     QList<InterfaceAction> m_actionsQueue;
+
+    /** The lines (and whether as input) opened and not closed since,
+     *  whether or not the thread has got to opening them */
+    QList<QPair<quint32, bool> > m_wantedLines;
+
+    /** Guards m_actionsQueue and m_wantedLines. Never held while the device
+     *  is used or the thread waited for. */
+    mutable QMutex m_actionsMutex;
+
+    void queueAction(const InterfaceAction &action);
+    bool isWanted(quint32 line, bool input) const;
 
     /********************************************************************
      * RDM
@@ -192,6 +227,9 @@ public:
 
     /** @reimp */
     bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params) override;
+
+    /** @reimp */
+    QString rdmProblem() const override;
 
 signals:
     void rdmValueChanged(quint32 universe, quint32 line, QVariantMap data);

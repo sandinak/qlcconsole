@@ -6,6 +6,8 @@ permalink: /class/1-4/
 nav_exclude: true
 search_exclude: true
 today: "Give each cue its timing from the music, then play the song with **GO** and watch the fades happen."
+next: 1-5
+next_title: "Lesson 1.5: Calling and running the show"
 files: [lesson-1-4-start.qlcc]
 app: true
 words:
@@ -53,7 +55,7 @@ To enter a time: click the box, **⌘A**, type the number, press
    ![The Scream's timing](../../images/lesson-1-4/cue-timing.png)
 
 7. Click **1.0.4 Solo**; set **Fade in** to **3**.
-8. Click **Spring Show** in the tree, then the **Run** tab (⇧⌘7). The
+8. Click **1.0.0 Pose**, so GO starts there, then **Spring Show** in the tree, then the **Run** tab (⇧⌘7). The
    **Timing** column reads *fade 3s*, *fade 2s*, nothing, *follow 2s*,
    *fade 3s*. (Clicking cues shows them instantly; fades play only with
    GO.)
@@ -68,7 +70,8 @@ To enter a time: click the box, **⌘A**, type the number, press
 12. Press **Stop**.
 13. **File ▸ Save As** → `Lesson1-4-yourname.qlcc`.
 
-**Stuck?** GO starts in the middle: **Stop**, then GO starts from 1.0.0.
+**Stuck?** GO starts in the middle: **Stop**, then **⇧**-click **Back** and GO starts
+from 1.0.0.
 The Solo never follows: the Scream's **Next cue plays on** must read
 **Auto-follow after 2.00 s**, not **GO**.
 

@@ -19,6 +19,7 @@
 
 #include <QApplication>
 #include <QPointer>
+#include <QTimer>
 #include <QWidget>
 #include <QEvent>
 
@@ -27,12 +28,26 @@
 namespace
 {
 int s_kept = 0;
+int s_tied = 0;
 QPointer<QObject> s_watcher;
 
 class ShowWatcher final : public QObject
 {
 public:
     using QObject::QObject;
+
+    /** Tying a window puts it on the screen, so not before Qt has: once the
+     *  event loop runs again, which an exec() does at once. */
+    static void tieOnceShown(QWidget *w, QWidget *under)
+    {
+        QPointer<QWidget> below(under);
+        QTimer::singleShot(0, w, [w, below]() {
+            if (below == nullptr || !w->isVisible() || !below->isVisible())
+                return;
+            ++s_tied;
+            WindowSpace::keepAbove(w, below);
+        });
+    }
 
     bool eventFilter(QObject *obj, QEvent *e) override
     {
@@ -47,6 +62,8 @@ public:
                 ++s_kept;
                 WindowSpace::keepOnParentSpace(w);
             }
+            if (QWidget *under = WindowSpace::opensOver(w))
+                tieOnceShown(w, under);
         }
         return false;
     }
@@ -57,6 +74,27 @@ bool WindowSpace::staysWithParent(const QWidget *w)
 {
     return w != nullptr && w->isWindow() && w->windowType() == Qt::Dialog
            && w->parentWidget() != nullptr;
+}
+
+QWidget *WindowSpace::opensOver(const QWidget *w)
+{
+    if (w == nullptr || !w->isWindow() || !w->isModal()
+        || (w->windowType() != Qt::Dialog && w->windowType() != Qt::Sheet))
+        return nullptr;
+    // Shown as macOS's own panel (a question, a file dialog): it isn't on
+    // the screen itself.
+    if (w->testAttribute(Qt::WA_DontShowOnScreen))
+        return nullptr;
+    // At its Show event a dialog is not the active modal one yet.
+    QWidget *under = QApplication::activeModalWidget();
+    if (under == w || under == nullptr || !under->isVisible())
+        return nullptr;
+    return under;
+}
+
+int WindowSpace::tiedCount()
+{
+    return s_tied;
 }
 
 void WindowSpace::install()
@@ -79,6 +117,16 @@ int WindowSpace::keptCount()
 
 #ifndef Q_OS_MACOS
 bool WindowSpace::keepOnParentSpace(QWidget *)
+{
+    return false;
+}
+
+bool WindowSpace::keepAbove(QWidget *, QWidget *)
+{
+    return false;
+}
+
+bool WindowSpace::isAbove(QWidget *, QWidget *)
 {
     return false;
 }

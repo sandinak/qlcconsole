@@ -12,8 +12,9 @@ qlcconsole releases are published to
   (`build-v4`).
 - **Raspberry Pi (arm64)** — a `.deb` built on the Pi 5 by
   `platforms/linux/make-pi-deb.sh --remote rpi5` (recipe and install check in
-  [RASPI.md](RASPI.md)). Built by hand, **not** attached by `make attach` or
-  CI; decided (can change): a .deb, since the Pi's apt carries Qt 6.8.2.
+  [RASPI.md](RASPI.md)): `make pi`. **Internal**: built and checked with
+  every release, never published until the owner says so (2026-12-23);
+  `make attach` refuses it. A .deb, since the Pi's apt carries Qt 6.8.2.
 
 The Windows and Linux files are downloaded from the CI run of the release
 commit and attached afterwards with `make attach` (step 5 below).
@@ -69,7 +70,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make check` — `./check-all.sh`, the unit-test gate. `make quick` / `make strict`
   are its partial runs (one leg with the -Werror set; `strict` adds the
   Release leg); on ender, run them through the pool (`--remote`).
-- `make rc HOSTS="dink kronk local"` — a **test build**, not a release:
+- `make rc HOSTS="dink evoms local"` — a **test build**, not a release:
   `platforms/macos/make-rc.sh` checks the tree is committed and holds
   origin/main as GitHub has it now (`tools/gitsync.sh fetch`; `ALLOW_BEHIND=1`
   overrides), builds the app (`package-local.sh` with `NO_DMG=1`; `ARCH=native`
@@ -77,15 +78,19 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
   sign-notarize.sh`: steps 0-3, no Apple round trip) and installs it as
   `/Applications/qlcconsole.app` on each host (`install-test-app.sh`: ditto zip
   over ssh, codesign verified there, the old one kept as
-  `/Applications/qlcconsole.app.prev`, refused while qlcconsole runs there).
+  `/Applications/qlcconsole-prev.noindex/qlcconsole-<build>.app.prev`, refused while qlcconsole runs there).
   A host is a `gate-hosts.conf` name, an ssh destination, or `local`. Not
   notarized and never published: a copy over ssh carries no quarantine flag,
   so Gatekeeper never looks at it. `make install-test HOSTS=…` installs the
   current `~/qlcconsole.app` again (another Mac, after a reboot).
+- `make bench-rc HOSTS=…` — a **bench build** of HEAD installed BESIDE the
+  real app, as `/Applications/qlcconsole X-Touch bench.app`, with its own
+  settings, user folder, bundle id and name (`-DQLC_BENCH_SUFFIX`;
+  [BENCH_APP.md](BENCH_APP.md)). It never touches `qlcconsole.app`.
 - `make dmg` — `platforms/macos/make-release.sh`: `package-local.sh` +
   `sign-notarize.sh` on a committed HEAD, then `dist/SHA256SUMS` and a
   Gatekeeper check. It **replaces `~/qlcconsole.app`**, keeping the old one
-  as `~/qlcconsole.app.prev`, and leaves `/Applications` alone (open the DMG
+  as `~/qlcconsole-prev.noindex/qlcconsole-<build>.app.prev`, and leaves `/Applications` alone (open the DMG
   and drag to update that one). No gate, no tag, nothing published. The DMG
   is made without driving Finder (`create-dmg --skip-jenkins`: a plain
   window, no background layout); `DMG_FINDER=1` brings back the laid-out
@@ -143,7 +148,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make release` — **public**: a full GitHub release (Stable channel: every
   user is offered it), titled "qlcconsole <VERSION>".
 - `make attach FILES="…"` — **public**: add files (CI's Windows installer
-  and AppImage) to the v<VERSION> release, and their lines to its
+  and AppImage; it refuses the Pi .deb) to the v<VERSION> release, and their lines to its
   `SHA256SUMS` (re-uploaded). Asks you to type `attach`.
 
 `make beta` and `make release` run `platforms/macos/publish.sh`:
@@ -223,6 +228,15 @@ Steps:
    idle machine. `make beta` / `make release` refuse to publish without
    `perf=0` for HEAD in `build-perf/guard-result.txt` (`PERF_WAIVE="reason"`
    publishes anyway; say why in the notes). A regression is a release bug.
+   Any quiet pool Mac with its own baseline can answer instead: `make
+   perf-remote HOST=newaudio` runs the same guard there on HEAD and brings
+   back `build-perf/guard-result-newaudio.txt`, which the release accepts
+   (decided 2026-12-20: ender kept the light real-time loads on its
+   efficiency cores at any priority and failed 0.6.0, which was faster
+   than the baseline's commit side by side). Baselines today: ender
+   (`macos-apple-m4-max-10p4e`) and newaudio (`macos-apple-m4-pro-8p4e`),
+   both from 166783e67. A Mac with none: `make perf-record` on the commit
+   in ender's baseline's `# rev:` line, then commit the file with the reason.
    Then `make perf-history-commit` (merges the nightly's rows into
    `docs/perf-data/history.csv` and commits that file; it never pushes) and
    `python3 -I tools/perf/plot.py trends` for the charts
@@ -260,7 +274,7 @@ Steps:
    `release/0.1.0`) to `main`; release from `main`. Push it, so CI builds
    the Windows installer and the AppImage from that commit.
    Test the release commit on our own Macs while the rest goes on: `make rc
-   HOSTS="dink kronk"` (signed, not notarized; the hardware bench runs on it).
+   HOSTS="dink evoms"` (signed, not notarized; the hardware bench runs on it; evoms replaced kronk as the show Mac, 2026-12-15).
    Only the DMG that gets published waits on Apple.
 4. `DRYRUN=1 make beta` (or `make release`) to read the plan and notes,
    then `make beta` / `make release` (above). It runs the gate, builds,
@@ -296,6 +310,10 @@ Steps:
    `release-check-linux` results (or run the checks yourself, below): any
    FAIL there is a release bug.
 6. Sanity-check the release page, then announce it.
+7. `make pi REV=vX.Y.Z` (about 40 min on the Pi 5): builds the Raspberry Pi
+   package from the tag and checks it there. Keep the `.deb` from `dist/`
+   internal; don't attach it. A failure is a bug to fix in the next
+   release, not a reason to hold this one.
 
 `make beta` / `make release` / `make attach` push a tag and publish on
 GitHub — real, visible actions, and the in-app updater offers the result
@@ -585,6 +603,18 @@ every Mac is busy or down; the Pi never. The conf columns `use`
 are in the file's header. `make pool-status` lists the Macs, the Linux host
 and the Pi with load, free disk and lock. Hosts are always probed by the
 address in the conf, never a `.local` name.
+
+`qlc-gate-aws` is an EC2 instance and costs money while it runs, so it is up
+only when needed (`platforms/macos/gate-ec2.sh`). The conf names its instance
+id; its address is looked up each time, and ssh goes through a house host (ender may
+be out on a VPN; the instance lets in only the house). While it runs it is picked first; when
+it is stopped, a gate starts it only if no other Linux host is free, and takes
+whichever is ready first. Starting needs a valid `aws login` on the Mac; when
+that has expired the gate says so and uses the other hosts. It stops itself
+after 15 minutes without a gate: a systemd timer on the instance, put there
+by `gate-ec2.sh install SPEC`, so no login or awake Mac is needed for that.
+`make pool-status` shows its state and idle minutes; starts are logged in
+`~/gates/aws.log` here, stops in the same file there.
 
 The Pi (`pi`, explicit only): 4 cores, no ccache, and a 29 GB card that runs
 nearly full; a run refuses to start with under 2.5 GB free

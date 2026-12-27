@@ -20,7 +20,9 @@ include_ui_header(${module_name})
 # The real HID plugin, loaded as the app loads it (with a virtual DS4).
 add_dependencies(${module_name} hidplugin)
 target_compile_definitions(${module_name} PRIVATE
-    QLC_HID_PLUGIN_FILE="$<TARGET_FILE:hidplugin>")
+    QLC_HID_PLUGIN_FILE="$<TARGET_FILE:hidplugin>"
+    # The show's step bar (the copy spreadeffects_test keeps).
+    FOLLOWSPOTCUE_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/test/spreadeffects/data/")
 
 target_link_libraries(${module_name} PRIVATE
     Qt6::Core

@@ -38,14 +38,16 @@ network. The **Rig Overview** (View → Rig Overview, ⇧⌘R) is the stage.
 | **… Step N Top SR / SL** | 24 | two bars on top of each riser unit, lighting up | pixel bar (colour + white), colour only |
 | **SR/SL Truss Wash 1–2** | 4 | on the trusses, facing out over the stage | pixel box (XL-450: RGB + white pixels), colour only |
 | **SR/SL Truss Cyc 1–2** | 4 | on the trusses, facing the cyc | pixel box (XL-450), colour only |
-| **SR/SL Truss Spot 1–2** | 4 | top of each truss | moving spot with a colour ring |
+| **SR/SL Truss Spot 1–2** | 4 | top of each truss | moving spot with a colour ring (the ring's channel is set to HTP with Can fade off, so it goes out in a cue that doesn't colour it) |
 | **SR/SL AT Spot** | 2 | the audience towers | moving spot (for soloists), with a dimmer and a shutter |
 | **SR/SL AT Wash 1–2** | 4 | the audience towers | moving wash, with a dimmer |
 | **UST 1–8** | 8 | upstage, standing along the top riser | two-arm moving beam |
 | **Lantern 1–6** | 6 | hanging from the trusses (one on AT1) | LED lantern |
 
 "Colour only" lights have no dimmer of their own: a colour plays at full
-and a level dims the colour.
+and a level dims the colour. They take a level the same way as every
+other light: a Dimmer look, a fader riding their layer, the X-Touch's
+strip. The colour stays the colour; the level is the Dimmer.
 
 ## Groups (Library → All → Groups)
 

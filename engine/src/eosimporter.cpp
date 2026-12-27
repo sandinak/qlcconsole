@@ -796,6 +796,7 @@ bool EosImporter::build(const EosShowData &data, Doc *doc, const EosFixtureMappe
         }
 
         QHash<int, ParamState> state;
+        QList<QPair<int, QString> > linked;     // a step and the cue it links to
         for (int i = 0; i < cl.cues.count(); ++i)
         {
             const EosCue &cue = cl.cues.at(i);
@@ -842,10 +843,27 @@ bool EosImporter::build(const EosShowData &data, Doc *doc, const EosFixtureMappe
                 ++delays;
             if (!cue.link.isEmpty())
             {
-                ++links;
-                linkLines << QObject::tr("cue %1 → %2").arg(number, cue.link);
+                linked << qMakePair(chaser->stepsCount() - 1, cue.link);
             }
             result.cuesParsed++;
+        }
+        // Links to a cue of this list, which are the cue's own Link here.
+        for (const QPair<int, QString> &link : std::as_const(linked))
+        {
+            QString to = link.second;
+            if (to.startsWith(QStringLiteral("%1/").arg(cl.number)))
+                to = to.section(QLatin1Char('/'), 1);
+            const int at = to.contains(QLatin1Char('/')) ? -1 : chaser->findCue(displayNumber(to));
+            const ChaserStep *target = at < 0 || at == link.first ? nullptr : chaser->stepAt(at);
+            if (target == nullptr)
+            {
+                ++links;
+                linkLines << QObject::tr("cue %1 → %2").arg(chaser->stepCue(link.first), link.second);
+                continue;
+            }
+            ChaserStep step(*chaser->stepAt(link.first));
+            step.linkTo = target->fid;
+            chaser->replaceStep(step, link.first);
         }
         result.chasers << chaser->id();
         result.cueListsParsed++;
@@ -854,8 +872,8 @@ bool EosImporter::build(const EosShowData &data, Doc *doc, const EosFixtureMappe
         result.warnings << QObject::tr("%n cue(s) have a delay; delays are not carried (the fade starts "
                                        "at GO).", "", delays);
     if (links > 0)
-        result.warnings << QObject::tr("%n cue(s) link elsewhere; links are not carried, the list plays in "
-                                       "cue order: %1", "", links).arg(linkLines.mid(0, 6).join(QStringLiteral(", ")));
+        result.warnings << QObject::tr("%n cue(s) link to another cue list, or to a cue that isn't in the "
+                                       "file; those links are not carried: %1", "", links).arg(linkLines.mid(0, 6).join(QStringLiteral(", ")));
     if (earlyFollows > 0)
         result.warnings << QObject::tr("%n cue(s) follow on before their own fade ends; the next cue now "
                                        "starts when the fade is done.", "", earlyFollows);

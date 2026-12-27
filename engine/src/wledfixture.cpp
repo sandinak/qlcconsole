@@ -211,12 +211,31 @@ WledFixture::UniverseSpan WledFixture::universeSpan(int leds, bool rgbw, quint32
 
 bool WledFixture::sendsUniverses(const Fixture *fx)
 {
-    /* Every transport this show has today sends 512-channel universes
-       (DMX, Art-Net, sACN; the WLED JSON output reads its fixture's channels
-       out of one). A DDP output -- WLED's own pixel protocol, no universes --
-       is where this would answer false. */
-    Q_UNUSED(fx)
-    return true;
+    /* DMX, Art-Net and sACN send 512-channel universes (and the WLED JSON
+       output reads its fixture's channels out of one). DDP -- WLED's own
+       pixel protocol -- has no universes: the LEDs go as one run, by byte
+       offset, so a pixel WLED sent that way has no gaps. */
+    return !sendsDdp(fx);
+}
+
+bool WledFixture::sendsDdp(const Fixture *fx)
+{
+    return fx != nullptr && fx->connection() == Fixture::Network
+           && fx->transport() == Fixture::DdpTransport;
+}
+
+bool WledFixture::runCrossesUniverses(int leds, bool rgbw, quint32 address, bool universes)
+{
+    if (universes)
+        return universeSpan(leds, rgbw, address).leds.size() > 1;
+    // One run: past the end of its first universe it reaches the next.
+    return (address % 512) + quint32(leds) * (rgbw ? 4u : 3u) > 512;
+}
+
+int WledFixture::ddpUniverseCount(int leds, bool rgbw)
+{
+    const int channels = qBound(1, leds, MaxPixels) * (rgbw ? 4 : 3);
+    return (channels + 511) / 512;
 }
 
 int WledFixture::universeCount(const Fixture *fx)
@@ -374,12 +393,11 @@ bool WledFixture::applyPixels(Fixture *fx, const QLCFixtureDef *like, int leds, 
     if (like == nullptr)
         return false;
     const bool universes = sendsUniverses(fx);
-    const UniverseSpan span = universeSpan(leds, rgbw, fx->address());
     QLCFixtureDef *def = pixelDefinition(like, leds, rgbw, universes ? int(fx->address()) : -1);
     if (like == fx->fixtureDef() && isPixelDefinition(like))
         def->modes().first()->setPhysical(fx->fixtureMode()->physical());
     fx->adoptFixtureDefinition(def, def->modes().first());
-    fx->setCrossUniverse(universes && span.leds.size() > 1);
+    fx->setCrossUniverse(runCrossesUniverses(leds, rgbw, fx->address(), universes));
     return true;
 }
 
@@ -389,8 +407,11 @@ void WledFixture::refitPixels(Fixture *fx)
         return;
     const int leds = fx->heads();
     const bool rgbw = isRgbw(fx);
-    const UniverseSpan want = universeSpan(leds, rgbw, fx->address());
-    if (int(fx->channels()) == want.channels && fx->crossUniverse() == (want.leds.size() > 1))
+    const bool universes = sendsUniverses(fx);
+    const int channels = universes ? universeSpan(leds, rgbw, fx->address()).channels
+                                   : leds * (rgbw ? 4 : 3);
+    if (int(fx->channels()) == channels
+        && fx->crossUniverse() == runCrossesUniverses(leds, rgbw, fx->address(), universes))
         return;
     applyPixels(fx, fx->fixtureDef(), leds, rgbw);
 }

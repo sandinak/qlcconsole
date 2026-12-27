@@ -268,4 +268,36 @@ void GroupUsage_Test::usesAreOrderedByKind()
     QCOMPARE(uses.at(2).kind, FixtureGroupUsage::MasterUse);
 }
 
+void GroupUsage_Test::cuesAreCountedThroughTheGroupsThatFollow()
+{
+    FixtureGroup *sl = makeGroup(m_doc, "SL");
+    FixtureGroup *sides = makeGroup(m_doc, "Sides");
+    FixtureGroup *all = makeGroup(m_doc, "All");
+    FixtureGroup *apart = makeGroup(m_doc, "Apart");
+    sides->setFollows({ sl->id() });
+    all->setFollows({ sides->id() });
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    auto cueOn = [st, list](const QString &name, const QList<quint32> &groups) {
+        const quint32 cue = st->addCue(list, -1, name);
+        for (quint32 g : groups)
+        {
+            ShowTree::Target t;
+            t.groups = { g };
+            st->addLayer(cue, t, "On it");
+        }
+    };
+    cueOn("One", { sl->id() });
+    cueOn("Two", { sides->id(), sl->id() });    // reached twice, one cue
+    cueOn("Three", { all->id() });
+    cueOn("Four", { apart->id() });
+
+    FixtureGroupUsage *use = m_doc->programmer()->groupUsage();
+    QCOMPARE(use->cues({ sl->id() }).size(), 3);
+    QCOMPARE(use->cues({ sides->id() }).size(), 2);
+    QCOMPARE(use->cues({ all->id() }).size(), 1);
+    QCOMPARE(use->cues({ all->id(), apart->id() }).size(), 2);
+    QVERIFY(use->cues({ all->id() }).first().name.contains("Three"));
+}
+
 QTEST_GUILESS_MAIN(GroupUsage_Test)

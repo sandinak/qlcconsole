@@ -48,6 +48,7 @@ class QVBoxLayout;
 class QXmlStreamWriter;
 class QXmlStreamAttributes;
 class ViewerDock;
+class StagePane;
 class QCheckBox;
 class QSplitter;
 class QToolBar;
@@ -188,7 +189,25 @@ public:
      *  first */
     QList<QPair<Track *, ShowFunction *> > videosAt(quint32 ms) const;
 
+    /** The rig beside the viewer (0.7; docs/features/shows.md, "The rig
+     *  beside the viewer"): the Rig Overview's live picture in the strip
+     *  above the tracks, right of the viewer, or alone when the viewer is
+     *  hidden or in its own window. Made the first time it is asked for. */
+    StagePane *rigPane() const { return m_rigPane; }
+    bool rigShown() const { return m_rigShown; }
+    void setRigShown(bool shown);
+    /** The functions list left of the tracks (View ▸ Functions List; kept
+     *  per computer) */
+    bool functionsListShown() const;
+    void setFunctionsListShown(bool shown);
+    /** Its width beside the viewer while both are docked (px) */
+    int rigWidth() const;
+
 private:
+    /** The strip above the tracks shown while the viewer (docked) or the
+     *  rig is; the two side by side at the rig's width. @p reapply: its
+     *  height (and widths) set again, as after it was hidden */
+    void syncViewerRow(bool reapply = false);
     /** The viewer to the playhead at @p ms (the cursor's when < 0): the
      *  clip there, followed while it plays, else its frame decoded there */
     void updateViewer(qint64 ms = -1);
@@ -206,6 +225,13 @@ private:
     QPointer<QObject> m_linkedVideoProvider;
     ViewerDock *m_viewerDock = nullptr;
     QSplitter *m_viewerSplit = nullptr;
+    /** The strip above the tracks: the viewer, then the rig */
+    QSplitter *m_viewerRow = nullptr;
+    StagePane *m_rigPane = nullptr;
+    /** The Rig button on the viewer's bar */
+    QToolButton *m_rigButton = nullptr;
+    bool m_rigShown = false;
+    int m_rigWidth = 0;
     bool m_viewerShown = false;
     /** The show said how the viewer was (its <Viewer>): not decided here */
     bool m_viewerStateFromShow = false;
@@ -228,6 +254,8 @@ signals:
     /** A line for the app's footer: why a transport press did nothing
      *  (following timecode). */
     void said(const QString &text);
+    /** The said() that follows is a refusal: what was asked did not happen. */
+    void refused(const QString &text);
 
 protected:
     /** @reimp */
@@ -238,8 +266,8 @@ protected:
 
     /** @reimp: the page's own keys (pageKeyAction()) */
     bool event(QEvent *ev) override;
-    /** The add action (New video ⌘D, New sequence ⌘E, New audio ⌘A, Add a
-     *  track ⌘N) whose key @a ke is, while it can act; null otherwise. */
+    /** The page action (New sequence ⌘E, Add a track ⌘N, Duplicate ⌘D)
+     *  whose key @a ke is, while it can act; null otherwise. */
     QAction *pageKeyAction(const QKeyEvent *ke) const;
 
 protected:
@@ -327,6 +355,8 @@ protected:
 
 private:
     bool checkOverlapping(quint32 startTime, quint32 duration);
+    /** An item doesn't fit where the playhead is: says what to do about it */
+    void sayNoRoom(quint32 duration);
 
     /** The earliest start at or after @p start where a clip of @p duration
      *  fits on @p track without overlapping one already there (touching is
@@ -380,6 +410,14 @@ private:
     QAction *m_transportMtcAction;
     QAction *m_lengthAction = nullptr;  //!< the transport sits before it on the clock's row
     QAction *m_editAction = nullptr;
+    /** "View" dropdown: what the page shows (the video, the rig, the
+     *  functions list), each on or off (0.7, his ask 2026-12-22) */
+    QToolButton *m_viewButton = nullptr;
+    QAction *m_viewVideoAction = nullptr;
+    QAction *m_viewRigAction = nullptr;
+    QAction *m_viewFunctionsAction = nullptr;
+    /** The View menu's ticks as the page is now */
+    void updateViewMenu();
     /** The transport on the clock's row, compacted step by step as the row
      *  narrows (applyTransportCompaction()), then the lower-use controls
      *  fold into its ⋯ (applyTransportOverflow()). Never a second row. */
@@ -442,6 +480,8 @@ private:
     QAction *m_addVideoAction;
     QAction *m_copyAction;
     QAction *m_pasteAction;
+    QAction *m_duplicateAction = nullptr;    ///< Edit ▸ Duplicate, ⌘D
+    QAction *m_selectAllAction = nullptr;    ///< Edit ▸ Select All, ⌘A
     QAction *m_deleteAction;
     QAction *m_colorAction;
     QAction *m_lockAction;
@@ -583,12 +623,24 @@ protected slots:
     /** Audio / video files dropped on the timeline (see MultiTrackView). */
     void slotFilesDropped(const QStringList &paths, quint32 startTime, Track *track);
     void slotFilesDragEntered(const QStringList &paths);
-    /** Duplicate the selected item, else the current track (Cmd+D with the timeline focused). */
+    /** Duplicate the selected item, else the current track (Edit ▸ Duplicate,
+     *  Cmd+D on the page). */
     void slotDuplicate();
+    /** A clip selected, or a current track: something for Duplicate */
+    bool canDuplicate() const;
+    /** Edit ▸ Duplicate enabled only while canDuplicate() */
+    void updateDuplicateAction();
     void duplicateTrack(Track *track);
-    void duplicateItem(ShowItem *item);
+    /** The clips again, right after themselves, spaced as they are. */
+    void duplicateItems(const QList<ShowItem *> &items);
+    /** The track @p sf is on, or null. */
+    Track *trackOf(ShowFunction *sf) const;
     void renameItem(ShowItem *item);
-    void moveItemToTrack(ShowItem *item, Track *dest);
+    void moveItemsToTrack(const QList<ShowItem *> &items, Track *dest);
+
+    /** Select every clip on the timeline (Edit ▸ Select All, Cmd+A on the
+     *  page; a text field keeps its own). */
+    void slotSelectAll();
 
     void slotCopy();
     void slotPaste();
@@ -598,13 +650,14 @@ protected slots:
      * Playback
      *********************************************************************/
 protected slots:
-    /** The one stop: the show and everything it runs (songs included). A
-     *  stopped show goes back to the start. Every Stop calls it: the play
-     *  chip while it runs, Space, the ▾ menu, the show's end (a board's STOP is boardStop()). */
+    /** Stops the show and everything it runs (songs included): the play chip
+     *  and Space while it runs, leaving the tab, the show's end. On a show
+     *  already stopped, as at its end, the playhead goes back to the start. */
     void slotStopPlayback();
-    /** A board's STOP: stops a running show (or a count-in) and nothing
-     *  else; a stopped show's playhead stays (REW goes to the start). */
-    void boardStop();
+    /** Stop (the ▾ menu, its key, a board's STOP): stops a running show (or
+     *  a count-in) and nothing else; a stopped show's playhead stays (To
+     *  Start or REW goes to the start). */
+    void slotStopInPlace();
     /** A board's STOP in Operate: a running show is paused (the look holds)
      *  and nothing else -- never claimed, never resumed. */
     void boardPause();

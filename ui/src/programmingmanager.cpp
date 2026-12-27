@@ -52,6 +52,7 @@
 #include "effectrunsmenu.h"
 #include "effectorigin.h"
 #include "controllearndialog.h"
+#include "treefold.h"
 #include "workbenchstack.h"
 #include "paletteops.h"
 #include "usedby.h"
@@ -83,6 +84,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "treekeepview.h"
 #include "collectioneditor.h"
 #include "efxeditor.h"
 #include "rgbmatrixeditor.h"
@@ -134,6 +136,7 @@
 #include <QTreeWidgetItemIterator>
 #include "lookstackcheck.h"
 #include "speedmasters.h"
+#include "fadeshape.h"
 
 
 namespace
@@ -296,18 +299,9 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
     }
 
-    /* Once, on a first run -- queued, so it lands after the window is up.
-       Never on a headless platform ("offscreen", or "minimal" under xvfb):
-       nobody can dismiss a dialog there (it hung a CI test for five
-       minutes). QLC_NO_RECOVERY_PROMPT, which scripted runs set, skips it
-       too; the flag isn't consumed then, so the first real run still shows
-       it. */
-    const QString platform = QGuiApplication::platformName();
-    if (platform != QLatin1String("offscreen") && platform != QLatin1String("minimal")
-        && !qEnvironmentVariableIsSet("QLC_NO_RECOVERY_PROMPT")
-        && takeFirstRunGuideFlag())
-        QMetaObject::invokeMethod(this, [this]() { showProgrammingGuide(); },
-                                  Qt::QueuedConnection);
+    /* "Building a look" is no longer a dialog on first run (UX-30): the
+       first time Build opens, a tip in the footer offers it (Tips::
+       buildIntro(), App::noteTabSwitch()); the Workbench's ? still opens it. */
 
     // Estimated electrical load of what is lit (Design mode only); the
     // readout is the app status-bar chip, this just drives the timer.
@@ -319,7 +313,8 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(m_workbench, &Workbench::guideRequested, this, &ProgrammingManager::showProgrammingGuide);
     connect(m_workbench, &Workbench::revealPaletteRequested, this, &ProgrammingManager::revealPalette);
     connect(m_workbench, &Workbench::sendToShowTreeRequested, this, &ProgrammingManager::sendToShowTree);
-    connect(m_workbench, &Workbench::recordPointerClicked, this, &ProgrammingManager::recordInShowTree);
+    connect(m_workbench, &Workbench::recordPointerClicked, this,
+            [this]() { recordAsCue(m_workbench->loadedFunction()); });
     connect(m_workbench, &Workbench::paletteEdited, this, [this](quint32 id) {
         // A name or a value: the lists that show it. An auto-rename re-sorts
         // the tree; the palette is found again after it settles.
@@ -413,12 +408,6 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     QShortcut *redoSc = new QShortcut(QKeySequence::Redo, this);
     redoSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(redoSc, &QShortcut::activated, this, &ProgrammingManager::slotRedo);
-    // ⇧⌘N: the next thing where you are -- a scene in the selected folder, a
-    // step or a scene layer in the Workbench, an effect (newHere()).
-    QShortcut *newSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newSc->setObjectName(QStringLiteral("buildNewHere"));
-    newSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newSc, &QShortcut::activated, this, [this]() { newHere(); });
 
     // Delete / Backspace (⌫ on a Mac) on the palette list: delete what's
     // selected — asking first, with where it's used. (The outline and the
@@ -606,8 +595,12 @@ QWidget *ProgrammingManager::buildNavigator()
     fixGroupFilter->setObjectName(QStringLiteral("fixGroupFilter"));
     fixGroupFilter->setPlaceholderText(tr("Search fixtures & groups…"));
     fixGroupFilter->setClearButtonEnabled(true);
-    oldCol->addWidget(fixGroupFilter);
+    QHBoxLayout *fixGroupTop = new QHBoxLayout;
+    fixGroupTop->setContentsMargins(0, 0, 0, 0);
+    fixGroupTop->addWidget(fixGroupFilter, 1);
+    oldCol->addLayout(fixGroupTop);
     m_fixGroupSource = new FixtureGroupSource(m_doc, m_fixGroupPane);
+    fixGroupTop->addWidget(new TreeFoldButtons(m_fixGroupSource, m_fixGroupPane));
     m_fixGroupSource->setObjectName("programmingFixturesGroups");
     oldCol->addWidget(m_fixGroupSource, 1);
     srcCol->addWidget(m_fixGroupPane, 1);
@@ -652,18 +645,15 @@ QWidget *ProgrammingManager::buildScenesSection()
 
     // Expand all / Collapse all (also ⌘→ / ⌘←, and ⌥-click a triangle for
     // everything under it).
-    QToolButton *expandBtn = new QToolButton(page);
+    TreeFoldButtons *fold = new TreeFoldButtons(m_outline, page, [this]() { m_outline->expandEverything(); },
+                                                [this]() { m_outline->collapseEverything(); });
+    QToolButton *expandBtn = fold->expandButton();
     expandBtn->setObjectName(QStringLiteral("outlineExpandAll"));
-    expandBtn->setText(QStringLiteral("⊞"));
     expandBtn->setToolTip(tr("Expand all (⌘→). ⌥-click a triangle to open everything under it."));
-    connect(expandBtn, &QToolButton::clicked, m_outline, &ProgrammingOutline::expandEverything);
-    navToolbar->addWidget(expandBtn);
-    QToolButton *collapseBtn = new QToolButton(page);
+    QToolButton *collapseBtn = fold->collapseButton();
     collapseBtn->setObjectName(QStringLiteral("outlineCollapseAll"));
-    collapseBtn->setText(QStringLiteral("⊟"));
     collapseBtn->setToolTip(tr("Collapse all (⌘←)"));
-    connect(collapseBtn, &QToolButton::clicked, m_outline, &ProgrammingOutline::collapseEverything);
-    navToolbar->addWidget(collapseBtn);
+    navToolbar->addWidget(fold);
 
     /* + New: a scene in the selected row's folder (the button); the menu
        has a collection, a chaser, and a scene in a new folder. Here, not on
@@ -807,7 +797,8 @@ QWidget *ProgrammingManager::buildPalettesSection()
 {
     QTabWidget *tabs = new QTabWidget(this);
     tabs->setObjectName("programmingSources");
-    tabs->setDocumentMode(true);
+    /* No document mode: macOS draws that kind of tab bar in its own colours,
+       with #111111 words whatever the theme (QMacStyle::polish()). */
 
     QWidget *palTab = new QWidget(tabs);
     QVBoxLayout *palCol = new QVBoxLayout(palTab);
@@ -815,8 +806,12 @@ QWidget *ProgrammingManager::buildPalettesSection()
     QLineEdit *paletteFilter = new QLineEdit(palTab);
     paletteFilter->setPlaceholderText(tr("Filter…"));
     paletteFilter->setClearButtonEnabled(true);
-    palCol->addWidget(paletteFilter);
+    QHBoxLayout *palTop = new QHBoxLayout;
+    palTop->setContentsMargins(0, 0, 0, 0);
+    palTop->addWidget(paletteFilter, 1);
+    palCol->addLayout(palTop);
     m_paletteTree = new FunctionsTreeWidget(m_doc, palTab);
+    palTop->addWidget(new TreeFoldButtons(m_paletteTree, palTab));
     m_paletteTree->setObjectName("programmingPalettes");
     m_paletteTree->setDisplayFilter(FunctionsTreeWidget::PalettesOnly);
     m_paletteTree->setHeaderHidden(true);
@@ -896,6 +891,7 @@ QWidget *ProgrammingManager::buildEffectsSection()
     col->addLayout(top);
 
     m_effectsList = new EffectsList(page);
+    top->insertWidget(1, new TreeFoldButtons(m_effectsList, page));
     m_effectsList->setContextMenuPolicy(Qt::CustomContextMenu);
     m_effectsList->setEditTriggers(QAbstractItemView::EditKeyPressed);
     col->addWidget(m_effectsList, 1);
@@ -908,6 +904,7 @@ QWidget *ProgrammingManager::buildEffectsSection()
         for (QTreeWidgetItemIterator it(m_effectsList); *it; ++it)
             if ((*it)->childCount() == 0)
                 (*it)->setHidden(!text.isEmpty() && !(*it)->text(0).contains(text, Qt::CaseInsensitive));
+        TreeKeepView::reveal(m_effectsList);    // stay on what is selected
     });
     // A click (or Return) opens it: an effect palette in the designer, a
     // classic effect in the Workbench with its own editor.
@@ -1009,6 +1006,7 @@ void ProgrammingManager::rebuildEffectsNow()
     QCollator coll;
     coll.setNumericMode(true);
     coll.setCaseSensitivity(Qt::CaseInsensitive);
+    const QSet<QString> shut = TreeFold::closed(m_effectsList);     // stay closed
     m_effectsList->clear();
     QTreeWidgetItem *pals = new QTreeWidgetItem(m_effectsList, { tr("Effect palettes") });
     QTreeWidgetItem *classic = new QTreeWidgetItem(m_effectsList, { tr("QLC+ effects (EFX, RGB Matrix)") });
@@ -1088,6 +1086,7 @@ void ProgrammingManager::rebuildEffectsNow()
         if (selected.contains(key))
             (*it)->setSelected(true);
     }
+    TreeFold::closeAgain(m_effectsList, shut);
     m_effectsRebuilding = false;
 }
 
@@ -1465,7 +1464,7 @@ void ProgrammingManager::goToSearchResult(QTreeWidgetItem *item)
     }
 }
 
-/* ⇧⌘N: in the Workbench (Build's own, not lent), what is loaded there. */
+/* ⌘N: in the Workbench (Build's own, not lent), what is loaded there. */
 static bool inWorkbench(Workbench *bench)
 {
     QWidget *focus = QApplication::focusWidget();
@@ -1657,12 +1656,10 @@ bool ProgrammingManager::sendToShowTree(quint32 chaserId)
     return sent;
 }
 
-bool ProgrammingManager::recordInShowTree()
+bool ProgrammingManager::recordAsCue(quint32 functionId)
 {
     ShowTreeView *tree = ShowTreeView::instance();
-    if (tree == nullptr)
-        return false;
-    return tree->readyToRecord();
+    return tree != nullptr && tree->recordAsCue(functionId) != ShowTree::invalidId();
 }
 
 void ProgrammingManager::makeChaserFrom(const QList<quint32> &functionIds, const QString &folder)
@@ -3016,20 +3013,6 @@ void ProgrammingManager::slotFollowSpotPinChanged(bool visible, float xMeters, f
         mon->setFollowSpotPin(visible, xMeters, yMeters);
 }
 
-/* True exactly once, ever: the first time anybody asks. Consuming the flag as
- * it answers is the whole point -- a first-run hint that forgets to record
- * itself is a hint that nags on every launch, and that failure is invisible to
- * whoever wrote it because their own flag is already set. */
-bool ProgrammingManager::takeFirstRunGuideFlag()
-{
-    static const QString key = QStringLiteral("programming/guideSeen");
-    QSettings s;
-    if (s.value(key, false).toBool())
-        return false;
-    s.setValue(key, true);
-    return true;
-}
-
 /* The full explanation, on demand.
  *
  * Shown once on a first run and thereafter only when asked for, so the panel is
@@ -3269,8 +3252,13 @@ void ProgrammingManager::slotStampBundle(const QString &bundleName)
 
         scene->addPalette(paletteId);
         // Restore the look's fade override carried by the bundle (if any).
-        if (entry.fadeIn >= 0 || entry.fadeOut >= 0)
-            scene->setPaletteFade(paletteId, entry.fadeIn, entry.fadeOut);
+        Scene::PaletteFade timing;
+        timing.fadeInMs = entry.fadeIn;
+        timing.fadeOutMs = entry.fadeOut;
+        timing.delayMs = uint(entry.delay);
+        timing.shape = FadeShape::fromString(entry.curve, FadeShape::Inherit);
+        if (!timing.isEmpty())
+            scene->setPaletteFade(paletteId, timing);
     }
 
     m_doc->setModified();

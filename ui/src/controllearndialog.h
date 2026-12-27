@@ -103,10 +103,6 @@ public:
 
     /** Whether a control is chosen (heard, or the one already bound). */
     bool hasControl() const { return m_universe != 0xFFFFFFFF; }
-    /** What OK would bind, to ask ControlMap::partnerPlaceRefusal(). */
-    ControlMap::Binding candidate() const;
-    QString partnerRefusal() const;
-    QString partnerNote() const;
     quint32 universe() const { return m_universe; }
     quint32 channel() const { return m_channel; }
     ControlMap::Mode mode() const;
@@ -154,6 +150,8 @@ private slots:
 
 private:
     void updateText();
+    /** The OK button: "Assign Drop", "Assign" while nothing is chosen. */
+    QString okWords() const;
     /** The list: every control with an owner and every patched profile's
      *  controls, each with who has it. */
     void buildList();

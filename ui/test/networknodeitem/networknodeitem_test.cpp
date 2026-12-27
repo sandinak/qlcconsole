@@ -80,14 +80,15 @@ void NetworkNodeItem_Test::eachTransportPaintsItsOwnColour()
     }
 }
 
-void NetworkNodeItem_Test::aLockedNodeHasARedBorderAndCannotMove()
+void NetworkNodeItem_Test::aLockedNodeKeepsItsColourAndCannotMove()
 {
     NetworkNodeItem open(0, "Open", NetworkNode::ArtNet, false);
     NetworkNodeItem locked(0, "Locked", NetworkNode::ArtNet, true);
     const QColor openEdge = paintItem(&open).pixelColor(10 + 36, 10);
-    const QColor lockedEdge = paintItem(&locked, true).pixelColor(10 + 36, 10);
-    QVERIFY2(lockedEdge.red() > 150 && lockedEdge.blue() < 120, qPrintable(lockedEdge.name()));
-    QVERIFY2(openEdge.red() < 100, qPrintable(openEdge.name()));
+    const QColor lockedEdge = paintItem(&locked).pixelColor(10 + 36, 10);
+    // Its own colour, no red: the plot fades what a lock holds.
+    QCOMPARE(lockedEdge.name(), openEdge.name());
+    QVERIFY2(lockedEdge.red() < 100, qPrintable(lockedEdge.name()));
 
     QVERIFY(locked.locked() && !open.locked());
     open.setMovable(false);
@@ -139,6 +140,18 @@ void NetworkNodeItem_Test::releasingADragReportsTheDrop()
 
     QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
     release.setButton(Qt::LeftButton);
+    // A click: nothing was dragged, so nothing is dropped (it would snap).
+    QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+    press.setButton(Qt::LeftButton);
+    press.setButtons(Qt::LeftButton);
+    scene.sendEvent(node, &press);
+    scene.sendEvent(node, &release);
+    QCOMPARE(spy.count(), 0);
+
+    QGraphicsSceneMouseEvent move(QEvent::GraphicsSceneMouseMove);
+    move.setButtons(Qt::LeftButton);
+    scene.sendEvent(node, &press);
+    scene.sendEvent(node, &move);
     scene.sendEvent(node, &release);
     QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.first().first().value<NetworkNodeItem *>(), node);

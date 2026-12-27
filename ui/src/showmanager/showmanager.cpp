@@ -72,10 +72,15 @@
 #include "showtreecontroller.h"
 #include "cuelistclip.h"
 #include "cuelistitem.h"
+#include "contextmenus.h"
+#include "focusmenu.h"
+#include <algorithm>
+#include <climits>
 #include "paletteops.h"
 #include "showtreeview.h"
 #include "audioeditor.h"
 #include "efxeditor.h"
+#include "treefold.h"
 #include "videoeditor.h"
 #include "showmanager.h"
 #include "timelinecues.h"
@@ -103,6 +108,9 @@
 #include "rehearsal.h"
 #include "videoviewer.h"
 #include "viewerdock.h"
+#include "stagepane.h"
+#include "structurestudioview.h"
+#include "monitor.h"
 #include "operatelock.h"
 #include "video.h"
 #include <QXmlStreamWriter>
@@ -238,6 +246,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotTrackDelete(Track*)));
     connect(m_showview, &MultiTrackView::trackModified,
             m_doc, &Doc::setModified);
+    // A track disabled or enabled: the viewer shows what plays now.
+    connect(m_showview, &MultiTrackView::trackModified, this,
+            [this]() { QTimer::singleShot(0, this, [this]() { updateViewer(); }); });
     connect(m_showview, &MultiTrackView::trackRenamed, this, [this](Track *t) {
         if (m_show != NULL)
             m_show->trackRenamed(t);
@@ -279,19 +290,38 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             menu.exec(m_funcTree->viewport()->mapToGlobal(pos));
     });
     m_funcTree->setMaximumWidth(280);
+    // Hidden from View ▸ Functions List: kept per computer.
+    m_funcTree->setVisible(QSettings().value(QStringLiteral("showmanager/functionsList"), true).toBool());
     timelineSplit->addWidget(m_funcTree);
+    TreeFoldButtons::above(m_funcTree);
     /* The viewer above the tracks (Q442): the frame under the playhead,
        playing or not. Hidden until a show has a video on its timeline. */
     m_viewerSplit = new QSplitter(Qt::Vertical, this);
     m_viewerSplit->setObjectName(QStringLiteral("viewerSplit"));
     m_viewerSplit->setChildrenCollapsible(false);
-    m_viewerDock = new ViewerDock(tr("Viewer"), m_viewerSplit);
+    /* The strip above the tracks: the viewer, and the rig beside it (0.7,
+       "can we show both the video and the rig view?"). Hidden while
+       neither is on show. */
+    m_viewerRow = new QSplitter(Qt::Horizontal, m_viewerSplit);
+    m_viewerRow->setObjectName(QStringLiteral("viewerRow"));
+    m_viewerRow->setChildrenCollapsible(false);
+    m_viewerDock = new ViewerDock(tr("Viewer"), m_viewerRow);
     m_viewerDock->viewer()->setMessage(tr("No video under the playhead"));
-    m_viewerSplit->addWidget(m_viewerDock);
+    m_viewerRow->addWidget(m_viewerDock);
+    m_rigButton = new QToolButton();
+    m_rigButton->setObjectName(QStringLiteral("viewerRig"));
+    m_rigButton->setAutoRaise(true);
+    m_rigButton->setCheckable(true);
+    m_rigButton->setText(tr("Rig"));
+    m_rigButton->setToolTip(tr("The rig beside the video: what the lights do at this moment"));
+    connect(m_rigButton, &QToolButton::toggled, this, [this](bool on) { setRigShown(on); });
+    m_viewerDock->addBarWidget(m_rigButton);
+    m_viewerSplit->addWidget(m_viewerRow);
     m_viewerSplit->addWidget(m_showview);
     m_viewerSplit->setStretchFactor(0, 0);
     m_viewerSplit->setStretchFactor(1, 1);
     m_viewerDock->hide();
+    m_viewerRow->hide();
     connect(m_viewerDock, &ViewerDock::hideRequested, this, [this]() { setViewerShown(false); });
     connect(m_viewerDock, &ViewerDock::brokenOutChanged, this, [this](bool out)
     {
@@ -300,12 +330,18 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             m_viewerDock->setVisible(m_viewerShown);
         else
             m_viewerShown = true;
+        syncViewerRow();
         updateViewer();
     });
     connect(m_viewerSplit, &QSplitter::splitterMoved, this, [this]()
     {
-        if (m_viewerDock->isVisible())
+        if (m_viewerRow->isVisible())
             m_viewerHeight = m_viewerSplit->sizes().value(0);
+    });
+    connect(m_viewerRow, &QSplitter::splitterMoved, this, [this]()
+    {
+        if (m_rigPane != nullptr && m_rigPane->isVisible() && m_viewerDock->isVisible())
+            m_rigWidth = m_viewerRow->sizes().value(1);
     });
     timelineSplit->addWidget(m_viewerSplit);
     timelineSplit->setStretchFactor(0, 0);
@@ -331,12 +367,11 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->setContextMenuHook([this](QMenu *m, Track *t, ShowItem *i)
                                    { fillContextMenu(m, t, i); });
     // The edit keys every list has (EditKeys): Cmd+D duplicates the selected
-    // item, else the current track, while the timeline has the focus (Cmd+D
-    // is Add Video anywhere else); F2 renames; Esc clears the selection.
+    // item, else the current track (Edit ▸ Duplicate's key on the rest of the
+    // page); F2 renames; Esc clears the selection.
     {
         EditKeys::Verbs keys;
-        keys.hasSelection = [this]() {
-            return m_showview->selectedItems().isEmpty() == false || m_currentTrack != NULL; };
+        keys.hasSelection = [this]() { return canDuplicate(); };
         keys.duplicate = [this]() { slotDuplicate(); };
         keys.rename = [this]() {
             ShowItem *it = m_showview->getSelectedItem();
@@ -419,6 +454,12 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     connect(tc, SIGNAL(runningChanged(bool)), this, SLOT(slotTimecodeRunningChanged(bool)));
 
     connect(m_doc, SIGNAL(clearing()), this, SLOT(slotDocClearing()));
+    /* ALL OFF during a count-in: the timeline is not running yet, so nothing
+       else stops it -- and it rolled onto the stage just stopped. */
+    connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::emergencyStopStruck, this, [this](quint32) {
+        if (countingIn())
+            cancelCountIn();
+    });
     // Operate is the show for real: a change of mode ends a rehearsal.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
         if (m_rehearsal.isNull())
@@ -523,7 +564,9 @@ void ShowManager::initActions()
 
     m_addTrackAction = new QAction(QIcon(":/edit_add.png"),
                                    tr("Add a &track or an existing function"), this);
+    // Shown beside it; the key itself is the app's ⌘N (App::newThing()).
     m_addTrackAction->setShortcut(QKeySequence("CTRL+N"));
+    m_addTrackAction->setShortcutContext(Qt::WidgetShortcut);
     connect(m_addTrackAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddItem()));
 
@@ -535,17 +578,39 @@ void ShowManager::initActions()
 
     m_addAudioAction = new QAction(QIcon(":/audio.png"),
                                     tr("New &audio"), this);
-    m_addAudioAction->setShortcut(QKeySequence("CTRL+A"));
+    // No key: Cmd/Ctrl+A is Select All.
     connect(m_addAudioAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddAudio()));
 
     m_addVideoAction = new QAction(QIcon(":/video.png"),
                                     tr("New vi&deo"), this);
-    m_addVideoAction->setShortcut(QKeySequence("CTRL+D"));
+    // No key: Cmd/Ctrl+D is Duplicate (below), as in every list.
     connect(m_addVideoAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddVideo()));
 
     /* Edit actions */
+    // Cmd/Ctrl+D: the selected clip again, else the current track
+    // (slotDuplicate(), as the timeline's own EditKeys do).
+    m_duplicateAction = new QAction(QIcon(":/editcopy.png"), tr("D&uplicate"), this);
+    m_duplicateAction->setObjectName(QStringLiteral("editDuplicate"));
+    m_duplicateAction->setShortcut(QKeySequence("CTRL+D"));
+    m_duplicateAction->setToolTip(tr("The selected clip again right after itself, "
+                                     "else the selected track again as a new track"));
+    m_duplicateAction->setEnabled(false);
+    connect(m_duplicateAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotDuplicate()));
+
+    // Cmd/Ctrl+A: every clip on the timeline. Not one of event()'s page
+    // keys: the key goes to the action only when the focused widget leaves
+    // it (a text field keeps its own Select All), and the Functions list
+    // beside the timeline, which selects one row at a time, has none.
+    m_selectAllAction = new QAction(tr("Select &All"), this);
+    m_selectAllAction->setObjectName(QStringLiteral("editSelectAll"));
+    m_selectAllAction->setShortcut(QKeySequence("CTRL+A"));
+    m_selectAllAction->setToolTip(tr("Every clip on the timeline"));
+    connect(m_selectAllAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotSelectAll()));
+
     m_copyAction = new QAction(QIcon(":/editcopy.png"),
                                 tr("&Copy"), this);
     m_copyAction->setShortcut(QKeySequence("CTRL+C"));
@@ -568,7 +633,7 @@ void ShowManager::initActions()
     m_deleteAction->setEnabled(false);
 
     m_colorAction = new QAction(QIcon(":/color.png"),
-                                tr("Change Co&lor"), this);
+                                tr("Change Co&lour…"), this);
     m_colorAction->setShortcut(QKeySequence("CTRL+L"));
     connect(m_colorAction, SIGNAL(triggered(bool)),
            this, SLOT(slotChangeColor()));
@@ -582,7 +647,7 @@ void ShowManager::initActions()
     m_lockAction->setEnabled(false);
 
     m_timingsAction = new QAction(QIcon(":/speed.png"),
-                                  tr("Item start time and duration"), this);
+                                  tr("Start Time and Duration…"), this);
     m_timingsAction->setShortcut(QKeySequence("CTRL+T"));
     connect(m_timingsAction, SIGNAL(triggered()),
             this, SLOT(slotShowTimingsTool()));
@@ -599,7 +664,7 @@ void ShowManager::initActions()
                                  tr("St&op"), this);
     m_stopAction->setShortcut(QKeySequence("CTRL+SPACE"));
     connect(m_stopAction, SIGNAL(triggered(bool)),
-            this, SLOT(slotStopPlayback()));
+            this, SLOT(slotStopInPlace()));
 
     // The play chip: Play when stopped, Stop while it plays (Space too).
     // updatePlayStopChip() keeps its word and icon on the real state.
@@ -615,8 +680,10 @@ void ShowManager::initActions()
     /* The add actions' keys on the page too (bench 060b R2.1: they lived
        only in menus, so ⌘D did nothing while no menu was open). Only with
        the focus on the page, so the Show Tree's and the Studio's ⌘D stay
-       theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+       theirs; event() claims them before the window's own. Add a track is
+       the app's ⌘N. */
+    for (QAction *a : { m_addSequenceAction, m_addAudioAction, m_addVideoAction, m_duplicateAction,
+                        m_selectAllAction })
     {
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         addAction(a);
@@ -646,6 +713,7 @@ void ShowManager::initActions()
     {
         QShortcut *sc = new QShortcut(key, this);
         sc->setEnabled(false);
+        sc->setAutoRepeat(false);       // a held key is one GO, as the Run tab's
         connect(sc, &QShortcut::activated, this, &ShowManager::rehearseGo);
         m_rehearseGoKeys << sc;
     }
@@ -736,13 +804,47 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_undoAction);
     editButtonMenu->addAction(m_copyAction);
     editButtonMenu->addAction(m_pasteAction);
+    editButtonMenu->addAction(m_duplicateAction);
+    editButtonMenu->addAction(m_selectAllAction);
     editButtonMenu->addAction(m_deleteAction);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_colorAction);
     editButtonMenu->addAction(m_lockAction);
     editButtonMenu->addAction(m_timingsAction);
+    connect(editButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateDuplicateAction);
     m_editButton->setMenu(editButtonMenu);
     m_editAction = m_toolbar->addWidget(m_editButton);
+
+    /* "View" — what the page shows, each part on or off: the video, the
+       rig beside it, the functions list (his ask 2026-12-22: the Rig on
+       the viewer's far right went unseen on a wide window). */
+    m_viewButton = new QToolButton(m_toolbar);
+    m_viewButton->setObjectName(QStringLiteral("timelineViewMenu"));
+    m_viewButton->setText(tr("View"));
+    m_viewButton->setIcon(QIcon(":/tabview.png"));
+    m_viewButton->setToolTip(tr("What the Timeline shows: the video, the rig, the functions list"));
+    m_viewButton->setPopupMode(QToolButton::InstantPopup);
+    QMenu *viewButtonMenu = new QMenu(m_viewButton);
+    m_viewVideoAction = viewButtonMenu->addAction(tr("Video"));
+    m_viewVideoAction->setObjectName(QStringLiteral("viewVideo"));
+    m_viewVideoAction->setCheckable(true);
+    m_viewVideoAction->setToolTip(tr("The viewer above the tracks: the frame under the playhead"));
+    connect(m_viewVideoAction, &QAction::triggered, this, [this](bool on) { setViewerShown(on); });
+    m_viewRigAction = viewButtonMenu->addAction(tr("Rig"));
+    m_viewRigAction->setObjectName(QStringLiteral("viewRig"));
+    m_viewRigAction->setCheckable(true);
+    m_viewRigAction->setToolTip(tr("The Rig Overview's live picture above the tracks, beside the video"));
+    connect(m_viewRigAction, &QAction::triggered, this, [this](bool on) { setRigShown(on); });
+    viewButtonMenu->addSeparator();
+    m_viewFunctionsAction = viewButtonMenu->addAction(tr("Functions List"));
+    m_viewFunctionsAction->setObjectName(QStringLiteral("viewFunctions"));
+    m_viewFunctionsAction->setCheckable(true);
+    m_viewFunctionsAction->setToolTip(tr("The functions to drag onto a track, left of the tracks"));
+    connect(m_viewFunctionsAction, &QAction::triggered, this, [this](bool on) { setFunctionsListShown(on); });
+    connect(viewButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateViewMenu);
+    m_viewButton->setMenu(viewButtonMenu);
+    m_toolbar->addWidget(m_viewButton);
+    updateViewMenu();
 
     // Flanking stretches center the transport cluster below, the way a DAW
     // (e.g. Logic) centers its transport regardless of what's docked left/right.
@@ -821,7 +923,7 @@ void ShowManager::initToolbar()
     manualLay->setContentsMargins(6, 2, 6, 2);
 
     // Play/Stop is the primary (single-click) action and says what a press
-    // does; the dropdown's Stop also goes back to 0 from a stopped show.
+    // does; To Start beside it is the way back to 0.
     m_playStopButton = new QToolButton(m_transportManualWidget);
     m_playStopButton->setObjectName(QStringLiteral("transportPlay"));
     m_playStopButton->setDefaultAction(m_playAction);
@@ -989,6 +1091,8 @@ void ShowManager::applyToolbarLabelMode()
         m_showButton->setToolButtonStyle(shown);
     if (m_editButton)
         m_editButton->setToolButtonStyle(shown);
+    if (m_viewButton)
+        m_viewButton->setToolButtonStyle(shown);
     if (m_lengthButton)
         m_lengthButton->setToolButtonStyle(shown);
     if (m_playStopButton)
@@ -1027,7 +1131,7 @@ void ShowManager::applyTransportCompaction(int level)
         m_timeDivisionButton->setLabel(level < 1 || m_overflowStage >= 1 ? tr("Time division") : QString());
     if (m_showsButton != nullptr)
         m_showsButton->setMaxValueWidth(level >= 3 ? 110 : level >= 1 ? 150 : 220);
-    for (QToolButton *b : { m_showButton, m_editButton, m_playStopButton, m_followMtcButton })
+    for (QToolButton *b : { m_showButton, m_editButton, m_viewButton, m_playStopButton, m_followMtcButton })
         if (b != nullptr)
             b->setToolButtonStyle(style);
     if (m_toolbar != nullptr)
@@ -1925,7 +2029,7 @@ void ShowManager::slotAddSequence()
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), 1000) == true)
     {
-        QMessageBox::warning(this, tr("Overlapping error"), tr("Overlapping not allowed. Operation canceled."));
+        sayNoRoom(1000);
         return;
     }
 
@@ -2089,14 +2193,14 @@ void ShowManager::slotAddVideo()
     Video *video = qobject_cast<Video*> (f);
     if (video->setSourceUrl(fn) == false)
     {
-        QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file cannot be played with QLC+. Sorry."));
+        QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file can't be played here. Convert it to MP4 (H.264), then add it again."));
         delete f;
         return;
     }
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), video->totalDuration()) == true)
     {
-        QMessageBox::warning(this, tr("Overlapping error"), tr("Overlapping not allowed. Operation canceled."));
+        sayNoRoom(video->totalDuration());
         delete f;
         return;
     }
@@ -2117,6 +2221,7 @@ bool ShowManager::refuseWhileLocked()
         return false;
     const QString text = OperateLock::refusedText();
     setStatus(text);
+    emit refused(text);
     emit said(text);
     return true;
 }
@@ -2249,41 +2354,43 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
 
     if (item != NULL)
     {
-        menu->addSeparator();
-        QAction *dup = mk(tr("Duplicate"), "duplicate");
-        dup->setEnabled(editable);
-        connect(dup, &QAction::triggered, this, [this, item]() { duplicateItem(item); });
-        QAction *ren = mk(tr("Rename…"), "rename");
-        ren->setEnabled(editable);
-        connect(ren, &QAction::triggered, this, [this, item]() { renameItem(item); });
+        const QList<ShowItem *> items = item->pickedWith();
+        const int n = int(items.size());
+        const QString locked = editable ? QString() : tr("The show is locked: switch to Design");
+        const QString one = n > 1 ? tr("Select one clip") : QString();
+        const auto why = [&locked](const QString &other) { return locked.isEmpty() ? other : locked; };
+        // What the clip put in the menu first is its own; then every clip's.
+        ContextMenu cm(menu);
+        ContextMenu::fileAsPlace(menu);
 
-        QMenu *mv = menu->addMenu(tr("Move to Track"));
+        QMenu *mv = cm.addMenu(ContextMenu::Place, n > 1 ? tr("Move %1 Clips to Track").arg(n) : tr("Move to Track"),
+                               QStringLiteral("moveToTrack"));
         mv->menuAction()->setObjectName("moveToTrack");
         mv->menuAction()->setEnabled(editable);
         if (m_show != NULL)
         {
-            Track *cur = NULL;
-            foreach (Track *t, m_show->tracks())
-                if (t->showFunctions().contains(item->showFunction()))
-                    cur = t;
             foreach (Track *t, m_show->tracks())
             {
+                const bool there = std::all_of(items.begin(), items.end(), [t](ShowItem *it) {
+                    return t->showFunctions().contains(it->showFunction());
+                });
                 QAction *a = mv->addAction(t->name());
                 a->setObjectName("moveTo");
-                a->setEnabled(t != cur && t->isLocked() == false);
-                connect(a, &QAction::triggered, this, [this, item, t]() { moveItemToTrack(item, t); });
+                a->setEnabled(!there && t->isLocked() == false);
+                connect(a, &QAction::triggered, this, [this, items, t]() { moveItemsToTrack(items, t); });
             }
         }
-        menu->addAction(m_snapGridAction);
-        // The Edit menu's item actions (the same QActions; Lock is the
-        // item's own entry above).
-        menu->addAction(m_copyAction);
-        menu->addAction(m_pasteAction);
-        menu->addAction(m_colorAction);
-        menu->addAction(m_timingsAction);
-        menu->addAction(m_undoAction);
-        QAction *show = mk(tr("Show in Functions"), "showInFunctions");
-        connect(show, &QAction::triggered, this, [this, item]()
+        cm.add(ContextMenu::Place, m_snapGridAction);
+        cm.add(ContextMenu::Place, m_colorAction);
+        /* The Edit menu's own QAction, unless several are picked: it is for
+           one, and greying it would grey it (and its key) everywhere. */
+        if (n == 1)
+            cm.add(ContextMenu::Place, m_timingsAction);
+        else
+            FocusMenu::setAvailable(cm.add(ContextMenu::Place, m_timingsAction->text(), std::function<void()>(),
+                                           QStringLiteral("clipTimings")), one, QString());
+
+        FocusMenu::setAvailable(cm.add(ContextMenu::Kind, tr("Show in Functions"), [this, item]()
         {
             Function *f = m_doc->function(item->functionID());
             QTreeWidgetItem *ti = (f != NULL) ? m_funcTree->functionItem(f) : NULL;
@@ -2292,29 +2399,42 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
                 m_funcTree->setCurrentItem(ti);
                 m_funcTree->scrollToItem(ti);
             }
-        });
-        // A video clip: its picture in the viewer, at the playhead or its start.
-        Function *vfn = m_doc->function(item->functionID());
-        if (vfn != NULL && vfn->type() == Function::VideoType)
-        {
-            QAction *view = mk(tr("Show in Viewer"), "showInViewer");
-            view->setToolTip(tr("The clip's picture in the viewer above the tracks"));
-            ShowFunction *vsf = item->showFunction();
-            connect(view, &QAction::triggered, this, [this, vsf]() { showInViewer(vsf); });
-        }
-        menu->addSeparator();
-        // A song or a video is a clip (bench 1.1b): Delete Clip, as ⌫ does
+        }, QStringLiteral("showInFunctions")), one, QString());
         Function *fn = m_doc->function(item->functionID());
-        if (fn != NULL && (fn->type() == Function::AudioType || fn->type() == Function::VideoType))
+        // A video clip: its picture in the viewer, at the playhead or its start.
+        if (fn != NULL && fn->type() == Function::VideoType)
         {
-            QAction *del = mk(tr("Delete Clip"), "deleteClip");
-            del->setToolTip(tr("Take the clip off the timeline (the song's file and function stay); "
-                               "Undo puts it back. ⌫ does the same."));
+            ShowFunction *vsf = item->showFunction();
+            FocusMenu::setAvailable(cm.add(ContextMenu::Kind, tr("Show in Viewer"), [this, vsf]() { showInViewer(vsf); },
+                                           QStringLiteral("showInViewer")),
+                                    one, tr("The clip's picture in the viewer above the tracks"));
+        }
+
+        // Copy, Paste and Undo: the Edit menu's, the same QActions.
+        cm.add(ContextMenu::Edit, m_undoAction);
+        cm.add(ContextMenu::Edit, m_copyAction);
+        cm.add(ContextMenu::Edit, m_pasteAction);
+        cm.add(ContextMenu::Edit, n > 1 ? tr("Duplicate %1 Clips").arg(n) : ContextMenus::duplicateText(),
+               [this, items]() { duplicateItems(items); }, QStringLiteral("duplicate"))->setEnabled(editable);
+        FocusMenu::setAvailable(cm.add(ContextMenu::Edit, ContextMenus::renameText(true),
+                                       [this, item]() { renameItem(item); }, QStringLiteral("rename")),
+                                why(one), QString());
+
+        if (QAction *own = item->ownRemoval(menu))
+            cm.add(ContextMenu::Remove, own);
+        // A song or a video is a clip (bench 1.1b): Delete Clip, as ⌫ does
+        if (n > 1 || (fn != NULL && (fn->type() == Function::AudioType || fn->type() == Function::VideoType)))
+        {
+            QAction *del = cm.add(ContextMenu::Remove, n > 1 ? tr("Delete %1 Clips…").arg(n) : tr("Delete Clip"),
+                                  [this]() { slotDelete(); }, QStringLiteral("deleteClip"));
+            del->setToolTip(n > 1 ? tr("Take them off the timeline; the functions themselves stay")
+                                  : tr("Take the clip off the timeline (the song's file and function stay); "
+                                       "Undo puts it back. ⌫ does the same."));
             del->setEnabled(editable);
-            connect(del, &QAction::triggered, this, &ShowManager::slotDelete);
         }
         else
-            menu->addAction(m_deleteAction);
+            cm.add(ContextMenu::Remove, m_deleteAction);
+        cm.finish();
         return;
     }
 
@@ -2357,6 +2477,14 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
         }
         menu->addSeparator();
     }
+    else
+        menu->addSeparator();
+    // The rig above the tracks, beside the viewer: a show with no video too.
+    QAction *rig = mk(tr("Show Rig Above the Tracks"), "showRig");
+    rig->setCheckable(true);
+    rig->setChecked(m_rigShown);
+    rig->setToolTip(tr("The Rig Overview's live picture above the tracks, beside the video"));
+    connect(rig, &QAction::triggered, this, [this](bool on) { setRigShown(on); });
 }
 
 void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
@@ -2379,22 +2507,31 @@ void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
         const bool fits = editable && m_show != NULL && f->id() != m_show->id()
                           && f->contains(m_show->id()) == false;
         const bool trackFree = m_currentTrack == NULL || m_currentTrack->isLocked() == false;
-        QAction *here = mk(m_currentTrack != NULL
-                               ? tr("Add to Timeline at Playhead (%1)").arg(m_currentTrack->name())
-                               : tr("Add to Timeline at Playhead"),
-                           "addAtPlayhead");
+        // The timeline's own on top, then the function's menu, as everywhere.
+        ContextMenu cm(menu);
+        QAction *here = cm.add(ContextMenu::Place,
+                               m_currentTrack != NULL
+                                   ? tr("Add to Timeline at Playhead (%1)").arg(m_currentTrack->name())
+                                   : tr("Add to Timeline at Playhead"),
+                               std::function<void()>(), QStringLiteral("addAtPlayhead"));
         here->setEnabled(fits && trackFree);
         connect(here, &QAction::triggered, this, [this, fid]() {
             slotFunctionDropped(fid, m_showview->getTimeFromCursor(), m_currentTrack);
         });
-        QAction *fresh = mk(tr("Add on a New Track"), "addOnNewTrack");
+        QAction *fresh = cm.add(ContextMenu::Place, tr("Add on a New Track"), std::function<void()>(),
+                                QStringLiteral("addOnNewTrack"));
         fresh->setEnabled(fits);
         connect(fresh, &QAction::triggered, this, [this, fid]() {
             slotFunctionDropped(fid, m_showview->getTimeFromCursor(), NULL);
         });
-        menu->addSeparator();
-        QAction *open = mk(tr("Open in Editor"), "openInEditor");
-        connect(open, &QAction::triggered, this, [this, fid]() { openFunctionEditor(fid); });
+        ContextMenus::FunctionPlace place;
+        place.parent = this;
+        // What the Show Tree made is changed there; a locked show, nowhere.
+        place.editable = m_doc->isShowLocked() == false
+                         && (m_doc->showTree() == NULL || m_doc->showTree()->isGenerated(fid) == false);
+        place.open = [this](quint32 id) { openFunctionEditor(id); };
+        ContextMenus::function(cm, m_doc, { fid }, place);
+        cm.finish();
         return;
     }
 
@@ -2481,13 +2618,27 @@ void ShowManager::openFunctionEditor(quint32 fid)
         showRightEditor(f);
 }
 
+bool ShowManager::canDuplicate() const
+{
+    if (m_show == NULL)
+        return false;
+    return m_showview->selectedItems().isEmpty() == false
+           || (m_currentTrack != NULL && m_show->tracks().contains(m_currentTrack));
+}
+
+void ShowManager::updateDuplicateAction()
+{
+    if (m_duplicateAction != nullptr)
+        m_duplicateAction->setEnabled(canDuplicate());
+}
+
 void ShowManager::slotDuplicate()
 {
     if (m_show == NULL || refuseWhileLocked())
         return;
     ShowItem *item = m_showview->getSelectedItem();
     if (item != NULL)
-        duplicateItem(item);
+        duplicateItems(m_showview->selectedItems());
     else if (m_currentTrack != NULL)
         duplicateTrack(m_currentTrack);
 }
@@ -2524,42 +2675,69 @@ void ShowManager::duplicateTrack(Track *track)
     setStatus(tr("Duplicated track \"%1\".").arg(track->name()));
 }
 
-void ShowManager::duplicateItem(ShowItem *item)
+Track *ShowManager::trackOf(ShowFunction *sf) const
 {
-    if (item == NULL || item->showFunction() == NULL || m_show == NULL || refuseWhileLocked())
-        return;
-    ShowFunction *sf = item->showFunction();
-    if (sf->cueTimes())
-    {
-        setStatus(tr("A cue list sits on the timeline once, at its cue times: it isn't duplicated."));
-        return;
-    }
-    Track *owner = NULL;
+    if (m_show == NULL || sf == NULL)
+        return NULL;
     foreach (Track *t, m_show->tracks())
+    {
         if (t->showFunctions().contains(sf))
-            owner = t;
-    if (owner == NULL)
+            return t;
+    }
+    return NULL;
+}
+
+void ShowManager::duplicateItems(const QList<ShowItem *> &items)
+{
+    if (items.isEmpty() || m_show == NULL || refuseWhileLocked())
+        return;
+    QList<QPair<ShowFunction *, Track *> > clips;
+    quint32 from = UINT_MAX, to = 0;
+    foreach (ShowItem *item, items)
+    {
+        ShowFunction *sf = item->showFunction();
+        Track *owner = trackOf(sf);
+        if (owner == NULL)
+            continue;
+        if (sf->cueTimes())
+        {
+            setStatus(tr("A cue list sits on the timeline once, at its cue times: it isn't duplicated."));
+            return;
+        }
+        clips << qMakePair(sf, owner);
+        from = qMin(from, sf->startTime());
+        to = qMax(to, sf->startTime() + sf->duration());
+    }
+    if (clips.isEmpty())
         return;
 
-    // The copy goes right after the original, if the track has the room.
-    const quint32 start = sf->startTime() + sf->duration();
-    foreach (ShowFunction *o, owner->showFunctions())
+    // The copies go right after the originals, spaced as they are, if every
+    // track has the room.
+    const quint32 later = to - from;
+    foreach (const auto &c, clips)
     {
-        if (o != sf && o->startTime() < start + sf->duration()
-            && o->startTime() + o->duration() > start)
+        const quint32 start = c.first->startTime() + later;
+        foreach (ShowFunction *o, c.second->showFunctions())
         {
-            setStatus(tr("Can't duplicate %1: no room after it on its track.")
-                      .arg(item->functionName()));
-            return;
+            if (o->startTime() < start + c.first->duration() && o->startTime() + o->duration() > start)
+            {
+                Function *f = m_doc->function(c.first->functionID());
+                setStatus(tr("Can't duplicate %1: no room after it on its track.")
+                              .arg(f != NULL ? f->name() : QString()));
+                return;
+            }
         }
     }
     stopForStructuralEdit();
     pushUndoSnapshot();
-    ShowFunction *n = owner->createShowFunction(sf->functionID());
-    n->setStartTime(start);
-    n->setDuration(sf->duration());
-    n->setColor(sf->color());
-    n->copyTempoFrom(sf);
+    foreach (const auto &c, clips)
+    {
+        ShowFunction *n = c.second->createShowFunction(c.first->functionID());
+        n->setStartTime(c.first->startTime() + later);
+        n->setDuration(c.first->duration());
+        n->setColor(c.first->color());
+        n->copyTempoFrom(c.first);
+    }
     m_doc->setModified();
     // An earlier copy is the cue's first clip now: its markers go with it.
     syncFollowedMarkers();
@@ -2586,31 +2764,72 @@ void ShowManager::renameItem(ShowItem *item)
     }
 }
 
-void ShowManager::moveItemToTrack(ShowItem *item, Track *dest)
+void ShowManager::moveItemsToTrack(const QList<ShowItem *> &items, Track *dest)
 {
-    if (item == NULL || dest == NULL || item->showFunction() == NULL
-        || m_show == NULL || refuseWhileLocked())
+    if (dest == NULL || m_show == NULL || refuseWhileLocked())
         return;
-    ShowFunction *sf = item->showFunction();
-    foreach (ShowFunction *o, dest->showFunctions())
+    QList<ShowItem *> moving;
+    QList<ShowFunction *> taken = dest->showFunctions();
+    foreach (ShowItem *item, items)
     {
-        if (o->startTime() < sf->startTime() + sf->duration()
-            && o->startTime() + o->duration() > sf->startTime())
+        ShowFunction *sf = item->showFunction();
+        Track *owner = trackOf(sf);
+        if (sf == NULL || owner == dest)
+            continue;
+        if (owner != NULL && owner->isLocked())
         {
-            setStatus(tr("Can't move %1 to %2: it would overlap.")
-                      .arg(item->functionName(), dest->name()));
+            setStatus(tr("Can't move %1: its track is locked.").arg(item->functionName()));
             return;
         }
+        foreach (ShowFunction *o, taken)
+        {
+            if (o->startTime() < sf->startTime() + sf->duration()
+                && o->startTime() + o->duration() > sf->startTime())
+            {
+                setStatus(tr("Can't move %1 to %2: it would overlap.")
+                          .arg(item->functionName(), dest->name()));
+                return;
+            }
+        }
+        taken << sf;
+        moving << item;
     }
+    if (moving.isEmpty())
+        return;
     stopForStructuralEdit();
     pushUndoSnapshot();
-    m_showview->moveItemToTrack(item, dest);
+    foreach (ShowItem *item, moving)
+        m_showview->moveItemToTrack(item, dest);
     m_doc->setModified();
     updateMultiTrackView();
 }
 
+void ShowManager::slotSelectAll()
+{
+    if (m_show == NULL)
+        return;
+    const QList<ShowItem *> items = m_showview->getItems();
+    for (ShowItem *item : items)
+        item->setSelected(true);
+    if (items.isEmpty() == false)
+    {
+        m_copyAction->setEnabled(true);
+        m_deleteAction->setEnabled(true);
+    }
+}
+
 void ShowManager::slotCopy()
 {
+    /* The clipboard holds one function, and Paste makes one clip of it:
+       with several clips selected Copy copies none and says so, rather
+       than the first one only. */
+    const int selected = m_showview->selectedItems().count();
+    if (selected > 1)
+    {
+        setStatus(tr("Copy takes one clip: %1 clips are selected. Select one to copy it.")
+                      .arg(selected));
+        return;
+    }
     ShowItem *item = m_showview->getSelectedItem();
     if (item != NULL)
     {
@@ -2634,7 +2853,7 @@ void ShowManager::slotPaste()
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), copyDuration) == true)
     {
-        QMessageBox::warning(this, tr("Paste error"), tr("Overlapping paste not allowed. Operation canceled."));
+        sayNoRoom(copyDuration);
         return;
     }
     //qDebug() << "Check overlap... cursor time:" << cursorTime << "msec";
@@ -2688,7 +2907,9 @@ void ShowManager::slotPaste()
                     {
                         if (m_currentScene->checkValue(scv) == false)
                         {
-                            QMessageBox::warning(this, tr("Paste error"), tr("Trying to paste on an incompatible Scene. Operation canceled."));
+                            QMessageBox::warning(this, tr("Can't paste here"),
+                                tr("This sequence sets channels that this track's scene doesn't have. "
+                                   "Paste it on an empty track: it brings its own scene there."));
                             delete newCopy;
                             return;
                         }
@@ -2800,12 +3021,12 @@ void ShowManager::slotDelete()
     // Gut-check when deleting more than one item.
     if (items.count() > 1)
     {
-        QString msg = tr("Delete %1 items from the timeline?").arg(items.count())
+        QString msg = tr("Delete %1 clips from the timeline?").arg(items.count())
                       + QString("\n");
         foreach (ShowItem *it, items)
             msg += QString("\n • ") + it->functionName();
         msg += QString("\n\n") + tr("(The functions themselves are kept.)");
-        if (QMessageBox::question(this, tr("Delete items"), msg,
+        if (QMessageBox::question(this, tr("Delete clips"), msg,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
     }
@@ -2856,11 +3077,10 @@ void ShowManager::slotStopPlayback()
     m_timeLabel->setText("00:00:00.00");
 }
 
-/* A board's STOP only stops (bench X13): the playhead stays where it
-   stopped, and a second STOP does nothing more -- the board's REW goes to
-   the start (jumpToMarker(-1)). The screen's own Stop still goes back to
-   the start when pressed on a stopped show. */
-void ShowManager::boardStop()
+/* Stop only stops, a board's (bench X13) and the screen's: the playhead
+   stays where it stopped, and a second Stop does nothing more. To Start, or
+   the board's REW, goes to the start. */
+void ShowManager::slotStopInPlace()
 {
     m_lastBeat = -1;
     if (countingIn())
@@ -3669,7 +3889,7 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
 QAction *ShowManager::pageKeyAction(const QKeyEvent *ke) const
 {
     const QKeySequence key(QKeyCombination(ke->modifiers() & ~Qt::KeypadModifier, Qt::Key(ke->key())));
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    for (QAction *a : { m_addSequenceAction, m_addAudioAction, m_addVideoAction, m_duplicateAction })
         if (a != nullptr && a->isEnabled() && a->shortcut() == key)
             return a;
     return nullptr;
@@ -3680,12 +3900,13 @@ bool ShowManager::event(QEvent *ev)
     /* A page key comes here only when nothing on the page took it first: a
        name being typed keeps ⌘A for Select All, the sidebar's list keeps
        it for its own. Claimed on the override, so the window's action on
-       the same key (File ▸ New's ⌘N) is not asked: two actions in reach on
+       the same key is not asked: two actions in reach on
        one key are ambiguous to Qt, and then neither runs. The press that
        follows then triggers it. */
     if (ev->type() == QEvent::ShortcutOverride || ev->type() == QEvent::KeyPress)
     {
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        updateDuplicateAction();    // the selection now, not at the last menu
         if (QAction *a = pageKeyAction(ke))
         {
             ke->accept();
@@ -3752,7 +3973,7 @@ void ShowManager::registerBoardTransport()
     h.playPause = [this]() { slotStartPlayback(); };
     h.pause = [this]() { boardPause(); };
     h.countingIn = [this]() { return countingIn(); };
-    h.stop = [this]() { boardStop(); };
+    h.stop = [this]() { slotStopInPlace(); };
     h.jumpMarker = [this](int dir) { jumpToMarker(dir, true); };
     h.addMarker = [this]() {
         if (m_show == NULL)
@@ -4499,6 +4720,7 @@ void ShowManager::sayFollowingTimecode()
 {
     const QString why = followingTimecodeWhy();
     setStatus(why);
+    emit refused(why);
     emit said(why);
 }
 
@@ -4905,7 +5127,8 @@ void ShowManager::slotChangeColor()
         color = QColorDialog::getColor(color);
         if (!color.isValid())
             return;
-        item->setColor(color);
+        foreach (ShowItem *it, m_showview->selectedItems())
+            it->setColor(color);
         return;
     }
 }
@@ -5060,6 +5283,8 @@ void ShowManager::slotDocClearing()
     m_viewerStateFromShow = false;
     m_viewerPreferred.clear();
     m_viewerHeight = 0;
+    m_rigWidth = 0;
+    setRigShown(false);
     setViewerShown(false);
 }
 
@@ -5310,6 +5535,16 @@ void ShowManager::updateMultiTrackView()
         registerBoardTransport();
 }
 
+void ShowManager::sayNoRoom(quint32 duration)
+{
+    // A scene has no length of its own: any gap will do.
+    QMessageBox::warning(this, tr("No room here"), duration == 0
+        ? tr("Another item on this track is in the way at the playhead. Move the playhead to a gap, "
+             "or pick another track, and try again.")
+        : tr("Another item on this track is in the way at the playhead. Move the playhead to a gap of "
+             "at least %1, or pick another track, and try again.").arg(Function::speedToString(duration)));
+}
+
 bool ShowManager::checkOverlapping(quint32 startTime, quint32 duration)
 {
     if (m_currentTrack == NULL)
@@ -5456,24 +5691,118 @@ void ShowManager::setViewerShown(bool shown)
         // Nothing decoded or copied while nobody sees it.
         m_viewerDock->viewer()->follow(nullptr);
         m_viewerDock->viewer()->setSource(QString());
+        syncViewerRow();
         return;
     }
     if (m_viewerDock->isBrokenOut())
         m_viewerDock->floatingWindow()->show();
-    else if (!m_viewerDock->isVisible() || m_viewerDock->isHidden())
-    {
+    else if (m_viewerDock->isHidden())
         m_viewerDock->show();
+    syncViewerRow();
+    updateViewer();
+}
+
+void ShowManager::syncViewerRow(bool reapply)
+{
+    if (m_viewerRow == nullptr)
+        return;
+    const bool viewerIn = m_viewerShown && !m_viewerDock->isBrokenOut();
+    const bool rigIn = m_rigShown && m_rigPane != nullptr;
+    if (!viewerIn && !rigIn)
+    {
+        m_viewerRow->hide();
+        return;
+    }
+    if (m_viewerRow->isHidden() || reapply)
+    {
+        m_viewerRow->show();
         // Its height as it was; first time, a third of the timeline.
         const int total = qMax(1, m_viewerSplit->height());
         const int h = m_viewerHeight > 0 ? m_viewerHeight : qMax(120, total / 3);
         m_viewerSplit->setSizes(QList<int>() << h << qMax(1, total - h));
     }
-    updateViewer();
+    if (viewerIn && rigIn)
+    {
+        // Side by side: the rig at its width; first time, half the strip.
+        // (Not laid out yet: the page's width, which it will have.)
+        const int total = qMax(2, qMax(m_viewerRow->width(), m_viewerSplit->width()));
+        const int w = m_rigWidth > 0 ? qMin(m_rigWidth, total - 160) : total / 2;
+        m_viewerRow->setSizes(QList<int>() << qMax(1, total - w) << qMax(1, w));
+    }
+}
+
+void ShowManager::setRigShown(bool shown)
+{
+    if (m_viewerRow == nullptr)
+        return;
+    if (shown && m_rigPane == nullptr)
+    {
+        m_rigPane = new StagePane(m_doc, m_viewerRow);
+        m_rigPane->setObjectName(QStringLiteral("timelineRig"));
+        m_rigPane->setCloseable(true);
+        m_rigPane->hide();
+        m_viewerRow->addWidget(m_rigPane);
+        m_viewerRow->setStretchFactor(0, 1);
+        m_viewerRow->setStretchFactor(1, 1);
+        connect(m_rigPane, &StagePane::closeRequested, this, [this]() { setRigShown(false); });
+        connect(m_rigPane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+    }
+    if (m_rigShown != shown && !shown && m_rigPane != nullptr && m_rigPane->isVisible()
+        && m_viewerDock->isVisible())
+        m_rigWidth = m_viewerRow->sizes().value(1);
+    m_rigShown = shown;
+    if (m_rigButton != nullptr && m_rigButton->isChecked() != shown)
+    {
+        const QSignalBlocker block(m_rigButton);
+        m_rigButton->setChecked(shown);
+    }
+    if (m_rigPane != nullptr)
+        m_rigPane->setVisible(shown);
+    syncViewerRow();
+    if (shown && m_rigPane != nullptr)
+        QTimer::singleShot(0, m_rigPane, [this]() {
+            if (m_rigPane != nullptr && m_rigPane->isVisible())
+                m_rigPane->view()->fitToRig();
+        });
+}
+
+bool ShowManager::functionsListShown() const
+{
+    return m_funcTree != nullptr && !m_funcTree->isHidden();
+}
+
+void ShowManager::setFunctionsListShown(bool shown)
+{
+    if (m_funcTree == nullptr)
+        return;
+    m_funcTree->setVisible(shown);
+    QSettings().setValue(QStringLiteral("showmanager/functionsList"), shown);
+    updateViewMenu();
+}
+
+void ShowManager::updateViewMenu()
+{
+    if (m_viewVideoAction != nullptr)
+        m_viewVideoAction->setChecked(m_viewerShown);
+    if (m_viewRigAction != nullptr)
+        m_viewRigAction->setChecked(m_rigShown);
+    if (m_viewFunctionsAction != nullptr)
+        m_viewFunctionsAction->setChecked(functionsListShown());
+}
+
+int ShowManager::rigWidth() const
+{
+    if (m_rigPane != nullptr && m_rigPane->isVisible() && m_viewerDock->isVisible())
+        return m_viewerRow->sizes().value(1);
+    return m_rigWidth;
 }
 
 int ShowManager::viewerHeight() const
 {
-    if (m_viewerDock != nullptr && m_viewerDock->isVisible())
+    if (m_viewerRow != nullptr && m_viewerRow->isVisible())
         return m_viewerSplit->sizes().value(0);
     return m_viewerHeight;
 }
@@ -5503,7 +5832,7 @@ void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
     if (doc == nullptr || m_viewerDock == nullptr)
         return;
     // A show that never had a viewer: nothing, so its file does not change.
-    if (!m_viewerShown && !m_viewerStateFromShow && !docHasVideoClips())
+    if (!m_viewerShown && !m_rigShown && !m_viewerStateFromShow && !docHasVideoClips())
         return;
     doc->writeStartElement(KXMLViewer);
     doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown ? QStringLiteral("1") : QStringLiteral("0"));
@@ -5515,6 +5844,12 @@ void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
     const QByteArray geometry = m_viewerDock->windowGeometry();
     if (!geometry.isEmpty())
         doc->writeAttribute(QStringLiteral("Geometry"), QString::fromLatin1(geometry.toBase64()));
+    // The rig beside it: only once it has been on show.
+    if (m_rigShown)
+        doc->writeAttribute(QStringLiteral("Rig"), QStringLiteral("1"));
+    const int rw = rigWidth();
+    if (rw > 0)
+        doc->writeAttribute(QStringLiteral("RigWidth"), QString::number(rw));
     doc->writeEndElement();
 }
 
@@ -5533,9 +5868,15 @@ void ShowManager::loadViewerState(const QXmlStreamAttributes &attrs)
     const bool out = attrs.value(QStringLiteral("Window")).toInt() != 0;
     if (!shown || !out)
         m_viewerDock->putBack();
-    // Shown again at its saved height (setViewerShown() reads it).
+    const int rw = attrs.value(QStringLiteral("RigWidth")).toInt();
+    if (rw > 0)
+        m_rigWidth = rw;
+    // Shown again at its saved height (syncViewerRow() reads it).
     m_viewerDock->hide();
+    m_viewerRow->hide();
+    setRigShown(attrs.value(QStringLiteral("Rig")).toInt() != 0);
     setViewerShown(shown);
+    syncViewerRow(true);
     if (shown && out)
         m_viewerDock->breakOut();
 }
@@ -5548,6 +5889,9 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
     // Top track first, as the timeline draws them.
     foreach (Track *t, m_show->tracks())
     {
+        // A disabled track plays nothing: nothing of it is under the playhead.
+        if (t->isDisabled())
+            continue;
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());
@@ -5770,6 +6114,7 @@ void ShowManager::slotRehearse()
     if (!why.isEmpty())
     {
         setStatus(why);
+        emit refused(why);
         emit said(why);
         return;
     }
@@ -5802,6 +6147,7 @@ bool ShowManager::startRehearsal(const QString &student, const TeachingSettings:
     if (!why.isEmpty())
     {
         setStatus(why);
+        emit refused(why);
         emit said(why);
         return false;
     }

@@ -331,7 +331,7 @@ numbered 4.1 wins). Each sub-cue has its own layers and cue looks, and its own
   **cue-only**: cue 5 starts from cue 4's own state, however far Sub GO got.
 - **Tracking sheet:** sub-cue columns sit right after their cue, shaded and
   labelled `↳ .1 Hit / Sub GO`, `↳ .2 Sweep / auto 0.5s`.
-- **Example** (1.0.3-Chorus): .1 *Hit* (Sub GO — the first plays with GO):
+- **Example** (1.0.3-Chorus; GO plays 1.0.3's own look, 0.7): .1 *Hit* (Sub GO):
   BackWash White Full; .2 *Sweep* (Auto-follow 0.5 s, fade 1.5 s): Towers
   Spread +5, mirror; .3 *Strobe* (Sub GO): Towers shutter Strobe fast. GO to
   1.0.4 then shows Towers back at −5 and BackWash back to Blue.
@@ -561,7 +561,8 @@ One runner component, two homes (D26): the full-screen **Run** tab, and a
   and MSC send the same commands (`/go`, `/subgo`, `/subback`, BACK, STOP,
   LOAD); the footer GO drives the same runner.
 - **Rules** (SUBCUES §2, D27): GO plays the loaded cue, else the next; into a
-  cue with sub-cues it plays the first sub-cue and holds; Auto-follow
+  cue with sub-cues it plays the cue's own look and holds (0.7, SUBCUES
+  §2.1; before, the first sub-cue); Auto-follow
   sub-cues fire on their own after their wait (Pause holds the timer and the
   fade); GO from a sub-cue goes to the next *main* cue; Back = previous main
   cue; click = LOAD; double-click = jump (parent first for a sub-cue).
@@ -1879,7 +1880,10 @@ first. The same ASan run found a test reading a Scene an undo had deleted.
   a look or of a sub-cue (one level, SUBCUES §8).
 - **`Cue::follow` / `wait`** (`Follow="Auto" Wait=`): Auto-follow `wait` ms
   after the sub-cue before has faded in; else Sub GO. **The first plays with
-  GO** (its Advance is ignored; open 30 on the cue's own fade).
+  GO** (its Advance is ignored; open 30 on the cue's own fade). *Changed in
+  0.7 (SUBCUES_DESIGN.md §2.1): GO plays the cue's own look, step 0 of the
+  sub-cues' chase; Sub GO steps .1, .2...; the first's Advance counts from
+  the cue's fade-in. Older shows are migrated on opening.*
 - **Resolver:** `resolve(list, lineAimTest, start)` -- a sub list's first
   cue starts from its cue's `layers` (what is on stage, carried), the next
   from the one before. The cue's own `passOn` is untouched, so the cue after

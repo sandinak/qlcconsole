@@ -28,14 +28,21 @@ add_library(${module_name}
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
     appsettings.cpp appsettings.h
+    appsignals.cpp
+    signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
+    rigmenus.cpp rigmenus.h
+    menusections.cpp menusections.h
+    cuechooser.cpp cuechooser.h
+    groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
+    sortmemory.cpp sortmemory.h
     layoutdiagnostics.cpp layoutdiagnostics.h
     blockingwindowbanner.cpp blockingwindowbanner.h
     windowplacement.cpp windowplacement.h
@@ -51,6 +58,7 @@ add_library(${module_name}
     chaserwalker.cpp chaserwalker.h
     colourswatchbutton.cpp colourswatchbutton.h
     stagecolourpicker.cpp stagecolourpicker.h
+    olanodecheck.cpp olanodecheck.h
     wledconfigcheck.cpp wledconfigcheck.h
     wleddevicewrite.cpp wleddevicewrite.h
     wleddiscovery.cpp wleddiscovery.h
@@ -74,6 +82,7 @@ add_library(${module_name}
     efxpreviewarea.cpp efxpreviewarea.h
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
+    groupundo.cpp groupundo.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h
@@ -96,6 +105,7 @@ add_library(${module_name}
     eosimportwizard.cpp eosimportwizard.h
     inputchanneleditor.cpp inputchanneleditor.h inputchanneleditor.ui
     inputdevicenotices.cpp inputdevicenotices.h
+    padpairinghelp.cpp padpairinghelp.h
     inputoutputmanager.cpp inputoutputmanager.h
     connectionstree.cpp connectionstree.h
     connectioneditor.cpp connectioneditor.h
@@ -132,7 +142,10 @@ add_library(${module_name}
     monitor/monitorfixtureitem.cpp monitor/monitorfixtureitem.h
     monitor/monitorfixturepropertieseditor.cpp monitor/monitorfixturepropertieseditor.h monitor/monitorfixturepropertieseditor.ui
     monitor/monitorgraphicsview.cpp monitor/monitorgraphicsview.h
+    monitor/edithold.cpp monitor/edithold.h
     monitor/monitorlayerspanel.cpp monitor/monitorlayerspanel.h
+    monitor/plotstack.cpp monitor/plotstack.h
+    monitor/monitorgraphicsview_draworder.cpp
     monitor/monitorruler.cpp monitor/monitorruler.h
     monitor/monitorimageitem.cpp monitor/monitorimageitem.h
     monitor/monitorinventorypanel.cpp monitor/monitorinventorypanel.h
@@ -189,6 +202,8 @@ add_library(${module_name}
     positiontool.cpp positiontool.h positiontool.ui
     preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
+    rdmsession.cpp rdmsession.h
+    rdmdevicesdialog.cpp rdmdevicesdialog.h
     remapwidget.cpp remapwidget.h
     rgbitem.cpp rgbitem.h
     rgbmatrixeditor.cpp rgbmatrixeditor.h rgbmatrixeditor.ui
@@ -202,13 +217,14 @@ add_library(${module_name}
     effectbrowser.cpp effectbrowser.h
     effectfit.cpp effectfit.h
     effectorigin.cpp effectorigin.h
-    effectrows.cpp effectrows.h
+    effectrows.cpp effectrows.h effectrowsboard.h
     effectparamslider.cpp effectparamslider.h
     attributesections.cpp attributesections.h
     effectrunsmenu.cpp effectrunsmenu.h
     effectdesigner.cpp effectdesigner.h
     effectspage.cpp effectspage.h
     fadetimespin.cpp fadetimespin.h
+    gelpicker.cpp gelpicker.h
     lookeditor.cpp lookeditor.h lookeditorencoders.cpp
     undogesture.cpp undogesture.h
     blindstyle.h
@@ -230,6 +246,7 @@ add_library(${module_name}
     lineformation.cpp lineformation.h
     linespreadpreview.cpp linespreadpreview.h
     lineplanview.cpp lineplanview.h
+    targettracksview.cpp targettracksview.h
     formationeditor.cpp formationeditor.h
     networktopologydialog.cpp networktopologydialog.h
     noteedit.cpp noteedit.h
@@ -245,15 +262,22 @@ add_library(${module_name}
     consolejobsoffer.cpp consolejobsoffer.h
     controlsurfaceswindow.cpp controlsurfaceswindow.h
     controlsurfaceboards.cpp controlsurfaceboards.h
+    surfacekeyline.cpp surfacekeyline.h
+    addboarddialog.cpp addboarddialog.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
+    remotestatus.cpp remotestatus.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
+    messagelog.cpp messagelog.h
     boardlogdialog.cpp boardlogdialog.h
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h
+    controlsearch.cpp controlsearch.h
+    jumpsearch.cpp jumpsearch.h
     surfacekeylabels.cpp surfacekeylabels.h
+    ptouchprinter.cpp ptouchprinter.h
     qrencoder.cpp qrencoder.h
     controlcollisionbox.cpp controlcollisionbox.h
     controllearndialog.cpp controllearndialog.h
@@ -269,6 +293,7 @@ add_library(${module_name}
     programmerstrip.cpp programmerstrip.h
     loadbreakdown.cpp loadbreakdown.h
     programmingoutline.cpp programmingoutline.h
+    treefold.cpp treefold.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp
@@ -276,20 +301,33 @@ add_library(${module_name}
     selectionmenu.cpp selectionmenu.h
     selectionhintchip.cpp selectionhintchip.h
     previewkeep.h
+    morefold.cpp morefold.h
     showtreeview.cpp showtreeview.h
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
+    hazardpanel.cpp hazardpanel.h
+    statecolours.cpp statecolours.h
+    readylight.cpp readylight.h
+    valuenudge.cpp valuenudge.h
+    stagepane.cpp stagepane.h
+    onview.cpp onview.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h
+    tips.cpp tips.h
+    tipchip.cpp tipchip.h
+    conversiontour.cpp conversiontour.h
+    tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
+    onlinefixturelibrary.cpp onlinefixturelibrary.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h
     updateinstaller.cpp updateinstaller.h
@@ -334,9 +372,12 @@ add_library(${module_name}
     showdifferencesdialog.cpp showdifferencesdialog.h
     unsavedchangesdialog.cpp unsavedchangesdialog.h
     showsettingsdialog.cpp showsettingsdialog.h
+    hazardlimitsdialog.cpp hazardlimitsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
+    readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
+    phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h
@@ -359,6 +400,7 @@ add_library(${module_name}
     virtualconsole/vcclockproperties.cpp virtualconsole/vcclockproperties.h virtualconsole/vcclockproperties.ui
     virtualconsole/vcshowcontrol.cpp virtualconsole/vcshowcontrol.h
     virtualconsole/vccuerunner.cpp virtualconsole/vccuerunner.h
+    virtualconsole/vchazards.cpp virtualconsole/vchazards.h
     virtualconsole/vccuerunnerproperties.cpp virtualconsole/vccuerunnerproperties.h
     virtualconsole/vcshowcontrolproperties.cpp virtualconsole/vcshowcontrolproperties.h
     virtualconsole/vccuelist.cpp virtualconsole/vccuelist.h
@@ -412,7 +454,11 @@ if(APPLE)
     # WindowSpace's macOS side: a dialog stays on its main window's Space.
     target_sources(${module_name} PRIVATE windowspace_mac.mm)
     set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(${module_name} PRIVATE "-framework AppKit")
+    # The Brother P-touch over USB and Bluetooth (ptouchprinter.cpp): Brother has no Mac printer driver.
+    target_sources(${module_name} PRIVATE ptouchusb_mac.mm ptouchbluetooth_mac.mm)
+    set_source_files_properties(ptouchusb_mac.mm ptouchbluetooth_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(${module_name} PRIVATE "-framework AppKit" "-framework Foundation"
+        "-framework IOKit" "-framework IOUSBHost" "-framework IOBluetooth")
 endif()
 
 target_link_libraries(${module_name} PUBLIC

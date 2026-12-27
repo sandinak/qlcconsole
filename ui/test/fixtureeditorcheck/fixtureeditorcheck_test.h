@@ -22,6 +22,9 @@ private slots:
     void aBrokenFileIsRepairedStepByStep();
     void anEditByHandIsCheckedAgain();
     void aFileThatLosesPartsCanBeOpenedAnyway();
+    void theHazardTabAsksAndConfirms();
+    void theHazardBarIsDragged();
+    void theHazardTabForAFogger();
     void theProblemsPanelCountsAndGoesToAnIssue();
 };
 

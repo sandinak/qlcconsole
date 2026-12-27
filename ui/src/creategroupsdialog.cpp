@@ -34,7 +34,9 @@
 
 #include "createfixturegroup.h"
 #include "creategroupsdialog.h"
+#include "monitorproperties.h"
 #include "stagegroupdialog.h"
+#include "groupedits.h"
 #include "fixturegroup.h"
 #include "headlayout.h"
 #include "doc.h"
@@ -117,12 +119,31 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
         blocksRow->addSpacing(24);
         m_keepBlocks = new QCheckBox(tr("Each group selected as a block, as it is laid out"), this);
         m_keepBlocks->setChecked(true);
-        m_keepBlocks->setToolTip(tr("Each group goes in keeping its own layout, one under the "
-                                    "other, tagged so it moves as a unit; fixtures selected go "
-                                    "in a row below. Unticked, every fixture is laid out afresh."));
+        m_keepBlocks->setToolTip(tr("Each group goes in keeping its own layout, where it stands "
+                                    "on the stage, and moves as a unit. Unticked, every "
+                                    "fixture is laid out afresh."));
         blocksRow->addWidget(m_keepBlocks);
         blocksRow->addStretch();
         root->addLayout(blocksRow);
+        QStringList followed;
+        foreach (quint32 gid, m_groupIds)
+            if (const FixtureGroup *g = m_doc->fixtureGroup(gid))
+                followed << g->name();
+        const QString names = followed.size() > 3
+            ? tr("%1 and %2 more").arg(QStringList(followed.mid(0, 2)).join(QStringLiteral(", ")))
+                                  .arg(followed.size() - 2)
+            : followed.join(QStringLiteral(", "));
+        QHBoxLayout *followRow = new QHBoxLayout;
+        followRow->addSpacing(24);
+        m_follow = new QCheckBox(tr("Keep up with changes to %1").arg(names), this);
+        m_follow->setObjectName(QStringLiteral("followGroups"));
+        m_follow->setChecked(true);
+        m_follow->setToolTip(tr("A light added to one of them later is added here too, and one "
+                                "taken out leaves. Unticked, this group keeps the lights it "
+                                "is made with."));
+        followRow->addWidget(m_follow);
+        followRow->addStretch();
+        root->addLayout(followRow);
     }
     root->addWidget(m_perTypeRadio);
     QHBoxLayout *apartRow = new QHBoxLayout;
@@ -186,9 +207,12 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
     form->addRow(tr("Grid:"), m_gridRow);
 
     m_viewCombo = new QComboBox(this);
-    m_viewCombo->addItem(tr("From the front — as the audience sees it"), int(CreateFixtureGroup::ViewFront));
-    m_viewCombo->addItem(tr("From above — the plan"), int(CreateFixtureGroup::ViewTop));
-    m_viewCombo->addItem(tr("Automatic"), int(CreateFixtureGroup::ViewAuto));
+    m_viewCombo->setObjectName(QStringLiteral("effectsAcross"));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::PlotFront), int(CreateFixtureGroup::ViewFront));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::PlotAbove), int(CreateFixtureGroup::ViewTop));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::NoPlotView), int(CreateFixtureGroup::ViewAuto));
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+        m_viewCombo->setCurrentIndex(mp->seenFromFront(m_ids) ? 0 : 1);
     m_closeGaps = new QCheckBox(tr("Close up the gaps"), this);
     m_closeGaps->setChecked(true);
     m_closeGaps->setToolTip(tr("Keep where each fixture is relative to the others, but drop "
@@ -196,9 +220,8 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
                                "rig to scale."));
     if (StageGroupDialog::anyOnStage(m_doc, m_ids))
     {
-        m_viewCombo->setToolTip(tr("The heads are laid out where their fixtures stand in the "
-                                   "Lighting Studio, seen this way."));
-        form->addRow(tr("Laid out:"), m_viewCombo);
+        m_viewCombo->setToolTip(GroupEdits::viewTip());
+        form->addRow(tr("Effects run across:"), m_viewCombo);
         form->addRow(QString(), m_closeGaps);
     }
     else
@@ -242,6 +265,8 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
     connect(m_closeGaps, &QCheckBox::toggled, this, &CreateGroupsDialog::slotReplan);
     if (m_keepBlocks != nullptr)
         connect(m_keepBlocks, &QCheckBox::toggled, this, &CreateGroupsDialog::slotReplan);
+    if (m_follow != nullptr)
+        connect(m_follow, &QCheckBox::toggled, this, &CreateGroupsDialog::slotReplan);
     connect(m_gridWidth, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &CreateGroupsDialog::slotReplan);
     connect(m_gridHeight, QOverload<int>::of(&QSpinBox::valueChanged),
@@ -256,6 +281,46 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
 
     resize(560, 560);
     slotReplan();
+}
+
+void CreateGroupsDialog::setOneOnly(const QString &title, const QString &note)
+{
+    setWindowTitle(title);
+    m_oneRadio->setChecked(true);
+    for (QWidget *w : QList<QWidget *>{ m_oneRadio, m_perTypeRadio, m_perFixtureRadio, m_modelsApart })
+        w->hide();
+    if (!note.isEmpty())
+    {
+        QLabel *l = new QLabel(note, this);
+        l->setObjectName(QStringLiteral("oneGroupNote"));
+        l->setWordWrap(true);
+        qobject_cast<QVBoxLayout *>(layout())->insertWidget(1, l);
+    }
+    slotReplan();
+}
+
+/** The combo's data for "as they ran before": no view of CreateFixtureGroup's. */
+static const int kAsTheyRan = 99;
+
+void CreateGroupsDialog::keepEffectsAsTheyRan()
+{
+    if (m_viewCombo->findData(kAsTheyRan) < 0)
+        m_viewCombo->insertItem(0, GroupEdits::viewName(FixtureGroup::PlotAuto), kAsTheyRan);
+    m_viewCombo->setCurrentIndex(0);
+}
+
+FixtureGroup::PlotView CreateGroupsDialog::plotView() const
+{
+    // Nothing of it on the stage: there is only its grid.
+    if (!StageGroupDialog::anyOnStage(m_doc, m_ids))
+        return FixtureGroup::NoPlotView;
+    switch (m_viewCombo->currentData().toInt())
+    {
+        case CreateFixtureGroup::ViewFront: return FixtureGroup::PlotFront;
+        case CreateFixtureGroup::ViewTop: return FixtureGroup::PlotAbove;
+        case kAsTheyRan: return FixtureGroup::PlotAuto;
+        default: return FixtureGroup::NoPlotView;
+    }
 }
 
 void CreateGroupsDialog::setSplit(HeadTypeGroups::Split split)
@@ -279,8 +344,12 @@ HeadTypeGroups::Options CreateGroupsDialog::options() const
     o.keepModelsApart = m_modelsApart->isChecked();
     o.groupIds = m_groupIds;
     o.groupsAsBlocks = m_keepBlocks == nullptr || m_keepBlocks->isChecked();
+    o.follow = m_follow != nullptr && m_follow->isEnabled() && m_follow->isChecked();
     o.grid = QSize(m_gridWidth->value(), m_gridHeight->value());
-    o.view = m_viewCombo->currentData().toInt();
+    const FixtureGroup::PlotView view = plotView();
+    o.view = view == FixtureGroup::PlotFront ? CreateFixtureGroup::ViewFront
+           : view == FixtureGroup::PlotAbove ? CreateFixtureGroup::ViewTop
+                                             : CreateFixtureGroup::ViewAuto;
     o.closeGaps = m_closeGaps->isChecked();
     o.baseName = m_baseEdit->text().trimmed() == m_suggestedBase ? QString() : m_baseEdit->text();
     o.folder = m_folderEdit->text();
@@ -299,6 +368,8 @@ void CreateGroupsDialog::slotReplan()
     m_modelsApart->setEnabled(m_perTypeRadio->isChecked());
     if (m_keepBlocks != nullptr)
         m_keepBlocks->setEnabled(one);
+    if (m_follow != nullptr)
+        m_follow->setEnabled(one && m_keepBlocks->isChecked());
     /* A group per fixture is many groups: they go in a folder named after
        the selection, until a folder is typed. */
     if (!m_folderEdited)
@@ -431,5 +502,7 @@ void CreateGroupsDialog::accept()
     if (groups.isEmpty())
         return;
     m_created = HeadTypeGroups::create(m_doc, groups);
+    foreach (FixtureGroup *g, m_created)
+        g->setPlotView(plotView());
     QDialog::accept();
 }

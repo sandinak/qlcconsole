@@ -131,6 +131,18 @@ int QLCMIDIProtocol::feedbackMidiChannel(quint32 channel, int lineChannel, int p
     return lineChannel;
 }
 
+int QLCMIDIProtocol::channelMessageLength(uchar cmd)
+{
+    switch (MIDI_CMD(cmd))
+    {
+        case MIDI_PROGRAM_CHANGE:
+        case MIDI_CHANNEL_AFTERTOUCH:
+            return 2;
+        default:
+            return 3;
+    }
+}
+
 bool QLCMIDIProtocol::feedbackToMidi(quint32 channel, uchar value,
                                      uchar midiChannel, bool sendNoteOff, uchar* cmd,
                                      uchar* data1, uchar* data2)

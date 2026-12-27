@@ -89,6 +89,35 @@ private slots:
     /** Should-fix 5: hazards are parked -- disarmed, nothing arms */
     void hazardsAreParked();
 
+    /** A list on its own (REHEARSAL_MODE.md A): called at its calling
+     *  reference (Cue::calledAt) when it has one, else its timecode;
+     *  skipped and auto-followed cues are not called; the first call
+     *  comes after the lead (count-in + Standby) */
+    void aListIsCalledFromItsOwnTiming();
+    /** The list's own clock: count-in 3, 2, 1, 0; Standby, GO scored on
+     *  time; paused, nothing is missed; the run ends itself once every
+     *  call is scored, and output is held until then */
+    void aListRunsOnItsOwnClock();
+    /** Why a list can't be rehearsed: none of its cues has a time; the
+     *  console is in Operate (Rehearsal mode is fine) */
+    void aListSaysWhyItCannotStart();
+    /** Rehearsal mode (B) is Operate with the lock off: mode() Operate,
+     *  not locked, the programmer not show-locked; Design or plain
+     *  Operate clears it; each change is said once */
+    void rehearsalModeIsOperateUnlocked();
+    /** Rehearsal mode on or off ends a scored rehearsal, as a change of
+     *  mode does */
+    void rehearsalModeEndsAScoredRehearsal();
+    /** A run in Rehearsal mode keeps each GO's time from the list's first;
+     *  Keep makes it the list's calling reference (one undo step); a GO
+     *  from a stopped list starts afresh; out of Rehearsal mode nothing
+     *  is kept */
+    void aRunInRehearsalModeBecomesTheTiming();
+    /** Run on the rig (Rehearsal mode): each GO is scored and goes out for
+     *  real, output and show control out not held, hazards still parked;
+     *  asked for in Design it is the held run */
+    void aListRunsOnTheRigInRehearsalMode();
+
     /** Shots (QLC_SHOT_DIR): the Shows tab rehearsing (Standby, GO) and
      *  the report, at 1024x640, 1280x800 and 1470x956; the start dialog */
     void shots();

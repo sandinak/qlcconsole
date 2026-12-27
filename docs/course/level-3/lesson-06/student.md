@@ -6,7 +6,10 @@ permalink: /class/3-6/
 nav_exclude: true
 search_exclude: true
 today: "Read target places from the stage marks, write and run the show's focus calls, focus a scrambled rig for a score, and change a cue with **Focus this cue**."
-files: [ShowChoir-Classroom.qlcc]
+solo: "Be both people: say the designer's words out loud, then make the move. The app's score does the checking."
+next: 3-7
+next_title: "Lesson 3.7: House lights, work lights and power"
+files: [lesson-3-6-start.qlcc]
 app: true
 words:
   - term: Focus (the rig)
@@ -72,18 +75,18 @@ softer.
 
 ## Steps
 
-1. **File → Open** → `ShowChoir-Classroom.qlcc`.
+1. **File → Open** → `lesson-3-6-start.qlcc`.
 2. **File → Save As** → `Lesson3-6-yourname.qlcc` **first**: the venue's
    file goes beside your show.
 3. Click the **Lighting Studio** tab (⇧⌘3); open **View → Rig Overview**
    (⇧⌘R) beside it.
-4. In **Plot Layers** → **Stage**, click the eye on **Centre line / DSC
-   mark**, **Curtain line** and **Number line**.
+4. On the bar under the plot, tick **Centre Line / DSC Mark**, **Curtain
+   Line** and **Number Line** in **Show ▸ Stage Lines**.
 
    ![The stage marks](../../images/lesson-3-6/stage-marks.png)
 
-5. Copy down where **Soloist DS** and **Center** are. "SL 1' · DS 1' 1""
-   is 1 foot stage left of CL and just over a foot downstage of the number
+5. Copy down where **Soloist DS** and **Center** are. "SL 1' · US 3' 3""
+   is 1 foot stage left of CL and just over 3 feet upstage of the number
    line.
 6. **Focus ▾ → Edit Focus Calls…**.
 7. **+ Call**: tick **Truss-Spots**, **Focus to** **Center**.
@@ -138,7 +141,7 @@ on or the **GM** is down. Keys do nothing: click the Focus panel first.
 1. On a focus call, what does the electrician do, and what does the
    designer do?
 2. What is the difference between "spot down" and "sharper"?
-3. A target reads **SL 1' · DS 1' 1"**. Where is it?
+3. A target reads **SL 1' · US 3' 3"**. Where is it?
 4. You lock a light with A in the venue Classroom. Where is that
    correction kept, and why not in the show?
 5. How is Focus this cue different from a focus call?

@@ -6,6 +6,8 @@ permalink: /class/3-7/
 nav_exclude: true
 search_exclude: true
 today: "Add the house lights, work lights and a power relay with the output rules they need, then type a preshow: house up, half, out."
+next: 3-8
+next_title: "Lesson 3.8: Running a real show"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:
@@ -79,14 +81,12 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    press **Apply**, and each spotter's row shows a QR that pairs their
    phone to their name. A paired phone's **KILL** works at once; its HOLD
    and ARM wait for the show PIN (a kill can only make the stage safer). A pad board can show each spotter's state (NO
-   PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT, ARMED) in a colour
+   PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT, ARMED) in a colour
    and a blink: **Control ▸ Control Surfaces… ▸ Put the Spotters on This
    Board** (on an iCON P1-M the screen's green page writes each name over
    its state word). Those pads are lamps only; pressing one never holds, arms or
-   fires anything. A kind of fixture is set once for every unit of it in
-   the same tab's **Hazard types**: Burst or Running, a Burst limit, the
-   clearance the permit asks for, and **Needs an LSO** for a laser, which
-   then fires only with a laser safety officer on its list. Why: the
+   fires anything. A kind of fixture is marked once for every unit of it, in
+   its definition: the Fixture Editor's **Hazard** tab. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the
    footer says so.
@@ -115,7 +115,7 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
     lights and relay don't.
 13. **File → Save As** → `Lesson3-7-yourname.qlcc`.
 
-**Stuck?** **Add ▾** greyed out: click **Design**. "Can't find House":
+**Stuck?** **Add ▾** greyed out: you're in Operate. Click **Operate** at the top right to go back to Design. "Can't find House":
 quote names with spaces, `"House Lights"`. Cyc stays dark: Blackout is
 on, or the GM is down.
 

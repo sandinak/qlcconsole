@@ -5,7 +5,8 @@
   <!-- Every Xbox 360 / One / Series / Elite controller, wired and wireless.
        Each Bluetooth firmware has its own product ID, so they are all listed:
        on a Mac the HID plugin reads every one of them (USB, Bluetooth,
-       Bluetooth LE) into the layout below. -->
+       Bluetooth LE) into the layout below; on Windows XInput is read into
+       the same layout (GamepadLayout::readXInput), each trigger apart. -->
   <Vendor id="0x045E" name="Microsoft"/>
   <Settings sensitivity="1.00" deadzone="0.050"/>
   <Products>

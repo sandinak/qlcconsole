@@ -39,32 +39,29 @@ class PadHit_Test final : public QObject
 private slots:
     void initTestCase();
     void cleanupTestCase();
-    /** Every surface names the hit the next pull fires, at every step. */
+    /** Every surface names the hit each button plays, at every step. */
     void everySurfaceNamesTheNextHit();
     /** The phone page's list is the Run tab's (rule 1). */
     void thePhonePlaysTheRunTabsList();
     /** A GO while a hit plays: the hit completes (output still the hit's,
-     *  a previous cue's hit too, a pull on the new cue leaves it). */
+     *  a previous cue's hit too, a press on the new cue leaves it). */
     void aHitPlayingWhenAGoComesCompletes();
+    /** Held, the hit stays up, RT let go or not; a tap ends by itself. */
+    void aHitStaysUpWhileItsButtonIsHeld();
     /** A one-shot hit ends on its own time, not at the GO, then lets go by
      *  itself and the cue's levels return (Q239). */
     void aOneShotHitEndsOnItsOwnTimeNotAtTheGo();
     /** Board Q250 with the hit rule: pad A (Run cues only) fires a
      *  one-shot, then pad B (Focus only) starts the venue focus. The
      *  one-shot is not cut: it plays to its end and lets go by itself; a
-     *  new pull on A meanwhile is refused on the screen; after B ends the
-     *  focus, A's pull plays it again with no re-arm. */
+     *  new press on A meanwhile is refused on the screen; after B ends the
+     *  focus, A's button plays it again with no re-arm. */
     void aOneShotPlaysOutAcrossAnotherPadsFocus();
-    /** A new set of armed hits starts at 1 of n, and so does the same set
-     *  armed again (Q240). */
-    void eachNewSetOfHitsStartsAtOneOfN();
-    void aSetReadBeforeSyncHitIsTakenAtOnce();
-    /** A pull made the moment the cue changes, before the main thread has
-     *  heard (a loaded machine): the new set still starts at 1 of n, and
-     *  the turn that pull moved on is kept (CI's slow macOS runner). */
-    void aPullAsTheCueChangesStartsAtOneOfN();
+    /** A press made the moment the cue changes, before the main thread has
+     *  heard (a loaded machine), plays the new cue's hit. */
+    void aPressAsTheCueChangesIsTheNewCues();
     /** Pictures for the visual check (QLC_SHOT_DIR set; else skipped): the
-     *  Run tab and the footer, armed on a cue with two hits, after a pull,
+     *  Run tab and the footer, armed on a cue with two hits, after a press,
      *  and on a cue with one, at 1024, 1280 and 1920 wide. */
     void pictures();
 
@@ -73,6 +70,8 @@ private:
      *  Opening, Breathe on Ballad, none on Finale. */
     void makeShow();
     void tap(quint32 channel);
+    /** RT held, @p button tapped. */
+    void hitTap(quint32 button);
     void value(quint32 channel, unsigned char v);
     void chord(bool on);
     void go();

@@ -21,10 +21,10 @@
 #define APPSETTINGS_H
 
 #include <QDialog>
-#include <QMap>
 
 class QCheckBox;
 class QComboBox;
+class QDateEdit;
 class QDoubleSpinBox;
 class QSpinBox;
 class QLineEdit;
@@ -84,6 +84,7 @@ private:
     // Autosave widgets
     QCheckBox *m_newShowsClassicCheck = nullptr;
     QCheckBox *m_reopenLastCheck = nullptr;
+    QCheckBox *m_tipsCheck = nullptr;
     QCheckBox *m_autosaveEnabledCheck;
     QSpinBox  *m_autosaveIntervalSpin;
 
@@ -91,10 +92,10 @@ private:
     // the speed masters' beat -- this computer's (was the View menu)
     QComboBox *m_themeCombo = nullptr;
     QComboBox *m_tabLabelModeCombo = nullptr;
-    QMap<int, QCheckBox *> m_footerChecks;      ///< App::FooterChip -> its box
     QComboBox *m_beatStyleCombo = nullptr;
     QComboBox *m_beatWhenCombo = nullptr;
     QCheckBox *m_scrollBarsCheck = nullptr;
+    QCheckBox *m_menuSectionsCheck = nullptr;
     QCheckBox *m_shiftClickCheck = nullptr;
     QCheckBox *m_clickSoundCheck = nullptr;
     QSpinBox *m_clickVolumeSpin = nullptr;
@@ -104,11 +105,15 @@ private:
     QDoubleSpinBox *m_goGuardSpin = nullptr;
     QComboBox *m_blackoutGuardCombo = nullptr;
     QComboBox *m_scriptEditorCombo;
+    /** Settings ▸ Advanced ▸ Engine (Advanced level, board Q343) */
+    QComboBox *m_frameRateCombo = nullptr;
+    QComboBox *m_timerPriorityCombo = nullptr;
 
     // Show Tree: Record as new cue, when the choices differ
     QComboBox *m_recordDesignCombo;
     QComboBox *m_recordPerformCombo;
     QComboBox *m_duplicateCombo;
+    QComboBox *m_previewWhereCombo;
     // Auto move-in-black: the show's (ProgrammerController), saved with it
     // Measurement units (MeasurementUnits::preferredLength)
     QComboBox *m_unitsCombo;
@@ -117,12 +122,17 @@ private:
     QLineEdit *m_rigNetworksEdit;
     QLabel *m_rigNetworksError;
     QCheckBox *m_rigOnlyCheck;
+    QCheckBox *m_wledMaxBriCheck;
     QPushButton *m_transmitAnywayButton;
 
     // Software Update (UpdateChecker): this machine's, not the show's
     QCheckBox *m_updateCheck = nullptr;
     QComboBox *m_updateChannel = nullptr;
     QCheckBox *m_updateAuto = nullptr;
+    // The show hold: no update looked for, downloaded or installed between two dates
+    QCheckBox *m_updateHold = nullptr;
+    QDateEdit *m_updateHoldFrom = nullptr;
+    QDateEdit *m_updateHoldUntil = nullptr;
     QDialogButtonBox *m_buttonBox;
     void updateTransmitAnywayButton();
 

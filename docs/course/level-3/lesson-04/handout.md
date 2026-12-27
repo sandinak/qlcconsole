@@ -162,6 +162,6 @@ Measure the room and correct the plot.
    next wall's end so corners close. Hold **Shift** for 15° steps, **⌥**
    (Alt on Windows and Linux) for no snapping.
 -->
-3. Right-click **SR Boom Par** → **Show Light Footprint**. Set **Tilt in yoke**
+3. Right-click **SR Boom Par** → **Mounting & Masking ▸ Show Light Footprint**. Set **Tilt in yoke**
    to `45 down`, then to `10 down`. How does the pool of light move, and which
    is the better front light for a face?

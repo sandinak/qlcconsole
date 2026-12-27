@@ -14,6 +14,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Confetti";
     effect.description = "Random coloured speckles that blink and fade";
+    effect.tab         = "Intensity";
     effect.author      = "WLED/FastLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.notes = "Colourful confetti: each frame a few fixtures pop to a random colour, then fade. Colours come from the look's stacked Colour palettes (add a couple of colours to the look) or, with the Rainbow option, span the full hue wheel. Density sets how many pop per frame; Fade sets how quickly they decay (higher = shorter trails). Randomness is seeded, so it is reproducible.";

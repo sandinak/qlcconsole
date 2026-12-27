@@ -99,10 +99,31 @@ public:
     /** A further fix for @p key's items, offered beside the first (a
      *  broken file: repair it, or delete it). */
     void addAction(const QString &key, const QString &label, const Action &action);
+    /** Take back what addAction() added as @p label. */
+    void removeAction(const QString &key, const QString &label);
+    /** @p key's action labelled @p label opens no place the level hides (a
+     *  how-to): it runs at every level, whatever setActionLevel() says of
+     *  the others. */
+    void setActionAnyLevel(const QString &key, const QString &label);
     /** The first action's label for @p key, empty when it has none. */
     QString actionLabel(const QString &key) const;
     /** Every action's label for @p key, in order. */
     QStringList actionLabels(const QString &key) const;
+    /** @p key's fixes open a place the level can hide (WORKSPACE_LEVELS.md
+     *  §2, Show Status and Review): below @p levelKey's level runAction()
+     *  says the level in the notice line, with the switch, and opens
+     *  nothing. */
+    void setActionLevel(const QString &key, const QString &levelKey);
+    /** How a level key is read and offered (ShowLevel sets it; ShowStatus
+     *  is also built into the fixture editor, which has no levels, and
+     *  there every fix runs). */
+    typedef std::function<bool(const QString &levelKey)> LevelShown;
+    typedef std::function<void(const QString &levelKey)> LevelOffer;
+    static void setLevelGate(const LevelShown &shown, const LevelOffer &offer);
+    /** The level key of @p key's fixes, empty when they open no hidden place. */
+    QString actionLevel(const QString &key) const;
+    /** Whether @p key's fixes can run at the level the show is at now. */
+    bool actionShown(const QString &key) const;
     /** Run @p key's action number @p index on @p items. False when it has none. */
     bool runAction(const QString &key, QWidget *parent, const QVariantList &items, int index = 0) const;
     /** Remove the entry under @p key: that source is no longer a problem.
@@ -126,6 +147,8 @@ private:
 
     QMap<QString, Entry> m_entries;
     QMap<QString, QList<QPair<QString, Action> > > m_actions;
+    QMap<QString, QString> m_actionLevels;
+    QMap<QString, QStringList> m_anyLevel;      ///< setActionAnyLevel()
 };
 
 #endif

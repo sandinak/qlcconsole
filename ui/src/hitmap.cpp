@@ -41,6 +41,8 @@ static QString hitName(const ShowTreeController *st, quint32 hit)
     const ShowTree::Cue *c = st->cue(hit);
     if (c == nullptr || !st->isLook(hit))
         return tr("(deleted)");
+    if (!st->hitNumber(hit).isEmpty())
+        return st->hitName(hit);            // a cue's hit: "H1 Ahhh"
     return c->name.isEmpty() ? tr("(unnamed)") : c->name;
 }
 

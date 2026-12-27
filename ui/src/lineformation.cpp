@@ -166,14 +166,18 @@ QList<QList<quint32>> LineFormation::targetHeads(Doc *doc, ShowTreeController *s
     QList<QList<quint32>> out;
     if (doc == nullptr)
         return out;
-    QList<quint32> groups = target.groups;
+    QList<quint32> groups = target.groups, loose = target.fixtures;
     if (st != nullptr)
         for (quint32 sid : target.sets)
             for (const ShowTree::GroupSet &gs : st->groupSets())
                 if (gs.id == sid)
+                {
                     for (quint32 g : gs.groups)
                         if (!groups.contains(g))
                             groups << g;
+                    // A Stage Group's lights are one group of heads.
+                    loose << gs.fixtures;
+                }
     QList<quint32> seen;
     for (quint32 gid : groups)
     {
@@ -191,7 +195,7 @@ QList<QList<quint32>> LineFormation::targetHeads(Doc *doc, ShowTreeController *s
             out << heads;
     }
     QList<quint32> own;
-    for (quint32 fid : AimSolver::aimable(doc, target.fixtures))
+    for (quint32 fid : AimSolver::aimable(doc, loose))
         if (!seen.contains(fid))
         {
             seen << fid;

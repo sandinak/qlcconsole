@@ -36,6 +36,7 @@
 #include <QTimer>
 #include <QLabel>
 
+#include "apputil.h"
 #include "controlsurfaceswindow.h"
 #include "controllerkeepalive.h"
 #include "focuscontrolmap.h"
@@ -866,7 +867,7 @@ FocusModePanel::FocusModePanel(Doc *doc, QWidget *parent)
     use->addWidget(new VoiceDetailCombo(doc->programmer(), this));
     use->addWidget(new QLabel(tr("Waits:"), this));
     use->addWidget(new VoiceSettleCombo(this));
-    m_deviceLabel->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    AppUtil::setThemedText(m_deviceLabel);
     // A long device name is cut (its tooltip has it), not a wider window.
     m_deviceLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     use->addWidget(m_deviceLabel, 1);
@@ -1545,11 +1546,11 @@ void FocusModePanel::styleUseButtons()
         " border: 1px solid palette(mid); border-radius: 4px; padding: 3px 10px; }"
         "QToolButton:checked { background-color: palette(highlight);"
         " color: palette(highlighted-text); border-color: palette(highlight); }"
-        "QToolButton:disabled { color: palette(mid); }");
+        "QToolButton:disabled { color: @quiet-text@; }");
     for (QToolButton *b : { m_useController, m_useKeyboard })
     {
         b->setStyleSheet(QString());
-        b->setStyleSheet(css);
+        AppUtil::setThemedSheet(b, css);
     }
 }
 

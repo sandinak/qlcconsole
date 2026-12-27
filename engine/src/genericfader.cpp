@@ -23,6 +23,7 @@
 #include "genericfader.h"
 #include <chrono>
 #include "fadechannel.h"
+#include "fadeshape.h"
 #include "doc.h"
 #include "fixture.h"
 #include "mastertimer.h"
@@ -43,6 +44,7 @@ GenericFader::GenericFader(QObject *parent)
 {
     m_previewGate = creationGate() != nullptr ? *creationGate() : PreviewGate();
     m_gateStamp = creationStamp() != nullptr ? *creationStamp() : StampGate();
+    m_rehearsalGate = creationRehearsal() != nullptr ? *creationRehearsal() : PreviewGate();
 }
 
 /* The faders made on this thread follow this gate (CreationScope). A plain
@@ -50,6 +52,7 @@ GenericFader::GenericFader(QObject *parent)
    thread_local member is refused by MSVC and misbehaves under MinGW. */
 static thread_local const GenericFader::PreviewGate *t_creationGate = nullptr;
 static thread_local const GenericFader::StampGate *t_creationStamp = nullptr;
+static thread_local const GenericFader::PreviewGate *t_creationRehearsal = nullptr;
 static thread_local quint32 t_creationFunction = 0xFFFFFFFF;
 /* Show only's stamps: one counter that only grows (S0). A session starts
    at a stamp of its own. 32 bits: a stamp per operator action or control
@@ -135,14 +138,29 @@ GenericFader::StampGate GenericFader::creationStampOf(quint32 functionId)
     return *t_creationStamp;
 }
 
-GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId)
+const GenericFader::PreviewGate *GenericFader::creationRehearsal()
+{
+    return t_creationRehearsal;
+}
+
+GenericFader::PreviewGate GenericFader::creationRehearsalOf(quint32 functionId)
+{
+    if (t_creationRehearsal == nullptr || t_creationFunction != functionId)
+        return PreviewGate();
+    return *t_creationRehearsal;
+}
+
+GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId,
+                                           const PreviewGate *rehearsal)
     : m_previousGate(t_creationGate)
     , m_previousStamp(t_creationStamp)
     , m_previousFunction(t_creationFunction)
+    , m_previousRehearsal(t_creationRehearsal)
 {
     t_creationGate = gate;
     t_creationStamp = stamp;
     t_creationFunction = functionId;
+    t_creationRehearsal = rehearsal;
 }
 
 GenericFader::CreationScope::~CreationScope()
@@ -150,6 +168,7 @@ GenericFader::CreationScope::~CreationScope()
     t_creationGate = m_previousGate;
     t_creationStamp = m_previousStamp;
     t_creationFunction = m_previousFunction;
+    t_creationRehearsal = m_previousRehearsal;
 }
 
 GenericFader::~GenericFader()
@@ -255,6 +274,13 @@ bool GenericFader::currentValue(quint32 fixtureID, quint32 channel, quint32 *out
     return true;
 }
 
+int GenericFader::targetOf(quint32 fixtureID, quint32 channel) const
+{
+    std::lock_guard<ChannelsLock> l(m_channelsLock);
+    const auto it = m_channels.constFind(channelHash(fixtureID, channel));
+    return it == m_channels.constEnd() ? -1 : int(it.value().target());
+}
+
 bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const
 {
     const quint32 hash = channelHash(fixtureID, channel);
@@ -265,6 +291,7 @@ bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &
     const FadeChannel &fc = it.value();
     out.current = fc.current();
     out.start = fc.start();
+    out.shape = fc.fadeShape();
     out.crossFade = (fc.flags() & FadeChannel::CrossFade) && fc.fadeTime() == 0;
     out.delayLeft = out.fadeLeft = 0;
     if (out.crossFade || fc.current() == fc.target())
@@ -299,6 +326,40 @@ void GenericFader::removeAll()
         if (fc.isInert())
             showOnFixture(fc, 0);
     m_channels.clear();
+}
+
+void GenericFader::replaceAllDistinct(const QList<FadeChannel> &channels)
+{
+    /* The same channels as it holds (an effect's, tick after tick): each
+       given its new values where it is. A whole new table a tick was a
+       fifth of a burning rig's EffectScriptRunner::writeDMX(), 24,000
+       nodes made and freed. Distinct, as many as it holds and every one
+       found: the same set. The universe's thread reads them after the
+       tick, under this lock. */
+    {
+        std::lock_guard<ChannelsLock> l(m_channelsLock);
+        if (channels.size() == m_channels.size() && !channels.isEmpty())
+        {
+            bool same = true;
+            for (const FadeChannel &fc : channels)
+            {
+                auto it = m_channels.find(channelHash(fc.fixture(), fc.channel()));
+                if (it == m_channels.end())
+                {
+                    same = false;
+                    break;
+                }
+                it.value() = fc;
+            }
+            if (same)
+                return;
+            /* Not the same set: swapped whole, still under the lock (it is
+               recursive), so no frame sees it part way. */
+            replaceAll(channels);
+            return;
+        }
+    }
+    replaceAll(channels);
 }
 
 void GenericFader::replaceAll(const QList<FadeChannel> &channels)
@@ -471,7 +532,7 @@ void GenericFader::write(Universe *universe)
     {
         m_mixElapsed += MasterTimer::tick();
         const qreal t = m_mixTime == 0 || m_mixElapsed >= m_mixTime
-                        ? 1.0 : qreal(m_mixElapsed) / qreal(m_mixTime);
+                        ? 1.0 : FadeShape::at(m_mixShape, qreal(m_mixElapsed) / qreal(m_mixTime));
         m_mix = m_mixMode == MixIn ? t : m_mixFrom * (1.0 - t);
     }
     // Looked at once per channel below: read it once. An override hit's
@@ -575,6 +636,8 @@ void GenericFader::write(Universe *universe)
             // A parked channel goes past the Grand Master as well.
             const bool edit = flags & FadeChannel::EditOverride;
             const bool pastGM = flags & FadeChannel::PastGM;
+            // The Simple Desk over a parked channel: the Grand Master's again.
+            const bool desk = m_priority == Universe::Desk;
             if (flags & FadeChannel::Mix)
             {
                 // An effect part way in or out: from what is under it
@@ -600,8 +663,18 @@ void GenericFader::write(Universe *universe)
                     universe->writeOverride(address + i, b);
                 else if (pastGM)
                     universe->writePastGM(int(address) + i, b);
+                else if (desk)
+                    universe->writeDesk(int(address) + i, b);
                 else
                     universe->write(address + i, b, true);
+            }
+            /* An edit preview stopped while it still wins on stage (Fade and
+               stop, STOP ALL in Design): gone once it is out. Kept, its zero
+               stayed over everything and the next GO was dark. */
+            if (edit && m_fadeOut && fc.isReady())
+            {
+                universe->noteLetGo(int(address), channelCount, m_token);
+                it.remove();
             }
             continue;
         }
@@ -705,16 +778,17 @@ void GenericFader::setEnabled(bool enable)
     m_enabled = enable;
 }
 
-void GenericFader::startOverrideMix(uint fadeInMs)
+void GenericFader::startOverrideMix(uint fadeInMs, int shape)
 {
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     m_mixMode = MixIn;
     m_mixTime = fadeInMs;
+    m_mixShape = shape;
     m_mixElapsed = 0;
     m_mix = fadeInMs == 0 ? 1.0 : 0.0;
 }
 
-void GenericFader::releaseOverrideMix(uint fadeOutMs)
+void GenericFader::releaseOverrideMix(uint fadeOutMs, int shape)
 {
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     if (m_mixMode == MixOff)
@@ -722,6 +796,7 @@ void GenericFader::releaseOverrideMix(uint fadeOutMs)
     m_mixFrom = m_mix;
     m_mixMode = MixOut;
     m_mixTime = fadeOutMs;
+    m_mixShape = shape;
     m_mixElapsed = 0;
     // Kept by the Universe until it is out (write() asks for deletion), and
     // never stuck paused (a paused hit stopped).
@@ -731,7 +806,12 @@ void GenericFader::releaseOverrideMix(uint fadeOutMs)
 
 bool GenericFader::isFadingOut() const
 {
-    return m_fadeOut;
+    return m_fadeOut && !m_cutFadeOut.load(std::memory_order_relaxed);
+}
+
+bool GenericFader::isCutOut() const
+{
+    return m_fadeOut && m_cutFadeOut.load(std::memory_order_relaxed);
 }
 
 void GenericFader::glideOut(uint fadeTime)
@@ -743,7 +823,7 @@ void GenericFader::glideOut(uint fadeTime)
     releaseOverrideMix(fadeTime);
 }
 
-void GenericFader::setFadeOut(bool enable, uint fadeTime)
+void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
 {
     m_fadeOut = enable;
 
@@ -773,6 +853,7 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime)
         fc.setElapsed(0);
         fc.setReady(false);
         fc.setFadeTime(fc.canFade() ? fadeTime : 0);
+        fc.setFadeShape(shape);
         // if flashing, remove the flag and treat
         // it like a regular fade out to target
         fc.removeFlag(FadeChannel::Flashing);
@@ -801,6 +882,13 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, u
         fc.setFadeTime(fc.canFade() ? t : 0);
         fc.removeFlag(FadeChannel::Flashing);
     }
+}
+
+void GenericFader::setFadeShapes(int shape, const QHash<quint32, int> &channelShapes)
+{
+    std::lock_guard<ChannelsLock> l(m_channelsLock);
+    for (auto it = m_channels.begin(); it != m_channels.end(); ++it)
+        it.value().setFadeShape(channelShapes.isEmpty() ? shape : channelShapes.value(it.key(), shape));
 }
 
 void GenericFader::release(const std::function<bool(const FadeChannel &)> &which, uint fadeTime)
@@ -845,8 +933,11 @@ void GenericFader::setChannelTimings(const std::function<bool(const FadeChannel 
         uint fade = fc.fadeTime(), delay = 0;
         if (!timing(fc, fade, delay))
             continue;
+        // Later or longer, on the same curve.
+        const int shape = fc.fadeShape();
         fc.setFadeTime(fc.canFade() ? fade : 0);
         fc.setDelay(delay);
+        fc.setFadeShape(shape);
     }
 }
 

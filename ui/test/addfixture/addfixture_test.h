@@ -54,6 +54,13 @@ private slots:
     void eachModelSaysWhereItsDefinitionComesFrom();
     void aNetworkFixtureCanBeSentToByWled();
     void aFixturePastTheUniverseLimitIsRefused();
+    void searchMatchesEveryWordAndCountsThem();
+    void searchNeverAddsAModelNobodyPicked();
+    void searchKeepsThePickedModelAndTheOpenFolders();
+    void searchOnlineFindsInstallsAndSelectsAFixture();
+    void searchOnlineRefusesAFileThatIsNotTheListedOne();
+    void searchByMakerAndModelSelectsWhatItFetched();
+    void searchOnlineLive();
 
 private:
     Doc* m_doc;

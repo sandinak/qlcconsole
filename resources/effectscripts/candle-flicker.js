@@ -18,6 +18,7 @@
     var effect = new Object;
     effect.name        = "Candle Flicker";
     effect.description = "Organic per-fixture brightness flicker (intensity only)";
+    effect.tab         = "Nature";
     effect.apiVersion  = 1;
     effect.version     = 2;
     // Any fixture that carries a brightness — master dimmer OR colour emitters.

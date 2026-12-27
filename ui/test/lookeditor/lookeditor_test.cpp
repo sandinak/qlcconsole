@@ -43,6 +43,9 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
+#include "fadeshape.h"
+#include "fadetimespin.h"
+#include "morefold.h"
 #define private public
 #include "lookeditor.h"
 #include "effectrows.h"
@@ -60,6 +63,7 @@
 #include "effectpresetcache.h"
 #include "effectorigin.h"
 #include "effectrunsmenu.h"
+#include "gelpicker.h"
 #include "qlcpalette.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -72,6 +76,7 @@
 #include "monitorproperties.h"
 
 #include "speedmasters.h"
+#include "spreadlayer.h"
 #include "spreadpreview.h"
 #include "linespreadpreview.h"
 #include "linespread.h"
@@ -772,6 +777,49 @@ void LookEditor_Test::aWledPaletteIsPickedByNameWithItsStrip()
     }
 }
 
+/* Grid Probe and Step Test Pattern check a rig: not on any show's tabs
+   (bench 12-22, one was kept in a cue by mistake), listed greyed with why
+   under Show All Effects, with fixtures or without. */
+void LookEditor_Test::testEffectsOnlyWithShowAll()
+{
+    Doc doc(this);
+    doc.effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    const EffectScriptCache *cache = doc.effectScriptRunner()->cache();
+    QVERIFY(EffectScriptCache::isTestEffect(cache->scriptMeta("Grid Probe")));
+    QVERIFY(!EffectScriptCache::isTestEffect(cache->scriptMeta("Fire")));
+
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("New Effect");
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    QVERIFY(!browser->tabNames().contains("Tests"));
+    QVERIFY(browser->tabNames().contains("Nature"));
+    browser->search()->setText("probe");
+    for (int i = 0; i < browser->list()->count(); ++i)
+        QVERIFY(browser->list()->item(i)->text() != "Grid Probe");
+    browser->search()->clear();
+
+    QToolButton *all = browser->showAllButton();
+    QVERIFY(all->isVisibleTo(browser));           // the way to them, no fixtures known
+    all->setChecked(true);
+    QVERIFY(browser->tabNames().contains("Tests"));
+    browser->search()->setText("probe");
+    bool found = false;
+    for (int i = 0; i < browser->list()->count(); ++i)
+    {
+        const QListWidgetItem *it = browser->list()->item(i);
+        if (it->text() == "Grid Probe")
+        {
+            found = true;
+            QVERIFY(it->toolTip().contains("test effect"));
+        }
+    }
+    QVERIFY(found);
+}
+
 void LookEditor_Test::effectsArePickedFromABrowserWithWledsOwn()
 {
     Doc doc(this);
@@ -1323,8 +1371,17 @@ void LookEditor_Test::theHostSpreadStandsInForTheEffectsOwn()
     QTRY_COMPARE(ownRows(), 0);                     // rebuilt without them
     dir = ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection");
     QVERIFY(dir->isEnabled());
+    /* A new spread starts Forward, first head to last. The phaser plays the
+       largest phase first, so that is stored as the phases dealt backwards. */
+    QCOMPARE(dir->currentText(), QString("Forward"));
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::Reverse));
     dir->setCurrentIndex(2);                        // centre out
-    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), 2);
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::EndsIn));
+    // Named from the larger end, so stored the other way: the name stays.
+    dir->setCurrentIndex(0);
+    ed.m_effectDynWidget->findChild<QComboBox *>("spreadAxis")->setCurrentIndex(SpreadLayer::StageX);
+    QCOMPARE(dir->currentText(), QString("Forward"));
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::Forward));
     QSpinBox *wings = ed.m_effectDynWidget->findChild<QSpinBox *>("spreadWings");
     wings->setValue(2);
     QCOMPARE(int(look->effectParamValues().value("__spreadWings")), 2);
@@ -1332,6 +1389,45 @@ void LookEditor_Test::theHostSpreadStandsInForTheEffectsOwn()
     amount = ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("spreadAmount");
     amount->setValue(0.0);
     QTRY_COMPARE(ownRows(), 2);                     // its own again
+}
+
+/* An older show's spread keeps playing as it was saved: opening it, or
+   changing its amount, never touches the stored direction. Only the name
+   beside it is the way it really runs. */
+void LookEditor_Test::anOldSpreadKeepsItsMotionAndShowsItsRealName()
+{
+    Doc doc(this);
+    const QDir scripts(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts");
+    doc.effectScriptRunner()->cache()->addDirectory(scripts);
+    struct Case { const char *script; int axis; int stored; const char *shows; };
+    const Case cases[] = {
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::Forward,   "Reverse" },
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::CentreOut, "Ends in" },
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::EndsIn,    "Centre out" },
+        { "dimmer-phaser", SpreadLayer::StageX,     SpreadLayer::Forward,   "Forward" },
+        { "dimmer-phaser", SpreadLayer::FromTarget, SpreadLayer::Reverse,   "Forward" },   // the show the fault was found with
+        { "wave",          SpreadLayer::Order,      SpreadLayer::Forward,   "Forward" },
+        { "wave",          SpreadLayer::StageX,     SpreadLayer::Forward,   "Reverse" },
+        { "fan",           SpreadLayer::Order,      SpreadLayer::Reverse,   "Reverse" },
+    };
+    for (const Case &c : cases)
+    {
+        QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+        look->setScriptPath(QLatin1String(c.script));
+        look->setEffectParamValue(SpreadLayer::paramName("Amount"), 0.25);
+        look->setEffectParamValue(SpreadLayer::paramName("Axis"), c.axis);
+        look->setEffectParamValue(SpreadLayer::paramName("Direction"), c.stored);
+        QVERIFY(doc.addPalette(look));
+        LookEditor ed(&doc);
+        ed.setPalette(look->id());
+        QComboBox *dir = ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection");
+        QVERIFY2(dir != nullptr, c.script);
+        QCOMPARE(dir->currentText(), QString(c.shows));
+        QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), c.stored);
+        ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("spreadAmount")->setValue(0.5);
+        QCOMPARE(look->effectParamValues().value("__spreadAmount"), 0.5);
+        QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), c.stored);
+    }
 }
 
 /* wfaudit 2026-11-03: a Pan/Tilt look on a scene of pars used to edit
@@ -1418,12 +1514,13 @@ void LookEditor_Test::theSpreadIsPreviewed()
                 && ed.m_effectDynWidget->findChild<SpreadPreview *>()->isVisible());
     preview = ed.m_effectDynWidget->findChild<SpreadPreview *>();
     QCOMPARE(preview->dots().size(), 3);
-    QCOMPARE(preview->dots().at(0).phase, 0.0);
-    QVERIFY(qAbs(preview->dots().at(2).phase - 2.0 / 3) < 1e-9);
-
-    ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection")->setCurrentIndex(1);   // reverse
+    // Forward: the first head has the largest phase, so it plays first.
     QVERIFY(qAbs(preview->dots().at(0).phase - 2.0 / 3) < 1e-9);
     QCOMPARE(preview->dots().at(2).phase, 0.0);
+
+    ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection")->setCurrentIndex(1);   // reverse
+    QCOMPARE(preview->dots().at(0).phase, 0.0);
+    QVERIFY(qAbs(preview->dots().at(2).phase - 2.0 / 3) < 1e-9);
     preview->grab();                                     // it paints
 }
 
@@ -2080,6 +2177,40 @@ void LookEditor_Test::anEffectSettingTakesATypedValue()
     QCOMPARE(minDim->value(), 0.25);
 }
 
+/* The Strobe effect says so over 3 flashes a second, counted at the speed it
+   plays at, and not for a single flash. */
+void LookEditor_Test::aFastStrobeSaysToPostAWarning()
+{
+    Doc doc(this);
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("Hit");
+    look->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/strobe.js");
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    // The page is rebuilt when Runs changes: found afresh each time.
+    auto warns = [&ed]() {
+        const QLabel *w = ed.findChild<QLabel *>("effectWarn_rate");
+        return w != nullptr && !w->isHidden() && w->text().contains("post a strobe warning");
+    };
+    QDoubleSpinBox *rate = ed.findChild<QDoubleSpinBox *>("effectParam_rate");
+    QVERIFY(rate != nullptr);
+    QCOMPARE(rate->value(), 3.0);
+    QVERIFY(!warns());
+    rate->setValue(5);
+    QVERIFY(warns());
+    ed.findChild<QComboBox *>("effectRuns")->setCurrentIndex(1);        // Once
+    QCoreApplication::processEvents();
+    QVERIFY(!warns());
+    // On a speed master 3 is three a beat: six a second at 120.
+    look->removeEffectParamValue("__runs");
+    look->setEffectParamValue("rate", 3);
+    look->setEffectParamValue("__speedMaster", 1);
+    ed.setPalette(QLCPalette::invalidId());
+    ed.setPalette(look->id());
+    QVERIFY(warns());
+}
+
 /* Run Once, a wave's Length is one cycle: a Breathe at 0.2 a second is a
    5 s breath. Typed, it sets the rate (no run length of its own); the
    rate's slider and number follow, and the rate moves the Length. */
@@ -2122,6 +2253,55 @@ void LookEditor_Test::aWavesLengthIsOneCycle()
     chase->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/color-chase.js");
     QVERIFY(doc.addPalette(chase));
     QVERIFY(EffectOrigin::scriptCycleParam(chase->scriptPath()).isEmpty());
+}
+
+/* "On the next GO:" on the Timing tab: a wave finishes or not. Its words
+   follow Runs, a new one's answer too until it is picked by hand; an effect
+   that is no wave has no such row. */
+void LookEditor_Test::aWaveSaysWhatTheNextGoDoes()
+{
+    Doc doc(this);
+    QLCPalette *look = aBreathe(doc);
+    QVERIFY(look != nullptr);
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    QComboBox *runs = ed.findChild<QComboBox *>("effectRuns");
+    QComboBox *go = ed.findChild<QComboBox *>("effectEarlyGo");
+    QVERIFY(runs != nullptr && go != nullptr);
+    QVERIFY(!go->isHidden());
+    QCOMPARE(runs->currentText(), QString("Loop"));
+    QCOMPARE(go->currentText(), QString("Stop with the cue"));
+    runs->setCurrentIndex(1);                                       // Once
+    QCOMPARE(go->currentText(), QString("Finish the wave"));
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoAuto);             // nothing picked yet
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(1);
+        ed.resize(900, 640);
+        ed.show();
+        QApplication::processEvents();
+        ed.grab().save(dir + "/lookeditor-next-go.png");
+        ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(0);    // it stays for the session
+    }
+
+    QSignalSpy changed(&ed, &LookEditor::paletteValueChanged);
+    go->setCurrentIndex(0);
+    QCOMPARE(go->currentText(), QString("Start over"));
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoStartOver);
+    QCOMPARE(changed.count(), 1);
+    go->setCurrentIndex(1);
+    QCOMPARE(look->earlyGo(), QLCPalette::EarlyGoFinish);
+    runs->setCurrentIndex(0);                                       // a loop, told to finish
+    QCOMPARE(go->currentText(), QString("Finish the wave"));
+
+    // Not a wave: no row
+    QLCPalette *chase = new QLCPalette(QLCPalette::Effect, &doc);
+    chase->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/color-chase.js");
+    QVERIFY(doc.addPalette(chase));
+    ed.setPalette(chase->id());
+    go = ed.findChild<QComboBox *>("effectEarlyGo");
+    QVERIFY(go == nullptr || go->isHidden());
 }
 
 /* A Fire Spread look, as the effect page shows it. */
@@ -2922,6 +3102,77 @@ void LookEditor_Test::aLineLooksGroupingIsSetOnTheAimPage()
     QCOMPARE(ed.m_lineOrderCombo->currentData().toInt(), int(LineSpread::LookOrder));
 }
 
+/* Gel or K (G1): typed by number, the look takes the gel's colour and is
+   named after it, in one undo step; a colour by hand afterwards leaves the
+   gel. The Swatch Book picks the same way. */
+void LookEditor_Test::aGelIsTypedOrPickedFromTheSwatchBook()
+{
+    Doc doc(this);
+    PaletteOps *ops = doc.paletteOps();
+    const quint32 id = ops->create(QLCPalette::Color, QString(), "New Color",
+                                   { QLCPalette::colorToString(QColor(255, 0, 0), QColor()) });
+    QLCPalette *p = doc.palette(id);
+    QVERIFY(p != nullptr);
+    ops->clearUndo();
+
+    LookEditor ed(&doc);
+    ed.setPalette(id);
+    QLineEdit *gel = ed.findChild<QLineEdit *>("lookColourGel");
+    QVERIFY(gel != nullptr);
+    QVERIFY(gel->text().isEmpty());
+
+    gel->setText("Lee 201");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("L201"));
+    QCOMPARE(p->name(), QString("L201 Full C.T. Blue"));
+    QCOMPARE(gel->text(), QString("L201 Full C.T. Blue"));
+    QVERIFY(qMin(p->rgbValue().red(), qMin(p->rgbValue().green(), p->rgbValue().blue())) > 200);   // a daylight white
+    QCOMPARE(ed.m_blueSlider->value(), p->rgbValue().blue());
+
+    // One undo: the gel, its colour and its name.
+    QVERIFY(ops->undo());
+    QVERIFY(p->colourSource().isEmpty());
+    QCOMPARE(p->rgbValue(), QColor(255, 0, 0));
+    QVERIFY(!ops->canUndo());
+    QVERIFY(ops->redo());
+    QCOMPARE(p->colourSource(), QString("L201"));
+
+    // Another gel: the name follows it.
+    gel->setText("3200k");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QCOMPARE(p->name(), QString("3200 K"));
+
+    // Not a gel: said so, the look unchanged.
+    gel->setText("X999");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QVERIFY(ed.findChild<QLabel *>("lookColourGelNote")->text().contains("X999"));
+
+    // A colour by hand: a plain colour again.
+    ed.m_redSlider->setValue(10);
+    QVERIFY(p->colourSource().isEmpty());
+
+    // The book: Lee's 201 by its number, and a white.
+    GelPicker book(nullptr, QString());
+    QLineEdit *search = book.findChild<QLineEdit *>("gelPickerSearch");
+    QListWidget *list = book.findChild<QListWidget *>("gelPickerList");
+    QComboBox *books = book.findChild<QComboBox *>("gelPickerBook");
+    QVERIFY(search && list && books);
+    search->setText("201");
+    QVERIFY(list->count() > 0);
+    bool sawCtb = false;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->text().startsWith("L201"))
+            sawCtb = true;
+    QVERIFY(sawCtb);
+    search->clear();
+    books->setCurrentIndex(books->findData("K"));
+    QCOMPARE(list->count(), GelPicker::whites().count());
+    QCOMPARE(GelPicker::sourceFromText("L201 Full C.T. Blue"), QString("L201"));
+    QCOMPARE(GelPicker::sourceFromText("5600 K"), QString("5600K"));
+}
+
 void LookEditor_Test::aLooksNameFollowsItsColour()
 {
     Doc doc(this);
@@ -3017,6 +3268,54 @@ void LookEditor_Test::aNewColourIsNamedLikeItsSiblings()
     ed.m_colorDialog->setCurrentColor(QColor(0, 255, 0));
     QCOMPARE(doc.palette(id)->name(), QString("Act2 Green"));
     QCOMPARE(PaletteOps::folderOf(doc.palette(id)), QString("Act2"));
+}
+
+/* A look's delay and curve in a scene (0.7): behind Fade Settings, counted
+   when set, kept when its fade times change; not there without a scene. */
+void LookEditor_Test::fadeSettingsAreBehindTheirFold()
+{
+    Doc doc(this);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, &doc);
+    red->setName("Red");
+    red->setValue("#ff0000000000");
+    QVERIFY(doc.addPalette(red));
+    Scene *scene = new Scene(&doc);
+    scene->addPalette(red->id());
+    QVERIFY(doc.addFunction(scene));
+
+    LookEditor ed(&doc);
+    ed.setPalette(red->id());
+    QVERIFY(ed.m_fadeRow->isHidden());
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+
+    ed.setContextScene(scene);
+    ed.setPalette(red->id());
+    QVERIFY(!ed.m_fadeRow->isHidden());
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+    ed.m_fadeMore->setChecked(true);
+    QVERIFY(!ed.m_fadeMoreRow->isHidden());
+    QVERIFY2(!ed.m_fadeMore->text().contains("("), qPrintable(ed.m_fadeMore->text()));
+
+    ed.m_fadeDelay->setValue(1.5);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    ed.m_fadeCurve->setCurrentIndex(ed.m_fadeCurve->findText("Ease in"));
+    emit ed.m_fadeCurve->activated(ed.m_fadeCurve->currentIndex());
+    QCOMPARE(scene->paletteFade(red->id()).shape, int(FadeShape::EaseIn));
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+
+    // Its times alone leave them.
+    ed.m_fadeInSpin->setMs(2000);
+    emit ed.m_fadeInSpin->msChanged(2000);
+    QCOMPARE(scene->paletteFade(red->id()).fadeInMs, 2000);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        ed.resize(420, 600);
+        ed.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fade-settings-look-editor.png");
+    }
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY2(ed.m_fadeMore->text().contains("(2)"), qPrintable(ed.m_fadeMore->text()));
 }
 
 QTEST_MAIN(LookEditor_Test)

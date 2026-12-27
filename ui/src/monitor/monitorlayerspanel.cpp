@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QPointer>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTreeWidget>
@@ -23,6 +24,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QHeaderView>
 #include <QToolButton>
+#include <QPushButton>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QToolBar>
@@ -33,12 +35,16 @@
 #include <QDropEvent>
 #include <QScrollBar>
 #include <QScopedValueRollback>
+#include <QPainterPath>
 #include <QSet>
 #include <QMessageBox>
 #include <QPainter>
 #include "itemlock.h"
 #include <QPixmap>
 #include <QTimer>
+#include <QMouseEvent>
+#include <QToolTip>
+#include <QCursor>
 #include <QStyledItemDelegate>
 
 // Draw a small rounded colour swatch icon (used for platforms).
@@ -72,7 +78,10 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "monitorlayerspanel.h"
 #include "blockingview.h"
 #include "contextmenus.h"
+#include "menusections.h"
+#include "groupedits.h"
 #include "monitorgraphicsview.h"
+#include "plotstack.h"
 #include "hanger.h"
 #include "monitorproperties.h"
 #include "truss.h"
@@ -91,8 +100,11 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include <QLineEdit>
 #include <QtMath>
 #include "stagetarget.h"
+#include "treekeepview.h"
 #include "truss.h"
 #include <algorithm>
+#include <climits>
+#include <functional>
 #include "fixture.h"
 #include "scenery.h"
 #include "doc.h"
@@ -150,6 +162,99 @@ void LayersTreeWidget::updateGeometries()
     reserveScrollBarRoom();
 }
 
+QTreeWidgetItem *LayersTreeWidget::closedOver(QTreeWidgetItem *item)
+{
+    QTreeWidgetItem *closed = nullptr;
+    for (QTreeWidgetItem *up = item != nullptr ? item->parent() : nullptr; up != nullptr; up = up->parent())
+        if (!up->isExpanded())
+            closed = up;            // the outermost: the one row that is in sight
+    return closed;
+}
+
+void LayersTreeWidget::scrollToShown(QTreeWidgetItem *item)
+{
+    if (QTreeWidgetItem *closed = closedOver(item))
+        item = closed;
+    if (item != nullptr)
+        scrollToItem(item);
+}
+
+bool LayersTreeWidget::holdsHiddenSelection(QTreeWidgetItem *item) const
+{
+    foreach (QTreeWidgetItem *sel, selectedItems())
+        if (closedOver(sel) == item)
+            return true;
+    return false;
+}
+
+void LayersTreeWidget::paintEvent(QPaintEvent *e)
+{
+    // Once a paint, not once a row: a big rig can have hundreds selected.
+    m_holdSelection.clear();
+    foreach (QTreeWidgetItem *sel, selectedItems())
+        if (QTreeWidgetItem *closed = closedOver(sel))
+            m_holdSelection.insert(closed);
+    QTreeWidget::paintEvent(e);
+}
+
+void LayersTreeWidget::drawRow(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const
+{
+    QTreeWidgetItem *item = itemFromIndex(index);
+    const bool holds = !item->isSelected() && m_holdSelection.contains(item);
+    QColor c = palette().color(QPalette::Highlight);
+    if (holds)
+    {
+        c.setAlpha(70);
+        p->fillRect(opt.rect, c);
+    }
+    QTreeWidget::drawRow(p, opt, index);
+    if (holds)
+    {
+        c.setAlpha(255);
+        p->save();
+        p->setPen(c);
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(opt.rect.adjusted(0, 0, -1, -1));
+        p->restore();
+    }
+}
+
+QTreeWidgetItem *LayersTreeWidget::arrowAt(const QPoint &pos) const
+{
+    QTreeWidgetItem *item = itemAt(pos);
+    if (item == nullptr || item->childCount() == 0)
+        return nullptr;
+    const int x = visualItemRect(item).left();
+    return pos.x() < x && pos.x() >= x - indentation() ? item : nullptr;
+}
+
+/* Option-click (Alt-click) on a row's arrow opens or closes everything in it,
+   as in the Finder: each layer had a button for it beside the arrow ("why do
+   we need a collapse/uncollapse button when the arrow is right there?"). */
+void LayersTreeWidget::mousePressEvent(QMouseEvent *e)
+{
+    QTreeWidgetItem *item = e->button() == Qt::LeftButton && (e->modifiers() & Qt::AltModifier)
+                                ? arrowAt(qlcEventPos(e)) : nullptr;
+    m_arrowPressed = item != nullptr;
+    if (item == nullptr)
+    {
+        QTreeWidget::mousePressEvent(e);
+        return;
+    }
+    MonitorLayersPanel::setSubtreeExpanded(item, !item->isExpanded());
+    e->accept();
+}
+
+void LayersTreeWidget::mouseReleaseEvent(QMouseEvent *e)
+{
+    // The other half of that click: some styles open a row on the release.
+    if (m_arrowPressed)
+        e->accept();
+    else
+        QTreeWidget::mouseReleaseEvent(e);
+    m_arrowPressed = false;
+}
+
 void LayersTreeWidget::changeEvent(QEvent *e)
 {
     QTreeWidget::changeEvent(e);
@@ -161,24 +266,90 @@ void LayersTreeWidget::changeEvent(QEvent *e)
 static const char *kEyeShown  = "\xF0\x9F\x91\x81";   // 👁
 static const char *kEyeHidden = "\xE2\x80\x94";       // — (em dash)
 static const char *kLockOn    = "\xF0\x9F\x94\x92";   // 🔒
-static const char *kLockOff   = "\xF0\x9F\x94\x93";   // 🔓
 
 // Tree-item data roles.
 static const int NodeTypeRole = Qt::UserRole;       // MonitorLayersPanel::NodeType
 static const int NodeIdRole   = Qt::UserRole + 1;   // layer / group / item id
 static const int NodeKindRole = Qt::UserRole + 2;   // item kind (QString)
 static const int NodeBadgeRole = Qt::UserRole + 3;  // trailing "what kind of grouping" badge
+static const int NodeAwayRole  = Qt::UserRole + 7;  // a fixture group's light that is filed elsewhere
+static const int NodeOrderRole = Qt::UserRole + 6;  // place in MonitorGraphicsView::plotOrder()
 static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: what holds the object
+static const int NodeLockRole  = Qt::UserRole + 8;  // LockMark: the padlock in the lock column
 
 /* What holds a row still, shown apart from the row's own switch (a0).
 
-   A lock that is the row's own is the padlock as always: amber on the
-   layer's switch, a plain 🔒 after an object's name. A lock that comes from
-   ABOVE -- the plot's over a layer, a layer's or a folder's over an object --
-   is the padlock faded, with a small up-arrow: "held from above". The row's
+   Every padlock is in one column, under the layers' lock switches ("might be
+   nice if they were inline in the column vs adjacent the title"), drawn by
+   the delegate: bright when the row is locked on its own, muted when its
+   layer's lock holds it. The plot's lock over a layer is the padlock faded
+   on the layer's switch, with a small up-arrow: "held from above". The row's
    own switch stays as it is under that, so lifting the lock above leaves
    exactly what was there. */
-static const char *kHeldBadge = "  \xE2\x86\x91\xF0\x9F\x94\x92";   // ↑🔒
+enum LockMark { NoLock = 0, OwnLock = 1, LayerLock = 2 };
+
+/** A padlock in a 16 x 16 square at @p at, shackle closed or swung out. */
+static void drawPadlock(QPainter *p, const QPointF &at, bool locked, const QColor &ink)
+{
+    p->save();
+    p->translate(at);
+    p->setRenderHint(QPainter::Antialiasing);
+    // One layer, so a see-through ink is not darker where the parts overlap.
+    p->setOpacity(p->opacity() * ink.alphaF());
+    const QColor solid(ink.red(), ink.green(), ink.blue());
+    // The shackle: over the body, or beside it with one foot still in it.
+    const qreal x = locked ? 5.0 : 9.0;
+    QPainterPath arch;
+    arch.moveTo(x, 7.5);
+    arch.lineTo(x, 4.5);
+    arch.arcTo(QRectF(x, 1.5, 6.0, 6.0), 180.0, -180.0);
+    arch.lineTo(x + 6.0, locked ? 7.5 : 6.0);
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(solid, 1.8, Qt::SolidLine, Qt::FlatCap));
+    p->drawPath(arch);
+    p->setPen(Qt::NoPen);
+    p->setBrush(solid);
+    p->drawRoundedRect(QRectF(locked ? 3.0 : 1.0, 7.5, 10.0, 7.5), 1.5, 1.5);
+    p->restore();
+}
+
+/** The ink of a row's padlock on @p palette: amber for its own lock, the
+ *  list's text colour, muted, for its layer's. */
+static QColor lockMarkInk(const QPalette &palette, int mark)
+{
+    if (mark == OwnLock)
+        return palette.color(QPalette::Base).lightnessF() < 0.5 ? QColor(236, 172, 60) : QColor(178, 118, 16);
+    QColor ink = palette.color(QPalette::Text);
+    ink.setAlphaF(0.42f);
+    return ink;
+}
+
+/** A lock switch's own face: a white padlock, shackle closed, or swung out
+ *  beside the body when open. The two emoji padlocks read the same at
+ *  this size ("can we show an unlocked icon when unlocked"). */
+static QIcon padlockIcon(bool locked)
+{
+    QIcon icon;
+    for (const qreal dpr : { 1.0, 2.0 })
+    {
+        QPixmap pm(QSize(16, 16) * dpr);
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        drawPadlock(&p, QPointF(0, 0), locked, QColor(255, 255, 255, locked ? 255 : 210));
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
+}
+
+/** Give lock switch @p b that face. */
+static void setPadlock(QToolButton *b, bool locked)
+{
+    b->setText(QString());
+    b->setIcon(padlockIcon(locked));
+    b->setIconSize(QSize(16, 16));
+}
 
 /** The layer switch's face while the plot holds it: the padlock faded, an
  *  up-arrow on a blue disc in the corner. */
@@ -283,7 +454,294 @@ public:
                                  index.data(NodeBadgeRole).toString()));
         le->selectAll();
     }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::paint(painter, option, index);
+        const int mark = index.data(NodeLockRole).toInt();
+        const int right = lockRight(option, index);
+        if (mark == NoLock || right < 0)
+            return;
+        const QRectF box(right - kLockSwitch, option.rect.top(), kLockSwitch, option.rect.height());
+        drawPadlock(painter, box.center() - QPointF(8.0, 8.0), true, lockMarkInk(option.palette, mark));
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        // A long name stops short of the padlock.
+        const int right = lockRight(*option, index);
+        if (index.data(NodeLockRole).toInt() == NoLock || right < 0 || option->rect.isEmpty())
+            return;
+        const int icon = option->icon.isNull() ? 0 : option->decorationSize.width() + 8;
+        const int room = right - kLockSwitch - option->rect.left() - icon - 8;
+        option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight, qMax(0, room));
+    }
+
+private:
+    /** Where the layers' lock switches end, or -1 when not asked for column 0. */
+    static int lockRight(const QStyleOptionViewItem &option, const QModelIndex &index)
+    {
+        const LayersTreeWidget *tree = qobject_cast<const LayersTreeWidget *>(option.widget);
+        return tree != nullptr && index.column() == 0 ? tree->rowWidgetRight() : -1;
+    }
+
+    static constexpr int kLockSwitch = 20;   // a lock switch's width
 };
+
+int LayersTreeWidget::rowWidgetRight() const
+{
+    // As padRowWidget() lays the switches out: against the column's end.
+    return header()->sectionViewportPosition(1) + header()->sectionSize(1) - 2 - m_scrollRoom;
+}
+
+namespace
+{
+    /** A row under a layer, sorted by what it draws over (sortByDrawOrder()). */
+    class LayersRow final : public QTreeWidgetItem
+    {
+    public:
+        explicit LayersRow(QTreeWidgetItem *parent) : QTreeWidgetItem(parent) {}
+        bool operator<(const QTreeWidgetItem &other) const override
+        {
+            return data(0, NodeOrderRole).toInt() < other.data(0, NodeOrderRole).toInt();
+        }
+    };
+
+    /** A row as MonitorProperties::drawOrder() names it; empty for a layer
+     *  or a fixture group, which stands where its lights are. */
+    QString orderKey(const QTreeWidgetItem *row)
+    {
+        const int type = row->data(0, NodeTypeRole).toInt();
+        const quint32 id = row->data(0, NodeIdRole).toUInt();
+        if (type == MonitorLayersPanel::NodeGroup)
+            return PlotStack::key(QStringLiteral("group"), id);
+        if (type == MonitorLayersPanel::NodeItem)
+            return PlotStack::key(row->data(0, NodeKindRole).toString(), id);
+        return QString();
+    }
+
+    /** The keys of @p row, or of the lights under it for a fixture group. */
+    QStringList orderKeys(const QTreeWidgetItem *row)
+    {
+        QStringList out;
+        const QString own = orderKey(row);
+        if (!own.isEmpty())
+            return { own };
+        for (int i = 0; i < row->childCount(); i++)
+            if (!row->child(i)->data(0, NodeAwayRole).toBool())     // its place is where it is filed
+                out << orderKeys(row->child(i));
+        return out;
+    }
+
+    int placeInOrder(QTreeWidgetItem *row, const QHash<QString, int> &place)
+    {
+        /* A fixture group goes by its last light: after the trusses its
+           lights hang on, when they are listed there too. */
+        const bool lights = orderKey(row).isEmpty() && row->parent() != nullptr && row->childCount() > 0;
+        int at = lights ? -1 : place.value(orderKey(row), INT_MAX);
+        for (int i = 0; i < row->childCount(); i++)
+        {
+            const int child = placeInOrder(row->child(i), place);
+            if (row->child(i)->data(0, NodeAwayRole).toBool())
+                continue;
+            at = lights ? qMax(at, child) : qMin(at, child);
+        }
+        row->setData(0, NodeOrderRole, at);
+        return at;
+    }
+}
+
+void MonitorLayersPanel::sortByDrawOrder()
+{
+    // Each level as the plot draws it, top first. The rows keep their state.
+    if (m_view == nullptr || !m_props->listOrderDraws())
+        return;
+    QHash<QString, int> place;
+    const QStringList order = m_view->plotOrder();
+    for (int i = 0; i < order.size(); i++)
+        place.insert(order.at(i), i);
+    std::function<void(QTreeWidgetItem *)> sort = [&sort](QTreeWidgetItem *row) {
+        if (row->childCount() == 0)
+            return;
+        row->sortChildren(0, Qt::AscendingOrder);
+        for (int i = 0; i < row->childCount(); i++)
+            sort(row->child(i));
+    };
+    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+    {
+        QTreeWidgetItem *top = m_tree->topLevelItem(i);
+        if (top->data(0, NodeTypeRole).toInt() != NodeLayer)
+            continue;
+        placeInOrder(top, place);
+        sort(top);
+    }
+}
+
+QString MonitorLayersPanel::hintText() const
+{
+    const QString keys = tr("Enter/F2 renames a layer or group. Multi-select "
+                            "items, then right-click to make a group or move.");
+    return m_props != nullptr && m_props->listOrderDraws()
+        ? tr("The top of the list draws on top. Drag a row to reorder.") + QLatin1Char(' ') + keys : keys;
+}
+
+void MonitorLayersPanel::beginListOrder()
+{
+    /* The first time an older show's list is ordered: from here on it draws
+       that way (MonitorGraphicsView::orderPlotByList()). */
+    if (m_view == nullptr || m_props->listOrderDraws())
+        return;
+    m_view->orderPlotByList();
+}
+
+void MonitorLayersPanel::placeRows(const QStringList &moved, const QStringList &beside, bool below)
+{
+    if (moved.isEmpty())
+        return;
+    if (beside.isEmpty())
+    {
+        // Dropped on something, not between: it goes by kind in there.
+        QStringList kept = m_props->drawOrder();
+        foreach (const QString &k, moved)
+            kept.removeAll(k);
+        m_props->setDrawOrder(kept);
+        return;
+    }
+    QStringList next = beside;
+    QStringList order = m_view->plotOrder();
+    foreach (const QString &k, moved)
+    {
+        next.removeAll(k);
+        order.removeAll(k);
+    }
+    int at = -1;
+    foreach (const QString &k, next)
+    {
+        const int i = int(order.indexOf(k));
+        if (i >= 0 && (at < 0 || (below ? i > at : i < at)))
+            at = i;
+    }
+    if (at < 0)
+        return;                         // beside itself
+    if (below)
+        ++at;
+    for (int i = 0; i < moved.size(); i++)
+        order.insert(at + i, moved.at(i));
+    m_props->setDrawOrder(order);
+}
+
+void MonitorLayersPanel::slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target)
+{
+    if (!m_editable || dragged.isEmpty() || m_view == nullptr)
+        return;
+    const LayersTreeWidget::Beside line = m_tree->takeDropLine();
+    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
+    {
+        dropLayer(dragged.first()->data(0, NodeIdRole).toUInt(), line.row != nullptr ? line.row : target, line);
+        return;
+    }
+    QStringList moved;
+    foreach (QTreeWidgetItem *row, dragged)
+        foreach (const QString &k, orderKeys(row))
+            if (!moved.contains(k))
+                moved << k;
+
+    /* Within one place: only the order changes, and nothing moves on stage,
+       so a locked layer allows it. */
+    const QStringList beside = line.row != nullptr ? orderKeys(line.row) : QStringList();   // none: a layer's own row
+    bool sameplace = !beside.isEmpty();
+    foreach (QTreeWidgetItem *row, dragged)
+        sameplace = sameplace && row->parent() == line.row->parent();
+    /* All of it one undo: in or out of a fixture group, off a mount, filed
+       and placed. No rebuild until it is done, and in a drag not before that
+       ends: the rows are still in use. */
+    const bool dragging = m_suppressReload;
+    m_suppressReload = true;
+    m_view->asOneUndo([&]() {
+        m_view->withRigUndo([&]() {
+            bool in = sameplace;
+            if (!sameplace)
+                in = handleTreeDrop(dragged, target);
+            if (!in)
+                return;
+            if (!beside.isEmpty())
+                beginListOrder();
+            placeRows(moved, beside, line.below);
+            m_doc->setModified();
+        });
+    });
+    m_suppressReload = dragging;
+    if (!dragging)
+        QMetaObject::invokeMethod(this, &MonitorLayersPanel::reload, Qt::QueuedConnection);
+    m_view->scheduleDrawOrder();
+}
+
+void MonitorLayersPanel::dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line)
+{
+    QTreeWidgetItem *up = on;
+    while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
+        up = up->parent();
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+    // Past the last layer: at the end.
+    const quint32 besideId = up != nullptr ? up->data(0, NodeIdRole).toUInt() : ls.last().id;
+    int from = -1, to = -1;
+    for (int i = 0; i < ls.size(); i++)
+    {
+        if (ls.at(i).id == movedId) from = i;
+        if (ls.at(i).id == besideId) to = i;
+    }
+    if (from < 0 || to < 0 || from == to)
+        return;
+    /* On a line beside the layer's own row, or under the last row in it:
+       there. On the row, or among what is in the layer: past it, the way the
+       layer came. */
+    bool below = up == nullptr || from < to;
+    if (up != nullptr && line.row == up)
+        below = line.below;
+    else if (line.row != nullptr && line.below)
+    {
+        const QTreeWidgetItem *next = m_tree->itemBelow(line.row);
+        below = below || next == nullptr || next->parent() == nullptr;
+    }
+    moveLayer(movedId, besideId, below);
+}
+
+int MonitorLayersPanel::rowOfLayer(quint32 id) const
+{
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+    for (int i = 0; i < ls.size(); i++)
+        if (ls.at(i).id == id)
+            return i;
+    return -1;
+}
+
+void MonitorLayersPanel::moveLayer(quint32 movedId, quint32 besideId, bool below)
+{
+    auto change = [&]() {
+        beginListOrder();
+        QList<quint32> ids;
+        foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+            if (l.id != movedId)
+                ids << l.id;
+        const int at = int(ids.indexOf(besideId));
+        if (at < 0)
+            return;
+        ids.insert(below ? at + 1 : at, movedId);
+        m_props->setLayersOrder(ids);
+        m_doc->setModified();
+    };
+    if (m_view != nullptr)
+    {
+        m_view->withRigUndo(change);
+        m_view->scheduleDrawOrder();
+    }
+    else
+        change();
+    reload();
+    selectLayerNode(movedId);
+}
 
 MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent)
     : QWidget(parent)
@@ -295,6 +753,11 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
 
     // Floor width so the splitter can never render the panel at zero px.
     setMinimumWidth(200);
+
+    /* ⌘Z and ⇧⌘Z here too: the keys stay with this list after a drag in it
+       ("moving a fixture into a group can't be undone with cmd z"). */
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);
 
     QVBoxLayout *vbox = new QVBoxLayout(this);
     vbox->setContentsMargins(4, 4, 4, 4);
@@ -359,12 +822,12 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
 
     m_upBtn = new QToolButton(this);
     m_upBtn->setArrowType(Qt::UpArrow);
-    m_upBtn->setToolTip(tr("Move layer up"));
+    m_upBtn->setToolTip(tr("Move layer up: it draws over the ones below it"));
     tb->addWidget(m_upBtn);
 
     m_downBtn = new QToolButton(this);
     m_downBtn->setArrowType(Qt::DownArrow);
-    m_downBtn->setToolTip(tr("Move layer down"));
+    m_downBtn->setToolTip(tr("Move layer down: the ones above it draw over it"));
     tb->addWidget(m_downBtn);
 
     tb->addSeparator();
@@ -384,6 +847,20 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &MonitorLayersPanel::filterTree);
     vbox->addWidget(m_search);
+
+    /* What the search finds in the Inventory instead: fixtures waiting to be
+       placed, and fixture groups across layers. */
+    m_elsewhere = new QLabel(this);
+    m_elsewhere->setObjectName(QStringLiteral("layersInInventory"));
+    m_elsewhere->setWordWrap(true);
+    m_elsewhere->setTextFormat(Qt::RichText);
+    m_elsewhere->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    m_elsewhere->hide();
+    connect(m_elsewhere, &QLabel::linkActivated, this, [this]() {
+        emit showInInventoryRequested(m_search->text().trimmed());
+    });
+    connect(m_search, &QLineEdit::textChanged, this, &MonitorLayersPanel::searchChanged);
+    vbox->addWidget(m_elsewhere);
 
     m_tree = new LayersTreeWidget(this);
     m_tree->setHeaderHidden(true);
@@ -459,17 +936,39 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
         QTimer::singleShot(0, this, &MonitorLayersPanel::reload);
     });
     connect(m_tree, &LayersTreeWidget::itemsDropped,
-            this, &MonitorLayersPanel::handleTreeDrop);
+            this, &MonitorLayersPanel::slotDropped);
+    connect(m_tree, &LayersTreeWidget::fixturesDropped,
+            this, &MonitorLayersPanel::handleFixtureDrop);
     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
-    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
+    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() {
+        m_suppressReload = true;
+        /* Qt may take the dragged rows out of the list as the drag ends (the
+           drop's copy action is not what every window system reports back):
+           a closed folder came back open, an open group closed. */
+        m_dragKeys.clear();
+        for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+            collectCollapsedNodes(m_tree->topLevelItem(i), m_dragKeys);
+        m_dragged = true;
+    });
     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
         m_suppressReload = false;
         reload();
     });
+    /* A show from before the order counted: said, with the way to have it. */
+    m_orderBtn = new QPushButton(tr("Draw the Plot in This Order"), this);
+    m_orderBtn->setObjectName(QStringLiteral("layersDrawInOrder"));
+    m_orderBtn->setToolTip(tr("This show was made before the order here counted: its plot draws lights over "
+                              "trusses over decks.\nClick, or drag a row, and the top of this list draws on top."));
+    connect(m_orderBtn, &QPushButton::clicked, this, [this]() {
+        if (m_view == nullptr || !m_editable)
+            return;
+        m_view->withRigUndo([this]() { beginListOrder(); });
+        reload();
+    });
+    vbox->addWidget(m_orderBtn);
     vbox->addWidget(m_tree, 1);
 
-    m_hintIdle = tr("Enter/F2 renames a layer or group. Multi-select "
-                    "items, then right-click to make a group or move.");
+    m_hintIdle = hintText();
     QLabel *hint = new QLabel(m_hintIdle, this);
     m_hint = hint;
     hint->setObjectName(QStringLiteral("layersHint"));
@@ -533,6 +1032,28 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
                 reload();
             });
         });
+
+    /* A fixture added or deleted anywhere (Add to Inventory, the Fixtures
+       tab): its row, and its groups', come or go. Once for a batch;
+       not while a show is read (the plot reloads this list after). Through
+       the Doc, so nothing is left to run once it is gone. */
+    if (m_doc != nullptr)
+    {
+        auto changed = [this](quint32) {
+            if (m_reloadQueued || m_doc->loadStatus() == Doc::Loading)
+                return;
+            m_reloadQueued = true;
+            QPointer<MonitorLayersPanel> panel(this);
+            QTimer::singleShot(0, m_doc, [panel]() {
+                if (panel.isNull())
+                    return;
+                panel->m_reloadQueued = false;
+                panel->reload();
+            });
+        };
+        connect(m_doc, &Doc::fixtureAdded, this, changed);
+        connect(m_doc, &Doc::fixtureRemoved, this, changed);
+    }
 
     /* Auto fixtures shown as their closest look, or not: the fixture and
        group icons. Coalesced like a rename. */
@@ -743,20 +1264,17 @@ QList<MonitorLayersPanel::ItemDesc> MonitorLayersPanel::gatherItems() const
         d.groupId = img.groupId;
         out << d;
     }
-    /* The stage pieces (Q147), on their own Stage layer: always listed, so
-       a hidden one can be found and shown. */
-    if (m_props->hasStageLayer())
+    /* The apron, on the main deck's layer: always listed, so a hidden one
+       can be found and shown. The stage's lines are what any stage has, not
+       something added to a layer: Show > Stage Lines. */
     {
-        foreach (MonitorProperties::StagePiece piece, MonitorProperties::stagePieces())
-        {
-            ItemDesc d;
-            d.kind    = QStringLiteral("stage");
-            d.id      = quint32(piece);
-            d.name    = MonitorProperties::stagePieceName(piece);
-            d.layerId = m_props->stageLayerId();
-            d.groupId = 0;
-            out << d;
-        }
+        ItemDesc d;
+        d.kind    = QStringLiteral("stage");
+        d.id      = quint32(MonitorProperties::ApronPiece);
+        d.name    = MonitorProperties::stagePieceName(MonitorProperties::ApronPiece);
+        d.layerId = m_props->apronLayerId();
+        d.groupId = 0;
+        out << d;
     }
 
     /* A bar sits with what it hangs off, as a hanger does: a bar on T-1
@@ -815,24 +1333,51 @@ void MonitorLayersPanel::setSubtreeExpanded(QTreeWidgetItem *node, bool expanded
 
 /* A row shows when it matches the search and, with "Selected only" on, is
    selected -- or when something under it shows (its layer, its structure,
-   its folder). */
-static bool applyTreeFilter(QTreeWidgetItem *node, const QString &t, bool selectedOnly)
+   its folder). What is in a layer or folder that matches shows too: "Fly"
+   left the Fly layer alone, with no arrow to open it. @p hit is set when the
+   row or one under it matches by its own name. */
+static bool applyTreeFilter(QTreeWidgetItem *node, const QString &t, bool selectedOnly,
+                            bool parentMatched, bool *hit)
 {
+    const bool ownMatch = node->text(0).contains(t, Qt::CaseInsensitive);
+    const bool textMatch = ownMatch || parentMatched;
     bool childVisible = false;
+    bool childHit = false;
     for (int i = 0; i < node->childCount(); ++i)
-        childVisible = applyTreeFilter(node->child(i), t, selectedOnly) || childVisible;
-    const bool selfMatch = (t.isEmpty() || node->text(0).contains(t, Qt::CaseInsensitive))
-                           && (!selectedOnly || node->isSelected());
-    const bool visible = selfMatch || childVisible;
+        childVisible = applyTreeFilter(node->child(i), t, selectedOnly, textMatch, &childHit)
+                       || childVisible;
+    const bool visible = (textMatch && (!selectedOnly || node->isSelected())) || childVisible;
     node->setHidden(!visible);
-    if ((!t.isEmpty() || selectedOnly) && childVisible)
-        node->setExpanded(true);   // reveal matches inside collapsed branches
+    // Reveal matches inside collapsed branches, and what a match holds; a
+    // branch that is only inside a match opens no further by itself.
+    if (childVisible && (selectedOnly || (!t.isEmpty() && (ownMatch || childHit))))
+        node->setExpanded(true);
+    if (ownMatch || childHit)
+        *hit = true;
     return visible;
 }
 
-void MonitorLayersPanel::filterTree(const QString &)
+void MonitorLayersPanel::filterTree(const QString &text)
 {
+    if (m_tree == nullptr)
+        return;
+    const bool searching = !text.trimmed().isEmpty();
+    if (searching && !m_searching)
+    {
+        // The search opens what it finds: remember what was closed before it.
+        m_collapsedBeforeSearch.clear();
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedBeforeSearch);
+    }
+    else if (!searching && m_searching)
+    {
+        restoreCollapsedNodes(m_collapsedBeforeSearch);
+    }
+    m_searching = searching;
     applyFilters();
+
+    // Stay on what is selected, not back at the top.
+    TreeKeepView::reveal(m_tree);
 }
 
 void MonitorLayersPanel::applyFilters()
@@ -841,14 +1386,50 @@ void MonitorLayersPanel::applyFilters()
         return;
     const QString t = m_search != nullptr ? m_search->text().trimmed() : QString();
     const bool selectedOnly = m_selectedOnlyBtn != nullptr && m_selectedOnlyBtn->isChecked();
+    bool hit = false;
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
-        applyTreeFilter(m_tree->topLevelItem(i), t, selectedOnly);
+        applyTreeFilter(m_tree->topLevelItem(i), t, selectedOnly, false, &hit);
+}
+
+int MonitorLayersPanel::featuresOf(const FixtureGroup *fg, QStringList *names) const
+{
+    int mounted = 0;
+    if (m_view == nullptr)
+        return 0;
+    QSet<QString> seen;
+    foreach (quint32 fid, fg->fixtureList())
+    {
+        QString kind;
+        quint32 id = 0;
+        if (!m_view->featureOf(fid, &kind, &id))
+            continue;
+        ++mounted;
+        const QString key = kind + QString::number(id);
+        if (!seen.contains(key))
+        {
+            seen.insert(key);
+            *names << m_view->featureName(fid);
+        }
+    }
+    return mounted;
 }
 
 QTreeWidgetItem *MonitorLayersPanel::addFixtureGroupNode(QTreeWidgetItem *host, FixtureGroup *fg)
 {
-    QTreeWidgetItem *fgNode = new QTreeWidgetItem(host);
-    setNodeLabel(fgNode, fg->name(), QObject::tr("  \xc2\xb7 fixture group"));
+    QTreeWidgetItem *fgNode = new LayersRow(host);
+    QStringList on;
+    const int mounted = featuresOf(fg, &on);
+    QString what = tr("  \xc2\xb7 fixture group");
+    if (!on.isEmpty() && on.size() <= 2)
+    {
+        const QString names = on.join(tr(" and "));
+        const int all = int(fg->fixtureList().size());
+        what += tr("  \xc2\xb7 ") + (mounted == all ? tr("on %1").arg(names)
+                                                  : tr("%1 of %2 on %3").arg(mounted).arg(all).arg(names));
+    }
+    else if (!on.isEmpty())
+        what += tr("  \xc2\xb7 on %1 features").arg(on.size());
+    setNodeLabel(fgNode, fg->name(), what);
     fgNode->setIcon(0, ItemIcons::groupIcon(m_doc, fg));   // as in every other list
     fgNode->setFirstColumnSpanned(true);
     // Draggable too: dropped on a layer or a folder, its fixtures go there.
@@ -872,13 +1453,16 @@ void MonitorLayersPanel::addLocalFixtureGroups(QTreeWidgetItem *host,
     {
         if (fg == nullptr)
             continue;
-        const QList<quint32> members = fg->fixtureList();
-        if (members.isEmpty())
-            continue;
-        bool allInside = true;
-        foreach (quint32 fid, members)
-            if (!fixtureSet.contains(fid)) { allInside = false; break; }
-        if (!allInside)
+        /* Listed where most of its lights are: one of them filed elsewhere
+           sent the whole group to the end of the layer ("the group is no
+           longer a sub group"). On a bar, tower or pipe it takes all of
+           them, so a group across the bars leaves each light on its own. */
+        const int hostType = host->data(0, NodeTypeRole).toInt();
+        const bool folder = hostType == NodeGroup || hostType == NodeLayer;
+        QList<quint32> members, elsewhere;
+        for (const QPair<QString, quint32> &m : fixtureGroupMembers(fg->id()))
+            (fixtureSet.contains(m.second) ? members : elsewhere) << m.second;
+        if (members.size() <= elsewhere.size() || (!folder && !elsewhere.isEmpty()))
             continue;   // spans a wider scope → not local here
 
         QTreeWidgetItem *fgNode = addFixtureGroupNode(host, fg);
@@ -889,6 +1473,22 @@ void MonitorLayersPanel::addLocalFixtureGroups(QTreeWidgetItem *host,
         foreach (quint32 fid, members)
             if (!map.value(fid).contains(fgNode))
                 map[fid] << fgNode;
+        // The others show under it too, saying where they are.
+        foreach (quint32 fid, elsewhere)
+        {
+            const quint32 g = m_props->fixtureGroup(fid);
+            ItemDesc d;
+            d.kind = QStringLiteral("fixture");
+            d.id = fid;
+            d.name = m_doc->fixture(fid) != nullptr ? m_doc->fixture(fid)->name() : tr("Fixture %1").arg(fid);
+            d.layerId = m_props->fixtureLayer(fid);
+            d.groupId = g;
+            addItemLeaf(fgNode, d);
+            QTreeWidgetItem *leaf = fgNode->child(fgNode->childCount() - 1);
+            leaf->setData(0, NodeAwayRole, true);
+            setNodeLabel(leaf, d.name, tr("  \xc2\xb7 in %1")
+                         .arg(m_props->hasGroup(g) ? m_props->group(g).name : m_props->layer(d.layerId).name));
+        }
     }
 }
 
@@ -902,19 +1502,18 @@ void MonitorLayersPanel::createFixtureGroupFrom(const QList<quint32> &fixtureIds
         reload();
 }
 
-QString MonitorLayersPanel::lockBadge(const QString &kind, quint32 id) const
+int MonitorLayersPanel::lockMark(const QString &kind, quint32 id) const
 {
-    /* After the name: 🔒 when it is locked on its own; ↑🔒 when its own lock
-       is off but its folder or its layer holds it. The plot's lock is shown
-       on the layer rows, not repeated on every object. */
+    /* Its own lock is bright, its layer's muted. The plot's lock is shown on
+       the layer rows, not repeated on every object. */
     if (m_view == nullptr)
-        return QString();
+        return NoLock;
     const int h = m_view->itemHolds(kind, id);
-    if (h & ItemLock::HeldOwn)
-        return QString::fromUtf8("  \xF0\x9F\x94\x92");
-    if (h & (ItemLock::HeldFolder | ItemLock::HeldLayer))
-        return QString::fromUtf8(kHeldBadge);
-    return QString();
+    // A fountain's own row has its padlock: not again on each part of it.
+    const bool part = m_props->assemblyOf(m_view->objectGroupId(kind, id)) != 0;
+    if ((h & ItemLock::HeldOwn) && !part)
+        return OwnLock;
+    return (h & ItemLock::HeldLayer) ? LayerLock : NoLock;
 }
 
 QString MonitorLayersPanel::holdText(const QString &kind, quint32 id) const
@@ -927,32 +1526,39 @@ QString MonitorLayersPanel::holdText(const QString &kind, quint32 id) const
     QStringList lines;
     if (h & ItemLock::HeldOwn)
         lines << tr("Locked on its own");
-    if (h & ItemLock::HeldFolder)
-    {
-        quint32 gid = m_view->objectGroupId(kind, id);
-        // The nearest locked folder up the chain.
-        while (gid != 0 && m_props->hasGroup(gid) && !m_props->group(gid).locked)
-            gid = m_props->group(gid).parentGroupId;
-        lines << (gid != 0 && m_props->hasGroup(gid)
-                  ? tr("Held by group “%1”'s lock").arg(m_props->group(gid).name)
-                  : tr("Held by its group's lock"));
-    }
+    if (h & ItemLock::HeldMount)
+        lines << tr("Mounted on “%1”: moved in its editor").arg(m_view->featureName(id));
     if (h & ItemLock::HeldLayer)
-        lines << tr("Held by layer “%1”'s lock")
+        lines << tr("Locked by layer “%1”")
                  .arg(m_props->layer(m_view->objectLayerId(kind, id)).name);
     if (h & ItemLock::HeldPlot)
         lines << tr("Held by the plot lock (Plot Locked)");
     return lines.join(QLatin1Char('\n'));
 }
 
+QString MonitorLayersPanel::lockedLayerOver(const QTreeWidgetItem *row) const
+{
+    const QTreeWidgetItem *top = row;
+    while (top->parent() != nullptr)
+        top = top->parent();
+    if (top == row || top->data(0, NodeTypeRole).toInt() != NodeLayer)
+        return QString();
+    const MonitorProperties::MonitorLayer layer = m_props->layer(top->data(0, NodeIdRole).toUInt());
+    return layer.locked ? layer.name : QString();
+}
+
 void MonitorLayersPanel::annotateHolds()
 {
     /* Every object row (and a truss, riser, tower or pipe shown as its
        folder) says in its tooltip what holds it, and keeps the flags for
-       anything that asks (NodeHoldRole). */
+       anything that asks (NodeHoldRole). Everything on a locked layer has
+       a padlock in the lock column, the groups too, and says which layer. */
     for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
     {
         QTreeWidgetItem *row = *it;
+        const QString lockedLayer = lockedLayerOver(row);
+        if (!lockedLayer.isEmpty())
+            row->setData(0, NodeLockRole, int(LayerLock));
         const int type = row->data(0, NodeTypeRole).toInt();
         QString kind;
         quint32 id = 0;
@@ -968,8 +1574,20 @@ void MonitorLayersPanel::annotateHolds()
             id = g.anchorId;
         }
         if (kind.isEmpty() || kind == QStringLiteral("stage") || m_view == nullptr)
+        {
+            // A group, or the apron (which has a lock switch of its own).
+            if (kind == QStringLiteral("stage"))
+                row->setData(0, NodeLockRole, int(NoLock));
+            else if (type == NodeGroup && m_view != nullptr
+                     && m_view->groupLocks(row->data(0, NodeIdRole).toUInt()).all())
+                row->setData(0, NodeLockRole, int(OwnLock));
+            if (!lockedLayer.isEmpty())
+                row->setToolTip(0, row->toolTip(0) + QLatin1Char('\n')
+                                   + tr("Locked by layer “%1”").arg(lockedLayer));
             continue;
+        }
         row->setData(0, NodeHoldRole, m_view->itemHolds(kind, id));
+        row->setData(0, NodeLockRole, lockMark(kind, id));
         const QString why = holdText(kind, id);
         if (!why.isEmpty())
             row->setToolTip(0, row->toolTip(0) + QLatin1Char('\n') + why);
@@ -978,9 +1596,9 @@ void MonitorLayersPanel::annotateHolds()
 
 void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
 {
-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
-    setNodeLabel(node, d.name, lockBadge(d.kind, d.id));
-    node->setToolTip(0, d.name);
+    QTreeWidgetItem *node = new LayersRow(parent);
+    setNodeLabel(node, d.name, QString());
+    node->setToolTip(0, d.kind == QLatin1String("fixture") ? d.name + QLatin1Char('\n') + m_groupsOf.names(d.id) : d.name);
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
     node->setData(0, NodeTypeRole, int(NodeItem));
     node->setData(0, NodeIdRole, d.id);
@@ -994,6 +1612,8 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
     // A fixture wears the icon it has in every other list.
     if (d.kind == QStringLiteral("fixture"))
         node->setIcon(0, ItemIcons::fixtureIcon(m_doc->fixture(d.id)));
+    else if (d.kind == QStringLiteral("image") && m_props->image(d.id).numberLine)
+        node->setIcon(0, glyphIcon(QStringLiteral("📏"), QColor(240, 210, 110)));
     else
         node->setIcon(0, kindIcon(d.kind, d.color));
     if (d.kind == QStringLiteral("stage"))
@@ -1012,9 +1632,9 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
         }
 }
 
-/* A stage piece's row: its own eye and lock, beside the name, as a layer
-   has -- the piece is shown and locked by itself as well as with the Stage
-   layer. Not renamed, nor dragged to another layer. */
+/* The apron's row: its own eye and lock, beside the name, as a layer has --
+   it is shown and locked by itself as well as with its deck's layer. Not
+   renamed, nor dragged to another layer: it goes with the deck. */
 void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProperties::StagePiece piece)
 {
     node->setFirstColumnSpanned(false);
@@ -1046,33 +1666,58 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     eye->setChecked(shown);
     eye->setToolTip(shown ? tr("Shown — click to hide") : tr("Hidden — click to show"));
     style(eye, shown, QString::fromUtf8(shown ? kEyeShown : kEyeHidden), "rgb(42,120,60)", "rgb(120,46,46)");
+    // Under the layers' own eye and lock switches, whatever their width.
+    h->addStretch(1);
     h->addWidget(eye);
+    h->addSpacing(23);                    // under the layers' label switch
     QToolButton *lock = new QToolButton(row);
     lock->setObjectName(QStringLiteral("stagePieceLock"));
     lock->setCheckable(true);
     lock->setChecked(locked);
     lock->setEnabled(m_editable);
     lock->setToolTip(locked ? tr("Locked — click to unlock") : tr("Unlocked — click to lock"));
-    style(lock, locked, QString::fromUtf8(locked ? kLockOn : kLockOff), "rgb(168,120,30)", "rgb(64,64,68)");
+    style(lock, locked, QString(), "rgb(168,120,30)", "rgb(64,64,68)");
+    setPadlock(lock, locked);
     lock->setProperty("lockHold", locked ? QStringLiteral("own") : QString());
     lock->setProperty("ownLocked", locked);
     {
-        // Held from above by the Stage layer's lock or the plot's.
-        const MonitorProperties::MonitorLayer stage = m_props->layer(m_props->stageLayerId());
-        const bool plot = m_view != nullptr && m_view->layoutLocked();
-        if (stage.locked || plot)
+        // Held from above by the plot's lock: drawn as the layer rows are.
+        const MonitorProperties::MonitorLayer stage = m_props->layer(m_props->apronLayerId());
+        if (m_view != nullptr && m_view->layoutLocked())
         {
-            QString by = plot && stage.locked
+            const QString by = stage.locked
                 ? tr("Held by the plot lock and the “%1” layer's lock.").arg(stage.name)
-                : plot ? tr("Held by the plot lock.")
-                       : tr("Held by the “%1” layer's lock.").arg(stage.name);
+                : tr("Held by the plot lock.");
             styleHeldLock(lock, locked, by + QLatin1Char('\n')
                 + (locked ? tr("Locked on its own as well. Click to unlock it on its own.")
                           : tr("Its own lock is off. Click to lock it on its own as well.")));
         }
+        else if (stage.locked)
+        {
+            // Its layer's: the same padlock as the other rows on that layer.
+            const QColor ink = lockMarkInk(m_tree->palette(), locked ? OwnLock : LayerLock);
+            QIcon icon;
+            for (const qreal dpr : { 1.0, 2.0 })
+            {
+                QPixmap pm(QSize(16, 16) * dpr);
+                pm.setDevicePixelRatio(dpr);
+                pm.fill(Qt::transparent);
+                QPainter p(&pm);
+                drawPadlock(&p, QPointF(0, 0), true, ink);
+                p.end();
+                icon.addPixmap(pm);
+            }
+            lock->setIcon(icon);
+            lock->setProperty("lockHold", QStringLiteral("held"));
+            lock->setToolTip(tr("Locked by layer “%1”").arg(stage.name) + QLatin1Char('\n')
+                + (locked ? tr("Locked on its own as well. Click to unlock it on its own.")
+                          : tr("Its own lock is off. Click to lock it on its own as well.")));
+            lock->setStyleSheet(QStringLiteral(
+                "QToolButton{border:none;border-radius:4px;background:transparent;}"
+                "QToolButton:hover{border:1px solid rgba(128,128,128,0.6);}"));
+        }
     }
     h->addWidget(lock);
-    h->addStretch(1);
     m_tree->padRowWidget(row);
     m_tree->setItemWidget(node, 1, row);
 
@@ -1087,7 +1732,10 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     };
     connect(eye, &QToolButton::toggled, this, [this, piece, changed](bool on) {
         if (m_reloading) return;
-        m_props->setStagePieceVisible(piece, on);
+        if (m_view != nullptr)
+            m_view->showStagePiece(piece, on);
+        else
+            m_props->setStagePieceVisible(piece, on);
         changed();
     });
     connect(lock, &QToolButton::toggled, this, [this, piece, changed](bool on) {
@@ -1139,6 +1787,23 @@ void MonitorLayersPanel::collectCollapsedNodes(QTreeWidgetItem *item, QSet<QStri
         collectCollapsedNodes(item->child(i), out);
 }
 
+void MonitorLayersPanel::restoreCollapsedNodes(const QSet<QString> &collapsed)
+{
+    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
+    {
+        QTreeWidgetItem *row = *it;
+        const int type = row->data(0, NodeTypeRole).toInt();
+        const quint32 id = row->data(0, NodeIdRole).toUInt();
+        if (type == NodeLayer || type == NodeGroup)
+            row->setExpanded(!collapsed.contains(QString("%1:%2").arg(type).arg(id)));
+        else if (type == NodeFixtureGroup)
+            row->setExpanded(collapsed.contains(QString("open:%1:%2").arg(type).arg(id)));
+        else if (type == NodeItem && row->childCount() > 0)
+            row->setExpanded(!collapsed.contains(QStringLiteral("item:%1:%2")
+                                                     .arg(row->data(0, NodeKindRole).toString()).arg(id)));
+    }
+}
+
 bool MonitorLayersPanel::wasNodeCollapsed(NodeType type, quint32 id) const
 {
     return m_collapsedKeys.contains(QString("%1:%2").arg(int(type)).arg(id));
@@ -1167,20 +1832,20 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
     // Anchor only applies if the anchor item is actually present in the group.
     const bool anchored = !anchorKind.isEmpty() && !anchorName.isEmpty();
 
-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
+    QTreeWidgetItem *node = new LayersRow(parent);
     if (anchored && anchorKind == QStringLiteral("truss"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on truss"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on truss"));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
     else if (anchored && anchorKind == QStringLiteral("platform"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on riser"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on riser"));
         node->setIcon(0, swatchIcon(anchorColor));      // riser colour swatch
     }
     else if (anchored && anchorKind == QStringLiteral("tower"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on tower"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on tower"));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
     else if (anchored && anchorKind == QStringLiteral("pipe"))
@@ -1188,47 +1853,25 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         // A standing, vertical pipe is a boom; anything else a pipe.
         const Pipe *pp = m_props->pipe(anchorId);
         const bool boom = pp != nullptr && pp->isVertical();
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + (boom ? tr("  \xc2\xb7 on boom") : tr("  \xc2\xb7 on pipe")));
+        setNodeLabel(node, anchorName, (boom ? tr("  \xc2\xb7 on boom") : tr("  \xc2\xb7 on pipe")));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
-    }
-    else if (g.hasFrame)
-    {
-        /* The only group kind with real editing behaviour -- a rigid body with
-           its own origin and rotation, whose members hold group-local offsets --
-           and until now the only one with no visual identity at all. */
-        setNodeLabel(node, g.name, tr("  \xc2\xb7 frame"));
-        node->setIcon(0, glyphIcon(QStringLiteral("📦"), QColor(200, 175, 235))); // ð¦ rigid body
     }
     else
     {
-        setNodeLabel(node, g.name, QString());   // a plain folder needs no badge
-        // A manual group whose direct members are all ONE kind wears that kind's
-        // icon (a group of trusses reads as trusses, not a bare folder); mixed or
-        // empty groups keep the folder.
-        QString commonKind;
-        QColor  commonColor;
-        bool uniform = true, any = false;
-        foreach (const ItemDesc &d, items)
-        {
-            if (d.groupId != groupId)
-                continue;
-            any = true;
-            if (commonKind.isEmpty()) { commonKind = d.kind; commonColor = d.color; }
-            else if (commonKind != d.kind) { uniform = false; break; }
-        }
-        if (any && uniform && commonKind == QStringLiteral("fixture"))
-        {
-            // Fixtures: as a group of them is in every other list.
-            QList<quint32> fids;
-            foreach (const ItemDesc &d, items)
-                if (d.groupId == groupId)
-                    fids << d.id;
-            node->setIcon(0, ItemIcons::targetsIcon(m_doc, QList<quint32>(), fids));
-        }
-        else if (any && uniform && !commonKind.isEmpty())
-            node->setIcon(0, kindIcon(commonKind, commonColor));
-        else
-            node->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
+        /* A Stage Group: a folder with what is in it, and how much of it is
+           locked. A fountain is one object, so it has its own. */
+        const MonitorProperties::GroupLocks locks = m_view != nullptr ? m_view->groupLocks(groupId)
+                                                                      : m_props->groupLocks(groupId);
+        QString badge;
+        // All of it: a padlock in the lock column (annotateHolds()).
+        if (locks.some() && !locks.all())
+            badge = QStringLiteral("  ") + tr("%1 of %2 locked").arg(locks.locked).arg(locks.total);
+        if (!g.assembly)
+            badge += tr("  \xc2\xb7 stage group");
+        setNodeLabel(node, g.name, badge);
+        const QString what = m_props->groupContents(groupId);
+        node->setIcon(0, g.assembly && what == QLatin1String("fountain") ? ItemIcons::fountainIcon()
+                                                                         : ItemIcons::stageGroupIcon(what));
     }
     node->setToolTip(0, node->text(0));
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
@@ -1270,8 +1913,8 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         Truss *bt = m_props->truss(d.id);
         if (bt == nullptr || bt->isChildBar() == false)
             continue;
-        QTreeWidgetItem *bn = new QTreeWidgetItem(node);
-        setNodeLabel(bn, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 bar"));
+        QTreeWidgetItem *bn = new LayersRow(node);
+        setNodeLabel(bn, d.name, tr("  \xc2\xb7 bar"));
         bn->setIcon(0, kindIcon(QStringLiteral("truss"), QColor()));
         bn->setToolTip(0, bn->text(0));
         bn->setFirstColumnSpanned(true);
@@ -1318,8 +1961,8 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         if ((d.kind != QStringLiteral("tower") && d.kind != QStringLiteral("pipe"))
             || fixtureHost.key(key, UINT_MAX) == UINT_MAX)
             continue;
-        QTreeWidgetItem *tn = new QTreeWidgetItem(node);
-        setNodeLabel(tn, d.name, lockBadge(d.kind, d.id));
+        QTreeWidgetItem *tn = new LayersRow(node);
+        setNodeLabel(tn, d.name, QString());
         tn->setIcon(0, kindIcon(d.kind, d.color));
         tn->setToolTip(0, tn->text(0));
         tn->setFirstColumnSpanned(true);
@@ -1383,50 +2026,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
 
 QString MonitorLayersPanel::mountParentKey(const QString &kind, quint32 id) const
 {
-    auto key = [](const char *k, quint32 i) { return QString::fromLatin1(k) + QLatin1Char(':') + QString::number(i); };
-    if (kind == QLatin1String("fixture"))
-    {
-        const FixtureRigProps rp = m_props->fixtureRigProps(id);
-        if (rp.onHanger())
-            return key("hanger", rp.hangerId);
-        if (rp.trussId != Truss::invalidId())
-            return key("truss", rp.trussId);
-        if (rp.onTower())
-            return key("tower", rp.towerId);
-        if (rp.onPipe())
-            return key("pipe", rp.pipeId);
-        if (rp.onRiser())
-            return key("platform", rp.riserPlatformId);
-        return QString();
-    }
-    if (kind == QLatin1String("hanger"))
-    {
-        const Hanger *h = m_props->hanger(id);
-        if (h == nullptr)
-            return QString();
-        return key(h->parentKind() == Hanger::OnTower ? "tower" : "truss", h->parentId());
-    }
-    if (kind == QLatin1String("truss"))
-    {
-        const Truss *t = m_props->truss(id);
-        if (t != nullptr && t->isChildBar())
-            return key("truss", t->parentTrussId());
-        if (t != nullptr && t->isStandMounted())
-            return key("stand", t->standId());
-        return QString();
-    }
-    if (kind == QLatin1String("pipe"))
-    {
-        const Pipe *p = m_props->pipe(id);
-        if (p != nullptr && p->isBarOnPipe())
-            return key("pipe", p->parentPipeId());
-        if (p != nullptr && p->isTrussHung())
-            return key("truss", p->parentTrussId());
-        if (p != nullptr && p->isStandMounted())
-            return key("stand", p->standId());
-        return QString();
-    }
-    return QString();
+    return PlotStack::mountOf(m_props, kind, id);
 }
 
 quint32 MonitorLayersPanel::handFolderOf(QTreeWidgetItem *row, const QString &kind, quint32 id) const
@@ -1445,7 +2045,14 @@ quint32 MonitorLayersPanel::handFolderOf(QTreeWidgetItem *row, const QString &ki
         const Pipe *p = m_props->pipe(id);
         return p != nullptr ? p->groupId() : 0;
     }
-    return 0;       // fixtures and hangers nest as they always have
+    /* A light filed in a group by hand is listed there, still mounted: it was
+       pulled back under its riser, as if the drop had done nothing. */
+    if (kind == QLatin1String("fixture"))
+    {
+        const quint32 g = m_props->fixtureGroup(id);
+        return m_props->group(g).anchorKind.isEmpty() ? g : 0;
+    }
+    return 0;       // hangers nest as they always have
 }
 
 void MonitorLayersPanel::nestByMounts(QTreeWidgetItem *layerNode)
@@ -1563,10 +2170,18 @@ void MonitorLayersPanel::addFolder(quint32 layerId, quint32 parentGroupId)
     if (!m_editable || !m_props->hasLayer(layerId))
         return;
     const quint32 gid = m_props->nextGroupId();
-    m_props->createGroup(gid, tr("New Group"), layerId, parentGroupId);
+    m_view->withRigUndo([&]() { m_props->createGroup(gid, tr("New Stage Group"), layerId, parentGroupId); });
     m_doc->setModified();
     reload();
     editGroupName(gid);
+}
+
+MonitorLayersPanel::~MonitorLayersPanel()
+{
+    /* A name still being typed is committed as the list closes, which would
+       call back into a panel that is already half gone. */
+    if (m_tree != nullptr)
+        disconnect(m_tree, nullptr, this, nullptr);
 }
 
 void MonitorLayersPanel::editGroupName(quint32 gid)
@@ -1608,6 +2223,14 @@ void MonitorLayersPanel::reload()
         return;
     }
 
+    m_orderBtn->setVisible(!m_props->listOrderDraws());
+    m_orderBtn->setEnabled(m_editable);
+    if (m_hint->text() == m_hintIdle)
+        m_hint->setText(hintText());
+    m_hintIdle = hintText();
+
+    m_groupsOf = GroupMembership(m_doc);
+
     // Preserve the scroll position: without this, setCurrentItem(active) below
     // scrolls the tree back to the active layer after every reload — so moving
     // an item to a lower layer made that layer scroll out of view ("disappear").
@@ -1622,9 +2245,9 @@ void MonitorLayersPanel::reload()
     m_collapsedKeys.clear();
     for (int i = 0; i < m_tree->topLevelItemCount(); i++)
         collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedKeys);
-
-    // The stage pieces' layer, so they can be found here (made once).
-    m_props->ensureStageLayer();
+    if (m_dragged)
+        m_collapsedKeys = m_dragKeys;       // as they were when the drag began
+    m_dragged = false;
 
     m_reloading = true;
     m_tree->clear();
@@ -1674,28 +2297,6 @@ void MonitorLayersPanel::reload()
                 .arg(QLatin1String(on ? onBg : offBg)));
         };
 
-        // Collapse / expand just this layer's subtree (neutral, not a state
-        // toggle) — leftmost so it reads as the row's disclosure control.
-        QToolButton *coll = new QToolButton(row);
-        coll->setFixedSize(20, 20);
-        coll->setToolTip(tr("Collapse / expand this layer"));
-        {
-            QFont f = coll->font(); f.setBold(true); coll->setFont(f);
-            coll->setStyleSheet(
-                "QToolButton{border:none;border-radius:4px;background:rgba(90,90,94,0.35);}"
-                "QToolButton:hover{border:1px solid rgba(255,255,255,0.4);}");
-        }
-        // ▾ / ▸: narrow enough for the 20 px button in any font (⊟ / ⊞ came
-        // out as "…" on a Mac whose font drew them wider).
-        coll->setText(QStringLiteral("▾"));   // ▾ (layers build expanded)
-        h->addWidget(coll);
-        connect(coll, &QToolButton::clicked, this, [layerNode, coll]() {
-            const bool nowExpanded = !layerNode->isExpanded();
-            setSubtreeExpanded(layerNode, nowExpanded);
-            coll->setText(nowExpanded ? QStringLiteral("▾")
-                                      : QStringLiteral("▸"));
-        });
-
         QToolButton *eye = new QToolButton(row);
         eye->setObjectName(QStringLiteral("layerEye"));
         eye->setCheckable(true);
@@ -1725,12 +2326,12 @@ void MonitorLayersPanel::reload()
         lock->setObjectName(QStringLiteral("layerLock"));
         lock->setCheckable(true);
         lock->setChecked(lyr.locked);
-        lock->setToolTip(lyr.locked ? tr("Locked — click to unlock")
+        lock->setToolTip(lyr.locked ? tr("Locked — click to unlock everything on it")
                                     : tr("Unlocked — click to lock"));
         lock->setEnabled(m_editable);
         lock->setFixedSize(20, 20);
-        styleToggle(lock, lyr.locked, lyr.locked ? kLockOn : kLockOff,
-                    "rgb(168,120,30)", "rgb(64,64,68)");
+        styleToggle(lock, lyr.locked, QString(), "rgb(168,120,30)", "rgb(64,64,68)");
+        setPadlock(lock, lyr.locked);
         lock->setProperty("lockHold", lyr.locked ? QStringLiteral("own") : QString());
         lock->setProperty("ownLocked", lyr.locked);
         /* The plot's lock over this one: held from above, its own switch
@@ -1855,14 +2456,16 @@ void MonitorLayersPanel::reload()
 
     /* Fixture Groups local to no one structure -- a group made across T-1 to
        T-4 -- were in no row at all. Under their layer when all their fixtures
-       are on it, else under "Fixture Groups" at the end; their fixtures
-       listed under them as well as where they hang. */
+       are on it, their fixtures listed under them as well as where they hang.
+       One across layers is on no layer: the Inventory panel lists it (every
+       group with a light on the plot that is not in m_listedFixtureGroups),
+       beside the fixtures waiting to be placed, so this list is what is on
+       the plot, layer by layer, and nothing else. */
     {
         QHash<quint32, ItemDesc> fixtureDesc;
         foreach (const ItemDesc &d, items)
             if (d.kind == QStringLiteral("fixture"))
                 fixtureDesc.insert(d.id, d);
-        QTreeWidgetItem *across = nullptr;
         foreach (FixtureGroup *fg, m_doc->fixtureGroups())
         {
             if (fg == nullptr || m_listedFixtureGroups.contains(fg->id()))
@@ -1875,64 +2478,12 @@ void MonitorLayersPanel::reload()
                     members << fixtureDesc.value(fid);
                     layers.insert(fixtureDesc.value(fid).layerId);
                 }
-            if (members.isEmpty())
-                continue;           // nothing of it on the plot
             QTreeWidgetItem *host = (layers.size() == 1) ? layerNodes.value(*layers.constBegin()) : nullptr;
             if (host == nullptr)
-            {
-                if (across == nullptr)
-                {
-                    across = new QTreeWidgetItem(m_tree);
-                    across->setText(0, tr("Fixture Groups"));
-                    across->setToolTip(0, tr("Fixture groups whose fixtures are on more than one layer"));
-                    across->setFirstColumnSpanned(true);
-                    across->setFlags(Qt::ItemIsEnabled);
-                    // Not a layer: no type would read as 0, which IS a layer.
-                    across->setData(0, NodeTypeRole, -1);
-                    across->setExpanded(true);
-                }
-                host = across;
-            }
+                continue;           // nothing of it on the plot, or across layers
             QTreeWidgetItem *fgNode = addFixtureGroupNode(host, fg);
             foreach (const ItemDesc &d, members)
                 addItemLeaf(fgNode, d);
-        }
-    }
-
-    /* Every fixture that is not on the plot yet, staged or patched, listed by
-       name so it can be found and dragged on. (The rows above are the placed
-       ones: only what has a place could be listed, so a fixture waiting to be
-       placed was in no row of this list at all.) */
-    {
-        QList<Fixture *> waiting;
-        const QList<quint32> placed = m_props->fixtureItemsID();
-        foreach (Fixture *fx, m_doc->fixtures())
-            if (fx != nullptr && !placed.contains(fx->id()) && !Scenery::isCurtainFixture(fx))
-                waiting << fx;
-        if (!waiting.isEmpty())
-        {
-            std::sort(waiting.begin(), waiting.end(), [](Fixture *a, Fixture *b) {
-                return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
-            });
-            QTreeWidgetItem *node = new QTreeWidgetItem(m_tree);
-            node->setText(0, tr("Not on the plot (%1)").arg(waiting.size()));
-            node->setToolTip(0, tr("Fixtures waiting to be placed, staged or patched: drag one onto the plot"));
-            node->setFirstColumnSpanned(true);
-            node->setFlags(Qt::ItemIsEnabled);
-            node->setData(0, NodeTypeRole, -1);
-            foreach (Fixture *fx, waiting)
-            {
-                QTreeWidgetItem *leaf = new QTreeWidgetItem(node);
-                leaf->setText(0, fx->name());
-                leaf->setIcon(0, ItemIcons::fixtureIcon(fx));
-                leaf->setFirstColumnSpanned(true);
-                leaf->setData(0, NodeTypeRole, -1);
-                leaf->setData(0, LayersTreeWidget::UnplacedFidRole, fx->id());
-                leaf->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable
-                               | (m_editable ? Qt::ItemIsDragEnabled : Qt::NoItemFlags));
-                leaf->setToolTip(0, tr("Drag onto the plot -- onto a truss, riser or tower to mount it"));
-            }
-            node->setExpanded(true);
         }
     }
 
@@ -1949,7 +2500,12 @@ void MonitorLayersPanel::reload()
             (*it)->setExpanded(true);
     }
 
-    // What is selected on the plot is selected here again after the rebuild.
+    sortByDrawOrder();
+
+    /* What is selected on the plot is selected here again after the rebuild.
+       It opens nothing: with a light selected, a click on a layer's padlock
+       or a drop opened everything just closed ("as soon as I unlock stage ..
+       the tree opened up .. again"). */
     if (m_view != nullptr)
         followMapSelection(m_view->selectedMapObjects());
 
@@ -1977,6 +2533,7 @@ void MonitorLayersPanel::reload()
 
     // Re-apply the search and "Selected only" to the freshly-rebuilt rows.
     applyFilters();
+    emit reloaded();
 }
 
 bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
@@ -2001,31 +2558,48 @@ bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
     return QWidget::eventFilter(obj, event);
 }
 
-void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+QTreeWidgetItem *LayersTreeWidget::betweenRows(QTreeWidgetItem *at, bool above, bool below) const
+{
+    if (at == nullptr || at->parent() == nullptr)
+        return at;
+    /* A thing's row: what it is listed in, or a light dropped beside a truss
+       would be hung on it. */
+    if (at->data(0, NodeTypeRole).toInt() == MonitorLayersPanel::NodeItem
+        && at->parent()->data(0, NodeTypeRole).toInt() >= 0
+        && (above || (below && (!at->isExpanded() || at->childCount() == 0))))
+        return at->parent();
+    /* A line beside a closed fixture group is between the two rows, not the
+       group: it took the light in ("goes into the group even when the line is
+       between the group and tw1"). */
+    const int type = at->data(0, NodeTypeRole).toInt();
+    if (type != MonitorLayersPanel::NodeGroup && type != MonitorLayersPanel::NodeFixtureGroup)
+        return at;
+    // Below an open group is above its first row: inside it.
+    const bool beside = above || (below && (!at->isExpanded() || at->childCount() == 0));
+    return beside ? at->parent() : at;
+}
+
+void LayersTreeWidget::rememberDropLine(QTreeWidgetItem *at, bool above, bool below)
+{
+    m_dropLine = Beside();
+    if (at == nullptr || !(above || below))
+        return;
+    // Below an open row is above the first one in it.
+    if (below && at->isExpanded() && at->childCount() > 0)
+    {
+        m_dropLine.row = at->child(0);
+        m_dropLine.below = false;
+        return;
+    }
+    m_dropLine.row = at;
+    m_dropLine.below = below;
+}
+
+bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                                         QTreeWidgetItem *target)
 {
     if (!m_editable || dragged.isEmpty() || m_view == nullptr)
-        return;
-
-    // Dragging a LAYER reorders it: drop it at the target's layer position.
-    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
-    {
-        const quint32 movedId = dragged.first()->data(0, NodeIdRole).toUInt();
-        // Which layer did we drop onto (walk an item/group up to its layer)?
-        QTreeWidgetItem *up = target;
-        while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
-            up = up->parent();
-        const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
-        int from = -1, to = -1;
-        for (int i = 0; i < ls.size(); i++)
-        {
-            if (ls.at(i).id == movedId) from = i;
-            if (up != nullptr && ls.at(i).id == up->data(0, NodeIdRole).toUInt()) to = i;
-        }
-        if (from >= 0 && to >= 0 && from != to)
-            reorderLayer(from, to - from);
-        return;
-    }
+        return false;
 
     // Dropping fixtures ONTO a Fixture Group node adds them to that lighting group
     // (the direct way to put US #1/#2 back into "US1").
@@ -2041,18 +2615,23 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 if (d->data(0, NodeTypeRole).toInt() == NodeItem
                     && d->data(0, NodeKindRole).toString() == QStringLiteral("fixture"))
                     fids << d->data(0, NodeIdRole).toUInt();
-            // Defer: assignFixture reloads the tree, deleting the rows Qt's drag
-            // machinery is still unwinding.
-            QTimer::singleShot(0, this, [this, fgId, fids]() {
-                FixtureGroup *fg = m_doc->fixtureGroup(fgId);
-                if (fg == nullptr || fids.isEmpty())
-                    return;
-                foreach (quint32 fid, fids)
-                    fg->assignFixture(fid);
-                m_doc->setModified();
-                reload();
-            });
-            return;
+            if (fids.isEmpty())
+            {
+                const FixtureGroup *fg = m_doc->fixtureGroup(fgId);
+                sayAtDrop(tr("“%1” is a Fixture Group: only lights can be dropped into it, so nothing moved. "
+                                  "To keep groups together, drop them on a Stage Group.")
+                                   .arg(fg != nullptr ? fg->name() : QString()));
+                return false;
+            }
+            FixtureGroup *fg = m_doc->fixtureGroup(fgId);
+            if (fg == nullptr)
+                return false;
+            const GroupEdits::Adding adding(m_doc, fgId);
+            foreach (quint32 fid, fids)
+                fg->assignFixture(fid);
+            m_doc->setModified();
+            adding.said();
+            return true;
         }
     }
 
@@ -2128,15 +2707,39 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // A drop that can't land says so (never a silent no-op).
     if (intoGroup && !m_props->hasGroup(containerId))
     {
-        sayDropRefused(tr("That group is gone, so nothing moved. The list is being redrawn: "
+        sayAtDrop(tr("That group is gone, so nothing moved. The list is being redrawn: "
                           "drop on the layer or group again."));
-        return;
+        return false;
     }
-    if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked)
+    /* Locked is "can't move". Filing what is already on the layer into one of
+       its groups moves nothing ("if I drag F1-Leds on to F1 .. it doesn't do
+       anything"): only something from another layer, or a mount, is held. */
+    auto onlyFiled = [&]() {
+        const QString anchor = intoGroup ? m_props->group(containerId).anchorKind : QString();
+        if (!directAttachKind.isEmpty() || !anchor.isEmpty())
+            return false;
+        foreach (QTreeWidgetItem *d, dragged)
+        {
+            const int type = d->data(0, NodeTypeRole).toInt();
+            const quint32 id = d->data(0, NodeIdRole).toUInt();
+            if (type == NodeGroup && m_props->group(id).layerId != containerLayer)
+                return false;
+            if (type == NodeFixtureGroup)
+            {
+                for (const QPair<QString, quint32> &m : fixtureGroupMembers(id))
+                    if (m_props->fixtureLayer(m.second) != containerLayer)
+                        return false;
+            }
+            if (type == NodeItem && m_view->objectLayer(d->data(0, NodeKindRole).toString(), id) != containerLayer)
+                return false;
+        }
+        return true;
+    };
+    if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked && !onlyFiled())
     {
-        sayDropRefused(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
+        sayAtDrop(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
                            .arg(m_props->layer(containerLayer).name));
-        return;
+        return false;
     }
 
     // Split the drag into item leaves and group nodes.
@@ -2158,27 +2761,77 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
         }
         // dragged layer nodes are ignored (use the up/down buttons to reorder)
     }
+    foreach (quint32 g, groups)
+    {
+        if (!intoGroup || g == containerId || !m_props->groupIsIn(containerId, g))
+            continue;
+        sayAtDrop(tr("“%1” is inside “%2”, so nothing moved.")
+                           .arg(m_props->group(containerId).name, m_props->group(g).name));
+        return false;
+    }
+
+    // Dropping fixture(s) directly onto a truss/pipe/tower ITEM, or onto a
+    // truss-, tower- or pipe-anchored GROUP (an already-populated one),
+    // attaches them -- explicit attach, since 2D drop-to-bind was removed.
+    // A riser's group is mounted through the Face Editor; the direct-item
+    // path above covers a not-yet-grouped structure. Non-fixture leaves
+    // just reparent as usual.
+    const MonitorProperties::MonitorGroup g =
+        intoGroup ? m_props->group(containerId) : MonitorProperties::MonitorGroup();
+    QString attachKind = directAttachKind;
+    quint32 attachId = directAttachId;
+    if (attachKind.isEmpty() && intoGroup && g.anchorId != 0
+        && (g.anchorKind == QStringLiteral("truss") || g.anchorKind == QStringLiteral("tower")
+            || g.anchorKind == QStringLiteral("pipe")))
+    {
+        attachKind = g.anchorKind;
+        attachId = g.anchorId;
+    }
+
+    // Asked before anything changes, the fixture groups below included.
+    if (!attachKind.isEmpty())
+    {
+        QList<quint32> lights;
+        for (const QPair<QString, quint32> &lf : leaves)
+            if (lf.first == QStringLiteral("fixture"))
+                lights << lf.second;
+        if (!lights.isEmpty() && !m_view->confirmMountMove(lights, attachKind, attachId))
+            return false;
+    }
+
+    /* A light dragged out of a fixture group's row comes out of that group:
+       it stayed in it, wherever it was put. Only the one it was dragged from,
+       as a light can be in several; and all of a group's lights together are
+       the group being moved. */
+    QHash<quint32, QList<quint32> > takenOut;
+    foreach (QTreeWidgetItem *d, dragged)
+    {
+        const QTreeWidgetItem *up = d->parent();
+        if (d->data(0, NodeTypeRole).toInt() == NodeItem && up != nullptr && !up->isSelected()
+            && up->data(0, NodeTypeRole).toInt() == NodeFixtureGroup)
+            takenOut[up->data(0, NodeIdRole).toUInt()] << d->data(0, NodeIdRole).toUInt();
+    }
+    QStringList out;
+    for (auto it = takenOut.constBegin(); it != takenOut.constEnd(); ++it)
+    {
+        FixtureGroup *fg = m_doc->fixtureGroup(it.key());
+        if (fg == nullptr || it.value().size() >= fixtureGroupMembers(it.key()).size())
+            continue;
+        // Asks first when cues use the group, naming them.
+        if (!ContextMenus::removeFromFixtureGroup(m_doc, fg, it.value(), this))
+            return false;
+        m_doc->setModified();
+        const Fixture *one = m_doc->fixture(it.value().first());
+        out << (it.value().size() == 1 && one != nullptr
+                    ? tr("“%1” is no longer in “%2”. Drop it on that group to put it back.").arg(one->name(), fg->name())
+                    : tr("%1 lights are no longer in “%2”. Drop them on that group to put them back.")
+                          .arg(it.value().size()).arg(fg->name()));
+    }
+    if (!out.isEmpty())
+        sayAtDrop(out.join(QLatin1Char(' ')));
 
     if (!leaves.isEmpty())
     {
-        // Dropping fixture(s) directly onto a truss/pipe/tower ITEM, or onto a
-        // truss-, tower- or pipe-anchored GROUP (an already-populated one),
-        // attaches them -- explicit attach, since 2D drop-to-bind was removed.
-        // A riser's group is mounted through the Face Editor; the direct-item
-        // path above covers a not-yet-grouped structure. Non-fixture leaves
-        // just reparent as usual.
-        const MonitorProperties::MonitorGroup g =
-            intoGroup ? m_props->group(containerId) : MonitorProperties::MonitorGroup();
-        QString attachKind = directAttachKind;
-        quint32 attachId = directAttachId;
-        if (attachKind.isEmpty() && intoGroup && g.anchorId != 0
-            && (g.anchorKind == QStringLiteral("truss") || g.anchorKind == QStringLiteral("tower")
-                || g.anchorKind == QStringLiteral("pipe")))
-        {
-            attachKind = g.anchorKind;
-            attachId = g.anchorId;
-        }
-
         if (!attachKind.isEmpty())
         {
             QList<QPair<QString, quint32> > nonFixtures;
@@ -2201,20 +2854,22 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 else           m_view->reparentToLayer(nonFixtures, containerLayer);
             }
         }
-        else if (intoGroup)
-        {
-            m_view->reparentToGroup(leaves, containerId);
-        }
         else
         {
-            m_view->reparentToLayer(leaves, containerLayer);
+            m_view->withRigUndo([&]() {
+                if (intoGroup) m_view->reparentToGroup(leaves, containerId);
+                else           m_view->reparentToLayer(leaves, containerLayer);
+            });
         }
     }
-    foreach (quint32 g, groups)
-    {
-        if (intoGroup) m_view->reparentGroupToGroup(g, containerId);
-        else           m_view->reparentGroupToLayer(g, containerLayer);
-    }
+    if (!groups.isEmpty())
+        m_view->withRigUndo([&]() {
+            foreach (quint32 g, groups)
+            {
+                if (intoGroup) m_view->reparentGroupToGroup(g, containerId);
+                else           m_view->reparentGroupToLayer(g, containerLayer);
+            }
+        });
 
     // Keep the destination layer in view once the (queued) reload runs.
     m_focusLayerAfterReload = int(containerLayer);
@@ -2223,11 +2878,72 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // drag machinery is still using (use-after-free / crash). The reparent calls
     // emit mapStructureChanged, which is wired as a QUEUED reload that runs once
     // this drop event has fully unwound.
+    return true;
 }
 
-void MonitorLayersPanel::sayDropRefused(const QString &text)
+void MonitorLayersPanel::handleFixtureDrop(const QList<quint32> &fixtureIds, QTreeWidgetItem *target)
 {
-    // The line under the tree, bold for a few seconds, then what it was.
+    if (!m_editable || fixtureIds.isEmpty())
+        return;
+    /* Fixtures from the Inventory: a group's lights go where their own rows
+       would. One still waiting has no place to give it a layer. */
+    const QList<quint32> placed = m_props->fixtureItemsID();
+    QList<QTreeWidgetItem *> rows;
+    foreach (quint32 fid, fixtureIds)
+    {
+        if (!placed.contains(fid))
+            continue;
+        QTreeWidgetItem *row = new QTreeWidgetItem;
+        row->setData(0, NodeTypeRole, int(NodeItem));
+        row->setData(0, NodeKindRole, QStringLiteral("fixture"));
+        row->setData(0, NodeIdRole, fid);
+        rows << row;
+    }
+    if (rows.isEmpty())
+    {
+        sayAtDrop(tr("Not on the plot yet, so it has no layer. Drag it onto the plot itself."));
+        return;
+    }
+    slotDropped(rows, target);
+    qDeleteAll(rows);
+}
+
+void MonitorLayersPanel::setInventoryMatches(const QStringList &names)
+{
+    if (names.isEmpty())
+    {
+        m_elsewhere->hide();
+        m_elsewhere->clear();
+        return;
+    }
+    const QString what = names.size() <= 3 ? names.join(QStringLiteral(", ")).toHtmlEscaped()
+                                           : tr("%1 matches").arg(names.size());
+    m_elsewhere->setText(tr("In the Inventory: %1 \u00b7 <a href=\"show\">Show</a>").arg(what));
+    m_elsewhere->show();
+}
+
+QString MonitorLayersPanel::searchText() const
+{
+    return m_search->text().trimmed();
+}
+
+QList<quint32> MonitorLayersPanel::selectedFixtureIds() const
+{
+    QList<quint32> ids;
+    for (const QPair<QString, quint32> &o : selectedObjects())
+        if (o.first == QLatin1String("fixture"))
+            ids << o.second;
+    return ids;
+}
+
+void MonitorLayersPanel::sayAtDrop(const QString &text)
+{
+    /* Where it was dropped -- once the drag has ended, or it is put away with
+       it -- and in the line under the tree, bold for a few seconds. */
+    const QPoint at = QCursor::pos();
+    QTimer::singleShot(0, m_tree, [this, text, at]() {
+        QToolTip::showText(at, text, m_tree->viewport(), QRect(), 8000);
+    });
     if (m_hint == nullptr)
         return;
     m_hint->setEnabled(true);
@@ -2536,8 +3252,7 @@ void MonitorLayersPanel::slotItemClicked(QTreeWidgetItem *item, int)
 
     if (type == NodeLayer)
     {
-        // New things are never put on the stage pieces' layer.
-        if (m_props->activeLayerId() != id && id != m_props->stageLayerId())
+        if (m_props->activeLayerId() != id)
         {
             m_props->setActiveLayerId(id);
             m_doc->setModified();
@@ -2596,7 +3311,7 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
     {
         // Blank space: offer to create a new layer.
         if (m_editable)
-            menu.addAction(tr("New Layer"), this, &MonitorLayersPanel::slotAddLayer);
+            menu.addAction(tr("New Plot Layer"), this, &MonitorLayersPanel::slotAddLayer);
         return;
     }
     if (m_view == nullptr)
@@ -2627,67 +3342,8 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
             return;
         }
 
-        // A plain folder.
-        if (m_editable)
-            menu.addAction(tr("Edit Layout…"), this, [this, id]() {
-                if (m_view) m_view->openStudioGroupForGroup(id);
-                reload();
-            });
-        menu.addAction(tr("Show on Map"), this, [this, id]() {
-            if (m_view) m_view->selectItemsInGroup(id);
-        });
-        const QList<quint32> folderFixtures = m_view->fixturesInGroup(id);
-        if (!folderFixtures.isEmpty())
-        {
-            QAction *fp = menu.addAction(tr("Show Light Footprints"), this,
-                                         [this, folderFixtures]() {
-                if (m_view)
-                    m_view->setFootprintsShown(folderFixtures,
-                                               !m_view->footprintsShown(folderFixtures));
-            });
-            fp->setCheckable(true);
-            fp->setChecked(m_view->footprintsShown(folderFixtures));
-        }
-        if (m_editable)
-        {
-            // Every plain folder selected (the clicked one if it isn't):
-            // Lock and Dissolve act on all of them, as the plot's menu does.
-            QList<quint32> folders { id };
-            if (item->isSelected())
-                for (QTreeWidgetItem *sel : m_tree->selectedItems())
-                {
-                    const quint32 sid = sel->data(0, NodeIdRole).toUInt();
-                    if (sel->data(0, NodeTypeRole).toInt() == NodeGroup && !folders.contains(sid)
-                        && m_props->group(sid).anchorKind.isEmpty())
-                        folders << sid;
-                }
-            const int n = folders.count();
-            const bool locked = g.locked;
-            menu.addAction(n > 1 ? (locked ? tr("Unlock %1 Groups").arg(n) : tr("Lock %1 Groups").arg(n))
-                                 : (locked ? tr("Unlock Group Position") : tr("Lock Group Position")),
-                           this, [this, folders, locked]() {
-                for (quint32 f : folders)
-                    m_props->setGroupLocked(f, !locked);
-                m_doc->setModified();
-                if (m_view) m_view->refreshItemLayerState();
-                reload();
-            });
-            menu.addAction(g.hasFrame ? tr("Rename…") : tr("Rename Group…"),
-                           this, [this, item]() {
-                m_tree->editItem(item, 0);
-            });
-            menu.addAction(n > 1 ? tr("Dissolve %1 Groups").arg(n)
-                                 : g.hasFrame ? tr("Ungroup") : tr("Dissolve Group"),
-                           this, [this, folders]() {
-                if (m_view)
-                    for (quint32 f : folders)
-                        m_view->ungroupById(f);
-            });
-            QAction *sub = menu.addAction(tr("New Group Inside"), this, [this, id]() {
-                addFolder(m_props->group(id).layerId, id);
-            });
-            sub->setObjectName(QStringLiteral("layersNewSubFolder"));
-        }
+        buildStageGroupMenu(out, item, place.selection);
+        return;
     }
 
     if (type == NodeFixtureGroup)
@@ -2698,18 +3354,127 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
 
     if (type == NodeLayer && m_editable)
     {
-        menu.addAction(tr("Rename Layer…"), this, [this, item]() {
+        menu.addAction(tr("Rename Plot Layer…"), this, [this, item]() {
             m_tree->editItem(item, 0);
         });
-        menu.addAction(tr("New Layer"), this, &MonitorLayersPanel::slotAddLayer);
+        menu.addAction(tr("New Plot Layer"), this, &MonitorLayersPanel::slotAddLayer);
         // A folder to file things into, on this layer.
-        QAction *folder = menu.addAction(tr("New Group"), this, [this, id]() { addFolder(id, 0); });
+        QAction *folder = menu.addAction(tr("New Stage Group"), this, [this, id]() { addFolder(id, 0); });
         folder->setObjectName(QStringLiteral("layersNewFolder"));
-        if (id != MonitorProperties::defaultLayerId && id != m_props->stageLayerId())
-            menu.addAction(tr("Delete Layer"), this, &MonitorLayersPanel::slotRemoveLayer);
     }
 
     m_view->populateOrganiseMenu(&menu, place.selection);
+
+    if (type == NodeLayer && m_editable && id != MonitorProperties::defaultLayerId)
+    {
+        menu.addSeparator();
+        ContextMenu::markTakesAway(menu.addAction(tr("Delete Plot Layer"), this, &MonitorLayersPanel::slotRemoveLayer));
+    }
+    MenuSections::paint(&menu);
+}
+
+ContextMenus::RigPlace MonitorLayersPanel::listPlace(const QList<quint32> &fixtures)
+{
+    ContextMenus::RigPlace place = m_view->rigPlace(fixtures);
+    place.parent = this;
+    place.editable = m_editable;
+    const std::function<void()> redraw = place.changed;
+    place.changed = [this, redraw]() {
+        redraw();
+        reload();
+    };
+    place.selectGroups = [this](const QList<quint32> &ids) { selectFixtureGroups(ids); };
+    return place;
+}
+
+/* What the menu of a row of either kind of group is for: every group and
+   light picked, the row itself among them. */
+ContextMenus::RigPlace MonitorLayersPanel::groupRowPlace(QTreeWidgetItem *item, QList<quint32> *groups,
+                                                         QList<quint32> *fixtures)
+{
+    QList<quint32> stages;
+    pickedGroupsAndFixtures(groups, fixtures);
+    for (QTreeWidgetItem *sel : m_tree->selectedItems())
+    {
+        const quint32 sid = sel->data(0, NodeIdRole).toUInt();
+        if (sel->data(0, NodeTypeRole).toInt() == NodeGroup && !stages.contains(sid)
+            && m_props->group(sid).anchorKind.isEmpty())
+            stages << sid;
+    }
+    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    const bool stage = item->data(0, NodeTypeRole).toInt() == NodeGroup;
+    // Right-clicked outside the selection: that row alone.
+    if (!(stage ? stages : *groups).contains(id))
+    {
+        groups->clear();
+        fixtures->clear();
+        stages.clear();
+        (stage ? stages : *groups) << id;
+    }
+
+    ContextMenus::RigPlace place = listPlace(*fixtures);
+    place.stageGroups = stages;
+    place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
+    place.renameStageInPlace = place.renameInPlace;
+    if (stage)
+        place.newStageInside = [this, id]() { addFolder(m_props->group(id).layerId, id); };
+    return place;
+}
+
+/* A Stage Group's row: what only the plot offers on top -- its lock, where
+   it is, its layer -- then the canon's group menu (ContextMenus::rig). */
+void MonitorLayersPanel::buildStageGroupMenu(QMenu *out, QTreeWidgetItem *item,
+                                             const QList<QPair<QString, quint32> > &selection)
+{
+    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    QList<quint32> groups, fixtures;
+    ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
+    const QList<quint32> folders = place.stageGroups;
+    const int n = int(folders.count());
+
+    ContextMenu menu(out);
+    if (m_editable)
+    {
+        if (groups.isEmpty() && fixtures.isEmpty())
+        {
+            QList<QPair<QString, quint32> > inside;
+            for (quint32 f : folders)
+                inside << m_view->objectsInGroup(f);
+            m_view->addUnlocks(out, inside, folders);
+            place.unlocksShown = true;          // here, with the lock
+        }
+        MonitorProperties::GroupLocks locks;
+        for (quint32 f : folders)
+        {
+            const MonitorProperties::GroupLocks one = m_view->groupLocks(f);
+            locks.locked += one.locked;
+            locks.total += one.total;
+        }
+        if (locks.total > 0 && !locks.all())
+            out->addAction(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock Stage Group “%1”").arg(m_props->group(id).name),
+                           this, [this, folders]() {
+                m_view->withRigUndo([this, folders]() {
+                    for (quint32 f : folders)
+                        m_view->setGroupLocked(f, true);
+                });
+            })->setObjectName(QStringLiteral("groupLock"));
+        m_view->fillLayerMenu(out, selection);
+    }
+    out->addAction(tr("Show on Map"), this, [this, id]() {
+        if (m_view) m_view->selectItemsInGroup(id);
+    });
+    const QList<quint32> lights = m_view->fixturesInGroup(id);
+    if (!lights.isEmpty())
+    {
+        QAction *fp = out->addAction(tr("Show Light Footprints"), this, [this, lights]() {
+            if (m_view)
+                m_view->setFootprintsShown(lights, !m_view->footprintsShown(lights));
+        });
+        fp->setCheckable(true);
+        fp->setChecked(m_view->footprintsShown(lights));
+    }
+    ContextMenu::fileAsPlace(out);
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
 
 /* A fixture group's row: what only the Plot offers on top -- out of the
@@ -2719,57 +3484,73 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
 void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item,
                                                const QList<QPair<QString, quint32> > &selection)
 {
-    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    QList<quint32> groups, fixtures;
+    const ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
+    fillFixtureGroupMenu(out, item->data(0, NodeIdRole).toUInt(), groups, fixtures, selection, place, item);
+}
+
+void MonitorLayersPanel::fillFixtureGroupMenu(QMenu *out, quint32 id, const QList<quint32> &groups,
+                                              const QList<quint32> &fixtures,
+                                              const QList<QPair<QString, quint32> > &selection,
+                                              ContextMenus::RigPlace place, QTreeWidgetItem *item)
+{
     FixtureGroup *fg = m_doc->fixtureGroup(id);
     if (fg == nullptr)
         return;
     ContextMenu menu(out);
 
-    QList<quint32> groups, fixtures;
-    pickedGroupsAndFixtures(&groups, &fixtures);
-    if (!groups.contains(id))
-    {
-        groups = { id };
-        fixtures.clear();
-    }
-
-    /* The others like it: the step fronts are four groups of eight of the
-       same bar, laid out the same -- select them all at once. When none
-       match the layout exactly, the groups of the same fixtures in any
-       layout. Selecting is not an edit: offered in any mode. */
-    const QList<FixtureGroup *> same = CreateFixtureGroup::similarGroups(m_doc, fg, true);
-    const QList<FixtureGroup *> sameFixtures = CreateFixtureGroup::similarGroups(m_doc, fg, false);
-    auto idsOf = [](const QList<FixtureGroup *> &gs) {
-        QList<quint32> ids;
-        foreach (FixtureGroup *g, gs) ids << g->id();
-        return ids;
-    };
-
-    ContextMenus::RigPlace place;
-    place.parent = this;
-    place.editable = m_editable;
-    place.changed = [this]() { reload(); };
-    place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
-    // Offered whenever, off when there is nothing like it.
-    place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
-    place.similarCount = qMax(1, int(same.size()));
-    place.offerMoveToFolder = false;    // the Plot's folders are its own (Organise, below)
-    /* Fixture rows picked with it go in too (Create Fixture Group from
-       Selection… with both, each group a block), as in the Fixtures tab. */
-    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
-    if (sameFixtures.size() > same.size())
-        menu.add(ContextMenu::Place,
-                 tr("Select All with the Same Fixtures (%1)").arg(sameFixtures.size()),
-                 [this, ids = idsOf(sameFixtures)]() { selectFixtureGroups(ids); });
 
     if (m_editable)
     {
         /* Listed under a truss, tower or boom: it can be taken out of it
            ("I can't right click the 3z fixture group and have an option to
            remove from truss .. which it clearly shouldn't be there"). */
-        for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
+        const QList<quint32> lights = fg->fixtureList();
+        QStringList features;
+        if (m_view != nullptr)
+            featuresOf(fg, &features);
+        // One that spans features is for lighting: nothing here places it.
+        if (m_view != nullptr && !lights.isEmpty() && features.size() < 2)
         {
-            if (up->data(0, NodeTypeRole).toInt() != NodeGroup)
+            /* The whole group onto a feature, and that feature's lock: the
+               group itself has none ("lock a fixture group to same .. w/o
+               having to do each fixture"). */
+            m_view->fillMountMenu(menu.addMenu(ContextMenu::Place, tr("Mount on"), QStringLiteral("mountOn")),
+                                  lights);
+            QString kind, one;
+            quint32 fid = 0, on = 0;
+            bool allOn = true;
+            for (quint32 f : lights)
+            {
+                QString k;
+                quint32 i = 0;
+                if (!m_view->featureOf(f, &k, &i) || (!one.isEmpty() && (k != kind || i != on)))
+                {
+                    allOn = false;
+                    break;
+                }
+                kind = k;
+                on = i;
+                fid = f;
+                one = m_view->featureName(f);
+            }
+            // Locked already: its Unlock comes with what else holds them.
+            if (allOn && m_view->hasOwnLock(kind, on) && !m_view->itemOwnLocked(kind, on))
+                menu.add(ContextMenu::Place, tr("Lock “%1”").arg(m_view->featureName(fid)), [this, kind, on]() {
+                    m_view->withRigUndo([this, kind, on]() { m_view->setItemLocked(kind, on, true); });
+                })->setObjectName(QStringLiteral("featureLock"));
+            QList<QPair<QString, quint32> > theirs;
+            for (quint32 f : lights)
+                theirs << qMakePair(QStringLiteral("fixture"), f);
+            QMenu *staging = new QMenu(out);
+            m_view->addUnlocks(staging, theirs, QList<quint32>(), true, true);
+            for (QAction *a : staging->actions())
+                menu.add(ContextMenu::Place, a);
+            place.unlocksShown = true;
+        }
+        for (QTreeWidgetItem *up = item != nullptr ? item->parent() : nullptr; up != nullptr; up = up->parent())
+        {
+            if (up->data(0, NodeTypeRole).toInt() != MonitorLayersPanel::NodeGroup)
                 continue;
             const MonitorProperties::MonitorGroup host = m_props->group(up->data(0, NodeIdRole).toUInt());
             if (host.anchorKind != QLatin1String("truss") && host.anchorKind != QLatin1String("tower")
@@ -2778,8 +3559,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
             const QString kind = host.anchorKind;
             const quint32 anchor = host.anchorId;
             const QList<quint32> members = fg->fixtureList();
-            menu.add(ContextMenu::Place,
-                     tr("Remove from “%1”").arg(up->text(0).section(QStringLiteral("  "), 0, 0)),
+            menu.addRemoval(tr("Remove from “%1”").arg(up->text(0).section(QStringLiteral("  "), 0, 0)),
                      [this, members, kind, anchor]() {
                 if (m_view) m_view->takeOutOfStructure(members, kind, anchor);
                 reload();
@@ -2787,16 +3567,18 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
             break;
         }
 
-        // The Plot's own filing -- layers and folders -- for the selection.
+        // The plot's layers, for the selection.
         if (m_view != nullptr)
         {
             QMenu *staging = new QMenu(out);
-            m_view->populateOrganiseMenu(staging, selection);
+            m_view->fillLayerMenu(staging, selection);
             for (QAction *a : staging->actions())
-                if (!a->isSeparator())
-                    menu.add(ContextMenu::Place, a);
+                menu.add(ContextMenu::Place, a);
         }
     }
+    /* Fixture rows picked with it go in too (Group ▸, each group a block),
+       as in the Fixtures tab. */
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
 
 bool MonitorLayersPanel::revealItem(const QString &kind, quint32 id)
@@ -2858,19 +3640,28 @@ void MonitorLayersPanel::selectFixtureGroups(const QList<quint32> &ids)
         const quint32 fgId = row->data(0, NodeIdRole).toUInt();
         if (!want.remove(fgId))
             continue;                   // not wanted, or already selected elsewhere
-        for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-            up->setExpanded(true);
         row->setSelected(true);
         if (first == nullptr)
             first = row;
     }
     if (first != nullptr)
     {
-        m_tree->setCurrentItem(first, 0, QItemSelectionModel::NoUpdate);
-        m_tree->scrollToItem(first);
+        // Scrolling to a row opens what it is in: go to what is in sight.
+        QTreeWidgetItem *closed = LayersTreeWidget::closedOver(first);
+        m_tree->setCurrentItem(closed != nullptr ? closed : first, 0, QItemSelectionModel::NoUpdate);
+        m_tree->scrollToShown(first);
     }
     if (m_view != nullptr)
-        m_view->selectMapItems(selectedObjects());
+    {
+        QList<QPair<QString, quint32> > objects = selectedObjects();
+        foreach (quint32 fgId, want)
+            for (const QPair<QString, quint32> &m : fixtureGroupMembers(fgId))
+                if (!objects.contains(m))
+                    objects << m;
+        m_view->selectMapItems(objects);
+    }
+    // The ones across layers have their rows in the Inventory.
+    emit inventoryGroupsPicked(QList<quint32>(want.begin(), want.end()));
     m_syncingSelection = false;
     updateButtons();
 }
@@ -2894,8 +3685,6 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
             const int t = up->data(0, NodeTypeRole).toInt();
             if (t == NodeFixtureGroup)
                 r += 1;
-            else if (t != NodeLayer && t != NodeGroup && t != NodeItem)
-                r += 10;                // the "Fixture Groups" section
         }
         return r;
     };
@@ -2935,9 +3724,9 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
     foreach (const QString &key, order)
     {
         QTreeWidgetItem *row = best.value(key);
-        // Open only the branches that hold it.
-        for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-            up->setExpanded(true);
+        /* What was closed stays closed, drawn as holding something selected
+           (LayersTreeWidget::drawRow()). Show in Plot Layers opens the way
+           to a row: revealItem(). */
         row->setSelected(true);
         if (first == nullptr)
             first = row;
@@ -2945,7 +3734,7 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
     if (m_selectedOnlyBtn != nullptr && m_selectedOnlyBtn->isChecked())
         applyFilters();
     if (first != nullptr)
-        m_tree->scrollToItem(first);
+        m_tree->scrollToShown(first);
     m_syncingSelection = false;
     updateButtons();
 }
@@ -2965,8 +3754,8 @@ void MonitorLayersPanel::slotRemoveLayer()
     if (!m_editable)
         return;
     const quint32 id = currentLayerId();
-    // Default and the stage pieces' layer stay.
-    if (id == MonitorProperties::defaultLayerId || id == m_props->stageLayerId())
+    // Default stays.
+    if (id == MonitorProperties::defaultLayerId)
         return;
     if (m_view)
         m_view->reassignLayerItems(id, MonitorProperties::defaultLayerId);
@@ -3003,21 +3792,11 @@ void MonitorLayersPanel::selectLayerNode(quint32 layerId)
 
 void MonitorLayersPanel::reorderLayer(int row, int delta)
 {
-    QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
     const int dst = row + delta;
-    if (row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
+    if (delta == 0 || row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
         return;
-
-    const quint32 movedId = ls.at(row).id;
-    const MonitorProperties::MonitorLayer tmp = ls[row];
-    ls[row] = ls[dst];
-    ls[dst] = tmp;
-    // Renumber every layer 0..n-1 in the new visual order — no ties possible.
-    for (int i = 0; i < ls.size(); i++)
-        m_props->setLayerOrder(ls.at(i).id, i);
-    m_doc->setModified();
-    reload();
-    selectLayerNode(movedId);
+    moveLayer(ls.at(row).id, ls.at(dst).id, delta > 0);
 }
 
 void MonitorLayersPanel::slotMoveUp()
@@ -3045,9 +3824,17 @@ void MonitorLayersPanel::toggleVisible(quint32 layerId, bool visible)
 
 void MonitorLayersPanel::toggleLocked(quint32 layerId, bool locked)
 {
-    m_props->setLayerLocked(layerId, locked);
-    m_doc->setModified();
     if (m_view)
-        m_view->refreshItemLayerState();
+    {
+        m_view->setLayerLocked(layerId, locked);
+    }
+    else
+    {
+        if (locked)
+            m_props->setLayerLocked(layerId, true);
+        else
+            m_props->unlockLayer(layerId);
+        m_doc->setModified();
+    }
     reload();
 }

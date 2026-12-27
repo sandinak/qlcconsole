@@ -105,7 +105,7 @@ Each group says its par's **Points** and **Tilt in yoke** and what the beam does
 
 ## Extension (fast groups)
 
-Copy and paste the boom to the other wing; **Show Light Footprint** with two different **Tilt in yoke** values. Ask: "Which tilt lights faces, and which lights the floor?" (*steeper: the floor; shallow: faces and the back wall*): a steep beam lands near the light's own feet; a shallow one reaches the people.
+Copy and paste the boom to the other wing; **Mounting & Masking ▸ Show Light Footprint** with two different **Tilt in yoke** values. Ask: "Which tilt lights faces, and which lights the floor?" (*steeper: the floor; shallow: faces and the back wall*): a steep beam lands near the light's own feet; a shallow one reaches the people.
 
 ## Part 3 — On the real rig (with Branson)
 

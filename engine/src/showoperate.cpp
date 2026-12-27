@@ -32,6 +32,7 @@
 #define KXMLOperateLockDesign QStringLiteral("LockDesign")
 #define KXMLOperateRemoteGo QStringLiteral("RemoteGo")
 #define KXMLOperatePreshowFirst QStringLiteral("PreshowFirst")
+#define KXMLOperateLockPatch QStringLiteral("LockPatch")
 
 /*********************************************************************
  * ShowPin
@@ -178,6 +179,14 @@ void ShowOperate::setPreshowFirst(bool on)
     changed();
 }
 
+void ShowOperate::setLockPatch(bool on)
+{
+    if (on == m_lockPatch)
+        return;
+    m_lockPatch = on;
+    changed();
+}
+
 bool ShowOperate::checkPin(const QString &pin) const
 {
     if (m_pinHash.isEmpty())
@@ -187,12 +196,14 @@ bool ShowOperate::checkPin(const QString &pin) const
 
 void ShowOperate::reset()
 {
-    if (!m_openInOperate && m_pinHash.isEmpty() && m_lockDesign && !m_remoteGo && m_preshowFirst)
+    if (!m_openInOperate && m_pinHash.isEmpty() && !m_lockDesign && !m_remoteGo && m_preshowFirst
+        && !m_lockPatch)
         return;
     m_openInOperate = false;
     m_remoteGo = false;
     m_preshowFirst = true;
-    m_lockDesign = true;
+    m_lockPatch = false;
+    m_lockDesign = false;
     m_pinHash.clear();
     emit settingsChanged();
 }
@@ -208,7 +219,7 @@ void ShowOperate::saveXML(QXmlStreamWriter *doc) const
     const bool remoteGo = m_saveOverride == nullptr && m_remoteGo;
     // A handout offers the check again (its own default).
     const bool preshowOff = m_saveOverride == nullptr && !m_preshowFirst;
-    if (!openIn && pinHash.isEmpty() && !remoteGo && !preshowOff)
+    if (!openIn && pinHash.isEmpty() && !remoteGo && !preshowOff && !m_lockPatch)
         return;
 
     doc->writeStartElement(KXMLQLCOperate);
@@ -216,12 +227,16 @@ void ShowOperate::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLOperateOpenIn, QStringLiteral("1"));
     if (!pinHash.isEmpty())
         doc->writeAttribute(KXMLOperatePinHash, pinHash);
-    if (!lockDesign && !pinHash.isEmpty())
-        doc->writeAttribute(KXMLOperateLockDesign, QStringLiteral("0"));
+    // Both ways: a build from before 2026-12-25 locks unless it reads "0".
+    if (!pinHash.isEmpty())
+        doc->writeAttribute(KXMLOperateLockDesign, lockDesign ? QStringLiteral("1") : QStringLiteral("0"));
     if (remoteGo)
         doc->writeAttribute(KXMLOperateRemoteGo, QStringLiteral("1"));
     if (preshowOff)
         doc->writeAttribute(KXMLOperatePreshowFirst, QStringLiteral("0"));
+    // A handout too: the patch its show was locked with stays as it is.
+    if (m_lockPatch)
+        doc->writeAttribute(KXMLOperateLockPatch, QStringLiteral("1"));
     doc->writeEndElement();
 }
 
@@ -230,9 +245,10 @@ void ShowOperate::loadXML(QXmlStreamReader &root)
     const QXmlStreamAttributes attrs = root.attributes();
     m_openInOperate = attrs.value(KXMLOperateOpenIn) == QLatin1String("1");
     m_pinHash = attrs.value(KXMLOperatePinHash).toString();
-    m_lockDesign = attrs.value(KXMLOperateLockDesign) != QLatin1String("0");
+    m_lockDesign = attrs.value(KXMLOperateLockDesign) == QLatin1String("1");
     m_remoteGo = attrs.value(KXMLOperateRemoteGo) == QLatin1String("1");
     m_preshowFirst = attrs.value(KXMLOperatePreshowFirst) != QLatin1String("0");
+    m_lockPatch = attrs.value(KXMLOperateLockPatch) == QLatin1String("1");
     root.skipCurrentElement();
 
     // Loading doesn't modify the show.

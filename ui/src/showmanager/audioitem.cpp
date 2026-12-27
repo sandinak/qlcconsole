@@ -59,9 +59,9 @@ AudioItem::AudioItem(Audio *aud, ShowFunction *func)
             this, SLOT(slotAudioChanged(quint32)));
 
     /* Waveform actions: hide / mixed / left / right / stereo */
-    static const char *names[5] = { QT_TR_NOOP("Hide waveform"), QT_TR_NOOP("Waveform"),
-                                    QT_TR_NOOP("Left channel"), QT_TR_NOOP("Right channel"),
-                                    QT_TR_NOOP("Both channels") };
+    static const char *names[5] = { QT_TR_NOOP("Hidden"), QT_TR_NOOP("Mixed"),
+                                    QT_TR_NOOP("Left Channel"), QT_TR_NOOP("Right Channel"),
+                                    QT_TR_NOOP("Both Channels") };
     for (int i = 0; i < 5; i++)
     {
         m_waveActions[i] = new QAction(tr(names[i]), this);
@@ -322,15 +322,16 @@ void AudioItem::addOwnEntries(QMenu *menu)
         AudioDecoder *ad = m_audio->getAudioDecoder();
         AudioParameters ap = ad->audioParameters();
 
-        menu->addAction(m_waveActions[0]);
-        menu->addAction(m_waveActions[1]);
+        QMenu *wave = menu->addMenu(tr("Waveform"));
+        wave->setObjectName(QStringLiteral("waveformMenu"));
+        wave->addAction(m_waveActions[0]);
+        wave->addAction(m_waveActions[1]);
         if (ap.channels() == 2)
         {
-            menu->addAction(m_waveActions[2]);
-            menu->addAction(m_waveActions[3]);
-            menu->addAction(m_waveActions[4]);
+            wave->addAction(m_waveActions[2]);
+            wave->addAction(m_waveActions[3]);
+            wave->addAction(m_waveActions[4]);
         }
-        menu->addSeparator();
     }
 
     menu->addAction(m_tempoAction);

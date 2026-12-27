@@ -481,6 +481,62 @@ uchar stickToByte(int raw)
     return uchar(qMin<qint64>(255, ((clamped + 32768) * 255 + 32767) / 65535));
 }
 
+void readXInput(const XInputGamepad &pad, PadState *state)
+{
+    if (state == nullptr)
+        return;
+    const quint16 b = pad.buttons;
+    state->buttons[A]  = b & XiA;
+    state->buttons[B]  = b & XiB;
+    state->buttons[X]  = b & XiX;
+    state->buttons[Y]  = b & XiY;
+    state->buttons[LB] = b & XiLeftShoulder;
+    state->buttons[RB] = b & XiRightShoulder;
+    state->buttons[View] = b & XiBack;
+    state->buttons[Menu] = b & XiStart;
+    state->buttons[LS] = b & XiLeftThumb;
+    state->buttons[RS] = b & XiRightThumb;
+    state->buttons[Guide] = b & XiGuide;
+    state->buttons[DpadUp]    = b & XiDpadUp;
+    state->buttons[DpadDown]  = b & XiDpadDown;
+    state->buttons[DpadLeft]  = b & XiDpadLeft;
+    state->buttons[DpadRight] = b & XiDpadRight;
+    state->axes[LeftTrigger]  = pad.leftTrigger;
+    state->axes[RightTrigger] = pad.rightTrigger;
+    state->axes[LeftX]  = stickToByte(pad.thumbLX);
+    // XInput has up positive; the profile (as HID) has up = 0.
+    state->axes[LeftY]  = uchar(255 - stickToByte(pad.thumbLY));
+    state->axes[RightX] = stickToByte(pad.thumbRX);
+    state->axes[RightY] = uchar(255 - stickToByte(pad.thumbRY));
+}
+
+void readWinmmPlayStation(const WinmmJoystick &joy, PadState *state)
+{
+    if (state == nullptr)
+        return;
+    /* The HID button order (mapElement): L2/R2 (7, 8) are the triggers'
+       digital half and left to the axes. */
+    static const int ps[14] = { X, A, B, Y, LB, RB, -1, -1, View, Menu, LS, RS, Guide, Share };
+    for (int i = 0; i < 14; ++i)
+    {
+        if (ps[i] >= 0)
+            state->buttons[ps[i]] = joy.buttons & (1u << i);
+    }
+    state->axes[LeftX] = scaleToByte(int(qMin<quint32>(joy.x, 65535)), 0, 65535);
+    state->axes[LeftY] = scaleToByte(int(qMin<quint32>(joy.y, 65535)), 0, 65535);
+    state->axes[RightX] = scaleToByte(int(qMin<quint32>(joy.z, 65535)), 0, 65535);
+    state->axes[RightY] = scaleToByte(int(qMin<quint32>(joy.r, 65535)), 0, 65535);
+    state->axes[LeftTrigger] = scaleToByte(int(qMin<quint32>(joy.u, 65535)), 0, 65535);
+    state->axes[RightTrigger] = scaleToByte(int(qMin<quint32>(joy.v, 65535)), 0, 65535);
+    bool dpad[4] = { false, false, false, false };
+    if (joy.pov < 36000)
+        hatToDpad(int((joy.pov + 2250) % 36000 / 4500), 0, 7, dpad);
+    state->buttons[DpadUp] = dpad[0];
+    state->buttons[DpadDown] = dpad[1];
+    state->buttons[DpadLeft] = dpad[2];
+    state->buttons[DpadRight] = dpad[3];
+}
+
 uchar scaleToByte(int value, int min, int max)
 {
     if (max <= min)

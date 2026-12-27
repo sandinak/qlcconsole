@@ -252,7 +252,14 @@ void MasterTimerPrivate::run()
        above (mac/Linux/other-unix no-op), so this call is unconditional. */
     MasterTimer::TimerScheduling sched = MasterTimer::SchedulingNormal;
     QString schedText;
-    setTimerThreadRealtime(nsTickTime, sched, schedText);
+    if (MasterTimer::realtimeWanted())
+        setTimerThreadRealtime(nsTickTime, sched, schedText);
+    else
+    {
+        // Turned off on this computer (Settings ▸ Advanced ▸ Engine).
+        sched = MasterTimer::SchedulingOff;
+        schedText = QStringLiteral("normal priority (real-time turned off in Settings)");
+    }
     mt->setTimerScheduling(sched, schedText);
 
     /* Allocate this from stack here so that GCC doesn't have

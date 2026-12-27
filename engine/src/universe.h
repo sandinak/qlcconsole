@@ -76,6 +76,7 @@ class Doc;
 #define KXMLQLCUniverseHIDProfileName   QStringLiteral("HIDProfile")
 #define KXMLQLCUniversePluginParameters QStringLiteral("PluginParameters")
 #define KXMLQLCUniverseNetwork          QStringLiteral("Network")
+#define KXMLQLCUniverseUsbId            QStringLiteral("UsbId")
 #define KXMLQLCUniverseInputSlot        QStringLiteral("InputSlot")
 #define KXMLQLCUniverseInputSlotDevice  QStringLiteral("Device")
 #define KXMLQLCUniverseInputSlotAny     QStringLiteral("Any")
@@ -388,6 +389,10 @@ private:
 
     /** A new output patch, its closing frame this universe's */
     OutputPatch *newOutputPatch();
+
+    /** What a new output patch's Blackout is (setNewPatchBlackout()) */
+    bool m_newPatchBlackout = false;
+
 private:
     // Connect to inputPatch's valueChanged signal
     void connectInputPatch();
@@ -482,7 +487,8 @@ public:
                      below wrote this frame to the hit's value over its
                      fade in, and back to what they write then over its
                      fade out -- intensity pulled down as well as up, the
-                     last fired on top.
+                     last fired on top. The hit's own effects have faders
+                     here too, over its values (EffectScriptRunner).
          Highlight   the highlighted fixtures (HighlightEffect), Override:
                      their highlight look over anything running. The Grand
                      Master and Blackout still apply.
@@ -524,7 +530,13 @@ public:
         Highlight,  /** Over everything that runs: the highlighted fixtures */
         Flash,      /** Over Highlight: a fixture flashed to identify it */
         Focus,      /** Over Flash: the heads Focus mode is using */
-        Park        /** Over everything: the parked fixtures */
+        Park,       /** Over everything that plays: the parked fixtures */
+        /* A channel held from the Virtual Console (a fader mapped to a page
+           of a board) goes here, between Park and the desk, once there is
+           one: second only to the Simple Desk (docs/project/TODO.md). */
+        Desk,       /** Over everything, Park too: what the Simple Desk holds */
+        Safety      /** Over the Simple Desk: the hazards held safe, and fired
+                        by their cue (OutputRuleKeeper) */
     };
 
     /** Request a new GenericFader used to compose the final values of
@@ -548,6 +560,13 @@ public:
     /** Retrieve a modifiable list of the currently active faders */
     QList<QSharedPointer<GenericFader> > faders();
 
+    /** Whether a fader of one of @p functionIds (its parent function) is
+     *  on this universe still -- a scene that has stopped keeps its fader
+     *  while it fades out -- in @p has. False, @p has as it was, when the
+     *  faders are being worked this moment: nothing waited for (a board's
+     *  meter, on the main thread, BoardTransport::meterTick()). */
+    bool tryHasFadersOf(const QSet<quint32> &functionIds, bool *has);
+
     /** Set every running fader with $functionID as parent,
      *  to the requested pause state */
     void setFaderPause(quint32 functionID, bool enable);
@@ -556,11 +575,22 @@ public:
      *  This is used from the fadeAndStopAll functionality */
     void setFaderFadeOut(int fadeTime);
 
+    /** STOP ALL: no function's fader fades out any more, the ones already on
+     *  their way included (GenericFader::cutFadeOut()). Any thread. */
+    void cutFaderFadeOuts();
+
     /** The faders of functions @a functionIDs write nothing until let go
      *  of (an empty set): they keep running, unseen. The Show Tree holds a
      *  cue list running for real off stage this way while its Design
      *  preview has the stage (ShowTreeController::runHeldOffStage()). */
     void setFunctionsHeld(const QSet<quint32> &functionIDs);
+    /** Something other than @p but lights fixture @p fixtureID by one of
+     *  @p channels: a level above 0 it is at or coming up to, or an effect on
+     *  it, however low that is this frame. What is on its way out, held off
+     *  stage or asked for by no one is not. Any thread. */
+    bool isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but);
+    /** An effect is moving channel @p channel of @p fixtureID now. Any thread. */
+    bool isEffectOn(quint32 fixtureID, quint32 channel);
 
     /** Time from the timer's tick to this universe's frame having gone to its
      *  outputs, as counts per kSendLatencyBucketUs microseconds (the last
@@ -587,6 +617,23 @@ public:
     static ThreadPriority defaultThreadPriority();
     /** Whether QLC_UNIVERSE_SCHED overrides the setting */
     static bool threadPriorityOverridden();
+
+    /** The most universes real-time threads serve in time with @a cores
+     *  performance cores at @a hz frames a second (macOS; worked out in
+     *  docs/performance.md#universe-threads) */
+    static int realtimeThreadLimitFor(int cores, uint hz);
+    /** This computer's, at the frame rate in use; -1: no limit (not macOS) */
+    static int realtimeThreadLimit();
+    /** For tests: another limit, on any platform; -1 is the computer's own */
+    static void setRealtimeThreadLimit(int universes);
+    /** The universe threads running now */
+    static int runningThreads();
+    /** What @a universes threads run as when @a asked is set: Standard past
+     *  @a limit (-1: none), where Real-time would make the timer wake late */
+    static ThreadPriority threadPriorityFor(ThreadPriority asked, int universes, int limit);
+    /** What they run as now: threadPriority(), held to the limit unless
+     *  QLC_UNIVERSE_SCHED asks (a measurement gets what it asks for) */
+    static ThreadPriority threadPriorityInUse();
     /** Whether @a priority does anything on this platform */
     static bool threadPrioritySupported(ThreadPriority priority);
     void resetSendLatency();
@@ -608,8 +655,10 @@ protected:
     void processFaders();
     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`
     friend class PixelBoxes_Test;
+    friend class SteppedShow;         // the tests' hand-stepped clock
     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
     friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
+    friend class SurfaceSim_Test;     // a board's layer ride on the output
 
     /** DMX writer thread worker method */
     void run() override;
@@ -668,6 +717,35 @@ public:
     void setBlindHoldsExempt(bool hold);
     bool blindHoldsExempt() const { return m_blindHoldsExempt.load(std::memory_order_relaxed); }
 
+    /** What Blackout does to a channel whose fixture is not a light */
+    enum BlackoutRule
+    {
+        BlackoutAsLight = 0,    //!< as every channel: a dimmer to 0, the rest live
+        BlackoutToSafe,         //!< a laser, a hazard: off, on any kind of channel
+        BlackoutLeaves          //!< a curtain, a drop, a relay: it stays put
+    };
+    /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
+     *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
+     *  @p units names the fixture each belongs to: one is cut, and comes
+     *  back, whole. Set by OutputRuleKeeper. Safe from any thread. */
+    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe, const QVector<quint32> &units);
+
+    /** Blackout is about to be let go: every laser and hazard something
+     *  still asks for stays at its safe value, in every frame, so letting
+     *  Blackout go never fires one. Each comes back with the next GO
+     *  (noteGoAfterBlackout()) or once nothing asks for it any more, ready
+     *  for a fresh start. */
+    void cutAfterBlackout();
+    /** A GO: what is still cut comes back as soon as its new cue brings it
+     *  up, or has held it steady for kCutSteadyFrames. One the cue is
+     *  fading out never shows again. */
+    void noteGoAfterBlackout();
+    /** Whether channel @p address is held off by cutAfterBlackout() */
+    bool cutByBlackout(int address);
+    /** What Blackout does to channel @p address */
+    BlackoutRule blackoutRule(int address);
+    static constexpr int kCutSteadyFrames = 25;
+
     /** Show only (Fixture::ShowOnly): @p safe holds each ShowOnlyOutput
      *  channel's safe value (UNIVERSE_SIZE bytes; off, closed -- what
      *  OutputRuleKeeper::safeValue() says). Set with the rule bits. */
@@ -678,6 +756,12 @@ public:
      *  Show-only rules (review 13: before the first frame after a load).
      *  A closing frame still goes out. Safe from any thread. */
     void setLoadHold(bool hold) { m_loadHold.store(hold, std::memory_order_relaxed); }
+
+    /** Whether Blackout is on, for the output patches made from here on: an
+     *  output added, or a show opened, under Blackout starts dark. The
+     *  patches there already are told by InputOutputMap, whose
+     *  m_universeMutex the caller holds. */
+    void setNewPatchBlackout(bool on) { m_newPatchBlackout = on; }
     bool loadHold() const { return m_loadHold.load(std::memory_order_relaxed); }
 
     /** Whether a real run of the show may drive the Show-only channels:
@@ -695,10 +779,24 @@ public:
     /** The emergency stop (E1): every Show-only channel's stored values
      *  back to safe at once, under the frame lock */
     void cutShowOnly();
+    /** @p off (channel 0-511, and the value that turns it off) in the frame
+     *  Blind keeps on the rig, sent at once: a hazard never stays on through
+     *  Blind. Nothing when not in it */
+    void cutChannels(const QMap<int, uchar> &off);
     /** Q326: which Show-only channels are a head's pan or tilt (coarse or
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */
     void setShowOnlyPositions(const QByteArray &mask);
+    /** The channels of the stage machinery patched here (curtains, drops,
+     *  relays: FixtureRest::freezesOnStop()), in order. A fader that is not
+     *  a deliberate command (GenericFader::notACommand(): a preview, an
+     *  editor) writes nothing there, so each keeps what it had. Set by
+     *  OutputRuleKeeper. */
+    void setMachineChannels(const QVector<int> &channels);
+    /** Where a preview or an editor playing now would have machine channel
+     *  @a address, had it been a command (writeFader() drops it there): what
+     *  the plot draws while the machine keeps its place. False: none does. */
+    bool previewedValue(int address, uchar *value) const;
     /** setShowOnlyPositions() for one channel (a fixture marked mid-show) */
     void setShowOnlyHoldsPosition(int channel, bool holds);
     /** Q326, the emergency stop: each Show-only pan and tilt channel rests
@@ -736,7 +834,7 @@ public:
     QByteArray heldBaseFrame() const;
     /** Blackout on @p frame for a held send: in Blind, intensity (HTP) at
      *  0 on the frozen values, never m_blackoutValues (the preview) */
-    QByteArray heldBlackoutFrame(const QByteArray &frame) const;
+    QByteArray heldBlackoutFrame(const QByteArray &frame);
     /** Where a fade starting on @p address starts from: for a Show-only
      *  channel, what the last S0 frame built there (never a value stored
      *  mid-frame) */
@@ -796,7 +894,7 @@ private:
     bool hasBlackoutExempt(int count) const;
     /** What Blackout sends: m_blackoutValues (intensity zero, the rest
      *  kept) with the Blackout-exempt channels' live values from @p live */
-    QByteArray blackoutFrame(const QByteArray &live) const;
+    QByteArray blackoutFrame(const QByteArray &live);
     /** After the faders: the OnAtOpen channels nothing sets go to full;
      *  the ones that no longer should, back to what is stored. */
     void applyOnAtOpen();
@@ -814,6 +912,29 @@ private:
      *  rules change, never per frame */
     QVector<int> m_showOnlyChannels;
     QByteArray m_showOnlySafe;
+    /** setBlackoutRules(), under m_outputRulesMutex: the channels with a
+     *  rule, in order, so a rig with none pays nothing a frame */
+    struct BlackoutChannel
+    {
+        int channel;
+        BlackoutRule rule;
+        uchar safe;
+        quint32 unit;
+        uchar last = 0;         //!< what was asked for in the frame before
+    };
+    /** cutAfterBlackout(): the fixtures still cut -> frames held steady
+     *  since a GO, or -1 before one. Under m_outputRulesMutex; the flag is
+     *  read first, so nothing cut costs one load a frame. */
+    QHash<quint32, int> m_blackoutCut;
+    std::atomic<bool> m_anyBlackoutCut { false };
+    /** The frame's end: let go of what may come back, hold the rest */
+    void holdBlackoutCut();
+    /** What is cut at its safe value again (under m_outputRulesMutex) */
+    void coverBlackoutCut();
+    QVector<BlackoutChannel> m_blackoutChannels;
+    /** Put them on @p out, a Blackout frame. A machine keeps what @p live
+     *  sends; in Blind that is the preview, so it keeps the frozen frame's. */
+    void applyBlackoutRules(QByteArray &out, const QByteArray &live);
     /** What the last frame sent had on them (under m_outputRulesMutex) */
     QVector<uchar> m_showOnlyLastSent;
     bool m_showOnlySentDirty = true;
@@ -1065,6 +1186,13 @@ public:
      */
     const QByteArray preGMValues() const;
 
+    /** preGMValues() into @p out, unless a frame is being built this
+     *  moment: then false, @p out as it was, and nothing waited for. For a
+     *  reader that would rather keep the last frame it has than hold up
+     *  its own thread (a board's level meters, BoardTransport, ten times a
+     *  second on the main thread, where a key's press waits behind it). */
+    bool tryPreGMValues(QByteArray *out) const;
+
     /**
      * Get the current pre-Grand-Master value (used by functions and everyone
      * else INSIDE QLC+) at specified address.
@@ -1072,6 +1200,15 @@ public:
      * @return The current value at address
      */
     uchar preGMValue(int address) const;
+
+    /** preGMValue() and postGMValue() as the last finished frame left them.
+     *  A frame starts with every intensity channel at 0 and builds it up
+     *  again (processFaders()): read from another thread meanwhile, a lit
+     *  dimmer reads 0. For whatever decides on a level (lit or dark), not
+     *  for a frame's own writers. Waits for the frame being built; never
+     *  call it holding m_fadersMutex. */
+    uchar settledPreGMValue(int address) const;
+    uchar settledPostGMValue(int address) const;
 
     /** Set all intensity channel values to zero */
     void zeroIntensityChannels();
@@ -1196,6 +1333,14 @@ public:
     bool writePastGM(int address, uchar value);
 
     /**
+     * Write a channel from the Simple Desk's fader (Universe::Desk):
+     * replaces what every fader below wrote, a Park's included -- and with
+     * it the Park's going past the Grand Master, which a Park alone has.
+     * Call from a fader only, on the universe thread (processFaders()).
+     */
+    bool writeDesk(int address, uchar value);
+
+    /**
      * Write a value representing one or multiple channels
      *
      * @param address The DMX start address to write to
@@ -1269,6 +1414,10 @@ public:
         QString profile;
         QString hidProfile;
         QString network;
+        /** An input's device's USB vendor:product ID ("09e8:0028"; empty:
+         *  not known). Saved; how another computer knows the board whatever
+         *  its port is called there (retryOfflinePatches()). */
+        QString usbId;
         QMap<QString, QVariant> params;
         /** An input that went with its device (InputOutputMap::
          *  followInputDevices()): the devices still here then
@@ -1400,7 +1549,8 @@ public:
         QString profileName,
         QMap<QString, QVariant>parameters,
         const QString &hidProfileName = QString(),
-        const QString &network = QString()) const;
+        const QString &network = QString(),
+        const QString &usbId = QString()) const;
 
     /**
      * Save a plugin custom parameters (if available) into a tag nested
@@ -1438,6 +1588,14 @@ private:
      *  and whether any (the universe thread, in the frame) */
     QByteArray m_showOnlyBlocked = QByteArray(UNIVERSE_SIZE, char(0));
     bool m_writeGuard = false;
+    /** setMachineChannels(), under m_outputRulesMutex; the count is read
+     *  first, so a rig with none pays one load a fader */
+    QVector<int> m_machineChannels;
+    std::atomic<int> m_machineCount { 0 };
+    /** previewedValue(): the value, and one past the frame it was dropped in */
+    void notePreviewed(int address, uchar value);
+    std::array<std::atomic<uchar>, UNIVERSE_SIZE> m_previewed {};
+    std::array<std::atomic<quint32>, UNIVERSE_SIZE> m_previewedFrame {};
     /** Blind: the frame from before it, what the rig keeps (Show-only
      *  channels at safe when sent: sendHeld()) */
     QByteArray m_blindFrozen;

@@ -23,8 +23,10 @@
 #include <QXmlStreamWriter>
 
 #include "qlcchannel_test.h"
+#include "qlcfixturedef.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
+#include "../common/resource_paths.h"
 
 void QLCChannel_Test::groupList()
 {
@@ -455,6 +457,89 @@ void QLCChannel_Test::copy()
     QVERIFY(caps.at(7)->name() == cap8->name());
     QVERIFY(caps.at(7)->min() == cap8->min());
     QVERIFY(caps.at(7)->max() == cap8->max());
+}
+
+/* Ranges as "min max name", one a line. */
+static void addRanges(QLCChannel &ch, const QString &ranges)
+{
+    foreach (const QString &line, ranges.split('\n'))
+        ch.addCapability(new QLCCapability(uchar(line.section(' ', 0, 0).toInt()),
+                                           uchar(line.section(' ', 1, 1).toInt()),
+                                           line.section(' ', 2)));
+}
+
+void QLCChannel_Test::levelStaysInTheSteadyRange_data()
+{
+    QTest::addColumn<QString>("ranges");
+    QTest::addColumn<int>("ceiling");
+
+    QTest::newRow("plain") << "0 255 Dimmer" << 255;
+    QTest::newRow("strobe on top") << "0 240 Master dimmer (0-100%)\n241 255 Strobe" << 240;
+    QTest::newRow("closed under, open over")
+        << "0 7 Closed\n8 134 Dimmer\n135 239 Strobe speed (slow -> fast)\n240 255 Open" << 134;
+    QTest::newRow("sound before the strobe")
+        << "0 7 Off\n8 190 Master Dimmer\n191 200 Sound Active\n201 247 Strobing: Slow-Fast\n248 255 Full On" << 190;
+    QTest::newRow("a laser's red") << "0 4 Blackout\n5 54 On\n55 255 Strobe Slow-Fast" << 54;
+    QTest::newRow("open, then shut") << "0 127 Dimmer intensity\n128 137 Open\n138 139 Closed\n140 243 Strobe speed\n244 255 Open" << 137;
+    // Not sure enough to move anything: as it was.
+    QTest::newRow("falling dimmer") << "0 7 Closed\n8 134 100% -> 0%\n135 239 Strobe\n240 255 Open" << 255;
+    QTest::newRow("strobe at the bottom") << "0 0 OFF\n1 127 Strobe effect\n128 255 Dimmer effect" << 255;
+    QTest::newRow("no strobe at all") << "0 7 Off\n8 200 Dimmer\n201 255 Sound" << 255;
+}
+
+void QLCChannel_Test::levelStaysInTheSteadyRange()
+{
+    QFETCH(QString, ranges);
+    QFETCH(int, ceiling);
+    QLCChannel ch;
+    addRanges(ch, ranges);
+    QCOMPARE(int(ch.dimmerCeiling()), ceiling);
+    QCOMPARE(int(ch.levelToValue(0)), 0);
+    QCOMPARE(int(ch.levelToValue(255)), ceiling);
+    QCOMPARE(int(ch.valueToLevel(uchar(ceiling))), 255);
+    for (int level = 0; level < 256; level++)
+        QVERIFY(ch.levelToValue(uchar(level)) <= level);     // never brighter than before
+}
+
+/* Every stock fixture: no level on a dimmer or emitter channel is a strobe,
+   but on the few whose definition can't be trusted for it. */
+void QLCChannel_Test::noStockLevelLandsInAStrobe()
+{
+    QDir top(QStringLiteral(INTERNAL_FIXTUREDIR));
+    QStringList left;
+    int channels = 0;
+    foreach (const QString &maker, top.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        QDir dir(top.filePath(maker));
+        foreach (const QString &file, dir.entryList(QStringList() << QStringLiteral("*.qxf"), QDir::Files))
+        {
+            QLCFixtureDef def;
+            if (def.loadXML(dir.filePath(file)) != QFile::NoError)
+                continue;
+            foreach (const QLCChannel *ch, def.channels())
+            {
+                if (ch->group() != QLCChannel::Intensity || ch->capabilities().size() < 2)
+                    continue;
+                channels++;
+                for (int level = 1; level < 256; level++)
+                {
+                    const QLCCapability *cap = ch->searchCapability(ch->levelToValue(uchar(level)));
+                    if (cap != nullptr && cap->isStrobe())
+                    {
+                        left << file;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    left.removeDuplicates();
+    left.sort();
+    QVERIFY(channels > 50);
+    QCOMPARE(left.join(' '), QStringLiteral(
+        "Cameo-CLMPAR3.qxf Cameo-Multi-PAR-3.qxf Chauvet-MiN-Wash.qxf Clay-Paky-Tambora-Batten.qxf "
+        "Eurolite-LED-PMB-8-COB-RGB-30W.qxf Eurolite-LED-TMH-6.qxf Proel-PLLEDSP.qxf "
+        "Varytec-Easy-Move-LED-XS-Spot.qxf Varytec-Easy-Move-LED-XS-Wash.qxf"));
 }
 
 void QLCChannel_Test::load()

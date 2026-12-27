@@ -80,8 +80,7 @@ void NetworkNodeItem::paint(QPainter *painter,
     const bool selected = option->state & QStyle::State_Selected;
 
     QColor fill = transportColor(m_transport);
-    QColor border = ItemLock::drawnLocked(this, m_locked) ? QColor(200, 60, 60)   // red border when locked
-                             : fill.darker(160);
+    QColor border = fill.darker(160);
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setPen(QPen(border, selected ? 2.0 : 1.5));
     painter->setBrush(QBrush(fill));
@@ -110,10 +109,23 @@ void NetworkNodeItem::paint(QPainter *painter,
     painter->restore();
 }
 
+void NetworkNodeItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_dragMoved = false;
+    QGraphicsItem::mousePressEvent(event);
+}
+
+void NetworkNodeItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_dragMoved = true;
+    QGraphicsItem::mouseMoveEvent(event);
+}
+
 void NetworkNodeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 {
     QGraphicsItem::mouseReleaseEvent(event);
-    emit itemDropped(this);
+    if (m_dragMoved)   // a bare click (or double-click) must not nudge/snap it
+        emit itemDropped(this);
 }
 
 
@@ -149,10 +161,22 @@ QVariant NetworkReceiverItem::itemChange(GraphicsItemChange change, const QVaria
     return QGraphicsItem::itemChange(change, value);
 }
 
+void NetworkReceiverItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_dragMoved = false;
+    QGraphicsItem::mousePressEvent(event);
+}
+
+void NetworkReceiverItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_dragMoved = true;
+    QGraphicsItem::mouseMoveEvent(event);
+}
+
 void NetworkReceiverItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 {
     QGraphicsItem::mouseReleaseEvent(event);
-    if (onDropped)
+    if (m_dragMoved && onDropped)
         onDropped();
 }
 

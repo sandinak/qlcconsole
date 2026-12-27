@@ -11,6 +11,7 @@
     effect.apiVersion  = 1;
     effect.name        = "MIDI Puddles";
     effect.description = "Ripples radiate from each played note across the grid";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "WLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["midi"];

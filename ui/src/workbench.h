@@ -93,6 +93,9 @@ public:
     void load(quint32 functionId);
     /** Open function @a functionId from what is loaded: ↩ comes back. */
     void open(quint32 functionId);
+    /** Open @p functionId from @p editor, once the caller returns: in the
+     *  Workbench @p editor is in (↩ comes back to it), else in Build's. */
+    static void openFrom(QWidget *editor, quint32 functionId);
     /** Load any back end (the Workbench owns it); @a keepHistory: ↩ comes
      *  back to what was loaded. */
     void setStack(WorkbenchStack *stack, bool keepHistory = false);
@@ -102,7 +105,7 @@ public:
     /** Unload: nothing loaded, ↩ forgotten. */
     void clear();
 
-    /** ⇧⌘N on what is loaded: a chaser, a new empty scene as a step after
+    /** ⌘N on what is loaded: a chaser, a new empty scene as a step after
      *  the step walked to (walked to); a collection (or a chaser step's), a
      *  new empty scene as a layer (+ Scene ▸ New empty scene). One undo
      *  step; the new row selected, renaming in place. Its id (invalid:
@@ -129,6 +132,16 @@ public:
      *  and how; an empty @a label clears it. W3 docks the Workbench in the
      *  Show Tree with this. */
     void setReturnTo(const QString &label, const std::function<void()> &go);
+    /** Docked (setReturnTo() set): the band over the header naming it,
+     *  "Workbench · 0.0.4 What time is it" (bench NX9: in the Show Tree it
+     *  couldn't be told apart). Empty: not docked. */
+    QString dockBandText() const;
+    /** The band lit for a moment: Open in Workbench answered, even with
+     *  the same thing already in it. */
+    void flashDockBand();
+    /** Blind went on or off (Design's mute, Operate's view): the words and
+     *  the blue follow. */
+    void blindChanged();
 
     /** The layer rows. */
     ProgrammingOutline *rows() const { return m_rows; }
@@ -178,6 +191,16 @@ public:
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** Its name, as its row has it (empty: none selected). */
+    QString currentLayerName() const;
+
+    /** A control surface's Build mode (BoardTransport, XTOUCH_RUN_MODES.md):
+     *  the row of layer @a index selected, as a click on it; the layer
+     *  selected (-1: none); + Scene (a new empty one) / + EFX on the
+     *  selected layer, as the add bar's (false, @a why: nothing made). */
+    void boardSelectLayer(int index) { selectLayer(index); }
+    int boardSelectedLayer() const { return selectedLayer(); }
+    bool boardAddNew(bool efx, QString *why);
 
     /** Scene @a sceneIds changed elsewhere (the navigator): show them. */
     void scenesEdited(const QList<quint32> &sceneIds);
@@ -271,12 +294,17 @@ public:
     /** Solo: only the selected layer plays (a cue loaded); else in context. */
     void setSolo(bool solo);
     bool isSolo() const;
-    /** The pointer line to the Show Tree's Record (null label: not built).
+    /** Record as a Cue (null: not built).
      *  Shown only while @a loadedFunction is a look worth recording: a
      *  Scene with levels in it, or any other function, played from
      *  Build -- never a Show Tree cue (the Record is already beside it). */
     bool recordPointerWanted() const;
-    QLabel *recordPointer() const { return m_recordPointer; }
+    QToolButton *recordPointer() const { return m_recordPointer; }
+    /** @a f has something in it to record: a Scene with levels or looks, or
+     *  any other function (the button above, and a scene's right-click). */
+    static bool worthRecording(const Function *f);
+    /** Why no cue can be made that plays @a f (empty: one can). */
+    static QString whyNoCue(const Doc *doc, const Function *f);
     /** The editor pane follows the rows' selection again (after rows were
      *  selected from outside). */
     void refreshEditor() { slotRowsSelectionChanged(); }
@@ -284,6 +312,9 @@ public:
     QString selectionNote() const;
 
 signals:
+    /** What a board's Build mode shows changed: what is loaded, its
+     *  layers, the row selected. */
+    void boardStateChanged();
     /** What is loaded changed (its function; invalid: none or not one). */
     void loaded(quint32 functionId);
     void fixturesSelected(const QList<quint32> &fixtureIds);
@@ -297,7 +328,7 @@ signals:
     void guideRequested();
     /** Send to Show Tree… on a loaded chaser (its header button). */
     void sendToShowTreeRequested(quint32 chaserId);
-    /** The quiet line under Play: "Record it as a cue in the Show Tree ▸". */
+    /** The button under Play: "Record as a Cue". */
     void recordPointerClicked();
     /** Operate: Play Live went on or off (the footer says it). */
     void playLiveChanged(bool live);
@@ -315,6 +346,10 @@ public:
      *  latest action wins, so a hold by a run lets go and it plays, in
      *  Design (docs/design/LIVE_BLIND.md). */
     void playPicked();
+    /** Replay: a Show Tree cue (@a layerOnly: the layer selected) from the
+     *  end of the cue before, with its fades and effects; anything else
+     *  loaded, from its start. Design only. */
+    void replayPicked(bool layerOnly = false);
     /** Operate: what is loaded (a scene, collection or chaser) is Blind --
      *  nothing of it reaches the stage -- until Play Live. True while it
      *  plays live. Leaving the Workbench or Design lets go (Blind again). */
@@ -347,6 +382,7 @@ private:
     void fitDesigner();
     /** The header, the add bar and the overview, as the stack now is. */
     void updateHeader();
+    void updateDockBand();
     void updateAddBar();
     void updateOverview();
     void updateScenePage();
@@ -424,7 +460,7 @@ private:
     };
     QList<Back> m_back;
     QString m_returnLabel;
-    QLabel *m_recordPointer = nullptr;   //!< the grey line pointing to the Show Tree's Record
+    QToolButton *m_recordPointer = nullptr;   //!< Record as a Cue
     void updateRecordPointer();
     std::function<void()> m_returnTo;
 
@@ -432,6 +468,8 @@ private:
     QToolButton *m_backBtn = nullptr;
     QLabel *m_crumb = nullptr;
     QLabel *m_title = nullptr;
+    QLabel *m_dockBand = nullptr;       //!< "Workbench · …" while docked
+    bool m_dockFlash = false;           //!< the band lit (flashDockBand())
     QLabel *m_kind = nullptr;
     QLabel *m_info = nullptr;
     QLabel *m_onRig = nullptr;
@@ -508,6 +546,7 @@ private:
     QSharedPointer<Scene> m_editBaseline;
     QStringList m_lastSyncedEffects;
     bool m_refreshQueued = false;
+    class QTimer *m_gestureTimer = nullptr;     //!< a fader at rest: refreshAll()
     class QTimer *m_restartTimer = nullptr;
     int m_restartTries = 0;
     // W3
@@ -520,6 +559,7 @@ private:
     void syncStackPreview();
     QPointer<QWidget> m_lentPane;
     QToolButton *m_soloBtn = nullptr;
+    QToolButton *m_replayBtn = nullptr;
     bool m_ownPreview = false;          //!< the back end plays it (playsItself())
     static EffectPaneFactory s_effectPane;
 

@@ -91,6 +91,9 @@ bool EnttecDMXUSBOpen::open(quint32 line, bool input)
         if (iface()->clearRts() == false)
             return close(line);
     }
+    // Set here, not by the thread: a stop() before the thread got to its loop
+    // (it opens the serial device first) would be overruled, and wait for good.
+    m_running = true;
     start(QThread::TimeCriticalPriority);
     return true;
 }
@@ -170,12 +173,19 @@ void EnttecDMXUSBOpen::stop()
 
 void EnttecDMXUSBOpen::sendFrame()
 {
+    // No break, no frame: an unplugged device refuses the break first.
     if (iface()->setBreak(true) == false)
+    {
+        recordWrite(false);
         return;
+    }
     if (m_granularity == Good)
         usleep(DMX_BREAK);
     if (iface()->setBreak(false) == false)
+    {
+        recordWrite(false);
         return;
+    }
     if (m_granularity == Good)
         usleep(DMX_MAB);
     recordWrite(iface()->write(m_portsInfo[0].m_universeData));
@@ -195,20 +205,19 @@ void EnttecDMXUSBOpen::run()
 
     if (iface()->type() == DMXInterface::QtSerial)
     {
-        if (DMXUSBWidget::open(0) == false)
+        if (DMXUSBWidget::open(m_outputBaseLine) == false)
         {
-            close(0);
+            close(m_outputBaseLine);
             return;
         }
 
         if (iface()->clearRts() == false)
         {
-            close(0);
+            close(m_outputBaseLine);
             return;
         }
     }
 
-    m_running = true;
     while (m_running == true)
     {
         // Measure how much time passes during these calls

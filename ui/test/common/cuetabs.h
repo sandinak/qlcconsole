@@ -23,6 +23,7 @@
 #include <QStringList>
 #include <QTabBar>
 #include <QTest>
+#include <QToolButton>
 
 #include "showtreeview.h"
 
@@ -37,6 +38,22 @@ inline QString &cueTabWhy()
     return why;
 }
 
+/* At Student and Standard the cue page keeps its Tune it rows behind More
+ * Cue Settings (the depth plan, D1): a person after one of them opens it,
+ * with the mouse, as they would. */
+inline void openCueFoldFor(ShowTreeView *view, const QWidget *w)
+{
+    if (!view->foldedCuePage() || w->isVisibleTo(view))
+        return;
+    QToolButton *more = view->findChild<QToolButton *>(QStringLiteral("stCueMore"));
+    if (more == nullptr || !more->isVisibleTo(view) || more->isChecked())
+        return;
+    if (more->isVisible())
+        QTest::mouseClick(more, Qt::LeftButton);
+    else
+        view->setCueMoreOpen(true);
+}
+
 inline bool clickCueTabOf(ShowTreeView *view, const QWidget *w)
 {
     cueTabWhy().clear();
@@ -48,7 +65,10 @@ inline bool clickCueTabOf(ShowTreeView *view, const QWidget *w)
     const int tab = view->cueTabOf(w);
     QTabBar *bar = view->findChild<QTabBar *>(QStringLiteral("stCueTabs"));
     if (tab < 0 || bar == nullptr || !view->cueTabsShown())
+    {
+        openCueFoldFor(view, w);
         return true;
+    }
     auto state = [bar, tab, w]() {
         QStringList tabs;
         for (int i = 0; i < bar->count(); ++i)
@@ -75,6 +95,8 @@ inline bool clickCueTabOf(ShowTreeView *view, const QWidget *w)
         view->showCueTab(ShowTreeView::CueTab(tab));     // a page not on screen: no mouse to use
     if (bar->currentIndex() != tab)
         cueTabWhy() = QStringLiteral("the click did not select it; ") + state();
+    else
+        openCueFoldFor(view, w);
     return bar->currentIndex() == tab;
 }
 

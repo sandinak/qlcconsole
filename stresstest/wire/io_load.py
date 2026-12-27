@@ -475,13 +475,10 @@ def main():
     finally:
         loads.stop = True
         time.sleep(0.5)
-        app.terminate()
-        try:
-            app.wait(20)
-        except subprocess.TimeoutExpired:
-            app.kill()
+        app.kill()      # not SIGTERM: that saves, and in Operate the app runs on
+        app.wait(20)
         result["app_exit"] = app.returncode
-        if app.returncode is not None and app.returncode < 0 and app.returncode != -15:
+        if app.returncode is not None and app.returncode < 0 and app.returncode != -9:
             collect_crash(a, app, t_launch, result)
         stop_capture(cap)
         json.dump(phases, open(os.path.join(a.out, "phases.json"), "w"), indent=1)

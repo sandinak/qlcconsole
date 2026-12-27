@@ -26,8 +26,9 @@ teacher says. It can be turned into a deck as it is.*
 ## 3. Sub-cues
 
 - 1.0.2.1, 1.0.2.2… under the chorus.
-- **GO** goes on to the next cue; **Sub GO** steps through the sub-cues.
-- The first plays with GO.
+- **GO** plays the chorus itself, then goes on to the next cue.
+- **Sub GO** steps through the sub-cues: .1, then .2.
+- **At the end**: Stop (Sub GO does nothing more) or Loop to .1.
 
 ## 4. Advance
 
@@ -42,7 +43,7 @@ teacher says. It can be turned into a deck as it is.*
 
 ## 6. Your turn
 
-- Handout Part 2, steps 1–13.
+- Handout Part 2, steps 1–12.
 
 ## 7. The Level 2 check
 

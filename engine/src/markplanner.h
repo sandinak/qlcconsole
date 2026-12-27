@@ -8,7 +8,8 @@
   by holding the cue's non-intensity values through the MarkEffect. The mark's own
   auto-handoff releases each fixture as the cue reveals it.
 
-  Dark is the master dimmer at or below DARK_LEVEL, or every shutter that can
+  Dark is every dimmer down -- the master, or with none those in its heads, and
+  a colour ring off (CueOutput::lightChannels()) -- or every shutter that can
   close (the definition's close capabilities, ShutterAutoOpen::closingShutters())
   closed; lit is CueOutput::lightsFixture(). Dark by the dimmer, the next cue's
   shutter is pre-set with the rest. Dark by the shutter alone (dimmer up, or
@@ -73,6 +74,10 @@ public:
      *  Pure query; safe to call regardless of isEnabled(). */
     QList<quint32> dangleFixtures() const;
 
+    /** After a stop: every pre-set of the planner's let go of now, not at its
+     *  next look. Manual marks stay. Main thread. */
+    void letGo();
+
 signals:
     void enabledChanged(bool enable);
     /** Emitted whenever the dangling-fixture set changes (including going
@@ -117,8 +122,15 @@ private:
     /** @p p's cue is where its list is: its chaser running at its step (a
      *  Show's item: always) */
     bool atItsStep(const PlannedFor &p) const;
-    /** @p fid is dark on stage now: its master dimmer at DARK_LEVEL or
-     *  below, or every shutter that can close closed */
+    /** What keeps a fixture dark on stage now. */
+    enum Darkness
+    {
+        Lit,            //!< nothing does (or nothing can say)
+        DimmerDown,     //!< every light channel dark (CueOutput::lightChannels())
+        ShutterClosed   //!< every shutter that can close is, and no colour ring is on
+    };
+    Darkness darknessOf(const class Fixture *fxi, const QList<class Universe*> &unis) const;
+    /** @p fid is dark on stage now (darknessOf()) */
     bool darkNow(quint32 fid) const;
     /** A pre-set let go of before its cue lit the fixture -- the cue was
      *  jumped past, or it is no longer moved in black into: its channels go
@@ -167,7 +179,6 @@ private:
      *  when no upcoming cue has them. */
     mutable WledLookCache m_wledLooks;
 
-    static const int DARK_LEVEL = 8;    //!< master intensity ≤ this = dark (or a closed shutter)
     static const int TICK_MS   = 300;   //!< coarse re-plan cadence
     static const int HORIZON_MS = 60000;
 };

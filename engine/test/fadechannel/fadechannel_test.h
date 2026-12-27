@@ -29,6 +29,7 @@ class FadeChannel_Test final : public QObject
 private slots:
     void address();
     void addressInUniverse();
+    void anAbsoluteAddressPastTheFirstUniverseFindsItsFixture();
     void comparison();
     void type();
     void start();
@@ -38,6 +39,7 @@ private slots:
     void fadeTime();
     void nextStep();
     void calculateCurrent();
+    void aCurveShapesTheFadeAndLandsOnItsLevel();
 };
 
 #endif

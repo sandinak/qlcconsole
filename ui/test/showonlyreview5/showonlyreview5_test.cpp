@@ -43,6 +43,7 @@
 #include "qlcfixturedefcache.h"
 #include "inputoutputmap.h"
 #include "qlcfixturemode.h"
+#include "qlcphysical.h"
 #include "ioplugincache.h"
 #include "qlcfixturedef.h"
 #include "showcontrol.h"
@@ -156,6 +157,10 @@ Fixture *ShowOnlyReview5_Test::addLaser(const QString &name, int address)
     def->addChannel(red);
     mode->insertChannel(red, 1);
     def->addMode(mode);
+    // A class 2 in its definition: a light (with none given, a Hazard).
+    QLCPhysical ph = def->physical();
+    ph.setLaserClass(QLCPhysical::LaserClass2);
+    def->setPhysical(ph);
     if (!m_doc->fixtureDefCache()->addFixtureDef(def))
     {
         delete def;
@@ -230,7 +235,7 @@ void ShowOnlyReview5_Test::simpleDeskReleaseLeavesTheLaserAtSafe()
     QVERIFY(addLaser(QStringLiteral("Scorpion"), LaserAt) != nullptr);
     QVERIFY(addDimmer(QStringLiteral("Stage"), Stage, 0) != nullptr);
     m_doc->outputRuleKeeper()->rebuild();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
     {
         SimpleDeskEngine eng(m_doc);
         eng.setValue(LaserAt, 200);         // the desk puts the laser in DMX mode 2
@@ -398,7 +403,7 @@ void ShowOnlyReview5_Test::sweepSimpleDeskChannel()
     QVERIFY(addDimmer(QStringLiteral("Flame"), Flame, Fixture::ShowOnly) != nullptr);
     QVERIFY(addDimmer(QStringLiteral("Stage"), Stage, 0) != nullptr);
     m_doc->outputRuleKeeper()->rebuild();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
     SimpleDeskEngine eng(m_doc);
     eng.setValue(Flame, 200);
     tick(3);
@@ -1160,7 +1165,7 @@ void ShowOnlyReview5_Test::sweepR6ShowLoadedInOperateStartsASession()
     QVERIFY(addDimmer(QStringLiteral("Flame"), Flame, Fixture::ShowOnly) != nullptr);
     QVERIFY(addDimmer(QStringLiteral("Stage"), Stage, 0) != nullptr);
     m_doc->outputRuleKeeper()->rebuild();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
     SimpleDeskEngine eng(m_doc);
     eng.setValue(Flame, 200);
     tick(3);
@@ -1184,7 +1189,7 @@ void ShowOnlyReview5_Test::sweepR6DeskStampIsForWhatIsPatched()
     QVERIFY(flame != nullptr);
     QVERIFY(addDimmer(QStringLiteral("Stage"), Stage, 0) != nullptr);
     m_doc->outputRuleKeeper()->rebuild();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
     SimpleDeskEngine eng(m_doc);
     enum { Free = 40 };
     eng.setValue(Free, 150);                        // nothing patched there
@@ -1481,7 +1486,7 @@ void ShowOnlyReview5_Test::r7CueStackStampSurvivesARepatch()
     Fixture *flame = addDimmer(QStringLiteral("Flame"), Flame, Fixture::ShowOnly);
     QVERIFY(flame != nullptr);
     m_doc->outputRuleKeeper()->rebuild();
-    m_doc->setMode(Doc::Operate);
+    m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
     enum { Free = 40 };
     SimpleDeskEngine eng(m_doc);
     CueStack *cs = eng.cueStack(0);
@@ -1806,6 +1811,7 @@ void ShowOnlyReview5_Test::sweepS0(Fixture *fx)
     // 5. Re-patched onto an address a writer drives.
     {
         enum { Free = 40 };
+        m_doc->setRehearsalMode(true);     // Operate shuts the Simple Desk
         SimpleDeskEngine eng(m_doc);
         eng.setValue(Free, 150);
         tick(3);

@@ -27,6 +27,7 @@
 #include "palettegenerator.h"
 #include "fixtureselection.h"
 #include "functionwizard.h"
+#include "treefold.h"
 #include "virtualconsole.h"
 #include "vcsoloframe.h"
 #include "vccuelist.h"
@@ -67,6 +68,8 @@ FunctionWizard::FunctionWizard(QWidget* parent, Doc* doc)
     setProperty("helpTopic", QStringLiteral("build.md"));
     Q_ASSERT(doc != NULL);
     setupUi(this);
+    for (QTreeWidget *tree : { m_fixtureTree, m_allFuncsTree, m_resFuncsTree, m_widgetsTree })
+        TreeFoldButtons::above(tree);
 
     QString trbgSS = "background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:0, stop:0 rgba(0, 0, 0, 0), stop:1 rgba(255, 255, 255, 0));";
     m_wizardLogo->setStyleSheet(trbgSS);
@@ -193,7 +196,6 @@ QTreeWidgetItem *FunctionWizard::getFixtureGroupItem(QString manufacturer, QStri
     // if we're here then the group doesn't exist. Create it
     QTreeWidgetItem* newGrp = new QTreeWidgetItem(m_fixtureTree);
     newGrp->setText(KFixtureColumnName, tr("%1 group").arg(model));
-    newGrp->setIcon(KFixtureColumnName, QIcon(":/group.png"));
     newGrp->setText(KFixtureColumnManufacturer, manufacturer);
     newGrp->setText(KFixtureColumnModel, model);
     newGrp->setExpanded(true);
@@ -216,6 +218,8 @@ void FunctionWizard::addFixture(quint32 fxi_id)
     {
         QTreeWidgetItem *groupItem = getFixtureGroupItem(fxi->fixtureDef()->manufacturer(), fxi->fixtureDef()->model());
         Q_ASSERT(groupItem != NULL);
+        // All one model: the icon a fixture group of them has everywhere else.
+        groupItem->setIcon(KFixtureColumnName, ItemIcons::targetsIcon(m_doc, {}, { fxi_id, fxi_id }));
 
         QTreeWidgetItem* item = new QTreeWidgetItem(groupItem);
         item->setText(KFixtureColumnName, fxi->name());

@@ -37,8 +37,8 @@ newest release's **Assets**, pick your computer's file.
 
 Each release has a `SHA256SUMS` file to check a download against. The Mac
 is the main platform, the one shows are run on; the Windows and Linux
-builds are made on every release and tested less. A Raspberry Pi 5 runs it
-too, from a package built on the Pi. A Chromebook runs the Linux build only
+builds are made on every release and tested less. There is no
+Raspberry Pi download; on a Pi 5 you can build it from source. A Chromebook runs the Linux build only
 with its Linux environment turned on and an Intel or AMD chip.
 
 Once installed, the app checks for new versions itself and installs them
@@ -91,15 +91,24 @@ tablet and setting up users.
 ### Show files
 
 - **.qlcc** is qlcconsole's own format, and what **Save As** starts on.
-- **File ▸ New from Template** starts a new show from a ready-made one
-  instead of an empty one. The first is the **Show-choir stage
-  (classroom)**: the course's teaching stage, with risers, trusses,
-  audience towers, 68 lights, groups, stage targets, colours and levels,
-  and no cues yet. It opens untitled, so **Save** asks for a name and the
-  template stays as it was. It opens at the **Standard** level, so the
-  Workbench and the tabs a pro uses are there (a Teaching show keeps its
-  saved level). Nothing in it is patched to an output, so it
-  sends nothing until you patch it.
+- **File ▸ New from Template** starts a new show from a ready-made stage
+  instead of an empty one: a drawn stage with its lights hung and patched,
+  groups, stage targets, colours and levels, and no cues yet.
+
+  - **Show-choir stage (classroom)**: the course's teaching stage: risers, trusses, audience towers, 68 lights
+  - **Theatre stage**: proscenium, drapes and cyc; front light in six areas, tops, cyc lights, four moving specials: 32 lights
+  - **Rock band stage**: three trusses and a drum riser; washes, spots, beams, blinders, strobes: 43 lights
+  - **DJ stage**: a booth, one truss, two totems; moving spots and washes, pixel bars, strobes: 28 lights
+  - **Dance stage**: cyc and three wings; side light on booms at shin, waist and head, tops, four movers: 49 lights
+  - **Band and choir concert**: choir risers and room for a band; a white wash, colour, two solo spots: 36 lights
+  - **Assembly or talk**: lectern and panel table; 20 lights, none moving
+
+  The lights are common models, there to be swapped for the ones you have:
+  change them on the **Fixtures** tab, move them in the **Lighting Studio**.
+  A template opens untitled, so **Save** asks for a name and the template
+  stays as it was, and at the **Standard** level, so the Workbench and the
+  tabs a pro uses are there (a Teaching show keeps its saved level). Nothing
+  in it is patched to an output, so it sends nothing until you patch it.
 - **.qxw** (stock QLC+) opens fine, and **Save** writes a show back in the
   format it was opened in. **Save As** offers it too (**QLC+ 4
   Workspaces**), and starts on it for a show opened from a .qxw. A .qxw
@@ -131,6 +140,17 @@ tablet and setting up users.
   written beside the old one first; if it can't be written whole, the old
   one stays as it was and the error names the file. Make room or Save As
   somewhere else.
+- **Two computers, one synced folder.** If another computer saved the show
+  while it was open here, **Save** asks instead of writing over it.
+  **Save As…** keeps both: yours goes under a new name (*Show* (2).qlcc is
+  offered). **Replace** gives yours the show's name and keeps the other
+  version beside it as *Show* (other copy *date-time*).qlcc. **Cancel**
+  saves nothing. In Design a line above the tabs says so within half a
+  minute of the other version arriving, before you have done an hour's
+  work on the old one. The same goes for the venues file: the other
+  computer's version is kept as *Show* (other copy *date-time*).venues.xml.
+  Editing on one computer at a time is still the simplest way: the app
+  doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the
   footer (hover says how many). A list opens, newest first: the time, what
   sort of thing (cue, layer, look, target, fixture, settings) and what was
@@ -157,14 +177,59 @@ tablet and setting up users.
 - A show kept in a **cloud folder** (iCloud, Dropbox, Synology…) is saved
   safely; see [Cloud storage](other-improvements.md#cloud-storage).
 
+### Save and quit from another computer
+
+With no one at the screen, a signal over ssh (Mac and Linux) saves the
+show:
+
+```
+pkill -USR1 -x qlcconsole    # save, and keep running
+pkill -USR2 -x qlcconsole    # save, then quit
+```
+
+- **In Design** the show is saved to its own file, as **Save** does.
+  Nothing is asked.
+- **In Operate and Rehearsal it never quits.** The unsaved changes go to
+  the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
+  left alone, and the show runs on.
+- **If a save fails it stays open**, with the changes still in it.
+- **If another computer changed the show** since it was opened here, that
+  version is never written over: the changes go to the recovery copy, the
+  answer says so, and it stays open.
+- A show never saved goes to its recovery copy, offered at the next start;
+  so does a show that opened damaged. Then it quits.
+- An open menu or dialog is closed first when quitting, as **Esc** does:
+  what was typed in it and not yet accepted is lost. **USR1** leaves it
+  open.
+- While a show is being opened, the signal waits for it, up to a minute.
+
+A plain `kill`, the terminal's Ctrl+C or a dropped terminal session does
+what **USR2** does. `kill -9` ends the app at once and saves nothing.
+
+**Did it work?** The last answer is one line in `last-signal.txt` in your
+user folder. On a Mac:
+
+```
+cat ~/Library/Application\ Support/qlcconsole/last-signal.txt
+2026-12-28T10:02:11 pid 4120 SIGUSR2: SAVED /Users/you/Show.qlcc; quitting
+```
+
+On Linux it is `~/.qlcconsole/last-signal.txt`. It starts **SAVED**,
+**NOTHING TO SAVE**, **RECOVERY COPY SAVED** or **NOT SAVED** with why, and
+ends **quitting** or **still running**. Check its time, and that
+`pgrep -x qlcconsole` prints nothing once it has quit. These need 0.7: an
+older version ends on any of these signals without saving.
+
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on three tabs: **General** (below),
+about its patch or cues, on four tabs: **General** (below),
 **Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)) — and **Crew**, the crew
-stations' phones ([Crew calls](show-control.md#crew-calls)). It's only open
-in Design; running the show, the Hazards and Crew tabs open to read (the
+([Spotters](fixture-manager.md#spotters)) — **Crew**, the crew
+stations' phones ([Crew calls](show-control.md#crew-calls)) — and **Hit
+Buttons**, which button plays which hit ([Hit
+buttons](show-control.md#hit-buttons)). It's only open
+in Design; running the show, the other three tabs open to read (the
 footer's Hazards chip, the Run tab's **Spotters…**).
 
 The File menu is in four groups: opening a show (**New**, **New from
@@ -177,13 +242,17 @@ Control Surfaces…**, first in the Control menu.
 
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
-- **Set PIN…**: a PIN of 4 to 8 digits. In Operate, going back to Design
-  (the mode button, the footer switch, Control ▸ Design, ⌘F12) asks for
-  it, and Live Edit is off. Use it to keep a running show safe from a
-  curious click at the desk: a school concert, a lobby left running.
-  **Change PIN…** and **Remove PIN** ask for the current PIN first.
-  Untick **Going back to Design asks for the PIN** to keep the PIN for
-  Teaching mode only.
+- **Set PIN…**: a PIN of 4 to 8 digits, for phones, Teaching mode and
+  unlocking the patch. **Change PIN…** and **Remove PIN** ask for the
+  current PIN first. A PIN alone never holds you in Operate.
+- **Going back to Design asks for the PIN**: off until you tick it, and
+  only for a show with a PIN. Leaving Operate for Design or Rehearsal
+  (the mode button, the footer switch, Control ▸ Design, ⌘F12) then asks
+  for the PIN, and Live Edit is off. Use it to keep a running show safe
+  from a curious click at the desk: a school concert, a lobby left
+  running. Shows saved before this was off by default open with it off.
+  The web page's Design / Operate toggle asks for the PIN, on this
+  computer, whenever the show has one.
 - **Allow GO from the phone Run page**: web access serves a Run page for
   a phone or tablet (see [The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
   Off in every show until you tick it; with a PIN set, the page asks for
@@ -206,14 +275,15 @@ candidate with a load heavier than a real show (170 RGB fixtures per
 universe, a look on each, and chasers, RGB matrices, EFX and cue lists all
 running at once):
 
-| Computer | Runs smoothly | Art-Net out at the full 50 fps |
-|---|---|---|
-| Raspberry Pi 5 | up to about 80 universes | 32 universes |
-| Intel Core i7 laptop (6 cores), Linux | up to about 256 universes | 64 universes |
-| Apple M4 Mac | up to about 768 universes | 128 universes |
+| Computer | Runs smoothly |
+|---|---|
+| Raspberry Pi 5 | up to about 100 universes |
+| Intel Core i7 laptop (6 cores), Linux | up to about 256 universes |
+| Apple M4 Mac | up to about 768 universes |
 
-Size a rig by the smaller of the two columns: the Art-Net column is every
-channel of every universe changing every frame. A typical school or
+Sending the DMX is not what runs out first: an M4 Mac sent 1,024
+universes of Art-Net, every channel changing, at 50 fps (2026-12-18). On
+a heavy show the engine's effects run out of time long before that. A typical school or
 small-venue show, a few hundred fixtures on a handful of universes, uses
 well under one core on any of these; on a Raspberry Pi 5, keep the show
 near that size (a 240-fixture show ran for five hours at about half a
@@ -263,8 +333,10 @@ The measurements, charts and method are on the
    | warning triangle | Hazards, move in black |
    | disk | Saved / unsaved |
 
-   **View ▸ Footer** lists every chip with its icon: untick one to put it
-   away on this computer, **Reset Footer** brings them all back. The chips
+   **View ▸ Footer** lists every chip with its icon: tick one to show it,
+   untick it to put it away on this computer; **Reset Footer** brings them
+   all back. Right-click a chip in the footer and choose **Hide** to put
+   that one away. The chips
    that report a safety state (Ready / Not ready, hazards, Edit Live, the
    Pad, overrides, test mode, a desk that is not patched) and the
    **STUDENT** mark are greyed and ticked: they are always shown. When the
@@ -310,18 +382,51 @@ Operate**, or **-p**).
 
 | | Design | Operate |
 |---|---|---|
-| The patch (Fixtures, Connections) | Edit freely | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
-| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
+| The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
+| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Off the stage, which keeps the show until a GO, or **Play Live** in the Workbench |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
-| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
+| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
 | A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
-| Going back to the other mode | — | Asks for the show's PIN when one is set |
+| Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design while cues run asks first: **Yes** stops them
-all. See [Running the show](#running-the-show) and
+both. Going back to Design always asks first (0.7): with nothing running,
+*Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
+for Return and Esc); while cues run, **Stop the Show and Edit** stops them
+all and **Keep Running** stays. A show set to ask for its PIN there asks
+for that instead. The phone's toggle (web access) skips the *Go back to Design?*
+question: nobody may be at the console to answer it. A board's
+**SHIFT + Design/Operate** skips it too when nothing is running (the
+Shift held with the key is the confirmation); a running show or a PIN
+set to be asked for there still asks. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
+
+### Rehearsal mode
+
+**Rehearsal** sits between the two, for a tech rehearsal: the show runs
+for real, as in Operate, and the show itself stays open to change. Choose
+it from the mode button's **▾** (Design, Rehearsal, Operate) or with
+**Ctrl+Alt+F12**; the button and the Run tab's chip say **REHEARSAL** in a
+colour of its own.
+
+- **As in Operate:** the cue lists own the stage; boards, pads, the phone,
+  triggers and the Virtual Console are live; show-only fixtures fire from
+  the show; the patch, fixtures, universes and Show Settings are locked.
+- **As in Design:** picking a cue in the Show Tree or the Workbench shows
+  it on the rig (a GO takes the stage back, as in Design), and every cue,
+  look, timing and note edit works. **Stop List** takes one press, and a
+  double-click on a Run tab cue goes to it.
+- **No PIN** to leave it, and **Before the House Opens** is not offered
+  going in (it is still offered going on to Operate). Going to Design
+  while cues run asks first, as from Operate.
+- **N** on the Run tab writes a note on the cue that is live, for the
+  Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
+  (and picks it the first time): the notes written while Rehearsal mode
+  last ran.
+- **Each list's run is kept**: when every GO was pressed. **Keep Timing
+  (n)** on the Run tab makes it the list's calling times, which
+  [Rehearse a cue list](shows.md#rehearse-a-cue-list) then calls.
 
 ### Views
 
@@ -369,15 +474,37 @@ to a class carries its level to every student's computer.
   detaching a list; the Fixtures tab's inventory, patching, group folders,
   definitions, plot symbols and power; the Lighting Studio's
   Add menu, its Power, DMX, Network and Owner views, and **Edit Focus
-  Calls** and the Venues. **Venue Focus…** and **Practice** stay. The
-  footer shows **STUDENT**.
+  Calls** and the Venues. **Venue Focus…** and **Practice** stay.
+  Connections is read, not changed: the universe's settings, **Undo
+  Patch Change**, **Test** and the **Universes** page are greyed, nothing
+  is renamed in place, and the right-click offers the patch list (with one
+  greyed line for the rest); **Rescan** stays. Show control & sync (OSC,
+  MIDI Show Control, timecode) and web access are greyed, and so is each
+  control surface's **Set Up…**. The Virtual Console is pressed in
+  Operate, not built: its Add, Edit and look items and its Settings are
+  greyed, and a click on it in Design says so (**Make VC Page** builds a
+  class's pages). Making fixture groups and a group's head-layout grid, name
+  and owner are greyed; its **Group master** tick stays. In **Settings**, General and Appearance are whole; Advanced,
+  Performance and AI Assist show what is set, greyed, under a line with
+  **Switch to Standard**. A fix in the footer's list or in Show Review
+  that would open a put-away place (patching, a definition, this
+  computer's tuning) says its level on its button and, clicked, offers the
+  switch. The footer shows **STUDENT**.
 - **Standard** — every qlcconsole tool. A show made before levels opens
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
-  **Script ▾** (writing your own effect scripts) is here. The footer says nothing at Standard or Advanced:
+  **Script ▾** (writing your own effect scripts) is here, and so are
+  Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
+  Standard, with the level in their tooltip), with its **Engine** box
+  (frame rate, output thread priority, Copy Engine Diagnostics:
+  [system-tuning.md](system-tuning.md#the-engine-settings--advanced-advanced-level)).
+  The Show Tree's layer rows show the raw value beside a palette's name
+  (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
-Nothing is ever a dead end. A menu that has items put away ends with
+Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on
+a page, says its level when you point at it and, clicked, offers the
+switch. A menu that has items put away ends with
 **More at Standard…**, and the **Window** menu has **More Tabs at
 Standard…**. Each one says what is there and offers **Switch to
 Standard** in the line above the tabs. A link or a button that leads to a
@@ -425,8 +552,8 @@ Some things have no switch:
 
 - **A live state is never hidden.** The Grand Master below full, or a
   speed master away from its tempo, is said in the footer (**GM 30%**,
-  **Speed 1 ×0.50**) while its own chip is put away, by the feature or by
-  the footer's right-click. A venue applied keeps its chip with Venues off:
+  **Speed 1 ×0.50**) while its own chip is put away, by the feature or
+  hidden from the footer. A venue applied keeps its chip with Venues off:
   turning Venues off while one is applied asks first (**Clear the Venue
   and Turn Off**, **Keep It Applied** or **Cancel**), and the dialog's
   Venues row says which venue is applied. Cleared, its corrections leave
@@ -471,7 +598,10 @@ a button to go back. A tab broken out into its own window stays there
 when the view changes. If the new view hides that tab, closing its window
 puts it away instead of back on the tab bar. After **File ▸ Upgrade This
 Show…** gives a Classic QLC+ show a Show Tree, a line above the tabs
-offers the **qlcconsole** view, once.
+offers the **qlcconsole** view, once. So does saving a .qxw as a .qlcc in
+Classic QLC+. The first switch on a computer is followed by
+[five short steps](coming-from-qlc4.md#what-changed-in-five-steps) on what
+is different.
 
 A show whose Virtual Console plays Show Tree content (a **Cue Runner**, or
 a button, Cue List or slider on a Show Tree cue list or hit) says so in the
@@ -561,14 +691,17 @@ while something holds the rig, **MTC** once a timecode source is picked,
 the **power estimate** for a show with its power set up, and **Load** if
 you turn it on.
 
-**Right-click the footer** to show or hide its chips: **Grand Master**,
-**Speed Masters**, **Power Estimate** and **Engine Load** (off at first).
-This is this computer's choice, the same one as **Settings ▸ Appearance ▸
-Footer**, so the two always agree. A chip whose feature is off for the show
-is greyed there, with where to turn it back on; **Tabs & Features…** at
-the foot of the menu opens that page ([Features](#features)). Chips with a
-menu of their own (Review, the venue) keep it. In Classic QLC+ it offers
-only the Grand Master, the one of the four Classic's footer shows.
+**View ▸ Footer** shows and hides the footer's chips. To hide one where it
+stands, right-click it and choose **Hide**: the menu is about that chip only
+(Review and the control surfaces have their own actions above it), and
+**View ▸ Footer** brings it back. A chip that reports a safety state can't
+be hidden, and its menu says so. **Engine load** is off at first. The choice
+is this computer's, not the show's. In **View ▸ Footer**, a chip whose
+feature is off for the show is greyed and says *off for this show*
+([Features](#features) turns it on), and one that is ticked but has nothing
+to say yet reads *nothing to show now*. In Classic QLC+ the menu
+leaves out the chips Classic's footer never shows (speed masters, power
+estimate, engine load, next cue and timecode).
 
 **The footer** says whether the show is ready to run: **Ready**, or **Not
 ready (N)** in red — click it for the list (unpatched or clashing
@@ -577,6 +710,39 @@ don't answer or aren't set up for the show…), each with its fix. **Load**,
 when turned on, is how much of each 20 ms DMX tick the show is using;
 **MTC** is the timecode source. See
 [Readiness footer](other-improvements.md#readiness-footer).
+
+## Tips
+
+Now and then a tip appears at the left of the footer: one sentence about a
+faster way to do what you just did, with **Show Me**, **Got It** and **⋯**.
+
+- A tip shows **once** on a computer, and only in **Design**. None appears in
+  Operate, while a cue list runs, or during a rehearsal, and a tip on screen
+  goes the moment the show switches to Operate.
+- **Got It** puts it away for good. **Show Me** takes you to the place it
+  means. **⋯ ▸ Don't Show This Tip** turns that one off, and
+  **⋯ ▸ Turn Off Tips** turns them all off.
+- **View ▸ Tips** turns tips on and off. **Settings ▸ General ▸ Tips** is the
+  same switch, with **Show Tips Again** (every tip you've seen or turned off
+  can show again, and the offers you answered "Never" to ask again) and
+  **All Tips…** (every tip at once, each with its own box).
+- A tip never pops up over a dialog or a notice, and at most one shows every
+  10 minutes.
+- Each tip is for some levels: Student tips say where things are, Standard
+  tips name a faster way, and Advanced gets only a few. In a Teaching show
+  the instructor can turn tips on for students (see
+  [Teaching mode](teaching.md#tips-for-students)).
+
+The tips:
+
+| Tip | When it shows | Levels |
+| --- | --- | --- |
+| A game pad aims lights faster than a board's encoders. Plug one in to try it. | You aim a light with an encoder bank's Position and no game pad is connected | Student, Standard |
+| New to Build? Scenes hold looks, and looks are made of palettes. | The first time Build opens (**Show Me** opens "Building a look") | Standard |
+| ⌘Z brings back what you just deleted. | You delete a cue or a layer in the Show Tree | Student, Standard |
+| F1 opens the Help for whatever you're looking at. | The third time you open a guide from the Help menu | Student, Standard |
+| Right-click a cue in the Show Tree for everything it can do. | You pick a cue in the Show Tree (**Show Me** opens its menu) | Student |
+| Shift-click a tab to open it in its own window and see both at once. | You swap between the same two tabs six times in two minutes | Standard, Advanced |
 
 ## Workflow 1 — a new show, designing first
 
@@ -623,7 +789,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ Create Fixture Group from Selection…**, or lay a group out from the
+   **Group ▸ New Fixture Group (Light Together)…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.
@@ -728,7 +894,7 @@ Steps, towers and booms usually come in sets that should all be the same:
 4. Right-click the first → **Patch Others Like This (N)…** and **Apply**:
    each fixture on the others gets the address of the one in the same place
    on the first, in its own structure's universe.
-5. **Select All Similar** on a fixture picks every one of the same model,
+5. **Select ▸ All Similar** on a fixture picks every one of the same model,
    for setting a property (orientation, power profile) on all of them.
 
 ## Running the show
@@ -752,8 +918,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   clear them all.
 - **Control ▸ Hold at End** — when a show (the Shows timeline) stops or
   ends in Operate, its last look stays on the rig until the next cue
-  takes over, instead of going dark. Untick it to let a held look go (the
-  held channels go dark).
+  takes over, instead of going dark. Untick it, or press **Stop All** or
+  **Fade and stop**, to let a held look go (the held channels go dark; after
+  a stop, a curtain or kabuki it holds stays where it is).
 - **Control ▸ Exit Timeline Control** (Operate, while a show runs) hands
   the rig to the Virtual Console while the timeline's playhead keeps
   following timecode; untick it and the timeline takes over again from
@@ -763,8 +930,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   the list of changes to write into those scenes, and **Undo Last Store**
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
-  is the panic button. It stops everything and puts every fixture at
-  rest: fog and haze off, gobos, prisms and WLED effects out, each channel
+  is the panic button. The lights go dark at once, whatever fade out their
+  looks have; **Fade and stop** is the soft version. It stops everything and
+  puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that
   happens once the fade is over, unless something was started meanwhile.
@@ -793,7 +961,7 @@ says, whatever this is set to.
   times slower, and the screen lags behind.
 - In the Rig Overview, **Quality: Fast** draws a frame in about half the
   time of **Smooth**, and hiding layers you don't need leaves less to draw.
-- The footer's **Load** (right-click the footer and tick **Engine Load**) shows how much of each 20 ms DMX tick the show uses; as
+- The footer's **Load** (tick **Engine Load** in **View ▸ Footer**) shows how much of each 20 ms DMX tick the show uses; as
   it nears the whole tick, the output can't keep time and starts to
   stutter. Click the chip to see which running functions cost the most
   (milliseconds per tick and share); click one to open it, click away to

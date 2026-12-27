@@ -45,7 +45,7 @@ private slots:
     void focusOnEverySurface();
     /** Board Q257, Windows forced: the arm chord is refused and the footer's
      *  Pad chip, as drawn, says "Running the show from a controller is
-     *  macOS/Linux for now."; the stop still turns it red. */
+     *  turned off on this computer."; the stop still turns it red. */
     void windowsRefusalShowsOnTheFooterChip();
     /** Controller jobs on the real surfaces: two pads, A arms -- the
      *  button and the footer chip name it, only A's light shows the arm;
@@ -83,6 +83,10 @@ private slots:
      *  rescan after) shows the chip at once. */
     void aConnectedPadShowsTheChipWithoutAPatch();
     void aPadThatAppearsIsSetUpWithNoClick();
+    /** The Run tab's GO, Back, Sub GO, Sub Back and STOP ALL say the pad's
+     *  keys under their word, in the words of the pad in hand, only while
+     *  those keys do it. QLC_SHOT_DIR: the Run tab with each pad. */
+    void theRunButtonsSayThePadsKeys();
 private:
     /** Two spots on the plot, a group, a target, one focus call; a
      *  Pre-show list (Focus, a venue focus cue, then House) the list is on

@@ -65,14 +65,6 @@ protected:
      */
     void updateTooltip();
 
-    /**
-     * @brief getDefaultActions get the list of the default actions
-     *        that can be performed on an item
-     * @return a QList of QAction pointers
-     */
-
-    QList<QAction *> getDefaultActions() const;
-
 public:
 
     /**
@@ -215,6 +207,14 @@ public:
      *  the item's own (addOwnEntries()), then every item's. */
     void buildContextMenu(QMenu *menu);
 
+    /** The clips a menu on this one acts on: those selected with it, or
+     *  it alone when it isn't selected. */
+    QList<ShowItem *> pickedWith();
+
+    /** The item's own entry that deletes something inside it (a sequence's
+     *  picked cues), or null: at the bottom, above deleting the clip. */
+    virtual QAction *ownRemoval(QMenu *menu) { Q_UNUSED(menu) return nullptr; }
+
     /**
      * @brief functionName pure virtual method that returns the item's associated
      *        Function name
@@ -323,6 +323,7 @@ protected:
     /** The item's own right-click entries, above every item's (a song's
      *  waveform and tempo, a video's screen) */
     virtual void addOwnEntries(QMenu *menu) { Q_UNUSED(menu) }
+
 
     /** Font used for the item's labels */
     QFont m_font;

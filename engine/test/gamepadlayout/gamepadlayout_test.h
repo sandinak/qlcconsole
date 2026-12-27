@@ -69,6 +69,14 @@ private slots:
      *  evdev code, onto the one layout (a DualSense's Triangle is not an
      *  Xbox X). */
     void linuxJoystickControls();
+    /** Windows' XInput: each bit and stick onto the layout -- and the two
+     *  triggers apart, so LB + RB + LT + RT (the emergency stop) can be
+     *  made: winmm had both on one axis, where they cancelled. */
+    void windowsXInputState();
+    /** Windows' winmm reading of a DualShock 4 / DualSense: Cross is A,
+     *  L2/R2 the trigger axes (U/V), the POV hat the D-pad -- the profile's
+     *  layout, so the stop is LB + RB + L2 + R2 there too. */
+    void windowsPlayStationJoystick();
     /** The engine's standard order (controller slots) is this layout. */
     void standardRolesMatchTheLayout();
 };

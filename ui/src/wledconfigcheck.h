@@ -93,6 +93,13 @@ public:
      *  network, with an IP. */
     static bool isWled(const Fixture *fx);
 
+    /** Whether Fix on Device turns on a WLED's "Force max brightness" for
+     *  pixels (this machine's setting, off by default): off, the board's own
+     *  brightness still scales what the show sends. */
+    static QString forceMaxBrightnessKey();
+    static bool forceMaxBrightness();
+    static void setForceMaxBrightness(bool on);
+
     /** The rules: @p fx as the show drives it against its device's own
      *  settings @p cfg (the /json/cfg document). Pure -- no network. */
     static Finding evaluate(Doc *doc, const Fixture *fx, const QJsonObject &cfg);

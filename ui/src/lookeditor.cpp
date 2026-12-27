@@ -10,8 +10,10 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QLineEdit>
+#include <QCompleter>
 #include <QStackedWidget>
 #include <QColorDialog>
+#include "apputil.h"
 #include "stagecolourpicker.h"
 #include <QCheckBox>
 #include <QSignalBlocker>
@@ -54,10 +56,13 @@
 #include <QSignalBlocker>
 #include <cmath>
 #include "lookeditor.h"
+#include "gelpicker.h"
+#include "colourmatch.h"
 #include "showlevel.h"
 #include "effectrows.h"
 #include "contextmenus.h"
 #include "programmercontroller.h"
+#include "treefold.h"
 #include "venuecorrections.h"
 #include "lengthspinbox.h"
 #include "speedspinbox.h"
@@ -188,6 +193,8 @@ protected:
 #include "wledconfigcheck.h"
 #include "spreadpreview.h"
 #include "formationeditor.h"
+#include "fadeshape.h"
+#include "morefold.h"
 
 namespace
 {
@@ -214,15 +221,7 @@ enum { EffectKindHeader = 0, EffectKindScript = 1, EffectKindPreset = 2, EffectK
        EffectKindShow = 4 };    ///< one of the show's effect palettes ("show:<id>"): copied in
 static const int EffectKindRole = Qt::UserRole + 1;
 
-// Display order for the category groups in the effect picker.
-static const char *kEffectCategoryOrder[] = { "Color", "Dimmer", "Matrix", "Position", "Beam", "Other" };
-
-// Category for a RAW script from its fixtureTypes (shared with the engine cache
-// so the picker grouping and the palette-folder pathing never drift apart).
-static QString scriptCategory(const QStringList &ft)
-{
-    return EffectScriptCache::categoryForTypes(ft);
-}
+// The effect picker's tabs, and their order: EffectScriptCache::browserTab().
 
 /** Drop zone widget for binding an effect palette slot.
  *  Accepts drag-drop from the palette tree AND click-to-pick (left-click
@@ -421,19 +420,17 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Info line: "used by N scene(s)" — updated when a palette is selected
     m_title = new QLabel(tr("Look editor"), this);
     m_title->setObjectName("lookTitle");
-    /* Grey, not palette(mid): on a dark theme mid is all but the panel's
-       own colour, and the line read as hidden under the Name row. */
-    m_title->setStyleSheet("color: gray; font-size: small;");
+    AppUtil::setThemedText(m_title, QColor(), QStringLiteral("font-size: small;"));
     root->addWidget(m_title);
 
     m_warning = new QLabel(this);
-    m_warning->setStyleSheet("color: #b00; font-style: italic;");
+    AppUtil::setThemedText(m_warning, QColor("#bb0000"), QStringLiteral("font-style: italic;"));
     m_warning->setWordWrap(true);
     m_warning->hide();
     root->addWidget(m_warning);
 
     m_trialNote = new QLabel(this);
-    m_trialNote->setStyleSheet("color: #2a7ab8; font-style: italic;");
+    AppUtil::setThemedText(m_trialNote, QColor("#2a7ab8"), QStringLiteral("font-style: italic;"));
     m_trialNote->setWordWrap(true);
     m_trialNote->hide();
     root->addWidget(m_trialNote);
@@ -441,7 +438,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Several looks of one type selected: which ones a change sets.
     m_alsoNote = new QLabel(this);
     m_alsoNote->setObjectName(QStringLiteral("lookAlsoEditing"));
-    m_alsoNote->setStyleSheet("color: #2a7ab8; font-weight: bold;");
+    AppUtil::setThemedText(m_alsoNote, QColor("#2a7ab8"), QStringLiteral("font-weight: bold;"));
     m_alsoNote->setWordWrap(true);
     m_alsoNote->hide();
     root->addWidget(m_alsoNote);
@@ -479,6 +476,42 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     fadeLay->addStretch(1);
     root->addWidget(m_fadeRow);
     m_fadeRow->hide();
+
+    // More Fade Settings (UX-86): what most looks never need -- a delay
+    // before the fade in, and a curve of its own.
+    m_fadeMore = new MoreFold(tr("Fade Settings"), QStringLiteral("lookFade"), m_fadeRow);
+    m_fadeMore->setObjectName("lookFadeMore");
+    m_fadeMore->setToolTip(tr("This look's delay before it starts, and the curve its fades follow."));
+    fadeLay->addWidget(m_fadeMore);
+    m_fadeMoreRow = new QWidget(this);
+    QHBoxLayout *moreLay = new QHBoxLayout(m_fadeMoreRow);
+    moreLay->setContentsMargins(0, 0, 0, 0);
+    QLabel *delayLabel = new QLabel(tr("Delay"), m_fadeMoreRow);
+    moreLay->addWidget(delayLabel);
+    m_fadeDelay = new FadeTimeSpin(m_fadeMoreRow);
+    m_fadeDelay->setObjectName("lookFadeDelay");
+    m_fadeDelay->setToolTip(tr("How long this look waits before it starts to fade in."));
+    delayLabel->setToolTip(m_fadeDelay->toolTip());
+    connect(m_fadeDelay, &FadeTimeSpin::msChanged, this, &LookEditor::slotFadeShapeChanged);
+    moreLay->addWidget(m_fadeDelay);
+    moreLay->addSpacing(8);
+    moreLay->addWidget(new QLabel(tr("Curve"), m_fadeMoreRow));
+    m_fadeCurve = new QComboBox(m_fadeMoreRow);
+    m_fadeCurve->setObjectName("lookFadeCurve");
+    m_fadeCurve->addItem(tr("the cue's"), int(FadeShape::Inherit));
+    m_fadeCurve->setItemData(0, tr("The curve of the cue that plays the scene; straight anywhere else."),
+                             Qt::ToolTipRole);
+    for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+    {
+        m_fadeCurve->addItem(FadeShape::label(shape), shape);
+        m_fadeCurve->setItemData(m_fadeCurve->count() - 1, FadeShape::hint(shape), Qt::ToolTipRole);
+    }
+    connect(m_fadeCurve, QOverload<int>::of(&QComboBox::activated), this, &LookEditor::slotFadeShapeChanged);
+    moreLay->addWidget(m_fadeCurve);
+    moreLay->addStretch(1);
+    root->addWidget(m_fadeMoreRow);
+    m_fadeMoreRow->hide();
+    connect(m_fadeMore, &QToolButton::toggled, this, &LookEditor::showFadeMore);
 
     m_stack = new QStackedWidget(this);
     m_stack->setObjectName("lookPages");
@@ -584,6 +617,44 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     cl->addWidget(extras, 0, Qt::AlignTop);
     cl->addStretch(1);
 
+    /* Use it: a gel by its number or a white by its temperature, typed
+       ("L201", "R80", "3200K") or picked in the swatch book. Each light
+       makes it with its own LEDs (QLCPalette::colourSource()). */
+    m_gelRow = new QWidget(colorPage);
+    m_gelRow->setObjectName("lookColourGelRow");
+    QHBoxLayout *gelLayout = new QHBoxLayout(m_gelRow);
+    gelLayout->setContentsMargins(0, 0, 0, 0);
+    QLabel *gelLabel = new QLabel(tr("Gel or K:"), m_gelRow);
+    gelLayout->addWidget(gelLabel);
+    m_gelEdit = new QLineEdit(m_gelRow);
+    m_gelEdit->setObjectName("lookColourGel");
+    m_gelEdit->setPlaceholderText(tr("L201, R80, G480 or 3200K"));
+    m_gelEdit->setToolTip(tr("A gel by its number (Lee L201, Rosco R80, GAM G480, E-Colour+ E201) or "
+                             "a white by its temperature (3200K). Each light makes it with its own "
+                             "LEDs: an RGBW par uses its white, an RGBA its amber."));
+    m_gelEdit->setClearButtonEnabled(true);
+    m_gelEdit->setCompleter(GelPicker::makeCompleter(m_gelEdit));
+    gelLabel->setBuddy(m_gelEdit);
+    gelLayout->addWidget(m_gelEdit, 1);
+    m_gelBook = new QToolButton(m_gelRow);
+    m_gelBook->setObjectName("lookColourGelBook");
+    m_gelBook->setText(tr("Swatch Book…"));
+    m_gelBook->setToolTip(tr("Every gel and white as a swatch, by book."));
+    gelLayout->addWidget(m_gelBook);
+    cv->addWidget(m_gelRow, 0);
+    m_gelNote = new QLabel(colorPage);
+    m_gelNote->setObjectName("lookColourGelNote");
+    m_gelNote->setWordWrap(true);
+    m_gelNote->setVisible(false);
+    cv->addWidget(m_gelNote, 0);
+    connect(m_gelEdit, &QLineEdit::returnPressed, this, &LookEditor::slotGelEntered);
+    connect(m_gelEdit->completer(), QOverload<const QString &>::of(&QCompleter::activated),
+            this, [this](const QString &text) {
+                m_gelEdit->setText(text);
+                slotGelEntered();
+            });
+    connect(m_gelBook, &QToolButton::clicked, this, &LookEditor::slotGelBook);
+
     // A slot of the colour wheels / rings by name: a ring's chase is no
     // colour the picker can make.
     m_macroRow = new QWidget(colorPage);
@@ -611,7 +682,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
 
     m_colorWarning = new QLabel(colorPage);
     m_colorWarning->setWordWrap(true);
-    m_colorWarning->setStyleSheet(QStringLiteral("color: #e0a030;"));
+    AppUtil::setThemedText(m_colorWarning, QColor("#e0a030"));
     m_colorWarning->setVisible(false);
     cv->addWidget(m_colorWarning, 0);
 
@@ -634,7 +705,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     dv->addWidget(m_dimmerBar);
     // Capability name at the current value on a representative fixture.
     m_dimmerCap = new QLabel(dimmer);
-    m_dimmerCap->setStyleSheet("color: #555; font-style: italic;");
+    AppUtil::setThemedText(m_dimmerCap, QColor(), QStringLiteral("font-style: italic;"));
     dv->addWidget(m_dimmerCap);
     m_pageDimmer = m_stack->addWidget(dimmer);
     connect(m_dimmerBar, SIGNAL(valueChanged(int)),
@@ -763,7 +834,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     spreadLbl->setMinimumWidth(60);
     lg->addWidget(spreadLbl, 0, 0);
     QLabel *crossLbl = new QLabel(tr("cross"), m_lineBox);
-    crossLbl->setStyleSheet("color: palette(mid);");
+    AppUtil::setThemedText(crossLbl);
     lg->addWidget(crossLbl, 0, 1);
     m_lineSpreadSlider = new QSlider(Qt::Horizontal, m_lineBox);
     m_lineSpreadSlider->setObjectName(QStringLiteral("lineSpreadSlider"));
@@ -776,7 +847,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
                                       "fully crossed at -5. 0: all on the centre."));
     lg->addWidget(m_lineSpreadSlider, 0, 2);
     QLabel *outLbl = new QLabel(tr("spread"), m_lineBox);
-    outLbl->setStyleSheet("color: palette(mid);");
+    AppUtil::setThemedText(outLbl);
     lg->addWidget(outLbl, 0, 3);
     m_lineSpreadSpin = new QDoubleSpinBox(m_lineBox);
     m_lineSpreadSpin->setObjectName(QStringLiteral("lineSpread"));
@@ -1095,7 +1166,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     efv->addLayout(pickedRow);
     m_effectBasedOnLabel = new QLabel(effectPage);
     m_effectBasedOnLabel->setObjectName(QStringLiteral("effectBasedOn"));
-    m_effectBasedOnLabel->setStyleSheet(QStringLiteral("color: gray;"));
+    AppUtil::setThemedText(m_effectBasedOnLabel);
     m_effectBasedOnLabel->hide();
     efv->addWidget(m_effectBasedOnLabel);
     connect(this, &LookEditor::paletteValueChanged, this, [this](quint32) { updateBasedOn(); });
@@ -1153,7 +1224,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
         QLabel *hint = new QLabel(tr("Each one you pick plays now, with its own settings. "
                                      "Arrow keys step through them."), m_effectPicker);
         hint->setWordWrap(true);
-        hint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+        AppUtil::setThemedText(hint);
         pv->addWidget(hint);
         QDialogButtonBox *pb = new QDialogButtonBox(m_effectPicker);
         QPushButton *cancel = pb->addButton(QDialogButtonBox::Cancel);
@@ -1184,7 +1255,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     // Short description label (one line, shown below combo)
     m_effectDescLabel = new QLabel(effectPage);
     m_effectDescLabel->setWordWrap(true);
-    m_effectDescLabel->setStyleSheet("color: palette(mid); font-style: italic;");
+    AppUtil::setThemedText(m_effectDescLabel, QColor(), QStringLiteral("font-style: italic;"));
     m_effectDescLabel->hide();
     // Not in the settings column: what an effect IS shows in the picker and
     // behind the header's "?" (effectInfoHtml()), not over its settings.
@@ -1764,6 +1835,7 @@ void LookEditor::setPalette(quint32 paletteId)
         m_amberRow->setVisible(unknown || targetsHaveColour(QLCChannel::Amber));
         m_uvRow->setVisible(unknown || targetsHaveColour(QLCChannel::UV));
         fillColourMacros(p);
+        showColourSource(p);
 
         m_stack->setCurrentIndex(m_pageColor);
         setMaximumHeight(QWIDGETSIZE_MAX);
@@ -1926,6 +1998,7 @@ void LookEditor::setPalette(quint32 paletteId)
     {
         m_fadeRow->hide();
     }
+    showFadeMore();
 
     // Warn if this look's type can't be realised on any target fixture.
     m_warning->hide();
@@ -2306,6 +2379,13 @@ void LookEditor::maybeAutoName(QLCPalette *p)
     {
     case QLCPalette::Color:
     {
+        QString gel;
+        if (!p->colourSource().isEmpty()
+            && ColourMatch::parseSource(p->colourSource(), nullptr, &gel).isValid())
+        {
+            autoName = gel;                     // "L201 Full C.T. Blue", "3200 K"
+            break;
+        }
         if (!p->colourMacro().isEmpty())
         {
             autoName = p->colourMacro();        // the ring's slot it plays
@@ -2397,6 +2477,7 @@ LookEditor::ValueBefore LookEditor::valueBefore(const QLCPalette *p) const
         b.rgb = p->rgbValue();
         b.wauv = p->wauvValue();
         b.macro = p->colourMacro();
+        b.source = p->colourSource();
     }
     else if (p->type() == QLCPalette::Strobe)
         b.strobe = qRound(p->value().toFloat() * 100.0f);
@@ -2421,6 +2502,25 @@ void LookEditor::followName(QLCPalette *p, const ValueBefore &before, bool shown
     {
     case QLCPalette::Color:
     {
+        // A gel's name follows the gel ("L201 Full C.T. Blue" -> "L202 …").
+        QString was, gel;
+        if (!before.source.isEmpty())
+            ColourMatch::parseSource(before.source, nullptr, &was);
+        if (!p->colourSource().isEmpty())
+            ColourMatch::parseSource(p->colourSource(), nullptr, &gel);
+        if (!was.isEmpty() && p->name().contains(was))
+        {
+            const QString now = !gel.isEmpty() ? gel
+                              : !p->colourMacro().isEmpty() ? p->colourMacro()
+                              : PaletteNaming::colourName(p->rgbValue(), p->wauvValue());
+            name = QString(p->name()).replace(was, now);
+            break;
+        }
+        if (!gel.isEmpty())
+        {
+            name = PaletteNaming::followColour(p->name(), before.rgb, before.wauv, before.macro, gel);
+            break;
+        }
         const QString now = !p->colourMacro().isEmpty()
                             ? p->colourMacro()
                             : PaletteNaming::colourName(p->rgbValue(), p->wauvValue());
@@ -2513,6 +2613,33 @@ void LookEditor::slotNameEdited()
     emit paletteChanged(m_paletteId);
 }
 
+void LookEditor::showFadeMore()
+{
+    const bool row = m_contextScene != NULL && !m_fadeRow->isHidden();
+    m_fadeMoreRow->setVisible(row && m_fadeMore->isOpen());
+    if (!row)
+        return;
+    const Scene::PaletteFade timing = m_contextScene->paletteFade(m_paletteId);
+    m_fadeDelay->setMs(int(timing.delayMs));
+    m_fadeCurve->setCurrentIndex(qMax(0, m_fadeCurve->findData(timing.shape)));
+    m_fadeMore->setCount((timing.delayMs > 0 ? 1 : 0) + (timing.shape != FadeShape::Inherit ? 1 : 0));
+}
+
+void LookEditor::slotFadeShapeChanged()
+{
+    if (m_loading || m_contextScene == NULL || m_paletteId == QLCPalette::invalidId())
+        return;
+    Scene::PaletteFade timing = m_contextScene->paletteFade(m_paletteId);
+    timing.delayMs = uint(m_fadeDelay->ms());
+    timing.shape = m_fadeCurve->currentData().toInt();
+    if (timing == m_contextScene->paletteFade(m_paletteId))
+        return;
+    m_contextScene->setPaletteFade(m_paletteId, timing);
+    m_doc->setModified();
+    showFadeMore();
+    emit paletteChanged(m_paletteId);
+}
+
 void LookEditor::slotFadeTimeChanged()
 {
     if (m_loading || m_contextScene == NULL || m_paletteId == QLCPalette::invalidId())
@@ -2588,9 +2715,15 @@ void LookEditor::commitColor()
     const QColor rgb(m_redSlider->value(), m_greenSlider->value(), m_blueSlider->value());
     // wauv encodes White=red, Amber=green, UV=blue (see QLCPalette::Color).
     const QColor wauv(m_whiteSlider->value(), m_amberSlider->value(), m_uvSlider->value());
+    const bool keepSource = m_applyingSource;
     editValue([&](QLCPalette *pal) {
         pal->setValue(QLCPalette::colorToString(rgb, wauv));
+        // A colour picked by hand is that colour, no longer the gel.
+        if (!keepSource)
+            pal->setColourSource(QString());
     });
+    if (!keepSource)
+        showColourSource(p);
     updateColorWarning();
     m_doc->setModified();
     emit paletteChanged(m_paletteId);
@@ -2756,6 +2889,109 @@ void LookEditor::slotColourMacroChanged(int index)
         return;
     m_doc->setModified();
     emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::slotGelEntered()
+{
+    if (m_loading || m_gelEdit == nullptr)
+        return;
+    const QString text = m_gelEdit->text().trimmed();
+    if (text.isEmpty())
+    {
+        applyColourSource(QString());
+        return;
+    }
+    const QString source = GelPicker::sourceFromText(text);
+    if (source.isEmpty())
+    {
+        m_gelNote->setText(tr("No gel or temperature “%1”. Try L201, R80, G480, E201 or 3200K, "
+                              "or open the Swatch Book.").arg(text));
+        m_gelNote->setVisible(true);
+        return;
+    }
+    applyColourSource(source);
+}
+
+void LookEditor::slotGelBook()
+{
+    const QLCPalette *p = m_doc->palette(m_paletteId);
+    GelPicker picker(this, p != nullptr ? p->colourSource() : QString());
+    if (picker.exec() != QDialog::Accepted || picker.source().isEmpty())
+        return;
+    applyColourSource(picker.source());
+}
+
+void LookEditor::applyColourSource(const QString &source)
+{
+    QLCPalette *p = m_doc->palette(m_paletteId);
+    if (p == nullptr || p->type() != QLCPalette::Color)
+        return;
+    if (source.isEmpty())
+    {
+        if (p->colourSource().isEmpty())
+        {
+            showColourSource(p);
+            return;
+        }
+        editValue([](QLCPalette *pal) { pal->setColourSource(QString()); });
+        showColourSource(p);
+        m_doc->setModified();
+        emit paletteChanged(m_paletteId);
+        return;
+    }
+    const QColor rgb = ColourMatch::xyToRgb(ColourMatch::parseSource(source));
+    if (!rgb.isValid())
+        return;
+    m_applyingSource = true;
+    // One step: the source and its on-screen colour together. Its emitters
+    // are the match's own (black wauv: no hand-set white, amber or UV).
+    editValue([&](QLCPalette *pal) {
+        pal->setValue(QLCPalette::colorToString(rgb, QColor(Qt::black)));
+        pal->setColourSource(source);
+    });
+    m_applyingSource = false;
+    // The picker and sliders show its colour, without a second step.
+    {
+        const QSignalBlocker bd(m_colorDialog), br(m_redSlider), bg(m_greenSlider), bb(m_blueSlider),
+                             bw(m_whiteSlider), ba(m_amberSlider), bu(m_uvSlider);
+        m_colorDialog->setCurrentColor(rgb);
+        m_redSlider->setValue(rgb.red());
+        m_greenSlider->setValue(rgb.green());
+        m_blueSlider->setValue(rgb.blue());
+        m_whiteSlider->setValue(0);
+        m_amberSlider->setValue(0);
+        m_uvSlider->setValue(0);
+    }
+    showColourSource(p);
+    updateColorWarning();
+    m_doc->setModified();
+    emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::showColourSource(const QLCPalette *p)
+{
+    if (m_gelEdit == nullptr)
+        return;
+    const QString source = p != nullptr ? p->colourSource() : QString();
+    QString label;
+    const ColourMatch::XY xy = source.isEmpty() ? ColourMatch::XY()
+                                                : ColourMatch::parseSource(source, nullptr, &label);
+    {
+        const QSignalBlocker b(m_gelEdit);
+        m_gelEdit->setText(xy.isValid() ? label : QString());
+    }
+    if (!xy.isValid())
+    {
+        m_gelNote->setVisible(false);
+        return;
+    }
+    const int k = ColourMatch::xyToKelvin(xy);
+    const QString whiteNote = (!ColourMatch::isKelvin(source) && k >= 1700 && k <= 12000
+                               && qAbs(xy.y - ColourMatch::kelvinToXy(k).y) < 0.02)
+                              ? tr(" (a white, about %1 K)").arg(k) : QString();
+    m_gelNote->setText(tr("%1%2: each light makes it with its own LEDs; a colour wheel takes its "
+                          "nearest slot. Picking a colour by hand leaves the gel.").arg(label, whiteNote));
+    m_gelNote->setVisible(true);
 }
 
 bool LookEditor::targetsHaveColour(int primaryColour) const
@@ -3552,6 +3788,12 @@ void LookEditor::updateEffectParamActivity()
     }
     for (const EffectScript::ParamDef &pd : m_shownParamDefs)
     {
+        if (!pd.warning.isEmpty() && m_effectDynWidget != nullptr)
+            if (QLabel *warn = m_effectDynWidget->findChild<QLabel *>(QStringLiteral("effectWarn_") + pd.name))
+                warn->setVisible(!pd.warningFor(m_doc->speedMasters()->perSecond(
+                    values.value(pd.name, pd.defaultValue), m_effectSpeed,
+                    values.value(QStringLiteral("__ownRate"), 1.0),
+                    EffectRuns::resolve(values, false, false).runs)).isEmpty());
         if (pd.activeWhen.isEmpty())
             continue;
         QWidget *field = m_paramFields.value(pd.name);
@@ -3734,6 +3976,7 @@ void LookEditor::rebuildEffectDynWidget()
         ftLabels["dimmer"]  = tr("Dimmer");
         ftLabels["shutter"] = tr("Strobe/Shutter");
         ftLabels["matrix"]  = tr("Pixel matrix");
+        ftLabels["floor"]   = tr("Floor lights under the subject");
         QStringList human;
         for (const QString &t : tmpScript.fixtureTypes())
             human << ftLabels.value(t, t);
@@ -3795,7 +4038,8 @@ void LookEditor::rebuildEffectDynWidget()
        tab kept is this session's, not the show's. */
     QTabWidget *effectTabs = new QTabWidget(m_effectDynWidget);
     effectTabs->setObjectName(QStringLiteral("effectTabs"));
-    effectTabs->setDocumentMode(true);
+    /* No document mode: macOS draws that kind of tab bar in its own colours,
+       with #111111 words whatever the theme (QMacStyle::polish()). */
     QWidget *shapePage = new QWidget(effectTabs);
     shapePage->setObjectName(QStringLiteral("effectShapePage"));
     QWidget *timingPage = new QWidget(effectTabs);
@@ -3830,7 +4074,7 @@ void LookEditor::rebuildEffectDynWidget()
                "colors are then distributed across fixtures automatically."),
             m_effectDynWidget);
         hintP->setWordWrap(true);
-        hintP->setStyleSheet("color: #999; font-size: 10px;");
+        AppUtil::setThemedText(hintP, QColor(), QStringLiteral("font-size: 10px;"));
         dv->addWidget(hintP);
 
         QFormLayout *pform = new QFormLayout();
@@ -3938,7 +4182,7 @@ void LookEditor::rebuildEffectDynWidget()
                             .arg(MeasurementUnits::lengthHelp(eye->unit())));
         QLabel *forWho = new QLabel(opRow);
         forWho->setObjectName(QStringLiteral("followSpotOperatorFor"));
-        forWho->setStyleSheet(QStringLiteral("color: gray;"));
+        AppUtil::setThemedText(forWho);
         /* A row each, the fields as narrow as the pane: the editor pane is
            a third of a 1024-wide window. The lists show the whole names. */
         for (QComboBox *cb : { where, facing })
@@ -3954,7 +4198,7 @@ void LookEditor::rebuildEffectDynWidget()
         QLabel *jobs = new QLabel(opRow);
         jobs->setObjectName(QStringLiteral("followSpotJobs"));
         jobs->setWordWrap(true);
-        jobs->setStyleSheet(QStringLiteral("color: gray;"));
+        AppUtil::setThemedText(jobs);
         opl->addRow(opLabel, where);
         opl->addRow(LookEditor::tr("Facing:"), facing);
         opl->addRow(LookEditor::tr("Eye:"), eye);
@@ -3982,7 +4226,11 @@ void LookEditor::rebuildEffectDynWidget()
                                                  "the controller \u25B8 Test Controller and Jobs\u2026");
             const QString note = pc->followSpotJobNote();
             jobs->setText(note.isEmpty() ? pointer : note + QLatin1Char(' ') + pointer);
-            jobs->setStyleSheet(note.isEmpty() ? QStringLiteral("color: gray;") : QString());
+            // No pad has it: a quiet pointer; one that has: in full.
+            if (note.isEmpty())
+                AppUtil::setThemedText(jobs);
+            else
+                AppUtil::setThemedSheet(jobs, QString());
         };
         fill();
         connect(pc, &ProgrammerController::followSpotOperatorChanged, opRow, fill);
@@ -4049,6 +4297,7 @@ void LookEditor::rebuildEffectDynWidget()
     const int lookSpeed = m_contextScene != nullptr ? m_contextScene->speedMaster()
                                                     : int(SpeedMasters::Inherit);
     const int effectiveSpeed = speedChoice != SpeedMasters::Inherit ? speedChoice : lookSpeed;
+    m_effectSpeed = effectiveSpeed;
     const bool onMaster = SpeedMasters::isMaster(effectiveSpeed)
                           || effectiveSpeed == SpeedMasters::MainClock;
 
@@ -4452,6 +4701,13 @@ void LookEditor::rebuildEffectDynWidget()
                                        .arg(m_doc->speedMasters()->assignmentName(effectiveSpeed)));
                 const QString label = paramRowLabel(pd);
                 form->addRow(perBeat ? tr("%1 (per beat)").arg(label) : label, row);
+                if (!pd.warning.isEmpty())
+                {
+                    QLabel *warn = new QLabel(pd.warning, m_effectDynWidget);
+                    warn->setObjectName(QStringLiteral("effectWarn_") + pd.name);
+                    warn->setWordWrap(true);
+                    form->addRow(QString(), warn);
+                }
             }
         }
         // A narrow pane: the slider and its number go under the label, not past the edge.
@@ -4509,7 +4765,7 @@ void LookEditor::rebuildEffectDynWidget()
                     this, &LookEditor::slotLearnRangeClicked);
             ll->addWidget(m_learnRangeButton);
             m_learnRangeStatus = new QLabel(lrow);
-            m_learnRangeStatus->setStyleSheet("color: palette(mid); font-style: italic;");
+            AppUtil::setThemedText(m_learnRangeStatus, QColor(), QStringLiteral("font-style: italic;"));
             ll->addWidget(m_learnRangeStatus, 1);
             dv->addWidget(lrow);
         }
@@ -4556,7 +4812,20 @@ void LookEditor::rebuildEffectDynWidget()
         QComboBox *dir = new QComboBox(row);
         dir->setObjectName(QStringLiteral("spreadDirection"));
         dir->addItems({ tr("Forward"), tr("Reverse"), tr("Centre out"), tr("Ends in") });
-        dir->setCurrentIndex(int(hostSpread.direction));
+        /* The names are the way the wave is seen to run; what a show stores
+           is the way the phases are dealt, which most scripts play from the
+           other end (SpreadLayer::turned()). A spread that was never set
+           starts Forward. */
+        const SpreadLayer::Leads leads = tmpScript.spreadLeads();
+        const bool neverSet = !hostSpread.isActive()
+            && !p->effectParamValues().contains(SpreadLayer::paramName("Direction"));
+        dir->setCurrentIndex(int(neverSet ? SpreadLayer::Forward
+                                          : SpreadLayer::turned(hostSpread.direction, hostSpread.axis,
+                                                                hostSpread.wings, leads)));
+        dir->setToolTip(tr("Which way the effect runs across the heads. Forward is the way the "
+                           "order beside it is named: the first head to the last, stage left to "
+                           "right, from the top down, out from the target. Centre out starts in "
+                           "the middle, Ends in at both ends."));
         QSpinBox *wings = new QSpinBox(row);
         wings->setObjectName(QStringLiteral("spreadWings"));
         wings->setRange(1, 8);
@@ -4572,14 +4841,17 @@ void LookEditor::rebuildEffectDynWidget()
         for (QWidget *w : { (QWidget *)axis, (QWidget *)dir, (QWidget *)wings, (QWidget *)blocks })
             w->setEnabled(hostSpread.isActive());
 
-        auto store = [this, amount, axis, dir, wings, blocks]() {
+        auto store = [this, amount, axis, dir, wings, blocks, leads]() {
             if (m_loading) return;
             QLCPalette *pp = m_doc->palette(m_paletteId);
             if (!pp || pp->type() != QLCPalette::Effect) return;
             const bool wasOn = SpreadLayer::fromParams(pp->effectParamValues()).isActive();
             pp->setEffectParamValue(SpreadLayer::paramName("Amount"), amount->value());
             pp->setEffectParamValue(SpreadLayer::paramName("Axis"), axis->currentIndex());
-            pp->setEffectParamValue(SpreadLayer::paramName("Direction"), dir->currentIndex());
+            pp->setEffectParamValue(SpreadLayer::paramName("Direction"),
+                                    SpreadLayer::turned(SpreadLayer::Direction(dir->currentIndex()),
+                                                        SpreadLayer::Axis(axis->currentIndex()),
+                                                        wings->value(), leads));
             pp->setEffectParamValue(SpreadLayer::paramName("Wings"), wings->value());
             pp->setEffectParamValue(SpreadLayer::paramName("Blocks"), blocks->value());
             m_doc->setModified();
@@ -4755,6 +5027,9 @@ void LookEditor::rebuildEffectDynWidget()
         len->setToolTip(tmpScript.endsWhenDone()
             ? tr("How long one run lasts. auto = until the effect has finished (%1: the fire has "
                  "reached every light); set a time to cut it there.").arg(tmpScript.name())
+            : tmpScript.runSteps().isValid() && !tmpScript.isOneShot()
+            ? tr("How long one run lasts. auto = one zip or flash, as long as its speed or the beat "
+                 "makes it; set a time and it repeats until then.")
             : tr("How long one run lasts. auto = the cue or chase step's time (else the "
                  "effect's own); set a time to fix it."));
         len->setValue(rs.lengthMs / 1000.0);
@@ -4805,11 +5080,47 @@ void LookEditor::rebuildEffectDynWidget()
                                          "Use Release, or connect it as Network (WLED)."), row);
         holdNote->setObjectName(QStringLiteral("effectAtEndNote"));
         holdNote->setWordWrap(true);
-        holdNote->setStyleSheet(QStringLiteral("color: palette(mid); font-style: italic;"));
+        AppUtil::setThemedText(holdNote, QColor(), QStringLiteral("font-style: italic;"));
         rl->addWidget(holdNote, 2, 1);
         const bool wledOverDmx = !p->wledEffect().isEmpty() && lookHasWledOverDmx();
+        /* A wave has an end to get to: a GO before that lets the waves on
+           their way finish, or not (QLCPalette::earlyGo()). */
+        QLabel *goLabel = new QLabel(tr("On the next GO:"), row);
+        QComboBox *earlyGo = new QComboBox(row);
+        earlyGo->setObjectName(QStringLiteral("effectEarlyGo"));
+        earlyGo->addItem(QString(), int(QLCPalette::EarlyGoStartOver));
+        earlyGo->addItem(tr("Finish the wave"), int(QLCPalette::EarlyGoFinish));
+        goLabel->setBuddy(earlyGo);
+        goLabel->setVisible(hasCycle);
+        earlyGo->setVisible(hasCycle);
+        rl->addWidget(goLabel, 3, 0);
+        rl->addWidget(earlyGo, 3, 1, Qt::AlignLeft);
+        auto showEarlyGo = [this, runs, earlyGo]() {
+            const bool loop = runs->currentIndex() == 0;
+            const QLCPalette *pp = m_doc->palette(m_paletteId);
+            const QSignalBlocker block(earlyGo);
+            earlyGo->setItemText(0, loop ? tr("Stop with the cue") : tr("Start over"));
+            earlyGo->setCurrentIndex(pp != nullptr && pp->finishesEarlyGo(loop) ? 1 : 0);
+            earlyGo->setToolTip(loop
+                ? tr("What the wave does when a GO leaves its cue. Finish the wave: the waves already "
+                     "on their way run out to the last light while the next cue plays, and no new one "
+                     "starts. Stop with the cue: it goes with the cue's fade.")
+                : tr("What the wave does when a GO comes before it has reached the last light. Finish "
+                     "the wave: it runs out while the next cue's starts on time. Start over: it is cut "
+                     "there and starts again with the next cue's."));
+        };
+        showEarlyGo();
+        connect(earlyGo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, earlyGo]() {
+            QLCPalette *pp = m_doc->palette(m_paletteId);
+            if (m_loading || !pp || pp->type() != QLCPalette::Effect)
+                return;
+            pp->setEarlyGo(QLCPalette::EarlyGo(earlyGo->currentData().toInt()));
+            m_doc->setModified();
+            emit paletteValueChanged(m_paletteId);
+        });
         rl->setColumnStretch(1, 1);
-        auto showEnd = [endLabel, atEnd, lenLabel, len, count, runs, holdNote, wledOverDmx]() {
+        auto showEnd = [endLabel, atEnd, lenLabel, len, count, runs, holdNote, wledOverDmx, showEarlyGo]() {
+            showEarlyGo();
             const bool once = runs->currentIndex() != 0;
             for (QWidget *w : std::initializer_list<QWidget *>{ endLabel, atEnd, lenLabel, len })
                 w->setVisible(once);
@@ -4984,14 +5295,14 @@ void LookEditor::populateEffectPicker(QLCPalette *p)
         ScriptNode node;
         node.display  = n;
         node.basename = EffectScriptCache::portableName(scache->scriptPath(n));
-        node.category = scriptCategory(m.fixtureTypes);
+        node.category = EffectScriptCache::browserTab(m);
         node.tooltip  = m.description;
         byBasename.insert(node.basename, nodes.size());
         nodes.append(node);
     }
     // Attach each preset under its engine script.
     for (const EffectPresetCache::Preset &pr : pcache->presets())
-        if (byBasename.contains(pr.script))
+        if (!pr.hidden && byBasename.contains(pr.script))
             nodes[byBasename.value(pr.script)].presets.append(pr);
     /* The show's own effect palettes, under the script they run: picking one
        copies it into this look ("This show" in the browser). Not the look
@@ -5009,8 +5320,8 @@ void LookEditor::populateEffectPicker(QLCPalette *p)
         byCat[nodes[i].category].append(i);
 
     QStringList cats;
-    for (const char *c : kEffectCategoryOrder)
-        if (byCat.contains(QLatin1String(c))) cats << QLatin1String(c);
+    for (const QString &c : EffectScriptCache::browserTabOrder())
+        if (byCat.contains(c)) cats << c;
     for (const QString &c : byCat.keys())
         if (!cats.contains(c)) cats << c;
 
@@ -5551,9 +5862,12 @@ void LookEditor::slotBrowseEffects()
     QLineEdit *filter = new QLineEdit(&dlg);
     filter->setPlaceholderText(tr("Type to filter…"));
     filter->setClearButtonEnabled(true);
-    lay->addWidget(filter);
+    QHBoxLayout *filterRow = new QHBoxLayout;
+    filterRow->addWidget(filter, 1);
+    lay->addLayout(filterRow);
 
     QTreeWidget *tree = new QTreeWidget(&dlg);
+    filterRow->addWidget(new TreeFoldButtons(tree, &dlg));
     tree->setHeaderHidden(true);
     tree->setUniformRowHeights(true);
     lay->addWidget(tree, 1);

@@ -65,11 +65,13 @@ private slots:
     void aSlowRigViewWarnsThatTheDmxIsLate();
     void theRigLoadVerdictHoldsUntilClean();
     void universeThreadsAdviceFollowsTheNumbers();
+    void aShowPastRealtimeSaysItRunsStandard();
     void universeThreadsAreSavedPerComputer();
     void theMachineItemKnowsTheArchitecture();
     void batteryAndHeatAndThePi();
     void wifiMattersMostWhenItCarriesDmx();
     void localNetworkOnlyWhenEveryOutputFails();
+    void anOutputWaitingForItsNetworkIsNotSending();
     void screenLockFollowsKeepDisplayAwake();
     void theKeepAwakeBoxUpdatesTheList();
     void backupsRunningIdleAndBuiltIn();

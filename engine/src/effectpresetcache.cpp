@@ -143,6 +143,7 @@ EffectPresetCache::Preset EffectPresetCache::parsePreset(const QString &path)
     p.script      = o.value("script").toString();
     p.category    = o.value("category").toString();
     p.description = o.value("description").toString();
+    p.hidden      = o.value("hidden").toBool();
 
     const QJsonObject params = o.value("params").toObject();
     for (auto it = params.constBegin(); it != params.constEnd(); ++it)

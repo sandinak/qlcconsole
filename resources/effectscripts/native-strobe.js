@@ -9,7 +9,10 @@
     effect.name        = "Native Strobe";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "spread";
+    // Strobe took its place: still plays the looks that use it, never listed.
+    effect.hidden      = true;
     effect.description = "Hardware shutter strobe via the shutterOpen intent";
+    effect.tab         = "Intensity";
     effect.apiVersion  = 1;
     effect.version     = 1;
     effect.fixtureTypes = ["moving", "spot", "wash", "beam"];

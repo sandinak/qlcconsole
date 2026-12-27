@@ -90,6 +90,10 @@ public:
         m_waiting = false;
     }
 
+    /** The fader stands at @p value, known though it has not said so (a
+     *  motor was sent there): its next report is a move from there. */
+    void setLast(int value) { m_last = value; }
+
     /** What the fader is (its type's declaration); Unknown by default */
     void setFact(FaderFact fact) { m_fact = fact; }
     FaderFact fact() const { return m_fact; }

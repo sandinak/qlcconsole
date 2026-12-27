@@ -120,12 +120,16 @@ bool EffectScript::load(const QString &path)
     m_onFinish  = QStringLiteral("hold");
     m_naturalDurationMs = 2000;
     m_cycleParam.clear();
+    m_runSteps = RunSteps();
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
     m_wantsFloorPlace = false;
+    m_mirrorPairsParam.clear();
+    m_wantsFloorFollow = false;
     m_wantsCueTime = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
+    m_spreadLeads = SpreadLayer::LargestPhase;
     m_inputs.clear();
     m_palettes.clear();
     m_targets.clear();
@@ -255,6 +259,10 @@ bool EffectScript::parseMeta()
         const QJSValue hs = m_script.property("hostSpread");
         m_takesHostSpread = !hs.isUndefined() && !hs.isNull();
         m_hostSpreadParam = m_takesHostSpread ? hs.toString() : QString();
+        const QString leads = jsText(m_script.property("spreadLeads")).toLower();
+        m_spreadLeads = leads == QLatin1String("first") ? SpreadLayer::SmallestPhase
+                      : leads == QLatin1String("none")  ? SpreadLayer::NoLead
+                                                        : SpreadLayer::LargestPhase;
     }
     m_onFinish = jsText(m_script.property("onFinish")).toLower();
     if (m_onFinish.isEmpty())
@@ -263,8 +271,22 @@ bool EffectScript::parseMeta()
     if (m_naturalDurationMs <= 0)
         m_naturalDurationMs = 2000;
     m_cycleParam = jsText(m_script.property("cycleParam"));
+    {
+        const QJSValue rs = m_script.property("runSteps");
+        if (rs.isObject())
+        {
+            m_runSteps.rate = jsText(rs.property("rate"));
+            m_runSteps.timing = jsText(rs.property("timing"));
+            m_runSteps.division = jsText(rs.property("division"));
+            const QJSValue per = rs.property("perBeat");
+            for (int i = 0; i < qMin(32, per.property("length").toInt()); ++i)
+                m_runSteps.perBeat << per.property(i).toNumber();
+        }
+    }
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
+    m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
+    m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
 
@@ -387,6 +409,10 @@ bool EffectScript::parseMeta()
                         def.activeWhen << c;
                 }
             }
+            def.tune = item.property("tune").toBool();
+            if (item.property("warnAbove").isNumber())
+                def.warnAbove = item.property("warnAbove").toNumber();
+            def.warning = jsText(item.property("warning"));
             if (!def.name.isEmpty())
                 m_params.append(def);
         }
@@ -550,10 +576,19 @@ QJSValue EffectScript::callTick(const QJSValue &fixtures,
                                  const QJSValue &palettes,
                                  const QJSValue &params,
                                  QJSValue       &state,
-                                 const QJSValue &data)
+                                 const QJSValue &data,
+                                 bool            packedAnswers)
 {
     if (!m_valid || !m_tickFn.isCallable())
         return QJSValue();
+    /* Whether the caller reads answers as numbers (EFFECTSCRIPT_API.md
+       "Answers as numbers"): only it may be handed them. Told when it
+       changes, not every tick. */
+    if (m_packedSaid != int(packedAnswers))
+    {
+        m_engine.globalObject().setProperty(QStringLiteral("__packedAnswers"), packedAnswers);
+        m_packedSaid = int(packedAnswers);
+    }
 
     QJSValueList args;
     args << fixtures << inputs << palettes << params << state << data;

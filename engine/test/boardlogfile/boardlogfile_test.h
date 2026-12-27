@@ -34,6 +34,8 @@ private slots:
     void theDiskIsNotTouchedOnTheCallersThread();
     void clearWritesAMarkerAndKeepsTheHistory();
     void theSettingOffWritesNothing();
+    /** The app's own messages have a file too, a problem marked. */
+    void theAppsMessagesAreKept();
 };
 
 #endif

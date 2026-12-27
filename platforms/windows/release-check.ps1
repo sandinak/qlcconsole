@@ -371,7 +371,7 @@ try {
     Check 'win.plugin.multimedia' ($mm.Count -gt 0) "no multimedia backend"
     $ioDir = Join-Path $InstA 'Plugins'
     $io = @(Get-ChildItem -LiteralPath $ioDir -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
-    $wantIo = @('artnet', 'dmxusb', 'e131', 'enttecwing', 'hidplugin', 'loopback', 'midiplugin', 'os2l', 'osc', 'udmx', 'wled')
+    $wantIo = @('artnet', 'dmxusb', 'e131', 'enttecwing', 'hidplugin', 'loopback', 'midiplugin', 'os2l', 'osc', 'udmx', 'wled', 'ddp')
     $missIo = $wantIo | Where-Object { $io -notcontains $_ }
     Check 'win.plugin.io' (-not $missIo) "missing I/O plugins: $($missIo -join ', ') (have: $($io -join ' '))"
     $langs = @('de_DE', 'es_ES', 'fr_FR', 'it_IT', 'nl_NL', 'cz_CZ', 'pt_BR', 'ca_ES', 'ja_JP')
@@ -533,6 +533,19 @@ try {
     $left = @()
     if (Test-Path -LiteralPath $InstA) { $left = @(Get-ChildItem -LiteralPath $InstA -Recurse -Force | ForEach-Object { $_.FullName.Substring($InstA.Length + 1) }) }
     Check 'win.clean.files' (-not (Test-Path -LiteralPath $InstA)) "install folder still there$(if ($left) { ': ' + (($left | Select-Object -First 8) -join ', ') })"
+    if ($left) {
+        # Held for a moment, or for good? (The diagnosis for the failure above.)
+        Start-Sleep -Seconds 15
+        $stuck = @()
+        foreach ($rel in $left) {
+            $f = Join-Path $InstA $rel
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $f) { $stuck += $rel }
+        }
+        Note "15 s later, $($stuck.Count) of the files left could still not be removed$(if ($stuck) { ': ' + (($stuck | Select-Object -First 8) -join ', ') })"
+        Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -like "$InstA\*" } catch { $false } } | ForEach-Object { Note "still running from the install folder: $($_.Name) ($($_.Id))" }
+    }
     Check 'win.clean.uninstall-key' (-not (KeyExists $Uk)) "$Uk remains"
     foreach ($k in @('HKCU\Software\Classes\.qlcc', 'HKCU\Software\Classes\.qxw', 'HKCU\Software\Classes\.qxf',
                      'HKCU\Software\Classes\QLCConsole.Document', 'HKCU\Software\Classes\QLCConsoleFixture.Document')) {

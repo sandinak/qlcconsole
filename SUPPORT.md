@@ -13,7 +13,7 @@ fork.
 - **Your shows are safe here.** A show QLC+ 4.14 opens, qlcconsole opens,
   plays and saves without changing it unless you ask. Stock QLC+ 4.14 can
   open it again; it skips what only qlcconsole has (the Show Tree, venues,
-  palettes), and loses those if it saves the file; qlcconsole names what
+  focus calls), and loses those if it saves the file; qlcconsole names what
   it would lose when you save a .qxw. Every build's test gate checks that
   QLC+ 4.14.4's own engine opens a .qxw saved here.
 - **The Classic QLC+ view stays**: QLC+ 4's tabs, names and toolbars. New
@@ -23,7 +23,7 @@ fork.
   and logged in [docs/dev/UPSTREAM.md](docs/dev/UPSTREAM.md).
 - **macOS, Windows and Linux builds**, on Qt 6, for as long as the project
   is maintained. Security fixes and fixes for OS updates that break the app
-  come first. A Raspberry Pi builds from source but isn't packaged yet.
+  come first. A Raspberry Pi 5 (64-bit) `.deb` is attached to most releases.
 - **If maintenance stops, this page says so**, and the last release stays
   downloadable with its source.
 

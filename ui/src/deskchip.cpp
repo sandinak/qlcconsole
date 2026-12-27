@@ -15,10 +15,14 @@
   limitations under the License.
 */
 
+#include <QHash>
+#include <algorithm>
 #include <QTimer>
 
+#include "outputrulekeeper.h"
 #include "deskrecord.h"
 #include "deskchip.h"
+#include "footericons.h"
 #include "doc.h"
 
 DeskChip::DeskChip(Doc *doc, QWidget *parent)
@@ -43,6 +47,10 @@ DeskChip::DeskChip(Doc *doc, QWidget *parent)
         connect(desk, &DeskRecord::changed, this, &DeskChip::refresh);
         connect(desk, &DeskRecord::grandMasterWaitingChanged, this, &DeskChip::refresh);
         connect(desk, &DeskRecord::goTargetChanged, this, &DeskChip::refresh);
+        // A hazard key nobody can press matters once the show has a hazard.
+        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+            connect(k, &OutputRuleKeeper::hazardsChanged, this, &DeskChip::refresh);
+        connect(m_doc, &Doc::loaded, this, &DeskChip::refresh);
     }
     refresh();
 }
@@ -71,6 +79,16 @@ void DeskChip::refresh()
     }
 
     QStringList red, amber;
+    // The devices away, in the roles' order, each with the roles waiting for it.
+    QStringList away;
+    QHash<QString, QList<DeskRecord::Role>> awayRoles;
+    m_hazards = false;
+    // The chip names the first warning: a click opens the tab with its role.
+    auto warn = [this, &amber](DeskRecord::Role r, const QString &what) {
+        if (amber.isEmpty())
+            m_hazards = DeskRecord::isHazardRole(r);
+        amber << what;
+    };
     for (DeskRecord::Role r : DeskRecord::roles())
     {
         switch (desk->state(r))
@@ -78,26 +96,62 @@ void DeskChip::refresh()
             case DeskRecord::NotPatched:
                 // Passthrough is the show's to turn off: Patch It can't help.
                 if (desk->isOnPassthrough(r))
-                    amber << tr("%1 passthrough on").arg(desk->binding(r).device);
+                    warn(r, tr("%1 passthrough on").arg(desk->binding(r).device));
                 else if (!red.contains(desk->binding(r).device))
                     red << desk->binding(r).device;
                 break;
             case DeskRecord::NotConnected:
-                amber << tr("%1 not connected").arg(desk->binding(r).device);
+            {
+                /* Its board is not used on this computer, or has not been
+                   here for weeks (SurfaceAutoPatch::notExpectedReason()):
+                   not missing. A hazard key there stays in Show Review and
+                   the Run tab, and refuses arming; the footer says nothing. */
+                if (!desk->awayReason(r).isEmpty())
+                    break;
+                const QString device = desk->binding(r).device;
+                if (!away.contains(device))
+                {
+                    away << device;
+                    warn(r, device);    // worded below, once all its roles are known
+                }
+                awayRoles[device] << r;
                 break;
+            }
             case DeskRecord::Off:
-                amber << tr("%1 off").arg(DeskRecord::roleName(r));
+                warn(r, tr("%1 off").arg(DeskRecord::roleName(r)));
                 break;
             case DeskRecord::NotSet:
             case DeskRecord::Live:
+            case DeskRecord::Busking:       // chosen, for this show
                 break;
         }
     }
+    for (const QString &device : std::as_const(away))
+    {
+        /* The role first: a device on its own ("USB2.0-MIDI Port 1 not
+           connected") did not say what wants it, nor where to clear it. */
+        const QList<DeskRecord::Role> waiting = awayRoles.value(device);
+        amber[amber.indexOf(device)] = waiting.size() == 1
+            ? tr("%1 on %2 not connected").arg(DeskRecord::roleName(waiting.first()), device)
+            : tr("%1 keys on %2 not connected").arg(waiting.size()).arg(device);
+    }
     if (desk->grandMasterWaiting())
+    {
         amber.prepend(desk->grandMasterHint());
+        m_hazards = false;
+    }
     if (!desk->duplicateWarning().isEmpty())
         amber << tr("two devices of one name");
     amber.removeDuplicates();
+
+    QList<DeskRecord::Role> deadKeys = desk->deadHazardRoles();
+    deadKeys.erase(std::remove_if(deadKeys.begin(), deadKeys.end(),
+                                  [desk](DeskRecord::Role r) { return !desk->awayReason(r).isEmpty(); }),
+                   deadKeys.end());
+    // Only unpatched: Patch It is the fix, one click; else it must be plugged in, turned on or learned again.
+    bool patchFixes = !red.isEmpty();
+    for (DeskRecord::Role r : deadKeys)
+        patchFixes = patchFixes && desk->state(r) == DeskRecord::NotPatched && !desk->isOnPassthrough(r);
 
     QString text;
     QString colour;
@@ -106,10 +160,17 @@ void DeskChip::refresh()
         m_colour = red.isEmpty() ? (amber.isEmpty() ? Green : Amber) : NotPatched;
         text = tr("Desk: %1 · Undo").arg(m_patched);
     }
+    else if (!deadKeys.isEmpty() && !patchFixes)
+    {
+        m_colour = HazardDead;
+        m_hazards = true;
+        text = deadKeys.size() == 1 ? tr("%1 can't be pressed").arg(DeskRecord::roleName(deadKeys.first()))
+                                    : tr("%1 hazard keys can't be pressed").arg(deadKeys.size());
+    }
     else if (!red.isEmpty())
     {
         m_colour = NotPatched;
-        text = tr("Desk not patched: Patch It");
+        text = deadKeys.isEmpty() ? tr("Desk not patched: Patch It") : tr("Hazard keys not patched: Patch It");
     }
     else if (!amber.isEmpty())
     {
@@ -125,11 +186,13 @@ void DeskChip::refresh()
     {
         case Green: colour = QStringLiteral("#43a047"); setProperty("deskState", QStringLiteral("green")); break;
         case Amber: colour = QStringLiteral("#a06000"); setProperty("deskState", QStringLiteral("amber")); break;
-        // The desk is on this computer but not in this show's patch: red, with Patch It.
-        case NotPatched: colour = QStringLiteral("#d32f2f"); setProperty("deskState", QStringLiteral("notpatched")); break;
+        // The desk is on this computer but not in this show's patch: the Programmer
+        // chip's red (a fuller one, it stays red when lightened), with Patch It.
+        case NotPatched: colour = QStringLiteral("#e60000"); setProperty("deskState", QStringLiteral("notpatched")); break;
+        case HazardDead: colour = QStringLiteral("#e60000"); setProperty("deskState", QStringLiteral("hazard")); break;
         case Hidden: break;
     }
-    setStyleSheet(QStringLiteral("QToolButton { color: %1; font-weight: bold; padding: 0 6px; border: none; }")
+    FooterChips::setStyle(this, QStringLiteral("QToolButton { color: %1; font-weight: bold; padding: 0 6px; border: none; }")
                       .arg(colour));
     if (this->text() != text)
         setText(text);
@@ -149,7 +212,11 @@ void DeskChip::refresh()
     else if (!m_patched.isEmpty())
         tip << tr("Click to take it off the patch again.");
     else
-        tip << tr("Click to open Control ▸ Control Surfaces… ▸ Desk Roles.");
+    {
+        if (!away.isEmpty())
+            tip << tr("Plug it in, or Clear the key to stop looking for it.");
+        tip << tr("Click to open Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards.");
+    }
     setToolTip(tip.join(QStringLiteral("\n")));
     setAccessibleName(text);
     /* Only a warning is footer business: the boards the desk is made of are
@@ -184,5 +251,5 @@ void DeskChip::slotClicked()
         refresh();
         return;
     }
-    emit setUpRequested();
+    emit setUpRequested(m_hazards);
 }

@@ -25,6 +25,7 @@
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "crewcalls.h"
+#include "readycheck.h"
 #include "padrun.h"
 #include "chaser.h"
 #include "doc.h"
@@ -59,6 +60,7 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &WebAccessCrew::poll);
     if (ShowControl *sc = m_doc->showControl())
         connect(sc, &ShowControl::commandHandled, this, &WebAccessCrew::poll);
+    connect(m_doc->stageMachines(), &StageMachines::handCallsChanged, this, &WebAccessCrew::poll);
     if (ShowTreeController *st = m_doc->showTree())
         connect(st, &ShowTreeController::changed, this, &WebAccessCrew::poll);
     if (CrewCalls *crew = m_doc->crewCalls())
@@ -79,6 +81,8 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
         connect(crew, &CrewCalls::liveChanged, this, &WebAccessCrew::poll);
         crew->setPhones(QSet<quint32>());
     }
+    if (ReadyCheck *check = m_doc->readyCheck())
+        connect(check, &ReadyCheck::changed, this, &WebAccessCrew::poll);
 }
 
 WebAccessCrew::~WebAccessCrew()
@@ -237,6 +241,42 @@ WebAccessCrew::Result WebAccessCrew::acknowledge(const void *client, quint32 cue
     return Done;
 }
 
+WebAccessCrew::Result WebAccessCrew::inPlace(const void *client, quint32 round)
+{
+    checkPairings();
+    const quint32 id = stationOf(client);
+    ReadyCheck *check = m_doc->readyCheck();
+    if (check == nullptr || id == 0)
+        return NoStation;
+    if (locked(client))
+        return NeedPin;
+    // Its tap is word that it is there, whatever the last beat said.
+    m_heard.insert(client, monoMs());
+    publishPresence();
+    const bool taken = check->answer(ReadyCheck::Crew, id, round);
+    m_last.remove(client);
+    poll();
+    return taken ? Done : NoCall;
+}
+
+WebAccessCrew::Result WebAccessCrew::moveDone(const void *client, quint32 fixture, quint32 serial)
+{
+    checkPairings();
+    const quint32 id = stationOf(client);
+    if (id == 0)
+        return NoStation;
+    if (locked(client))
+        return NeedPin;
+    for (const StageMachines::HandCall &c : m_doc->stageMachines()->handCalls())
+        if (c.move.fixture == fixture && c.move.station == id
+            && m_doc->stageMachines()->confirmHandMove(fixture, serial))
+        {
+            poll();
+            return Done;
+        }
+    return NoCall;
+}
+
 void WebAccessCrew::publishPresence()
 {
     CrewCalls *crew = m_doc->crewCalls();
@@ -320,6 +360,12 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
 
     o[QStringLiteral("station")] = crew->stationName(id);
+    if (const ReadyCheck *check = m_doc->readyCheck(); check != nullptr && check->isOn())
+    {
+        const ReadyCheck::State s = check->state(ReadyCheck::Crew, id);
+        o[QStringLiteral("check")] = QJsonObject{ { QStringLiteral("round"), double(check->round()) },
+                                                  { QStringLiteral("in"), s == ReadyCheck::InPlace || s == ReadyCheck::ByHand } };
+    }
     const QList<CrewCalls::Upcoming> coming = crew->upcoming(id, 4);
     const quint32 next = crew->nextCue();
     CrewCalls::Upcoming on;
@@ -344,6 +390,11 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
                                                 { QStringLiteral("num"), shown.number },
                                                 { QStringLiteral("name"), shown.name } };
     QJsonArray later;
+    // The sub-cues of the cue on now that move something of this station's.
+    for (const StageMachines::HandMove &m : m_doc->stageMachines()->handMovesLeft(PadRun::playedList(m_doc)))
+        if (m.station == id)
+            later.append(QJsonObject{ { QStringLiteral("num"), m.at }, { QStringLiteral("name"), QString() },
+                                      { QStringLiteral("standby"), m.standbyText() } });
     for (const CrewCalls::Upcoming &u : coming)
     {
         if (call == QLatin1String("STANDBY") && u.cueId == shown.cueId)
@@ -352,6 +403,16 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
                                   { QStringLiteral("standby"), u.standby.isEmpty() ? u.go : u.standby } });
     }
     o[QStringLiteral("upcoming")] = later;
+    QJsonArray moves;
+    for (const StageMachines::HandCall &c : m_doc->stageMachines()->handCalls())
+        if (c.move.station == id && !c.done)
+            moves.append(QJsonObject{ { QStringLiteral("fixture"), double(c.move.fixture) },
+                                      { QStringLiteral("serial"), double(c.serial) },
+                                      { QStringLiteral("text"), StageMachines::HandMove{ c.move.fixture, id,
+                                            c.move.name, c.move.to, QString() }.standbyText() },
+                                      { QStringLiteral("cue"), c.cue } });
+    if (!moves.isEmpty())
+        o[QStringLiteral("moves")] = moves;
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 

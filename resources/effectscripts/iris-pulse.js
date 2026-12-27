@@ -11,6 +11,7 @@
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "spread";
     effect.description = "Iris / aperture pulse / chase — closed to open";
+    effect.tab         = "Beam";
     effect.apiVersion  = 1;
     effect.version     = 1;
     effect.fixtureTypes = ["moving", "spot", "beam"];

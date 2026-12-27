@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Text";
     effect.description = "Words on a pixel grid: scrolling, or still in the middle";
+    effect.tab         = "Pixels";
     effect.author      = "qlcconsole";
     effect.fixtureTypes = ["rgb"];
     effect.notes = "Shows the text on the look's group as a grid of pixels (its head layout: a run of strips, a matrix), in a 5 x 7 font. Scroll brings it in from the right; Still holds it in the middle. The look's first colour draws the letters, its second (if any) fills behind them. Needs a grid at least 7 pixels tall for the whole letter; Size makes each dot bigger on a large matrix. If it reads backwards or upside down, use Mirror or Upside down.";

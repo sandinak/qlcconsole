@@ -27,6 +27,8 @@
 #include <QLabel>
 #include <QApplication>
 #include <QMessageBox>
+#include <QDialogButtonBox>
+#include <QLineEdit>
 #include <QTimer>
 #include <functional>
 #include <memory>
@@ -1721,6 +1723,164 @@ void PatchInventoryDialog_Test::aVenueClashIsNamedInTheSummary()
     QVERIFY(v->setActiveVenue(QString()));
     PatchInventoryDialog off(m_doc);
     QVERIFY2(!off.m_summary->text().contains("clashes"), qPrintable(off.m_summary->text()));
+}
+
+void PatchInventoryDialog_Test::aConflictNamesWhatHoldsTheAddress()
+{
+    // His fountain: the flame's relay typed onto 28, which another holds.
+    m_doc->inputOutputMap()->setUniverseName(2, "U03-WDMX");
+    patched(m_doc, 2, 2, 27, "Fountain 24 relay");           // 28-29
+    patched(m_doc, 1, 2, 29, "Fountain 24 flame");           // 30
+    Fixture *flame = patched(m_doc, 1, 2, 99, "Fountain 25 flame");
+    PatchInventoryDialog dlg(m_doc, { flame->id() });
+    dlg.show();
+    QVERIFY(!dlg.m_apply->isEnabled());
+    QCOMPARE(dlg.m_whyNot->text(), QString("Apply is off: nothing has changed yet."));
+    QVERIFY(!dlg.m_nextFree->isVisible());
+
+    QSpinBox *addr = qobject_cast<QSpinBox *>(dlg.m_table->cellWidget(0, 6));
+    addr->setValue(28);
+    QCOMPARE(dlg.m_table->item(0, COL_STATUS)->text(), QString("CONFLICT: 28 is used by Fountain 24 relay"));
+    QCOMPARE(dlg.m_whyNot->text(),
+             QString("Apply is off. Fountain 25 flame in U03-WDMX: 28 is used by Fountain 24 relay."));
+    QVERIFY(dlg.m_whyNot->isVisible() && dlg.m_nextFree->isVisible());
+    QCOMPARE(dlg.m_nextFree->text(), QString("Use Next Free: 31"));
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QTest::qWait(50);
+        dlg.grab().save(shotDir + "/patch-conflict.png");
+    }
+
+    dlg.m_nextFree->click();
+    QCOMPARE(addr->value(), 31);
+    QVERIFY(dlg.m_apply->isEnabled());
+    QVERIFY(dlg.m_whyNot->text().isEmpty());
+    QVERIFY(!dlg.m_nextFree->isVisible());
+    QVERIFY(flame->address() == 99);                         // not until Apply
+    dlg.accept();
+    QCOMPARE(flame->address(), quint32(30));
+}
+
+void PatchInventoryDialog_Test::aConflictWithTheVenueOrTheEndIsNamed()
+{
+    QTemporaryDir dir;
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath("Tour.qlcc"), false);
+    const QString lincoln = v->addVenue("Lincoln HS");
+    VenueRig::NotOurs keep;
+    keep.universe = 0;
+    keep.from = 0;
+    keep.to = 49;
+    v->setNotOurs(lincoln, { keep });
+    QVERIFY(v->setActiveVenue(lincoln));
+    Fixture *a = patched(m_doc, 8, 1, 0, "A");
+    PatchInventoryDialog dlg(m_doc, { a->id() });
+    dlg.show();
+    qobject_cast<UniverseCombo *>(dlg.m_table->cellWidget(0, 5))->setUniverse(0);
+    QCOMPARE(dlg.m_table->item(0, COL_STATUS)->text(),
+             QString("CONFLICT: 1 is reserved by the venue Lincoln HS"));
+    // Around the venue's channels too.
+    QCOMPARE(dlg.m_nextFree->text(), QString("Use Next Free: 51"));
+
+    // Past the end: said as such, and the next free is found from the top.
+    qobject_cast<QSpinBox *>(dlg.m_table->cellWidget(0, 6))->setValue(508);
+    QCOMPARE(dlg.m_table->item(0, COL_STATUS)->text(),
+             QString("CONFLICT: runs past 512 (8 channels, so 505 at most)"));
+    dlg.useNextFree();
+    QCOMPARE(dlg.currentPlan().first().address, quint32(50));
+    QVERIFY(dlg.m_apply->isEnabled());
+
+    // A universe the venue keeps whole has no room at all.
+    v->setNotOurs(lincoln, { VenueRig::NotOurs() });
+    dlg.refreshConflicts();
+    QVERIFY(!dlg.m_nextFree->isVisible());
+    QVERIFY2(dlg.m_whyNot->text().contains("No room left"), qPrintable(dlg.m_whyNot->text()));
+}
+
+void PatchInventoryDialog_Test::nextFreeClearsEveryConflict()
+{
+    patched(m_doc, 10, 0, 0, "Show 1");                      // 1-10
+    patched(m_doc, 2, 0, 12, "Show 2");                      // 13-14
+    Fixture *a = patched(m_doc, 4, 1, 0, "A");
+    Fixture *b = patched(m_doc, 4, 1, 10, "B");
+    Fixture *c = patched(m_doc, 4, 1, 20, "C");
+    PatchInventoryDialog dlg(m_doc, { a->id(), b->id(), c->id() });
+    dlg.show();
+    // A on Show 1, B on both, C on a row that is fine where it is.
+    dlg.placeRows(0, 0, true, { 0 });
+    dlg.placeRows(0, 9, true, { 1 });
+    QVERIFY2(dlg.m_table->item(1, COL_STATUS)->text() == "CONFLICT: 10 is used by Show 1 (and 1 more)",
+             qPrintable(dlg.m_table->item(1, COL_STATUS)->text()));
+    QVERIFY2(dlg.m_whyNot->text().endsWith("1 is used by Show 1. 1 more in conflict."),
+             qPrintable(dlg.m_whyNot->text()));
+    QCOMPARE(dlg.m_nextFree->text(), QString("Use Next Free for 2"));
+    dlg.m_nextFree->click();
+    const QList<PatchPlanner::Assignment> plan = dlg.currentPlan();
+    QCOMPARE(plan[0].address, quint32(14));                  // 11-12 is too narrow
+    QCOMPARE(plan[1].address, quint32(18));                  // and not onto A
+    QCOMPARE(plan[2].universe, quint32(1));
+    QCOMPARE(plan[2].address, quint32(20));
+    QVERIFY(dlg.m_apply->isEnabled());
+
+    // Two rows on each other: the second is named, by the first.
+    dlg.placeRows(1, 20, true, { 0 });
+    QCOMPARE(dlg.m_table->item(2, COL_STATUS)->text(), QString("CONFLICT: 21 is used by A"));
+}
+
+void PatchInventoryDialog_Test::aRemovedFixturesAddressesAreFree()
+{
+    Fixture *fire = patched(m_doc, 3, 0, 24, "SL Fountain Fire");       // 25-27
+    Fixture *flame = patched(m_doc, 1, 0, 30, "Fountain 26 flame");
+    QVERIFY(!m_doc->canPatchFixtures({ Doc::FixturePatch{ flame->id(), 0, 24 } }));
+    QVERIFY(m_doc->deleteFixture(fire->id()));
+    PatchInventoryDialog dlg(m_doc, { flame->id() });
+    qobject_cast<QSpinBox *>(dlg.m_table->cellWidget(0, 6))->setValue(25);
+    QVERIFY(dlg.m_apply->isEnabled());
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ flame->id(), 0, 24 } }));
+    QCOMPARE(m_doc->fixtureForAddress(24), flame->id());
+}
+
+void PatchInventoryDialog_Test::okInFixturePropertiesTakesATypedAddress()
+{
+    patched(m_doc, 3, 0, 27, "SR Fountain Relay");                      // 28-30
+    Fixture *flame = patched(m_doc, 1, 0, 30, "Fountain 26 flame");
+    QWidget parent;
+    Monitor *mon = new Monitor(&parent, m_doc);
+
+    // Typed onto the relay, OK: still open, and says what is there. Then a
+    // free one, OK, without leaving the box or pressing Enter.
+    bool stayed = false, taken = false;
+    QString said;
+    QTimer::singleShot(0, [&]() {
+        QWidget *dlg = modalOrFixtureEditor();
+        QSpinBox *addr = dlg != nullptr ? dlg->findChild<QSpinBox *>("fixtureAddress") : nullptr;
+        QDialogButtonBox *btns = dlg != nullptr ? dlg->findChild<QDialogButtonBox *>() : nullptr;
+        QLineEdit *edit = addr != nullptr ? addr->findChild<QLineEdit *>() : nullptr;
+        if (edit == nullptr || btns == nullptr)
+        {
+            if (dlg != nullptr)
+                dlg->close();
+            return;
+        }
+        edit->setText("28");
+        btns->button(QDialogButtonBox::Ok)->click();
+        stayed = dlg->isVisible();
+        for (QLabel *l : dlg->findChildren<QLabel *>())
+            if (l->text().startsWith("Not moved") && l->isVisible())
+                said = l->text();
+        edit->setText("25");
+        btns->button(QDialogButtonBox::Ok)->click();
+        taken = !dlg->isVisible();
+        if (!taken)
+            dlg->close();
+    });
+    mon->editFixtureProperties(flame->id());
+    QVERIFY(stayed);
+    QVERIFY2(said.contains("SR Fountain Relay"), qPrintable(said));
+    QVERIFY(taken);
+    QCOMPARE(flame->address(), quint32(24));
+    delete mon;
 }
 
 void PatchInventoryDialog_Test::theModeColumnFitsItsLongestName()

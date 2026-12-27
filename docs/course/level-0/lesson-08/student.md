@@ -8,6 +8,9 @@ permalink: /class/0-8/
 nav_exclude: true
 search_exclude: true
 today: "Learn the stage directions, find every part of our stage in qlcconsole, and play a finished sequence with **GO**."
+solo: "For *Stage directions*, fill in the blanks from the words at the top of the page, then check them against the pictures. Skip the roles. On a Chromebook, or without the app, use the [practice version](../../web/): **Load the finished Lesson 1.1**, look at the stage from **45°**, **Front** and **Top**, and press **GO** three times in its **Run** tab."
+next: 1-1
+next_title: "Lesson 1.1: From a song to cues"
 files: [lesson-1-1-finish.qlcc]
 app: true
 words:
@@ -99,7 +102,7 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 11. Quit qlcconsole. If it asks to save, click **No**: the show stays as
     it came.
 
-    {% include inapp.html do="Quit" path="qlcconsole ▸ Quit qlcconsole" mac="⌘Q" winpath="File ▸ Quit qlcconsole" win="Alt+F4" see="It won't quit in Operate: **Stop**, then **Design** first." %}
+    {% include inapp.html do="Quit" path="qlcconsole ▸ Quit qlcconsole" mac="⌘Q" winpath="File ▸ Quit qlcconsole" win="Alt+F4" see="It won't quit in Operate: press **Stop** twice, then click **Operate** at the top right to go back to **Design**." %}
 
 **Stuck?** Rig Overview gone: **View ▸ Rig Overview** (⇧⌘R). Everything
 dark: **Room → Work light**, and **Live** blue. Stage tiny or upside

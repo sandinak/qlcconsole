@@ -81,6 +81,9 @@ public:
      *  (`effect.targetDistance`: Fire Spread, Spell Spread): the layer page
      *  offers "Starts from" for it. */
     static bool scriptStartsFromTarget(const QString &path);
+    /** Whether the script at @p path plays in steps (EffectScript::runSteps():
+     *  a zip, a flash): Once with its Length on auto is one of them. */
+    static bool scriptRunsBySteps(const QString &path);
 
     /** "based on Fire", and "· 2 changes" when there are some. */
     static QString basedOnLine(const QString &base, int changes);

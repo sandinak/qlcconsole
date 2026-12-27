@@ -25,6 +25,7 @@
 #include <functional>
 
 #include "phoneqrsheet.h"
+#include "phonesheetdialog.h"
 
 class QCheckBox;
 class QLabel;
@@ -114,7 +115,14 @@ public:
      *  back as it was, or nothing when it was on already */
     static std::function<void()> startWebForPhones(Doc *doc);
 
-    /** Print QR Codes…: every phone QR the show has now, the crew
+    /** Print Sheets… (the Crew and Hazards tabs): the window that picks who
+     *  gets one, then the sheets or the QR codes printed. What to say on
+     *  the page, as printQrCodes(). */
+    QString printSheets();
+    /** Everyone with a phone, with their sheet, address and QR, in
+     *  qrCards()' order */
+    QList<PhoneSheetPage> sheetPages() const;
+    /** QR Codes Only…: every phone QR the show has now, the crew
      *  stations' then the spotters' ("Crew: House", "Spotter: Alex") */
     QList<PhoneQrSheet::Card> qrCards() const;
     /** Print them (the system's print dialog): what to say on the page --
@@ -149,6 +157,15 @@ public:
      *  mode the answer is taken from testAnswers() ("yes" goes on, anything
      *  else or nothing stops) and patchQuestions() counts the questions. */
     static bool confirmPatchChange(Doc *doc, QWidget *parent, const QString &what);
+
+    /** The show's connections and fixtures are locked (ShowOperate::
+     *  lockPatch()): asks to unlock them for @p what, and true to go on.
+     *  Always true for a show that is not locked. confirmPatchChange() asks
+     *  this first; on its own it is for a change a Teaching show doesn't ask
+     *  about. In test mode as confirmPatchChange(), the PIN's answer after. */
+    static bool confirmPatchUnlock(Doc *doc, QWidget *parent, const QString &what);
+    /** Unlock them, the show's PIN asked when it has one. True: unlocked. */
+    static bool unlockPatch(Doc *doc, QWidget *parent);
     static int &patchQuestions();
 
     /** Ask for the handout's options (the file, its PIN, what to leave out);
@@ -170,6 +187,11 @@ public slots:
     /** Cancel: every change that worked at once is taken back first */
     void reject() override;
 
+protected:
+    /** Return in a box finishes what is typed there: only a button is
+     *  pressed by it, never OK from elsewhere */
+    void keyPressEvent(QKeyEvent *e) override;
+
 private slots:
     void slotSetPin();
     void slotRemovePin();
@@ -178,7 +200,10 @@ private slots:
     void updateEnabled();
 
 private:
+    void fitToScreen();
     void updatePinText();
+    /** Why no phone QR can be printed now; empty: they can */
+    QString noQrReason() const;
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */
     bool applyAll();
@@ -201,6 +226,7 @@ private:
     QCheckBox *m_allowOutput;
     QCheckBox *m_allowShowControl;
     QCheckBox *m_holdBlindControl;
+    QCheckBox *m_tipsForStudents = nullptr;
     QLineEdit *m_lesson;
     QLineEdit *m_link;
     QPushButton *m_handout;

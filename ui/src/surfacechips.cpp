@@ -27,6 +27,12 @@
 #include <QPalette>
 
 #include "surfacechips.h"
+#include "statecolours.h"
+#include <QPointer>
+#include <QPushButton>
+#include <QMessageBox>
+#include "inputdevicenotices.h"
+#include "footericons.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
 #include "inputoutputmap.h"
@@ -103,9 +109,35 @@ bool SurfaceChips::isPlugged(quint32 universe) const
 
 QString SurfaceChips::chipText() const
 {
-    if (m_boards.isEmpty())
+    // A quiet board is not counted beside one that is here or missed.
+    QStringList names, quiet;
+    for (const Board &b : m_boards)
+        (b.quiet ? quiet : names) << b.name;
+    if (!names.isEmpty())
+        return names.size() == 1 ? names.first() : tr("%1 Surfaces").arg(names.size());
+    if (quiet.isEmpty())
         return QString();
-    return m_boards.size() == 1 ? m_boards.first().name : tr("%1 Surfaces").arg(m_boards.size());
+    return tr("%1 (Not Connected)").arg(quiet.size() == 1 ? quiet.first() : tr("%1 Surfaces").arg(quiet.size()));
+}
+
+bool SurfaceChips::isQuiet() const
+{
+    for (const Board &b : m_boards)
+        if (!b.quiet)
+            return false;
+    return !m_boards.isEmpty();
+}
+
+QString SurfaceChips::sharedWithText() const
+{
+    QStringList names;
+    for (const Board &b : m_boards)
+        for (const QString &n : b.daws)
+            if (!names.contains(n))
+                names << n;
+    if (names.isEmpty())
+        return QString();
+    return QStringLiteral(" · ") + (names.size() == 1 ? names.first() : tr("%1 +%2").arg(names.first()).arg(names.size() - 1));
 }
 
 QString SurfaceChips::hoverText() const
@@ -122,6 +154,12 @@ QString SurfaceChips::hoverText() const
     }
     for (const Board &b : m_boards)
     {
+        if (b.quiet)
+        {
+            lines << tr("%1 (universe %2): not connected. It works as soon as it is plugged in.")
+                         .arg(b.name).arg(b.universe + 1);
+            continue;
+        }
         QString line = tr("%1 (universe %2): %3").arg(b.name).arg(b.universe + 1).arg(b.layoutName);
         if (!b.mode.isEmpty())
             line += tr(", now %1").arg(b.mode);
@@ -263,6 +301,33 @@ QMenu *SurfaceChips::boardMenu(quint32 universe)
         rm->setObjectName(QStringLiteral("chipMenuRemove"));
         rm->setToolTip(tr("Take this unplugged board out of the show. Undo is offered."));
         connect(rm, &QAction::triggered, this, [ap, universe]() { ap->removeFromShow(universe); });
+        /* This computer's word, not the show's: the chip goes, the show keeps
+           the board, and it is used again by itself when plugged in here. */
+        QAction *nu = menu->addAction(tr("Not Used on This Computer"));
+        nu->setObjectName(QStringLiteral("chipMenuNotUsed"));
+        nu->setToolTip(tr("No warning on this computer while this board is not plugged in here. The show keeps it."));
+        QPointer<Doc> doc(m_doc);
+        QPointer<QWidget> self(this);
+        connect(nu, &QAction::triggered, this, [ap, universe, doc, self]() {
+            const QString device = ap->setNotUsed(universe, true);
+            if (doc.isNull() || device.isEmpty())
+                return;
+            if (const QString text = InputDeviceNotices::hazardKeysOn(doc.data(), { device }); !text.isEmpty())
+            {
+                QMessageBox box(QMessageBox::Warning, tr("Hazard Keys"), text, QMessageBox::NoButton,
+                                self.isNull() ? nullptr : self->window());
+                box.setInformativeText(tr("Learn them on a control this computer has, in Control ▸ Control Surfaces… ▸ "
+                                          "All Surfaces. Until then hazards on the Board operator's list can't be armed "
+                                          "from this computer."));
+                QPushButton *learn = box.addButton(tr("Open Hazards…"), QMessageBox::AcceptRole);
+                box.addButton(tr("Later"), QMessageBox::RejectRole);
+                box.setDefaultButton(learn);
+                box.exec();
+                if (box.clickedButton() == learn && !doc.isNull())
+                    ControlSurfacesWindow::open(doc.data(), self.isNull() ? nullptr : self->window(),
+                                                ControlSurfacesWindow::HazardsTab);
+            }
+        });
     }
     return menu;
 }
@@ -311,16 +376,6 @@ void SurfaceChips::popupMenu()
         m->setAttribute(Qt::WA_DeleteOnClose);
         m->popup(m_chip->mapToGlobal(QPoint(0, m_chip->height())));
     }
-}
-
-bool SurfaceChips::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == m_chip && event->type() == QEvent::ContextMenu)
-    {
-        popupMenu();
-        return true;
-    }
-    return QWidget::eventFilter(watched, event);
 }
 
 /* A generic controller: a board with a fader slot, two knobs and a row of
@@ -374,6 +429,9 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::inputDeviceConnected, this, queue);
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // A board said not used here (or used again): its chip goes or comes.
+    if (m_doc->surfaceSetup() != nullptr && m_doc->surfaceSetup()->autoPatch() != nullptr)
+        connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged, this, queue);
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     // A page change, a mixer board's Cues / Timeline switch and its bank: the chip lit for a second.
     auto flash = [this, queue](quint32 u) {
@@ -394,6 +452,7 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     BoardTransport *transport = m_doc->controlMap()->transport();
     connect(transport, &BoardTransport::modeChanged, this, flash);
     connect(transport, &BoardTransport::pageChanged, this, flash);
+    connect(transport, &BoardTransport::chipChanged, this, queue);
     /* Into Operate with a board's STOP one key that its own default guards
        (board Q392): its chip says so, red and blinking, for a few seconds.
        Operate is not held up. */
@@ -487,6 +546,7 @@ void SurfaceChips::rebuild()
         {
             b.conflict = true;
             b.problems << daw;
+            b.daws = ss->dawNames(u);
         }
         if (!collisionsRead)      // only with a board to say it of
         {
@@ -499,16 +559,24 @@ void SurfaceChips::rebuild()
         if (clashes > 0)
         {
             b.conflict = true;
-            b.problems << tr("%n control(s) on universe %1 have two jobs (Control ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Who has it now).", nullptr, clashes)
+            b.problems << tr("%n control(s) on universe %1 have two jobs (Control ▸ Control Surfaces… ▸ All Surfaces ▸ Options ▸ Who has it now).", nullptr, clashes)
                               .arg(u + 1);
         }
         m_boards << b;
     }
     /* A board unplugged keeps its patch (offline) and takes it back when it
-       is plugged in again. Only one the show uses is listed (one holding just
-       its automatic set-up is not worth the room, board Q393). */
+       is plugged in again. One the show uses is a warning; one holding just
+       its automatic set-up, or another desk's or venue's, is listed without
+       one (left out, the footer's Control surfaces was ticked and nothing
+       stood there: the owner's X-Touch, 2026-12-25). One said not used on
+       this computer is not listed. */
+    QList<quint32> unplugged;
     if (ap != nullptr)
-        for (quint32 u : ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed))
+        unplugged = ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed)
+                    + ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedDefaultOnly)
+                    + ap->boardsIn(SurfaceAutoPatch::BoardElsewhere);
+    if (ap != nullptr)
+        for (quint32 u : std::as_const(unplugged))
         {
             Universe *uni = iom->universe(u);
             if (uni == nullptr)
@@ -520,14 +588,24 @@ void SurfaceChips::rebuild()
                 const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
                 if (!layout.isValid())
                     continue;
+                if (SurfaceAutoPatch::notUsedHere(op.uid))
+                    continue;
                 Board b;
                 b.universe = u;
                 b.plugged = false;
-                b.missing = true;
+                b.quiet = ap->boardState(u) != SurfaceAutoPatch::BoardUnpluggedUsed;
+                b.missing = !b.quiet;
                 b.name = layout.shortName();
                 b.layoutName = layout.name();
-                b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
-                                  .arg(u + 1).arg(op.profile);
+                // One of its model is here: what is left of a second is no news.
+                bool twin = false;
+                for (const Board &other : std::as_const(m_boards))
+                    twin = twin || other.layoutName == b.layoutName;
+                if (b.quiet && twin)
+                    break;
+                if (b.missing)
+                    b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
+                                  .arg(u + 1).arg(SurfaceLayout::boardName(op.profile));
                 m_boards << b;
                 break;
             }
@@ -561,10 +639,12 @@ void SurfaceChips::rebuild()
     b->setProperty("surfaceState", m_state == Missing ? QStringLiteral("missing")
                                    : m_state == Conflict ? QStringLiteral("conflict") : QStringLiteral("ok"));
     b->setProperty("notConnected", m_state == Missing && !stopRed);
-    b->setText(m_state == Normal ? chipText() : warningGlyph() + QLatin1Char(' ') + chipText());
+    // Another app may drive a board: named on the chip, not only on hover.
+    const QString words = chipText() + sharedWithText();
+    b->setText(m_state == Normal ? words : warningGlyph() + QLatin1Char(' ') + words);
     b->setToolTip(hoverText());
-    b->setAccessibleName(m_state == Normal ? tr("Control surfaces: %1").arg(chipText())
-                         : tr("Control surfaces: %1, needs attention").arg(chipText()));
+    b->setAccessibleName(m_state == Normal ? tr("Control surfaces: %1").arg(words)
+                         : tr("Control surfaces: %1, needs attention").arg(words));
     const QString base = QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; ");
     const bool blinkLit = m_stopWarnLit;
     QString style;
@@ -578,16 +658,17 @@ void SurfaceChips::rebuild()
         style = base + QStringLiteral("background: #f2c230; color: #1d1d1d; border-radius: 3px; }");   // the same in either theme
     else if (flashing)
         style = base + QStringLiteral("background: #5b4a9e; color: white; border-radius: 3px; }");
+    else if (isQuiet())
+        style = base + StateColours::textStyle(StateColours::Muted) + QStringLiteral(" }");
     else
         style = base + QStringLiteral("}");
-    b->setStyleSheet(style);
+    FooterChips::setStyle(b, style);
     const QColor ink = m_state == Conflict ? QColor(0x1d, 0x1d, 0x1d)
                        : (m_state == Missing && (!stopRed || blinkLit)) || flashing ? QColor(Qt::white)
                        : b->palette().color(QPalette::WindowText);
     b->setIcon(boardIcon(ink));
     if (m_height > 0)
         b->setFixedHeight(m_height);
-    b->installEventFilter(this);
     connect(b, &QToolButton::clicked, this, [this]() {
         // A board missing: the warning opens on that board's row (what the show has on it, Patch It…).
         for (const Board &mb : std::as_const(m_boards))
@@ -601,7 +682,7 @@ void SurfaceChips::rebuild()
     m_box->addWidget(b);
     m_chip = b;
 
-    // The arrow beside it: every board's menu (a right-click on the chip too).
+    // The arrow beside it: every board's menu (a right-click has it too: App::footerItemMenu()).
     QToolButton *m = new QToolButton(this);
     m->setObjectName(QStringLiteral("footerSurfacesMenuButton"));
     m->setAutoRaise(true);

@@ -39,6 +39,9 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Process incoming audio</string>
 
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Print labels on a Brother P-touch paired over Bluetooth</string>
+
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Access the local network for DMX-related protocols</string>
 

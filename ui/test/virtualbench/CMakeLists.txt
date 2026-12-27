@@ -14,6 +14,7 @@ target_include_directories(${module_name} PRIVATE
     ../../../plugins/interfaces
     ../../../plugins/midi/src/common
     ../../src
+    ../../src/showmanager
     ../../../webaccess/src
 )
 

@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QHBoxLayout>
 #include <QTreeWidgetItem>
 #include <QTreeWidget>
 #include <QHeaderView>
@@ -28,8 +29,10 @@
 #include <QLineEdit>
 #include <QKeyEvent>
 #include <QTreeWidgetItemIterator>
+#include "sortmemory.h"
 #include "fixtureselection.h"
 #include "doc.h"
+#include "treefold.h"
 
 #define KColumnName 0
 
@@ -63,7 +66,10 @@ FixtureSelection::FixtureSelection(QWidget* parent, Doc* doc)
     m_search->setPlaceholderText(tr("Search fixtures (name, manufacturer, model)…"));
     m_search->setClearButtonEnabled(true);
     m_search->installEventFilter(this);
-    m_mainLayout->addWidget(m_search);
+    QHBoxLayout *searchRow = new QHBoxLayout;
+    searchRow->setContentsMargins(0, 0, 0, 0);
+    searchRow->addWidget(m_search, 1);
+    m_mainLayout->addLayout(searchRow);
     connect(m_search, &QLineEdit::textChanged, this, &FixtureSelection::slotSearchChanged);
     // Return adds what is picked (the single match, say).
     connect(m_search, &QLineEdit::returnPressed, this, [this]() {
@@ -73,6 +79,8 @@ FixtureSelection::FixtureSelection(QWidget* parent, Doc* doc)
 
     m_tree = new FixtureTreeWidget(m_doc, m_treeFlags, this);
     m_mainLayout->addWidget(m_tree);
+    searchRow->addWidget(new TreeFoldButtons(m_tree, this));
+    SortMemory::remember(m_tree, QStringLiteral("fixtureSelection"));
 
     QSettings settings;
     QVariant geometrySettings = settings.value(SETTINGS_GEOMETRY);
@@ -100,7 +108,7 @@ int FixtureSelection::exec()
     {
         m_tree->setHeaderLabel(tr("No fixtures available"));
         QTreeWidgetItem* item = new QTreeWidgetItem(m_tree);
-        item->setText(0, tr("Go to the Fixture Manager and add some fixtures first."));
+        item->setText(0, tr("Go to the Fixtures tab and add some fixtures first."));
         m_tree->resizeColumnToContents(0);
         m_tree->setEnabled(false);
         m_search->setEnabled(false);

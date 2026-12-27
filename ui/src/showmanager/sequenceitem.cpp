@@ -850,11 +850,6 @@ void SequenceItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 
 void SequenceItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
 {
-    QMenu menu;
-    QFont menuFont = qApp->font();
-    menuFont.setPixelSize(14);
-    menu.setFont(menuFont);
-
     // Right-clicking a cue that isn't part of the current selection selects just
     // that cue, so the menu acts on what you clicked.
     if (m_editable && event != NULL)
@@ -863,46 +858,44 @@ void SequenceItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         if (cue >= 0 && isCueSelected(cue) == false)
         {
             selectCue(cue, Qt::NoModifier);
-            setSelected(true);
             update();
         }
     }
+    // Then the menu every clip has, with this one's cues in it.
+    ShowItem::contextMenuEvent(event);
+}
 
-    // Cue (multi-)selection actions.
-    if (m_editable && m_selectedSteps.isEmpty() == false && !stepsLocked())
-    {
-        const int n = m_selectedSteps.count();
-        QAction *scale = menu.addAction(n > 1 ? tr("Scale %1 Cues' Timing…").arg(n)
-                                              : tr("Scale cue timing…"));
-        connect(scale, &QAction::triggered, this, [this]() {
-            bool ok = false;
-            // units-ok: a percentage, not a length
-            double pct = QInputDialog::getDouble(
-                (scene() && !scene()->views().isEmpty()) ? scene()->views().first() : NULL,
-                tr("Scale cue timing"),
-                tr("Stretch/compress the selected cue(s) by percent\n"
-                   "(200 = twice as long, 50 = half):"),
-                100.0, 1.0, 10000.0, 0, &ok);
-            if (ok && pct > 0.0)
-                scaleSelectedCues(pct / 100.0);
-        });
-        menu.addSeparator();
-    }
+void SequenceItem::addOwnEntries(QMenu *menu)
+{
+    // With other clips picked too, the menu is about the clips.
+    if (m_editable == false || m_selectedSteps.isEmpty() || stepsLocked() || pickedWith().size() > 1)
+        return;
+    const int n = m_selectedSteps.count();
+    QAction *scale = menu->addAction(n > 1 ? tr("Scale %1 Cues' Timing…").arg(n) : tr("Scale Cue Timing…"));
+    scale->setObjectName(QStringLiteral("scaleCues"));
+    connect(scale, &QAction::triggered, this, [this]() {
+        bool ok = false;
+        // units-ok: a percentage, not a length
+        double pct = QInputDialog::getDouble(
+            (scene() && !scene()->views().isEmpty()) ? scene()->views().first() : NULL,
+            tr("Scale cue timing"),
+            tr("Stretch/compress the selected cue(s) by percent\n"
+               "(200 = twice as long, 50 = half):"),
+            100.0, 1.0, 10000.0, 0, &ok);
+        if (ok && pct > 0.0)
+            scaleSelectedCues(pct / 100.0);
+    });
+}
 
-    foreach (QAction *action, getDefaultActions())
-        menu.addAction(action);
-
-    // Delete is the last item (UX-79).
-    if (m_editable && m_selectedSteps.isEmpty() == false && !stepsLocked())
-    {
-        const int n = m_selectedSteps.count();
-        menu.addSeparator();
-        QAction *del = menu.addAction(n > 1 ? tr("Delete %1 Selected Cues").arg(n)
-                                            : tr("Delete cue"));
-        connect(del, &QAction::triggered, this, [this]() { deleteSelectedCues(); });
-    }
-
-    menu.exec(QCursor::pos());
+QAction *SequenceItem::ownRemoval(QMenu *menu)
+{
+    if (m_editable == false || m_selectedSteps.isEmpty() || stepsLocked() || pickedWith().size() > 1)
+        return NULL;
+    const int n = m_selectedSteps.count();
+    QAction *del = new QAction(n > 1 ? tr("Delete %1 Cues in Clip").arg(n) : tr("Delete Cue in Clip"), menu);
+    del->setObjectName(QStringLiteral("deleteCues"));
+    connect(del, &QAction::triggered, this, [this]() { deleteSelectedCues(); });
+    return del;
 }
 
 void SequenceItem::selectCue(int idx, Qt::KeyboardModifiers mods)

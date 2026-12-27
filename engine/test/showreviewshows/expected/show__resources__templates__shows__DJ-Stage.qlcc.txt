@@ -1,0 +1,2 @@
+FIX-17 note fx:0,fx:1,fx:2,fx:3,...6total#1aef
+PAT-06 note uni:none

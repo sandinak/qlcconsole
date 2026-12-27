@@ -29,6 +29,18 @@ private slots:
     void init();
     void cleanup();
 
+    /** Mirror Ball, the script: its spots run the way Direction says as
+     *  the ball turns (Stage Left to +X, Stage Right to -X, Up and Down
+     *  up and down the set; Up runs upstage with the ball overhead), hold
+     *  still at Speed 0, are the same frame for the same time and seed and
+     *  another for another seed; the look's colours (spots, background,
+     *  second spot colour, a rainbow); each kind of head; a relay left. */
+    void mirrorBallSpotsRunTheWayItTurns();
+    /** Mirror Ball on a rig: each pixel's height (floorZ) and the heads'
+     *  extent up and down (_floorBox z0 / z1) come from where the bars
+     *  stand; spots light some pixels and move on as the ball turns. */
+    void mirrorBallLightsTheRigWhereItStands();
+
     /** Spell Spread, the script: each light reached in proportion to its
      *  distance from the point, nothing written for it before (it keeps
      *  what is under it), the look's colour after, a whiter flash as it
@@ -109,7 +121,7 @@ private slots:
     /** The spreads over 96 step bars (6,144 heads): what a tick costs,
      *  host and script, reported (QLC_SHOT_DIR gets the numbers); the
      *  places are worked out once at that size. Lightning Spread's script
-     *  costs no more than twice Fire Spread's, spreading. */
+     *  and Mirror Ball's cost no more than twice Fire Spread's, spreading. */
     void theStepBarsTickCost();
     /** What the HOST costs a tick over the same 96 bars, piece by piece
      *  (the cells, the look's base values, the per-head arguments, reading

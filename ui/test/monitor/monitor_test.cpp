@@ -43,6 +43,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSpinBox>
 #include <QInputMethodEvent>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -56,6 +57,7 @@
 #include <QPaintEngine>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QToolTip>
 #include <QMenu>
 #include <QCheckBox>
 #include <QScopeGuard>
@@ -65,6 +67,11 @@
 #include <QTreeWidget>
 #include <QProxyStyle>
 #include <QSettings>
+#include <QJSEngine>
+#include <QJSValue>
+#include <QRegularExpression>
+#include <QThread>
+#include "monitorimageitem.h"
 #include "showtreecontroller.h"
 #include "fixturegroup.h"
 
@@ -99,13 +106,16 @@
 #include "mastertimer.h"
 #include "lanternpixels.h"
 #include "wledfixture.h"
+#include "edithold.h"
 #include "itemlock.h"
 #include "pixelpath.h"
 #include "fountain.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "effectscript.h"
 #include "monitorlayerspanel.h"
-#include "itemlock.h"
+#include "app.h"
+#include "powersourceitem.h"
 #include "monitorinventorypanel.h"
 #include "networktopologydialog.h"
 #include "networkreportdialog.h"
@@ -184,10 +194,12 @@
 #include "doc.h"
 #include "teachingsettings.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include <QFileInfo>
 #include "../common/dragpos.h"
+#include "../../../engine/test/common/resource_paths.h"
 #include "blockingview.h"
 #include "blocking.h"
 #include "masklenswidget.h"
@@ -310,10 +322,32 @@ void Monitor_Test::init()
     QTest::failOnWarning(QRegularExpression(QStringLiteral("No such (slot|signal)")));
 }
 
+/* A Doc a test makes goes with that test. One left alive (parented to this
+   object, so freed only at the very end) made a later test's dialog close as
+   it opened on Windows CI -- doubleClickingANetworkNodeOpensIt "no modal
+   dialog opened" after theRigOverviewDrawsTheUpstageLine, 2026-12-16. So a
+   leak fails the test that left it, and is freed before the next one runs. */
+void Monitor_Test::cleanup()
+{
+    QStringList leaked;
+    foreach (Doc *d, findChildren<Doc *>(Qt::FindDirectChildrenOnly))
+    {
+        if (d == m_doc)
+            continue;
+        leaked << QString::number(quintptr(d), 16);
+        delete d;
+    }
+    // A test that already failed may have returned before its own delete.
+    if (!QTest::currentTestFailed())
+        QVERIFY2(leaked.isEmpty(), qPrintable(QString("the test left %1 Doc(s) alive").arg(leaked.size())));
+}
+
 void Monitor_Test::initTestCase()
 {
     m_doc = new Doc(this);
     HeadLayoutLibrary::setUserDirectoryOverride(testLayouts());
+    // Lights moved to another feature: Move Them, unless a test asks otherwise.
+    MonitorGraphicsView::setMountMoveAsker([](const QString &) { return true; });
 }
 
 void Monitor_Test::cleanupTestCase()
@@ -431,13 +465,10 @@ void Monitor_Test::addTargetEditCancelled()
 
 void Monitor_Test::newHereMakesATargetAtTheView()
 {
-    // ⇧⌘N on the Studio: a target and its Aim palette, no dialog (the test
+    // ⌘N on the Studio: a target and its Aim palette, no dialog (the test
     // would hang on one), selected, one undo step.
     QWidget parent;
     Monitor mon(&parent, m_doc);
-    QShortcut *sc = mon.findChild<QShortcut *>(QStringLiteral("studioNewHere"));
-    QVERIFY(sc != nullptr);
-    QCOMPARE(sc->key(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     QCOMPARE(mon.newHereLabel(), QString("New Target Position"));
 
     // Earlier tests leave Aim palettes behind that a reused target id would meet.
@@ -736,14 +767,14 @@ void Monitor_Test::layersShowAndHideFromTheRigOverviewInAnyMode()
             return QList<QToolButton *>();
         };
         QList<QToolButton *> b = layerButtons();
-        QCOMPARE(b.size(), 4);                  // collapse, eye, labels, lock
+        QCOMPARE(b.size(), 3);                  // eye, labels, lock
+        QVERIFY(b.at(0)->isEnabled());
         QVERIFY(b.at(1)->isEnabled());
-        QVERIFY(b.at(2)->isEnabled());
-        QVERIFY(!b.at(3)->isEnabled());
-        b.at(1)->click();                       // the eye: hidden
+        QVERIFY(!b.at(2)->isEnabled());
+        b.at(0)->click();                       // the eye: hidden
         QVERIFY(!props->layer(upper).visible);
-        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(1)->isChecked());
-        layerButtons().at(1)->click();          // and shown again
+        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(0)->isChecked());
+        layerButtons().at(0)->click();          // and shown again
         QVERIFY(props->layer(upper).visible);
 
         // The overview's own menu.
@@ -768,7 +799,7 @@ void Monitor_Test::layersShowAndHideFromTheRigOverviewInAnyMode()
         QVERIFY(!props->layer(upper).visible);
         QVERIFY(doc->isModified());
         // ... and the Studio's list says so.
-        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(1)->isChecked());
+        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(0)->isChecked());
 
         emit menu->aboutToShow();               // rebuilt: as the show is now
         QAction *all = nullptr;
@@ -989,7 +1020,7 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     props->setCurtainLineY(4.5f);
     props->setStageMarks(MonitorProperties::CentreMarkFlag | MonitorProperties::CurtainLineFlag
                          | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-    QVERIFY(props->hasStageLayer());
+    QCOMPARE(props->apronLayerId(), deck->layerId());
 
     QWidget parent;
     parent.resize(1200, 800);
@@ -1072,29 +1103,30 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     QCOMPARE(props->apronDepth(), depthNow);
     QVERIFY(apron->isSelected());
 
-    // Locked, on its own or with its layer: it stays.
+    // Locked on its own, it stays; a layer's lock holds the apron, never a line.
     props->setStagePieceLocked(MonitorProperties::CurtainPiece, true);
     mon.stageMarksChanged();
     QVERIFY(!curtain->isMovable());
     drag(viewPoint(2.0, 4.5), viewPoint(2.0, 3.0));
     QCOMPARE(props->curtainLineY(), 4.5f);
     props->setStagePieceLocked(MonitorProperties::CurtainPiece, false);
-    props->setLayerLocked(props->stageLayerId(), true);
+    props->setLayerLocked(deck->layerId(), true);
     gv->refreshItemLayerState();
-    QVERIFY(!curtain->isMovable() && !number->isMovable() && !apron->isMovable());
-    props->setLayerLocked(props->stageLayerId(), false);
+    QVERIFY(curtain->isMovable() && number->isMovable());
+    QVERIFY(!apron->isMovable());
+    props->setLayerLocked(deck->layerId(), false);
     gv->refreshItemLayerState();
-    QVERIFY(curtain->isMovable());
+    QVERIFY(apron->isMovable());
 
-    // The layer hidden: not drawn, the apron's deck with it.
-    props->setLayerVisible(props->stageLayerId(), false);
+    // The deck's layer hidden: the apron and its deck with it, not the lines.
+    props->setLayerVisible(deck->layerId(), false);
     gv->refreshItemLayerState();
-    QVERIFY(!curtain->isVisible() && !apron->isVisible());
+    QVERIFY(curtain->isVisible() && !apron->isVisible());
     QVERIFY(gv->m_apronDeckItem == nullptr);
-    QVERIFY(gv->m_stageMarkItems.isEmpty());
-    props->setLayerVisible(props->stageLayerId(), true);
+    QVERIFY(!gv->m_stageMarkItems.isEmpty());
+    props->setLayerVisible(deck->layerId(), true);
     gv->refreshItemLayerState();
-    QVERIFY(curtain->isVisible() && gv->m_apronDeckItem != nullptr);
+    QVERIFY(apron->isVisible() && gv->m_apronDeckItem != nullptr);
 
     // A double-click asks for its properties (they open); so does its menu.
     QSignalSpy wants(gv, &MonitorGraphicsView::stagePieceDoubleClicked);
@@ -1130,41 +1162,289 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
     QVERIFY(!curtain->isVisible());
 
-    // Plot layers lists the pieces under Stage, each with its own eye and lock.
+    // Shown again from Show > Stage Lines, which has the lines and no apron.
+    QMenu *lines = mon.findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    QStringList names;
+    foreach (QAction *a, lines->actions())
+        names << a->text();
+    QCOMPARE(names, QStringList({ "Centre Cross", "Centre Line / DSC Mark", "Curtain Line",
+                                  "Number Line", "Upstage Line" }));
+    QAction *curtainAct = lines->findChild<QAction *>(QStringLiteral("stageLine%1").arg(int(MonitorProperties::CurtainPiece)));
+    QVERIFY(curtainAct != nullptr && !curtainAct->isChecked());
+    curtainAct->trigger();
+    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    QVERIFY(curtain->isVisible());
+    // Hidden some other way since: the tick follows when the menu opens.
+    props->setStagePieceVisible(MonitorProperties::CurtainPiece, false);
+    emit lines->aboutToShow();
+    QVERIFY(!curtainAct->isChecked());
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
+
+    // Plot layers lists the apron alone, on its deck's layer, with its eye and lock.
     MonitorLayersPanel *panel = mon.m_layersPanel;
     QVERIFY(panel != nullptr);
     panel->reload();
-    QTreeWidgetItem *stageRow = nullptr;
-    for (int i = 0; i < panel->m_tree->topLevelItemCount(); ++i)
-        if (panel->m_tree->topLevelItem(i)->data(0, Qt::UserRole + 1).toUInt() == props->stageLayerId()
-            && panel->m_tree->topLevelItem(i)->text(0) == QStringLiteral("Stage"))
-            stageRow = panel->m_tree->topLevelItem(i);
-    QVERIFY(stageRow != nullptr);
-    QStringList names;
-    QTreeWidgetItem *curtainRow = nullptr;
-    for (int i = 0; i < stageRow->childCount(); ++i)
+    QCOMPARE(props->layers().size(), 1);                 // no layer made for the lines
+    QTreeWidgetItem *apronRow = nullptr;
+    for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
     {
-        names << stageRow->child(i)->text(0);
-        if (stageRow->child(i)->text(0) == QStringLiteral("Curtain line"))
-            curtainRow = stageRow->child(i);
+        QVERIFY2(!(*it)->text(0).contains(QStringLiteral("line"), Qt::CaseInsensitive), qPrintable((*it)->text(0)));
+        QVERIFY((*it)->text(0) != QStringLiteral("Platform 1"));     // the apron's deck is the apron
+        if ((*it)->text(0) == QStringLiteral("Apron"))
+            apronRow = *it;
     }
-    QVERIFY2(names.contains("Curtain line") && names.contains("Number line") && names.contains("Apron")
-             && names.contains("Centre line / DSC mark"), qPrintable(names.join("|")));
-    QVERIFY(!names.contains("Platform 1"));              // the apron's deck is the apron
-    QVERIFY(curtainRow != nullptr);
-    QWidget *toggles = panel->m_tree->itemWidget(curtainRow, 1);
+    QVERIFY(apronRow != nullptr);
+    QWidget *toggles = panel->m_tree->itemWidget(apronRow, 1);
     QVERIFY(toggles != nullptr);
     QToolButton *eye = toggles->findChild<QToolButton *>(QStringLiteral("stagePieceEye"));
     QToolButton *lock = toggles->findChild<QToolButton *>(QStringLiteral("stagePieceLock"));
     QVERIFY(eye != nullptr && lock != nullptr);
-    QVERIFY(!eye->isChecked());
-    eye->click();                                        // shown again, from its row
-    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
-    QVERIFY(curtain->isVisible());
+    QVERIFY(eye->isChecked());
+    eye->click();
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::ApronPiece));
     QTRY_VERIFY(panel->m_tree->topLevelItemCount() > 0);
-    // The Stage layer can't be removed.
-    props->removeLayer(props->stageLayerId());
-    QVERIFY(props->hasStageLayer());
+}
+
+/* A number line of the show's own (a show choir's strip): added on a layer,
+   an object like any other there, drawn on the plot and on the Rig
+   Overview's floor. The plot's own number line is another thing. */
+void Monitor_Test::aNumberLineIsAddedToTheStage()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(40, 20, 30));
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(8.0f);
+    deck->setHeight(1.0f);
+    const quint32 choir = props->addLayer(QStringLiteral("Choir"));
+
+    QWidget parent;
+    parent.resize(1200, 800);
+    Monitor mon(&parent, doc);
+    parent.show();
+    MonitorGraphicsView *gv = mon.m_graphicsView;
+    gv->setViewPOV(MonitorGraphicsView::PovTop);
+    gv->resize(1000, 700);
+    QResizeEvent ev(QSize(1000, 700), QSize(800, 600));
+    gv->resizeEvent(&ev);
+    gv->updatePlatforms();
+
+    auto answer = [&mon](const std::function<void(QDialog *)> &work) {
+        QTimer::singleShot(0, &mon, [work]() {
+            QDialog *dlg = nullptr;
+            foreach (QWidget *w, QApplication::topLevelWidgets())
+                if (w->objectName() == QLatin1String("numberLineDialog") && w->isVisible())
+                    dlg = qobject_cast<QDialog *>(w);
+            QVERIFY(dlg != nullptr);
+            work(dlg);
+        });
+    };
+
+    // Refused: nothing is left behind, and there is nothing to undo.
+    answer([](QDialog *dlg) { dlg->reject(); });
+    mon.slotAddNumberLine();
+    QCOMPARE(props->images().size(), 0);
+    QVERIFY(!mon.canUndo());
+
+    // Added on the layer picked, a mark every two feet.
+    answer([choir](QDialog *dlg) {
+        QComboBox *layer = dlg->findChild<QComboBox *>(QStringLiteral("numberLineLayer"));
+        QDoubleSpinBox *every = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("numberLineSpacing"));
+        QDoubleSpinBox *length = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("numberLineLength"));
+        QVERIFY(layer && every && length);
+        layer->setCurrentIndex(layer->findData(choir));
+        const double unit = FeetInchesSpinBox::valuesInFeet() ? 1.0 : 0.3048;
+        length->setValue(32.0 * unit);
+        every->setValue(2.0 * unit);
+        dlg->accept();
+    });
+    mon.slotAddNumberLine();
+    QCOMPARE(props->images().size(), 1);
+    const MonitorProperties::MonitorImage line = props->images().first();
+    QVERIFY(line.numberLine);
+    QCOMPARE(line.layerId, choir);
+    QCOMPARE(line.numberLineMarks(), 8);
+    QVERIFY2(qAbs(line.originX + line.width / 2.0f - float(props->stageCentre().x())) < 2e-3f, "off centre");
+    QCOMPARE(props->stageMarks(), int(MonitorProperties::NoStageMarks));
+
+    // On the plot: over the deck, picked by a click, held by its layer's lock.
+    QGraphicsItem *item = gv->itemFor(QStringLiteral("image"), line.id);
+    QVERIFY(item != nullptr && item->isVisible());
+    QVERIFY(item->zValue() > gv->itemFor(QStringLiteral("platform"), deck->id())->zValue());
+    QVERIFY(gv->itemDraggable(item));
+    // Zoomed out, its numbers are over the strip at a size that reads; close to, on it.
+    MonitorImageItem *strip = gv->m_imageItems.value(line.id);
+    const QTransform was = gv->transform();
+    gv->setTransform(QTransform::fromScale(0.5, 0.5));
+    emit gv->rulersChanged();
+    QVERIFY(strip->numbersOverStrip());
+    QVERIFY(strip->boundingRect().height() > strip->shape().boundingRect().height());
+    gv->setTransform(QTransform::fromScale(6.0, 6.0));
+    emit gv->rulersChanged();
+    QVERIFY(!strip->numbersOverStrip());
+    QCOMPARE(strip->boundingRect(), strip->shape().boundingRect());
+    gv->setTransform(was);
+    emit gv->rulersChanged();
+    props->setLayerLocked(choir, true);
+    gv->refreshItemLayerState();
+    QVERIFY(!gv->itemDraggable(item));
+    props->setLayerLocked(choir, false);
+    props->setLayerVisible(choir, false);
+    gv->refreshItemLayerState();
+    QVERIFY(!item->isVisible());
+    props->setLayerVisible(choir, true);
+    gv->refreshItemLayerState();
+
+    // In Plot layers by its name; its menu says what it is.
+    mon.m_layersPanel->reload();
+    QCOMPARE(mon.m_layersPanel->m_tree->findItems(QStringLiteral("Number Line"),
+                                                 Qt::MatchExactly | Qt::MatchRecursive).size(), 1);
+    QMenu menu;
+    MonitorGraphicsView::MenuPlace place;
+    gv->buildItemMenu(&menu, QStringLiteral("image"), line.id, place, QPointF());
+    QStringList words;
+    foreach (QAction *a, menu.findChildren<QAction *>())
+        words << a->text();
+    QVERIFY2(!words.filter(QStringLiteral("Number Line")).isEmpty(), qPrintable(words.join("|")));
+    QVERIFY2(words.filter(QStringLiteral("Image")).isEmpty(), qPrintable(words.join("|")));
+
+    // On the Rig Overview's floor, numbered out from its middle, by its layer.
+    StructureStudioView over(doc, StructureStudioView::StageKind, 0);
+    over.resize(1000, 700);
+    foreach (int plane, QList<int>() << int(StructureStudioView::Top) << int(StructureStudioView::Angled))
+    {
+        over.setPlane(StructureStudioView::Plane(plane));
+        over.grab();
+        QVERIFY(over.m_numberLineLabels.contains(QStringLiteral("CL")));
+        QCOMPARE(over.m_numberLineLabels.count(QStringLiteral("8")), 2);
+        QVERIFY(!over.m_numberLineLabels.contains(QStringLiteral("9")));
+    }
+    props->setLayerVisible(choir, false);
+    over.grab();
+    QVERIFY(over.m_numberLineLabels.isEmpty());
+    props->setLayerVisible(choir, true);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        props->setStageMarks(MonitorProperties::CurtainLineFlag);
+        mon.stageMarksChanged();
+        over.setPlane(StructureStudioView::Angled);
+        over.grab().save(shots + QStringLiteral("/number-line-rig.png"));
+        gv->scene()->clearSelection();
+        gv->grab().save(shots + QStringLiteral("/number-line-plot.png"));
+        parent.grab().save(shots + QStringLiteral("/studio.png"));
+        QMenu *lines = mon.findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+        emit lines->aboutToShow();
+        lines->popup(QPoint(0, 0));
+        lines->grab().save(shots + QStringLiteral("/stage-lines-menu.png"));
+        lines->close();
+        answer([shots](QDialog *dlg) {
+            dlg->grab().save(shots + QStringLiteral("/number-line-dialog.png"));
+            dlg->reject();
+        });
+        mon.slotEditImage(line.id);
+    }
+
+    // One undo takes it away again.
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QCOMPARE(props->images().size(), 0);
+}
+
+/* His ask, 2026-12-22: the lines showed through the towers and the curtain.
+   What stands in front covers them; a setting has them over everything. */
+void Monitor_Test::theRigCoversTheStageLines()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 10));
+    props->setStageMarks(MonitorProperties::NumberLineFlag);
+    props->setNumberLineY(4.0f);
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(9.0f); deck->setHeight(0.5f);
+    const quint32 front = props->addLayer(QStringLiteral("In front"));
+    Scenery *wall = props->addScenery();            // right across, downstage of the line
+    wall->setKind(Scenery::BackWall);
+    wall->setOriginX(6.0f); wall->setOriginY(6.0f);
+    wall->setWidth(14.0f); wall->setHeight(4.0f);
+    wall->setColor(QColor(40, 40, 60));
+    wall->setLayerId(front);
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(1000, 700);
+    view.setPlane(StructureStudioView::Angled);
+    // Pixels as yellow as the line itself, not its faint trace.
+    auto yellow = [&view]() {
+        const QImage img = view.grab().toImage().convertToFormat(QImage::Format_RGB32);
+        int n = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                if (c.red() > 150 && c.green() > 130 && c.red() - c.blue() > 60)
+                    ++n;
+            }
+        return n;
+    };
+    struct Restore { ~Restore() { StructureStudioView::setStageLinesThrough(false); } } restore;
+    StructureStudioView::setStageLinesThrough(true);
+    const int through = yellow();
+    StructureStudioView::setStageLinesThrough(false);
+    const int covered = yellow();
+    const QStringList words = view.m_stageMarkLabels;
+    QVERIFY2(words.contains(QStringLiteral("CL")) && words.contains(QStringLiteral("SR")),
+             qPrintable(words.join("|")));          // its numbers still read
+    props->setLayerVisible(front, false);
+    const int open = yellow();
+    // The numbers are the same in all three: the line is the difference.
+    QVERIFY2(covered + 300 < through, qPrintable(QString("covered %1, through %2").arg(covered).arg(through)));
+    QVERIFY2(covered + 300 < open, qPrintable(QString("covered %1, open %2").arg(covered).arg(open)));
+
+    // A number line added to the stage is covered whole, numbers and all, whatever the setting.
+    props->setStageMarks(MonitorProperties::NoStageMarks);
+    props->addNumberLine(4.0f);
+    const int laid = yellow();
+    QVERIFY2(laid > 300, qPrintable(QString::number(laid)));
+    props->setLayerVisible(front, true);
+    QCOMPARE(yellow(), 0);
+    StructureStudioView::setStageLinesThrough(true);
+    QCOMPARE(yellow(), 0);
+}
+
+/* Showing a line had no undo step, so undoing an edit made before it put the
+   whole rig back as it was then and hid the line again without a word. */
+void Monitor_Test::showingAStageLineIsAnUndoStep()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    QWidget parent;
+    Monitor mon(&parent, doc);
+    MonitorGraphicsView *gv = mon.m_graphicsView;
+
+    const QByteArray before = mon.rigSnapshot();
+    props->setNumberLineY(3.0f);
+    mon.pushRigUndo(before);                            // an edit, before the line is shown
+
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);
+    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);      // as it is: no step
+    mon.undo();                                         // the line's own step
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    QCOMPARE(props->numberLineY(), 3.0f);
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QVERIFY(props->numberLineIsAuto());
+    QVERIFY(!mon.canUndo());
 }
 
 /* Q147: the stage pieces' positions are entered and read in the show's
@@ -1296,6 +1576,7 @@ void Monitor_Test::theApronIsDeckInTheRigOverview()
     {
         StructureStudioView view(doc, StructureStudioView::StageKind, 0);
         view.resize(640, 480);
+        view.setOnViewTagShown(false);  // its words are not the picture
         view.setPlane(plane);
         auto shot = [&view]() {
             QImage img(view.size(), QImage::Format_ARGB32);
@@ -1560,17 +1841,34 @@ void Monitor_Test::theRigOverviewHasAFooterBar()
     emit qobject_cast<QMenu *>(plotPositions->parent())->aboutToShow();
     QVERIFY(!plotPositions->isChecked());
 
-    // Plot layers lists the stage pieces under the Stage layer.
+    // Show > Stage Lines: the plot's own list, here too.
     props->setStagePieceVisible(MonitorProperties::NumberPiece, true);
-    QToolButton *layers = footer->findChild<QToolButton *>(QStringLiteral("rigLayers"));
-    emit layers->menu()->aboutToShow();
+    QMenu *lines = showBtn->menu()->findChild<QMenu *>(QStringLiteral("rigStageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    QCOMPARE(lines->actions().size(), 6);       // four lines, a separator and how they're drawn
+    QAction *throughAct = lines->findChild<QAction *>(QStringLiteral("rigStageLinesThrough"));
+    QVERIFY(throughAct != nullptr);
+    QVERIFY(!throughAct->isChecked());          // the rig covers them unless asked
+    throughAct->setChecked(true);
+    QVERIFY(StructureStudioView::stageLinesThrough());
+    throughAct->setChecked(false);
+    QVERIFY(!StructureStudioView::stageLinesThrough());
     QAction *numberAct = nullptr;
-    foreach (QAction *a, layers->menu()->actions())
-        if (a->objectName() == QStringLiteral("rigStagePiece%1").arg(int(MonitorProperties::NumberPiece)))
+    foreach (QAction *a, lines->actions())
+        if (a->objectName() == QStringLiteral("stageLine%1").arg(int(MonitorProperties::NumberPiece)))
             numberAct = a;
     QVERIFY(numberAct != nullptr && numberAct->isChecked());
     numberAct->setChecked(false);
     QVERIFY(!props->stagePieceVisible(MonitorProperties::NumberPiece));
+    // Plot Layers: the layers, and the apron under its deck's.
+    QToolButton *layers = footer->findChild<QToolButton *>(QStringLiteral("rigLayers"));
+    emit layers->menu()->aboutToShow();
+    int pieces = 0;
+    foreach (QAction *a, layers->menu()->actions())
+        if (a->objectName().startsWith(QStringLiteral("rigStagePiece")))
+            ++pieces;
+    QCOMPARE(pieces, 1);
 
     // Fit: back to the whole rig after a zoom.
     mon.m_overviewView->m_zoomed = true;
@@ -2219,6 +2517,64 @@ void Monitor_Test::stageMarksAreDrawnOnThePlotAndTheOverview()
     delete doc;
 }
 
+/* The Rig Overview draws the show's upstage line on its floor as the plot
+   does (it was the 0.6.0 known issue "The 3D view does not draw the Upstage
+   line"): from above and at 45 degrees, its words and its pale-green line. */
+void Monitor_Test::theRigOverviewDrawsTheUpstageLine()
+{
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(10, 6, 8));
+    // A deck for the overview to frame (an empty stage frames nothing), the
+    // line across it.
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(1.0f);
+    deck->setOriginY(0.5f);
+    deck->setWidth(8.0f);
+    deck->setDepth(5.0f);
+    deck->setHeight(0.5f);
+    props->setUpstageLineY(2.0f);
+    foreach (StructureStudioView::Plane plane,
+             QList<StructureStudioView::Plane>() << StructureStudioView::Top
+                                                 << StructureStudioView::Angled)
+    {
+        StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+        view.resize(640, 480);
+        view.setPlane(plane);
+        auto shot = [&view]() {
+            QImage img(view.size(), QImage::Format_ARGB32);
+            img.fill(Qt::black);
+            view.render(&img);
+            return img;
+        };
+        const QString where = QString("plane %1").arg(int(plane));
+        props->setStageMarks(MonitorProperties::NoStageMarks);
+        const QImage off = shot();
+        props->setStageMarks(MonitorProperties::UpstageLineFlag);
+        QVERIFY(props->stageMarkShown(MonitorProperties::UpstageLineFlag));
+        const QImage on = shot();
+        QVERIFY2(view.m_stageMarkLabels.contains("Upstage line"),
+                 qPrintable(where + ": " + view.m_stageMarkLabels.join("|")));
+        const int at = int(view.m_stageMarkLabels.indexOf("Upstage line"));
+        QVERIFY2(QRectF(QPointF(0, 0), QSizeF(view.size())).intersects(view.m_stageMarkRects.at(at)),
+                 qPrintable(where + ": its words are off the picture"));
+        int green = 0, changed = 0;
+        for (int y = 0; y < on.height(); ++y)
+            for (int x = 0; x < on.width(); ++x)
+            {
+                const QRgb a = on.pixel(x, y);
+                if (a == off.pixel(x, y))
+                    continue;
+                ++changed;
+                if (qGreen(a) > qRed(a) + 12 && qGreen(a) > qBlue(a) + 12)
+                    ++green;        // the line's pale green
+            }
+        QVERIFY2(green > 30, qPrintable(QString("%1: %2 green pixels of %3 changed").arg(where).arg(green).arg(changed)));
+    }
+}
+
 /*****************************************************************************
  * a0: plot locking -- start locked, and what holds a layer or an object
  *****************************************************************************/
@@ -2347,8 +2703,8 @@ void Monitor_Test::layersShowTheirLockHeldByThePlot()
             {
                 QCOMPARE(lock->property("lockHold").toString(),
                          own.value(l.id) ? QString("own") : QString());
-                QVERIFY(lock->icon().isNull());
-                QVERIFY(!lock->text().isEmpty());
+                // A drawn padlock, open or closed: not the emoji pair, which look alike.
+                QVERIFY(!lock->icon().isNull() && lock->text().isEmpty());
                 QVERIFY(!lock->toolTip().contains("plot"));
             }
         }
@@ -2408,13 +2764,12 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         panel.reload();
 
         const QString ownBadge = QString::fromUtf8("\xF0\x9F\x94\x92");
-        const QString heldBadge = QString::fromUtf8("\xE2\x86\x91\xF0\x9F\x94\x92");
         auto row = [&](Truss *t) { return objectRow(&panel, "truss", t->id()); };
 
         // Layer open: one locked on its own, the other free.
         QVERIFY(row(mine) != nullptr && row(open) != nullptr);
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
-                 qPrintable(row(mine)->text(0)));
+        QVERIFY2(!row(mine)->text(0).contains(ownBadge), qPrintable(row(mine)->text(0)));
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);      // its own padlock
         QVERIFY2(!row(open)->text(0).contains(ownBadge), qPrintable(row(open)->text(0)));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn));
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::NotHeld));
@@ -2428,8 +2783,8 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         view.addFixture(fx->id(), QPointF(2000, 2000));
         props->setFixtureLayer(fx->id(), lyr);
 
-        // The layer locked: the open one is held by its layer (↑🔒), the other
-        // still shows its own lock -- and says the layer holds it as well.
+        // The layer locked: a muted padlock on what is on it, the bright one
+        // on what has its own lock. The tooltip says what holds each.
         props->setLayerLocked(lyr, true);
         view.refreshItemLayerState();
         doc->resetModified();
@@ -2440,18 +2795,17 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         QCOMPARE(fx->name(), QString("Spot"));
         QVERIFY(!doc->isModified());
         QVERIFY(objectRow(&panel, "fixture", fx->id()) != nullptr);
-        QVERIFY(objectRow(&panel, "fixture", fx->id())->text(0).endsWith(heldBadge));
-        QVERIFY2(row(open)->text(0).endsWith(heldBadge), qPrintable(row(open)->text(0)));
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
-                 qPrintable(row(mine)->text(0)));
+        QVERIFY(!objectRow(&panel, "fixture", fx->id())->text(0).contains(ownBadge));
+        QCOMPARE(row(open)->data(0, Qt::UserRole + 8).toInt(), 2);
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldLayer));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn | ItemLock::HeldLayer));
         QCOMPARE(ItemLock::primaryHold(row(mine)->data(0, Qt::UserRole + 4).toInt()), ItemLock::HeldOwn);
-        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")),
+        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")),
                  qPrintable(row(open)->toolTip(0)));
         QVERIFY(!row(open)->toolTip(0).contains("Locked on its own"));
         QVERIFY(row(mine)->toolTip(0).contains("Locked on its own"));
-        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")));
+        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")));
         QVERIFY(!open->locked());                       // its own lock untouched
 
         // The plot locked as well: named in the tooltip; no badge on every row.
@@ -2474,7 +2828,7 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         // Unlocked again: just as it was.
         view.setLayoutLocked(false);
         panel.reload();
-        QVERIFY(row(mine)->text(0).endsWith(ownBadge));
+        QCOMPARE(row(mine)->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::NotHeld));
         QVERIFY(mine->locked());
         QVERIFY(!open->locked());
@@ -2711,9 +3065,9 @@ void Monitor_Test::secondaryChannelsStillReadLit()
 }
 
 /* "No individual fixtures show up in the side bar": the rendered rows name a
-   placed fixture and every one that is not on the plot -- a staged WLED
-   staff, a patched one never placed -- and each unplaced row can be dragged
-   onto the plot. */
+   placed fixture; every one that is not on the plot -- a staged WLED staff, a
+   patched one never placed -- is in the Inventory, not here (the owner,
+   2026-12-23), and the search here says so and goes there. */
 void Monitor_Test::theSideListNamesEveryFixture()
 {
     QScopedPointer<Doc> doc(new Doc(nullptr));
@@ -2751,22 +3105,34 @@ void Monitor_Test::theSideListNamesEveryFixture()
     for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
         rows.insert((*it)->text(0), *it);
     QVERIFY2(rows.contains("Placed Staff"), "the placed fixture has its row");
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        QCOMPARE(tree->topLevelItem(i)->data(0, Qt::UserRole).toInt(), int(MonitorLayersPanel::NodeLayer));
+    MonitorInventoryPanel *inventory = mon.m_inventoryPanel;
+    inventory->reload();
+    QStringList waiting;
+    for (QTreeWidgetItemIterator it(inventory->tree()); *it != nullptr; ++it)
+        if ((*it)->data(0, Qt::UserRole).isValid())
+            waiting << (*it)->text(0).section("  [", 0, 0);
     for (const char *n : { "Office Staff", "OfficeStaff" })
     {
-        QVERIFY2(rows.contains(n), n);
-        QVERIFY(rows.value(n)->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
+        QVERIFY2(!rows.contains(n), n);
+        QVERIFY2(waiting.contains(n), n);
     }
-    QCOMPARE(rows.value("Office Staff")->data(0, LayersTreeWidget::UnplacedFidRole).toUInt(), staged->id());
-    QVERIFY(!rows.value("Placed Staff")->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
-    // Findable by name.
-    QLineEdit *search = panel->m_search;
-    if (search != nullptr)
-    {
-        search->setText("Office");
-        QApplication::processEvents();
-        QVERIFY(!rows.value("Office Staff")->isHidden());
-        QVERIFY(rows.value("Placed Staff")->isHidden());
-    }
+    // Findable by name from here: the search says where they are.
+    QLabel *elsewhere = panel->findChild<QLabel *>("layersInInventory");
+    QVERIFY(elsewhere != nullptr);
+    QVERIFY(elsewhere->isHidden());
+    mon.m_inventoryAction->setChecked(false);
+    panel->m_search->setText("Office");
+    QVERIFY(rows.value("Placed Staff")->isHidden());
+    QVERIFY(!elsewhere->isHidden());
+    QVERIFY2(elsewhere->text().contains("Office Staff, OfficeStaff"), qPrintable(elsewhere->text()));
+    emit elsewhere->linkActivated("show");
+    QVERIFY(mon.m_inventoryAction->isChecked() && !inventory->isHidden());
+    QCOMPARE(inventory->m_filter->text(), QString("Office"));
+    panel->m_search->clear();
+    QVERIFY(elsewhere->isHidden());
+    mon.m_inventoryAction->setChecked(false);
 }
 
 QTEST_MAIN(Monitor_Test)
@@ -3194,7 +3560,7 @@ void Monitor_Test::mountOnABoomOrATowerTakesTheWholeSelection()
 
 /* "when I select several fixtures and edit fixture properties .. should
    apply to all of them": a real double-click on one of two selected fixtures
-   in a studio group (the case that opened just the one) edits both. */
+   in a Stage Group (the case that opened just the one) edits both. */
 void Monitor_Test::aDoubleClickEditsTheWholeSelection()
 {
     DropRig rig;
@@ -3219,7 +3585,12 @@ void Monitor_Test::aDoubleClickEditsTheWholeSelection()
     rig.gv->scene()->clearSelection();
     rig.item->setSelected(true);
     second->setSelected(true);
-    QVERIFY(rig.gv->createStudioGroupFromSelection() != 0);
+    const quint32 band = rig.gv->newGroupFrom({ { QStringLiteral("fixture"), rig.fxi->id() },
+                                                { QStringLiteral("fixture"), other->id() } }, QStringLiteral("Band"));
+    QVERIFY(band != 0);
+    // Arranged in the Studio, without its window.
+    QObject::disconnect(rig.gv, &MonitorGraphicsView::studioGroupEditRequested, nullptr, nullptr);
+    rig.gv->openStudioGroupForGroup(band);
     rig.item->setSelected(true);
     second->setSelected(true);
 
@@ -4886,33 +5257,28 @@ void Monitor_Test::studioTrussDragBlockedWhenLocked()
     QCOMPARE(after, before);
 }
 
-void Monitor_Test::studioTrussDragBlockedWhenTrussLocked()
+void Monitor_Test::studioTrussDragWorksWhileTheTrussIsLocked()
 {
-    /* "if I have a fixture tied to a truss and the truss is locked in the
-       editor .. I can still move it from the studio view." The dialog's own
-       lock (above) is a throwaway UI toggle; a truss LOCKED (Layers panel,
-       or the truss's own context menu) is saved state, and has to stop a
-       drag here too, even with this view's own lock off. */
+    /* A feature's lock holds it on the stage; its editor is where the lights
+       on it are moved, locked or not ("put LED #3 a bit over, with the
+       fountain locked"). The editor's own lock (above) and Edit Plot are what
+       hold them there. */
     StudioRig rig;
     QVERIFY(rig.build(m_doc));
     rig.view->setLocked(false);
     rig.truss->setLocked(true);
-
     const QVector3D before = rig.pos();
     const QPointF startPx = rig.view->w2s(before);
-    QVERIFY2(rig.view->dragFixtureTo(rig.fxi->id(), startPx + QPointF(0.0, rig.view->m_scale)) == false,
-             "dragFixtureTo() moved a fixture mounted on a locked truss");
-    const QVector3D afterDirect = rig.pos();
-    QCOMPARE(afterDirect, before);
+    const QVector3D after = rig.dragTo(startPx + QPointF(0.0, rig.view->m_scale));
+    QVERIFY2(!qFuzzyCompare(after.z(), before.z()), "a light on a locked truss did not move in its editor");
+    QVERIFY(rig.truss->locked());
 
-    const QVector3D afterMouse = rig.dragTo(startPx + QPointF(0.0, rig.view->m_scale));
-    QCOMPARE(afterMouse, before);
-
-    // Unlocking the truss (not this view) lets the same drag through.
-    rig.truss->setLocked(false);
-    const QVector3D afterUnlocked = rig.dragTo(startPx + QPointF(0.0, rig.view->m_scale));
-    QVERIFY2(!qFuzzyCompare(afterUnlocked.z(), before.z()),
-             "unlocking the truss did not free the fixture it carries");
+    // Plot Locked freezes editors too.
+    m_doc->monitorProperties()->setLayoutLocked(true);
+    const QVector3D held = rig.pos();
+    const QVector3D frozen = rig.dragTo(rig.view->w2s(held) + QPointF(0.0, rig.view->m_scale));
+    m_doc->monitorProperties()->setLayoutLocked(false);
+    QCOMPARE(frozen, held);
 }
 
 void Monitor_Test::studioTrussDragInEveryPlane()
@@ -8305,9 +8671,8 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QVERIFY(panel.m_tree->currentItem() == rowFor(QStringLiteral("fixture"), spot->id()));
         }
 
-        // Laid out the same way every time (the canon, 2026-11-03): the
-        // plot's own on top, ending with Remove from View; then the fixture's
-        // own menu, its editor first.
+        // Laid out the same way every time: the plot's own on top, then the
+        // fixture's own menu, its editor first, and taking it off the plot last.
         auto kindStart = [](QMenu *m) {
             const QList<QAction *> acts = m->actions();
             for (int i = 0; i + 1 < acts.size(); ++i)
@@ -8319,7 +8684,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QMenu m;
             view.buildItemMenu(&m, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
             QCOMPARE(kindStart(&m), QStringLiteral("Fixture Properties…"));
-            QVERIFY(ContextMenu::contextItems(&m).last() == QStringLiteral("Remove from View"));
+            QCOMPARE(m.actions().last()->text(), QStringLiteral("Remove from Plot"));
         }
 
         // ...and deleting comes last in the list too, after its own sections.
@@ -8330,7 +8695,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QMenu f;
             panel.buildContextMenu(&f, rowFor(QStringLiteral("fixture"), spot->id()));
             QCOMPARE(kindStart(&f), QStringLiteral("Fixture Properties…"));
-            QVERIFY(ContextMenu::contextItems(&f).last() == QStringLiteral("Remove from View"));
+            QCOMPARE(f.actions().last()->text(), QStringLiteral("Remove from Plot"));
         }
 
         // Edit on a target, from the list, reaches its editor.
@@ -8363,7 +8728,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
         {
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Mounting && Masking > Mount on > Tower > Tower > Top of Tower"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Facing > Mount on > Tower > Tower > Top of Tower"));
             QVERIFY2(a != nullptr, "the fixture's row cannot mount it on a tower");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, tower->id());
@@ -8373,7 +8738,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             panel.reload();
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Unmount from “Tower”"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Facing > Unmount from “Tower”"));
             QVERIFY2(a != nullptr, "the fixture's row cannot unmount it");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, Tower::invalidId());
@@ -11135,7 +11500,7 @@ void Monitor_Test::aFollowSpotAimsAtTheSubjectNotTheFloor()
        deck, chest at 0.5 + 1.4. */
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
     fx->setName("followspot");
-    fx->setScriptPath("Palettes/Effect/Position/Followspot/");
+    fx->setScriptPath("followspot");     // as shows save it; its library folder is another field
     QVERIFY(doc->addPalette(fx));
     scene->addPalette(fx->id());
     v.setActiveScene(Function::invalidId());
@@ -11339,6 +11704,7 @@ void Monitor_Test::theReachOverlayShadesWhereASpotCannotAim()
 void Monitor_Test::onlyTheTargetsTheCueUsesAreDrawn()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     StageTarget *a = props->addStageTarget();
     a->setName("A");
@@ -11426,6 +11792,7 @@ void Monitor_Test::onlyTheTargetsTheCueUsesAreDrawn()
 void Monitor_Test::theFollowSpotIsDrawnOnThePlot()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Fixture *a = makeMover(doc, 14.0, 0, "AT1", QVector3D(1.0f, 1.0f, 4.0f));
     Fixture *b = makeMover(doc, 14.0, 8, "AT2", QVector3D(6.0f, 1.0f, 4.0f));
@@ -11506,7 +11873,7 @@ void Monitor_Test::theFollowSpotIsDrawnOnThePlot()
 }
 
 /* The plot turned ("this doesn't look right", 2026-11-08). One show at all
-   four quarter turns: two targets, one moved in a blocking (its "(Default)"
+   four quarter turns: two targets, one moved in a blocking (its "(home)"
    ghost), a follow spot on the other. Every label reads upright and in the
    targets' size, and the follow spot's ring, lines and label sit on its
    subject. QLC_SHOT_DIR set: a picture at each turn. */
@@ -11637,13 +12004,13 @@ void Monitor_Test::plotTextStaysUprightAtEveryTurn()
                 QVERIFY2(qAbs(screenTurn(view, nameLabel)) < 0.5,
                          qPrintable(QStringLiteral("%1: a target's name turned %2").arg(at).arg(screenTurn(view, nameLabel))));
 
-                // The blocking's "(Default)" ghost: upright, and as big as a target's name.
+                // The blocking's "(home)" ghost: upright, and as big as a target's name.
                 QGraphicsSimpleTextItem *ghost = nullptr;
                 for (QGraphicsItem *g : view.blockingGhostItems())
                     if (g->data(0).toString() == QLatin1String("ghostLabel"))
                         ghost = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(g);
                 QVERIFY2(ghost != nullptr, qPrintable(at));
-                QCOMPARE(ghost->text(), QString("Performers row 7 (Default)"));
+                QCOMPARE(ghost->text(), QString("Performers row 7 (home)"));
                 QCOMPARE(ghost->font(), TargetItem::labelFont());
                 QVERIFY2(qAbs(screenTurn(view, ghost)) < 0.5,
                          qPrintable(QStringLiteral("%1: the ghost label turned %2").arg(at).arg(screenTurn(view, ghost))));
@@ -15057,6 +15424,80 @@ void Monitor_Test::everyColourModelTheEngineDefinesIsRead()
     delete doc;
 }
 
+void Monitor_Test::aCmyMoverIsDrawnThroughItsWheelInBothViews()
+{
+    /* A real one: the Rivale's wheel is Open (white) at 0, so the plot took
+       the wheel for the colour and drew its cyan white; the rig view read the
+       flags alone, so a red slot there was drawn white. */
+    Doc *doc = new Doc(this);
+    QVERIFY(doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR)));
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef("Ayrton", "Rivale Profile");
+    QVERIFY(def != nullptr);
+    QLCFixtureMode *mode = def->mode("Standard");
+    QVERIFY(mode != nullptr);
+    Fixture *fx = new Fixture(doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc->addFixture(fx));
+
+    auto channelOf = [&](const char *name) {
+        for (quint32 c = 0; c < fx->channels(); ++c)
+            if (mode->channel(c)->name() == QLatin1String(name))
+                return c;
+        return QLCChannel::invalid();
+    };
+    const quint32 cyan = channelOf("Cyan");
+    const quint32 dimmer = channelOf("Dimmer");
+    const quint32 wheel = channelOf("Color Wheel");
+    QVERIFY(cyan != QLCChannel::invalid());
+    QVERIFY(dimmer != QLCChannel::invalid());
+    QVERIFY(wheel != QLCChannel::invalid());
+    int red = -1;
+    for (int v = 0; v < 256 && red < 0; ++v)
+    {
+        const QLCCapability *cap = mode->channel(wheel)->searchCapability(uchar(v));
+        const QColor c = QLCPalette::capabilityColour(cap);
+        if (c.isValid() && c.red() > 200 && c.green() < 60 && c.blue() < 60)
+            red = v;
+    }
+    QVERIFY(red > 0);
+
+    // Gone before the Doc: its destructor asks the Doc for the fixture.
+    QScopedPointer<MonitorFixtureItem> held(new MonitorFixtureItem(doc, fx->id()));
+    MonitorFixtureItem &item = *held;
+    auto both = [&](int cyanValue, int wheelValue, QColor *plot, QColor *rig) {
+        QByteArray v(int(fx->channels()), 0);
+        v[int(dimmer)] = char(255);
+        v[int(cyan)] = char(cyanValue);
+        v[int(wheel)] = char(wheelValue);
+        fx->setChannelValues(v);
+        item.slotUpdateValues();
+        *plot = item.m_heads.first()->m_color;
+        uchar dim = 0;
+        return fixtureLiveState(fx, v, *rig, dim);
+    };
+    QColor plot, rig;
+
+    // Cyan flag in, wheel open: cyan.
+    QVERIFY(both(255, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() < 20 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, wheel open: white.
+    QVERIFY(both(0, 0, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 235 && c.green() > 235 && c.blue() > 235, qPrintable(c.name()));
+    // Flags out, the red slot: red.
+    QVERIFY(both(0, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.red() > 200 && c.green() < 60 && c.blue() < 60, qPrintable(c.name()));
+    // Cyan behind red: next to nothing gets through.
+    QVERIFY(both(255, red, &plot, &rig));
+    for (const QColor &c : { plot, rig })
+        QVERIFY2(c.value() < 60, qPrintable(c.name()));
+
+    held.reset();
+    delete doc;
+}
+
 void Monitor_Test::pixelBarDrawsEachPixelInItsOwnColour()
 {
     /* A pixel bar is not one colour. Reducing every head to a single
@@ -15326,11 +15767,8 @@ void Monitor_Test::aLightFootprintSaysWhoseItIs()
         // The fixture's own entry, with nothing selected.
         QMenu fixMenu;
         view.buildItemMenu(&fixMenu, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
-        QAction *act = nullptr;
-        // Top level, as the first thing the plot adds (UX review).
-        foreach (QAction *a, fixMenu.actions())
-            if (a->text().contains(QStringLiteral("Light Footprint")))
-                act = a;
+        // First in Mounting & Facing: the top keeps the light's lock (UX-80).
+        QAction *act = menuAction(&fixMenu, QStringLiteral("Mounting && Facing > Show Light Footprint"));
         QVERIFY2(act != nullptr, "a fixture offers no way to show where its light lands");
         QVERIFY(act->isCheckable() && !act->isChecked());
         act->trigger();
@@ -16703,6 +17141,40 @@ void Monitor_Test::inventoryPanelListsEveryFixtureNotOnThePlot()
     QCOMPARE(inventoryLeaves(panel), 0);
 }
 
+/* Reported 2026-12-23: placed lights were still listed. A show opening empties
+ * the plot, then fills it; a dialog in between let the list be made while the
+ * plot was empty, and nothing made it again. */
+void Monitor_Test::theInventoryFollowsThePlotBeingRefilled()
+{
+    FixtureCleanup cleanup(m_doc);
+    Fixture *placed = stagedFixture(m_doc, "AT1-3z", &cleanup);
+    Fixture *waiting = stagedFixture(m_doc, "Spare", &cleanup);
+    QVERIFY(placed != nullptr && waiting != nullptr);
+
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    MonitorInventoryPanel *panel = rig.mon->m_inventoryPanel;
+    rig.gv->addFixture(placed->id(), QPointF(0, 0));
+    m_doc->monitorProperties()->setFixturePosition(placed->id(), 0, 0, QVector3D(0, 0, 0));
+    QTRY_COMPARE(inventoryLeaves(panel), 1);
+
+    // The list made while the plot is empty: both wait.
+    rig.gv->clearFixtures();
+    QTRY_COMPARE(inventoryLeaves(panel), 2);
+
+    // The plot filled again: the list follows without being asked.
+    rig.mon->fillGraphicsView();
+    QVERIFY(rig.gv->fixturesID().contains(placed->id()));
+    QStringList names;
+    QTRY_COMPARE(inventoryLeaves(panel), 1);
+    inventoryLeaves(panel, &names);
+    QCOMPARE(names, QStringList() << QStringLiteral("Spare"));
+
+    // Taken off the plot by any path: it waits again.
+    QVERIFY(rig.gv->removeFixture(placed->id()));
+    QTRY_COMPARE(inventoryLeaves(panel), 2);
+}
+
 void Monitor_Test::addFixtureAddsToTheInventoryAndPlacesAtTheClick()
 {
     FixtureCleanup cleanup(m_doc);
@@ -17217,6 +17689,212 @@ void Monitor_Test::addToInventoryFromTheStudioShowsTheNewFixture()
     rig.mon->m_inventoryAction->setChecked(false);
 }
 
+void Monitor_Test::theInventoryListsWhatAddToInventoryMade()
+{
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    QSet<quint32> before;
+    foreach (Fixture *f, m_doc->fixtures())
+        before << f->id();
+    auto listed = [&rig]() {
+        QStringList names;
+        inventoryLeaves(rig.mon->m_inventoryPanel, &names);
+        return names;
+    };
+    const int had = listed().size();
+
+    auto add = [&](const QString &name, int amount) {
+        driveDialog([name, amount](QWidget *w) {
+            QLineEdit *edit = w->findChild<QLineEdit *>("m_nameEdit");
+            QSpinBox *spin = w->findChild<QSpinBox *>("m_amountSpin");
+            if (edit == nullptr || spin == nullptr)
+                return false;
+            edit->selectAll();
+            QTest::keyClicks(edit, name);
+            spin->setValue(amount);
+            return true;
+        });
+        rig.mon->slotAddToInventory();
+        foreach (Fixture *f, m_doc->fixtures())
+            if (!before.contains(f->id()) && !cleanup.ids.contains(f->id()))
+                cleanup.ids << f->id();
+        QCoreApplication::processEvents();
+    };
+
+    add("Mover", 3);
+    QCOMPARE(cleanup.ids.size(), 3);
+    QCOMPARE(listed().size(), had + 3);
+
+    // Again, with the Inventory open already: the list keeps up.
+    add("Par", 2);
+    QCOMPARE(cleanup.ids.size(), 5);
+    QCOMPARE(listed().size(), had + 5);
+    QVERIFY(listed().contains("Par #2"));
+
+    // One deleted (from the Fixtures tab, say) is not listed any more.
+    const quint32 gone = cleanup.ids.takeLast();
+    const QString name = m_doc->fixture(gone)->name();
+    QVERIFY(m_doc->deleteFixture(gone));
+    QCoreApplication::processEvents();
+    QCOMPARE(listed().size(), had + 4);
+    QVERIFY(!listed().contains(name));
+    rig.mon->m_inventoryAction->setChecked(false);
+}
+
+namespace
+{
+QTreeWidgetItem *layersRow(MonitorLayersPanel &panel, const QString &name);     // below
+}
+
+/* The owner, 2026-12-23: "FGs and Not on plot .. would think those should be on
+ * the other side in inventory?" */
+void Monitor_Test::aFixtureGroupAcrossLayersIsInTheInventory()
+{
+    QScopedPointer<Doc> doc(new Doc(this));
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 towers = props->addLayer("Towers");
+    const quint32 trusses = props->addLayer("Trusses");
+    auto light = [&](const char *name, quint32 addr, quint32 layer) {
+        Fixture *f = new Fixture(doc.data());
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(addr);
+        doc->addFixture(f);
+        if (layer != 0)
+        {
+            props->setFixturePosition(f->id(), 0, 0, QVector3D(2000 + 1000 * addr, 3000, 0));
+            props->setFixtureLayer(f->id(), layer);
+        }
+        return f->id();
+    };
+    const quint32 l1 = light("Lantern 1", 0, towers);
+    const quint32 l2 = light("Lantern 2", 1, trusses);
+    const quint32 par = light("Par", 2, towers);
+    const quint32 spare = light("LM70 #1", 3, 0);
+    auto group = [&](const char *name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(doc.data());
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (quint32 id, ids)
+            g->assignFixture(id);
+        return g;
+    };
+    FixtureGroup *lanterns = group("Lanterns", { l1, l2 });
+    FixtureGroup *local = group("Tower Pars", { par });
+
+    InventoryRig rig;
+    QVERIFY(rig.build(doc.data()));
+    MonitorLayersPanel *layers = rig.mon->m_layersPanel;
+    MonitorInventoryPanel *inventory = rig.mon->m_inventoryPanel;
+    auto row = [inventory](const QString &name) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(inventory->tree()); *it != nullptr; ++it)
+            if ((*it)->text(0) == name)
+                return *it;
+        return nullptr;
+    };
+    auto pickedOnPlot = [&rig]() {
+        QSet<quint32> ids;
+        for (const QPair<QString, quint32> &o : rig.gv->selectedMapObjects())
+            ids.insert(o.second);
+        return ids;
+    };
+    layers->reload();
+    QTRY_COMPARE(inventoryLeaves(inventory), 1);    // once the plot is filled
+    QVERIFY(row("Lanterns") != nullptr);
+
+    // Plot layers: layers, and nothing else. The local group keeps its row there.
+    for (int i = 0; i < layers->m_tree->topLevelItemCount(); ++i)
+        QCOMPARE(layers->m_tree->topLevelItem(i)->data(0, Qt::UserRole).toInt(),
+                 int(MonitorLayersPanel::NodeLayer));
+    QVERIFY(layersRow(*layers, "Lanterns") == nullptr);
+    QVERIFY(layersRow(*layers, "Tower Pars") != nullptr);
+    QVERIFY(row("Tower Pars") == nullptr);
+    QCOMPARE(row("Lanterns")->parent()->text(0), QString("Fixture Groups (1)"));
+    QCOMPARE(row("Lanterns")->childCount(), 2);
+    // A light of a group is not one waiting to be placed.
+    QStringList waiting;
+    QCOMPARE(inventoryLeaves(inventory, &waiting), 1);
+    QCOMPARE(waiting, QStringList() << "LM70 #1");
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        rig.parent.resize(1400, 700);
+        rig.mon->resize(1400, 700);
+        rig.mon->m_inventoryAction->setChecked(true);
+        rig.parent.show();
+        row("Lanterns")->setExpanded(true);
+        row("Lanterns")->setSelected(true);
+        layers->m_search->setText("Lan");
+        QTest::qWait(200);
+        QVERIFY(rig.parent.grab().save(shots + "/inventory-groups.png"));
+        layers->m_search->clear();
+        inventory->tree()->clearSelection();
+    }
+
+    // Picked here, picked on the plot; picked elsewhere, not here any more.
+    row("Lanterns")->setSelected(true);
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ l1, l2 }));
+    rig.gv->selectMapItem("fixture", par);
+    QVERIFY(!row("Lanterns")->isSelected());
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ par }));
+    layers->selectFixtureGroups({ lanterns->id(), local->id() });
+    QVERIFY(row("Lanterns")->isSelected());
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ l1, l2, par }));
+
+    // The row's menu is a fixture group's, and its Rename types over it here.
+    {
+        QMenu menu;
+        inventory->buildContextMenu(&menu, row("Lanterns"));
+        QAction *rename = menu.findChild<QAction *>("ctxRename");
+        QVERIFY(rename != nullptr);
+        QMenu inLayers;
+        layers->buildContextMenu(&inLayers, layersRow(*layers, "Tower Pars"));
+        QVERIFY(inLayers.findChild<QAction *>("ctxRename") != nullptr);
+        // One waiting has no plot menu.
+        QMenu none;
+        inventory->buildContextMenu(&none, row("LM70 #1"));
+        QVERIFY(none.isEmpty());
+    }
+    row("Lanterns")->setText(0, "House Lanterns");
+    QCOMPARE(lanterns->name(), QString("House Lanterns"));
+    QTRY_VERIFY(row("House Lanterns") != nullptr);
+
+    // The search in Plot layers finds it over here.
+    layers->m_search->setText("house lan");
+    QVERIFY(layers->findChild<QLabel *>("layersInInventory")->text().contains("House Lanterns"));
+    layers->m_search->clear();
+
+    // A waiting light dropped on the group joins it.
+    inventory->tree()->clearSelection();
+    row("LM70 #1")->setSelected(true);
+    emit inventory->tree()->droppedOnGroup(lanterns->id(), true);
+    QTRY_VERIFY(lanterns->fixtureList().contains(spare));
+    QVERIFY(!rig.gv->fixturesID().contains(spare));
+
+    // Dropped on a layer: a light still waiting is refused and says so...
+    QTreeWidgetItem *trussRow = layersRow(*layers, "Trusses");
+    layers->m_tree->clearSelection();
+    layersRow(*layers, "Par")->setSelected(true);       // not what is dragged
+    const QPointF at = layers->m_tree->visualItemRect(trussRow).center();
+    auto drop = [&](const QList<quint32> &ids) {
+        QScopedPointer<QMimeData> mime(InventoryTree::fixtureMime(ids));
+        QDropEvent e(at, Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        layers->m_tree->dropEvent(&e);
+    };
+    drop({ spare });
+    QVERIFY2(layers->m_hint->text().contains("Not on the plot yet"), qPrintable(layers->m_hint->text()));
+    // ...and the group's lights go there: all on one layer, it is in the list.
+    drop({ l1, l2 });
+    QCOMPARE(props->fixtureLayer(l1), trusses);
+    QCOMPARE(props->fixtureLayer(l2), trusses);
+    QCOMPARE(props->fixtureLayer(par), towers);
+    QTRY_VERIFY(layersRow(*layers, "House Lanterns") != nullptr);
+    QTRY_VERIFY(row("House Lanterns") == nullptr);
+    QVERIFY(row("Fixture Groups (1)") == nullptr);
+}
+
 void Monitor_Test::aDropOnALockedPlotIsRefused()
 {
     FixtureCleanup cleanup(m_doc);
@@ -17486,6 +18164,61 @@ QTreeWidgetItem *layersRow(MonitorLayersPanel &panel, const QString &name)
 }
 } // namespace
 
+/* "if I move something it goes.. then move something else I lose the first
+   move": a dragged layer traded places with the one it was dropped on. */
+void Monitor_Test::aDraggedLayerGoesWhereItIsDropped()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    MonitorProperties *props = owner->monitorProperties();
+    QHash<QString, quint32> id;
+    int n = 0;
+    for (const char *name : { "House", "Stage", "Steps", "Lights", "Fly", "People" })
+    {
+        id.insert(name, props->addLayer(name));
+        props->setLayerOrder(id.value(name), ++n);
+    }
+    props->setLayerOrder(MonitorProperties::defaultLayerId, 7);
+    const quint32 a = props->nextGroupId();
+    props->createGroup(a, "Rig A", id.value("Steps"), 0);
+    MonitorGraphicsView view(owner.data());
+    MonitorLayersPanel panel(owner.data(), &view);
+    panel.reload();
+    LayersTreeWidget *tree = panel.m_tree;
+    auto list = [&]() {
+        QStringList out;
+        foreach (const MonitorProperties::MonitorLayer &l, props->layers())
+            if (l.name != "Stage Lines")        // the panel's own, last at first
+                out << l.name;
+        return out.join(' ');
+    };
+    // As dropEvent() hands it over: on a row, or on the line above or below it.
+    enum Where { On, Above, Below };
+    auto drag = [&](const QString &name, const QString &to, Where where) {
+        QTreeWidgetItem *at = to.isEmpty() ? nullptr : layersRow(panel, to);
+        tree->rememberDropLine(at, where == Above, where == Below);
+        emit tree->itemsDropped({ layersRow(panel, name) }, at);
+    };
+    QCOMPARE(list(), QString("House Stage Steps Lights Fly People Default"));
+    drag("Fly", "House", On);                       // up, onto a row
+    QCOMPARE(list(), QString("Fly House Stage Steps Lights People Default"));
+    drag("People", "Stage", On);                    // the first move is kept
+    QCOMPARE(list(), QString("Fly House People Stage Steps Lights Default"));
+    drag("House", "Lights", On);                    // down, onto a row
+    QCOMPARE(list(), QString("Fly People Stage Steps Lights House Default"));
+    drag("Fly", "Steps", Above);                    // on a line: there, whichever way it came
+    QCOMPARE(list(), QString("People Stage Fly Steps Lights House Default"));
+    drag("House", "People", Below);
+    QCOMPARE(list(), QString("People House Stage Fly Steps Lights Default"));
+    drag("Lights", "Rig A", Below);                 // under the last thing in Steps
+    QCOMPARE(list(), QString("People House Stage Fly Steps Lights Default"));
+    drag("Default", "Rig A", Below);
+    QCOMPARE(list(), QString("People House Stage Fly Steps Default Lights"));
+    drag("Stage", QString(), On);                   // below them all
+    QCOMPARE(list(), QString("People House Fly Steps Default Lights Stage"));
+    drag("Fly", "Fly", On);
+    QCOMPARE(list(), QString("People House Fly Steps Default Lights Stage"));
+}
+
 void Monitor_Test::aFixtureOnATowerIsListedUnderThatTower()
 {
     Doc *doc = new Doc(this);
@@ -17699,8 +18432,8 @@ void Monitor_Test::draggingATargetAnnouncesTheMove()
 /* Blocking (docs/design/BLOCKING.md): with a blocking set picked in the
    Studio, a drag moves the target in that set -- its Default place stays,
    drawn as a ghost -- and Undo puts the set back. With the cue in edit
-   picked, the drag goes into that cue's blocking; in Default, it moves
-   the target itself as it always did. */
+   shown the set is never what a drag moves (aDragMovesTheHomeUnlessRecording);
+   in Default, it moves the target itself as it always did. */
 void Monitor_Test::draggingATargetInABlockingLeavesDefault()
 {
     Doc *doc = new Doc(this);
@@ -17782,7 +18515,7 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
         QCOMPARE(BlockingView::saveActionText(), QString("Save Positions as Blocking\u2026"));
         u->clearBlocked(apron);
 
-        // The cue in edit: its blocking is what a drag moves.
+        // The cue in edit: its blocking is shown, and a drag never writes it.
         ShowTreeController *st = doc->showTree();
         const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
         const quint32 c1 = st->addCue(listId, -1, "One");
@@ -17794,12 +18527,19 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
         QVERIFY(!bv->editsSet());
         st->pickCue(c2);
         QCOMPARE(bv->blocking(), apron);
+        QVERIFY(!bv->editsSet());
         view.blockingChanged();
         ti = view.m_targetItems.value(t->id(), nullptr);
         ti->setPos(ti->pos() + QPointF(view.m_cellPixels, 0));
         view.slotTargetMoved(ti);
-        QVERIFY(t->isBlockedIn(apron));
-        QVERIFY(qAbs(t->x() - 2.0f) < 0.01f);
+        QVERIFY(!t->isBlockedIn(apron));
+        QVERIFY(qAbs(t->x() - 3.0f) < 0.05f);
+        // A set picked for a job goes with the next cue picked.
+        bv->setPick(apron);
+        QVERIFY(bv->editsSet());
+        QCOMPARE(bv->bannerText(), QString("Moving targets in: Apron number, for the cue that uses it"));
+        st->pickCue(c1);
+        QCOMPARE(bv->pick(), BlockingView::followCue());
 
         // Default: the drag moves the target itself.
         bv->setPick(MonitorProperties::defaultBlocking());
@@ -17814,6 +18554,223 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
     delete doc;
     // The views' blocking went with the Doc.
     QVERIFY(!BlockingScope::active());
+}
+
+/* A mark dragged on the plot: the moves that go to it go with it, in one
+   undo step, and the plot says in which cues. */
+void Monitor_Test::aMarkTakesItsMovesAlong()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    auto add = [props](const char *name, StageTarget::Kind kind, float x) {
+        StageTarget *t = props->addStageTarget();
+        t->setName(name);
+        t->setKind(kind);
+        t->setPosition(QVector3D(x, 2.0f, 0.0f));
+        return t;
+    };
+    StageTarget *ann = add("Announcer", StageTarget::Kind::Person, 1);
+    StageTarget *podium = add("Podium", StageTarget::Kind::None, 5);
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Speech");
+    const quint32 c3 = st->addCue(list, 1, "Bows");
+    QVERIFY(st->moveTargetTo(c2, ann->id(), podium->position()));
+    QVERIFY(st->moveTargetTo(c3, ann->id(), QVector3D(8, 2, 0)));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        view.updateTargets();
+        QSignalSpy told(&view, &MonitorGraphicsView::notice);
+        auto x = [&](quint32 cue) { return qRound(ann->positionIn(st->cueBlocking(cue)).x()); };
+        TargetItem *ti = view.m_targetItems.value(podium->id(), nullptr);
+        ti->setPos(ti->pos() + QPointF(view.m_cellPixels, 0));
+        view.slotTargetMoved(ti);
+        QCOMPARE(qRound(podium->x()), 6);
+        QCOMPARE(x(c1), 1);
+        QCOMPARE(x(c2), 6);
+        QCOMPARE(x(c3), 8);
+        QCOMPARE(told.count(), 1);
+        QVERIFY2(told.first().first().toString().contains("Announcer in 2."), qPrintable(told.first().first().toString()));
+        view.undoLastMove();
+        QCOMPARE(qRound(podium->x()), 5);
+        QCOMPARE(x(c2), 5);
+    }
+    delete doc;
+}
+
+/* The owner's case (2026-12-24): a target dragged while a cue showed was
+   recorded in the cue's blocking, for 22 cues, when it was its home they
+   meant to move. A drag moves the home whatever cue is open; one the cue
+   already moves does nothing until the person says which; Record Moves in
+   Cue records it, for that cue on, and says so over the plot. */
+void Monitor_Test::aDragMovesTheHomeUnlessRecording()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = props->addStageTarget();
+    t->setName("Announcer");
+    t->setPosition(QVector3D(2.0f, 2.0f, 0.0f));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Solo Start");
+    st->addCue(list, 1, "Bows");
+    BlockingView *bv = BlockingView::of(doc);
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        view.updateTargets();
+        connect(bv, &BlockingView::changed, &view, &MonitorGraphicsView::blockingChanged);
+        auto drag = [&](double across) {
+            TargetItem *ti = view.m_targetItems.value(t->id(), nullptr);
+            ti->setPos(ti->pos() + QPointF(view.m_cellPixels * across, 0));
+            view.slotTargetMoved(ti);
+        };
+        auto x = [&](quint32 cue) { return qRound(t->positionIn(st->cueBlocking(cue)).x()); };
+
+        // A cue is open: a drag is its home, and no cue knows of it.
+        st->pickCue(c2);
+        drag(1);
+        QCOMPARE(qRound(t->x()), 3);
+        QVERIFY(props->blockingSets().isEmpty() && !st->isRecordingMoves());
+        QVERIFY(bv->bannerText().isEmpty());
+
+        // Recording: the cue, not the home; the bar says which and how many.
+        view.setLayoutLocked(true);
+        QVERIFY(!view.itemDraggable(view.m_targetItems.value(t->id())));
+        QVERIFY(view.startRecordingMoves({ t->id() }));
+        QVERIFY(view.itemDraggable(view.m_targetItems.value(t->id())));     // the plot's lock is for homes
+        view.setLayoutLocked(false);
+        QCOMPARE(bv->bannerText(), QString("RECORDING MOVES IN 2 Solo Start: changes 2 cues, 2 to 3"));
+        drag(2);
+        QCOMPARE(qRound(t->x()), 3);
+        QCOMPARE(x(c1), 3);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(view.m_blockingGhosts.size(), 3);
+        // One step, the plot's and the tree's.
+        view.undoLastMove();
+        QCOMPARE(x(c2), 3);
+        QVERIFY(st->cueTargetMoves(c2).isEmpty());
+        view.redoLast();
+        QCOMPARE(x(c2), 5);
+        // Undone in the tree: the plot's step is gone, not a second undo.
+        QVERIFY(st->undo());
+        view.undoLastMove();                // the home's, before it
+        QCOMPARE(qRound(t->x()), 2);
+        drag(3);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(qRound(t->x()), 2);
+
+        // Done. The cue moves it: a drag changes nothing, and asks.
+        bv->done();
+        QVERIFY(!st->isRecordingMoves() && bv->bannerText().isEmpty());
+        const int steps = st->undoDepth();
+        drag(1);
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 5);
+        QCOMPARE(st->undoDepth(), steps);
+        QVERIFY(view.m_moveAsk != nullptr);
+        auto pick = [&](const char *name) {
+            QAction *a = view.m_moveAsk->findChild<QAction *>(name);
+            QVERIFY2(a != nullptr, name);
+            a->trigger();
+        };
+        QVERIFY(view.m_moveAsk->findChild<QAction *>("targetMoveAskText")->text().contains("2 Solo Start"));
+        // Its home, where it was dropped; the cue keeps its own place.
+        pick("targetMoveHome");
+        QCOMPARE(qRound(t->x()), 6);
+        QCOMPARE(x(c1), 6);
+        QCOMPARE(x(c2), 5);
+        view.undoLastMove();
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 5);
+        // Or the cue.
+        drag(2);
+        pick("targetMoveRecord");
+        QCOMPARE(qRound(t->x()), 2);
+        QCOMPARE(x(c2), 7);
+
+        // In a cue before the move it is at home: a drag is the home's again.
+        st->pickCue(c1);
+        view.updateTargets();
+        drag(1);
+        QCOMPARE(qRound(t->x()), 3);
+        QCOMPARE(x(c2), 7);
+
+        // A line's points, the same way.
+        StageTarget *l = props->addStageTarget();
+        l->setName("Front Row");
+        l->setKind(StageTarget::Kind::Line);
+        l->setPosition(QVector3D(4, 4, 0));
+        l->setLinePoints({ QVector3D(-1, 0, 0), QVector3D(1, 0, 0) });
+        st->pickCue(c2);
+        view.updateTargets();
+        auto pull = [&]() {
+            TargetItem *ti = view.m_targetItems.value(l->id(), nullptr);
+            view.slotLineHandleMoved(ti, 1, ti->mapToScene(ti->lineHandle(1)) + QPointF(view.m_cellPixels, 0),
+                                     Qt::NoModifier);
+            view.slotLineHandleReleased(ti, 1);
+        };
+        QVERIFY(st->setRecordingMoves(true));
+        pull();
+        const quint32 set = st->cueBlocking(c2);
+        QCOMPARE(qRound(l->linePointsIn(set).at(1).x()), 2);
+        QCOMPARE(l->linePoints().at(1), QVector3D(1, 0, 0));
+        st->setRecordingMoves(false);
+        QSignalSpy told(&view, &MonitorGraphicsView::notice);
+        pull();                             // moved in the cue, not recording: refused
+        QCOMPARE(told.count(), 1);
+        QCOMPARE(qRound(l->linePointsIn(set).at(1).x()), 2);
+        QCOMPARE(l->linePoints().at(1), QVector3D(1, 0, 0));
+    }
+    delete doc;
+}
+
+/* The switch itself: off with no cue to record in, on with one, and off
+   again with another cue, Done, another tab, or Operate. */
+void Monitor_Test::recordMovesInCueTurnsItselfOff()
+{
+    Doc *doc = new Doc(this);
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = doc->monitorProperties()->addStageTarget();
+    t->setName("Announcer");
+    Monitor *mon = new Monitor(nullptr, doc);
+    mon->show();
+    QToolButton *btn = mon->findChild<QToolButton *>("recordMovesButton");
+    QWidget *bar = mon->findChild<QWidget *>("blockingBar");
+    QVERIFY(btn != nullptr && bar != nullptr);
+    QVERIFY(!btn->isEnabled() && !btn->isChecked() && bar->isHidden());
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Solo");
+    st->pickCue(c1);
+    QVERIFY(btn->isEnabled());
+    auto on = [&]() { btn->click(); return st->isRecordingMoves() && btn->isChecked() && !bar->isHidden(); };
+    QVERIFY(on());
+    QCOMPARE(mon->findChild<QLabel *>("blockingBanner")->text(),
+             QString("RECORDING MOVES IN 1 Opening: changes 2 cues, 1 to 2"));
+    auto off = [&]() { return !st->isRecordingMoves() && !btn->isChecked() && bar->isHidden(); };
+    mon->findChild<QPushButton *>("blockingDone")->click();
+    QVERIFY(off());
+    QVERIFY(on());
+    st->pickCue(c2);
+    QVERIFY(off());
+    QVERIFY(on());
+    mon->hide();                            // another tab
+    QVERIFY(off());
+    mon->show();
+    QVERIFY(on());
+    doc->setMode(Doc::Operate);
+    QVERIFY(off() && !btn->isEnabled());
+    doc->setMode(Doc::Design);
+    delete mon;
+    delete doc;
 }
 
 /* A drop that sets off a redraw of the plot -- a listener of targetMoved,
@@ -18735,6 +19692,75 @@ void Monitor_Test::colouredLightTakesOverAGreySurface()
     ZRaster::composeLight(frame, lightOf(qRgb(0, 0, 200)), QPoint(5, 0));
     ZRaster::composeLight(frame, QImage(), QPoint(0, 0));
     QCOMPARE(frame.pixel(0, 0), cyc);
+}
+
+/* "The vibration is VERY subtle .. but its there": the GPU's depth range was
+   each frame's own span, light included, so a light coming and going moved it
+   and surfaces that touch swapped places from frame to frame. It holds still
+   now: a frame that fits is drawn over the range the last one had. */
+void Monitor_Test::changingLightDoesNotMoveTheDepthRange()
+{
+    RhiRaster r;
+    r.keepDepthRange(15.12f, 1.68f);        // a rig, and light inside it
+    const float zNear = r.m_zNear, zFar = r.m_zFar;
+    QVERIFY(zNear > 31.0f && zFar < -14.0f);
+    // Light landing nearer and farther than anything solid.
+    for (float light : { 16.25f, 16.32f, 15.12f, 18.0f, 24.5f, 16.0f })
+    {
+        r.keepDepthRange(light, 1.68f);
+        QCOMPARE(r.m_zNear, zNear);
+        QCOMPARE(r.m_zFar, zFar);
+        r.keepDepthRange(15.12f, 15.0f - light);
+        QCOMPARE(r.m_zNear, zNear);
+        QCOMPARE(r.m_zFar, zFar);
+    }
+    // It grows for what doesn't fit, once, and stays there.
+    r.keepDepthRange(70.0f, 1.68f);
+    QVERIFY(r.m_zNear > 70.0f);
+    QCOMPARE(r.m_zFar, zFar);
+    const float grown = r.m_zNear;
+    r.keepDepthRange(15.12f, 1.68f);
+    QCOMPARE(r.m_zNear, grown);
+    // One frame far out does not cost the depth its precision for good.
+    r.keepDepthRange(20000.0f, 0.0f);
+    r.keepDepthRange(15.12f, 1.68f);
+    QCOMPARE(r.m_zNear, zNear);
+    QCOMPARE(r.m_zFar, zFar);
+    r.keepDepthRange(-1e30f, 1e30f);        // nothing to draw
+    QVERIFY(r.m_zNear > r.m_zFar);
+
+    // On a GPU: faces that touch, drawn under light that comes and goes.
+    const QByteArray was = qgetenv("QLC_RIG_GPU");
+    auto restore = qScopeGuard([&]() {
+        if (was.isNull()) qunsetenv("QLC_RIG_GPU"); else qputenv("QLC_RIG_GPU", was);
+    });
+    qputenv("QLC_RIG_GPU", "1");
+    if (!RhiRaster::available())
+        return;                             // the rule above is the test
+    typedef RhiRaster::Vertex V;
+    QVector<V> solids, light;
+    auto depthAt = [](float x, float y) { return 3.0f + x * 0.0137f + y * 0.0071f; };
+    // One slanted plane twice, cut into different triangles: red, then green.
+    auto tri = [&](QVector<V> &out, QPointF a, QPointF b, QPointF c, float red, float green) {
+        for (const QPointF &p : { a, b, c })
+            out << V{ float(p.x()), float(p.y()), depthAt(float(p.x()), float(p.y())), red, green, 0, 1 };
+    };
+    tri(solids, { 0, 0 }, { 400, 0 }, { 400, 300 }, 1, 0);
+    tri(solids, { 0, 0 }, { 400, 300 }, { 0, 300 }, 1, 0);
+    tri(solids, { 0, 0 }, { 400, 0 }, { 0, 300 }, 0, 1);
+    tri(solids, { 400, 0 }, { 400, 300 }, { 0, 300 }, 0, 1);
+    RhiRaster gpu;
+    QImage first;
+    for (float z : { 5.0f, 12.0f, 14.3f, 9.0f, 17.7f, 5.0f })
+    {
+        light.clear();
+        for (const QPointF &p : { QPointF(10, 10), QPointF(60, 10), QPointF(10, 60) })
+            light << V{ float(p.x()), float(p.y()), z, 0.2f, 0.2f, 0.2f, 0.2f };
+        QVERIFY(gpu.render(QSize(400, 300), 1, solids, QVector<V>(), light));
+        if (first.isNull())
+            first = gpu.scene();
+        QVERIFY2(gpu.scene() == first, qPrintable(QString("light at %1 changed the solids").arg(z)));
+    }
 }
 
 void Monitor_Test::aTestRunDrawsOnTheCpuUnlessItAsksForTheGpu()
@@ -20135,6 +21161,579 @@ void Monitor_Test::aUWallIsDrawnRoundItsFrontWithItsTop()
     delete doc;
 }
 
+/* "even if locked .. I can select it .. and the editor should open": a click
+   picks a locked thing and a double-click opens it; only moving is held. */
+void Monitor_Test::aLockedThingIsPickedAndOpens()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *deck = props->addPlatform();         // unlocked, under all of it
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    StagePlatform *step = props->addPlatform();
+    step->setOriginX(2.0f); step->setOriginY(2.0f);
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        view.addFixture(par->id(), QPointF(9000.0, 5000.0));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        props->setLayerLocked(steps, true);
+        view.refreshItemLayerState();
+        QWidget *vp = view.viewport();
+        PlatformItem *stepItem = view.m_platformItems.value(step->id());
+        PlatformItem *deckItem = view.m_platformItems.value(deck->id());
+        MonitorFixtureItem *parItem = view.fixtureItemForId(par->id());
+        const QPoint at = view.mapFromScene(view.realPositionToPixels(3000.0, 2500.0));
+        QSignalSpy opened(&view, &MonitorGraphicsView::platformDoubleClicked);
+
+        // The locked step, not the bigger deck it stands on.
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected());
+        QVERIFY(!deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+
+        // With the plot locked as well, and with nothing unlocked under it.
+        view.setLayoutLocked(true);
+        props->setLayerLocked(deck->layerId(), true);
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+        // Ctrl adds it to what is selected, and takes it out again.
+        const QPoint onDeck = view.mapFromScene(view.realPositionToPixels(6000.0, 6500.0));
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && deckItem->isSelected());
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        view.setLayoutLocked(false);
+        props->setLayerLocked(deck->layerId(), false);
+
+        // A drag on it moves nothing of it, and does not pick it.
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(vp, at + QPoint(30, 20));
+        QTest::mouseMove(vp, at + QPoint(60, 40));
+        QTest::mouseRelease(vp, Qt::LeftButton, Qt::NoModifier, at + QPoint(60, 40));
+        QCOMPARE(step->originX(), 2.0f);
+        QCOMPARE(step->originY(), 2.0f);
+        QVERIFY(!stepItem->isSelected());
+
+        // A light locked on its own is picked and opens as well.
+        props->setFixtureLocked(par->id(), true);
+        view.refreshItemLayerState();
+        const QPoint onPar = view.mapFromScene(parItem->iconCentreScene());
+        QSignalSpy light(&view, &MonitorGraphicsView::fixtureDoubleClicked);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QVERIFY(parItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QCOMPARE(light.count(), 1);
+        QCOMPARE(light.takeFirst().at(0).toUInt(), par->id());
+
+        // An unlocked light under a big locked thing still wins.
+        props->setFixtureLocked(par->id(), false);
+        Scenery *cover = props->addScenery();
+        cover->setKind(Scenery::Wall);
+        cover->setOriginX(9.0f); cover->setOriginY(5.0f);
+        cover->setWidth(4.0f); cover->setThickness(3.0f);
+        cover->setLayerId(steps);
+        view.updatePlatforms();
+        view.refreshItemLayerState();
+        QCOMPARE(view.pickAt(parItem->iconCentreScene()), static_cast<QGraphicsItem *>(parItem));
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedEditorSaysSoAndEditsAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *step = props->addPlatform();
+    step->setName("Step 3");
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    const quint32 pid = step->id();
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        int asked = 0;
+        bool answer = false;
+        EditHold::setConfirm([&]() { asked++; return answer; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+        const auto curveOf = [](QWidget *dlg) { return dlg->findChild<QDoubleSpinBox *>("platformFrontCurve"); };
+
+        // Nothing holds it: no line at all.
+        bool ok = false;
+        driveDialog([&](QWidget *dlg) {
+            ok = curveOf(dlg)->isEnabled() && dlg->findChild<QLabel *>("featureLockedNote") == nullptr;
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(ok);
+
+        // Its layer's lock: opens, says which layer; "no" to the question keeps it held.
+        props->setLayerLocked(steps, true);
+        QString note;
+        bool held = false, still = false, anywayShown = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+            if (anyway == nullptr || l == nullptr) return false;
+            note = l->text();
+            held = !curveOf(dlg)->isEnabled();
+            anywayShown = anyway->isVisible();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-editor.png");
+            anyway->click();
+            still = !curveOf(dlg)->isEnabled();
+            // At the bottom: just above OK / Cancel.
+            QBoxLayout *box = qobject_cast<QBoxLayout *>(dlg->layout());
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            return box != nullptr && box->indexOf(row) == box->count() - 2;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(held && still && anywayShown);
+        QCOMPARE(asked, 1);
+        QVERIFY2(note.contains(QString::fromUtf8("“Steps” is locked")), qPrintable(note));
+
+        // "Yes": it can be changed, and the lock is as it was.
+        answer = true;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (anyway == nullptr) return false;
+            anyway->click();
+            note = dlg->findChild<QLabel *>("featureLockedNote")->text();
+            held = !curveOf(dlg)->isEnabled() || anyway->isVisible();
+            curveOf(dlg)->setValue(0.5);
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(!held);
+        QVERIFY2(note.contains("still locked"), qPrintable(note));
+        QVERIFY(qAbs(props->platform(pid)->frontCurve() - 0.5f) < 0.01f);
+        QVERIFY(props->layer(steps).locked);
+
+        // The next time it is held again. Its own lock, and the plot's, the same.
+        const auto heldNow = [&]() {
+            bool h = false;
+            driveDialog([&](QWidget *dlg) {
+                QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+                note = l != nullptr ? l->text() : QString();
+                h = !curveOf(dlg)->isEnabled() && l != nullptr;
+                return true;
+            }, false);
+            mon.slotEditPlatform(pid);
+            return h;
+        };
+        QVERIFY(heldNow());
+        props->setLayerLocked(steps, false);
+        props->platform(pid)->setLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("Locked on its own"), qPrintable(note));
+        props->platform(pid)->setLocked(false);
+        props->setLayoutLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("whole plot is locked"), qPrintable(note));
+
+        // Operate: it opens to look at, and Edit Anyway is greyed.
+        doc->setMode(Doc::Operate);
+        bool greyed = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            greyed = anyway != nullptr && !anyway->isEnabled() && !curveOf(dlg)->isEnabled();
+            return true;
+        }, false);
+        mon.slotEditPlatform(pid);
+        QVERIFY(greyed);
+        doc->setMode(Doc::Design);
+        props->setLayoutLocked(false);
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedLightAndStageLineEditAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    Fixture *par = new Fixture(doc);
+    par->setName("Par");
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        EditHold::setConfirm([]() { return true; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+
+        props->setFixtureLocked(par->id(), true);
+        gv->refreshItemLayerState();
+        bool held = false, freed = false, name = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>("fixtureX");
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (x == nullptr || anyway == nullptr) return false;
+            held = !x->isEnabled();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-light.png");
+            name = dlg->findChild<QLineEdit *>("fixtureNameEdit")->isEnabled();     // not its place
+            // Nor how it points: focusing a locked light needs no unlocking.
+            for (const char *free : { "fixtureOrientation", "fixtureAngle", "fixtureTilt", "fixtureAim",
+                                      "fixtureAimDown", "fixtureFacingPreview" })
+            {
+                QWidget *w = dlg->findChild<QWidget *>(free);
+                name = name && w != nullptr && w->isEnabledTo(dlg);
+            }
+            anyway->click();
+            freed = x->isEnabled();
+            return true;
+        });
+        mon.editFixtureProperties(par->id());
+        QVERIFY(held && freed && name);
+        QVERIFY(props->fixtureLocked(par->id()));
+
+        // A stage line: ticking Locked in its own dialog holds it, clearing it frees it.
+        props->setCurtainLineY(4.0f);
+        bool on = false, off = false, start = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *y = dlg->findChild<QDoubleSpinBox *>("curtainLineY");
+            QCheckBox *lock = dlg->findChild<QCheckBox *>("stagePieceLocked");
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            if (y == nullptr || lock == nullptr || row == nullptr) return false;
+            start = y->isEnabled() && !row->isVisible();
+            lock->setChecked(true);
+            on = !y->isEnabled() && row->isVisible();
+            lock->setChecked(false);
+            off = y->isEnabled() && !row->isVisible();
+            return true;
+        });
+        mon.editStagePiece(MonitorProperties::CurtainPiece);
+        QVERIFY(start);
+        QVERIFY(on);
+        QVERIFY(off);
+    }
+    delete doc;
+}
+
+/* "when locking a layre the lock symbol next to everything seems like alot",
+   then "might be nice if they were inline in the column vs adjacent the
+   title": every padlock is in one column under the layers' lock switches,
+   muted for the layer's lock and bright for the row's own; no name has one. */
+void Monitor_Test::padlocksAreInTheLockColumn()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(40, 20, 30));
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 rig = props->addLayer("Trusses");
+    auto light = [&](const QString &name, quint32 layer) {
+        Fixture *f = new Fixture(doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(quint32(doc->fixtures().size()));
+        if (!doc->addFixture(f))
+            return Fixture::invalidId();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(f->id(), layer);
+        return f->id();
+    };
+    auto deckOn = [&](const QString &name, quint32 layer, float x) {
+        StagePlatform *p = props->addPlatform();
+        p->setName(name);
+        p->setOriginX(x);
+        p->setOriginY(0.0f);
+        p->setWidth(6.0f);
+        p->setDepth(6.0f);
+        p->setHeight(1.0f);
+        p->setLayerId(layer);
+        return p;
+    };
+    deckOn("Main Deck", stage, 0.0f);
+    StagePlatform *ownDeck = deckOn("Choir Riser", stage, 6.5f);
+    ownDeck->setLocked(true);
+    light("Floor Par 1", stage);
+    light("Floor Par 2", stage);
+    QList<Truss *> trusses;
+    for (const char *name : { "Upstage Truss", "Midstage Truss", "Downstage Truss" })
+    {
+        Truss *t = props->addTruss();
+        t->setName(name);
+        t->setLayerId(rig);
+        trusses << t;
+    }
+    trusses.at(2)->setLocked(true);                 // on its own as well
+    const quint32 spot = light("Wash 1", rig);
+    light("Wash 2", rig);
+    props->createGroup(700, "Spare Lights", rig);
+    props->setFixtureGroup(light("Spare 1", rig), 700);
+
+    QWidget parent;
+    parent.resize(1500, 800);
+    parent.show();
+    Monitor mon(&parent, doc);
+    mon.showGraphicsView();
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+    const QString padlock = QString::fromUtf8("\xF0\x9F\x94\x92");
+    const int lockRole = Qt::UserRole + 8;
+    enum { NoLock = 0, OwnLock = 1, LayerLock = 2 };
+    auto inLayer = [&](quint32 layer) {
+        QList<QTreeWidgetItem *> rows;
+        for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
+        {
+            QTreeWidgetItem *top = *it;
+            while (top->parent() != nullptr)
+                top = top->parent();
+            if (top != *it && top->data(0, Qt::UserRole + 1).toUInt() == layer)
+                rows << *it;
+        }
+        return rows;
+    };
+
+    // Nothing locked but the two things locked on their own.
+    panel->reload();
+    int own = 0;
+    for (QTreeWidgetItem *row : inLayer(rig) + inLayer(stage))
+    {
+        QVERIFY2(!row->text(0).contains(padlock), qPrintable(row->text(0)));
+        QVERIFY2(row->data(0, lockRole).toInt() != LayerLock, qPrintable(row->text(0)));
+        own += row->data(0, lockRole).toInt() == OwnLock ? 1 : 0;
+    }
+    QCOMPARE(own, 2);
+
+    mon.resize(1500, 800);
+    mon.show();
+    panel->show();
+    /* What a row paints in the lock column, under its layer's lock switch:
+       how far it stands off the list's background, and where its middle is. */
+    auto inColumn = [&](QTreeWidgetItem *row, double *middle) {
+        QTreeWidget *tree = panel->m_tree;
+        QWidget *lock = layerLockButton(panel, rig);
+        const int left = lock->mapTo(tree->viewport(), QPoint(0, 0)).x();
+        QRect at = tree->visualItemRect(row);
+        at.setLeft(left - 6);
+        at.setRight(left + lock->width() + 1);
+        const QImage img = tree->viewport()->grab(at).toImage().scaled(at.size());
+        const QColor base = tree->palette().color(QPalette::Base);
+        double sum = 0, across = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                const double off = qAbs(c.red() - base.red()) + qAbs(c.green() - base.green())
+                                   + qAbs(c.blue() - base.blue());
+                sum += off;
+                across += off * (x + 0.5);
+            }
+        if (middle != nullptr)
+            *middle = sum > 0 ? across / sum - 6.0 - lock->width() / 2.0 : -1000.0;
+        return sum;
+    };
+    panel->m_tree->expandAll();
+    QTest::qWait(50);
+    QCOMPARE(inColumn(objectRow(panel, "truss", trusses.at(0)->id()), nullptr), 0.0);
+
+    props->setLayerLocked(rig, true);
+    mon.m_graphicsView->refreshItemLayerState();
+    panel->reload();
+    panel->m_tree->expandAll();
+    QTest::qWait(50);
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        const QPalette was = QApplication::palette();
+        QApplication::setPalette(App::themePalette(App::ThemeBlue, was));
+        QTest::qWait(100);
+        panel->grab().save(shots + "/locked-layer-rows.png");
+        QApplication::setPalette(was);
+    }
+
+    // The locked layer: a padlock on every row of it, groups too.
+    QVERIFY(layerLockButton(panel, rig)->isChecked());
+    const QList<QTreeWidgetItem *> held = inLayer(rig);
+    QVERIFY(held.size() >= 7);
+    QTreeWidgetItem *ownRow = objectRow(panel, "truss", trusses.at(2)->id());
+    for (QTreeWidgetItem *row : held)
+    {
+        QVERIFY2(!row->text(0).contains(padlock), qPrintable(row->text(0)));
+        QCOMPARE(row->data(0, lockRole).toInt(), row == ownRow ? int(OwnLock) : int(LayerLock));
+        QCOMPARE(row->toolTip(0).count(QString::fromUtf8("Locked by layer “Trusses”")), 1);
+        double middle = 0;
+        QVERIFY2(inColumn(row, &middle) > 0, qPrintable(row->text(0)));
+        QVERIFY2(qAbs(middle) < 1.5, qPrintable(QString("%1: %2").arg(row->text(0)).arg(middle)));
+    }
+    // Locked on its own under it: brighter, and it says so.
+    QVERIFY(ownRow->toolTip(0).contains("Locked on its own"));
+    QVERIFY(inColumn(ownRow, nullptr) != inColumn(objectRow(panel, "truss", trusses.at(0)->id()), nullptr));
+
+    // The other layer is as it was.
+    for (QTreeWidgetItem *row : inLayer(stage))
+        QCOMPARE(row->data(0, lockRole).toInt(), row == objectRow(panel, "platform", ownDeck->id())
+                                                     ? int(OwnLock) : int(NoLock));
+
+    // Unlocked again: no padlocks, and the lights are still named as they were.
+    layerLockButton(panel, rig)->click();
+    panel->reload();
+    for (QTreeWidgetItem *row : inLayer(rig))
+        QCOMPARE(row->data(0, lockRole).toInt(), int(NoLock));
+    QCOMPARE(doc->fixture(spot)->name(), QString("Wash 1"));
+}
+
+/* "if I lock FOuntains .. they all lock .. if I unlock fountains .. the base
+   wall and inter wall don't unlock": the layer's button frees what is locked
+   on its own on it, and one Undo locks it all again. */
+void Monitor_Test::unlockingALayerUnlocksEverythingOnIt()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 fountains = props->addLayer("Fountains");
+    const quint32 other = props->addLayer("Other");
+    QList<quint32> parts;
+    for (int i = 0; i < 3; ++i)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setLayerId(fountains);
+        p->setLocked(true);
+        parts << p->id();
+    }
+    StagePlatform *elsewhere = props->addPlatform();
+    elsewhere->setLayerId(other);
+    elsewhere->setLocked(true);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        parent.resize(1500, 800);
+        parent.show();
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(par->id(), fountains);
+        props->setFixtureLocked(par->id(), true);
+        MonitorLayersPanel *panel = mon.m_layersPanel;
+        panel->reload();
+
+        const QImage open = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(props->layer(fountains).locked);
+        const QImage closed = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        QVERIFY(open != closed);
+        if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+        {
+            mon.resize(1500, 800);
+            mon.show();
+            panel->show();
+            QTest::qWait(100);
+            panel->grab().save(shots + "/layer-padlocks.png");
+        }
+
+        const int steps = gv->m_moveUndo.size();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(!props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(!props->platform(id)->locked());
+        QVERIFY(!props->fixtureLocked(par->id()));
+        QVERIFY(props->platform(elsewhere->id())->locked());        // another layer's
+        QVERIFY2(mon.m_noticeLabel->text().contains("4 "), qPrintable(mon.m_noticeLabel->text()));
+        QCOMPARE(int(gv->m_moveUndo.size()), steps + 1);
+
+        gv->undoLastMove();
+        QVERIFY(props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(props->platform(id)->locked());
+        QVERIFY(props->fixtureLocked(par->id()));
+    }
+    delete doc;
+}
+
+/* A click picks a locked thing now, so the tools that act on the selection
+   must leave it where it is: Turn and Align. */
+void Monitor_Test::turnAndAlignLeaveWhatIsLocked()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    StagePlatform *held = props->addPlatform();
+    held->setOriginX(1.0f); held->setOriginY(1.0f);
+    held->setLocked(true);
+    StagePlatform *open = props->addPlatform();
+    open->setOriginX(6.0f); open->setOriginY(1.0f);
+    QList<Fixture *> pars;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *par = new Fixture(doc);
+        par->setChannels(1);
+        par->setAddress(i);
+        QVERIFY(doc->addFixture(par));
+        pars << par;
+    }
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        for (int i = 0; i < 3; ++i)
+        {
+            const QPointF at(2000.0 + 2000.0 * i, 4000.0 + 500.0 * i);
+            view.addFixture(pars[i]->id(), at);
+            props->setFixturePosition(pars[i]->id(), 0, 0, QVector3D(float(at.x()), float(at.y()), 0.0f));
+        }
+        view.m_platformItems.value(held->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 0);
+        QCOMPARE(held->rotation(), 0.0f);
+        view.m_platformItems.value(open->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 1);
+        QCOMPARE(held->rotation(), 0.0f);
+        QCOMPARE(held->originX(), 1.0f);
+        QCOMPARE(open->rotation(), 15.0f);
+
+        view.scene()->clearSelection();
+        view.setItemLocked("fixture", pars[1]->id(), true);
+        const QVector3D was = props->fixturePosition(pars[1]->id(), 0, 0);
+        for (Fixture *par : pars)
+            view.fixtureItemForId(par->id())->setSelected(true);
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
+        QCOMPARE(view.alignSelectedFixtures(4), 2);
+        QCOMPARE(props->fixturePosition(pars[1]->id(), 0, 0), was);
+        QCOMPARE(props->fixturePosition(pars[0]->id(), 0, 0).y(), props->fixturePosition(pars[2]->id(), 0, 0).y());
+        QCOMPARE(said.count(), 1);
+    }
+    delete doc;
+}
+
 void Monitor_Test::aRoundedStageFrontIsDrawnAndLitRoundItsCurve()
 {
     Doc *doc = new Doc(this);
@@ -20160,6 +21759,21 @@ void Monitor_Test::aRoundedStageFrontIsDrawnAndLitRoundItsCurve()
         deck = props->platform(deck->id());
         QVERIFY(deck != nullptr);
         QVERIFY(qAbs(deck->frontCurve() - 1.5f) < 0.01f);
+
+        // Locked: its editor opens, says so, and its size stays as it is.
+        deck->setLocked(true);
+        bool held = false;
+        driveDialog([&held](QWidget *dlg) {
+            QDoubleSpinBox *curve = dlg->findChild<QDoubleSpinBox *>("platformFrontCurve");
+            if (curve == nullptr) return false;
+            held = !curve->isEnabled() && dlg->findChild<QLabel *>("featureLockedNote") != nullptr;
+            return true;
+        });
+        mon.slotEditPlatform(deck->id());
+        QVERIFY(held);
+        deck = props->platform(deck->id());
+        QVERIFY(deck != nullptr && deck->locked());
+        deck->setLocked(false);
 
         StructureStudioView v(doc, StructureStudioView::StageKind, 0);
         v.resize(800, 600);
@@ -20238,6 +21852,183 @@ void Monitor_Test::aBeamPastTheEndOfTheCycStillWashesIt()
         QCOMPARE(greenNear(QVector3D(6.0f, 0.5f, 2.5f)), 0);
     }
     delete doc;
+}
+
+/* "There's some almost heat interference on the risers when the lights all
+   light it together": the cells of a pool that straddled an edge were left out
+   whole, so a pool ended in saw teeth short of the edge, and the teeth crawled
+   as the beam moved. Every point the light reaches is lit, up to the edges and
+   round the shade one riser throws on the next, as the beam swings across. */
+void Monitor_Test::aPoolRunsRightUpToARisersEdges()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(10.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    // Three risers side by side, the middle one taller, as a band's are.
+    struct { float x, w, h; } risers[] = { { 1.0f, 2.6f, 0.4f }, { 3.6f, 2.8f, 0.8f }, { 6.4f, 2.6f, 0.4f } };
+    const float foot = 0.5f;
+    QVector<float> tops;
+    for (const auto &r : risers)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(r.x); p->setOriginY(1.0f);
+        p->setWidth(r.w); p->setDepth(2.0f); p->setHeight(r.h);
+        tops << props->platformBaseZ(p->id()) + p->height();
+        QVERIFY(tops.last() > foot + 0.3f);
+    }
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1000, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(0.0, 45.0);
+    v.reload();
+
+    // Every 4 cm of what faces the eye: the tops, the faces under them, the deck.
+    QVector<QVector3D> spots;
+    for (int i = 0; i < 3; ++i)
+        for (float x = risers[i].x + 0.02f; x < risers[i].x + risers[i].w; x += 0.04f)
+        {
+            for (float y = 1.02f; y < 3.0f; y += 0.04f)
+                spots << QVector3D(x, y, tops[i]);
+            for (float z = foot + 0.02f; z < tops[i]; z += 0.04f)
+                spots << QVector3D(x, 3.0f, z);
+        }
+    for (float x = 0.02f; x < 10.0f; x += 0.04f)
+        for (float y = 3.02f; y < 8.0f; y += 0.04f)
+            spots << QVector3D(x, y, foot);
+
+    /* Swung across from straight ahead and from either end, where the tall
+       riser shades the low ones; and from almost over the faces, which such a
+       beam only grazes. */
+    const double half = qDegreesToRadians(14.0);
+    int asked = 0, dark = 0, atEdge = 0;
+    QString where;
+    struct { float x, y; } lamps[] = { { 0.5f, 6.0f }, { 5.0f, 6.0f }, { 9.5f, 6.0f },
+                                      { 0.5f, 3.2f }, { 5.0f, 3.2f }, { 9.5f, 3.2f } };
+    for (const auto &lamp : lamps)
+        for (int step = 0; step < 6; ++step)
+        {
+            const QVector3D apex(lamp.x, lamp.y, 5.0f);
+            const QVector3D aim(2.6f + 0.93f * step, 2.9f + 0.05f * step, 1.1f);
+            const QVector3D dir = (aim - apex).normalized();
+            QImage img(v.size(), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::black);
+            {
+                QPainter p(&img);
+                v.drawBeamCone(p, apex, dir, half, QColor(0, 255, 0), 1.0, 0.0, nullptr);
+            }
+            for (const QVector3D &q : std::as_const(spots))
+            {
+                const QVector3D ray = (q - apex).normalized();
+                if (QVector3D::dotProduct(ray, dir) < qCos(half * 0.8))
+                    continue;                               // near the rim or outside
+                if (qAbs(v.beamThrow(apex, ray) - double((q - apex).length())) > 1e-3)
+                    continue;                               // in another riser's shade
+                ++asked;
+                if (qGreen(img.pixel(v.w2s(q).toPoint())) >= 60)
+                    continue;
+                // A shadow's own edge may fall within the pixel.
+                bool edge = false;
+                for (const QVector3D &o : { QVector3D(0.012f, 0, 0), QVector3D(-0.012f, 0, 0),
+                                            QVector3D(0, 0.012f, 0), QVector3D(0, -0.012f, 0),
+                                            QVector3D(0, 0, 0.012f), QVector3D(0, 0, -0.012f) })
+                {
+                    const bool face = q.y() == 3.0f;        // along the surface only
+                    if (face ? o.y() != 0.0f : o.z() != 0.0f)
+                        continue;
+                    const QVector3D beside = q + o;
+                    const double run = v.beamThrow(apex, (beside - apex).normalized());
+                    edge = edge || qAbs(run - double((beside - apex).length())) > 0.05;
+                }
+                if (edge)
+                {
+                    ++atEdge;
+                    continue;
+                }
+                ++dark;
+                if (where.size() < 200)
+                    where += QString(" (%1 %2 %3 from %4/%5)").arg(q.x()).arg(q.y()).arg(q.z())
+                                .arg(lamp.x).arg(step);
+            }
+        }
+    QVERIFY(asked > 10000);
+    /* A third of them were dark. What is left is a pixel at a riser's foot,
+       or a riser's corner that pokes into one cell and none of its corners. */
+    QVERIFY2(dark < asked / 1000 && atEdge < asked / 5000,
+             qPrintable(QString("%1 of %2 lit points are dark, %3 more on a shadow's edge:%4")
+                        .arg(dark).arg(asked).arg(atEdge).arg(where)));
+}
+
+void Monitor_Test::aPoolGoesRoundARisersCorner()
+{
+    /* A riser's corner is where three things meet, and it can poke into the
+       middle of a cell of the pool: its top was dark there, and its shadow on
+       the floor had its corner cut off. */
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StagePlatform *riser = props->addPlatform();
+    riser->setOriginX(4.0f); riser->setOriginY(1.0f);
+    riser->setWidth(3.0f); riser->setDepth(3.0f); riser->setHeight(0.4f);
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1100, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(30.0, 60.0);            // the floor past its end is seen too
+    v.reload();
+
+    // Every 2 cm round the top's far corner, on it and on the floor beside it.
+    QVector<QVector3D> spots;
+    for (float x = 6.51f; x < 7.5f; x += 0.02f)
+        for (float y = 1.01f; y < 1.6f; y += 0.02f)
+            spots << QVector3D(x, y, x < 7.0f ? 0.4f : 0.0f);
+
+    const double half = qDegreesToRadians(14.0);
+    int lit = 0, shaded = 0, dark = 0, bright = 0;
+    QString where;
+    for (int step = 0; step < 60; ++step)
+    {
+        const QVector3D apex(5.4f + 0.02f * (step % 7), 1.0f + 0.05f * (step % 11), 5.0f);
+        const QVector3D aim(6.6f + 0.013f * step, 1.2f + 0.007f * step, 0.4f);
+        const QVector3D dir = (aim - apex).normalized();
+        QImage img(v.size(), QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::black);
+        {
+            QPainter p(&img);
+            v.drawBeamCone(p, apex, dir, half, QColor(0, 255, 0), 1.0, 0.0, nullptr);
+        }
+        auto reached = [&](const QVector3D &q) {
+            return qAbs(v.beamThrow(apex, (q - apex).normalized()) - double((q - apex).length())) < 1e-3;
+        };
+        for (const QVector3D &q : std::as_const(spots))
+        {
+            if (QVector3D::dotProduct((q - apex).normalized(), dir) < qCos(half * 0.8))
+                continue;                                   // near the rim or outside
+            const bool is = reached(q);
+            // Not within a pixel or two of a shadow's edge, or of the riser's own.
+            bool edge = qAbs(q.x() - 7.0f) < 0.02f || q.y() < 1.02f;
+            for (const QVector3D &o : { QVector3D(0.02f, 0, 0), QVector3D(-0.02f, 0, 0),
+                                        QVector3D(0, 0.02f, 0), QVector3D(0, -0.02f, 0) })
+                edge = edge || reached(q + o) != is;
+            if (edge)
+                continue;
+            const int here = qGreen(img.pixel(v.w2s(q).toPoint()));
+            ++(is ? lit : shaded);
+            const bool wrong = is ? here < 60 : here > 20;
+            if (!wrong)
+                continue;
+            ++(is ? dark : bright);
+            if (where.size() < 200)
+                where += QString(" (%1 %2 %3 at %4: %5)").arg(q.x()).arg(q.y()).arg(q.z()).arg(step).arg(here);
+        }
+    }
+    const QString said = QString("%1 of %2 lit points are dark, %3 of %4 shaded ones lit:%5")
+                         .arg(dark).arg(lit).arg(bright).arg(shaded).arg(where);
+    QVERIFY2(lit > 5000 && shaded > 1000, qPrintable(said));
+    QVERIFY2(dark == 0 && bright == 0, qPrintable(said));
 }
 
 void Monitor_Test::rotatingASelectionTurnsItAboutItsMiddle()
@@ -21385,25 +23176,40 @@ void Monitor_Test::aFountainsFlameUnlocksWhereItShowsLocked()
         QVERIFY(!props->layer(base->layerId()).locked);
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
 
-        // The fountain locked as a group: held, and the flame's own menu lifts it.
-        props->setGroupLocked(gid, true);
-        gv->refreshItemLayerState();
+        /* "Unlock group position didn't work": the fountain and the Stage
+           Group it is in both locked. Every row says so, and one unlock from
+           the flame's menu frees all of it. */
+        const quint32 outer = props->nextGroupId();
+        props->createGroup(outer, QStringLiteral("Group 27"), base->layerId(), 0);
+        props->setGroupParent(gid, outer);
+        auto menuAct = [&](const QString &name) -> QAction * {
+            QMenu *menu = new QMenu(mon);
+            {
+                ContextMenu cm(menu);
+                gv->populateItemMenu(menu, cm, QStringLiteral("fixture"), flame->id(), QPointF());
+            }
+            foreach (QAction *a, menu->findChildren<QAction *>())
+                if (a->objectName() == name)
+                    return a;
+            return nullptr;
+        };
+        QVERIFY(menuAct("groupUnlock") == nullptr);
+        QVERIFY(menuAct("groupLock") != nullptr);
+        QVERIFY(menuAct("groupLock")->text().contains(QStringLiteral("Group 27")));
+        menuAct("groupLock")->trigger();
+        QVERIFY(gv->groupLocks(gid).all());
+        QVERIFY(gv->groupLocks(outer).all());
+        QCOMPARE(gv->groupLocks(outer).total, 1);       // the fountain is one thing
+        QVERIFY(base->locked());
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
-        QVERIFY(gv->itemHolds("fixture", flame->id()) & ItemLock::HeldFolder);
-        QMenu menu;
-        {
-            ContextMenu cm(&menu);
-            gv->populateItemMenu(&menu, cm, QStringLiteral("fixture"), flame->id(), QPointF());
-        }
-        QAction *unlock = nullptr;
-        foreach (QAction *a, menu.findChildren<QAction *>())
-            if (a->text() == QStringLiteral("Unlock Group Position"))
-                unlock = a;
-        QVERIFY2(unlock != nullptr, "the flame shows held by its group with no unlock beside it");
-        unlock->trigger();
-        QVERIFY(!props->group(gid).locked);
+        QAction *lifted = menuAct("groupUnlock");
+        QVERIFY(lifted != nullptr);
+        QVERIFY(menuAct("groupLock") == nullptr);       // all of it is locked: nothing to lock
+        lifted->trigger();
+        QVERIFY(!gv->groupLocks(outer).some());
+        QVERIFY(!base->locked());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QCOMPARE(gv->itemHolds("fixture", flame->id()), int(ItemLock::NotHeld));
+        QCOMPARE(gv->itemHolds("fixture", flame->id()) & ItemLock::HeldOwn, 0);
 
         // Unlocked, it moves.
         const QVector3D before = props->fixtureRigPosition(flame->id());
@@ -21413,6 +23219,437 @@ void Monitor_Test::aFountainsFlameUnlocksWhereItShowsLocked()
         delete mon;
     }
     delete doc;
+}
+
+/* The locking and mounting rules, on the owner's own case: a fountain with six
+   LEDs in a group of their own, inside a Stage Group. The group goes on in
+   one step and comes off light by light; its row says what it is on; a copy
+   brings its lights in a group of their own; one undo each. */
+void Monitor_Test::aFixtureGroupMountsLocksAndCopiesAsOne()
+{
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    QLCFixtureDef *def = silkFlameDef();
+    QVERIFY(def != nullptr);
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+
+    QWidget parent;
+    parent.resize(1280, 800);
+    Monitor *mon = new Monitor(&parent, doc);
+    auto dropMon = qScopeGuard([mon]() { delete mon; });
+    mon->resize(1280, 800);
+    MonitorGraphicsView *gv = mon->m_graphicsView;
+    Fixture *flame = nullptr;
+    const quint32 gid = addTestFountain(*mon, doc, def, &flame);
+    QVERIFY(gid != 0 && flame != nullptr);
+    props->setGroupName(gid, QStringLiteral("Fountain SR"));
+    StagePlatform *base = props->platforms().first();
+    const quint32 baseId = base->id();
+    const QPointF mid(base->originX() + base->width() / 2.0, base->originY() + base->depth() / 2.0);
+
+    FixtureGroup *leds = new FixtureGroup(doc);
+    leds->setName("SR Fountain LEDs");
+    leds->setSize(QSize(6, 1));
+    QVERIFY(doc->addFixtureGroup(leds));
+    QList<quint32> ids;
+    for (int i = 0; i < 6; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QString("SR Fountain LED #%1").arg(i + 1));
+        f->setChannels(1);
+        f->setAddress(quint32(100 + i));
+        QVERIFY(doc->addFixture(f));
+        ids << f->id();
+        QVERIFY(leds->assignFixture(f->id(), QLCPoint(i, 0)));
+        // Downstage of the fountain, in a row.
+        const QPointF at((mid.x() + 0.2 * (i - 2.5)) * 1000.0, (mid.y() + 2.0) * 1000.0);
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(float(at.x()), float(at.y()), 0.0f));
+        gv->addFixture(f->id(), at);
+    }
+
+    MonitorLayersPanel panel(doc, gv);
+    panel.resize(420, 700);
+    auto rowOf = [&panel](const QString &name) -> QTreeWidgetItem * {
+        panel.reload();
+        for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+            if ((*it)->text(0).startsWith(name))
+                return *it;
+        return nullptr;
+    };
+    auto pick = [&](const QString &row, const QString &object, const QString &text) -> QAction * {
+        QMenu *menu = new QMenu(&panel);
+        QTreeWidgetItem *it = rowOf(row);
+        if (it == nullptr)
+            return nullptr;
+        panel.buildContextMenu(menu, it);
+        for (QAction *a : menu->findChildren<QAction *>())
+            if ((!object.isEmpty() && a->objectName() == object) || (!text.isEmpty() && a->text() == text))
+                return a;
+        return nullptr;
+    };
+    auto label = [&](const QString &row) {
+        QTreeWidgetItem *it = rowOf(row);
+        return it == nullptr ? QString() : it->text(0);
+    };
+    auto onIt = [&](const QList<quint32> &fids, quint32 deck) {
+        int n = 0;
+        for (quint32 f : fids)
+            n += props->fixtureRigProps(f).deckPlatformId == deck ? 1 : 0;
+        return n;
+    };
+
+    // Free lights: the group has no lock to offer, and Mount on ▸ is there.
+    QVERIFY(!label("SR Fountain LEDs").contains(QStringLiteral(" on ")));
+    QVERIFY(pick("SR Fountain LEDs", "featureLock", QString()) == nullptr);
+    QAction *into = pick("SR Fountain LEDs", QString(), "Fountain SR");
+    QVERIFY2(into != nullptr, "no Mount on > Fountain on a fixture group's row");
+    into->trigger();
+    QCOMPARE(onIt(ids, baseId), 6);
+    for (quint32 f : ids)
+        QCOMPARE(props->fixtureGroup(f), gid);
+    QVERIFY2(label("SR Fountain LEDs").contains(QStringLiteral("on Fountain SR")),
+             qPrintable(label("SR Fountain LEDs")));
+    QSet<QPair<int, int> > places;
+    for (quint32 f : ids)
+    {
+        const QVector3D at = props->fixturePosition(f, 0, 0);
+        places << qMakePair(qRound(at.x()), qRound(at.y()));
+    }
+    QCOMPARE(places.size(), 6);                     // not on top of each other
+    // One undo takes all six off again; mounted again for the rest.
+    gv->undoLastMove();
+    QCOMPARE(onIt(ids, baseId), 0);
+    pick("SR Fountain LEDs", QString(), "Fountain SR")->trigger();
+    QCOMPARE(onIt(ids, baseId), 6);
+
+    // Its lock is the fountain's, and shows on the fountain's row.
+    QAction *lock = pick("SR Fountain LEDs", "featureLock", QString());
+    QVERIFY(lock != nullptr);
+    QCOMPARE(lock->text(), QString("Lock “Fountain SR”"));
+    lock->trigger();
+    QVERIFY(gv->groupLocks(gid).all());
+    QCOMPARE(rowOf("Fountain SR")->data(0, Qt::UserRole + 8).toInt(), 1);
+    for (const char *part : { "SR Fountain LED #3", "Fountain 1 base", "Fountain 1 inner wall" })
+        QVERIFY2(rowOf(part)->data(0, Qt::UserRole + 8).toInt() == 0, part);
+
+    // One light off a locked fountain: same place, free, and the row counts.
+    const QVector3D was = RigHeads::fixtureCentre(doc, ids.at(2));
+    gv->unmountFixture(ids.at(2));
+    const QVector3D now = RigHeads::fixtureCentre(doc, ids.at(2));
+    QVERIFY2((now - was).length() < 0.002f, qPrintable(QString::number((now - was).length())));
+    QCOMPARE(onIt(ids, baseId), 5);
+    QVERIFY(!props->fixtureRigProps(ids.at(2)).isMounted());
+    QVERIFY(gv->m_fixtures.value(ids.at(2))->flags() & QGraphicsItem::ItemIsMovable);
+    QVERIFY2(label("SR Fountain LEDs").contains(QStringLiteral("5 of 6 on Fountain SR")),
+             qPrintable(label("SR Fountain LEDs")));
+    pick("SR Fountain LEDs", QString(), "Fountain SR")->trigger();      // and back
+    QCOMPARE(onIt(ids, baseId), 6);
+    gv->setItemLocked("platform", baseId, false);
+    QVERIFY(!gv->groupLocks(gid).some());
+
+    // Onto another feature: told first; Cancel leaves all of it as it was.
+    StagePlatform *riser = props->addPlatform();
+    riser->setName("Riser");
+    riser->setOriginX(1.0f); riser->setOriginY(1.0f); riser->setWidth(2.0f); riser->setDepth(1.0f);
+    const quint32 riserId = riser->id();
+    gv->updatePlatforms();
+    QString said;
+    MonitorGraphicsView::setMountMoveAsker([&said](const QString &t) { said = t; return false; });
+    auto putBack = qScopeGuard([]() {
+        MonitorGraphicsView::setMountMoveAsker([](const QString &) { return true; });
+    });
+    pick("SR Fountain LEDs", QString(), "Riser")->trigger();
+    QCOMPARE(said, QString("6 of these 6 lights are mounted on “Fountain SR”."));
+    QCOMPARE(onIt(ids, baseId), 6);
+
+    // Some here, some there: it is for lighting, with nothing to place it.
+    MonitorGraphicsView::setMountMoveAsker([](const QString &) { return true; });
+    gv->standOnDeck({ ids.at(5) }, riserId);
+    QCOMPARE(onIt(ids, riserId), 1);
+    QVERIFY(pick("SR Fountain LEDs", "mountOn", QString()) == nullptr);
+    QVERIFY(pick("SR Fountain LEDs", "featureLock", QString()) == nullptr);
+    pick("SR Fountain LED #6", QString(), "Fountain SR")->trigger();
+    QCOMPARE(onIt(ids, baseId), 6);
+
+    // Copy the fountain: its lights come too, in their own group and fountain.
+    gv->setItemLocked("platform", baseId, true);
+    mon->setPasteFixturesAsk([](int) { return Monitor::PasteUnpatched; });
+    gv->scene()->clearSelection();
+    gv->selectItemsInGroup(gid);
+    const int fixtures = doc->fixtures().size(), groups = doc->fixtureGroups().size();
+    const int platforms = props->platforms().size(), walls = props->sceneries().size();
+    QVERIFY(mon->duplicateSelected());
+    QCOMPARE(props->platforms().size(), platforms + 1);
+    QCOMPARE(doc->fixtures().size(), fixtures + 7);         // six LEDs and the flame
+    QCOMPARE(doc->fixtureGroups().size(), groups + 1);
+    StagePlatform *copy = nullptr;
+    for (StagePlatform *p : props->platforms())
+        if (p->id() != baseId && p->id() != riserId)
+            copy = p;
+    QVERIFY(copy != nullptr);
+    QVERIFY(!copy->locked());                               // a copy starts unlocked
+    const quint32 copyGid = copy->groupId();
+    QVERIFY(copyGid != 0 && copyGid != gid);
+    QVERIFY(props->groupIsAssembly(copyGid));
+    QVERIFY(Fountain::ofGroup(props, copyGid).isValid());
+    FixtureGroup *made = nullptr;
+    for (FixtureGroup *g : doc->fixtureGroups())
+        if (g != leds)
+            made = g;
+    QCOMPARE(made->name(), QString("SR Fountain LEDs copy"));
+    QCOMPARE(made->size(), leds->size());
+    QCOMPARE(made->fixtureList().size(), 6);
+    for (quint32 f : made->fixtureList())
+    {
+        QVERIFY(!ids.contains(f));
+        QCOMPARE(props->fixtureRigProps(f).deckPlatformId, copy->id());
+        QCOMPARE(props->fixtureGroup(f), copyGid);
+    }
+    QCOMPARE(onIt(ids, baseId), 6);                         // the original keeps its own
+    gv->undoLastMove();                                     // one undo, all of it
+    QCOMPARE(props->platforms().size(), platforms);
+    QCOMPARE(props->sceneries().size(), walls);
+    QCOMPARE(doc->fixtures().size(), fixtures);
+    QCOMPARE(doc->fixtureGroups().size(), groups);
+    QVERIFY(!props->hasGroup(copyGid));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        const quint32 outer = props->nextGroupId();
+        props->createGroup(outer, QStringLiteral("Group 27"), props->platform(baseId)->layerId(), 0);
+        props->setGroupParent(gid, outer);
+        const quint32 risers = props->nextGroupId();
+        props->createGroup(risers, QStringLiteral("Risers"), props->platform(riserId)->layerId(), 0);
+        StagePlatform *two = props->addPlatform();
+        two->setName("Riser 2");
+        two->setOriginX(3.5f); two->setOriginY(1.0f); two->setWidth(2.0f); two->setDepth(1.0f);
+        two->setGroupId(risers);
+        two->setColor(QColor(30, 150, 40));
+        props->platform(riserId)->setGroupId(risers);
+        props->platform(riserId)->setLocked(true);
+        gv->updatePlatforms();
+        panel.reload();
+        panel.m_tree->expandAll();
+        panel.show();
+        QApplication::processEvents();
+        panel.grab().save(shots + "/layers-locks.png");
+        for (const QString &row : { QString("SR Fountain LEDs"), QString("Group 27"), QString("Risers") })
+        {
+            QMenu m;
+            panel.buildContextMenu(&m, rowOf(row));
+            m.adjustSize();
+            m.grab().save(shots + "/menu-" + QString(row).replace(' ', '-') + ".png");
+        }
+        ItemIcons::setClassicView(true);
+        panel.reload();
+        panel.m_tree->expandAll();
+        QApplication::processEvents();
+        panel.grab().save(shots + "/layers-classic.png");
+        ItemIcons::setClassicView(false);
+    }
+}
+
+/* Lights on trusses line up without coming off: Align slides each along its
+   own truss, one that cannot reach stays and is named, and one undo puts
+   them back. On the plot itself a mounted light does not drag. */
+void Monitor_Test::mountedLightsAlignAlongTheirOwnFeature()
+{
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(20, 6, 12));
+    QWidget parent;
+    parent.resize(1200, 800);
+    Monitor *mon = new Monitor(&parent, doc);
+    auto dropMon = qScopeGuard([mon]() { delete mon; });
+    mon->resize(1200, 800);
+    MonitorGraphicsView *gv = mon->m_graphicsView;
+    gv->setLayoutLocked(false);
+    QList<quint32> ids;
+    const float offsets[4] = { 1.0f, 3.0f, 5.0f, 0.5f };
+    gv->setViewPOV(MonitorGraphicsView::PovTop);
+    for (int i = 0; i < 4; ++i)
+    {
+        Truss *t = props->addTruss();
+        t->setName(QString("T%1").arg(i + 1));
+        // Three across the stage; the fourth is short and far to one side.
+        t->setOrigin(QVector3D(i == 3 ? 15.0f : 2.0f, 2.0f + 2.0f * i, 5.0f));
+        t->setDirection(QPointF(1.0, 0.0));
+        t->setLength(i == 3 ? 2.0f : 8.0f);
+        Fixture *f = new Fixture(doc);
+        f->setName(QString("L%1").arg(i + 1));
+        f->setChannels(1);
+        f->setAddress(quint32(i));
+        QVERIFY(doc->addFixture(f));
+        FixtureRigProps rp;
+        rp.trussId = t->id();
+        rp.trussOffset = offsets[i];
+        props->setFixtureRigProps(f->id(), rp);
+        gv->addFixture(f->id(), QPointF());
+        gv->updateFixture(f->id());
+        ids << f->id();
+    }
+    gv->updateTrusses();
+    gv->refreshItemLayerState();
+    parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&parent));
+
+    // A drag leaves it where it is.
+    MonitorFixtureItem *first = gv->m_fixtures.value(ids.first());
+    QVERIFY(!(first->flags() & QGraphicsItem::ItemIsMovable));
+    QVERIFY(gv->itemHolds("fixture", ids.first()) & ItemLock::HeldMount);
+    gv->scene()->clearSelection();
+    dragOnPlot(gv, first, QPoint(40, 0));
+    QCOMPARE(props->fixtureRigProps(ids.first()).trussOffset, 1.0f);
+
+    auto select = [&](int n) {
+        gv->scene()->clearSelection();
+        for (int i = 0; i < n; ++i)
+            gv->m_fixtures.value(ids.at(i))->setSelected(true);
+    };
+    select(3);
+    QCOMPARE(gv->alignSelectedFixtures(0), 3);
+    for (int i = 0; i < 3; ++i)
+    {
+        const FixtureRigProps rp = props->fixtureRigProps(ids.at(i));
+        QVERIFY(rp.trussId != Truss::invalidId());
+        QVERIFY2(qAbs(rp.trussOffset - 3.0f) < 0.01f, qPrintable(QString::number(rp.trussOffset)));
+    }
+    gv->undoLastMove();
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(qAbs(props->fixtureRigProps(ids.at(i)).trussOffset - offsets[i]) < 1e-3f);
+
+    // Two of them right-clicked: their truss's lock once, and a truss is no
+    // Stage Group to take them out of.
+    {
+        MonitorGraphicsView::MenuPlace place;
+        place.selection << qMakePair(QStringLiteral("fixture"), ids.at(0)) << qMakePair(QStringLiteral("fixture"), ids.at(1));
+        QMenu menu;
+        gv->buildItemMenu(&menu, QStringLiteral("fixture"), ids.at(0), place);
+        QCOMPARE(menu.findChildren<QAction *>(QStringLiteral("featureLock")).size(), 1);
+        QVERIFY(menu.findChild<QAction *>(QStringLiteral("plotRemoveFromGroup")) == nullptr);
+    }
+
+    // With the short one: it cannot get there, stays, and is said.
+    QSignalSpy said(gv, SIGNAL(notice(QString)));
+    select(4);
+    QCOMPARE(gv->alignSelectedFixtures(1), 3);              // to the left edge
+    QCOMPARE(props->fixtureRigProps(ids.at(3)).trussOffset, 0.5f);
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.first().first().toString().contains(QStringLiteral("L4 (on T4)")),
+             qPrintable(said.first().first().toString()));
+}
+
+/* "I tried to move Fountain SR up a level and remove Group 27 as it's
+   superfluous": dropped on the line above Group 27, from its menu, and by
+   dissolving Group 27 -- each one undo, and nothing on stage moves. */
+void Monitor_Test::aGroupMovesUpALevelOutOfItsGroup()
+{
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    QLCFixtureDef *def = silkFlameDef();
+    QVERIFY(def != nullptr);
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    QWidget parent;
+    Monitor *mon = new Monitor(&parent, doc);
+    auto dropMon = qScopeGuard([mon]() { delete mon; });
+    MonitorGraphicsView *gv = mon->m_graphicsView;
+    Fixture *flame = nullptr;
+    const quint32 gid = addTestFountain(*mon, doc, def, &flame);
+    QVERIFY(gid != 0 && flame != nullptr);
+    props->setGroupName(gid, QStringLiteral("Fountain SR"));
+    const quint32 outer = props->nextGroupId();
+    props->createGroup(outer, QStringLiteral("Group 27"), props->group(gid).layerId, 0);
+    props->setGroupParent(gid, outer);
+    props->setGroupLocked(outer, true);             // locked, as the owner's was
+    QCOMPARE(props->groupContents(gid), QString("fountain"));      // one thing, not a base and walls
+    QCOMPARE(props->groupContents(outer), QString("fountain"));
+    const QVector3D at = props->fixtureRigPosition(flame->id());
+
+    MonitorLayersPanel panel(doc, gv);
+    panel.resize(420, 500);
+    panel.show();
+    auto rowOf = [&panel](const QString &name) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+            if ((*it)->text(0).startsWith(name))
+                return *it;
+        return nullptr;
+    };
+    auto fresh = [&]() {
+        panel.reload();
+        panel.m_tree->expandAll();
+        QCoreApplication::processEvents();
+    };
+    gv->setLayoutLocked(false);
+    panel.updateEditableState();
+    // As the drop asks: on Group 27's row, or on the line above it.
+    auto dropAt = [&](bool above) {
+        fresh();
+        LayersTreeWidget *tree = panel.m_tree;
+        panel.handleTreeDrop({ rowOf("Fountain SR") }, tree->betweenRows(rowOf("Group 27"), above, false));
+        QCoreApplication::processEvents();
+    };
+    fresh();
+    // Below an open group's row is inside it; below a closed one, beside it.
+    QCOMPARE(panel.m_tree->betweenRows(rowOf("Group 27"), false, true), rowOf("Group 27"));
+    rowOf("Group 27")->setExpanded(false);
+    QCOMPARE(panel.m_tree->betweenRows(rowOf("Group 27"), false, true), rowOf("Group 27")->parent());
+    dropAt(false);                                          // on it: where it is already
+    QCOMPARE(props->group(gid).parentGroupId, outer);
+    dropAt(true);                                           // on the line above it: beside it
+    QCOMPARE(props->group(gid).parentGroupId, 0u);
+    gv->undoLastMove();
+    QCOMPARE(props->group(gid).parentGroupId, outer);
+
+    // Its menu: Stage Group > Remove from "Group 27", once nothing holds it.
+    gv->setGroupLocked(outer, false);
+    fresh();
+    panel.m_tree->clearSelection();
+    rowOf("Fountain SR")->setSelected(true);
+    {
+        QMenu menu;
+        panel.buildContextMenu(&menu, rowOf("Fountain SR"));
+        QAction *rem = nullptr;
+        for (QAction *a : menu.findChildren<QAction *>())
+            if (a->objectName() == QLatin1String("plotRemoveFromGroup"))
+                rem = a;
+        QVERIFY(rem != nullptr && rem->isEnabled());
+        QCOMPARE(rem->text(), QString("Remove from Stage Group “Group 27”"));
+        rem->trigger();
+    }
+    QCOMPARE(props->group(gid).parentGroupId, 0u);
+    gv->undoLastMove();
+    QCOMPARE(props->group(gid).parentGroupId, outer);
+
+    // Delete Group 27: the fountain stays whole, a level up.
+    fresh();
+    {
+        QMenu menu;
+        panel.buildContextMenu(&menu, rowOf("Group 27"));
+        QAction *gone = nullptr;
+        for (QAction *a : menu.actions())
+            if (a->text() == QLatin1String("Delete Stage Group (Keep What's in It)"))
+                gone = a;
+        QVERIFY(gone != nullptr);
+        gone->trigger();
+    }
+    QVERIFY(!props->hasGroup(outer));
+    QVERIFY(props->groupIsAssembly(gid));
+    QCOMPARE(props->group(gid).parentGroupId, 0u);
+    QCOMPARE(props->fixtureGroup(flame->id()), gid);
+    QCOMPARE(props->fixtureRigPosition(flame->id()), at);
+    gv->undoLastMove();
+    QVERIFY(props->hasGroup(outer));
+    QCOMPARE(props->group(gid).parentGroupId, outer);
 }
 
 void Monitor_Test::aWledRingLaysItsPixelsOnTheWallTop()
@@ -21624,6 +23861,168 @@ void Monitor_Test::selectAllTakesEverythingSelectable()
     delete doc;
 }
 
+void Monitor_Test::zoomedInAFountainShowsItsLights()
+{
+    /* "also the leds aren't showing on top of the fountain" / "uh .. zoomed in
+       they should show something .. how else could I select?" A fountain's six
+       strips, two washes and a flame, placed as in the owner's show, cover
+       more than 40% of its base: a 9 at any zoom. */
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    StagePlatform *base = props->addPlatform();
+    base->setName("Fountain 26 base");
+    base->setOriginX(0.720f);
+    base->setOriginY(9.041f);
+    base->setWidth(1.219f);
+    base->setDepth(0.914f);
+    base->setHeight(0.127f);
+    base->setFrontCurve(0.610f);
+
+    // The show's own corners, mm.
+    const QList<QPointF> at = {
+        { 813.7, 9143.6 }, { 843.6, 9469.1 }, { 1052.9, 9661.7 }, { 1408.3, 9685.0 },
+        { 1697.2, 9472.4 }, { 1720.5, 9150.2 }, { 1524.0, 9073.7 }, { 1078.5, 9050.2 },
+        { 1205.8, 9282.9 } };
+    auto lightAt = [&](const QPointF &mm) {
+        const int i = doc->fixtures().size();
+        Fixture *f = new Fixture(doc);
+        QLCFixtureDef *def = f->genericRGBPanelDef(1, Fixture::RGB, false);
+        f->setFixtureDefinition(def, f->genericRGBPanelMode(def, Fixture::RGB, false, 200, 60));
+        f->setName(QString("F1-%1").arg(i + 1));
+        f->setAddress(quint32(i * 3));
+        if (!doc->addFixture(f))
+            return Fixture::invalidId();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(float(mm.x()), float(mm.y()), 0.0f));
+        FixtureRigProps rp;
+        rp.deckPlatformId = base->id();
+        props->setFixtureRigProps(f->id(), rp);
+        return f->id();
+    };
+    QList<quint32> lights;
+    for (const QPointF &mm : at)
+        lights << lightAt(mm);
+
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1000, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(15, 12));
+        view.setViewPOV(MonitorGraphicsView::PovTop);
+        view.updatePlatforms();
+        for (int i = 0; i < lights.size(); ++i)
+            view.addFixture(lights.at(i), at.at(i));
+        view.show();
+        QCoreApplication::processEvents();
+        view.refreshItemLayerState();
+
+        const QString key = QStringLiteral("platform:%1").arg(base->id());
+        auto count = [&]() -> int {
+            QGraphicsItemGroup *g = view.m_countBadges.value(key, nullptr);
+            if (g == nullptr)
+                return 0;
+            foreach (QGraphicsItem *c, g->childItems())
+                if (QGraphicsSimpleTextItem *t = dynamic_cast<QGraphicsSimpleTextItem *>(c))
+                    return t->text().toInt();
+            return 0;
+        };
+        auto drawn = [&]() {
+            int n = 0;
+            foreach (MonitorFixtureItem *item, view.m_fixtures)
+                n += item->isVisible() ? 1 : 0;
+            return n;
+        };
+        auto wheel = [&](int clicks) {
+            for (int i = 0; i < qAbs(clicks); ++i)
+            {
+                const QPointF p(view.mapFromScene(
+                    view.m_platformItems.value(base->id())->sceneBoundingRect().center()));
+                QWheelEvent e(p, view.viewport()->mapToGlobal(p), QPoint(),
+                              QPoint(0, clicks > 0 ? 120 : -120), Qt::NoButton,
+                              Qt::ShiftModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(view.viewport(), &e);
+            }
+        };
+
+        // The whole stage: a count, as before.
+        QCOMPARE(count(), 9);
+        QCOMPARE(drawn(), 0);
+
+        // Zoomed in on it: every light, no count, and each one a click selects.
+        wheel(12);
+        QTRY_COMPARE(drawn(), 9);
+        QCOMPARE(count(), 0);
+        view.centerOn(view.m_platformItems.value(base->id())->sceneBoundingRect().center());
+        foreach (quint32 fid, lights)
+        {
+            // Anywhere on its body that no other light is drawn over: most of it.
+            MonitorFixtureItem *item = view.m_fixtures.value(fid);
+            const QRectF body = item->mapRectToScene(item->iconRect());
+            QList<QPoint> own;
+            for (int y = 1; y < 10; ++y)
+                for (int x = 1; x < 10; ++x)
+                {
+                    const QPointF sp = body.topLeft()
+                                       + QPointF(body.width() * x / 10, body.height() * y / 10);
+                    if (view.topPickableAt(sp) == item)
+                        own << view.mapFromScene(sp);
+                }
+            QVERIFY2(own.size() > 40, qPrintable(QString("%1 of 81 points on light %2 find it")
+                                                 .arg(own.size()).arg(fid)));
+            const QPoint p = own.at(own.size() / 2);
+            QVERIFY(view.viewport()->rect().contains(p));
+            QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, p);
+            QVERIFY2(view.m_fixtures.value(fid)->isSelected(),
+                     qPrintable(QString("a click on light %1 did not select it").arg(fid)));
+        }
+        // ...and the fountain is still there to click between them.
+        const QRectF b = view.m_platformItems.value(base->id())->sceneBoundingRect();
+        int onBase = 0;
+        for (int y = 1; y < 20; ++y)
+            for (int x = 1; x < 20; ++x)
+                if (view.topPickableAt(b.topLeft() + QPointF(b.width() * x / 20, b.height() * y / 20))
+                    == view.m_platformItems.value(base->id()))
+                    ++onBase;
+        QVERIFY2(onBase > 20, qPrintable(QString("%1 of 361 points find the fountain").arg(onBase)));
+
+        // Zoomed out, the picked one stays out until it is let go.
+        const quint32 picked = lights.last();
+        wheel(-12);
+        QTRY_COMPARE(count(), 8);
+        QVERIFY(view.m_fixtures.value(picked)->isVisible());
+        QVERIFY(view.m_fixtures.value(picked)->isSelected());
+        view.scene()->clearSelection();
+        QTRY_COMPARE(count(), 9);
+        QCOMPARE(drawn(), 0);
+
+        // Two more on one spot: no zoom parts them, so they stay a count,
+        // and its double-click names just those two.
+        QList<quint32> pile;
+        for (int i = 0; i < 2; ++i)
+        {
+            const QPointF mm(1260.0, 9500.0);
+            pile << lightAt(mm);
+            view.addFixture(pile.last(), mm);
+        }
+        view.refreshItemLayerState();
+        QCOMPARE(count(), 11);
+        wheel(12);
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(drawn(), 9);
+        view.revealBuriedFixtures(QStringLiteral("platform"), base->id());
+        const QList<quint32> named = view.revealedFixtures();     // in no set order
+        QCOMPARE(QSet<quint32>(named.begin(), named.end()), QSet<quint32>(pile.begin(), pile.end()));
+
+        // "Fixtures on the rig" off is the person's own choice, at any zoom.
+        view.setMountedFixturesVisible(false);
+        QCOMPARE(count(), 11);
+        QCOMPARE(drawn(), 0);
+        wheel(-3);
+        QTest::qWait(80);
+        QCOMPARE(drawn(), 0);
+    }
+    delete doc;
+}
+
 void Monitor_Test::aCountBubbleKeepsItsScreenSizeWhenZoomed()
 {
     Doc *doc = new Doc(this);
@@ -21769,6 +24168,102 @@ void Monitor_Test::aDecksCountBubbleMovesWithIt()
     delete doc;
 }
 
+/* "showing what's selectable is valuable in the plot": under the pointer, what
+   a drag would move lights up, and any light (a locked one is still focused).
+   A held thing doesn't, nor a selected one; a fountain lights up whole. */
+void Monitor_Test::whatCanBeMovedLightsUpUnderThePointer()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 fixed = props->addLayer("Fixed");
+    auto deckAt = [&](float x, quint32 layer) {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(x); p->setOriginY(2.0f);
+        p->setWidth(2.0f); p->setDepth(2.0f); p->setHeight(0.5f);
+        p->setLayerId(layer);
+        return p;
+    };
+    StagePlatform *open = deckAt(1.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *held = deckAt(5.0f, fixed);
+    StagePlatform *left = deckAt(9.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *right = deckAt(11.0f, MonitorProperties::defaultLayerId);
+    props->createGroup(71, "Fountain", MonitorProperties::defaultLayerId);
+    props->setGroupAssembly(71, true);
+    left->setGroupId(71);
+    right->setGroupId(71);
+    Fixture *spot = new Fixture(doc);
+    spot->setChannels(1);
+    QVERIFY(doc->addFixture(spot));
+    props->setFixtureLayer(spot->id(), fixed);
+    props->setLayerLocked(fixed, true);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(14, 10));
+    view.show();
+    QTest::qWait(50);
+    view.updatePlatforms();
+    view.addFixture(spot->id(), QPointF(5000.0, 7000.0));
+    view.refreshItemLayerState();
+    auto over = [&](QGraphicsItem *gi, Qt::MouseButtons buttons = Qt::NoButton) {
+        const QPoint at = view.mapFromScene(gi->mapToScene(gi->boundingRect().center()));
+        QMouseEvent move(QEvent::MouseMove, QPointF(at), QPointF(view.viewport()->mapToGlobal(at)),
+                         Qt::NoButton, buttons, Qt::NoModifier);
+        view.mouseMoveEvent(&move);
+        return view.m_hoverPath.boundingRect();
+    };
+    auto item = [&](StagePlatform *p) { return view.m_platformItems.value(p->id()); };
+    auto spans = [](const QRectF &lit, const QRectF &want) {
+        return qAbs(lit.left() - want.left()) < 3.0 && qAbs(lit.right() - want.right()) < 3.0
+               && qAbs(lit.top() - want.top()) < 3.0 && qAbs(lit.bottom() - want.bottom()) < 3.0;
+    };
+
+    QVERIFY(spans(over(item(open)), item(open)->sceneBoundingRect()));
+    // Painted, too: the same plot is brighter there than with nothing lit.
+    const QRect box = view.mapFromScene(item(open)->sceneBoundingRect()).boundingRect();
+    auto light = [&]() {
+        const QImage img = view.viewport()->grab(box).toImage();
+        double sum = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                sum += qGray(img.pixel(x, y));
+        return sum / qMax(1, img.width() * img.height());
+    };
+    const double lit = light();
+    QEvent leave(QEvent::Leave);
+    view.viewportEvent(&leave);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY2(lit > light() + 5.0, qPrintable(QString("%1 lit, %2 not").arg(lit).arg(light())));
+
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        over(item(left));
+        view.viewport()->grab().save(shots + "/plot-hover.png");
+    }
+
+    // Held by its layer: nothing. A light on that layer: yes, it can be focused.
+    QVERIFY(over(item(held)).isEmpty());
+    QVERIFY(!over(view.m_fixtures.value(spot->id())).isEmpty());
+    // A fountain: all of it. While a button is down, or selected: nothing.
+    QVERIFY(spans(over(item(left)), item(left)->sceneBoundingRect() | item(right)->sceneBoundingRect()));
+    QVERIFY(over(item(open), Qt::LeftButton).isEmpty());
+    item(open)->setSelected(true);
+    QVERIFY(over(item(open)).isEmpty());
+    view.m_scene->clearSelection();
+
+    // Locked while lit up: it goes out at once. The plot locked: nothing moves.
+    QVERIFY(!over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), true);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY(over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), false);
+    view.setLayoutLocked(true);
+    QVERIFY(over(item(open)).isEmpty());
+}
+
 static int lockRedPixels(QGraphicsScene *scene, const QRectF &area)
 {
     QImage img(area.size().toSize() + QSize(4, 4), QImage::Format_ARGB32);
@@ -21828,16 +24323,18 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         MonitorFixtureItem *fi = view.m_fixtures.value(spot->id());
         QVERIFY(fi != nullptr);
         const int redBefore = lockRedPixels(view.m_scene, fi->sceneBoundingRect());
+        auto faded = [](const QGraphicsItem *gi) { return gi->opacity() < 0.99; };
 
         // The menu offers both locks: the stand's own, and its LAYER's by name.
         QMenu menu;
         view.buildItemMenu(&menu, "stand", stand->id(), MonitorGraphicsView::MenuPlace());
-        QVERIFY2(menuPaths(&menu).join("|").contains(QString::fromUtf8("Lock Layer “Rig”")),
+        QVERIFY2(menuPaths(&menu).join("|").contains(QString::fromUtf8("Lock Plot Layer “Rig”")),
                  qPrintable(menuPaths(&menu).join(" | ")));
         QVERIFY2(menuPaths(&menu).contains("Lock Position"), qPrintable(menuPaths(&menu).join(" | ")));
 
-        // Its own lock: the stand alone, still selectable, drawn red.
+        // Its own lock: the stand alone, still selectable, drawn faded.
         const int standRedBefore = lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect());
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
         view.setItemLocked("stand", stand->id(), true);
         QVERIFY(stand->locked());
         QVERIFY(!props->layer(rig).locked);
@@ -21847,7 +24344,14 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsSelectable);
         QVERIFY(view.m_trussItems.value(t->id())->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) > standRedBefore + 4);
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
+        // In its own colour, no red round it; in full while it is selected.
+        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) <= standRedBefore + 4);
+        view.m_standItems.value(stand->id())->setSelected(true);
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
+        view.m_scene->clearSelection();
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
         QMenu ownMenu;
         view.buildItemMenu(&ownMenu, "stand", stand->id(), MonitorGraphicsView::MenuPlace());
         QVERIFY(menuPaths(&ownMenu).contains("Unlock Position"));
@@ -21872,14 +24376,16 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(fi->isGhosted());
 
-        // Drawn red: the fixture (which used to go faint instead) and the truss.
-        QVERIFY2(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) > redBefore + 4,
-                 "a fixture on a locked layer isn't outlined red");
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) > 4);
+        // The truss and the distro fade; never the light, which can still be focused.
+        QVERIFY(faded(view.m_trussItems.value(t->id())));
+        QVERIFY(faded(view.m_powerSourceItems.first()));
+        QVERIFY(!faded(view.m_standItems.value(other->id())));
+        QVERIFY(!faded(fi));
+        QVERIFY(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) <= redBefore + 4);
 
         QMenu menu2;
         view.buildItemMenu(&menu2, "truss", t->id(), MonitorGraphicsView::MenuPlace());
-        QVERIFY2(menuPaths(&menu2).join("|").contains(QString::fromUtf8("Unlock Layer “Rig”")),
+        QVERIFY2(menuPaths(&menu2).join("|").contains(QString::fromUtf8("Unlock Plot Layer “Rig”")),
                  qPrintable(menuPaths(&menu2).join(" | ")));
         QVERIFY(menuPaths(&menu2).contains("Lock Position"));
 
@@ -21890,14 +24396,18 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!props->layer(MonitorProperties::defaultLayerId).locked);
         view.setItemLocked("truss", 999, true);
 
-        // Unlocking the layer leaves the stand held by its own lock.
+        // Unlocking the layer unlocks the stand on it too, locked on its own.
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
         view.setItemLayerLocked("truss", t->id(), false);
         QVERIFY(!props->layer(rig).locked);
-        QVERIFY(view.itemLocked("stand", stand->id()));
+        QVERIFY(!view.itemLocked("stand", stand->id()));
+        QCOMPARE(said.count(), 1);
+        QVERIFY2(said.first().first().toString().contains(QString::fromUtf8("“Rig” and 1 ")),
+                 qPrintable(said.first().first().toString()));
         QVERIFY(!view.itemLocked("truss", t->id()));
         QVERIFY(!fi->isGhosted());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) <= 4);
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
 
         // The power source's own toggle is its own lock.
         view.slotPowerSourceLockToggled(0);
@@ -22211,6 +24721,16 @@ void Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe()
     QVERIFY(Monitor::locateRefusal(hazer).contains("hazer"));
     QVERIFY(Monitor::locateRefusal(laser).contains("laser"));
     QVERIFY(Monitor::locateRefusal(strobe).isEmpty());
+    // Nor a curtain or a relay: they move only on a command.
+    for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
+                           int(Fixture::SwitchBehaviour) })
+    {
+        strobe->setBehaviourSetting(behaviour);
+        QVERIFY(Monitor::locateRefusal(strobe).contains("curtain"));
+        rig.mon->locateFixture(strobe->id());
+        QVERIFY(!rig.mon->m_locateSessions.contains(strobe->id()));
+    }
+    strobe->setBehaviourSetting(Fixture::LightBehaviour);
 
     rig.mon->locateFixtures({ hazer->id(), laser->id(), strobe->id() });
     QVERIFY(!rig.mon->m_locateSessions.contains(hazer->id()));
@@ -23430,6 +25950,41 @@ void Monitor_Test::teachingAsksBeforeTheInspectorMovesAnAddress()
     delete doc;
 }
 
+/* A step from before the show was locked may hold a patch change: undoing or
+   redoing it asks; one made since (a light moved) does not. */
+void Monitor_Test::undoingPastTheShowsLockAsks()
+{
+    Doc *doc = new Doc(this);
+    {
+        MonitorGraphicsView view(doc);
+        int undone = 0;
+        view.pushUndoCallback([&undone]() { undone++; }, []() {});
+        doc->operateSettings()->setLockPatch(true);
+        view.pushUndoCallback([&undone]() { undone += 10; }, []() {});
+
+        ShowSettingsDialog::setTestMode(true);
+        auto back = qScopeGuard([]() {
+            ShowSettingsDialog::testAnswers().clear();
+            ShowSettingsDialog::setTestMode(false);
+        });
+        int &asked = ShowSettingsDialog::patchQuestions();
+        asked = 0;
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 0);
+        ShowSettingsDialog::testAnswers() = { "no" };
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 1);
+        QVERIFY(view.canUndo());                // still there, not used up
+        ShowSettingsDialog::testAnswers() = { "yes" };
+        view.undoLastMove();
+        QCOMPARE(undone, 11);
+        QVERIFY(!doc->operateSettings()->lockPatch());
+    }
+    delete doc;
+}
+
 /* A horizontal 4 m truss carrying four fixtures, "F1".."F4", at the given
    offsets along it. */
 struct MultiTrussRig
@@ -23989,10 +26544,8 @@ void Monitor_Test::aGroupIsLaidOutAgainFromTheStage()
         QVERIFY(row != nullptr);
         QMenu m;
         panel->buildContextMenu(&m, row);
-        bool offered = false;
-        foreach (QAction *a, m.actions())
-            offered |= a->text() == "Lay Out from the Stage…";
-        QVERIFY(offered);
+        QAction *layOut = m.findChild<QAction *>("ctxLayOutFromStage");
+        QVERIFY(layOut != nullptr && layOut->isEnabled());
     }
     {
         StageGroupDialog dlg(doc, bad->fixtureList(), bad->name());
@@ -24620,6 +27173,7 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
     FixtureGroup *sr = make("SR pair", { bars[0], bars[1] }, true);
     FixtureGroup *sl = make("SL pair", { bars[4], bars[5] }, true);       // same bars, same layout
     FixtureGroup *wide = make("Wide pair", { bars[3], bars[4] }, false);  // same bars, to scale
+    wide->setPath("Floor");                                              // ...and in another folder
     FixtureGroup *one = make("One", { bars[2] }, true);
 
     QCOMPARE(CreateFixtureGroup::similarGroups(doc, sr, true), QList<FixtureGroup *>({ sr, sl }));
@@ -24637,8 +27191,10 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
                     return *it;
             return nullptr;
         };
+// In Select ▸, by the start of its words.
         auto actionIn = [](QMenu &m, const QString &prefix) -> QAction * {
-            foreach (QAction *a, m.actions())
+            QMenu *sub = m.findChild<QMenu *>("ctxSelect");
+            for (QAction *a : sub != nullptr ? sub->actions() : QList<QAction *>())
                 if (a->text().startsWith(prefix))
                     return a;
             return nullptr;
@@ -24655,9 +27211,9 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
         {
             QMenu m;
             panel->buildContextMenu(&m, srRow);
-            QAction *sim = actionIn(m, "Select All Similar");
+            QAction *sim = actionIn(m, "All Similar Groups");
             QVERIFY(sim != nullptr);
-            QCOMPARE(sim->text(), QString("Select All Similar (2)"));
+            QCOMPARE(sim->text(), QString("All Similar Groups (2)"));
             sim->trigger();
             QCOMPARE(selectedGroups(), QSet<quint32>({ sr->id(), sl->id() }));
             // Their fixtures are what the selection stands for.
@@ -24669,9 +27225,9 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
         {
             QMenu m;
             panel->buildContextMenu(&m, srRow);
-            QAction *loose = actionIn(m, "Select All with the Same Fixtures");
+            QAction *loose = actionIn(m, "All with the Same Fixtures");
             QVERIFY(loose != nullptr);
-            QCOMPARE(loose->text(), QString("Select All with the Same Fixtures (3)"));
+            QCOMPARE(loose->text(), QString("All with the Same Fixtures (3)"));
             loose->trigger();
             QCOMPARE(selectedGroups(), QSet<quint32>({ sr->id(), sl->id(), wide->id() }));
         }
@@ -24679,18 +27235,18 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
             // Nothing like it: offered, but off.
             QMenu m;
             panel->buildContextMenu(&m, rowOf(one->id()));
-            QAction *sim = actionIn(m, "Select All Similar");
+            QAction *sim = actionIn(m, "All Similar Groups");
             QVERIFY(sim != nullptr && !sim->isEnabled());
-            QVERIFY(actionIn(m, "Select All with the Same Fixtures") == nullptr);
+            QVERIFY(actionIn(m, "All with the Same Fixtures") == nullptr);
         }
         {
             // A fixture: every one of the same model and mode.
             QMenu m;
             MonitorGraphicsView::MenuPlace place;
             mon.m_graphicsView->buildItemMenu(&m, "fixture", bars[0]->id(), place);
-            QAction *sa = actionIn(m, "Select All Similar");
+            QAction *sa = actionIn(m, "All Similar");
             QVERIFY(sa != nullptr);
-            QCOMPARE(sa->text(), QString("Select All Similar (8)"));
+            QCOMPARE(sa->text(), QString("All Similar (8)"));
             sa->trigger();
             /* Bars 15 cm apart on a truss are a count on the plot, not
                clickable items: the Layers list holds the selection. */
@@ -25076,6 +27632,93 @@ void Monitor_Test::stepBarsTippedUpstageWashTheTopOfTheCyc()
     QCOMPARE(wash(zmin, zmax).first, 0);
 }
 
+/* "if I try to pan it around it delays by seconds" (evoms, 2026-12-17): lit
+   bars inside clear-topped steps in front of a cyc. Where their light lands
+   on the cloth (washOnScenery(), hundreds of rays per lit stretch against
+   every piece of scenery) was worked out again on every frame of a pan, on
+   the GUI thread. It is in the world, not on the screen: panning and
+   turning the view keep it, and the picture is the one worked out afresh. */
+void Monitor_Test::panningKeepsTheWashOnTheCyc()
+{
+    QScopedPointer<QLCFixtureDef> defOwner(makeWallWasher());
+    QLCFixtureDef *def = defOwner.data();
+    // The Doc outlives the view below and goes before the definition.
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    const QList<Fixture *> bars = washersOnSteps(doc, def);      // tipped 20 upstage
+    MonitorProperties *props = doc->monitorProperties();
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(6.0f);
+    cyc->setOriginY(1.2f);
+    cyc->setWidth(11.0f);
+    cyc->setHeight(6.0f);
+    Scene *scene = new Scene(doc);
+    scene->setName("Steps");
+    QVERIFY(doc->addFunction(scene));
+    for (Fixture *bar : bars)
+        for (int h = 0; h < 16; ++h)
+            scene->setValue(bar->id(), quint32(h * 3 + 2), 255);   // every head blue
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(800, 600);
+    view.m_gpuWanted = false;              // the CPU's picture: exact everywhere
+    view.m_supersample = 1;
+    view.setBeams(true);
+    view.setLiveValues(true);
+    view.setActiveScene(scene->id());
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    QCoreApplication::processEvents();
+    auto frame = [&]() {
+        QImage img(view.size(), QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        view.m_liveDirty = true;
+        view.render(&img);
+        return img;
+    };
+    frame();
+    const int first = view.washesWorkedOut();
+    QVERIFY2(first > 0, "the steps' light never reached the cyc: nothing to keep");
+    QVERIFY(!view.m_washes.isEmpty());
+
+    // A pan, a zoom and a turn: none of them works a wash out again.
+    view.m_originPx += QPointF(60, 35);
+    view.m_zoomed = true;
+    frame();
+    view.zoomAt(QPointF(400, 300), view.m_scale * 1.3);
+    frame();
+    view.setAngledView(view.m_azimuthDeg + 12.0, view.m_elevationDeg + 4.0);
+    const QImage kept = frame();
+    QCOMPARE(view.washesWorkedOut(), first);
+
+    // The same picture as one with everything thrown afresh.
+    StructureStudioView::s_referenceThrows = true;
+    const QImage exact = frame();
+    StructureStudioView::s_referenceThrows = false;
+    int differ = 0;
+    for (int y = 0; y < kept.height(); ++y)
+        for (int x = 0; x < kept.width(); ++x)
+            if (kept.pixel(x, y) != exact.pixel(x, y))
+                ++differ;
+    QVERIFY2(differ == 0, qPrintable(QString("%1 pixels differ from the picture worked out afresh").arg(differ)));
+
+    // The cyc moved: what it catches is worked out again, once.
+    cyc->setOriginY(1.0f);
+    frame();
+    const int moved = view.washesWorkedOut();
+    QVERIFY2(moved > first, "the cyc moved and the kept wash stayed where it was");
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
+
+    /* Dark, then lit again, as a hit fired twice: kept, so the second one
+       isn't held up by the drawing ("hit is still late", dink 2026-12-24). */
+    view.setActiveScene(Function::invalidId());
+    frame();
+    view.setActiveScene(scene->id());
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
+}
+
 /* "the source appears centred on the matrix, not using the individual LEDs":
    a bar of pixels throws its light from the lit ones -- lit only at one end,
    from that end; lit in two sections, from both, nothing from the dark middle.
@@ -25212,6 +27855,7 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
     QCOMPARE(mode->physical().leds(), 16);
 
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
     Fixture *lantern = new Fixture(doc);
     lantern->setFixtureDefinition(def, mode);
@@ -25310,6 +27954,108 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
              qPrintable(QString("angled lit %1 vs clear %2").arg(diffuseAngled.lit).arg(clearAngled.lit)));
 }
 
+/* The Rig Overview draws its fixtures on several threads, but a WLED prop on
+   a pixel path (a staff, a fountain's ring) runs an effect script for its
+   LEDs, and a script belongs to one thread. Run on the drawing pool, every
+   value it dropped was queued for a thread that never frees it: memory grew
+   for as long as the Rig Overview was open. */
+void Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    QLCFixtureMode *mode = def->mode("Effect (15ch)");
+    QVERIFY(mode != nullptr);
+
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+
+    // Enough of them that the frame is shared out between threads.
+    const int COUNT = 32;
+    for (int i = 0; i < COUNT; ++i)
+    {
+        Fixture *wand = new Fixture(doc);
+        wand->setName(QString("Wand %1").arg(i + 1));
+        wand->setFixtureDefinition(def, mode);
+        wand->setAddress(quint32(i * 15));
+        QVERIFY(doc->addFixture(wand));
+        props->setFixturePosition(wand->id(), 0, 0,
+                                  QVector3D(1000.0f + 300.0f * float(i), 3000.0f, 0.0f));
+        FixtureRigProps rp = props->fixtureRigProps(wand->id());
+        rp.pixelPath = PixelPath::Wand;
+        props->setFixtureRigProps(wand->id(), rp);
+        QByteArray u(512, char(0));
+        const int a = int(wand->address());
+        u[a] = char(255); u[a + 1] = char(28); u[a + 3] = char(128);    // master, Chase, intensity
+        u[a + 6] = char(255); u[a + 10] = char(255); u[a + 14] = char(255);
+        wand->setChannelValues(u);
+    }
+
+    StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+    v.resize(900, 640);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(-25.0, 28.0);
+    v.setLiveValues(true);
+    v.setRenderThreads(4);
+    for (int k = 0; k < 3; ++k)
+        QVERIFY(!v.grab().isNull());
+
+    // Each wand's effect ran, on this thread.
+    LanternPixels *pixels = v.m_lanternPixels;
+    QCOMPARE(pixels->m_states.size(), qsizetype(COUNT));
+    QVERIFY(!pixels->m_scripts.isEmpty());
+    for (const QSharedPointer<EffectScript> &script : std::as_const(pixels->m_scripts))
+    {
+        QVERIFY(!script.isNull());
+        QVERIFY2(script->engine()->thread() == QThread::currentThread(),
+                 "an effect script was started on a drawing thread");
+    }
+
+    // Asked from another thread, no script runs: the look's flat colour.
+    Fixture *first = doc->fixtures().first();
+    LanternPixels lp(doc);
+    LanternPixels::Frame f;
+    const QByteArray vals = first->channelValues().left(15);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("asked off its own thread"));
+    QScopedPointer<QThread> other(QThread::create([&]() {
+        f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
+    }));
+    other->start();
+    QVERIFY(other->wait());
+    QCOMPARE(f.source, LanternPixels::Flat);
+    QCOMPARE(f.leds.count(QColor(255, 0, 0)), 16);
+    QVERIFY(lp.m_scripts.isEmpty());
+
+    /* A fade sweeps the Effect channel past every effect on its way: none of
+       those passed loads a script, the one it stops on does. */
+    f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Script);
+    QCOMPARE(lp.m_scripts.size(), qsizetype(1));
+    QElapsedTimer sweep;
+    sweep.start();
+    for (int effect = 29; effect < 187; ++effect)
+    {
+        QByteArray passing = vals;
+        passing[1] = char(effect);
+        lp.frame(first, passing, 16, Qt::red, 1.0, true);
+    }
+    // One more only for each whole wait the machine stalled for.
+    QVERIFY2(lp.m_scripts.size() <= 1 + int(sweep.elapsed() / 150),
+             qPrintable(QString("%1 scripts loaded by a sweep").arg(lp.m_scripts.size())));
+    QByteArray stopped = vals;
+    stopped[1] = char(2);                                           // Breathe
+    f = lp.frame(first, stopped, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Flat);
+    QVERIFY(f.tag.isEmpty());
+    QTRY_COMPARE(lp.frame(first, stopped, 16, Qt::red, 1.0, true).source, LanternPixels::Script);
+}
+
 /* "put a sock on trusses that would diffuse for internal led bars .. a sock
    color picker as the default color of white and a way to set how much of
    the truss the sock covers." A red bar Inside the socked stretch glows
@@ -25318,6 +28064,7 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
 void Monitor_Test::aSockedTrussGlowsWithTheBarsInsideIt()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Truss *t = props->addTruss();
     t->setType(Truss::Horizontal);
@@ -25380,6 +28127,7 @@ void Monitor_Test::aSockedTrussGlowsWithTheBarsInsideIt()
 void Monitor_Test::aTowerWearsItsFacesPlainOrPrinted()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Tower *tw = props->addTower();
     tw->setOriginX(-0.5f); tw->setOriginY(0.0f);
@@ -25494,6 +28242,7 @@ void Monitor_Test::aTowerWearsItsFacesPlainOrPrinted()
 void Monitor_Test::ledsGlowInTheHaze()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
 
     // A step with a clear top and a strip inside it, firing up.
@@ -25960,6 +28709,7 @@ static void washStopsOnTheRiser(QObject *parent, bool front)
 
     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
     v.resize(1100, 600);
+    v.setOnViewTagShown(false);  // its words are not the picture
     v.reload();
     v.setPlane(StructureStudioView::Angled);
     v.setAngledView(front ? 0.0 : 90.0, 0.0);       // level: an elevation
@@ -26084,6 +28834,7 @@ void Monitor_Test::aBeamClearOfTheRisersIsLeftAlone()
 
     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
     v.resize(900, 600);
+    v.setOnViewTagShown(false);  // its words are not the picture
     v.reload();
     v.setPlane(StructureStudioView::Angled);
     v.setAngledView(90.0, 0.0);
@@ -26174,14 +28925,19 @@ void Monitor_Test::doubleClickingAFixtureOpensItWhereverItIs()
     QCOMPARE(fixtureSpy.first().first().toUInt(), fx->id());
     QCOMPARE(riserSpy.count(), 0);
 
-    // The riser is in the fixture's own menu.
+    // The riser is in the fixture's own menu, with what it is mounted on.
     QMenu menu;
     rig.gv->buildItemMenu(&menu, QStringLiteral("fixture"), fx->id(), MonitorGraphicsView::MenuPlace());
     QStringList texts;
     foreach (QAction *a, menu.actions())
+    {
         texts << a->text();
+        if (a->text() == QLatin1String("Mounting && Facing"))
+            for (QAction *in : a->menu()->actions())
+                texts << in->text();
+    }
     QVERIFY2(texts.contains("Fixture Properties…")
-             && std::any_of(texts.begin(), texts.end(), [](const QString &t) { return t.startsWith("Edit Platform"); }),
+             && std::any_of(texts.begin(), texts.end(), [](const QString &t) { return t.startsWith(QString::fromUtf8("Mounted on “Platform”: Edit")); }),
              qPrintable(texts.join(" | ")));
 
     props->removePlatform(pl->id());
@@ -26351,6 +29107,7 @@ void Monitor_Test::aLanternHangsOffATowerAndGlowsAllRound()
 void Monitor_Test::hangersAreRiggingCopiedToEveryTower()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     QList<Truss *> towers;
     for (int i = 0; i < 3; ++i)
@@ -26997,9 +29754,9 @@ void Monitor_Test::fixturesAreRemovedFromATowerFromItsList()
         QVERIFY(first != nullptr);
 
         QStringList seen;
-        answerPopup(&seen, "Remove 2 Fixtures from Tower");
+        answerPopup(&seen, "Remove 2 from Tower");
         emit tree->customContextMenuRequested(tree->visualItemRect(first).center());
-        QVERIFY2(seen.contains("Remove 2 Fixtures from Tower"), qPrintable(seen.join(" | ")));
+        QVERIFY2(seen.contains("Remove 2 from Tower"), qPrintable(seen.join(" | ")));
         QCOMPARE(props->fixtureRigProps(fx[0]->id()).towerId, Tower::invalidId());
         QCOMPARE(props->fixtureRigProps(fx[1]->id()).towerId, Tower::invalidId());
         QCOMPARE(props->fixtureRigProps(fx[2]->id()).towerId, t->id());   // not selected
@@ -27150,7 +29907,7 @@ void Monitor_Test::aFixtureGroupRowMovesToAnotherLayer()
         QAction *to = nullptr;
         foreach (QAction *a, menu.actions())
         {
-            if (a->menu() == nullptr || a->text() != "Move to Layer")
+            if (a->menu() == nullptr || a->text() != "Move to Plot Layer")
                 continue;
             foreach (QAction *l, a->menu()->actions())
             {
@@ -27158,7 +29915,7 @@ void Monitor_Test::aFixtureGroupRowMovesToAnotherLayer()
                     to = l;
             }
         }
-        QVERIFY2(to != nullptr, "no Move to Layer for a fixture group's row");
+        QVERIFY2(to != nullptr, "no Move to Plot Layer for a fixture group's row");
         to->trigger();
         foreach (quint32 fid, ids)
             QCOMPARE(props->fixtureLayer(fid), trusses);
@@ -29037,6 +31794,171 @@ void Monitor_Test::noLightZonesAreOnThePlot()
 }
 
 
+/* A house floor below the stage deck (heights from the deck, 0): added from
+   the Add button's Scenery list (one entry, its kind picked in the dialog),
+   drawn under the rig in each view, edited by a double-click, dragged by its
+   outline as one undo step, and the decks in the house stand on it. */
+void Monitor_Test::houseFloorsAreOnThePlot()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        gv->setViewPOV(MonitorGraphicsView::PovTop);
+        gv->updateTrusses();
+        QVERIFY(gv->m_houseItems.isEmpty());
+
+        driveDialog([](QWidget *dlg) {
+            if (dlg->objectName() != "houseAreaDialog")
+                return false;
+            dlg->findChild<QLineEdit *>("houseName")->setText("Seats");
+            QComboBox *kind = dlg->findChild<QComboBox *>("houseKind");
+            kind->setCurrentIndex(kind->findData(int(HouseArea::Rake)));
+            // Only a rake has a back height.
+            if (dlg->findChild<QDoubleSpinBox *>("houseBackHeight")->isHidden())
+                return false;
+            dlg->findChild<QDoubleSpinBox *>("houseX")->setValue(0.0);
+            dlg->findChild<QDoubleSpinBox *>("houseY")->setValue(10.0);
+            dlg->findChild<QDoubleSpinBox *>("houseWidth")->setValue(8.0);
+            dlg->findChild<QDoubleSpinBox *>("houseDepth")->setValue(6.0);
+            dlg->findChild<QDoubleSpinBox *>("houseHeight")->setValue(-1.0);
+            dlg->findChild<QDoubleSpinBox *>("houseBackHeight")->setValue(0.5);
+            return true;
+        });
+        {
+            QStringList top;
+            QAction *houseAct = nullptr;
+            for (QAction *a : mon.m_addBtn->menu()->actions())
+            {
+                top << a->text();
+                if (a->menu() != nullptr)
+                    for (QAction *b : a->menu()->actions())
+                        if (b->objectName() == "addHouseAreaAction")
+                            houseAct = b;
+            }
+            QVERIFY(houseAct != nullptr);
+            QVERIFY2(!top.contains("Add House Floor"), qPrintable(top.join(", ")));
+            houseAct->trigger();
+        }
+        QCOMPARE(props->houseAreas().count(), 1);
+        const HouseArea a = props->houseAreas().first();
+        QCOMPARE(a.name, QStringLiteral("Seats"));
+        QCOMPARE(a.kind, int(HouseArea::Rake));
+        QCOMPARE(a.y, 10.0f);
+        QCOMPARE(a.height, -1.0f);
+        QCOMPARE(a.backHeight, 0.5f);
+        QCOMPARE(gv->m_houseItems.size(), 1);
+        const QPointF mid = gv->projectMm(4000.0, 13000.0, 0.0);
+        QCOMPARE(gv->houseAreaAt(mid), a.id);
+        QCOMPARE(gv->houseAreaAt(gv->projectMm(4000.0, 5000.0, 0.0)), UINT_MAX);
+
+        // Cancelled: nothing is added.
+        driveDialog([](QWidget *) { return true; }, false);
+        mon.slotAddHouseArea();
+        QCOMPARE(props->houseAreas().count(), 1);
+
+        // Double-click on bare plot inside it opens its dialog.
+        QSignalSpy edit(gv, &MonitorGraphicsView::houseAreaDoubleClicked);
+        driveDialog([](QWidget *dlg) { return dlg->findChild<QLineEdit *>("houseName") != nullptr; }, false);
+        QTest::mouseDClick(gv->viewport(), Qt::LeftButton, Qt::NoModifier, gv->mapFromScene(mid));
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().first().toUInt(), a.id);
+
+        // A riser in the house stands on its floor.
+        StagePlatform *riser = props->addPlatform();
+        riser->setOriginX(1.0f); riser->setOriginY(10.0f);
+        riser->setWidth(2.0f); riser->setDepth(1.0f); riser->setHeight(0.3f);
+        QVERIFY(props->platformBaseZ(riser->id()) < -0.5f);
+        QVERIFY(gv->floorHeightAt(2.0f, 10.5f) < 0.0f);
+
+        // Dragged in an elevation, it moves up or down, a rake keeping its slope.
+        mon.slotMoveHouseArea(a.id, 0.0f, 0.0f, -0.25f);
+        QCOMPARE(props->houseArea(a.id).height, -1.25f);
+        QCOMPARE(props->houseArea(a.id).backHeight, 0.25f);
+        gv->undoLastMove();
+        QCOMPARE(props->houseArea(a.id).height, -1.0f);
+
+        // The elevations draw it too: down to its floor below the deck.
+        gv->setViewPOV(MonitorGraphicsView::PovSide);
+        gv->updateTrusses();
+        QCOMPARE(gv->m_houseItems.size(), 1);
+        const QRectF side = gv->m_houseItems.first()->outline().boundingRect();
+        const QPointF deck = gv->projectMm(0.0, 12000.0, 0.0);
+        QVERIFY(side.bottom() > deck.y() + 1.0);           // below the deck line on screen
+        gv->setViewPOV(MonitorGraphicsView::PovTop);
+        gv->updateTrusses();
+
+        // The Rig Overview draws the house floor under the rig, and says
+        // the zero line in its elevations is the stage deck.
+        {
+            StructureStudioView rig(doc, StructureStudioView::StageKind, 0);
+            rig.resize(900, 600);
+            rig.reload();
+            rig.setPlane(StructureStudioView::Angled);
+            rig.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&rig));
+            auto floorPixels = [&rig]() {
+                // The floor's blue-grey fill, not the bare background (24, 26, 32).
+                const QImage img = rig.grab().toImage();
+                int n = 0;
+                for (int y = 0; y < img.height(); y += 2)
+                    for (int x = 0; x < img.width(); x += 2)
+                    {
+                        const QColor c = img.pixelColor(x, y);
+                        n += (c.blue() > 60 && c.blue() > c.red() + 15) ? 1 : 0;
+                    }
+                return n;
+            };
+            const int withHouse = floorPixels();
+            const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!dir.isEmpty() && QDir().mkpath(dir))
+                rig.grab().save(QDir(dir).filePath("house-floor-rig-angled.png"));
+            HouseArea gone = props->houseArea(a.id);
+            props->removeHouseArea(a.id);
+            rig.update();
+            const int without = floorPixels();
+            props->setHouseArea(gone);
+            QVERIFY2(withHouse > without + 2000, qPrintable(QString("%1 vs %2").arg(withHouse).arg(without)));
+            if (!dir.isEmpty() && QDir().mkpath(dir))
+            {
+                rig.setPlane(StructureStudioView::Side);
+                rig.grab().save(QDir(dir).filePath("house-floor-rig-side.png"));
+                parent.resize(1200, 800);
+                mon.resize(1200, 800);
+                parent.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&parent));
+                // The plot round the house floor (it may lie past the scene's scroll range).
+                auto plotShot = [&](const QString &name) {
+                    QRectF r = gv->m_houseItems.first()->outline().boundingRect();
+                    r = r.adjusted(-r.width() * 0.4, -r.height() * 0.6, r.width() * 0.4, r.height() * 0.6);
+                    QImage out(900, int(900 * r.height() / qMax(1.0, r.width())), QImage::Format_ARGB32);
+                    out.fill(Qt::black);
+                    QPainter pp(&out);
+                    gv->scene()->render(&pp, QRectF(out.rect()), r);
+                    pp.end();
+                    out.save(QDir(dir).filePath(name));
+                };
+                gv->setViewPOV(MonitorGraphicsView::PovSide);
+                gv->updateTrusses();
+                plotShot("house-floor-plot-side.png");
+                gv->setViewPOV(MonitorGraphicsView::PovTop);
+                gv->updateTrusses();
+                plotShot("house-floor-plot-top.png");
+            }
+        }
+
+        mon.slotRemoveHouseArea(a.id);
+        QVERIFY(props->houseAreas().isEmpty());
+        QVERIFY(gv->m_houseItems.isEmpty());
+        // And it comes back with Undo.
+        gv->undoLastMove();
+        QCOMPARE(props->houseAreas().count(), 1);
+    }
+    delete doc;
+}
+
 namespace
 {
 /* The laser's scan window item on the plot, or null. */
@@ -30140,6 +33062,72 @@ void Monitor_Test::theStudioDrawsAStageLook()
     rig.fxi->setStageLook(Fixture::AutoLook);
 }
 
+/* The plot on another tab (the Show Tree in front, a pixel cue playing) used
+   to work out every head's colour, level and shutter at each value change,
+   50 times a second: an eighth of the GUI thread on CoupDeGras for a plot
+   nobody saw (2026-12-17). Hidden, it leaves them; shown, each head is
+   what the fixture says now, before the first frame. */
+void Monitor_Test::aHiddenPlotLeavesItsFixturesAlone()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QVERIFY(rig.gv->isVisible());
+    QVERIFY(!rig.item->m_heads.isEmpty());
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+
+    rig.fxi->setChannelValues(QByteArray(1, char(255)));
+    QCOMPARE(level(), 255);                 // shown: it follows
+    rig.fxi->setChannelValues(QByteArray(1, char(100)));
+    QTRY_COMPARE(level(), 100);
+
+    rig.parent.hide();                      // another tab in front
+    QVERIFY(!rig.gv->isVisible());
+    for (int v : { 0, 40, 200, 0 })
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    QCOMPARE(level(), 100);                 // nothing worked out for nobody
+
+    rig.parent.show();                      // back: as it is now
+    QCOMPARE(level(), 0);
+    rig.fxi->setChannelValues(QByteArray(1, char(180)));
+    QTRY_COMPARE(level(), 180);
+}
+
+/* A cue playing sends the plot a fixture's values at every output frame (50
+   a second); painting the plot that often took 73% of the GUI thread on
+   CoupDeGras with a pixel cue up (2026-12-17). The plot takes them at its
+   live pace: the first change after a quiet spell at once, the rest of a
+   burst on the next live frame -- the last of them, not each. */
+void Monitor_Test::aPlayingCueIsDrawnAtThePlotsPace()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+    QTest::qWait(MonitorGraphicsView::kLivePaceMs * 3);   // a quiet spell
+
+    rig.fxi->setChannelValues(QByteArray(1, char(30)));
+    QCOMPARE(level(), 30);                  // the first: at once
+    QElapsedTimer burst;
+    burst.start();
+    for (int v = 31; v <= 60; ++v)          // a burst, as frames come
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    if (burst.elapsed() < MonitorGraphicsView::kLivePaceMs)
+        QCOMPARE(level(), 30);              // the rest wait for the live frame
+    QTRY_COMPARE(level(), 60);              // ...and it shows the last
+    QVERIFY(rig.gv->livePaceMs() >= MonitorGraphicsView::kLivePaceMs);
+}
+
 void Monitor_Test::aLanternIsAPracticalThatGlowsAllRound()
 {
     // Seen from the side: hook, cap, glass, base -- the glass in its middle.
@@ -30733,6 +33721,7 @@ void Monitor_Test::pastingATrussAsksWhatItsFixturesGet()
     {
         // 0: room after the originals; 1: universe 1 full after them; 2: cancel.
         Doc *doc = new Doc(this);
+        auto dropDoc = qScopeGuard([doc]() { delete doc; });
         MonitorProperties *props = doc->monitorProperties();
         Truss *bar = pasteRig(doc, round == 1 ? 510 : 1);
         QVERIFY(bar != nullptr);
@@ -30816,7 +33805,6 @@ void Monitor_Test::pastingATrussAsksWhatItsFixturesGet()
             QCOMPARE(doc->fixtures().size(), fixturesBefore);
             QVERIFY(copies(doc, dupId).isEmpty());
         }
-        delete doc;
     }
 }
 
@@ -30911,6 +33899,103 @@ void Monitor_Test::testOrientationAimsWhereTheSolverSays()
         QCOMPARE(sentPan, wantPan);
         QCOMPARE(sentTilt, wantTilt);
         QVERIFY(testFader().isNull());          // and lets go once off
+    }
+    delete doc;
+}
+
+/* Test orientation → Aim at centre stage (level) (his ask 2026-12-21: "we
+   have 90 to audience .. we need also 90 to center stage so we can set
+   rotation authoritatively"): the head goes level, at its own height, toward
+   the middle of the stage -- the pan AimSolver gives for that bearing, which
+   is not stage front's for a head off to one side. */
+void Monitor_Test::testOrientationAimsLevelAtCentreStage()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(10.0f, 5.0f, 8.0f));          // centre stage (5, 4)
+    Fixture *fx = makeMover(doc, 14.0, 0, "Side Head", QVector3D(2.0f, 3.0f, 3.0f));
+    QVERIFY(fx != nullptr);
+    Truss *bar = props->addTruss();
+    bar->setName("Rig");
+    bar->setOrigin(QVector3D(0.0f, 3.0f, 3.0f));
+    bar->setLength(6.0f);
+    FixtureRigProps rp;
+    rp.trussId = bar->id();
+    rp.trussOffset = 2.0f;
+    rp.mountingType = Truss::TopHung;
+    props->setFixtureRigProps(fx->id(), rp);
+
+    AimSolver::Frame frame;
+    QVERIFY(AimSolver::frameFor(doc, fx->id(), frame));
+    const QVector3D centre = props->stageCentre();
+    QVERIFY(qAbs(centre.x() - 5.0f) < 0.01f && qAbs(centre.y() - 4.0f) < 0.01f);
+    const QVector3D toCentre(centre.x() - frame.position.x(), centre.y() - frame.position.y(), 0.0f);
+    QVERIFY(toCentre.length() > 1.0f);
+    const AimSolver::Solution atCentre =
+        AimSolver::solve(frame, frame.position + toCentre.normalized() * 1000.0f);
+    const AimSolver::Solution atFront =
+        AimSolver::solve(frame, frame.position + QVector3D(0.0f, 1000.0f, 0.0f));
+    // Level: the same tilt as stage front's, which is level too.
+    QVERIFY(qAbs(atCentre.tiltDeg - atFront.tiltDeg) < 0.5f);
+
+    QLCFixtureMode *mode = fx->fixtureMode();
+    const quint32 panCh = mode->heads().first().channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    const quint32 tiltCh = mode->heads().first().channelNumber(QLCChannel::Tilt, QLCChannel::MSB);
+    auto valueOf = [](const QList<SceneValue> &svs, quint32 ch) {
+        for (const SceneValue &sv : svs)
+            if (sv.channel == ch)
+                return int(sv.value);
+        return -1;
+    };
+    const int wantPan = valueOf(fx->positionToValues(QLCChannel::Pan, atCentre.panDeg), panCh);
+    const int wantTilt = valueOf(fx->positionToValues(QLCChannel::Tilt, atCentre.tiltDeg), tiltCh);
+    const int frontPan = valueOf(fx->positionToValues(QLCChannel::Pan, atFront.panDeg), panCh);
+    QVERIFY(wantPan >= 0 && wantTilt >= 0 && frontPan >= 0);
+    QVERIFY(qAbs(wantPan - frontPan) > 20);        // its own bearing, not stage front's
+
+    Universe *uni = doc->inputOutputMap()->universes().at(int(fx->universe()));
+    auto sent = [uni, fx, panCh, tiltCh](int &pan, int &tilt) {
+        pan = tilt = -1;
+        for (const QSharedPointer<GenericFader> &f : uni->faders())
+        {
+            if (f.isNull() || f->name() != QStringLiteral("FixtureTest"))
+                continue;
+            for (const FadeChannel &fc : f->channels())
+            {
+                if (fc.fixture() != fx->id())
+                    continue;
+                if (fc.channel() == panCh)
+                    pan = int(fc.target());
+                else if (fc.channel() == tiltCh)
+                    tilt = int(fc.target());
+            }
+        }
+    };
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        int centrePan = -1, centreTilt = -1, front = -1, frontTilt = -1;
+        QString label;
+        driveDialog([&](QWidget *dlg) {
+            QComboBox *modeCb = dlg->findChild<QComboBox *>("testOrientation");
+            QPushButton *test = dlg->findChild<QPushButton *>("fixtureTest");
+            if (modeCb == nullptr || test == nullptr || modeCb->findData(3) < 0)
+                return false;
+            label = modeCb->itemText(modeCb->findData(3));
+            modeCb->setCurrentIndex(modeCb->findData(3));
+            test->setChecked(true);
+            sent(centrePan, centreTilt);
+            modeCb->setCurrentIndex(modeCb->findData(1));        // follows the pick while on
+            sent(front, frontTilt);
+            test->setChecked(false);
+            return true;
+        }, false);
+        mon.showFixtureItemEditor(fx->id());
+        QCOMPARE(label, QStringLiteral("Aim at centre stage (level)"));
+        QCOMPARE(centrePan, wantPan);
+        QCOMPARE(centreTilt, wantTilt);
+        QCOMPARE(front, frontPan);
     }
     delete doc;
 }
@@ -31077,6 +34162,268 @@ void Monitor_Test::aLockedPlotRefusesADrag()
     delete doc;
 }
 
+/* Two clicks at @p from whose hand slips a few pixels while the button is
+   down, short of a drag: what a double-click really is. */
+static void slippedDoubleClick(QWidget *w, const QPoint &from)
+{
+    const QPoint slip(3, 2);
+    QVERIFY(slip.manhattanLength() < QApplication::startDragDistance());
+    QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseMove(w, from + slip);
+    QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, from + slip);
+    QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, from + slip);
+    QCoreApplication::processEvents();
+}
+
+/* "double clicking a fixture is moving it": a pixel's slip was a drag, and
+   the drop snapped the light to the grid. */
+void Monitor_Test::aSlippedClickMovesNothing()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    Fixture *f = new Fixture(doc);
+    f->setName("Free Par");
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    const quint32 fid = f->id();
+    const QVector3D offGrid(10300.0f, 6200.0f, 0.0f);
+    StageTarget *mark = props->addStageTarget();
+    mark->setName("Mark");
+    mark->setPosition(QVector3D(4.3f, 3.2f, 0.0f));
+    {
+        QWidget parent;
+        parent.resize(1400, 900);
+        Monitor *mon = new Monitor(&parent, doc);
+        auto gone = qScopeGuard([mon]() { delete mon; });
+        mon->resize(1400, 900);
+        mon->showGraphicsView();
+        MonitorGraphicsView *gv = mon->m_graphicsView;
+        gv->setGridMetrics(1000.0);
+        gv->setGridSize(QSize(20, 12));
+        gv->setSnapDivisions(1);
+        props->setFixturePosition(fid, 0, 0, offGrid);
+        if (gv->fixtureItemForId(fid) == nullptr)
+            gv->addFixture(fid, QPointF(offGrid.x(), offGrid.y()));
+        gv->updateFixture(fid);
+        gv->updateTargets();
+        parent.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&parent));
+        MonitorFixtureItem *fi = gv->fixtureItemForId(fid);
+        QVERIFY(fi != nullptr && (fi->flags() & QGraphicsItem::ItemIsMovable));
+
+        // Its editor would wait for an answer: only that it is asked for.
+        QObject::disconnect(gv, &MonitorGraphicsView::fixtureDoubleClicked, mon, nullptr);
+        QSignalSpy opened(gv, &MonitorGraphicsView::fixtureDoubleClicked);
+
+        // Double-clicked, slipping: it opens, and stays where it is.
+        const QPointF itemAt = fi->pos();
+        const QVector3D storedAt = props->fixturePosition(fid, 0, 0);
+        doc->resetModified();
+        slippedDoubleClick(gv->viewport(), gv->mapFromScene(fi->iconCentreScene()));
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+        QVERIFY(!doc->isModified());
+        QVERIFY(!gv->canUndo());
+
+        // A target clicked, held perfectly still, was snapped too.
+        TargetItem *ti = gv->m_targetItems.value(mark->id());
+        QVERIFY(ti != nullptr);
+        const QPointF markAt = ti->pos();
+        QTest::mouseClick(gv->viewport(), Qt::LeftButton, Qt::NoModifier, gv->mapFromScene(markAt));
+        QCOMPARE(ti->pos(), markAt);
+        QCOMPARE(mark->position(), QVector3D(4.3f, 3.2f, 0.0f));
+        QVERIFY(!doc->isModified());
+
+        // A band drawn round the light selects it, and that is all.
+        gv->scene()->clearSelection();
+        const QPoint mid = gv->mapFromScene(fi->iconCentreScene());
+        const QPoint r(45, 45);
+        QTest::mousePress(gv->viewport(), Qt::LeftButton, Qt::NoModifier, mid - r);
+        QTest::mouseMove(gv->viewport(), mid);
+        QTest::mouseMove(gv->viewport(), mid + r);
+        QTest::mouseRelease(gv->viewport(), Qt::LeftButton, Qt::NoModifier, mid + r);
+        QVERIFY(fi->isSelected());
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+
+        // A real drag still moves it, onto the grid, and one Undo puts it back.
+        gv->scene()->clearSelection();
+        dragOnPlot(gv, fi, QPoint(80, 40));
+        QVERIFY(props->fixturePosition(fid, 0, 0) != storedAt);
+        QVERIFY(gv->canUndo());
+        gv->undoLastMove();
+        QVERIFY((props->fixturePosition(fid, 0, 0) - storedAt).length() < 1.0f);
+
+        // Dragged out and brought back near where it began: that is a drag.
+        gv->scene()->clearSelection();
+        const QPoint from = gv->mapFromScene(fi->iconCentreScene());
+        QTest::mousePress(gv->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(gv->viewport(), from + QPoint(40, 0));
+        QTest::mouseMove(gv->viewport(), from + QPoint(2, 1));
+        QTest::mouseRelease(gv->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 1));
+        QVERIFY(gv->canUndo());
+    }
+
+    // The same in a structure's own editor: a light hung on a truss.
+    Truss *bar = props->addTruss();
+    bar->setOrigin(QVector3D(2.0f, 8.0f, 4.0f));
+    bar->setLength(6.0f);
+    FixtureRigProps rp;
+    rp.trussId = bar->id();
+    rp.trussOffset = 2.3f;
+    props->setFixtureRigProps(fid, rp);
+    {
+        StructureStudioView view(doc, StructureStudioView::TrussKind, bar->id());
+        view.resize(800, 600);
+        view.setLocked(false);
+        view.reload();
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QSignalSpy opened(&view, &StructureStudioView::fixtureActivated);
+        QSignalSpy editing(&view, &StructureStudioView::editAboutToStart);
+        const QPoint at = view.w2s(view.fixtureCentre(fid)).toPoint();
+        QCOMPARE(view.hitTestFixture(at), fid);
+        slippedDoubleClick(&view, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(editing.count(), 0);
+        QCOMPARE(props->fixtureRigProps(fid).trussOffset, 2.3f);
+
+        // Past the drag distance it slides along, as before.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(&view, at + QPoint(60, 0));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at + QPoint(60, 0));
+        QCOMPARE(editing.count(), 1);
+        QVERIFY(props->fixtureRigProps(fid).trussOffset != 2.3f);
+    }
+    delete doc;
+}
+
+/* In each view: a slip moves nothing, and one Undo takes back a real drag,
+   the light's height and its mount with it. Front and Side recorded no undo
+   at all, and a light's mount was not put back in any. A light on a truss is
+   held by it (it moves in the truss's editor): a drag leaves it alone. */
+void Monitor_Test::undoPutsADraggedLightBackInEveryView_data()
+{
+    QTest::addColumn<int>("pov");
+    QTest::addColumn<bool>("hung");       // on the truss already
+    QTest::addColumn<bool>("onto");       // free, and dropped onto it
+    QTest::newRow("top, free") << int(MonitorGraphicsView::PovTop) << false << false;
+    QTest::newRow("front, free") << int(MonitorGraphicsView::PovFront) << false << false;
+    QTest::newRow("side, free") << int(MonitorGraphicsView::PovSide) << false << false;
+    QTest::newRow("top, on a truss") << int(MonitorGraphicsView::PovTop) << true << false;
+    QTest::newRow("top, onto a truss") << int(MonitorGraphicsView::PovTop) << false << true;
+    QTest::newRow("front, on a truss") << int(MonitorGraphicsView::PovFront) << true << false;
+    QTest::newRow("front, onto a truss") << int(MonitorGraphicsView::PovFront) << false << true;
+    QTest::newRow("side, on a truss") << int(MonitorGraphicsView::PovSide) << true << false;
+    QTest::newRow("side, onto a truss") << int(MonitorGraphicsView::PovSide) << false << true;
+}
+
+void Monitor_Test::undoPutsADraggedLightBackInEveryView()
+{
+    QFETCH(int, pov);
+    QFETCH(bool, hung);
+    QFETCH(bool, onto);
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    Fixture *f = new Fixture(doc);
+    f->setName("Par");
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    const quint32 fid = f->id();
+    props->setFixturePosition(fid, 0, 0, QVector3D(10300.0f, 6200.0f, 3.3f));
+    quint32 barId = Truss::invalidId();
+    if (hung || onto)
+    {
+        // Runs across the view it is dragged in: up-downstage for Side.
+        Truss *bar = props->addTruss();
+        bar->setOrigin(QVector3D(8.0f, 4.0f, 4.0f));
+        bar->setLength(6.0f);
+        if (pov == int(MonitorGraphicsView::PovSide))
+            bar->setDirection(QPointF(0.0, 1.0));
+        barId = bar->id();
+    }
+    if (hung)
+    {
+        FixtureRigProps rp;
+        rp.trussId = barId;
+        rp.trussOffset = 2.3f;
+        props->setFixtureRigProps(fid, rp);
+    }
+    {
+        QWidget parent;
+        parent.resize(1400, 900);
+        Monitor *mon = new Monitor(&parent, doc);
+        auto gone = qScopeGuard([mon]() { delete mon; });
+        mon->resize(1400, 900);
+        mon->showGraphicsView();
+        MonitorGraphicsView *gv = mon->m_graphicsView;
+        gv->setGridMetrics(1000.0);
+        gv->setGridSize(QSize(20, 12));
+        gv->setSnapDivisions(1);
+        if (gv->fixtureItemForId(fid) == nullptr)
+            gv->addFixture(fid, QPointF(10300.0, 6200.0));
+        gv->setViewPOV(MonitorGraphicsView::ViewPOV(pov));
+        gv->updateTrusses();
+        gv->updateFixture(fid);
+        parent.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&parent));
+        MonitorFixtureItem *fi = gv->fixtureItemForId(fid);
+        QVERIFY(fi != nullptr);
+        QCOMPARE(bool(fi->flags() & QGraphicsItem::ItemIsMovable), !hung);
+        QObject::disconnect(gv, &MonitorGraphicsView::fixtureDoubleClicked, mon, nullptr);
+        QSignalSpy opened(gv, &MonitorGraphicsView::fixtureDoubleClicked);
+
+        const QPointF itemAt = fi->pos();
+        const QVector3D storedAt = props->fixturePosition(fid, 0, 0);
+        const QVector3D rigAt = props->fixtureRigPosition(fid);
+        const quint32 trussAt = props->fixtureRigProps(fid).trussId;
+        slippedDoubleClick(gv->viewport(), gv->mapFromScene(fi->iconCentreScene()));
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixtureRigPosition(fid), rigAt);
+        QVERIFY(!gv->canUndo());
+
+        gv->scene()->clearSelection();
+        if (hung)
+        {
+            dragOnPlot(gv, fi, QPoint(60, 45));
+            QCOMPARE(fi->pos(), itemAt);
+            QCOMPARE(props->fixtureRigPosition(fid), rigAt);
+            QCOMPARE(props->fixtureRigProps(fid).trussId, trussAt);
+            QVERIFY(!gv->canUndo());
+        }
+        else
+        {
+            QPoint by(70, 45);
+            if (onto)
+            {
+                TrussItem *ti = gv->m_trussItems.value(barId);
+                QVERIFY(ti != nullptr);
+                by = gv->mapFromScene(ti->sceneBoundingRect().center())
+                     - gv->mapFromScene(fi->iconCentreScene());
+                QVERIFY(by.manhattanLength() >= QApplication::startDragDistance());
+                gv->m_attachOnDrop = true;      // as with Shift held
+            }
+            dragOnPlot(gv, fi, by);
+            QVERIFY2((props->fixtureRigPosition(fid) - rigAt).length() > 0.1f, "the drag moved nothing");
+            QCOMPARE(props->fixtureRigProps(fid).trussId, barId);
+            QVERIFY(gv->canUndo());
+            gv->undoLastMove();
+            const QVector3D back = props->fixtureRigPosition(fid);
+            QVERIFY2((back - rigAt).length() < 0.001f,
+                     qPrintable(QString("back at %1, %2, %3 m, not %4, %5, %6")
+                                .arg(back.x()).arg(back.y()).arg(back.z())
+                                .arg(rigAt.x()).arg(rigAt.y()).arg(rigAt.z())));
+            QCOMPARE(props->fixtureRigProps(fid).trussId, trussAt);
+            QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+            QVERIFY2((fi->pos() - itemAt).manhattanLength() < 0.5, "drawn somewhere else");
+            QVERIFY(!gv->canUndo());        // one step, not two
+        }
+    }
+    delete doc;
+}
+
 void Monitor_Test::aLockedFolderHoldsItsMembersAndItsSubFolders()
 {
     Doc *doc = new Doc(this);
@@ -31127,9 +34474,10 @@ void Monitor_Test::aLockedFolderHoldsItsMembersAndItsSubFolders()
         QVERIFY(b->flags() & QGraphicsItem::ItemIsMovable);
 
         props->setGroupLocked(outer, true);
-        QVERIFY(props->groupChainLocked(outer));
-        QVERIFY2(props->groupChainLocked(inner), "a folder inside a locked one is held too");
-        QVERIFY(!props->group(inner).locked);       // by inheritance, not its own flag
+        QVERIFY(props->groupLocks(outer).all());
+        QCOMPARE(props->groupLocks(outer).total, 2);
+        QVERIFY2(props->groupLocks(inner).all(), "a group inside a locked one is locked too");
+        QVERIFY(props->fixtureLocked(fx[1]->id()));     // a lock on each thing in it
         gv->refreshItemLayerState();
         QVERIFY(!(a->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(!(b->flags() & QGraphicsItem::ItemIsMovable));
@@ -31147,7 +34495,7 @@ void Monitor_Test::aLockedFolderHoldsItsMembersAndItsSubFolders()
 
         // Unlocked: both move again.
         props->setGroupLocked(outer, false);
-        QVERIFY(!props->groupChainLocked(inner));
+        QVERIFY(!props->groupLocks(inner).some());
         gv->refreshItemLayerState();
         const QVector3D bWas = props->fixtureRigPosition(fx[1]->id());
         gv->scene()->clearSelection();
@@ -31561,6 +34909,121 @@ public:
 };
 } // namespace
 
+/* "as soon as I unlock stage .. the tree opened up .. again": every rebuild
+   opened whatever held the plot's selection. */
+void Monitor_Test::closedRowsInLayersStayClosed()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 fly = props->addLayer("Fly");
+    const quint32 folder = props->nextGroupId();
+    props->createGroup(folder, "F1", stage, 0);
+    Fixture *a = plainFixture(doc, "F1-L1", 0);
+    Fixture *b = plainFixture(doc, "F1-L2", 10);
+    Fixture *c = plainFixture(doc, "Fly Spot", 20);
+    plainFixture(doc, "Unplaced", 30);
+    auto group = [&](const char *name, const QList<Fixture *> &of) {
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (Fixture *f, of)
+            g->assignFixture(f->id());
+        return g->id();
+    };
+    const quint32 leds = group("F1-Leds", { a, b });
+    group("Across", { a, c });
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        foreach (Fixture *f, QList<Fixture *>({ a, b, c }))
+        {
+            view.ensureFixtureOnPlot(f->id());
+            props->setFixtureLayer(f->id(), f == c ? fly : stage);
+            if (f != c)
+                props->setFixtureGroup(f->id(), folder);
+        }
+        MonitorLayersPanel panel(doc, &view);
+        panel.resize(320, 500);
+        panel.show();
+        panel.reload();
+        QCoreApplication::processEvents();
+
+        // Every row that can be closed, by the name it starts with.
+        const QStringList rows { "Stage", "Fly", "F1  ", "F1-Leds" };
+        auto row = [&panel](const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->childCount() > 0 && ((*it)->text(0) + "  ").startsWith(name))
+                    return *it;
+            return nullptr;
+        };
+        auto closeAll = [&]() {
+            foreach (const QString &n, rows)
+            {
+                QVERIFY2(row(n) != nullptr, qPrintable(n));
+                row(n)->setExpanded(false);
+            }
+        };
+        auto opened = [&]() {
+            QStringList out;
+            foreach (const QString &n, rows)
+                if (row(n) == nullptr || row(n)->isExpanded())
+                    out << n;
+            return out.join(", ");
+        };
+        closeAll();
+        QCOMPARE(opened(), QString());
+
+        // Picked on the plot: nothing opens; the layer it is in shows it.
+        view.selectMapItem("fixture", a->id());
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Stage")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("Fly")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("F1  ")));      // inside Stage: not in sight
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QDir().mkpath(shots);
+            panel.grab().save(shots + "/layers-closed-holds-selection.png");
+        }
+
+        // Its padlock, on and off, with that still selected.
+        for (int i = 0; i < 2; ++i)
+        {
+            QToolButton *lock = panel.m_tree->itemWidget(row("Stage"), 1)->findChild<QToolButton *>("layerLock");
+            QVERIFY(lock != nullptr);
+            lock->click();
+            QCoreApplication::processEvents();
+            QCOMPARE(props->layer(stage).locked, i == 0);
+            QCOMPARE(opened(), QString());
+        }
+
+        // A refused drop, as the drag ends it.
+        props->setLayerLocked(fly, true);
+        emit panel.m_tree->dragStarted();
+        panel.handleTreeDrop({ row("F1  ") }, row("Fly"));
+        emit panel.m_tree->dragFinished();
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(view.selectedMapObjects().size() == 1);
+
+        // Fixture groups picked together, too.
+        panel.selectFixtureGroups({ leds });
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Stage")));
+
+        // Asked to show it, it opens the way there, and no more.
+        QVERIFY(panel.revealItem("fixture", c->id()));
+        QVERIFY(row("Fly")->isExpanded() && !row("Stage")->isExpanded());
+    }
+}
+
 void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
 {
     QScopedPointer<Doc> owner(new Doc(this));
@@ -31625,19 +35088,18 @@ void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
         foreach (QTreeWidgetItem *row, sel)
         {
             names << rowName(row);
-            QVERIFY2(rowName(topOf(row)) != QString("Fixture Groups"), qPrintable(rowName(row)));
-            for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-                QVERIFY(up->isExpanded());
         }
         QVERIFY(names.contains("FOH Wash") && names.contains("Floor 26"));
-        QVERIFY(rigRow->isExpanded());
-        QTreeWidgetItem *acrossRow = layersRow(panel, "Across");
-        QVERIFY(acrossRow != nullptr);
-        QVERIFY2(!acrossRow->isExpanded(), "the fixture group listing them again was opened");
+        QVERIFY2(layersRow(panel, "Across") == nullptr, "a group across layers is the Inventory's");
+        // Rig was closed: it stays so, and shows that it holds one of them.
+        QVERIFY2(!rigRow->isExpanded(), "a selection opened a layer that was closed");
+        QVERIFY(panel.m_tree->holdsHiddenSelection(rigRow));
         QTreeWidgetItem *first = nullptr;
         for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr && first == nullptr; ++it)
             if ((*it)->isSelected())
                 first = *it;
+        if (QTreeWidgetItem *closed = LayersTreeWidget::closedOver(first))
+            first = closed;
         QVERIFY(panel.m_tree->viewport()->rect().intersects(panel.m_tree->visualItemRect(first)));
         // ...and the list did not hand anything back to the plot.
         QCOMPARE(view.selectedMapObjects().size(), sel.size());
@@ -31773,7 +35235,7 @@ void Monitor_Test::targetsFollowTheirLayersEyeAndLock()
         panel.reload();
         QTreeWidgetItem *row = layersRow(panel, "Mark A");
         QVERIFY(row != nullptr);
-        QVERIFY2(row->text(0).contains(QString::fromUtf8("\xF0\x9F\x94\x92")), qPrintable(row->text(0)));
+        QCOMPARE(row->data(0, Qt::UserRole + 8).toInt(), 1);
         QCOMPARE(rowName(topOf(row)), QString("Marks"));
         view.setItemLocked("target", a->id(), false);
         QVERIFY(movable());
@@ -31849,7 +35311,8 @@ void Monitor_Test::aLineTargetHasNoRingOffItsCurve()
     QCoreApplication::processEvents();
     QCOMPARE(ringPixels(17.0), 0);
     QCOMPARE(ringPixels(20.0), 0);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red");
+    QVERIFY(ti->data(ItemLock::FadedKey).toBool());
+    QCOMPARE(ti->opacity(), 1.0);       // in full while it is selected
     view.setItemLocked("target", line->id(), false);
     ti->setSelected(false);
 
@@ -31948,10 +35411,10 @@ void Monitor_Test::aLineTargetKeepsItsColourLocksAndSnaps()
     QVERIFY2(amber > 200, qPrintable(QString("%1 amber pixels").arg(amber)));
     QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "an unlocked line drew red");
 
-    // Locked: still its colour, a red ring, and the handles hold.
+    // Locked: still its colour, fainter, no red, and the handles hold.
     view.setItemLocked("target", line->id(), true);
-    QVERIFY(amberPixels(ti) > amber / 2);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red ring");
+    QVERIFY(qAbs(view.m_targetItems.value(line->id())->opacity() - ItemLock::HeldOpacity) < 0.01);
+    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "a locked line drew red");
     const QVector<QVector3D> held = line->linePoints();
     drag(vpOf(7.0f, 3.0f), vpOf(8.0f, 4.0f));
     QCOMPARE(line->linePoints(), held);
@@ -32201,7 +35664,7 @@ void Monitor_Test::newFolderFromALayersMenu()
 
         QMenu menu;
         panel.buildContextMenu(&menu, rigRow);
-        QVERIFY(menuPaths(&menu).contains("New Layer"));
+        QVERIFY(menuPaths(&menu).contains("New Plot Layer"));
         QAction *folder = menu.findChild<QAction *>("layersNewFolder");
         QVERIFY(folder != nullptr);
         const int before = props->groups().size();
@@ -32209,7 +35672,7 @@ void Monitor_Test::newFolderFromALayersMenu()
         QCOMPARE(props->groups().size(), before + 1);
         MonitorProperties::MonitorGroup made;
         foreach (const MonitorProperties::MonitorGroup &g, props->groups())
-            if (g.name == QStringLiteral("New Group"))
+            if (g.name == QStringLiteral("New Stage Group"))
                 made = g;
         QVERIFY(made.id != 0);
         QCOMPARE(made.layerId, rig);
@@ -32813,6 +36276,7 @@ void Monitor_Test::placingOnALockedLayerAsksWhere()
     const quint32 def = MonitorProperties::defaultLayerId;
     const quint32 rig = props->addLayer("Rig");
     const quint32 marks = props->addLayer("Marks");
+    props->setLayersOrder({ def, rig, marks });         // a new layer goes on top
     props->setActiveLayerId(def);
     QWidget parent;
     Monitor mon(&parent, doc);
@@ -33085,6 +36549,83 @@ void Monitor_Test::targetReadoutsStackAndALineShowsItsWhenSelected()
     delete doc;
 }
 
+/* Lesson 3.9: a line target centred on a person's mark had the two names
+   printed on each other, on the plot; the Rig Overview's readouts too. */
+void Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setTargetPositionsVisible(true);
+    auto add = [props](const char *name, const QVector3D &at, bool line) {
+        StageTarget *t = props->addStageTarget();
+        t->setName(QString::fromLatin1(name));
+        t->setPosition(at);
+        if (line)
+        {
+            t->setLinePoints({ QVector3D(-2, 0, 0), QVector3D(2, 0, 0) });
+            t->makeLine();
+        }
+        else
+            t->setKind(StageTarget::Kind::Person);
+        return t;
+    };
+    StageTarget *person = add("Center", QVector3D(6.0f, 4.0f, 0.0f), false);
+    StageTarget *line = add("Riser Line", QVector3D(6.0f, 4.0f, 0.0f), true);
+    StageTarget *third = add("Announcer", QVector3D(6.02f, 4.0f, 0.0f), false);
+    StageTarget *away = add("Soloist", QVector3D(6.0f, 7.0f, 0.0f), false);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(12, 8));
+    view.updateTargets();
+    auto box = [&view](StageTarget *t) {
+        const QGraphicsItem *label = view.m_targetItems.value(t->id())->labelItem();
+        return view.mapFromScene(label->mapToScene(label->boundingRect())).boundingRect();
+    };
+    auto apart = [&](const char *when) {
+        const QList<StageTarget *> all = { person, line, third };
+        for (int i = 0; i < all.size(); ++i)
+            for (int j = 0; j < i; ++j)
+            {
+                const QRect both = box(all.at(i)).intersected(box(all.at(j)));
+                QVERIFY2(both.height() <= 2,        // whole pixels: edges may share one
+                         qPrintable(QString("%1: \"%2\" on \"%3\" by %4 px").arg(when, all.at(i)->name(),
+                                                                                all.at(j)->name()).arg(both.height())));
+            }
+    };
+    apart("as opened");
+    QCOMPARE(view.m_targetItems.value(person->id())->nameOffset(), QPointF());
+    QCOMPARE(view.m_targetItems.value(away->id())->nameOffset(), QPointF());
+    view.scale(0.5, 0.5);
+    emit view.rulersChanged();
+    apart("zoomed out");
+    view.scale(2.0, 2.0);
+    view.setViewRotation(1);
+    apart("plan turned");
+    view.setViewRotation(0);
+    // Moved apart: each name back beside its own mark.
+    line->setPosition(QVector3D(9.0f, 2.0f, 0.0f));
+    third->setPosition(QVector3D(3.0f, 2.0f, 0.0f));
+    view.updateTargets();
+    QCOMPARE(view.m_targetItems.value(line->id())->nameOffset(), QPointF());
+    QCOMPARE(view.m_targetItems.value(third->id())->nameOffset(), QPointF());
+
+    // The Rig Overview: one readout for one spot, and near ones clear of each other.
+    line->setPosition(person->position());
+    third->setPosition(person->position() + QVector3D(0.0f, 0.15f, 0.0f));
+    StructureStudioView rig(doc, StructureStudioView::StageKind, 0);
+    rig.resize(900, 600);
+    rig.setPlane(StructureStudioView::Angled);
+    const QList<QPair<QString, QRectF> > readouts = rig.targetReadouts(rig.font());
+    QCOMPARE(readouts.size(), 3);
+    for (int i = 0; i < readouts.size(); ++i)
+        for (int j = 0; j < i; ++j)
+            QVERIFY2(!readouts.at(i).second.intersects(readouts.at(j).second),
+                     qPrintable(readouts.at(i).first + " on " + readouts.at(j).first));
+}
+
 void Monitor_Test::theLayersTreeSelectsEveryRowOnThePlot()
 {
     Doc *doc = new Doc(this);
@@ -33198,11 +36739,11 @@ void Monitor_Test::theLayersTreeSelectsEveryRowOnThePlot()
     QCoreApplication::processEvents();
     QCOMPARE(parItem(1)->pos(), posBefore);
     QCOMPARE(mon->m_noticeLabel->text(), QString::fromUtf8("Layer locked — unlock it in Layers to move"));
-    // A plain click on it reaches what is under it, not it.
+    // A plain click picks it all the same: a lock is for moving.
     gv->scene()->clearSelection();
     QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, from);
     QCoreApplication::processEvents();
-    QVERIFY2(!parItem(1)->isSelected(), "a click on the plot selected a layer-locked fixture");
+    QVERIFY2(parItem(1)->isSelected(), "a click on the plot did not select a layer-locked fixture");
     // A rubber band across all three passes them by.
     gv->scene()->clearSelection();
     const QPoint bandFrom = gv->mapFromScene(gv->realPositionToPixels(1500.0, 1500.0));
@@ -33429,6 +36970,8 @@ void Monitor_Test::aHeldObjectIsNeverMovedByADrag()
     QVERIFY(!gv->layoutLocked());
     for (const MonitorProperties::MonitorLayer &l : props->layers())
         props->setLayerLocked(l.id, true);
+    // The curtain line is on no layer: held by its own lock.
+    props->setStagePieceLocked(MonitorProperties::CurtainPiece, true);
     dragEverything("layer locked, Top", true);
     QCOMPARE(mon->m_noticeLabel->text(), QString::fromUtf8("Layer locked \u2014 unlock it in Layers to move"));
     gv->setViewPOV(MonitorGraphicsView::PovFront);
@@ -34441,8 +37984,7 @@ void Monitor_Test::selectSimilarPicksEveryOneOfAKind()
         QMenu menu;
         QAction *sim = rig.menuAction(menu, "target", rig.people[0]->id(), "selectAllSimilar");
         QVERIFY(sim != nullptr);
-        QCOMPARE(sim->text(), QString("Select All Similar (4)"));
-        QCOMPARE(sim->property(ContextMenu::sectionProperty()).toInt(), int(ContextMenu::Selection));
+        QCOMPARE(sim->text(), QString("All Similar (4)"));
         sim->trigger();
         QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ rig.item(rig.people[0]), rig.item(rig.people[1]),
                                                          rig.item(rig.people[2]), rig.item(loose) }));
@@ -34497,18 +38039,17 @@ void Monitor_Test::aGroupIsSelectedFromItsLayersRowOrSelectGroup()
     for (int i = 0; i < 3; ++i)
         QVERIFY2((rig.people[i]->position() - was[i] - moved).length() < 1e-3f, qPrintable(QString::number(i)));
 
-    // Right-click a member > Select Group: the same.
+    // Right-click a member > Select > All in Stage Group: the same.
     rig.gv->scene()->clearSelection();
     QMenu menu;
-    QAction *grp = rig.menuAction(menu, "target", rig.people[2]->id(), "plotSelectGroup");
+    QAction *grp = rig.menuAction(menu, "target", rig.people[2]->id(), "selectSameStageGroup");
     QVERIFY(grp != nullptr);
-    QCOMPARE(grp->text(), QString::fromUtf8("Select Group “Leads”"));
-    QCOMPARE(grp->property(ContextMenu::sectionProperty()).toInt(), int(ContextMenu::Selection));
+    QCOMPARE(grp->text(), QString::fromUtf8("All in Stage Group “Leads” (3)"));
     grp->trigger();
     QCOMPARE(rig.selected(), all);
     // Nothing to offer for an item in no group.
     QMenu none;
-    QVERIFY(rig.menuAction(none, "truss", rig.trusses[0]->id(), "plotSelectGroup") == nullptr);
+    QVERIFY(rig.menuAction(none, "truss", rig.trusses[0]->id(), "selectSameStageGroup") == nullptr);
 }
 
 void Monitor_Test::shiftAddsAndALockHoldsInTheOneRule()
@@ -34703,6 +38244,70 @@ void Monitor_Test::aBuiltAssemblySelectsAndMovesWhole()
     QCOMPARE(props->assemblyOf(gid), gid);
 }
 
+/* "every time I select F2-TW1 .. it selects all the leds": lights filed in a
+   fountain's group, picked by their rows in Plot Layers. */
+void Monitor_Test::aRowInAnAssemblyPicksOnlyItself()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    StudioSelRig rig;
+    QVERIFY(rig.build(doc));
+    const quint32 gid = addFountain(rig, doc);
+    QVERIFY(gid != 0 && props->group(gid).assembly);
+    MonitorGraphicsView *gv = rig.gv;
+    QList<quint32> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = plainFixture(doc, QString("F2-TW%1").arg(i + 1), quint32(200 + i * 4));
+        gv->ensureFixtureOnPlot(f->id());
+        props->setFixtureGroup(f->id(), gid);
+        props->setFixtureLayer(f->id(), props->group(gid).layerId);
+        lights << f->id();
+    }
+    const int parts = gv->itemsUnderGroup(gid).size();
+    QVERIFY(parts >= 6);
+    MonitorLayersPanel panel(doc, gv);
+    panel.resize(360, 900);
+    panel.show();
+    panel.reload();
+    QCoreApplication::processEvents();
+    auto click = [&](const QString &name, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTreeWidgetItem *row = layersRow(panel, name);
+        QVERIFY2(row != nullptr, qPrintable(name));
+        panel.m_tree->scrollToItem(row);
+        QTest::mouseClick(panel.m_tree->viewport(), Qt::LeftButton, mods,
+                          panel.m_tree->visualItemRect(row).center());
+        QTest::qWait(QApplication::doubleClickInterval() + 20);
+    };
+    auto item = [&](int i) -> QGraphicsItem * { return gv->m_fixtures.value(lights.at(i)); };
+
+    // Its row: that light, and it stays that light.
+    click("F2-TW1");
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    emit gv->scene()->selectionChanged();
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    QCOMPARE(panel.m_tree->selectedItems().size(), 1);
+    // By keyboard, which only changes the selection.
+    layersRow(panel, "F2-TW1")->setSelected(false);
+    layersRow(panel, "F2-TW2")->setSelected(true);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1) }));
+    // Two of them, and one with something outside the fountain.
+    click("F2-TW3", Qt::ControlModifier);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1), item(2) }));
+
+    // On the plot, a click on a wall still takes the whole fountain.
+    gv->scene()->clearSelection();
+    gv->leaveAssembly();
+    Scenery *inner = nullptr;
+    foreach (Scenery *sc, props->sceneries())
+        if (inner == nullptr || sc->height() > inner->height())
+            inner = sc;
+    QVERIFY(inner != nullptr);
+    gv->m_sceneryItems.value(inner->id())->setSelected(true);
+    QCOMPARE(rig.selected().size(), parts);
+}
+
 /* "selecting multiple things on the studio and right click lock doesn't do
    them all": a right-click inside the selection acts on all of it. */
 void Monitor_Test::aRightClickActsOnTheWholeSelection()
@@ -34774,7 +38379,7 @@ void Monitor_Test::aRightClickActsOnTheWholeSelection()
         QAction *to = nullptr;
         foreach (QAction *a, menu.actions())
         {
-            if (a->menu() == nullptr || a->text() != QStringLiteral("Move to Layer"))
+            if (a->menu() == nullptr || a->text() != QStringLiteral("Move to Plot Layer"))
                 continue;
             foreach (QAction *l, a->menu()->actions())
             {
@@ -34941,6 +38546,284 @@ void Monitor_Test::targetsDuplicateAndCopyPaste()
     QCOMPARE(props->stageTargets().size(), mid);
 }
 
+
+void Monitor_Test::anAltClickOnTheArrowOpensTheWholeBranch()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    MonitorProperties *props = owner->monitorProperties();
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 outer = props->nextGroupId();
+    props->createGroup(outer, "Outer", stage, 0);
+    const quint32 inner = props->nextGroupId();
+    props->createGroup(inner, "Inner", stage, outer);
+    const quint32 last = props->nextGroupId();
+    props->createGroup(last, "Last", stage, inner);
+    MonitorGraphicsView view(owner.data());
+    MonitorLayersPanel panel(owner.data(), &view);
+    panel.resize(320, 500);
+    panel.show();
+    panel.reload();
+    QCoreApplication::processEvents();
+    LayersTreeWidget *tree = panel.m_tree;
+    auto open = [&](const char *n) { return layersRow(panel, n)->isExpanded(); };
+    auto click = [&](Qt::KeyboardModifiers mods) {
+        const QRect r = tree->visualItemRect(layersRow(panel, "Stage"));
+        const QPoint at(r.left() - tree->indentation() / 2, r.center().y());
+        QVERIFY(tree->arrowAt(at) == layersRow(panel, "Stage"));
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, mods, at);
+        QTest::qWait(QApplication::doubleClickInterval() + 20);     // each its own click
+    };
+    QVERIFY(open("Stage") && open("Outer") && open("Inner"));
+    click(Qt::AltModifier);
+    QVERIFY(!open("Stage") && !open("Outer") && !open("Inner"));
+    click(Qt::NoModifier);                                          // the arrow alone: one level
+    QVERIFY(open("Stage") && !open("Outer") && !open("Inner"));
+    click(Qt::NoModifier);
+    QVERIFY(!open("Stage"));
+    click(Qt::AltModifier);
+    QVERIFY(open("Stage") && open("Outer") && open("Inner"));
+}
+
+/* "trying to move flame .. added it to F1-Leds .. trying to move it out did
+   this .. the group is no longer a sub group". */
+void Monitor_Test::aLightDraggedOutOfAFixtureGroupLeavesIt()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 f1 = props->nextGroupId();
+    props->createGroup(f1, "F1", stage, 0);
+    const quint32 fountain = props->nextGroupId();
+    props->createGroup(fountain, "F1-SR Fountain", stage, f1);
+    QList<quint32> ids;
+    for (int i = 0; i < 6; ++i)
+        ids << plainFixture(doc, QString("F1-L%1").arg(i + 1), quint32(i * 4))->id();
+    const quint32 flame = plainFixture(doc, "F1-Flame", 40)->id();
+    auto group = [&](const char *name, const QList<quint32> &of) {
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (quint32 fid, of)
+            g->assignFixture(fid);
+        return g;
+    };
+    FixtureGroup *leds = group("F1-Leds", ids + QList<quint32>({ flame }));
+    FixtureGroup *both = group("All F1", ids + QList<quint32>({ flame }));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        foreach (quint32 fid, ids + QList<quint32>({ flame }))
+        {
+            view.ensureFixtureOnPlot(fid);
+            props->setFixtureLayer(fid, stage);
+            props->setFixtureGroup(fid, fountain);
+        }
+        MonitorLayersPanel panel(doc, &view);
+        panel.show();
+        panel.reload();
+        auto row = [&panel](int type, const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->data(0, Qt::UserRole).toInt() == type && rowName(*it) == name)
+                    return *it;
+            return nullptr;
+        };
+        auto light = [&](const QString &under, const QString &name) -> QTreeWidgetItem * {
+            QTreeWidgetItem *up = row(MonitorLayersPanel::NodeFixtureGroup, under);
+            for (int i = 0; up != nullptr && i < up->childCount(); ++i)
+                if (rowName(up->child(i)) == name)
+                    return up->child(i);
+            return nullptr;
+        };
+        auto drop = [&](const QList<QTreeWidgetItem *> &what, QTreeWidgetItem *on) {
+            QVERIFY(!what.contains(nullptr) && on != nullptr);
+            emit panel.m_tree->dragStarted();
+            panel.handleTreeDrop(what, on);
+            emit panel.m_tree->dragFinished();
+            QCoreApplication::processEvents();
+        };
+        // Out of F1-Leds, up into F1: out of that group, and of no other.
+        drop({ light("F1-Leds", "F1-Flame") }, row(MonitorLayersPanel::NodeGroup, "F1"));
+        QVERIFY(!leds->fixtureList().contains(flame));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QVERIFY(both->fixtureList().contains(flame));
+        QCOMPARE(props->fixtureGroup(flame), f1);
+        QVERIFY2(panel.m_hint->text().contains("no longer in “F1-Leds”"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(rowName(row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds")->parent()), QString("F1-SR Fountain"));
+        /* Still in All F1, which stays where its other lights are and shows
+           the flame, saying where that is. */
+        QCOMPARE(rowName(row(MonitorLayersPanel::NodeFixtureGroup, "All F1")->parent()), QString("F1-SR Fountain"));
+        QVERIFY(light("All F1", "F1-Flame") != nullptr);
+        QVERIFY2(light("All F1", "F1-Flame")->text(0).endsWith("in F1"), qPrintable(light("All F1", "F1-Flame")->text(0)));
+
+        // Every light of a group together: the group is moved, not emptied.
+        QList<QTreeWidgetItem *> all;
+        for (int i = 0; i < 6; ++i)
+            all << light("F1-Leds", QString("F1-L%1").arg(i + 1));
+        drop(all, row(MonitorLayersPanel::NodeGroup, "F1"));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QCOMPARE(props->fixtureGroup(ids.first()), f1);
+
+        // With a cue on the group it asks: Cancel moves nothing.
+        ShowTreeController *st = doc->showTree();
+        ShowTree::Target target;
+        target.groups = { leds->id() };
+        const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+        QVERIFY(st->addLayer(st->addCue(list, -1, "Bridge"), target, "Wash") != ShowTree::invalidId());
+        driveDialog([](QWidget *modal) {
+            QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+            return box != nullptr && (box->text() + box->informativeText()).contains("Bridge");
+        }, false);
+        drop({ light("F1-Leds", "F1-L1") }, row(MonitorLayersPanel::NodeGroup, "F1-SR Fountain"));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QCOMPARE(props->fixtureGroup(ids.first()), f1);
+
+        // Saying no to taking it off its mount leaves it in the group too.
+        Truss *from = props->addTruss();
+        from->setName("T-1");
+        from->setLayerId(stage);
+        Truss *to = props->addTruss();
+        to->setName("T-2");
+        to->setLayerId(stage);
+        view.updateTrusses();
+        FixtureGroup *pair = group("Pair", { ids.at(0), ids.at(1), ids.at(2) });
+        view.attachFixtureToTruss(ids.first(), from->id());
+        props->setFixtureGroup(ids.first(), f1);
+        panel.reload();
+        int asked = 0;
+        MonitorGraphicsView::setMountMoveAsker([&asked](const QString &) { ++asked; return false; });
+        drop({ light("Pair", "F1-L1") }, layersRow(panel, "T-2"));
+        MonitorGraphicsView::setMountMoveAsker([](const QString &) { return true; });
+        QCOMPARE(asked, 1);
+        QCOMPARE(pair->fixtureList().size(), 3);
+        QCOMPARE(props->fixtureRigProps(ids.first()).trussId, from->id());
+    }
+}
+
+/* "if I drag F1-Leds on to F1 .. it doesn't do anything": a fixture group
+   whose lights are mounted, dropped on a Stage Group beside it, and on a new
+   one on another layer. It lists them; they stay where they are, mounted. */
+void Monitor_Test::mountedLightsAreFiledInAGroup_data()
+{
+    QTest::addColumn<bool>("riser");
+    QTest::addColumn<bool>("otherLayer");
+    QTest::addColumn<bool>("locked");
+    QTest::newRow("deck, same layer") << false << false << false;
+    QTest::newRow("deck, same layer, locked") << false << false << true;
+    QTest::newRow("riser, same layer") << true << false << false;
+    QTest::newRow("riser, same layer, locked") << true << false << true;
+    QTest::newRow("riser, new group in a new layer") << true << true << false;
+    QTest::newRow("riser, another layer, locked") << true << true << true;
+}
+
+void Monitor_Test::mountedLightsAreFiledInAGroup()
+{
+    QFETCH(bool, riser);
+    QFETCH(bool, otherLayer);
+    QFETCH(bool, locked);
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 fresh = props->addLayer("New");
+    StagePlatform *base = props->addPlatform();
+    base->setName("Fountain 26 base");
+    base->setLayerId(stage);
+    const quint32 f1 = props->nextGroupId();
+    props->createGroup(f1, "F1", otherLayer ? fresh : stage, 0);
+    FixtureGroup *leds = new FixtureGroup(doc);
+    leds->setName("F1-Leds");
+    doc->addFixtureGroup(leds);
+    QList<quint32> ids;
+    for (int i = 0; i < 6; ++i)
+        ids << plainFixture(doc, QString("F1-L%1").arg(i + 1), quint32(i * 4))->id();
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        foreach (quint32 fid, ids)
+        {
+            view.ensureFixtureOnPlot(fid);
+            props->setFixtureLayer(fid, stage);
+            FixtureRigProps rp = props->fixtureRigProps(fid);
+            (riser ? rp.riserPlatformId : rp.deckPlatformId) = base->id();
+            props->setFixtureRigProps(fid, rp);
+            leds->assignFixture(fid);
+        }
+        view.ensureGroupRegistry();
+        QVector<QVector3D> at;
+        foreach (quint32 fid, ids)
+            at << props->fixtureRigPosition(fid);
+        props->setLayerLocked(otherLayer ? fresh : stage, locked);
+
+        MonitorLayersPanel panel(doc, &view);
+        panel.show();
+        panel.reload();
+        auto row = [&panel](int type, const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->data(0, Qt::UserRole).toInt() == type && rowName(*it) == name)
+                    return *it;
+            return nullptr;
+        };
+        QTreeWidgetItem *from = row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds");
+        QTreeWidgetItem *to = row(MonitorLayersPanel::NodeGroup, "F1");
+        QVERIFY(from != nullptr && to != nullptr);
+        const quint32 was = props->fixtureGroup(ids.first());
+        panel.handleTreeDrop({ from }, to);
+        QCoreApplication::processEvents();
+        // Off a locked layer's own filing, only a drop from elsewhere is held.
+        const bool held = otherLayer && locked;
+        if (held)
+        {
+            QCOMPARE(props->fixtureGroup(ids.first()), was);
+            QVERIFY(panel.m_hint->text().contains("locked"));
+            QTRY_VERIFY(QToolTip::text().contains("locked"));       // where it was dropped, too
+            QToolTip::hideText();
+            return;
+        }
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (int i = 0; i < ids.size(); ++i)
+            {
+                const FixtureRigProps rp = props->fixtureRigProps(ids.at(i));
+                QCOMPARE(props->fixtureGroup(ids.at(i)), f1);
+                QCOMPARE(props->fixtureLayer(ids.at(i)), otherLayer ? fresh : stage);
+                QCOMPARE(riser ? rp.riserPlatformId : rp.deckPlatformId, base->id());
+                QVERIFY((props->fixtureRigPosition(ids.at(i)) - at.at(i)).length() < 0.001f);
+            }
+            QTreeWidgetItem *now = row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds");
+            QVERIFY(now != nullptr && now->parent() != nullptr);
+            QCOMPARE(rowName(now->parent()), QString("F1"));
+            QCOMPARE(now->childCount(), 6);
+            view.ensureGroupRegistry();     // as when the show is opened again
+            panel.reload();
+        }
+
+        // On a Fixture Group's row, and a group into itself: it says why not.
+        FixtureGroup *other = new FixtureGroup(doc);
+        other->setName("Others");
+        doc->addFixtureGroup(other);
+        other->assignFixture(ids.first());
+        panel.reload();
+        panel.handleTreeDrop({ row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds") },
+                             row(MonitorLayersPanel::NodeFixtureGroup, "Others"));
+        QVERIFY2(panel.m_hint->text().contains("only lights"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(other->fixtureList().size(), 1);
+        const quint32 inner = props->nextGroupId();
+        props->createGroup(inner, "Inner", props->group(f1).layerId, f1);
+        panel.reload();
+        panel.handleTreeDrop({ row(MonitorLayersPanel::NodeGroup, "F1") }, row(MonitorLayersPanel::NodeGroup, "Inner"));
+        QVERIFY2(panel.m_hint->text().contains("is inside"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(props->group(f1).parentGroupId, 0u);
+    }
+}
 
 void Monitor_Test::aRefusedLayersDropSaysWhy()
 {

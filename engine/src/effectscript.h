@@ -102,6 +102,8 @@
 #include <QList>
 #include <QStringList>
 
+#include "spreadlayer.h"
+
 class EffectScript
 {
 public:
@@ -151,12 +153,32 @@ public:
      *  and ends where its wave does (EffectInstance), and the Look Editor
      *  offers one cycle's Length for it. */
     QString     cycleParam()   const { return m_cycleParam; }
+    /** It plays in steps, each whole in itself (a zip, a flash): declared as
+     *  `effect.runSteps = { rate: "speed", timing: "timing",
+     *  division: "division", perBeat: [...] }`. Run Once or N times with its
+     *  Length on auto, it plays that many steps from its start and ends
+     *  (EffectInstance), whatever the cue's time is. */
+    struct RunSteps
+    {
+        QString rate;               ///< the param: steps a second (per beat on a speed master)
+        QString timing;             ///< the param that is 0 on the beat; empty: never on it
+        QString division;           ///< the param that picks from perBeat
+        QList<double> perBeat;      ///< steps a beat, by division
+        bool isValid() const { return !rate.isEmpty(); }
+    };
+    const RunSteps &runSteps() const { return m_runSteps; }
 
     /** It takes the host's spread (SpreadLayer): reads fixture.phase when
      *  inputs._spread is on. Declared as `effect.hostSpread = "spread,reverse"`,
      *  naming its own params the host spread stands in for (comma-separated;
      *  "" when it has none). */
     bool        takesHostSpread() const { return m_takesHostSpread; }
+    /** Which head of that spread it plays first, so the Look Editor can name
+     *  the way its wave runs: "last" (the default: it adds fixture.phase to
+     *  its time, so the largest is ahead), "first" (it takes it off) or
+     *  "none" (the phase is a place, not a moment). Declared as
+     *  `effect.spreadLeads = "first"`. */
+    SpreadLayer::Leads spreadLeads() const { return m_spreadLeads; }
 
     /** It spreads out from a point: each head gets "fromTarget", how far it
      *  stands (metres, on the floor) from the look's Aim target, centre
@@ -171,6 +193,19 @@ public:
      *  out with the target distances, only when the heads or where they
      *  stand change. Declared as `effect.floorPlace = true`. */
     bool        wantsFloorPlace() const { return m_wantsFloorPlace; }
+    /** While the param it names is on, each head gets "mirrorOf": the index
+     *  of the head standing in its place across the target's line up- and
+     *  downstage (MirrorPairs), -1 without one. Worked out with the target
+     *  distances. Declared as `effect.mirrorPairs = "edgeMatch"`; empty when
+     *  it wants none. */
+    QString     mirrorPairsParam() const { return m_mirrorPairsParam; }
+    /** It brings up the floor lights under the look's Aim target (the
+     *  follow spot's subject, FloorFollow): lights that cannot point, in or
+     *  on what people walk on, join it as the fixture type "floor", and
+     *  each such cell gets "floorLevel", 0..1, by the look's floorLights
+     *  and floorRadius -- worked out again when the subject or the heads
+     *  move. Declared as `effect.floorFollow = true`. */
+    bool        wantsFloorFollow() const { return m_wantsFloorFollow; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -219,6 +254,12 @@ public:
                                 // typed in the unit Settings -> Units picks
         QStringList enumValues; // non-empty → render as dropdown; value is integer index
         QStringList aliases;    // former names; stored values under an alias map to this param
+        double warnAbove = 0.0; // over this (when > 0) the value is shown with @warning
+        QString warning;
+        /** What to say beside @p value (a rate: how many a second,
+         *  SpeedMasters::perSecond()): @warning over @warnAbove, else empty. */
+        QString warningFor(double value) const
+        { return warnAbove > 0.0 && value > warnAbove + 1e-6 ? warning : QString(); }
 
         /** activeWhen: the row only counts while another param has (or
          *  hasn't) one of these values -- the follow spot's Width on Subject
@@ -231,6 +272,11 @@ public:
             QList<double> notIn;    ///< ...or none of these
         };
         QList<Condition> activeWhen;
+
+        /** `tune: true`: a Tune it setting (the 0.7 depth plan, UX-86),
+         *  kept under the layer page's More Effect Settings fold until the
+         *  person opens it (open as built at Advanced). */
+        bool tune = false;
 
         /** What a person reads for this parameter: a name, never a sentence or
          *  an identifier. The script's own `label`; else the description up to a
@@ -292,7 +338,8 @@ public:
                       const QJSValue &palettes,
                       const QJSValue &params,
                       QJSValue       &state,
-                      const QJSValue &data);
+                      const QJSValue &data,
+                      bool            packedAnswers = false);
 
     /** Create a fresh empty state object in this engine. */
     QJSValue newState();
@@ -312,6 +359,7 @@ private:
     QJSEngine m_engine;
     QJSValue  m_script;   // the object returned by the IIFE
     QJSValue  m_tickFn;   // the tick() function ref
+    int       m_packedSaid = -1;  //!< what __packedAnswers was last set to (-1: never)
 
     QString     m_filePath;
     QString     m_name, m_description, m_notes, m_author, m_wled;
@@ -322,9 +370,13 @@ private:
     QString     m_onFinish  = QStringLiteral("hold");
     int         m_naturalDurationMs = 2000;
     QString     m_cycleParam;
+    RunSteps    m_runSteps;
     bool        m_takesHostSpread = false;
+    SpreadLayer::Leads m_spreadLeads = SpreadLayer::LargestPhase;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
+    QString     m_mirrorPairsParam;
+    bool        m_wantsFloorFollow = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;

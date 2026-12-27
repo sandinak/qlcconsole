@@ -129,8 +129,13 @@ void UpdateDialog::refresh()
     const UpdateInstaller::Method how = UpdateInstaller::method(&why);
     QString busy;
     const bool safe = m_manager->canInstallNow(&busy);
+    // The show hold (Settings > Software Update): nothing downloads or installs.
+    const QString held = UpdateChecker::holdReason();
+    const QString heldHint = tr("%1 Nothing is downloaded or installed until then; "
+                                "the dates are in Settings > General > Software Update.").arg(held);
 
     m_install->setVisible(false);
+    m_install->setEnabled(true);
     m_restart->setVisible(false);
     m_open->setVisible(false);
     m_skip->setVisible(false);
@@ -195,10 +200,14 @@ void UpdateDialog::refresh()
             else
             {
                 m_install->setText(state == UpdateManager::Failed ? tr("Try Again") : tr("Install"));
-                hint = how == UpdateInstaller::InPlace
-                    ? tr("Install downloads and checks the update now; it is put in place when "
-                         "you quit qlcconsole, or restart from here -- never during a show.")
-                    : tr("%1 Install downloads and checks it; you then install it yourself.").arg(why);
+                m_install->setEnabled(held.isEmpty());
+                if (held.isEmpty() == false)
+                    hint = heldHint;
+                else
+                    hint = how == UpdateInstaller::InPlace
+                        ? tr("Install downloads and checks the update now; it is put in place when "
+                             "you quit qlcconsole, or restart from here -- never during a show.")
+                        : tr("%1 Install downloads and checks it; you then install it yourself.").arg(why);
             }
             break;
         case UpdateManager::Downloading:
@@ -222,10 +231,13 @@ void UpdateDialog::refresh()
             m_detail->setText(m_manager->message());
             m_restart->setVisible(true);
             m_restart->setEnabled(safe);
-            m_later->setText(tr("When I Quit"));
-            hint = safe ? tr("Restart and Install saves nothing for you: you are asked about "
-                             "unsaved changes first, then qlcconsole reopens on this show.")
-                        : tr("Not now: %1 It installs when you quit.").arg(busy);
+            m_later->setText(held.isEmpty() ? tr("When I Quit") : tr("Later"));
+            if (held.isEmpty() == false)
+                hint = heldHint;
+            else
+                hint = safe ? tr("Restart and Install saves nothing for you: you are asked about "
+                                 "unsaved changes first, then qlcconsole reopens on this show.")
+                            : tr("Not now: %1 It installs when you quit.").arg(busy);
             break;
         case UpdateManager::Manual:
             m_heading->setText(tr("qlcconsole %1 is downloaded").arg(rel.version));

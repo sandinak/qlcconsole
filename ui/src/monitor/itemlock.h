@@ -34,25 +34,28 @@ namespace ItemLock
     /** QGraphicsItem::data() key: true while the item's layer is locked. */
     static const int LayerLockedKey = 0x4C4B;
 
-    /** Drawn locked (red): its own lock, or its layer's. */
-    inline bool drawnLocked(const QGraphicsItem *item, bool ownLock)
-    {
-        return ownLock || (item != nullptr && item->data(LayerLockedKey).toBool());
-    }
+    /** QGraphicsItem::data() key: true while its own lock or its layer's
+     *  holds it, so the plot draws it faded. Never a light: a locked one can
+     *  still be picked and focused, and its output has to read. */
+    static const int FadedKey = 0x4C46;
+
+    /** How strongly a held thing is drawn: back from what can be moved, still
+     *  easy to read. */
+    static const qreal HeldOpacity = 0.6;
 
     /** What holds an object still, as flags: several can hold it at once. */
     enum Hold
     {
         NotHeld    = 0,
         HeldOwn    = 1,   ///< its own lock
-        HeldFolder = 2,   ///< a folder it is in (or one above it)
+        HeldMount  = 2,   ///< mounted: it is moved in its feature's editor
         HeldLayer  = 4,   ///< its layer's lock
         HeldPlot   = 8    ///< the whole plot (Plot Locked)
     };
 
-    inline int holds(bool own, bool folder, bool layer, bool plot)
+    inline int holds(bool own, bool mount, bool layer, bool plot)
     {
-        return (own ? HeldOwn : 0) | (folder ? HeldFolder : 0)
+        return (own ? HeldOwn : 0) | (mount ? HeldMount : 0)
              | (layer ? HeldLayer : 0) | (plot ? HeldPlot : 0);
     }
 
@@ -61,7 +64,7 @@ namespace ItemLock
     inline Hold primaryHold(int flags)
     {
         if (flags & HeldOwn)    return HeldOwn;
-        if (flags & HeldFolder) return HeldFolder;
+        if (flags & HeldMount)  return HeldMount;
         if (flags & HeldLayer)  return HeldLayer;
         if (flags & HeldPlot)   return HeldPlot;
         return NotHeld;

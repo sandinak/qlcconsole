@@ -407,6 +407,10 @@ protected:
      *  in preRun/postRun. write() shares the timer thread with pre/postRun so it
      *  needs no lock. mutable: const isTimelineSuspended() must lock it too. */
     mutable QMutex m_runnerMutex;
+
+    /** OutputRuleKeeper::stopAllCount() when this run started: another
+     *  one at its end means a STOP ALL or a Fade and stop ended it. Timer thread only. */
+    quint32 m_stopAtStart = 0;
     /** Number of currently running children */
     QSet <quint32> m_runningChildren;
     /** Whether this show follows an external timecode (persisted) */

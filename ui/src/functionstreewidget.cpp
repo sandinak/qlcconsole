@@ -32,6 +32,7 @@
 #include "treekeepview.h"
 #include <QScrollBar>
 #include "functionstreewidget.h"
+#include "treefold.h"
 #include "itemicons.h"
 #include "showtreecontroller.h"
 #include "cuelistclip.h"
@@ -325,26 +326,25 @@ void FunctionsTreeWidget::setDisplayFilter(DisplayFilter filter)
 
 void FunctionsTreeWidget::filterByText(const QString &text)
 {
-    // Walk every top-level category/folder and recursively show/hide items.
-    // Returns true if any descendant is visible (so folders stay visible).
-    std::function<bool(QTreeWidgetItem*)> applyFilter = [&](QTreeWidgetItem *item) -> bool {
-        bool anyChildVisible = false;
+    // Walk every top-level category/folder and recursively show/hide items. A
+    // folder that matches shows what is in it. Returns true if the item or
+    // any descendant matches by name (so the folders on the way are opened).
+    std::function<bool(QTreeWidgetItem*, bool)> applyFilter = [&](QTreeWidgetItem *item, bool parentMatched) -> bool {
+        const bool selfMatch = item->text(COL_NAME).contains(text, Qt::CaseInsensitive);
+        bool anyChildMatches = false;
         for (int i = 0; i < item->childCount(); ++i)
-            anyChildVisible |= applyFilter(item->child(i));
+            anyChildMatches |= applyFilter(item->child(i), parentMatched || selfMatch);
 
-        bool selfMatch = text.isEmpty() ||
-                         item->text(COL_NAME).contains(text, Qt::CaseInsensitive);
-        bool visible = selfMatch || anyChildVisible;
-        item->setHidden(!visible);
-        if (!text.isEmpty() && anyChildVisible)
-            item->setExpanded(true);
-        else if (text.isEmpty())
+        item->setHidden(!(selfMatch || parentMatched || anyChildMatches));
+        if (text.isEmpty())
             item->setExpanded(false);
-        return visible;
+        else if (selfMatch || anyChildMatches)
+            item->setExpanded(true);
+        return selfMatch || anyChildMatches;
     };
 
     for (int i = 0; i < topLevelItemCount(); ++i)
-        applyFilter(topLevelItem(i));
+        applyFilter(topLevelItem(i), false);
     TreeKeepView::reveal(this);     // stay on what is selected
 }
 
@@ -376,6 +376,9 @@ void FunctionsTreeWidget::updateTree()
     for (auto it = m_foldersMap.constBegin(); it != m_foldersMap.constEnd(); ++it)
         if (it.value() && it.value()->isExpanded())
             expandedPaths.insert(it.key());
+
+    // The Show Tree's cue lists open by themselves: not when closed by hand.
+    const QSet<QString> shut = TreeFold::closed(this);
 
     clearTree();
 
@@ -410,6 +413,7 @@ void FunctionsTreeWidget::updateTree()
     for (auto it = m_foldersMap.constBegin(); it != m_foldersMap.constEnd(); ++it)
         if (it.value() && expandedPaths.contains(it.key()))
             it.value()->setExpanded(true);
+    TreeFold::closeAgain(this, shut);
 
     if (scrollWas > 0)
     {
@@ -776,13 +780,13 @@ void FunctionsTreeWidget::addFolder()
     if (fullPath.endsWith('/') == false)
         fullPath.append("/");
 
-    QString newName = "New folder";
+    QString newName(tr("New folder"));
 
     int folderCount = 1;
 
     while (m_foldersMap.contains(fullPath + newName))
     {
-        newName = "New Folder " + QString::number(folderCount++);
+        newName = tr("New folder") + " " + QString::number(folderCount++);
     }
 
     fullPath += newName;

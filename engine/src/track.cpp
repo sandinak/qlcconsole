@@ -36,6 +36,7 @@
 #define KXMLQLCTrackSoloSafe  QStringLiteral("SoloSafe")
 #define KXMLQLCTrackArmed     QStringLiteral("Armed")
 #define KXMLQLCTrackHoldLast  QStringLiteral("HoldLast")
+#define KXMLQLCTrackDisabled  QStringLiteral("Disabled")
 #define KXMLQLCTrackPriority  QStringLiteral("Priority")
 #define KXMLQLCTrackIntensity QStringLiteral("Intensity")
 #define KXMLQLCTrackPlayMode  QStringLiteral("PlayMode")
@@ -175,6 +176,15 @@ bool Track::isSoloSafe() const
     return m_soloSafe;
 }
 
+void Track::setDisabled(bool disabled)
+{
+    if (m_disabled == disabled)
+        return;
+    m_disabled = disabled;
+    emit disabledChanged(disabled);
+    emit changed(m_id);
+}
+
 void Track::setArmed(bool armed)
 {
     if (m_armed == armed)
@@ -275,6 +285,16 @@ bool Track::addShowFunction(ShowFunction *func)
     if (func == NULL || func->functionID() == Function::invalidId())
         return false;
 
+    /* A show never plays itself: it would start itself again and again
+       (a damaged or hand-edited file; the Timeline refuses the drop).
+       Ported from upstream bb40718d. */
+    Show *show = qobject_cast<Show *>(parent());
+    if (show != NULL && func->functionID() == show->id())
+    {
+        qWarning() << "[Track] a show can't hold itself: show" << show->id() << "item dropped";
+        return false;
+    }
+
     QMutexLocker locker(&m_functionsMutex);
     m_functions.append(func);
 
@@ -334,6 +354,8 @@ bool Track::saveXML(QXmlStreamWriter *doc)
         doc->writeAttribute(KXMLQLCTrackSoloSafe, QString::number(1));
     if (m_armed)
         doc->writeAttribute(KXMLQLCTrackArmed, QString::number(1));
+    if (m_disabled)
+        doc->writeAttribute(KXMLQLCTrackDisabled, QString::number(1));
     if (m_holdLast)
         doc->writeAttribute(KXMLQLCTrackHoldLast, QString::number(1));
     if (m_priority != Normal)
@@ -408,6 +430,8 @@ bool Track::loadXML(QXmlStreamReader &root)
         m_soloSafe = (attrs.value(KXMLQLCTrackSoloSafe).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackArmed))
         m_armed = (attrs.value(KXMLQLCTrackArmed).toString().toInt() != 0);
+    m_disabled = attrs.hasAttribute(KXMLQLCTrackDisabled)
+                  && attrs.value(KXMLQLCTrackDisabled).toString().toInt() != 0;
     if (attrs.hasAttribute(KXMLQLCTrackHoldLast))
         m_holdLast = (attrs.value(KXMLQLCTrackHoldLast).toString().toInt() != 0);
     /* Saved before the modes (Q444 B): Operate, so an existing show plays
@@ -453,8 +477,14 @@ bool Track::loadXML(QXmlStreamReader &root)
             if (strvals.isEmpty() == false)
             {
                 QStringList varray = strvals.split(",");
+                Show *show = qobject_cast<Show *>(parent());
                 for (int i = 0; i < varray.count(); i++)
-                    createShowFunction(QString(varray.at(i)).toUInt());
+                {
+                    const quint32 fid = QString(varray.at(i)).toUInt();
+                    if (show != NULL && fid == show->id())
+                        continue;   // a show never holds itself
+                    createShowFunction(fid);
+                }
             }
         }
         else

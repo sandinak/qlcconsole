@@ -43,6 +43,9 @@ private slots:
     void aReconnectIsSaidAndClearsTheFooter();
     void aFlapIsNotSaid();
     void absentWhenTheShowOpensIsSaid();
+    void anotherDesksDeviceIsNotSaid();
+    void aDeviceNotUsedHereIsNotSaid();
+    void theRunTabsRemotesSayWhatDropped();
     void onlyDeviceInputsCount();
     void theDefaultSettleIsTwoAndAHalfSeconds();
     void aControllerSlotSaysWhichIsInUse();
@@ -60,11 +63,36 @@ private slots:
     /** The stop's first value after a replug, ignored as the desk's state
      *  dump, is said in the notices; a double tap after it is not ignored. */
     void anIgnoredStopDumpIsSaid();
+    /** Another app on a board (SurfaceSetup::boardTaken()): amber when it is
+     *  known, plain when not, and plain when the board is ours again. */
+    void anotherAppOnABoardIsSaid();
     /** This computer's STOP on the unplugged device is named, though the
      *  unplug made it not live before the notice; again after a wake. */
     void namesThisComputersStopWhenItsDeviceGoes();
     /** A repatch says the desk roles stay with their device, not move. */
     void repatchSaysTheDeskStaysWithItsDevice();
+    /** Two drops are a cable or a hub: "dropped off USB twice in 2 minutes",
+     *  amber, even when it is back; the first drop alone is as before. */
+    void aSecondDropIsCountedAndNamesTheHub();
+    /** Two devices that go together: the hub they share. */
+    void devicesThatDropTogetherShareAHub();
+    /** A computer's sleep takes every USB device: no drop. */
+    void aSleepIsNoDrop();
+    /** A board back but silent stands in the readiness footer until it
+     *  sends something. */
+    void aBoardBackButSilentStaysUntilItSpeaks();
+    /** One missing as the show opened, and connected since: nobody need see it. */
+    void aLateDeviceResolvesItsWarning();
+    /** A missing DualSense: the notice carries the pad for its How to
+     *  Connect… button, and the footer's fixes offer it, at every level. A
+     *  missing MIDI board has none. */
+    void aMissingPadOffersHowToConnect();
+    /** Which pad, from its name or its profile; its steps name its own
+     *  buttons, for each computer. */
+    void pairingStepsNameThePadsButtons();
+    /** The window says, live, when the pad is here; a different pad here
+     *  can be used with one click. Pictures into QLC_SHOT_DIR. */
+    void thePairingWindowFollowsThePad();
 
 private:
     Doc *m_doc = nullptr;

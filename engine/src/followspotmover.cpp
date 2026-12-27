@@ -157,6 +157,12 @@ bool FollowSpotMover::isActive() const
     return m_drive.isActive();
 }
 
+void FollowSpotMover::setMovesHome(bool on)
+{
+    QMutexLocker l(&m_mutex);
+    m_movesHome = on;
+}
+
 void FollowSpotMover::stop()
 {
     QMutexLocker l(&m_mutex);
@@ -191,7 +197,7 @@ void FollowSpotMover::step(double dt)
         return;
     /* Across the floor at its own height, in the live cue's blocking (a
        person on a riser stays on it; Default stays where it was). */
-    const quint32 blocking = mp->liveBlocking();
+    const quint32 blocking = m_movesHome ? MonitorProperties::defaultBlocking() : mp->liveBlocking();
     /* Not a subject when the live cue's blocking has them off stage. */
     if (!mp->targetOnStage(t, blocking))
         return;

@@ -47,7 +47,8 @@ With cue 4 a `SubGo` chase step:
   steps passed over, as GO does) and **holds** there — its holds are not
   counted while it is a sub-cue list. Fades are the inner steps' own.
 - **Sub GO**: the inner chase's next playable step, with that step's fade.
-  At the last sub-cue, Sub GO does nothing (the footer says *end of 4*).
+  At the last sub-cue, Sub GO does nothing (the footer says *end of 4*) --
+  unless the cue's sub-cues are set to **Loop to .1** (§2.1).
   A cue with **no** sub-cues: Sub GO fires the hits armed at that cue (2026-12-10,
   his ask: one button used as the cue needs it) -- one hit as its own trigger
   (Toggle, or Flash held with the control), several in turn with wrap; only
@@ -65,6 +66,53 @@ With cue 4 a `SubGo` chase step:
   the step as today.
 - **Jumping to a sub-cue** (by number, §4, or a click in the cue list): plays
   its parent cue if that isn't the one playing, then that sub-cue.
+
+### 2.1 A cue is a cue (0.7, approved 2026-12-15, Show Tree only)
+
+His words: *"a cue is a cue is a cue .. if it has subcues .. that's another
+different step .. so 1.0.7 is a cue that has 1.0.7.1 2 and 3 .. when you get
+to 1.0.7 that should fire .. and then on subcue 1 .. then 2 then 3"*, and
+*"looping should be a setting on the subcues"*.
+
+- **GO into a Show Tree cue with sub-cues plays the cue's own look by
+  itself.** Its sub-cues' chase gets the cue's own Collection as step 0
+  (the cue's fades; its hold is .1's wait when .1 auto-follows), then the
+  sub-cues. `Chaser::subCueHead()` (saved `SubCueHead="1"`) says so, and
+  every sub-cue index of the outer chase (`subCueCount`, `subCue`,
+  `currentSubCueIndex`, `nextSubCueIndex`, `jumpToSubCue`, show control's
+  `4.2`) counts the sub-cues only, from 0; the cue's own look is -1
+  (`Chaser::isOnCueOwnLook()`). Sub Back from .1 goes to it
+  (`canSubBack()`). A hand-made chase step (§1) has no head: as before.
+- **At the end: Stop (default) / Loop to .1**: `CueList::loop`, saved
+  `End="Loop"` on `<SubCues>` (older builds ignore it), baked to
+  `Chaser::subCueLoop()` (`SubCueEnd="Loop"`); Sub GO at the last playable
+  sub-cue goes to the first. The cue page's **At the end** row (beside
+  Advance) and `subend stop|loop`. An all-auto-follow list does not loop
+  by itself yet (open).
+- **Make Sub-cue** no longer makes a stand-in for the cue's own look; a cue
+  that went on at once (hold 0) gets the moved cue as an auto-follow at 0.
+- **Older shows** (`<SubCues>` without `Start=`; this build writes
+  `Start="Cue"`) play the same at every press, by
+  `ShowTreeController::migrateSubCues()` after `Doc::loadXML` (owner's
+  choice A+B, 2026-12-15):
+  - a first sub-cue that only stood for its cue's look is dropped;
+  - a first (playable) sub-cue with content is **folded** into its cue: its
+    layers merged onto the cue's (same target: its looks over the cue's),
+    its cue looks, its fades (GO used them, not the cue's); checked with
+    `carryUntilSame()` against the show as read, which carries into the
+    cue after what it would now pick up (sub-cue changes are cue-only);
+  - not clean -- hits or Control Map triggers placed on it, on the calling
+    script, a reusable use, a layer that is reusable or carries on, or any
+    cue printing differently -- the cue keeps the old rule:
+    `CueList::firstWithGo` (`Start="First"`), shown *Older show: the first
+    plays with GO* with **Make 4 a step of its own**
+    (`makeCueOwnStep()`, the same fold and check, one undo step);
+  - each cue gets a dated note saying which, and the show is marked
+    modified. A show-control address to a folded sub-cue's number (QLab
+    `/cue/4.1/go`) can't be known and stops resolving: open.
+- The X-Touch's Sub GO lamp (`ControlMap` `SubGoTarget`) is lit while the
+  step playing has sub-cues, as before; it did not depend on the first
+  playing with GO.
 
 The engine side: `ChaserRunner` already starts a step's function; for a
 `SubGo` step it starts the inner chase *held* and keeps a handle to it. Sub

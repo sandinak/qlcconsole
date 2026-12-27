@@ -28,6 +28,7 @@
 #include <QNetworkReply>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUdpSocket>
@@ -41,6 +42,8 @@
 #define private public
 #define protected public
 #include "addfixture.h"
+#include "patchinventorydialog.h"
+#include "connectionstree.h"
 #undef protected
 #undef private
 #include "monitorproperties.h"
@@ -83,9 +86,10 @@ QLCFixtureDef *lanternDef(Doc *doc)
     return def;
 }
 
-/* A Lantern on the network by Art-Net at @p ip, patched as @p leds LEDs. */
+/* A Lantern on the network by Art-Net (or @p transport) at @p ip, patched
+   as @p leds LEDs. */
 Fixture *pixelWled(Doc *doc, int leds, bool rgbw = false, const QString &ip = "10.99.0.41",
-                   quint32 address = 0)
+                   quint32 address = 0, Fixture::Transport transport = Fixture::ArtNetTransport)
 {
     QLCFixtureDef *def = lanternDef(doc);
     if (def == nullptr)
@@ -93,7 +97,7 @@ Fixture *pixelWled(Doc *doc, int leds, bool rgbw = false, const QString &ip = "1
     Fixture *fx = new Fixture(doc);
     fx->setName("Fairy string");
     fx->setConnection(Fixture::Network);
-    fx->setTransport(Fixture::ArtNetTransport);
+    fx->setTransport(transport);
     fx->setIPAddress(ip);
     fx->setAddress(address);
     WledFixture::applyPixels(fx, def, leds, rgbw);
@@ -400,7 +404,7 @@ void WledPixels_Test::fixOnDeviceAsksForMultiRgbAndStreamsOn()
     QCOMPARE(want.value("dmx").toObject().value("uni").toInt(), 15);
     QVERIFY(!want.value("dmx").toObject().contains("addr"));              // it starts at 1 already
     QCOMPARE(want.value("mso").toBool(true), false);
-    QCOMPARE(want.value("maxbri").toBool(), true);
+    QVERIFY(!want.contains("maxbri"));                                  // the board's brightness stays
     QCOMPARE(want.value("timeout").toInt(), 25);
     const QString said = f.changes.join("; ");
     QVERIFY2(said.contains("Multi RGB"), qPrintable(said));
@@ -408,6 +412,31 @@ void WledPixels_Test::fixOnDeviceAsksForMultiRgbAndStreamsOn()
 
     // Set up as patched: nothing to say.
     QVERIFY(WledConfigCheck::evaluate(&doc, fx, liveCfg(true, 6454, 15, 1, 4)).problems.isEmpty());
+}
+
+void WledPixels_Test::fixOnDeviceForcesFullBrightnessOnlyWhenThisMachineSaysSo()
+{
+    Doc doc(this);
+    Fixture *fx = pixelWled(&doc, 50);
+    QVERIFY(fx != nullptr);
+    QVERIFY(doc.addFixture(fx));
+    QJsonObject cfg = liveCfg(true, 6454, 0, 1, 4);
+    QJsonObject live = cfg["if"].toObject()["live"].toObject();
+    live["maxbri"] = false;
+    cfg["if"] = QJsonObject{ { "live", live } };
+
+    // Off by default: a board dimmed by its own brightness is left alone.
+    QVERIFY(!WledConfigCheck::forceMaxBrightness());
+    WledConfigCheck::Finding f = WledConfigCheck::evaluate(&doc, fx, cfg);
+    QVERIFY(!f.fix.value("if").toObject().value("live").toObject().contains("maxbri"));
+    QVERIFY2(!f.changes.join("; ").contains("Force max brightness"), qPrintable(f.changes.join("; ")));
+
+    // Settings > Network says force it: Fix on Device turns it on.
+    WledConfigCheck::setForceMaxBrightness(true);
+    f = WledConfigCheck::evaluate(&doc, fx, cfg);
+    WledConfigCheck::setForceMaxBrightness(false);
+    QCOMPARE(f.fix.value("if").toObject().value("live").toObject().value("maxbri").toBool(), true);
+    QVERIFY2(f.changes.join("; ").contains("Force max brightness: off → on"), qPrintable(f.changes.join("; ")));
 }
 
 void WledPixels_Test::fixOnDeviceAsksForMultiRgbwForAnRgbwString()
@@ -723,6 +752,361 @@ void WledPixels_Test::aChaseGoesOutAsArtNetBytesPerLedAcrossTwoUniverses()
     QCOMPARE(uchar(last16.at(31)), uchar(0));
     QCOMPARE(uchar(last16.at(32)), uchar(255));
     QCOMPARE(litLeds(last16, 3, 30), QList<int>({ 10 }));
+}
+
+void WledPixels_Test::aDdpWledIsOneRunOfLedsWithNoGaps()
+{
+    QByteArray xml;
+    {
+        Doc doc(this);
+        Fixture *fx = pixelWled(&doc, 400, false, "10.99.0.51", 0, Fixture::DdpTransport);
+        QVERIFY(fx != nullptr);
+        QVERIFY(WledFixture::sendsDdp(fx));
+        QVERIFY(!WledFixture::sendsUniverses(fx));
+        QCOMPARE(fx->heads(), 400);
+        QCOMPARE(fx->channels(), quint32(1200));           // no gaps
+        QVERIFY(fx->crossUniverse());
+        QCOMPARE(fx->head(170).channels().first(), quint32(510));   // straight after LED 170
+        QCOMPARE(WledFixture::universeCount(fx), 3);
+        QCOMPARE(WledFixture::ddpUniverseCount(400, false), 3);
+        QCOMPARE(WledFixture::ddpUniverseCount(128, true), 1);      // 512 exactly
+        fx->setUniverse(1);
+        QVERIFY(doc.addFixture(fx, Fixture::invalidId(), true));
+        QXmlStreamWriter w(&xml);
+        w.writeStartDocument();
+        QVERIFY(fx->saveXML(&w));
+        w.writeEndDocument();
+    }
+    QVERIFY(xml.contains("<Transport>DDP</Transport>"));
+
+    Doc doc(this);
+    QVERIFY(lanternDef(&doc) != nullptr);
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(Fixture::loader(r, &doc));
+    Fixture *back = doc.fixtures().first();
+    QCOMPARE(back->transport(), Fixture::DdpTransport);
+    QCOMPARE(back->heads(), 400);
+    QCOMPARE(back->channels(), quint32(1200));
+    QCOMPARE(back->head(170).channels().first(), quint32(510));
+
+    // A short one fits its first universe: not cross-universe.
+    Fixture *small = pixelWled(&doc, 100, false, "10.99.0.52", 0, Fixture::DdpTransport);
+    QVERIFY(small != nullptr);
+    QVERIFY(!small->crossUniverse());
+    // Moved by Art-Net instead: laid out again with WLED's universe gaps.
+    small->setTransport(Fixture::ArtNetTransport);
+    WledFixture::applyPixels(small, small->fixtureDef(), 200, false);
+    QCOMPARE(small->channels(), quint32(512 + 30 * 3));
+    small->setTransport(Fixture::DdpTransport);
+    WledFixture::refitPixels(small);
+    QCOMPARE(small->channels(), quint32(600));
+    delete small;
+}
+
+void WledPixels_Test::routingGivesADdpWledItsUniversesThroughTheDdpOutput()
+{
+    Doc doc(this);
+    doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*ddp*"));
+    QVERIFY(doc.ioPluginCache()->plugin("DDP") != nullptr);
+    InputOutputMap *io = doc.inputOutputMap();
+    Fixture *par = new Fixture(&doc);
+    par->setName("Par");
+    par->setChannels(6);
+    QVERIFY(doc.addFixture(par));
+
+    // 400 RGB LEDs: 1,200 channels, three universes (512, 512, 176).
+    Fixture *fx = pixelWled(&doc, 400, false, "10.99.0.53", 0, Fixture::DdpTransport);
+    QVERIFY(fx != nullptr);
+    fx->setPatched(false);
+    QVERIFY(doc.addFixture(fx));
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledNotPatched);
+    const quint32 before = io->universesCount();
+
+    PatchPlanner planner(&doc);
+    QStringList problems;
+    std::function<void()> undo;
+    QCOMPARE(planner.routeWled({ fx->id() }, &problems, &undo), 1);
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+    QVERIFY(fx->isPatched());
+    QCOMPARE(fx->address(), quint32(0));
+    QVERIFY(fx->universe() >= 1);              // never the rig's universe
+    const quint32 first = fx->universe();
+    const int offsets[] = { 0, 512, 1024 };
+    const int channels[] = { 512, 512, 176 };
+    for (quint32 k = 0; k < 3; ++k)
+    {
+        OutputPatch *op = io->outputPatch(first + k);
+        QVERIFY(op != nullptr);
+        QCOMPARE(op->pluginName(), QString("DDP"));
+        const QMap<QString, QVariant> pp = op->getPluginParameters();
+        QCOMPARE(pp.value("outputIP").toString(), QString("10.99.0.53"));
+        QCOMPARE(pp.value("ddpAddress").toInt(), 1);
+        QCOMPARE(pp.value("ddpOffset").toInt(), offsets[k]);
+        QCOMPARE(pp.value("ddpChannels").toInt(), channels[k]);
+        QCOMPARE(pp.value("ddpPixel").toInt(), 3);
+    }
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+    // Said once, by wled.route: never as an Art-Net fixture (network.route).
+    QCOMPARE(PatchPlanner::networkRoute(&doc, fx), PatchPlanner::NetRouted);
+
+    // A place that is not its own, another device, another output: found.
+    io->outputPatch(first + 1)->setPluginParameter("ddpOffset", 510);
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledStale);
+    QCOMPARE(planner.routeWled({ fx->id() }), 1);        // put right where it is
+    QCOMPARE(fx->universe(), first);
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+    io->outputPatch(first + 2)->setPluginParameter("outputIP", "10.99.0.99");
+    QString detail;
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx, &detail), PatchPlanner::WledOtherIp);
+    QCOMPARE(detail, QString("10.99.0.99"));
+    io->outputPatch(first + 2)->setPluginParameter("outputIP", "10.99.0.53");
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+
+    // One undo puts it all back.
+    QVERIFY(bool(undo));
+    undo();
+    QVERIFY(!fx->isPatched());
+    QCOMPARE(io->universesCount(), before);
+}
+
+void WledPixels_Test::fixOnDeviceForDdpAsksOnlyThatItListens()
+{
+    Doc doc(this);
+    Fixture *fx = pixelWled(&doc, 50, false, "10.99.0.54", 0, Fixture::DdpTransport);
+    QVERIFY(fx != nullptr);
+    QVERIFY(doc.addFixture(fx));
+
+    // As it comes: streams off, Effect mode, sACN on universe 1, address 7.
+    QJsonObject cfg = liveCfg(false, 5568, 1, 7, 3);
+    const WledConfigCheck::Finding f = WledConfigCheck::evaluate(&doc, fx, cfg);
+    const QJsonObject want = f.fix.value("if").toObject().value("live").toObject();
+    QCOMPARE(want.value("en").toBool(), true);
+    QVERIFY(!want.contains("port"));                // no protocol to pick
+    QCOMPARE(want.value("dmx").toObject().value("addr").toInt(), 1);   // 7 moved it 2 LEDs
+    QVERIFY(!want.value("dmx").toObject().contains("uni"));
+    QVERIFY(!want.value("dmx").toObject().contains("mode"));
+    const QString said = f.problems.join("; ");
+    QVERIFY2(said.contains("DDP"), qPrintable(said));
+
+    // Listening, at address 1 or 2 (less than an LED): nothing to say.
+    QVERIFY(WledConfigCheck::evaluate(&doc, fx, liveCfg(true, 5568, 1, 1, 3)).problems.isEmpty());
+    QVERIFY(WledConfigCheck::evaluate(&doc, fx, liveCfg(true, 6454, 4, 2, 0)).problems.isEmpty());
+}
+
+void WledPixels_Test::addFixtureOffersDdpForAWledModelOnly()
+{
+    FakeWled wled;
+    QVERIFY(wled.listen(QHostAddress::LocalHost));
+    wled.info["leds"] = QJsonObject{ { "count", 300 }, { "lc", 1 }, { "maxseg", 32 } };
+
+    Doc doc(this);
+    doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*ddp*"));
+    QVERIFY(doc.ioPluginCache()->plugin("DDP") != nullptr);
+    QVERIFY(lanternDef(&doc) != nullptr);
+    QWidget parent;
+
+    bool offeredForGeneric = true;
+    QStringList modes;
+    QString own;
+    driveAddDialog([&](AddFixture *dlg) {
+        const int ddp = dlg->m_connectionCombo->findData(
+            AddFixture::connectionKey(Fixture::Network, Fixture::DdpTransport));
+        QVERIFY(ddp > 0);
+        QCOMPARE(dlg->m_connectionCombo->itemText(ddp), QString("Network (WLED pixels, DDP)"));
+        auto *model = qobject_cast<QStandardItemModel *>(dlg->m_connectionCombo->model());
+        QVERIFY(model != nullptr);
+        // Generic dimmer: not a WLED, DDP not offered.
+        QList<QTreeWidgetItem *> generic = dlg->m_tree->findItems("Generic", Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!generic.isEmpty());
+        dlg->m_tree->setCurrentItem(generic.last());
+        offeredForGeneric = model->item(ddp)->isEnabled();
+
+        QList<QTreeWidgetItem *> found = dlg->m_tree->findItems("Lantern", Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!found.isEmpty());
+        dlg->m_tree->setCurrentItem(found.first());
+        QVERIFY(model->item(ddp)->isEnabled());
+        dlg->m_connectionCombo->setCurrentIndex(ddp);
+        dlg->m_ipEdit->setText(wled.address());
+        for (int i = 0; i < dlg->m_modeCombo->count(); ++i)
+            modes << dlg->m_modeCombo->itemText(i);
+        dlg->m_modeCombo->setCurrentIndex(0);
+        dlg->slotModeActivated(0);
+        QTRY_COMPARE(dlg->m_ledsSpin->value(), 300);
+        QVERIFY(dlg->m_ownUniverseLabel->isVisibleTo(dlg));
+        own = dlg->m_ownUniverseLabel->text();
+    });
+    BoxCloser boxes;
+    const QList<quint32> made = FixtureCreator::addFromDialog(&parent, &doc, false, 0, nullptr);
+    QVERIFY2(boxes.said.isEmpty(), qPrintable(boxes.said.join("\n")));
+    QVERIFY(!offeredForGeneric);
+    QCOMPARE(modes, QStringList({ "Pixels (Multi RGB)", "Pixels (Multi RGBW)" }));
+    QVERIFY2(own.contains("2 universes") && own.contains("DDP"), qPrintable(own));
+    QCOMPARE(made.size(), 1);
+    Fixture *fx = doc.fixture(made.first());
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->transport(), Fixture::DdpTransport);
+    QCOMPARE(fx->heads(), 300);
+    QCOMPARE(fx->channels(), quint32(900));
+    QVERIFY(fx->isPatched());
+    QCOMPARE(doc.inputOutputMap()->outputPatch(fx->universe())->pluginName(), QString("DDP"));
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+}
+
+void WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp()
+{
+    Doc doc(this);
+    doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*ddp*"));
+    QVERIFY(doc.ioPluginCache()->plugin("DDP") != nullptr);
+    InputOutputMap *io = doc.inputOutputMap();
+    Fixture *par = new Fixture(&doc);
+    par->setName("Par");
+    par->setChannels(6);
+    QVERIFY(doc.addFixture(par));               // universe 1, channel 1
+
+    // 400 RGB LEDs by DDP, not patched yet, and a DMX dimmer beside it.
+    Fixture *fx = pixelWled(&doc, 400, false, "10.99.0.53", 0, Fixture::DdpTransport);
+    QVERIFY(fx != nullptr);
+    fx->setPatched(false);
+    QVERIFY(doc.addFixture(fx));
+    QCOMPARE(PatchPlanner::ddpUniverses(fx), 3);
+    QCOMPARE(PatchPlanner::ddpUniverses(par), 0);
+    Fixture *dim = new Fixture(&doc);
+    dim->setName("Dimmer");
+    dim->setChannels(4);
+    dim->setPatched(false);
+    QVERIFY(doc.addFixture(dim));
+
+    // The plan: its own three universes from channel 1, nothing packed in.
+    PatchPlanner planner(&doc);
+    const QList<PatchPlanner::Assignment> plan = planner.plan({ fx->id(), dim->id() });
+    QCOMPARE(plan.size(), 2);
+    PatchPlanner::Assignment forWled, forDim;
+    for (const PatchPlanner::Assignment &a : plan)
+        (a.fixtureId == fx->id() ? forWled : forDim) = a;
+    QCOMPARE(forWled.address, quint32(0));
+    QVERIFY(forWled.universe >= 1);
+    QVERIFY2(forWled.note.contains("by DDP"), qPrintable(forWled.note));
+    QVERIFY2(forDim.universe < forWled.universe || forDim.universe >= forWled.universe + 3,
+             qPrintable(QString("the dimmer was put on universe %1").arg(forDim.universe + 1)));
+
+    // The dialog: no conflict for a run past 512, and it says where it goes.
+    {
+        PatchInventoryDialog dlg(&doc, { fx->id(), dim->id() });
+        dlg.refreshConflicts();
+        const QString summary = dlg.m_summary->text();
+        QVERIFY2(summary.contains("0 conflict(s)"), qPrintable(summary));
+        QVERIFY2(summary.contains("10.99.0.53 as DDP"), qPrintable(summary));
+        QVERIFY(dlg.m_apply->isEnabled());
+        dlg.accept();
+    }
+
+    // Applied: patched there, and each universe out as DDP at its place.
+    QVERIFY(fx->isPatched());
+    QCOMPARE(fx->address(), quint32(0));
+    QCOMPARE(fx->universe(), forWled.universe);
+    QVERIFY(io->universesCount() >= fx->universe() + 3);
+    const int offsets[] = { 0, 512, 1024 };
+    for (quint32 k = 0; k < 3; ++k)
+    {
+        OutputPatch *op = io->outputPatch(fx->universe() + k);
+        QVERIFY(op != nullptr);
+        QCOMPARE(op->pluginName(), QString("DDP"));
+        QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.99.0.53"));
+        QCOMPARE(op->getPluginParameters().value("ddpOffset").toInt(), offsets[k]);
+    }
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+    QVERIFY(dim->isPatched());
+
+    /* Connections: the WLED its universes go to by DDP is never "not heard
+       from" (DDP is one way: it can't answer), nor counted as silent. */
+    ConnectionsTree tree(&doc);
+    tree.refresh();
+    bool sawDevice = false;
+    QList<QTreeWidgetItem *> stack;
+    for (int i = 0; i < tree.m_tree->topLevelItemCount(); ++i)
+        stack << tree.m_tree->topLevelItem(i);
+    while (!stack.isEmpty())
+    {
+        QTreeWidgetItem *it = stack.takeFirst();
+        const QString detail = it->text(1);
+        QVERIFY2(!detail.contains("not heard from") && !detail.contains("silent"),
+                 qPrintable(it->text(0) + " | " + detail));
+        if (detail.contains("10.99.0.53") && detail.contains("DDP"))
+            sawDevice = true;
+        for (int c = 0; c < it->childCount(); ++c)
+            stack << it->child(c);
+    }
+    QVERIFY2(sawDevice, "the DDP device has no row in Connections");
+}
+
+void WledPixels_Test::aLookGoesOutAsOneDdpRunAcrossTwoUniverses()
+{
+    QUdpSocket sink;
+    QVERIFY(sink.bind(QHostAddress::LocalHost, 0));
+
+    Doc doc(this);
+    doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*ddp*"));
+    QLCIOPlugin *ddp = doc.ioPluginCache()->plugin("DDP");
+    QVERIFY(ddp != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(ddp, "setPort", Q_ARG(int, int(sink.localPort()))));
+
+    // 200 LEDs: 600 channels, over universes 1 and 2 with no gap.
+    Fixture *fx = pixelWled(&doc, 200, false, "127.0.0.1", 0, Fixture::DdpTransport);
+    QVERIFY(fx != nullptr);
+    fx->setPatched(false);
+    QVERIFY(doc.addFixture(fx));
+    PatchPlanner planner(&doc);
+    QCOMPARE(planner.routeWled({ fx->id() }), 1);
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+    QCOMPARE(WledFixture::universeCount(fx), 2);
+
+    Scene *scene = new Scene(&doc);
+    const QVector<quint32> led181 = fx->head(180).channels();
+    QCOMPARE(led181.at(2), quint32(542));          // in the second universe
+    scene->setValue(fx->id(), led181.at(2), 255);
+    scene->setValue(fx->id(), fx->head(0).channels().at(0), 200);
+    QVERIFY(doc.addFunction(scene));
+
+    doc.inputOutputMap()->startUniverses();
+    doc.masterTimer()->start();
+    scene->start(doc.masterTimer(), FunctionParent::master());
+
+    // Frames: the packets from offset 0 to one with PUSH, put together.
+    QByteArray frame, building;
+    int pushes = 0;
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 10000 && (frame.size() < 600 || uchar(frame.at(542)) != 255))
+    {
+        QTest::qWait(10);
+        while (sink.hasPendingDatagrams())
+        {
+            const QByteArray d = sink.receiveDatagram().data();
+            if (d.size() < 10 || (uchar(d.at(0)) & 0xC0) != 0x40)
+                continue;
+            const quint32 off = (quint32(uchar(d.at(4))) << 24) | (quint32(uchar(d.at(5))) << 16)
+                                | (quint32(uchar(d.at(6))) << 8) | quint32(uchar(d.at(7)));
+            if (off == 0)
+                building.clear();
+            if (int(off) != building.size())
+                continue;                           // one lost: wait for the next frame
+            building += d.mid(10);
+            if (uchar(d.at(0)) & 0x01)
+            {
+                ++pushes;
+                frame = building;
+            }
+        }
+    }
+    scene->stop(FunctionParent::master());
+    doc.masterTimer()->stop();
+
+    QVERIFY(pushes > 0);
+    QCOMPARE(frame.size(), 600);
+    QCOMPARE(uchar(frame.at(0)), uchar(200));
+    QCOMPARE(uchar(frame.at(542)), uchar(255));     // LED 181's blue, no gap before it
+    QCOMPARE(litLeds(frame, 3, 200), QList<int>({ 0, 180 }));
 }
 
 void WledPixels_Test::aRealOlaProbeSeesTheChase()

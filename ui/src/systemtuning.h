@@ -120,6 +120,18 @@ public:
          *  QLC_UNIVERSE_SCHED (not the setting) asked */
         Universe::ThreadPriority universePriority = Universe::PriorityStandard;
         bool universePriorityOverridden = false;
+        /** The universe threads running, and the most this computer runs
+         *  real-time (-1: no limit) */
+        int universeThreads = 0;
+        int universeRealtimeLimit = -1;
+        /** Real-time is set, but this show is past the limit: they run as
+         *  Standard */
+        bool universesPastRealtime() const
+        {
+            return !universePriorityOverridden
+                && Universe::threadPriorityFor(universePriority, universeThreads, universeRealtimeLimit)
+                   != universePriority;
+        }
         MasterTimer::FrameTiming frames;
         double sendP99Ms = -1;      ///< tick to send, all universes; -1 none
 
@@ -134,6 +146,9 @@ public:
         int networkOutputs = 0;         ///< patched Art-Net / sACN outputs
         QStringList outputProblems;     ///< what those report as failing
         int failingOutputs = 0;
+        /** Patched, but sending nothing: their network isn't here, or they
+         *  are held (OutputPatch::isPending()) */
+        int waitingOutputs = 0;
 
         /* What the host is doing: probeHost() */
         int onBattery = -1;
@@ -202,6 +217,12 @@ public:
     static void setUniverseThreads(Universe::ThreadPriority priority);
     /** Its name in the Settings page's list */
     static QString universeThreadsText(Universe::ThreadPriority priority);
+
+    /** The engine's diagnostics, as plain text to paste in a report
+     *  (Settings ▸ Advanced ▸ Engine ▸ Copy Engine Diagnostics): its frame
+     *  rate, the timer thread's scheduling, a frame's compute, late and
+     *  dropped frames, the universe threads and each universe's outputs. */
+    static QString engineDiagnostics(Doc *doc);
 
     /*********************************************************************
      * Runtime: one, made by App

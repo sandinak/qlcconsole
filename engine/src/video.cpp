@@ -340,6 +340,13 @@ int Video::adjustAttribute(qreal fraction, int attributeId)
     return attrIndex;
 }
 
+void Video::setSoundMuted(bool muted)
+{
+    if (m_soundMuted.fetchAndStoreOrdered(muted ? 1 : 0) == (muted ? 1 : 0))
+        return;
+    emit soundMutedChanged(muted);
+}
+
 void Video::slotFunctionRemoved(quint32 fid)
 {
     Q_UNUSED(fid)
@@ -527,6 +534,8 @@ void Video::write(MasterTimer* timer, QList<Universe *> universes)
 
 void Video::postRun(MasterTimer* timer, QList<Universe*> universes)
 {
+    // Stopped: a later run (standalone, another show) is heard.
+    setSoundMuted(false);
     emit requestStop();
     Function::postRun(timer, universes);
 }

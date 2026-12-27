@@ -30,6 +30,7 @@
 #undef protected
 #undef private
 
+#include "contextmenus.h"
 #include "showmanager_test.h"
 #include "showfunction.h"
 #include "track.h"
@@ -43,7 +44,9 @@
 #include "genericfader.h"
 #include "chaserstep.h"
 #include "doc.h"
+#include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
 #include "audio.h"
@@ -59,6 +62,8 @@
 #include <QMimeData>
 #include <QTemporaryDir>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QAbstractButton>
 #include <QLabel>
 #include <QGraphicsProxyWidget>
 #include <QMenu>
@@ -935,7 +940,10 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     const int restarts = starts.load() - 1;
     QVERIFY2(restarts >= 1 && restarts <= 6,
              qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
-    QVERIFY(m_show->isRunning());
+    /* Still playing. A seek stops the show and queues it again, so it reads
+       stopped until the timer's next tick: on a busy host the last seek can
+       have only just gone (CI, 2026-12-24). */
+    QTRY_VERIFY(m_show->isRunning());
     // Five seconds on from where it was, plus what it played meanwhile.
     auto landed = [&]() {
         const qint64 to = m_manager->m_showview->getTimeFromCursor();
@@ -1305,9 +1313,19 @@ void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
     bt->m_timeline.stop();
     ticks(3);
     QVERIFY(!m_show->isRunning());
+    /* The playhead glides to where the show stopped on a timer of its own
+       (slotAnimatePlayhead(), 60 Hz): read before it got there, it moved on
+       after the second STOP by itself. */
+    QTRY_VERIFY(qAbs(double(view->m_playheadTarget) - view->m_playheadDisplay) < 0.5);
     const quint32 stoppedAt = view->getTimeFromCursor();
     QVERIFY(stoppedAt + 100 >= at);
     bt->m_timeline.stop();
+    ticks(3);
+    QTest::qWait(60);                   // a few of its frames: it stays
+    QCOMPARE(view->getTimeFromCursor(), stoppedAt);
+    // The screen's Stop too (the ▾ menu, its key): To Start is the way back.
+    m_manager->m_stopAction->trigger();
+    m_manager->m_stopAction->trigger();
     ticks(3);
     QCOMPARE(view->getTimeFromCursor(), stoppedAt);
 
@@ -2372,6 +2390,28 @@ void ShowManager_Test::aClickInOperateDoesNotJumpARunningShow()
     m_manager->hide();
 }
 
+/* A paste where something is already: it said "Overlapping paste not allowed.
+   Operation canceled." and nothing about what to do. */
+void ShowManager_Test::aPasteWithNoRoomSaysWhatToDo()
+{
+    m_doc->clipboard()->copyContent(m_show->id(), m_doc->function(m_sceneA));
+    Track *t = m_show->tracks().first();
+    m_manager->m_currentTrack = t;
+    m_manager->m_showview->moveCursor(1500);     // in the middle of A's clip
+    QString said;
+    QTimer::singleShot(0, this, [&said]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            said = box->text();
+            box->close();
+        }
+    });
+    m_manager->slotPaste();
+    QVERIFY2(said.contains("Move the playhead"), qPrintable(said));
+    QVERIFY2(said.contains("another track"), qPrintable(said));
+    QCOMPARE(t->showFunctions().count(), 1);
+}
+
 /* Bench R2.10 (build 6432): with no show the timeline said "Click the
    “New Show” button (top-left)", a button that is not there: it is the Show
    button's New show. */
@@ -2671,6 +2711,37 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     m_manager->slotUndo();
     QVERIFY(!m_show->markerStopHere(1000));
     m_manager->hide();
+}
+
+void ShowManager_Test::allOffEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    MasterTimer *timer = m_doc->masterTimer();
+    timer->start();
+    std::atomic<int> starts(0);
+    const QMetaObject::Connection counting =
+        connect(m_show, &Function::running, this, [&starts](quint32) { ++starts; }, Qt::DirectConnection);
+    const auto done = qScopeGuard([&]() {
+        disconnect(counting);
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        timer->stop();
+    });
+
+    // Left alone it rolls.
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QTRY_VERIFY_WITH_TIMEOUT(starts.load() == 1, 5000);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_show->isRunning(), 5000);
+
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
+    QTest::qWait(1500);
+    QCOMPARE(starts.load(), 1);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()
@@ -3908,6 +3979,350 @@ void ShowManager_Test::aClipIsDeletedFromItsMenuOrWithTheDeleteKey()
     m_manager->hide();
 }
 
+static QAction *actionOnKey(QWidget *w, const QKeySequence &key)
+{
+    for (QAction *a : w->findChildren<QAction *>())
+        if (a->shortcuts().contains(key))
+            return a;
+    return nullptr;
+}
+
+static QString plainName(const QAction *a)
+{
+    return a == nullptr ? QStringLiteral("(none)") : a->text().remove(QLatin1Char('&'));
+}
+
+/* The title of a window @p press opened (closed again), else empty. */
+static QString modalTitleAfter(const std::function<void()> &press)
+{
+    QString title;
+    bool done = false;
+    int tries = 0;
+    std::function<void()> poll;
+    poll = [&]() {
+        if (QWidget *w = QApplication::activeModalWidget())
+        {
+            title = w->windowTitle();
+            w->close();
+            done = true;
+        }
+        else if (++tries < 40)
+            QTimer::singleShot(10, poll);
+        else
+            done = true;
+    };
+    QTimer::singleShot(0, poll);
+    press();
+    for (int i = 0; i < 100 && !done; ++i)
+        QTest::qWait(10);
+    return title;
+}
+
+void ShowManager_Test::noShowsActionAdvertisesAnotherActionsKey()
+{
+    // The app's edit keys (EditKeys, docs/features/shortcuts.md): an action
+    // that shows one must be that key's verb.
+    const QHash<QKeySequence, QString> editVerbs = {
+        { QKeySequence(Qt::CTRL | Qt::Key_D), QStringLiteral("Duplicate") },
+        { QKeySequence(Qt::CTRL | Qt::Key_A), QStringLiteral("Select all") },
+        { QKeySequence(Qt::CTRL | Qt::Key_C), QStringLiteral("Copy") },
+        { QKeySequence(Qt::CTRL | Qt::Key_V), QStringLiteral("Paste") },
+        { QKeySequence(Qt::CTRL | Qt::Key_X), QStringLiteral("Cut") },
+        { QKeySequence(Qt::CTRL | Qt::Key_Z), QStringLiteral("Undo") },
+        { QKeySequence(Qt::CTRL | Qt::Key_F), QStringLiteral("Find") },
+    };
+    QVERIFY2(m_manager->m_addVideoAction->shortcut().isEmpty(),
+             qPrintable(QStringLiteral("New video says %1").arg(m_manager->m_addVideoAction->shortcut().toString())));
+    QVERIFY2(m_manager->m_addAudioAction->shortcut().isEmpty(),
+             qPrintable(QStringLiteral("New audio says %1").arg(m_manager->m_addAudioAction->shortcut().toString())));
+
+    QHash<QKeySequence, QString> owner;
+    const QList<QAction *> actions = m_manager->findChildren<QAction *>();
+    QVERIFY(actions.contains(m_manager->m_addVideoAction));
+    for (QAction *a : actions)
+    {
+        for (const QKeySequence &seq : a->shortcuts())
+        {
+            if (seq.isEmpty())
+                continue;
+            const QString name = plainName(a);
+            if (editVerbs.contains(seq))
+                QVERIFY2(name.startsWith(editVerbs.value(seq), Qt::CaseInsensitive),
+                         qPrintable(QStringLiteral("%1 says %2, which is %3")
+                                    .arg(name, seq.toString(), editVerbs.value(seq))));
+            QVERIFY2(!owner.contains(seq),
+                     qPrintable(QStringLiteral("%1 and %2 both say %3")
+                                .arg(owner.value(seq), name, seq.toString())));
+            owner.insert(seq, name);
+        }
+    }
+}
+
+void ShowManager_Test::theDuplicateKeyDuplicatesOnTheFocusedTimeline()
+{
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    auto videos = [this]() { return m_doc->functionsByType(Function::VideoType).count(); };
+    auto clips = [this]() { return m_show->tracks().first()->showFunctions().count(); };
+    auto selectTheClip = [v]() {
+        v->scene()->clearSelection();
+        if (v->m_items.count() == 1)
+            v->m_items.first()->setSelected(true);
+        return v->selectedItems().count() == 1;
+    };
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(clips(), 1);
+
+    // On the focused timeline (Ctrl is ⌘ on macOS).
+    QVERIFY(selectTheClip());
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D on the timeline opened \"%1\"").arg(opened)));
+    QCOMPARE(clips(), 2);
+    quint32 latest = 0;
+    for (ShowFunction *sf : m_show->tracks().first()->showFunctions())
+    {
+        QCOMPARE(sf->functionID(), m_sceneA);
+        latest = qMax(latest, sf->startTime());
+    }
+    QCOMPARE(latest, quint32(1000 + 2000));       // right after the original
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(videos(), 0);
+    m_manager->slotUndo();
+    QCOMPARE(clips(), 1);
+
+    // From the Functions list beside it (a function was just dragged from
+    // there): still Duplicate, not New video's file window.
+    QVERIFY(selectTheClip());
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->m_funcTree->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
+    opened = modalTitleAfter([this]() {
+        QTest::keyClick(m_manager->m_funcTree, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D on the Shows page opened \"%1\"").arg(opened)));
+    QCOMPARE(clips(), 2);
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(videos(), 0);
+
+    // The menu says so.
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(plainName(dup), QStringLiteral("Duplicate"));
+    QVERIFY(m_manager->m_editButton->menu()->actions().contains(dup));
+    m_manager->hide();
+}
+
+void ShowManager_Test::duplicateIsDisabledWithNothingSelected()
+{
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    v->scene()->clearSelection();
+    m_manager->m_currentTrack = nullptr;    // as after its track was deleted
+
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(plainName(dup), QStringLiteral("Duplicate"));
+    QMenu *edit = m_manager->m_editButton->menu();
+    QVERIFY(edit->actions().contains(dup));
+    emit edit->aboutToShow();
+    QVERIFY(!dup->isEnabled());
+
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    const QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D opened \"%1\"").arg(opened)));
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    QCOMPARE(m_doc->functionsByType(Function::VideoType).count(), 0);
+
+    // A clip selected: it can act.
+    QVERIFY(!v->m_items.isEmpty());
+    v->m_items.first()->setSelected(true);
+    emit edit->aboutToShow();
+    QVERIFY(dup->isEnabled());
+    m_manager->hide();
+}
+
+void ShowManager_Test::theSelectAllKeySelectsEveryClip()
+{
+    // Three clips on two tracks.
+    m_show->tracks().first()->createShowFunction(m_sceneB)->setStartTime(5000);
+    Track *other = new Track();
+    other->setName("Sound");
+    QVERIFY(m_show->addTrack(other));
+    other->createShowFunction(m_sceneB)->setDuration(1000);
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    QCOMPARE(v->m_items.count(), 3);
+    auto selectOne = [v]() {
+        v->scene()->clearSelection();
+        v->m_items.first()->setSelected(true);
+        return v->selectedItems().count() == 1;
+    };
+
+    // On the focused timeline (Ctrl is ⌘ on macOS).
+    QVERIFY(selectOne());
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘A on the timeline opened \"%1\"").arg(opened)));
+    QCOMPARE(v->selectedItems().count(), 3);
+    QVERIFY(m_manager->m_deleteAction->isEnabled());
+
+    // From the Functions list beside it (a function was just dragged from
+    // there): the timeline's clips, all of them.
+    QVERIFY(selectOne());
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->m_funcTree->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
+    opened = modalTitleAfter([this]() {
+        QTest::keyClick(m_manager->m_funcTree, Qt::Key_A, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘A on the Shows page opened \"%1\"").arg(opened)));
+    QCOMPARE(v->selectedItems().count(), 3);
+
+    // A text field on the page keeps its own Select All.
+    QVERIFY(selectOne());
+    QLineEdit *field = new QLineEdit(QStringLiteral("a name"), m_manager);
+    auto dropField = qScopeGuard([field]() { delete field; });
+    field->show();
+    field->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(field->hasFocus());
+    QTest::keyClick(field, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(field->selectedText(), QStringLiteral("a name"));
+    QCOMPARE(v->selectedItems().count(), 1);
+
+    // The Edit menu says so; nothing was added or moved.
+    QAction *all = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_A));
+    QCOMPARE(plainName(all), QStringLiteral("Select All"));
+    QVERIFY(m_manager->m_editButton->menu()->actions().contains(all));
+    QCOMPARE(m_show->tracks().count(), 2);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    m_manager->hide();
+}
+
+/* Answers the question @p press opens with Yes; its text, else empty. */
+static QString answerYesAfter(const std::function<void()> &press)
+{
+    QString text;
+    bool done = false;
+    int tries = 0;
+    std::function<void()> poll;
+    poll = [&]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            text = box->text();
+            if (QAbstractButton *yes = box->button(QMessageBox::Yes))
+                yes->click();
+            else
+                box->close();
+            done = true;
+        }
+        else if (++tries < 100)
+            QTimer::singleShot(10, poll);
+        else
+            done = true;
+    };
+    QTimer::singleShot(0, poll);
+    press();
+    for (int i = 0; i < 100 && !done; ++i)
+        QTest::qWait(10);
+    return text;
+}
+
+/* Three clips on two tracks, the page shown and active. */
+static void threeClipsOnTwoTracks(ShowManager *manager, Show *show, quint32 fid)
+{
+    show->tracks().first()->createShowFunction(fid)->setStartTime(5000);
+    Track *other = new Track();
+    other->setName("Sound");
+    QVERIFY(show->addTrack(other));
+    other->createShowFunction(fid)->setDuration(1000);
+    manager->updateMultiTrackView();
+    manager->resize(1200, 700);
+    manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(manager));
+    manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(manager));
+}
+
+void ShowManager_Test::deleteTakesEverySelectedClipInOneUndo()
+{
+    threeClipsOnTwoTracks(m_manager, m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    auto clips = [this]() {
+        int n = 0;
+        for (Track *t : m_show->tracks())
+            n += t->showFunctions().count();
+        return n;
+    };
+    QCOMPARE(clips(), 3);
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+
+    // ⌘A, then ⌫: asked once, with the count; every clip goes.
+    QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(v->selectedItems().count(), 3);
+    const QString asked = answerYesAfter([v]() { QTest::keyClick(v, Qt::Key_Backspace); });
+    QVERIFY2(asked.startsWith(QStringLiteral("Delete 3 clips")), qPrintable(asked));
+    QCOMPARE(clips(), 0);
+    QCOMPARE(m_show->tracks().count(), 2);      // the tracks stay
+    QCOMPARE(m_manager->m_undoStack.count(), 1);
+
+    // One ⌘Z on the timeline brings all three back (the question took the
+    // window's activation with it).
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    v = m_manager->m_showview;
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QTest::keyClick(v, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(clips(), 3);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    m_manager->hide();
+}
+
+void ShowManager_Test::copyWithSeveralClipsSelectedSaysItTakesOne()
+{
+    threeClipsOnTwoTracks(m_manager, m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    m_doc->clipboard()->resetContents();
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+
+    // ⌘A, ⌘C: nothing copied, and the page says why.
+    QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(v->selectedItems().count(), 3);
+    QTest::keyClick(v, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(!m_doc->clipboard()->hasFunction());
+    QVERIFY(m_manager->m_statusLabel->isVisibleTo(m_manager));
+    QVERIFY2(m_manager->m_statusLabel->text().contains(QStringLiteral("3 clips are selected")),
+             qPrintable(m_manager->m_statusLabel->text()));
+
+    // One clip: ⌘C copies it, ready to paste.
+    v->scene()->clearSelection();
+    v->m_items.first()->setSelected(true);
+    QTest::keyClick(v, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(m_doc->clipboard()->hasFunction());
+    QVERIFY(m_manager->m_pasteAction->isEnabled());
+    m_manager->hide();
+}
+
 void ShowManager_Test::droppedVideoLandsOnTheTrack()
 {
     const QString path = dropDir()->filePath("clip.mp4");
@@ -4035,6 +4450,105 @@ void ShowManager_Test::sidebarMenusOfferWhatCanAct()
     QCOMPARE(named(item, "snapToGrid"), m_manager->m_snapGridAction);
     QCOMPARE(named(item, "delete"), m_manager->m_deleteAction);
     QCOMPARE(named(blank, "addAudio"), m_manager->m_addAudioAction);
+}
+
+/* A clip's menu acts on every clip picked with it and says how many; what
+   takes one clip is greyed; a sequence's cues are in the same menu; and a
+   locked show moves nothing. */
+void ShowManager_Test::aClipsMenuActsOnEveryClipPicked()
+{
+    MultiTrackView *v = m_manager->m_showview;
+    Track *track = m_show->tracks().first();
+    while (track->showFunctions().size() > 0)
+        track->removeShowFunction(track->showFunctions().first());
+    Track *other = new Track();
+    other->setName("Other");
+    m_show->addTrack(other);
+    Chaser *seq = new Chaser(m_doc);
+    seq->setName("Seq");
+    Scene *look = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(look));
+    for (int i = 0; i < 3; ++i)
+        seq->addStep(ChaserStep(look->id(), 0, 1000, 0));
+    QVERIFY(m_doc->addFunction(seq));
+    for (quint32 at : { 0u, 5000u })
+    {
+        ShowFunction *sf = track->createShowFunction(seq->id());
+        sf->setStartTime(at);
+        sf->setDuration(3000);
+    }
+    m_manager->updateMultiTrackView();
+    QCOMPARE(v->m_items.size(), 2);
+    v->scene()->clearSelection();
+    ShowItem *first = v->m_items.first();
+
+    {
+        first->setSelected(true);
+        SequenceItem *cues = qobject_cast<SequenceItem *>(first);
+        QVERIFY(cues != nullptr);
+        cues->selectCue(1, Qt::NoModifier);
+        QMenu menu;
+        first->buildContextMenu(&menu);
+        const QStringList bad = ContextMenu::checkCanon(&menu);
+        QVERIFY2(bad.isEmpty(), qPrintable(bad.join("; ")));
+        // The cue's own, and every clip's: it had only the first.
+        for (const char *n : { "scaleCues", "deleteCues", "alignToCursor", "lockItem", "moveToTrack",
+                               "duplicate", "rename", "showInFunctions" })
+            QVERIFY2(named(menu, n) && named(menu, n)->isEnabled(), n);
+        QCOMPARE(menu.actions().last(), m_manager->m_deleteAction);
+    }
+
+    v->m_items.last()->setSelected(true);
+    QMenu menu;
+    first->buildContextMenu(&menu);
+    const QStringList bad = ContextMenu::checkCanon(&menu);
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join("; ")));
+    QCOMPARE(named(menu, "duplicate")->text(), QString("Duplicate 2 Clips"));
+    QCOMPARE(menu.actions().last()->text(), QString("Delete 2 Clips…"));
+    QVERIFY(!named(menu, "scaleCues") && !named(menu, "deleteCues"));
+    for (const char *n : { "rename", "alignToCursor", "clipTimings", "showInFunctions" })
+    {
+        QVERIFY2(named(menu, n) && !named(menu, n)->isEnabled(), n);
+        QCOMPARE(named(menu, n)->toolTip(), QString("Select one clip"));
+    }
+    named(menu, "lockItem")->trigger();
+    QVERIFY(v->m_items.first()->isLocked() && v->m_items.last()->isLocked());
+    named(menu, "lockItem")->trigger();
+    QVERIFY(!v->m_items.first()->isLocked() && !v->m_items.last()->isLocked());
+
+    named(menu, "duplicate")->trigger();            // spaced as they are, after the last
+    QList<quint32> starts;
+    for (ShowFunction *sf : track->showFunctions())
+        starts << sf->startTime();
+    std::sort(starts.begin(), starts.end());
+    QCOMPARE(starts, QList<quint32>({ 0, 5000, 8000, 13000 }));
+    m_manager->slotUndo();                          // one step
+    QCOMPARE(m_show->tracks().first()->showFunctions().size(), 2);
+
+    // Both to the other track, in one step.
+    v->scene()->clearSelection();
+    for (ShowItem *it : v->m_items)
+        it->setSelected(true);
+    QMenu again;
+    v->m_items.first()->buildContextMenu(&again);
+    QMenu *to = again.findChild<QMenu *>("moveToTrack");
+    QVERIFY(to != nullptr);
+    QCOMPARE(to->title(), QString("Move 2 Clips to Track"));
+    for (QAction *a : to->actions())
+        if (a->text() == "Other")
+            a->trigger();
+    QCOMPARE(m_show->tracks().last()->showFunctions().size(), 2);
+
+    // Read-only: nothing here moves or locks a clip.
+    v->setEditable(false);
+    QMenu held;
+    v->m_items.first()->buildContextMenu(&held);
+    for (const char *n : { "alignToCursor", "lockItem" })
+    {
+        QVERIFY2(!named(held, n)->isEnabled(), n);
+        QCOMPARE(named(held, n)->toolTip(), QString("The show or its track is locked"));
+    }
+    QVERIFY(!named(held, "scaleCues") && !named(held, "deleteCues"));
 }
 
 void ShowManager_Test::everyRightClickOffersTheEditMenusAddActions()
@@ -4331,9 +4845,9 @@ void ShowManager_Test::rightClickOnTheTimelineOpensItsMenus()
 
 /* Bench R2.1 (build 6432), UNCONFIRMED there: a right-click on empty space
    of a track, the way a real one arrives (the viewport), offers New video;
-   it opens "Open Video File"; and Cmd+D (Ctrl+D) does the same on the tab
-   (outside the timeline, where Cmd+D is Duplicate). */
-void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
+   it opens "Open Video File". It has no key: Cmd+D is Duplicate
+   (theDuplicateKeyDuplicatesOnTheFocusedTimeline). */
+void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenu()
 {
     m_manager->resize(1200, 700);
     m_manager->show();
@@ -4347,41 +4861,10 @@ void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
     QStringList got = rightClick(v->viewport(), lane);
     QVERIFY2(got.contains("addVideo"), qPrintable(got.join(',')));
     QCOMPARE(m_manager->m_addVideoAction->text().remove('&'), QString("New video"));
-    QCOMPARE(m_manager->m_addVideoAction->shortcut(), QKeySequence("CTRL+D"));
+    QVERIFY(m_manager->m_addVideoAction->shortcut().isEmpty());
 
-    auto dialogTitleOf = [](const std::function<void()> &press) {
-        QString title;
-        bool done = false;
-        std::function<void()> poll;
-        int tries = 0;
-        poll = [&]() {
-            if (QWidget *w = QApplication::activeModalWidget())
-            {
-                title = w->windowTitle();
-                w->close();
-                done = true;
-            }
-            else if (++tries < 40)
-                QTimer::singleShot(10, poll);
-            else
-                done = true;
-        };
-        QTimer::singleShot(0, poll);
-        press();
-        for (int i = 0; i < 100 && !done; ++i)
-            QTest::qWait(10);
-        return title;
-    };
     // From the lane's menu.
-    QCOMPARE(dialogTitleOf([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
-    // From the key, on the tab (it lived only in the menus: bench R2.1).
-    // In the timeline itself Cmd+D is Duplicate, so from the Functions list.
-    m_manager->activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(m_manager));
-    m_manager->m_funcTree->setFocus();
-    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
-    QCOMPARE(dialogTitleOf([&]() { QTest::keyClick(m_manager->m_funcTree, Qt::Key_D, Qt::ControlModifier); }),
-             QString("Open Video File"));
+    QCOMPARE(modalTitleAfter([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
     m_manager->hide();
 }
 
@@ -4413,7 +4896,7 @@ void ShowManager_Test::rightClickInTheFunctionsSidebarAdds()
     const QPoint onB = tree->visualItemRect(b).center();
     QString label;
     QStringList got = rightClick(tree->viewport(), onB, "addAtPlayhead", &label);
-    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "openInEditor" })
+    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "ctxOpenFunction", "ctxDeleteFunction" })
         QVERIFY2(got.contains(n), qPrintable(got.join(',')));
     QVERIFY2(label.contains("Lights"), qPrintable(label));
     QCOMPARE(m_show->tracks().count(), 1);

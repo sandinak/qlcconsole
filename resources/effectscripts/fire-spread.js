@@ -11,7 +11,8 @@
   where the heads stand -- each pixel of a pixel bar by its own place) is
   how far through the Spread time it catches, so a head twice as far
   catches twice as late. Edge makes the front ragged: each head catches a
-  little early or late (a seeded hash, so it is repeatable) and kindles --
+  little early or late (a seeded hash, so it is repeatable; Edge Match, the
+  same for lights that mirror each other across the target) and kindles --
   a faint ember flicker -- just before. Catching is a flare, brighter and
   whiter, that settles into the steady fire within a second.
 
@@ -68,13 +69,15 @@
     effect.version     = 1;
     effect.name        = "Fire Spread";
     effect.description = "The stage catches fire from the look's Aim target and the fire spreads out until everything burns";
+    effect.tab         = "Spread";
     effect.author      = "qlcconsole";
     effect.requires    = ["fire", "spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar
+    effect.mirrorPairs    = "edgeMatch";   // fixture.mirrorOf, while Edge Match is on
     effect.cueTime        = true;   // inputs._cueTime, for Spread over: The cue's time
     effect.naturalDurationMs = 8000;
     effect.endsWhenDone   = true;   // Runs: Once ends when every head burns (state.done)
-    effect.notes = "The head nearest the look's Aim target catches fire first and the fire spreads outward across the floor at an even speed until every head burns, then keeps flickering like Firelight for as long as the look plays. Add an Aim look for the point it starts from; without one it starts at centre stage. Spread Time is how long the fire takes to reach the farthest head (or take the cue's time). Edge makes the front ragged; Flare is the flash as a head catches. A light the fire hasn't reached keeps what is under it (dark over black); a relay (a silk flame) switches on as it catches. Colours: Front and Behind makes the look's first colour the front and its second the backfill a Front Width behind (one colour: fire behind the front). Intensity scales the fire's own light. Runs: Once, At the end: Hold keeps the fire as it stands once it has reached everything. Needs the rig placed in the 2D plan: heads all in one place catch together.";
+    effect.notes = "The head nearest the look's Aim target catches fire first and the fire spreads outward across the floor at an even speed until every head burns, then keeps flickering like Firelight for as long as the look plays. Add an Aim look for the point it starts from; without one it starts at centre stage. Spread Time is how long the fire takes to reach the farthest head (or take the cue's time). Edge makes the front ragged; Edge Match has lights that mirror each other left and right of the target catch together; Flare is the flash as a head catches. A light the fire hasn't reached keeps what is under it (dark over black); a relay (a silk flame) switches on as it catches. Colours: Front and Behind makes the look's first colour the front and its second the backfill a Front Width behind (one colour: fire behind the front). Intensity scales the fire's own light. Runs: Once, At the end: Hold keeps the fire as it stands once it has reached everything. Needs the rig placed in the 2D plan: heads all in one place catch together.";
     effect.fixtureTypes = [
         "rgb", "rgbw", "rgba", "rgbwa", "rgbwauv",
         "wash", "spot", "beam", "dimmer", "color", "colorwheel",
@@ -92,6 +95,8 @@
           activeWhen: [{ param: "spreadOver", is: [0] }] },
         { name: "edge",      label: "Edge",      description: "How ragged the fire's front is: 0 a hard line, 1 heads catching early and late at random",
           type: "float", min: 0, max: 1, defaultValue: 0.3 },
+        { name: "edgeMatch", label: "Edge Match", description: "Left and Right: lights that mirror each other either side of the target catch together, however ragged the Edge, even when they aren't placed quite the same. Off: each light on its own",
+          defaultValue: 0, values: ["Off", "Left and Right"] },
         { name: "flare",     label: "Flare",     description: "How bright and white a head flares as it catches",
           type: "float", min: 0, max: 1, defaultValue: 0.6 },
         { name: "colours",   label: "Colours",   description: "Fire: the fire's own colours. Front and Behind: the look's first colour (the effect's own Colour, else the look's) is the front, its second the backfill behind it (one colour: fire behind)",
@@ -179,20 +184,38 @@
         return SPREAD.light(f, c, level, firelight, ORANGE);
     }
 
+    /* Head @p i's answer, into @p P when the host reads numbers
+       (SPREAD.answers()), else into @p out: the same answer either way.
+       Left to what is under it is no answer at all (all NaN). */
+    function give(P, out, i, o) {
+        if (P) SPREAD.put(P, i, o);
+        else out[i] = o;
+    }
+    function burnAt(P, out, i, f, c, level, firelight) {
+        if (P) SPREAD.lightInto(P, i, f, c, level, firelight, ORANGE);
+        else out[i] = SPREAD.light(f, c, level, firelight, ORANGE);
+    }
+    function lightAt(P, out, i, f, c, level, levelled, wheel) {
+        if (P) SPREAD.lightInto(P, i, f, c, level, levelled, wheel);
+        else out[i] = SPREAD.light(f, c, level, levelled, wheel);
+    }
+
     /* When the backfill reaches each head: Front Width after the front
        did, so it follows the front's own ragged line from the same point,
        and with an Edge a little early or late of its own (up to half the
        width at Edge 1; a seeded hash, so repeatable): never so early the
        front's colour doesn't show. Kept in state until the first front's
        arrivals or the width change: { at, last }, last the latest. */
-    function backfillArrivals(A, seed, edge, width, state) {
+    function backfillArrivals(A, fixtures, seed, edge, width, state) {
         var b = state ? state._behind : undefined;
         if (b !== undefined && b.places === A && b.width === width)
             return b;
         var n = A.at.length, at = new Float64Array(n), last = 0;
         var seed2 = seed + 0.5;         // its own hash: the user's seeds are whole
         for (var i = 0; i < n; i++) {
-            at[i] = A.at[i] + width * (1 + edge * BACK_JITTER * (2 * SPREAD.hash(i + 1, seed2) - 1));
+            var m = A.match ? SPREAD.mirrorOf(fixtures, i) : -1;
+            var k = m >= 0 ? Math.min(i, m) : i;    // Edge Match: its partner's nudge too
+            at[i] = A.at[i] + width * (1 + edge * BACK_JITTER * (2 * SPREAD.hash(k + 1, seed2) - 1));
             if (at[i] > last)
                 last = at[i];
         }
@@ -211,7 +234,7 @@
         var t = o.t, inten = o.inten, flareK = o.flareK, c1 = o.c1, c2 = o.c2;
         var width = Math.max(0.1, Math.min(20, num(params.frontWidth, 1.5)));
         var flicker = c2 === null || num(params.flickerBehind, 1) >= 0.5;
-        var B = backfillArrivals(A, o.seed, o.edge, width, state);
+        var B = backfillArrivals(A, fixtures, o.seed, o.edge, width, state);
         var at = A.at, at2 = B.at;
         // Done (a run of Once ends here) once the backfill has reached every head.
         if (state && t < B.last + BLEND_S)
@@ -220,24 +243,28 @@
         var k0 = k[0], k1 = k[1], k2 = k[2], k3 = k[3], k4 = k[4], k5 = k[5];
         var steadyQ = 255;                      // Flicker Behind off: the backfill at full
         var behindPx = new Array(256);          // a pixel's backfill, one object a flame step
-        var out = new Array(n);
+        var P = SPREAD.answers(n, state);
+        var out = P ? null : new Array(n);
         for (var i = 0; i < n; i++) {
             var age = t - at[i];
             var kd = kinds[i];
             if (kd === RELAY) {
-                out[i] = age >= 0 ? on : shared.none;
+                if (age >= 0) give(P, out, i, on);
+                else if (!P) out[i] = shared.none;
                 continue;
             }
             var f = fixtures[i];
             if (age < 0) {
                 if (o.kindle <= 0 || age < -o.kindle) {
-                    out[i] = shared.none;               // left to what is under it
+                    if (!P) out[i] = shared.none;       // left to what is under it
                     continue;
                 }
                 var kk = 1 + age / o.kindle;
                 var glow = 0.3 * kk * FIRE.flame(t * 3, bank.seeds[i] + 5, o.speed);
-                out[i] = kd === LEVEL ? burn(f, FIRE.colour(0.1, o.cool, inten), glow * inten, false)
-                                      : SPREAD.light(f, c1, glow * inten, false, c1);
+                if (kd === LEVEL)
+                    burnAt(P, out, i, f, FIRE.colour(0.1, o.cool, inten), glow * inten, false);
+                else
+                    lightAt(P, out, i, f, c1, glow * inten, false, c1);
                 continue;
             }
 
@@ -257,12 +284,20 @@
                 // No colour to show: Fire's, its flare in level.
                 var lv = flame * inten;
                 lv = lv + (inten - lv) * w;
-                out[i] = burn(f, c, age < ATTACK_S ? lv * (age / ATTACK_S) : lv, age >= ATTACK_S);
+                burnAt(P, out, i, f, c, age < ATTACK_S ? lv * (age / ATTACK_S) : lv, age >= ATTACK_S);
                 continue;
             }
 
             var age2 = t - at2[i];
             var behind = null;
+            if (P && age2 >= BLEND_S && kd !== PIXEL) {
+                // Burning behind, as below, straight into the numbers.
+                if (c2 === null)
+                    SPREAD.lightInto(P, i, f, c, flame * inten, true, ORANGE);
+                else
+                    SPREAD.lightInto(P, i, f, c2, (flicker ? q : steadyQ) / 255 * inten, false, c2);
+                continue;
+            }
             if (age2 >= 0) {
                 // The backfill: c2 with the flicker in level, or the fire.
                 if (c2 === null)
@@ -277,7 +312,7 @@
                         behind = SPREAD.light(f, c2, bq / 255 * inten, false, c2);
                 }
                 if (age2 >= BLEND_S) {
-                    out[i] = behind;
+                    give(P, out, i, behind);
                     continue;
                 }
             }
@@ -287,9 +322,9 @@
                                g: Math.round(c1.g + (HOT.g - c1.g) * w),
                                b: Math.round(c1.b + (HOT.b - c1.b) * w) } : c1;
             var front = SPREAD.light(f, fc, age < ATTACK_S ? inten * (age / ATTACK_S) : inten, false, c1);
-            out[i] = behind === null ? front : mix(front, behind, age2 / BLEND_S, kd === WHEEL);
+            give(P, out, i, behind === null ? front : mix(front, behind, age2 / BLEND_S, kd === WHEEL));
         }
-        return out;
+        return P || out;
     }
 
     function fireTick(fixtures, inputs, palettes, params, state) {
@@ -311,7 +346,8 @@
            head each is, until the heads do; each head's flame phases, until
            the heads or the seed do. The loop below reads them, not the
            heads: it runs for every pixel of the rig, every tick. */
-        var A = SPREAD.arrivals(fixtures, inputs, 0, seed, spread, edge, state);
+        var A = SPREAD.arrivals(fixtures, inputs, 0, seed, spread, edge, state,
+                                num(params.edgeMatch, 0) >= 0.5);
         var at = A.at;
         var bank = state ? state._flames : undefined;
         if (bank === undefined || bank.n !== n || bank.fseed !== fseed || bank.places !== A) {
@@ -354,14 +390,16 @@
                                         fseed: fseed, c1: c1, c2: colourAt(L, 1) });
         }
 
-        var out = new Array(n);
+        var P = SPREAD.answers(n, state);
+        var out = P ? null : new Array(n);
         for (var i = 0; i < n; i++) {
             var age = t - at[i];
             var kd = kinds[i];
 
             // A relay: off until the fire catches, then on, and it stays on.
             if (kd === RELAY) {
-                out[i] = age >= 0 ? on : shared.none;
+                if (age >= 0) give(P, out, i, on);
+                else if (!P) out[i] = shared.none;
                 continue;
             }
 
@@ -369,12 +407,12 @@
                 // Not reached: left to what is under it (Q259: dark over
                 // black). Just before, with an Edge, it kindles.
                 if (kindle <= 0 || age < -kindle) {
-                    out[i] = shared.none;
+                    if (!P) out[i] = shared.none;
                     continue;
                 }
                 var kk = 1 + age / kindle;                      // 0..1 up to the catch
                 var glow = 0.3 * kk * FIRE.flame(t * 3, bank.seeds[i] + 5, speed);
-                out[i] = burn(fixtures[i], ember, glow * inten, false);
+                burnAt(P, out, i, fixtures[i], ember, glow * inten, false);
                 continue;
             }
 
@@ -392,7 +430,14 @@
             if (age >= FLARE_S || flareK <= 0) {
                 // Burning: Firelight. A pixel with no dimmer is its colour,
                 // as it is: the one object for every pixel at that flame.
-                out[i] = kd === PIXEL ? c : burn(fixtures[i], c, flame * inten, true);
+                if (kd !== PIXEL)
+                    burnAt(P, out, i, fixtures[i], c, flame * inten, true);
+                else if (P) {
+                    // Most of a rig, every tick: straight in, no call.
+                    var pv = P.values, pj = i * 5;
+                    pv[pj] = c.r; pv[pj + 1] = c.g; pv[pj + 2] = c.b;
+                } else
+                    out[i] = c;
                 continue;
             }
 
@@ -404,11 +449,11 @@
                         b: Math.round(c.b + (HOT.b * inten - c.b) * w) };
             level = level + (inten - level) * w;
             if (age < ATTACK_S)
-                out[i] = burn(fixtures[i], hot, level * (age / ATTACK_S), false);
+                burnAt(P, out, i, fixtures[i], hot, level * (age / ATTACK_S), false);
             else
-                out[i] = burn(fixtures[i], hot, level, true);
+                burnAt(P, out, i, fixtures[i], hot, level, true);
         }
-        return out;
+        return P || out;
     }
 
     /* Intensity, and the effect's own Dimmer look (one under it in the
@@ -437,6 +482,22 @@
         return out;
     }
 
+    /* ownLevel(), on answers as numbers: a relay (kind RELAY) as it is. */
+    function ownLevelInto(P, level, kinds) {
+        var v = P.values, n = v.length / 5;
+        for (var i = 0; i < n; i++) {
+            if (kinds && kinds[i] === RELAY)
+                continue;
+            var j = i * 5, d = v[j + 4];
+            if (d === 0)
+                continue;
+            if (d !== d && v[j] !== v[j] && v[j + 3] !== v[j + 3])
+                continue;                       // left to what is under it
+            v[j + 4] = (d !== d ? 1 : d) * level;
+        }
+        return P;
+    }
+
     effect.tick = function(fixtures, inputs, palettes, params, state) {
         var out = fireTick(fixtures, inputs, palettes, params, state);
         var look = palettes ? palettes.look : undefined;
@@ -445,6 +506,8 @@
                   * Math.max(0, Math.min(100, num(params.fireIntensity, 100))) / 100;
         if (level >= 1)
             return out;
+        if (!Array.isArray(out))
+            return ownLevelInto(out, level, state && state._flames ? state._flames.kind : null);
         return ownLevel(out, level, state ? state._on : undefined);
     };
 

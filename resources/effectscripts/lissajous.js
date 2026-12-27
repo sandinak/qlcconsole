@@ -11,6 +11,7 @@
     effect.name         = "Lissajous";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "phaseSpread";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.description  = "General Lissajous pan/tilt curve (arbitrary X/Y freq + phase)";
     effect.author       = "QLC+";
     effect.fixtureTypes = ["moving"];

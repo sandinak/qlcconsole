@@ -18,7 +18,7 @@ cue sheet.
 3. Press **Sub GO** on the beat of a song you know (clap along), and
    watch the stomp and its auto-follow. Do it again: can you land it on
    the beat every time?
-4. In the Show Tree, click **1.0.2.3 Stomp Out** and change its wait
+4. In the Show Tree, click **1.0.2.2 Stomp Out** and change its wait
    (the box beside **Auto-follow after**) to `0.25`. Which suits a stomp
    better?
 5. Save as `Lesson2-7-Home-yourname.qlcc`.

@@ -44,6 +44,7 @@
 #include "scenevalue.h"
 #include "doc.h"
 #include "inputoutputmap.h"
+#include "stagetarget.h"
 
 class ProgrammerFlasher;
 class HighlightEffect;
@@ -178,7 +179,8 @@ public:
     /** Toggle highlight on/off. When on, selected fixtures are driven to
      *  full white on every DMX tick (bypasses running functions). */
     bool isHighlightActive() const;
-    void setHighlightActive(bool active);
+    /** @p fadeMs: off over that long (Fade and stop). */
+    void setHighlightActive(bool active, uint fadeMs = 0);
 
     /*********************************************************************
      * Focus mode (docs/design/FOCUS_MODE_DESIGN.md)
@@ -449,6 +451,8 @@ public:
     void resetMoveInBlack();
     /** Fixtures auto move-in-black is pre-positioning right now. */
     int moveInBlackPresetCount() const;
+    /** A stop: the automatic move in black's pre-sets go (MarkPlanner::letGo()) */
+    void letGoOfMoveInBlack();
 
     bool saveMoveInBlackXML(QXmlStreamWriter *doc) const;
     bool loadMoveInBlackXML(QXmlStreamReader &root);
@@ -1139,6 +1143,19 @@ private:
     float m_toolPanNorm = 0.5f, m_toolTiltNorm = 0.5f;
     float m_toolFineX = 0.5f, m_toolFineY = 0.5f;
     void centreToolSticks();
+    /** A board inside a layer (X-Touch ▼, docs/features/control-surfaces.md
+     *  "Aim with a game pad"): with no tool and no follow spot, a pad with
+     *  the Focus job aims there in Design. @p universe's pad, now. */
+    bool boardAims(quint32 universe) const;
+    /** The sticks' share of a tick into BoardCueEdit::aim(). */
+    void boardAimTick(double dt);
+    /** The pad's sticks while a board aims ([0] coarse, [1] fine; x, y). */
+    float m_boardStick[2][2] = { { 0.5f, 0.5f }, { 0.5f, 0.5f } };
+    /** Degrees not yet sent (aim moves in hundredths). */
+    float m_boardCarry[2] = { 0.0f, 0.0f };
+    /** A refusal said for this push: said again only once the sticks have
+     *  been back to centre. */
+    bool m_boardAimRefused = false;
     /** Board Q253: a stick axis of the follow spot's that was deflected
      *  when the spot stopped taking it (a tool's hold on its lights, its
      *  pad becoming the tool's) moves nothing until it has been back to
@@ -1345,6 +1362,24 @@ private:
         int elapsedMs = 0;
     } m_glide;
     void startRestoreGlide();
+    /** Whether the stick may move Aim subject @p target now, and where: see
+     *  the .cpp. */
+    bool stickMayMove(const Scene *scene, StageTarget *target);
+    /** The stick's move, taken back and recorded in its cue (one step). */
+    void commitStickMove();
+    struct StickMove
+    {
+        quint32 cue = UINT_MAX;         ///< the cue it is recorded in
+        quint32 target = UINT_MAX;
+        quint32 set = 0;                ///< the blocking it moves in meanwhile
+        StageTarget::Blocked before;    ///< ... as it was there
+        QVector3D home;
+        bool toHome = false;            ///< it moves the home, not a cue
+        bool moved = false;
+        QElapsedTimer rest;             ///< since it last moved
+    };
+    StickMove m_stickMove;
+    bool m_stickRefused = false;
     void advanceRestoreGlide();
     /** The fade of the cue going on now (its chaser step's fade in), at
      *  least 500 ms, so no subject jumps. */

@@ -42,6 +42,8 @@
 #include "doc.h"
 #include "app.h"
 #include "showtreecontroller.h"
+#include "contextmenus.h"
+#include "workbench.h"
 
 #define PROP_ID Qt::UserRole
 
@@ -182,25 +184,54 @@ void CollectionEditor::slotRemove()
     }
 }
 
+void CollectionEditor::fillMemberMenu(QMenu *out)
+{
+    // The clicked (current) one first: it is what Open and Rename act on.
+    QList<quint32> ids;
+    foreach (QTreeWidgetItem *item, m_tree->selectedItems())
+        ids << item->data(0, PROP_ID).toUInt();
+    if (ids.isEmpty())
+        return;
+    if (QTreeWidgetItem *current = m_tree->currentItem(); current != NULL && current->isSelected())
+        ids.move(ids.indexOf(current->data(0, PROP_ID).toUInt()), 0);
+
+    out->setToolTipsVisible(true);
+    ContextMenu menu(out);
+    menu.addRemoval(ids.size() > 1 ? tr("Remove %1 Functions from Collection").arg(ids.size())
+                                   : tr("Remove from Collection"),
+                    [this]() { slotRemove(); }, QStringLiteral("collectionRemove"))
+        ->setToolTip(tr("Take it out of this collection; the function itself stays"));
+    // Then the function's own menu, as everywhere (docs/design/CONTEXT_MENUS.md).
+    ContextMenus::FunctionPlace place;
+    place.parent = this;
+    place.editable = std::none_of(ids.begin(), ids.end(), [this](quint32 id) {
+        return m_doc->showTree() != NULL && m_doc->showTree()->isGenerated(id);
+    });
+    place.open = [this](quint32 id) { Workbench::openFrom(this, id); };
+    place.changed = [this]() {
+        if (!m_collection.isNull())
+            updateFunctionList();
+    };
+    ContextMenus::function(menu, m_doc, ids, place);
+    menu.finish();
+}
+
 void CollectionEditor::slotTreeContextMenu(const QPoint& pos)
 {
     // Right-click a row that isn't selected → select it first, so the menu acts
     // on what the user pointed at.
     QTreeWidgetItem* clicked = m_tree->itemAt(pos);
-    if (clicked != NULL && clicked->isSelected() == false)
-        m_tree->setCurrentItem(clicked);
-
-    const int count = m_tree->selectedItems().size();
-    if (count == 0)
+    if (clicked != NULL)
+        m_tree->setCurrentItem(clicked, 0, clicked->isSelected() ? QItemSelectionModel::NoUpdate
+                                                                 : QItemSelectionModel::ClearAndSelect);
+    if (m_tree->selectedItems().isEmpty())
         return;
 
-    QMenu menu(this);
-    QAction* removeAction = menu.addAction(
-        count > 1 ? tr("Remove %1 Functions from Collection").arg(count)
-                  : tr("Remove from Collection"));
-
-    if (menu.exec(m_tree->viewport()->mapToGlobal(pos)) == removeAction)
-        slotRemove();
+    // Not on the stack: opening a function replaces this editor, its child.
+    QMenu *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    fillMemberMenu(menu);
+    menu->popup(m_tree->viewport()->mapToGlobal(pos));
 }
 
 void CollectionEditor::slotMoveUp()

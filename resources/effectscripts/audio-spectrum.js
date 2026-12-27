@@ -13,6 +13,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Audio Spectrum";
     effect.description = "Fixtures light with the live audio frequency spectrum";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["audio"];

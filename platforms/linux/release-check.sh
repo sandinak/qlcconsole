@@ -68,7 +68,7 @@ if [ -z "${EXPECT_LANGS:-}" ] && [ -n "$REPO" ] && [ -f "$REPO/translate.sh" ]; 
   EXPECT_LANGS="$(sed -n 's/^UI_LANGS="\(.*\)"$/\1/p' "$REPO/translate.sh")"
 fi
 EXPECT_LANGS="${EXPECT_LANGS:-de_DE es_ES fr_FR it_IT nl_NL cz_CZ pt_BR ca_ES ja_JP}"
-IO_PLUGINS="${IO_PLUGINS:-artnet dmxusb e131 enttecwing hidplugin loopback midiplugin os2l osc peperoni udmx wled}"
+IO_PLUGINS="${IO_PLUGINS:-artnet dmxusb e131 enttecwing hidplugin loopback midiplugin os2l osc peperoni udmx wled ddp}"
 
 # ---------------------------------------------------------------------------
 # --host

@@ -45,6 +45,10 @@
 #include "systemprobe.h"
 #include "showstatus.h"
 #include "doc.h"
+#include "inputoutputmap.h"
+#include "ioplugincache.h"
+#include "iopluginstub.h"
+#include "outputpatch.h"
 
 namespace
 {
@@ -792,6 +796,53 @@ void SystemTuning_Test::universeThreadsAdviceFollowsTheNumbers()
     QCOMPARE(find(SystemTuning::check(p), QStringLiteral("universes"))->status, SystemTuning::CanImprove);
 }
 
+void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
+{
+    SystemTuning::Probe p = macProbe();
+    p.patchedUniverses = p.universeThreads = 1024;
+    p.universeRealtimeLimit = 905;
+    p.universePriority = Universe::PriorityRealtime;
+    p.universeScheduling = Universe::ThreadsNormal;
+
+    SystemTuningPage page(m_doc);
+    page.setProbe([&p]() { return p; });
+    QLabel *note = page.findChild<QLabel *>(QStringLiteral("tuningUniverseThreadsNote"));
+    QVERIFY(note != nullptr);
+    page.resize(900, 760);
+    page.show();
+    QApplication::processEvents();
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        page.grab().save(shots + QStringLiteral("/performance-1024.png"));
+    }
+    QCOMPARE(note->isHidden(), false);
+    QCOMPARE(note->text(), QStringLiteral("This show runs as Standard: it has 1024 universes, and this "
+                                          "computer runs up to 905 in Real-time."));
+    QList<SystemTuning::Item> items = SystemTuning::check(p);
+    const SystemTuning::Item *u = find(items, QStringLiteral("universes"));
+    QCOMPARE(u->status, SystemTuning::Good);
+    QCOMPARE(u->state, QStringLiteral("Standard for this show: 1024 universes, and this computer runs "
+                                      "up to 905 in Real-time"));
+    QVERIFY(u->what.contains(QLatin1String("Smaller shows still use Real-time")));
+    QVERIFY(u->howTo.isEmpty());        // nothing to do about it
+
+    /* At the limit: Real-time, and no note */
+    p.patchedUniverses = p.universeThreads = 905;
+    p.universeScheduling = Universe::ThreadsRealtime;
+    page.refresh();
+    QCOMPARE(note->isHidden(), true);
+    QCOMPARE(find(SystemTuning::check(p), QStringLiteral("universes"))->state,
+             QStringLiteral("real-time (Real-time)"));
+
+    /* The environment asked for it: it is what runs */
+    p.universeThreads = 1024;
+    p.universePriorityOverridden = true;
+    page.refresh();
+    QCOMPARE(note->isHidden(), true);
+}
+
 void SystemTuning_Test::universeThreadsAreSavedPerComputer()
 {
     qunsetenv("QLC_UNIVERSE_SCHED");
@@ -943,6 +994,41 @@ void SystemTuning_Test::localNetworkOnlyWhenEveryOutputFails()
     SystemTuning::Probe lin = linuxProbe();
     lin.networkOutputs = lin.failingOutputs = 4;
     QVERIFY(find(SystemTuning::check(lin), QStringLiteral("localnetwork")) == nullptr);
+}
+
+void SystemTuning_Test::anOutputWaitingForItsNetworkIsNotSending()
+{
+    m_doc->ioPluginCache()->load(QDir(TEST_STUB_DIR, "*iopluginstub*"));
+    IOPluginStub *stub = nullptr;
+    foreach (QLCIOPlugin *p, m_doc->ioPluginCache()->plugins())
+        if (p->inherits("IOPluginStub"))    // not qobject_cast: the stub's DLL doesn't export its metaobject
+            stub = static_cast<IOPluginStub *>(p);
+    QVERIFY(stub != nullptr);
+    stub->m_nameOverride = QStringLiteral("ArtNet");
+
+    InputOutputMap *io = m_doc->inputOutputMap();
+    if (io->universesCount() == 0)
+        QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(0, QStringLiteral("ArtNet"), QString(), 0));
+    SystemTuning::Probe p = SystemTuning::probeDoc(m_doc);
+    QCOMPARE(p.networkOutputs, 1);
+    QCOMPARE(p.waitingOutputs, 0);
+    p.os = SystemTuning::OsMac;
+    QCOMPARE(find(SystemTuning::check(p), QStringLiteral("localnetwork"))->status, SystemTuning::Good);
+
+    // The show's network isn't on this computer: kept, nothing opened.
+    io->outputPatch(0)->setPending(stub, QStringLiteral("172.18.2.1"));
+    p = SystemTuning::probeDoc(m_doc);
+    QCOMPARE(p.networkOutputs, 1);
+    QCOMPARE(p.waitingOutputs, 1);
+    QCOMPARE(p.failingOutputs, 0);
+    p.os = SystemTuning::OsMac;
+    const QList<SystemTuning::Item> items = SystemTuning::check(p);
+    const SystemTuning::Item *it = find(items, QStringLiteral("localnetwork"));
+    QVERIFY(it != nullptr);
+    QCOMPARE(it->status, SystemTuning::NotAvailable);
+    QVERIFY(!it->important);
+    QVERIFY(it->state.contains(QLatin1String("no network output is sending")));
 }
 
 void SystemTuning_Test::screenLockFollowsKeepDisplayAwake()

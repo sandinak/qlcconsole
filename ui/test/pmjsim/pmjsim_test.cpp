@@ -449,6 +449,11 @@ void PmjSim_Test::aLearnedHitLightsItsLamp()
     bool ok = false;
     const quint32 ch = m_pmj->channelOf(key, &ok);
     QVERIFY(ok);
+    // On long enough to look at its lamp: a hit ends by itself.
+    ShowTree::Cue held = *doc->showTree()->cue(m_breathe);
+    const uint hold = held.hold;
+    held.hold = 60000;
+    doc->showTree()->setCue(held);
     cm->setDimWhenReady(true);
     cm->setBinding({ 0, ch, ControlMap::hit(m_breathe), ControlMap::Toggle });
     doc->setMode(Doc::Operate);
@@ -499,6 +504,8 @@ void PmjSim_Test::aLearnedHitLightsItsLamp()
     QTRY_COMPARE(m_pmj->lamp(ch), 0);
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
+    held.hold = hold;
+    doc->showTree()->setCue(held);
     settle(20);
 }
 

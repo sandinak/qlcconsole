@@ -20,6 +20,7 @@
     var effect = new Object;
     effect.name        = "Crackle";
     effect.description = "Fixtures pulse up at random in their own colour and fade back to rest (intensity only)";
+    effect.tab         = "Intensity";
     effect.apiVersion  = 1;
     effect.version     = 1;
     effect.author      = "qlcconsole";

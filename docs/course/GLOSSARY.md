@@ -27,7 +27,7 @@ brackets.
 | **Practical** | A light that is part of the set and is seen as a light by the audience: a hanging lantern, a lamp on a table, a light-up staff. Our **Lanterns** are practicals. [3.3] |
 | **House lights** | The lights over the audience. Up before the show and at intermission, out when the show starts. [3.7] |
 | **Work lights** | Plain bright lights for working on stage when there's no show: rigging, rehearsal set-up, cleaning. [3.7] |
-| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. In the Lighting Studio they are on the plot's **Stage** layer (Plot layers), each with its own eye and lock. [3.6] |
+| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. In the Lighting Studio the lines are in **Show ▸ Stage Lines** under the plot; the apron is in **Plot Layers**. [3.6] |
 | **Curtain line** | Where the main curtain hangs, across the stage: the line up- and downstage distances are measured from (the plaster line). [3.6] |
 | **Number line** | A line across the front of the stage, numbered in feet out from the centre line (**CL**), so the crew can say how far left or right something is: "SL 4". [3.6] |
 | **Apron** | The part of the stage in front of the curtain line. [3.6] |
@@ -122,11 +122,12 @@ brackets.
 | **Tracking** | A light holds its state into the following cues until a cue changes it. A **tracked** value shows in grey: *tracked from 1.0.0*. [1.1] |
 | **= tracked** | A value a cue sets to exactly what tracks in anyway (*Blue = tracked from 1.0.1*). It plays the same, but a later change to the earlier cue stops there. **Tidy Repeats…** on the cue list's page takes them all out. [1.2] |
 | **S / T / R / M / F** | The Show Tree's columns, each named when you hover its header. On a cue, **S** (Sets) counts the layers it sets, **T** (Tracks in) the layers tracking in, **R** (Releases) the layers it lets go; on a layer, a dot marks which. **M** (Mode): **B** Block, **C** Cue-only. **F** (Flags): base, skip, no MIB and the like. [1.1] |
+| **In / Hold / Out** | The Show Tree's time columns, in seconds: a cue's fade in and fade out, and how long a hit stays up. **0** is at once. [1.4] |
 | **GO** | Plays the next cue. In the **Run** tab: the green button or Space. [1.1] |
 | **Run tab** | The operator's screen: the cue list, NEXT, and big GO / Back / Stop buttons. [1.1] |
 | **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. One button at the top right reads the mode you are in; click it to switch. [1.5] |
 | **Standby / LOAD** | The warning before a call [0.7]. In the Run tab, click a cue and press **Load** (or Enter) to LOAD it as **▷ STANDBY**, the cue the next GO plays; in Operate the click alone only picks it. [1.5] |
-| **Back / Stop** | Back: the cue before. Stop: stops the list; the stage goes dark. [1.5] |
+| **Back / Stop** | Back: the cue before. Stop: stops the list in place; the stage goes dark, and GO brings the cue back. ⇧-click Back: the beginning. [1.5] |
 | **Stage target** | A named place on stage (Soloist DS, Center) that moving lights can aim at. Library → All → Targets. [1.3] |
 | **Aim** | Point moving lights at a stage target: drop the target on the layer. The Position row then says *Aim Center*. [1.3] |
 | **Block cue** | A cue that starts from a dark stage, with nothing tracking into it (Mode: Block; **B** in the tree's **M** column). [1.3] |
@@ -144,12 +145,13 @@ brackets.
 | **Fire Spread** | An effect that starts at the look's Aim point: the nearest head catches first and the fire runs outward at an even speed, flaring and then flickering. It burns over what is under it. [2.5] |
 | **Lightning Spread** | An effect from the look's Aim point: one blast that reaches every head at once and flickers out (One Burst), or arcs that crawl out from a glowing centre again and again (Static Generator). [2.5] |
 | **Colour wheel / colour ring** | A spot's colour from named slots (filters on a wheel, LEDs round the lens), not mixed: a colour picks the nearest slot. [2.5] |
-| **Sub-cue** | A cue inside a cue (1.0.2.1, 1.0.2.2…) for stomps, claps and stings within a section. The first plays with GO; what they change doesn't pass on to the next cue. [2.7] |
+| **Sub-cue** | A cue inside a cue (1.0.2.1, 1.0.2.2…) for stomps, claps and stings within a section. GO plays the cue itself, Sub GO each sub-cue in turn; what they change doesn't pass on to the next cue. [2.7] |
 | **Sub GO / auto-follow** | Sub GO (⌥⌘↩, the Run tab's button) steps to the next sub-cue of the cue playing; GO still goes to the next main cue. A sub-cue set to **Auto-follow after** a wait goes on by itself (*auto 0.5s*). [2.7] |
 | **Effect** | A pattern that moves through the lights: a chase, a sparkle, a rainbow. [2.4] |
-| **Effect palette** | A palette that plays an effect: **+ Palette → Effect**, then the effect picked in the **effect browser** (search, click, **Done**). [2.4] |
+| **Effect palette** | A palette that plays an effect: **+ Palette → Effect**, then the effect picked in the **effect browser** (search, click, **Save in This Show…**). [2.4] |
 | **Based on** | The grey line under an effect's name: the effect it was made from. The effect browser filters by origin: **Built-in** (with qlcconsole), **Mine** (saved on this computer), **This show** (its own effect palettes). [2.4] |
 | **Sparkle / wave** | Pixels flash and fade at random, like glitter / brightness that travels across the lights. [2.4] |
+| **Finish (a wave)** | What a wave does when GO comes early: the one already crossing the stage runs out to its last light while the next cue starts. A sparkle, a chase or fire has no end, so it fades out; heads go to the next cue's position. [2.4] |
 | **Its own colour** | A colour (or level) that belongs to an effect only, set with **⋯ → Its Own Colour / Dimmer** on its row: *Step Sparkle in White*. [2.4] |
 | **Eye candy** | Light that looks good on its own (moving scenery, sparkle) but doesn't light the people. It goes on the scenery, never at the cost of light on the performers. [2.4] |
 | **Speed master** | A tempo effects can run on, so one tap or fader moves them together; an effect's **Speed** in the Look Editor. Used ones show in the footer (*Main Speed 120*). [2.4] |
@@ -215,4 +217,5 @@ brackets.
 | **Finding / accept** | One thing Show Review reports; to accept it is to say it is on purpose, with a note and your name saved in the show. [3.9] |
 | **Backwash** | Light that lands on the cyc by accident: a front light aimed at a singer that carries on past them and splashes the cloth behind. Light on the cyc should be there because you meant it; Show Review names backwash cue by cue, and **I Meant It** says it is on purpose (the mark turns green, **cyc ✓**). [3.9] |
 | **Why is this on?** | Right-click a light (or ⌘I): what sets it now, or, when it is dark, what holds it down. [3.9] |
+| **What wins** | Which of two things asking for one light you see: your own hand, then hits and effects, then the cues, then what was left over. **Help ▸ What Wins** has the chart. [3.9] |
 | **Solo** | On a layer's page: only that layer plays, as a preview. Play puts the whole cue back. [3.9] |

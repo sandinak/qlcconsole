@@ -5,6 +5,7 @@
   Licensed under the Apache License, Version 2.0 (the "License");
 */
 
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QToolBar>
 #include <QLabel>
@@ -67,6 +68,12 @@ ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
     connect(m_playAction, SIGNAL(triggered()), this, SLOT(slotPlayPause()));
     m_stopAction = tb->addAction(QIcon(":/player_stop.png"), tr("Stop"));
     connect(m_stopAction, SIGNAL(triggered()), this, SLOT(slotStop()));
+    // Stop stays where it stopped: this is the way back.
+    QAction *toStart = tb->addAction(style()->standardIcon(QStyle::SP_MediaSkipBackward), tr("To Start"));
+    connect(toStart, &QAction::triggered, this, [this]() {
+        if (m_show != NULL && !m_show->isRunning())
+            m_showview->rewindCursor();
+    });
     tb->addSeparator();
     QAction *addTrack = tb->addAction(QIcon(":/edit_add.png"), tr("Add Track"));
     connect(addTrack, SIGNAL(triggered()), this, SLOT(slotNewTrackRequested()));
@@ -825,8 +832,7 @@ void ShowTimelineEditor::slotPlayPause()
 void ShowTimelineEditor::slotStop()
 {
     if (m_show != NULL && m_show->isRunning())
-        m_show->stop(functionParent());
-    m_showview->rewindCursor();
+        m_show->stop(functionParent());     // the playhead stays: Play goes on from it
     updateTransportState();
 }
 

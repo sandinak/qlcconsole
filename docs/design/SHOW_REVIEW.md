@@ -345,6 +345,17 @@ jitter between cues and between identical heads. Data: `QLCChannel`
 `ControlByte` Fine. Says: *"Scene 03-02.01 sets Spot 2's pan but not its
 pan fine."* [scene]
 
+**MOV-15 Colour ring left on in the dark.** · W · moderate · built 0.7
+Asked for 2026-12-23: his 8 Circle spots kept their white ring from Setup
+through every dark cue, and move in black skipped them; "when this kinda
+thing comes up .. should be a warning that needs to be accepted in the
+check", and "by class of fixture .. not all 8". Dark is
+`CueOutput::lightChannels()`, the planner's own rule. The ring's value is
+carried cue to cue (LTP) unless its channel is forced to HTP. One finding per
+kind of fixture in a list; the fingerprint is the lights, their ring colours
+and the cues that turn the ring on, so another dark cue after the same one
+doesn't ask again. [list, kind]
+
 **MOV-13 An area left partly dark.** · N · moderate · v1 ✓
 Detects: a cue whose Aim look at an Area (with a size) leaves more than
 10% of it unlit (lit means at subject height and on the deck, riser or step
@@ -449,6 +460,13 @@ reusable "Blackout" cue, or — new — an explicit *Song starts here* flag
 in song 5. Data: `ResolvedValue::fromCue`, `Origin`. Says: *"Spot 4's
 gobo from cue 12 (Ballad) is still in cue 31 (Finale) — 19 cues later,
 across 2 songs."* [cue 12, layer]
+*As built since 0.7 (2026-12-23):* one finding a cue and layer (it was one an
+attribute), and it depends on the show's **Songs** choice (`<ShowReview
+Songs="flow|clean">`, absent: worked out). *Each starts clean*: anything
+carried over a song's top. *Flow*: only a dimmer that isn't at 0 or an effect
+that played right through a whole song no cue touched it in; a song of empty cues isn't written yet and counts
+neither here nor in the guess. Worked out: 3
+song tops or more, fewer than half of them clean, is flow.
 
 **CUE-02 No block at the top of a song.** · W · cheap · v1 ✓
 Detects: the first cue of a song (as CUE-01) that tracks
@@ -456,6 +474,7 @@ Detects: the first cue of a song (as CUE-01) that tracks
 editing the end of song 2 changes the start of song 3. Says: *"Cue 20
 (top of Ballad) tracks 6 layers in from song 2. Make it a Block cue?"*
 [cue 20]
+Silent where the songs flow (CUE-01).
 
 **CUE-03 A cue that changes nothing.** · N · cheap · v1 ✓
 Detects: a played cue whose stage (`stageOf()`) is the same as the cue
@@ -562,6 +581,14 @@ reusable's content until the uses agree), so loading never changes a cue.
 Fix (jump `sharefades`): `shareReusableFades()`, every use takes the first
 use's, one undo step. Says: *"Reusable layer Wash: its uses have effect
 fades of their own (L 1 One, L 2 Two)…"* [every use's cue]
+
+**CUE-19 A loop that never goes round.** · W · cheap · v1 ✓
+Detects: a loop until GO (`Cue::loop`) with a cue in it that waits for GO
+(`ShowTreeController::loopCuesOnGo()`): the list stops there and that GO
+leaves the loop (docs/design/CUE_LINK_LOOP.md). Quiet for a loop of N
+times, which GO steps through, and for skipped cues. Says: *"The loop until
+GO ending at 4 Walk-in never goes round: 2 Sunset waits for GO, and that GO
+leaves the loop."* [the loop's last cue]
 
 **CUE-17 A press that tracks or repeats.** · W · cheap · v1 ✓
 Detects: a cue whose own function layer sets a press
@@ -767,13 +794,18 @@ the footer uses; `ShowEmbedding` says whether the show carries a copy.
 Says: *"No definition for 'Warmdance XL-450' (4 fixtures). Install it or
 embed it."* [Fixtures ▸ Definition Updates]
 
+**FIX-30 Missing channel modifier.** · B · cheap ✓
+Detects: a channel whose modifier is only a name
+(`Fixture::missingModifierChannels()`): no file here, no copy in the show.
+Its values go out unchanged. Footer: `fixtures.nomodifier`.
+
 **FIX-02 Definition problems.** · W · cheap · v1 ✓
 Detects: `FixtureDefCheck::check()` Issues on definitions the show uses —
 Error as W, Warning as N — and a definition that loads but loses parts of
 itself (`ParseProblem::loads`). Says: *"'Branson LED SPOT' mode 'Basic'
 names a channel that doesn't exist."* [Fixture editor]
 
-**FIX-03 Older definition than the library's.** · N · cheap
+**FIX-03 Older definition than the library's.** · W · cheap ✓
 Detects: what Definition Updates lists (`FixtureDefUpdates`) for the show:
 the show's or user folder's copy is older than the bundled or newer one.
 Says: *"3 fixtures use an older 'ColorSource Spot jr' definition."*
@@ -1082,11 +1114,13 @@ frequency over 3 Hz (`QLCCapability` presets `StrobeFrequency`,
 `StrobeFreqRange` with Hz in its resources); a chase or matrix alternating
 bright and dark with steps under 333 ms; an effect strobing faster than
 that. A strobe with no Hz in its definition (`StrobeSlowToFast`) above
-half its range is reported as *may be*. Why: schools and show choirs play
+half its range is reported as *may be*. Effects: the Strobe effect and a
+Dimmer Phaser (the Strobe preset) by the speed they play at, not when Runs
+makes it three flashes or fewer; Native Strobe as *may be*. Why: schools and show choirs play
 to families; many venues require a posted warning. Accept with the note
 *"Strobe warning posted in the lobby"*. Says: *"Cue 40 strobes Wash 1–6 at
 about 10 Hz (definition: 1–20 Hz at this value). Post a strobe warning, or
-slow it under 3 Hz."* [cue 40]
+slow it to 3 or under."* [cue 40]
 
 **PWR-06 Lights that ignore Blackout.** · W · cheap · v1 ✓
 Detects: output rules (`OutputRuleKeeper`) *Ignore Blackout* or *Ignore
@@ -1581,6 +1615,7 @@ Branson's review), after the freeze lifts.
 | PAT-05 | Venue clashes, for every venue (overlap, not ours, slot) |
 | PAT-06 | A universe with fixtures and no output |
 | FIX-01 | Missing definitions |
+| FIX-30 | Missing channel modifiers |
 | FIX-02 | Definition problems (FixtureDefCheck) |
 | FIX-05 | Fixtures not on the plot (warning when focus, aim or power needs it) |
 | FIX-08 | Dead-marked lights still used |
@@ -1639,7 +1674,7 @@ star projectors).
 **v2 — geometry and the rest of the cheap ones (≈ 4–5 sessions).**
 MOV-03/04/05/06/09/10/11, the house zone (derived, then drawable);
 VEN-03/04/06/07/08/12/13; PAL-04/06/08/09/10; CUE-09/10/14/15/16;
-VC-02/07/09; PAT-07/08/09/10; FIX-03/04/06/07/09/10/11/12; PWR-04/07;
+VC-02/07/09; PAT-07/08/09/10; FIX-04/06/07/09/10/11/12; PWR-04/07;
 FILE-04; SC-01/02/03; live review; Hand In for the course; course lesson
 text and a lesson exercise ("review your show and hand in with no open
 warnings").

@@ -234,7 +234,7 @@ void PadSim_Test::eachReportReadsAsThePluginReadsIt()
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QStringLiteral("\n"))));
 }
 
-void PadSim_Test::dualSenseR2FiresTheHitByPlace()
+void PadSim_Test::dualSenseR2HeldFiresTheHitButtons()
 {
     makeShow();
     SimPad pad(m_doc, m_hid, m_fake, SimPad::DualSense);
@@ -255,10 +255,10 @@ void PadSim_Test::dualSenseR2FiresTheHitByPlace()
     QTRY_COMPARE(pad.lastLight(), PadRun::armedColour().name());
 
     // The production's hit is armed; the Ballad's is not (the Ballad is not playing).
-    QCOMPARE(run->armedHits(), QList<quint32>({ m_breathe }));
     QSignalSpy fired(run, &PadRun::hitFired);
+    // R2 alone: nothing. Held, with the D-pad's up: the show's first hit.
     QVERIFY(pad.press(QStringLiteral("r2")));
-    QVERIFY(pad.release(QStringLiteral("r2")));
+    QVERIFY(pad.press(QStringLiteral("dpad_up")));
     QTRY_COMPARE(fired.count(), 1);
     QCOMPARE(fired.at(0).at(0).toUInt(), m_breathe);
     QVERIFY(fired.at(0).at(1).toBool());
@@ -269,10 +269,11 @@ void PadSim_Test::dualSenseR2FiresTheHitByPlace()
     // A hit is not a run command: the GO path saw nothing.
     QVERIFY(m_commands.isEmpty());
 
-    // Pulled again: let go.
-    QVERIFY(pad.press(QStringLiteral("r2")));
+    // Let go: the hit ends in its own time.
+    QVERIFY(pad.release(QStringLiteral("dpad_up")));
     QVERIFY(pad.release(QStringLiteral("r2")));
-    QTRY_COMPARE(fired.count(), 2);
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !f->isRunning()));
+    QCOMPARE(fired.count(), 2);         // the start, and its button let go
     QVERIFY(!fired.at(1).at(1).toBool());
 }
 

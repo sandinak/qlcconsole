@@ -65,7 +65,7 @@ namespace
        unrelated file. The default format, not Native, so a test that points
        QSettings at a temporary INI gets this one too. */
 #define APP_SETTINGS(var) QSettings var(QSettings::defaultFormat(), QSettings::UserScope, \
-                                        QLCFile::settingsOrganisation(), QStringLiteral("qlcconsole")); \
+                                        QLCFile::settingsOrganisation(), QLCFile::appSettingsName()); \
                           moveOldUnits(var)
 
     double roundTo(double v, int decimals)
@@ -282,7 +282,7 @@ namespace
 void MeasurementUnits::moveOldSettings()
 {
     QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QLCFile::settingsOrganisation(), QStringLiteral("qlcconsole"));
+                QLCFile::settingsOrganisation(), QLCFile::appSettingsName());
     moveOldUnits(s, true);
 }
 

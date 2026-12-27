@@ -44,7 +44,7 @@ class Doc;
  *  - Move: the show's PIN where the desk is locked (Q436), then
  *    DeskRecord::moveShowJobs(): this computer's copy first, the show's taken
  *    off, the show marked modified (the file changes only when it is saved).
- *    One undo step: the next window's Undo, or Desk Roles ▸ Undo the Move.
+ *    One undo step: the next window's Undo, or All Surfaces ▸ Undo the Move.
  *  - Not Now: nothing changes; the show's copies keep the old rule (the same
  *    job on the same control acts once, a clash is blocked and listed, Q309).
  *  - Never for This Show: as Not Now, and this computer does not ask again
@@ -79,7 +79,7 @@ public:
      *  computer's own: a Virtual Console widget, a speed master's or
      *  channel group's input, the encoder bank, the show's Grand Master
      *  input -- channel -> what, in words. The one "taken" lookup of Move,
-     *  Use Its Desk Roles… and a board's first set-up. */
+     *  Use Its GO, Back and Grand Master… and a board's first set-up. */
     static QHash<quint32, QString> listenersOn(Doc *doc, quint32 universe, const QList<quint32> &channels);
     /** Give @p doc's desk that lookup (DeskRecord::setTakenProvider()), so
      *  seeding a board's console keys leaves a key the show hears. */

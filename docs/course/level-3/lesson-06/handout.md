@@ -18,7 +18,7 @@ light back on its mark in each room.
 
 ## Today you will
 
-- read a target's place on stage from the stage marks: "SL 1 · DS 1";
+- read a target's place on stage from the stage marks: "SL 1 · US 3";
 - write the show's **focus calls** and run them from the controller,
   keeping the corrections for this **venue**;
 - focus a scrambled rig back onto its marks, for a score, and hand in
@@ -39,7 +39,7 @@ light back on its mark in each room.
 | **Correction** | How far a light is off in this room (a pan and a tilt, in degrees), kept so the cues land where they should. Also called calibration. |
 | **Venue** | One room the show plays in. Its corrections, its truss heights and its target positions are kept in a file beside the show, not in the show. |
 | **House rig / tour package** | The lights a room already has / the lights that travel with the show. |
-| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. On the plot they are the **Stage** layer. |
+| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. On the plot the lines are in **Show ▸ Stage Lines**. |
 | **Curtain line** | Where the main curtain hangs: the line up- and downstage distances are measured from. |
 | **Number line** | A line across the front of the stage, numbered in feet out from centre (**CL**, the centre line), so a crew can say how far left or right something is. |
 | **Apron** | The part of the stage in front of the curtain line. |
@@ -95,13 +95,12 @@ controller?** Every step gives the keys too.
 
 ### A. Read the stage marks
 
-4. In the **Plot Layers** panel on the left of the plot, find the **Stage**
-   layer. Click the eye on **Centre line / DSC mark**, **Curtain line** and
-   **Number line** to show them. (**Show ▸ Target Positions**, on the plot's
-   bar, is ticked already.)
+4. On the bar under the plot, open **Show ▸ Stage Lines** and tick
+   **Centre Line / DSC Mark**. Open it again for **Curtain Line**, and again
+   for **Number Line**. (**Show ▸ Target Positions** is ticked already.)
    - *You should see:* the **Curtain line** in red across the stage, at
-     the main drape; the number line in yellow along the front of the
-     risers, numbered 2, 4, 6… out from **CL** in the middle, **SR** at one
+     the main drape; the number line in yellow just in front of the
+     proscenium, numbered 2, 4, 6… out from **CL** in the middle, **SR** at one
      end and **SL** at the other.
 
    ![The stage marks and where each target is](../../images/lesson-3-6/stage-marks.png)
@@ -116,8 +115,8 @@ controller?** Every step gives the keys too.
    | Soloist DS | |
    | Center | |
 
-   "SL 1' · DS 1' 1"" means 1 foot stage left of the centre line and a
-   foot downstage of the number line. Center has a third part, **↑ 1' 4"**:
+   "SL 1' · US 3' 3"" means 1 foot stage left of the centre line and
+   just over 3 feet upstage of the number line. Center has a third part, **↑ 1' 4"**:
    it is on the CS riser, that far above the floor.
 
 ### B. Write the focus calls

@@ -28,6 +28,7 @@
 #define ENTTEC_PRO_RECV_DMX_PKT  char(0x05)
 #define ENTTEC_PRO_SEND_DMX_RQ   char(0x06)
 #define ENTTEC_PRO_READ_SERIAL   char(0x0A)
+#define ENTTEC_PRO_GET_PARAMS    char(0x03)
 #define ENTTEC_PRO_ENABLE_API2   char(0x0D)
 #define ENTTEC_PRO_SEND_DMX_RQ2  char(0xA9)
 #define ENTTEC_PRO_PORT_ASS_REQ  char(0xCB)
@@ -57,6 +58,7 @@
 #define DMXKING_SEND_DMX_PORT2          char(0x65)
 
 #define MAX_READ_ATTEMPTS   5
+#define MAX_INPUT_PACKETS   32
 
 //#define DEBUG_RDM
 
@@ -86,6 +88,9 @@ EnttecDMXUSBPro::EnttecDMXUSBPro(DMXInterface *iface, quint32 outputLine, quint3
     // then attempt to extract
     // the vendor serial number
     extractSerial();
+
+    // and the firmware: Enttec's DMX-only build never answers RDM
+    extractFirmware();
 }
 
 EnttecDMXUSBPro::~EnttecDMXUSBPro()
@@ -93,6 +98,8 @@ EnttecDMXUSBPro::~EnttecDMXUSBPro()
     qDebug() << Q_FUNC_INFO;
     close(m_inputBaseLine, true);
     close(m_outputBaseLine, false);
+    // A line of another port may still be open
+    stopThread();
 
     if (m_rdm)
         free(m_rdm);
@@ -139,7 +146,7 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
             return false;
 
         char labelRead = data[1];
-        int dataLen = (data[3] << 8) | data[2];
+        int dataLen = (uchar(data[3]) << 8) | uchar(data[2]);
 
         // data is not enough. Request more
         if (data.length() < dataLen + 5)
@@ -161,10 +168,10 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
         }
 
         payload = data.mid(4, dataLen);
-        break;
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 void EnttecDMXUSBPro::parsePortFlags(const QByteArray &inArray, QByteArray &outArray)
@@ -382,13 +389,37 @@ bool EnttecDMXUSBPro::open(quint32 line, bool input)
     cmd.action = OpenLine;
     cmd.param1 = line;
     cmd.param2 = input;
-    m_actionsQueue.append(cmd);
+    {
+        QMutexLocker locker(&m_actionsMutex);
+        if (m_wantedLines.contains(qMakePair(line, input)) == false)
+            m_wantedLines.append(qMakePair(line, input));
+        m_actionsQueue.append(cmd);
+    }
 
     // if needed, start the input/output thread
     if (m_isThreadRunning == false)
+    {
+        // one that gave up (the device would not open) may still be on its
+        // way out
+        if (QThread::currentThread() != this)
+            wait();
+        m_isThreadRunning = true;
         start();
+    }
 
     return true;
+}
+
+void EnttecDMXUSBPro::queueAction(const InterfaceAction &action)
+{
+    QMutexLocker locker(&m_actionsMutex);
+    m_actionsQueue.append(action);
+}
+
+bool EnttecDMXUSBPro::isWanted(quint32 line, bool input) const
+{
+    QMutexLocker locker(&m_actionsMutex);
+    return m_wantedLines.contains(qMakePair(line, input));
 }
 
 bool EnttecDMXUSBPro::close(quint32 line, bool input)
@@ -413,11 +444,18 @@ bool EnttecDMXUSBPro::close(quint32 line, bool input)
     cmd.action = CloseLine;
     cmd.param1 = line;
     cmd.param2 = input;
-    m_actionsQueue.append(cmd);
+    bool last = false;
+    {
+        QMutexLocker locker(&m_actionsMutex);
+        const bool wasWanted = m_wantedLines.removeAll(qMakePair(line, input)) > 0;
+        last = wasWanted && m_wantedLines.isEmpty();
+        m_actionsQueue.append(cmd);
+    }
 
     // if this is the last line to close,
-    // stop the input/output thread
-    if (openPortsCount() == 1)
+    // stop the input/output thread. Counted by the lines asked for, not the
+    // ports open: the thread may not have opened this one yet.
+    if (last)
     {
         stopThread();
         // The thread is gone: the last frames from here -- the ports left to
@@ -437,9 +475,21 @@ bool EnttecDMXUSBPro::close(quint32 line, bool input)
  * Input
  ************************************************************************/
 
+// Whether the buffer holds a whole packet from its first start byte on
+static bool completePacketBuffered(const QByteArray &buffer)
+{
+    int startIdx = buffer.indexOf(ENTTEC_PRO_START_OF_MSG);
+    if (startIdx == -1 || buffer.size() < startIdx + 5)
+        return false;
+
+    int dataLen = (static_cast<uchar>(buffer[startIdx + 3]) << 8) | static_cast<uchar>(buffer[startIdx + 2]);
+    return buffer.size() >= startIdx + 4 + dataLen + 1;
+}
+
 int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 {
-    static QByteArray buffer;
+    // (Not a static: every Pro reads in its own thread.)
+    QByteArray &buffer = m_readBuffer;
     int attempt = 0;
 
     isMIDI = false;
@@ -447,9 +497,14 @@ int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 
     while (attempt < MAX_READ_ATTEMPTS)
     {
-        QByteArray chunk = iface()->read(READ_CHUNK_SIZE);
+        // a whole packet is already buffered: hand it out without
+        // waiting for new data, which might not come
+        bool buffered = completePacketBuffered(buffer);
+        QByteArray chunk;
+        if (buffered == false)
+            chunk = iface()->read(READ_CHUNK_SIZE);
 
-        if (chunk.isEmpty())
+        if (chunk.isEmpty() && buffered == false)
         {
             // among DMX data, the RDM request might be in a queue
             // so give some time to the adapter to output the request
@@ -668,6 +723,58 @@ bool EnttecDMXUSBPro::extractSerial()
     return result;
 }
 
+bool EnttecDMXUSBPro::extractFirmware()
+{
+    /* Get Widget Parameters: two bytes of user configuration wanted (none).
+       Reply: firmware LSB, firmware MSB, break time, MAB time, rate. */
+    QByteArray request;
+    request.append(ENTTEC_PRO_START_OF_MSG);
+    request.append(ENTTEC_PRO_GET_PARAMS);
+    request.append(char(2));
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_END_OF_MSG);
+
+    bool result = false;
+    iface()->open();
+    if (iface()->write(request) == true)
+    {
+        msleep(50);
+        QByteArray payload;
+        if (readResponse(iface(), ENTTEC_PRO_GET_PARAMS, payload) && payload.size() >= 2)
+        {
+            m_firmware = quint16((uchar(payload[1]) << 8) | uchar(payload[0]));
+            qDebug() << Q_FUNC_INFO << name() << "firmware" << firmwareText(m_firmware);
+            result = true;
+        }
+    }
+    iface()->close();
+    return result;
+}
+
+QString EnttecDMXUSBPro::firmwareText(quint16 version)
+{
+    return QString("%1.%2").arg(version >> 8).arg(version & 0xFF, 2, 10, QChar('0'));
+}
+
+bool EnttecDMXUSBPro::dmxOnlyFirmware() const
+{
+    if (m_firmware == 0 || m_dmxKingMode || type() != ProRXTX)
+        return false;
+    if (vendor().contains("ENTTEC", Qt::CaseInsensitive) == false)
+        return false;
+    return (m_firmware >> 8) < 2;
+}
+
+QString EnttecDMXUSBPro::rdmProblem() const
+{
+    if (dmxOnlyFirmware() == false)
+        return QString();
+    return QObject::tr("This USB Pro has DMX-only firmware (%1). RDM needs Enttec's DMX/RDM firmware: "
+                       "install it with Enttec's EMU app.").arg(firmwareText(m_firmware));
+}
+
 /************************************************************************
  * Output
  ************************************************************************/
@@ -711,8 +818,6 @@ void EnttecDMXUSBPro::run()
      *  should read input data as well */
     bool readInput = false;
 
-    m_isThreadRunning = true;
-
     while (m_isThreadRunning == true)
     {
         timer.restart();
@@ -720,10 +825,18 @@ void EnttecDMXUSBPro::run()
         /* **************************************************************
          *                       CHECK PENDING ACTIONS
          * ************************************************************ */
-        if (m_actionsQueue.length())
+        InterfaceAction cmd;
+        bool haveAction = false;
         {
-            InterfaceAction cmd = m_actionsQueue.takeFirst();
-
+            QMutexLocker locker(&m_actionsMutex);
+            if (m_actionsQueue.isEmpty() == false)
+            {
+                cmd = m_actionsQueue.takeFirst();
+                haveAction = true;
+            }
+        }
+        if (haveAction)
+        {
             switch (cmd.action)
             {
                 case OpenLine:
@@ -731,10 +844,21 @@ void EnttecDMXUSBPro::run()
                     quint32 line = cmd.param1.toUInt();
                     bool input = cmd.param2.toBool();
 
+                    // closed again before the thread got here
+                    if (isWanted(line, input) == false)
+                        break;
+
                     if (DMXUSBWidget::open(line, input) == false)
                     {
                         close(line, input);
                         m_isThreadRunning = false;
+                        break;
+                    }
+
+                    // closed while the device was opening
+                    if (isWanted(line, input) == false)
+                    {
+                        DMXUSBWidget::close(line, input);
                         break;
                     }
 
@@ -808,7 +932,15 @@ void EnttecDMXUSBPro::run()
                     ba.prepend(len >> 8);
                     ba.prepend(len & 0xFF);
 
-                    if (command == DISCOVERY_COMMAND)
+                    /* Only a DISC_UNIQUE_BRANCH is a discovery request on the
+                       wire (no checksummed reply, colliding answers); a mute
+                       or un-mute is sent and answered like a GET. Sent as a
+                       discovery request, a mute's ordinary reply was parsed
+                       as a branch answer and read as a collision. */
+                    const bool branch = command == DISCOVERY_COMMAND
+                            && (cmd.param3.length() < 2
+                                || cmd.param3.at(1).toUInt() == PID_DISC_UNIQUE_BRANCH);
+                    if (branch)
                     {
                         ba.prepend(portIndex == 1 ? ENTTEC_PRO_RDM_DISCOVERY_REQ2 : ENTTEC_PRO_RDM_DISCOVERY_REQ);
                     }
@@ -837,11 +969,11 @@ void EnttecDMXUSBPro::run()
                         // give some time to reply
                         msleep(10);
                         bool isMIDI = false;
-                        bytesRead = readData(reply, isMIDI, command == DISCOVERY_COMMAND ? Discovery : GetSetCommand);
+                        bytesRead = readData(reply, isMIDI, branch ? Discovery : GetSetCommand);
 #ifdef DEBUG_RDM
                         qDebug() << "[RDM] Data received" << bytesRead << reply.toHex(',');
 #endif
-                        if (bytesRead || command == DISCOVERY_COMMAND)
+                        if (bytesRead || branch)
                             break;
                         else
                             msleep(100);
@@ -851,7 +983,7 @@ void EnttecDMXUSBPro::run()
                         QVariantMap values;
                         bool result = false;
 
-                        if (command == DISCOVERY_COMMAND)
+                        if (branch)
                             result = m_rdm->parseDiscoveryReply(reply, values);
                         else
                             result = m_rdm->parsePacket(reply, values);
@@ -866,7 +998,7 @@ void EnttecDMXUSBPro::run()
                     }
                     else
                     {
-                        if (command == DISCOVERY_COMMAND)
+                        if (branch)
                         {
                             QVariantMap values;
                             values.insert("DISCOVERY_NO_REPLY", 1);
@@ -908,71 +1040,84 @@ void EnttecDMXUSBPro::run()
          * ************************************************************ */
         if (readInput)
         {
-            QByteArray payload;
+            QByteArray payload, dmxPayload;
             bool isMIDI = false;
 
-            if (readData(payload, isMIDI))
+            // Take every packet waiting (up to a limit, so the output keeps its rate):
+            // MIDI in order, DMX only the newest, as it carries every channel.
+            // Taking one packet per frame let them pile up whenever the widget sent
+            // more than one during a frame, and the input lagged further and further.
+            for (int packets = 0; packets < MAX_INPUT_PACKETS; packets++)
             {
-                int devLine = isMIDI ? inputsNumber() - 1 : 0;
-                int emitLine = m_inputBaseLine + devLine;
+                if (readData(payload, isMIDI) == 0)
+                    break;
 
                 if (!isMIDI)
                 {
-                    // DMX input optimization
-                    if (payload.size() > 512)
-                        payload.truncate(512);
-
-                    if (m_portsInfo[devLine].m_universeData.size() == 0)
-                        m_portsInfo[devLine].m_universeData.fill(0, 512);
-
-                    // Skip entire processing if data is the same
-                    if (::memcmp(payload.constData(),
-                                 m_portsInfo[devLine].m_universeData.constData(),
-                                 payload.size()) != 0)
-                    {
-                        for (int i = 0; i < payload.size(); ++i)
-                        {
-                            uchar byte = uchar(payload[i]);
-                            if (byte != uchar(m_portsInfo[devLine].m_universeData[i]))
-                            {
-                                m_portsInfo[devLine].m_universeData[i] = byte;
-                                emit valueChanged(UINT_MAX, emitLine, i, byte);
-                            }
-                        }
-                    }
+                    dmxPayload = payload;
+                    continue;
                 }
-                else
+
+                int emitLine = m_inputBaseLine + inputsNumber() - 1;
+
+                // MIDI input optimization — process in chunks of 3
+                const uchar *data = reinterpret_cast<const uchar *>(payload.constData());
+                int length = payload.length();
+
+                for (int i = 0; i < length;)
                 {
-                    // MIDI input optimization — process in chunks of 3
-                    const uchar *data = reinterpret_cast<const uchar *>(payload.constData());
-                    int length = payload.length();
-
-                    for (int i = 0; i < length;)
+                    if (!MIDI_IS_CMD(data[i]))
                     {
-                        if (!MIDI_IS_CMD(data[i]))
+                        i++;
+                        continue;
+                    }
+
+                    uchar midiCmd = data[i];
+                    uchar midiData1 = data[i + 1];
+                    uchar midiData2 = data[i + 2];
+
+                    //qDebug() << "CMD" << midiCmd << "DATA1" << midiData1 << "DATA2" << midiData2;
+
+                    uint channel = 0;
+                    uchar value = 0;
+                    if (QLCMIDIProtocol::midiToInput(midiCmd, midiData1, midiData2,
+                                                     MAX_MIDI_CHANNELS, &channel, &value))
+                    {
+                        emit valueChanged(UINT_MAX, emitLine, channel, value);
+
+                        if (midiCmd >= MIDI_BEAT_CLOCK && midiCmd <= MIDI_BEAT_STOP)
+                            emit valueChanged(UINT_MAX, emitLine, channel, 0);
+                    }
+
+                    i += 3;
+                }
+            }
+
+            if (!dmxPayload.isEmpty())
+            {
+                int devLine = 0;
+                int emitLine = m_inputBaseLine + devLine;
+
+                // DMX input optimization
+                if (dmxPayload.size() > 512)
+                    dmxPayload.truncate(512);
+
+                if (m_portsInfo[devLine].m_universeData.size() == 0)
+                    m_portsInfo[devLine].m_universeData.fill(0, 512);
+
+                // Skip entire processing if data is the same
+                if (::memcmp(dmxPayload.constData(),
+                             m_portsInfo[devLine].m_universeData.constData(),
+                             dmxPayload.size()) != 0)
+                {
+                    for (int i = 0; i < dmxPayload.size(); ++i)
+                    {
+                        uchar byte = uchar(dmxPayload[i]);
+                        if (byte != uchar(m_portsInfo[devLine].m_universeData[i]))
                         {
-                            i++;
-                            continue;
+                            m_portsInfo[devLine].m_universeData[i] = byte;
+                            emit valueChanged(UINT_MAX, emitLine, i, byte);
                         }
-
-                        uchar midiCmd = data[i];
-                        uchar midiData1 = data[i + 1];
-                        uchar midiData2 = data[i + 2];
-
-                        //qDebug() << "CMD" << midiCmd << "DATA1" << midiData1 << "DATA2" << midiData2;
-
-                        uint channel = 0;
-                        uchar value = 0;
-                        if (QLCMIDIProtocol::midiToInput(midiCmd, midiData1, midiData2,
-                                                         MAX_MIDI_CHANNELS, &channel, &value))
-                        {
-                            emit valueChanged(UINT_MAX, emitLine, channel, value);
-
-                            if (midiCmd >= MIDI_BEAT_CLOCK && midiCmd <= MIDI_BEAT_STOP)
-                                emit valueChanged(UINT_MAX, emitLine, channel, 0);
-                        }
-
-                        i += 3;
                     }
                 }
             }
@@ -1104,8 +1249,15 @@ void EnttecDMXUSBPro::stopThread()
     if (m_isThreadRunning == true)
     {
         m_isThreadRunning = false;
-        wait();
+        if (QThread::currentThread() == this)
+            return;     // a failed open closes from inside run()
     }
+    if (QThread::currentThread() != this)
+        wait();
+
+    // Nothing left over for the next open() to act on
+    QMutexLocker locker(&m_actionsMutex);
+    m_actionsQueue.clear();
 }
 
 /********************************************************************
@@ -1126,7 +1278,7 @@ bool EnttecDMXUSBPro::sendRDMCommand(quint32 universe, quint32 line, uchar comma
     cmd.param1 = line;
     cmd.param2 = command;
     cmd.param3 = params;
-    m_actionsQueue.append(cmd);
+    queueAction(cmd);
 
     return true;
 }

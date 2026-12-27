@@ -42,6 +42,7 @@
 #include "venuecorrections.h"
 #include "refinesession.h"
 #include "boardcueedit.h"
+#include "boardtransport.h"
 #include "focussession.h"
 #include "focuscalls.h"
 #include "fixturegroupusage.h"
@@ -89,6 +90,7 @@
 #include "universe.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
+#include "showtreecontroller.h"
 #include "truss.h"
 #include "followspotmover.h"
 #include "effectscriptrunner.h"
@@ -112,8 +114,22 @@ ProgrammerController::ProgrammerController(Doc *doc)
         if (m_followMover->sceneId() == id)
             m_followMover->follow(UINT_MAX, UINT_MAX);
     });
+    /* A new show: where the last one's beam was left, and which of its
+       subjects a follow was holding or gliding back, are that show's. Kept,
+       the new show's first follow-spot cue (Hold Last Position) put its
+       subject where the old show's beam had been, and a glide or restore
+       moved whichever new target took the old one's id. */
     connect(m_doc, &Doc::clearing, this, [this]() {
         m_followMover->follow(UINT_MAX, UINT_MAX);
+        m_beamHeldValid = false;
+        m_aimRestoreValid = false;
+        m_glide.active = false;
+        m_liveFollowSceneId = Function::invalidId();
+        m_liveFollowPalette = UINT_MAX;
+        m_liveFollowTarget = UINT_MAX;
+        m_liveFollowScanResult = Function::invalidId();
+        m_liveFollowScanTicks = 0;
+        m_stageAimValid = false;
     });
     // The mark set auto-releases fixtures on reveal; surface that to the monitor.
     connect(m_markEffect, &MarkEffect::fixtureRevealed,
@@ -1581,7 +1597,7 @@ void ProgrammerController::stepCurrentChaser(int direction)
     // whatever intensity was on the stack came out dark (found by the
     // Show only review's test, in Release).
     action.m_stepIndex = 0;
-    action.m_masterIntensity = 1.0;
+    action.m_masterIntensity = chaser->getAttributeValue(Function::Intensity);
     action.m_stepIntensity = 1.0;
     action.m_fadeMode = Chaser::FromFunction;
     chaser->setAction(action);
@@ -1713,7 +1729,7 @@ bool ProgrammerController::isHighlightActive() const
     return m_highlightActive;
 }
 
-void ProgrammerController::setHighlightActive(bool active)
+void ProgrammerController::setHighlightActive(bool active, uint fadeMs)
 {
     if (m_highlightActive == active)
         return;
@@ -1722,7 +1738,9 @@ void ProgrammerController::setHighlightActive(bool active)
     // so take the locked copy of the selection FIRST and call out with no
     // lock held.
     const QList<quint32> selection = programmerSelection();
-    if (m_highlightEffect)
+    if (m_highlightEffect && !active && fadeMs > 0)
+        m_highlightEffect->fadeOut(fadeMs);
+    else if (m_highlightEffect)
         m_highlightEffect->setFixtures(active ? selection : QList<quint32>());
     emit highlightActiveChanged(active);
 }
@@ -2504,6 +2522,12 @@ void ProgrammerController::resetMoveInBlack()
     m_markPlanner->setDarkGapMs(MarkPlanner::defaultDarkGapMs());
     m_markPlanner->setEnabled(false);
     emit autoMoveInBlackChanged(false);
+}
+
+void ProgrammerController::letGoOfMoveInBlack()
+{
+    if (m_markPlanner != nullptr)
+        m_markPlanner->letGo();
 }
 
 int ProgrammerController::moveInBlackPresetCount() const
@@ -3555,8 +3579,7 @@ void ProgrammerController::updateFollowspotJsBindings()
     // their own input bindings — only followspot is device-bound here.)
     for (QLCPalette *pal : m_doc->palettes())
     {
-        const QString sp = pal->scriptPath();
-        if (!sp.contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (!pal->isFollowSpotEffect())
             continue;
         pal->clearEffectInputBindings();
     }
@@ -3607,7 +3630,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         m_panBound    = true;
         m_capturingPan = false;
         if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
-            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing where it is turned off
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
@@ -3620,7 +3643,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         m_tiltBound    = true;
         m_capturingTilt = false;
         if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
-            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing where it is turned off
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
@@ -3658,7 +3681,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
             return;
     }
 
-    /* Windows (board Q257, its follow-up): a game controller does nothing
+    /* Where it is turned off (board Q257, its follow-up; Windows until 0.7): a game controller does nothing
        but the emergency stop -- no venue focus, no walk or Quiet Refine,
        no follow spot, no tool, no profile action. Its bumpers and
        triggers still go to the Run map, which refuses the arm and the hit
@@ -4043,7 +4066,7 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     const bool isTilt = m_tiltBound && universe == m_tiltUniverse && channel == m_tiltChannel;
     /* The bound pan/tilt pair is the follow spot's stick: when Focus mode is
        off it stays theirs, untouched by any of this. */
-    if (!active && (isPan || isTilt))
+    if (!active && (isPan || isTilt) && !boardAims(universe))
         return false;
 
     const GamepadRole::Role role = GamepadRole::Role(knownRole >= 0 ? knownRole : controllerRole(universe, channel));
@@ -4090,6 +4113,19 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     }
     if (role == GamepadRole::None && !active)
         return false;
+    /* A board inside a layer (X-Touch ▼): the sticks aim its picked light,
+       or the whole layer, as Focus this cue's do (the left stick coarse,
+       the right fine); boardAimTick() moves it. Kept until the board
+       leaves the layer, so a stick held through a pick does not jump. */
+    if (!active && (isPan || isTilt || role == GamepadRole::LeftX || role == GamepadRole::LeftY
+                    || role == GamepadRole::RightX || role == GamepadRole::RightY)
+        && boardAims(universe))
+    {
+        const bool fine = role == GamepadRole::RightX || role == GamepadRole::RightY;
+        const bool y = isTilt || role == GamepadRole::LeftY || role == GamepadRole::RightY;
+        m_boardStick[fine ? 1 : 0][y ? 1 : 0] = qBound(0.0f, norm, 1.0f);
+        return true;
+    }
     /* Board Q253: the follow spot beside a tool. A pad with the Follow
        spot job that is not the tool's keeps steering the spot -- its
        bound stick, fine stick, D-pad speed and size, the facing push --
@@ -4151,7 +4187,9 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
        D-pad's Up and Down its speed step, Left and Right its beam size
        (before the Run map, which has no use for them and would swallow
        them). */
-    if (!active && !isPan && !isTilt && followSpotTakes(universe, channel, int(role), value))
+    // RT held, armed for the hits: the D-pad is theirs (PadRun::takesHitButton()).
+    if (!active && !isPan && !isTilt && !m_padRun->takesHitButton(universe, role, value)
+        && followSpotTakes(universe, channel, int(role), value))
         return true;
 
     /* Board Q135, two pads: the first to press Start (a tool started on the
@@ -4297,6 +4335,26 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
                 return true;
             }
         }
+    }
+    /* A board inside a layer: A keeps the aim in the cue (the board's
+       ENTER), B lets the changes go -- while the pad is not armed to run
+       cues (armed, they are the Run map's). */
+    if (!active && (role == GamepadRole::A || role == GamepadRole::B) && !m_padRun->isArmed()
+        && boardAims(universe))
+    {
+        if (value > 0)
+        {
+            if (role == GamepadRole::A)
+            {
+                // Its own line says what it kept ("Recorded ..."); a refusal is said here.
+                QString why;
+                if (!m_boardCueEdit->record(&why) && !why.isEmpty())
+                    tellOperator(why, ControllerScheme::ConfirmPriority);
+            }
+            else
+                m_boardCueEdit->drop();     // says what it let go
+        }
+        return true;
     }
     /* The Run role (0.4): while no tool has the pad, its buttons and
        triggers are the Run map's -- and nothing else's, so a profile's
@@ -4550,8 +4608,75 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     return true;
 }
 
+bool ProgrammerController::boardAims(quint32 universe) const
+{
+    if (m_doc == nullptr || m_doc->mode() != Doc::Design || m_boardCueEdit == nullptr)
+        return false;
+    if (m_focusSession->isActive() || m_refineSession->isActive() || m_holding)
+        return false;
+    // The follow spot keeps its sticks; the Controller Test is being tried.
+    if (m_followStatus.state != FollowSpotStatus::Off || m_padRun->isTesting())
+        return false;
+    if (!isPadUniverse(universe) || !m_controllerJobs->has(universe, ControllerJobs::Focus))
+        return false;
+    const ControlMap *cm = m_doc->controlMap();
+    return cm != nullptr && cm->transport() != nullptr && cm->transport()->aimTarget();
+}
+
+void ProgrammerController::boardAimTick(double dt)
+{
+    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    quint32 fid = 0xFFFFFFFF;
+    const bool inLayer = cm != nullptr && cm->transport() != nullptr && cm->transport()->aimTarget(&fid);
+    if (!inLayer || m_doc->mode() != Doc::Design)
+    {
+        // Out of the layer: a stick held now moves nothing when it comes back.
+        for (int s = 0; s < 2; ++s)
+            m_boardStick[s][0] = m_boardStick[s][1] = 0.5f;
+        m_boardCarry[0] = m_boardCarry[1] = 0.0f;
+        m_boardAimRefused = false;
+        return;
+    }
+    float dPan = 0.0f, dTilt = 0.0f;
+    for (int s = 0; s < 2; ++s)
+    {
+        const float rate = (s == 0 ? RefineSession::coarseRate() : RefineSession::fineRate())
+                           * m_joystickSensitivity * float(dt);
+        dPan += FocusSession::stickVelocity(m_boardStick[s][0], m_joystickDeadzone) * rate;
+        // Pushed up reads low (0 = up): up is more tilt.
+        dTilt -= FocusSession::stickVelocity(m_boardStick[s][1], m_joystickDeadzone) * rate;
+    }
+    if (dPan == 0.0f && dTilt == 0.0f)
+    {
+        m_boardCarry[0] = m_boardCarry[1] = 0.0f;
+        m_boardAimRefused = false;
+        return;
+    }
+    // Held to hundredths of a degree: a light touch on the fine stick is carried.
+    m_boardCarry[0] += dPan;
+    m_boardCarry[1] += dTilt;
+    const float stepPan = float(qRound(double(m_boardCarry[0]) * 100.0) / 100.0);
+    const float stepTilt = float(qRound(double(m_boardCarry[1]) * 100.0) / 100.0);
+    m_boardCarry[0] -= stepPan;
+    m_boardCarry[1] -= stepTilt;
+    if (stepPan == 0.0f && stepTilt == 0.0f)
+        return;
+    QString why;
+    if (!m_boardCueEdit->aim(fid, stepPan, stepTilt, &why) && !why.isEmpty() && !m_boardAimRefused)
+    {
+        m_boardAimRefused = true;
+        tellOperator(why, ControllerScheme::ConfirmPriority);
+    }
+}
+
 void ProgrammerController::applyDesignJoystick()
 {
+    // A stick's move recorded in a cue is one step, once the stick rests.
+    if (m_stickMove.moved
+        && ((m_stickMove.rest.isValid() && m_stickMove.rest.elapsed() >= 400 && !m_followMover->isActive())
+            || m_doc->showTree()->movesCue() != m_stickMove.cue))
+        commitStickMove();
+
     /* Focus mode is the follow spot's stick put to another use: the same
        bound axes, the same profile deadzone and sensitivity, this same tick --
        nudging the current head's calibration instead of moving a target. */
@@ -4604,6 +4729,12 @@ void ProgrammerController::applyDesignJoystick()
         applyTouch();
         m_refineSession->tick(dt);
         tool = true;
+    }
+    else
+    {
+        const double nominal = m_designJoyTimer != nullptr
+                               ? m_designJoyTimer->interval() / 1000.0 : 0.02;
+        boardAimTick(nominal);
     }
     /* Board Q253: a tool on the pad no longer stops the follow spot. A pad
        that is not the tool's steers it on beside the tool (its inputs
@@ -4666,8 +4797,7 @@ void ProgrammerController::applyDesignJoystick()
         {
             QLCPalette *p = m_doc->palette(pid);
             if (!p) continue;
-            if (p->type() == QLCPalette::Effect &&
-                p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+            if (p->isFollowSpotEffect())
                 hasFollowspot = true;
             if (p->type() == QLCPalette::Aim)
                 hasAimTarget = true;
@@ -4754,10 +4884,18 @@ void ProgrammerController::applyDesignJoystick()
                says where it has got to. */
             applyFollowSpotSettings(scene);
             applyFollowSpotSticks();
+            if (!stickMayMove(scene, tgt))
+            {
+                m_followMover->stop();
+                m_followMover->follow(UINT_MAX, UINT_MAX);
+                return;
+            }
             m_followMover->follow(scene->id(), tgt->id());
             m_followMover->mainTick(m_designJoyTimer != nullptr ? m_designJoyTimer->interval() / 1000.0 : 0.02);
             if (m_followMover->takeMoves() == 0)
                 return;     // nothing moved: the heads hold, nothing churns
+            m_stickMove.moved = m_stickMove.cue != Function::invalidId() || m_stickMove.toHome;
+            m_stickMove.rest.restart();
 
             const QVector3D pos = tgt->positionIn(mProps->liveBlocking());
             m_stageAimX = pos.x();
@@ -4970,6 +5108,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
             // Building a look is not the show: a Show-only fixture stays safe.
             fader->setHoldsShowOnly(true);
+            fader->setNotACommand(true);        // nor does it move a curtain
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }
@@ -4985,7 +5124,9 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
     // them so the rest of the show can take over cleanly (same reasoning as
     // VCSlider::writeDMXLevel).
     const QLCChannel *qch = fxi->channel(channel);
-    if (qch != NULL && qch->group() != QLCChannel::Intensity)
+    // A curtain's stays: the output never gets it, but the plot draws it
+    // (Universe::previewedValue()).
+    if (qch != NULL && qch->group() != QLCChannel::Intensity && !FixtureRest::freezesOnStop(fxi))
         fc->addFlag(FadeChannel::AutoRemove);
 
     fc->setStart(fc->current());
@@ -5372,12 +5513,41 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
     // Distinct source FixtureGroup ids from the composite's provenance tags,
     // plus each source's current left-to-right position (the fallback order).
     const QMap<QLCPoint, quint32> tags = dest->headSubGroupMap();
+    /* A tag is the source's ID + 1 (FixtureGroup::subGroupTagFor()); a show
+       from before that, or one rebuilt before this read it so, has the bare
+       ID. Of the two groups, the one holding more of the block's heads is
+       meant; as many in both, the tag as it is written now. */
+    const QMap<QLCPoint, GroupHead> destHeads = dest->headsMap();
+    QHash<quint32, QList<GroupHead>> blockHeads;
+    for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
+        if (it.value() != 0 && destHeads.contains(it.key()))
+            blockHeads[it.value()] << destHeads.value(it.key());
+    QHash<quint32, quint32> sourceOf;
+    for (auto it = blockHeads.constBegin(); it != blockHeads.constEnd(); ++it)
+    {
+        int best = 0;
+        for (quint32 gid : { it.key() - 1, it.key() })
+        {
+            const FixtureGroup *src = gid == destGid ? nullptr : m_doc->fixtureGroup(gid);
+            if (src == nullptr)
+                continue;
+            const QList<GroupHead> have = src->headList();
+            int held = 0;
+            for (const GroupHead &gh : it.value())
+                held += have.contains(gh) ? 1 : 0;
+            if (held > best)
+            {
+                best = held;
+                sourceOf.insert(it.key(), gid);
+            }
+        }
+    }
     QMap<quint32, int> srcMinX;
     for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
     {
-        const quint32 sid = it.value();
-        if (sid == 0 || sid == destGid)
+        if (!sourceOf.contains(it.value()))
             continue;
+        const quint32 sid = sourceOf.value(it.value());
         if (!srcMinX.contains(sid) || it.key().x() < srcMinX.value(sid))
             srcMinX[sid] = it.key().x();
     }
@@ -5438,7 +5608,7 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
             const int x = curX + (it.key().x() - minX);
             const int y = it.key().y() - minY;
             heads.insert(QLCPoint(x, y), it.value());
-            subGroups.insert(QLCPoint(x, y), sid);   // re-tag provenance
+            subGroups.insert(QLCPoint(x, y), FixtureGroup::subGroupTagFor(sid));   // re-tag provenance
             blockMaxX = qMax(blockMaxX, x);
             maxY = qMax(maxY, y);
         }
@@ -5621,8 +5791,7 @@ bool ProgrammerController::sceneFollowspotLastPosition(Scene *scene) const
     for (quint32 pid : scene->palettes())
     {
         QLCPalette *p = m_doc->palette(pid);
-        if (p && p->type() == QLCPalette::Effect &&
-            p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (p && p->isFollowSpotEffect())
         {
             // followMode: 0 = lastPosition (default), 1 = snapToTarget.
             const double m = p->effectParamValues().value(QStringLiteral("followMode"), 0.0);
@@ -5654,8 +5823,7 @@ void ProgrammerController::restoreAim()
 
 bool ProgrammerController::isFollowSpotPalette(const QLCPalette *palette)
 {
-    return palette != nullptr && palette->type() == QLCPalette::Effect
-           && palette->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive);
+    return palette != nullptr && palette->isFollowSpotEffect();
 }
 
 QList<Scene *> ProgrammerController::liveScenes() const
@@ -5728,6 +5896,74 @@ int ProgrammerController::liveCueFadeMs() const
             }
         }
     return qMax(500, ms);
+}
+
+/* The stick on an Aim look in Design asks what a drag on the plot asks
+   (BLOCKING.md, "Moves in a cue"): with Record Moves in Cue on, the move is
+   the cue's; off, it is the target's home -- and a target the cue already
+   moves stays put, with the reason said. In Operate, and for a playing cue's
+   follow spot, the subject is only flown and goes back as ever. */
+bool ProgrammerController::stickMayMove(const Scene *scene, StageTarget *target)
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    ShowTreeController *st = m_doc->showTree();
+    m_followMover->setMovesHome(false);
+    if (m_doc->mode() != Doc::Design || scene->id() == m_liveFollowSceneId || st == nullptr)
+        return true;
+    const quint32 live = mp->liveBlocking();
+    if (m_stickMove.moved && m_stickMove.target != target->id())
+        commitStickMove();
+    const bool record = st->isRecordingMoves() && st->cueBlocking(st->movesCue()) == live;
+    if (record || !target->isMovedIn(live))
+    {
+        if (!m_stickMove.moved)
+        {
+            m_stickMove.cue = record ? st->movesCue() : Function::invalidId();
+            m_stickMove.toHome = !record;
+            m_stickMove.target = target->id();
+            m_stickMove.set = live;
+            m_stickMove.before = target->blocked(live);
+            m_stickMove.home = target->position();
+        }
+        m_followMover->setMovesHome(!record);
+        return true;
+    }
+    if (!m_stickMove.moved)
+        m_stickMove = StickMove();
+    const bool asks = FollowSpotDrive::shape(2.0 * m_panNorm - 1.0, m_followMover->settings().deadzone, 0) != 0.0
+                      || FollowSpotDrive::shape(2.0 * m_tiltNorm - 1.0, m_followMover->settings().deadzone, 0) != 0.0;
+    if (asks && !m_stickRefused)
+        emit operatorAnnounce(tr("%1 is moved in this cue. To move it with the stick, turn on Record Moves in "
+                                 "Cue in the Lighting Studio.").arg(target->name()),
+                              ControllerScheme::ImportantPriority);
+    m_stickRefused = asks;
+    return false;
+}
+
+void ProgrammerController::commitStickMove()
+{
+    const StickMove was = m_stickMove;
+    m_stickMove = StickMove();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *t = mp != nullptr ? mp->stageTarget(was.target) : nullptr;
+    if (!was.moved || t == nullptr || m_doc->showTree() == nullptr)
+        return;
+    if (was.toHome)
+    {
+        t->keepMovesFrom(was.home);
+        mp->notifyStageTargetsChanged();
+        return;
+    }
+    StageTarget::Blocked now = ShowTreeController::targetState(t, was.set);
+    if (was.set == MonitorProperties::defaultBlocking())
+    {
+        now.hasOffset = true;
+        now.offset = t->position() - was.home;
+        t->setPosition(was.home);
+    }
+    else
+        t->setBlocked(was.set, was.before);
+    m_doc->showTree()->recordTargetMoves(was.cue, { { was.target, now } });
 }
 
 void ProgrammerController::startRestoreGlide()

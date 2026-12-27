@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Wand";
     effect.description = "A bright wand sweeps across the pixels once, then clears";
+    effect.tab         = "Pixels";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
 

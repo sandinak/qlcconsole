@@ -41,6 +41,7 @@
 #include "horizontalpan.h"
 #include "fixtureselection.h"
 #include "speeddialwidget.h"
+#include "treefold.h"
 #include "workbench.h"
 #include "fixtureconsole.h"
 #include "groupsconsole.h"
@@ -527,6 +528,7 @@ void SceneEditor::initLooksList()
 
     // Beside the channel groups, the full height of the lists.
     gridLayout->addWidget(m_looksTree, 7, 4, 7, 1);
+    TreeFoldButtons::above(m_looksTree);
 }
 
 void SceneEditor::setSceneValue(const SceneValue& scv)

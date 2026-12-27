@@ -65,7 +65,7 @@ Switch roles after each part.
 ### The fan
 
 3. Click **1.0.6 Dance Break**, then **+ Cue**, type `Fan` and press
-   **Return**. Set its **Mode** to **Block**.
+   **Return**. On its **Tracking** tab set **Mode** to **Block**.
 4. Drag **Truss-Spots** (Groups → Trusses) onto the dashed box, then
    **White** and **Full** onto its row.
    - *You should see:* the four truss spots on, pointing wherever they

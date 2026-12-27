@@ -28,7 +28,7 @@ class NetworkNodeItem_Test final : public QObject
 
 private slots:
     void eachTransportPaintsItsOwnColour();
-    void aLockedNodeHasARedBorderAndCannotMove();
+    void aLockedNodeKeepsItsColourAndCannotMove();
     void labelsStayUprightInARotatedView();
     void aReceiverPaintsAnAmberDisc();
     void releasingADragReportsTheDrop();

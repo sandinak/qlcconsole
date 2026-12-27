@@ -49,7 +49,7 @@ private slots:
     void eachReportReadsAsThePluginReadsIt();
     /** Armed on the L1 + R1 chord, R2 fires the hit its place arms (the
      *  production's; the cue's is not live), and the light says armed. */
-    void dualSenseR2FiresTheHitByPlace();
+    void dualSenseR2HeldFiresTheHitButtons();
     /** L1 + R1 + L2 + R2: one ALL OFF, disarmed, the light red. */
     void dualSenseEStopChord();
     /** A left stick that rests off centre does not walk the show. */

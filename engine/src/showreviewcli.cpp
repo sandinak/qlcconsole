@@ -83,7 +83,7 @@ int ShowReviewCli::cliMain(int argc, char **argv)
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("qlcplus"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("qlcplus.org"));
-    QCoreApplication::setApplicationName(QStringLiteral(APPNAME));
+    QCoreApplication::setApplicationName(QStringLiteral(QLC_SETTINGS_NAME));
 
     QStringList args = QCoreApplication::arguments();
     args.removeFirst();
@@ -315,6 +315,8 @@ int ShowReviewCli::run(const QStringList &args, QTextStream &out, QTextStream &e
             o.insert(QStringLiteral("severity"), ShowReview::severityName(f.severity));
             o.insert(QStringLiteral("state"), stateName(f));
             o.insert(QStringLiteral("message"), f.message);
+            if (!f.details.isEmpty())
+                o.insert(QStringLiteral("details"), QJsonArray::fromStringList(f.details));
             o.insert(QStringLiteral("targets"), QJsonArray::fromStringList(f.targets));
             if (f.state != ReviewFinding::Open)
             {
@@ -354,6 +356,8 @@ int ShowReviewCli::run(const QStringList &args, QTextStream &out, QTextStream &e
             if (f.targets.count() > 4)
                 keys << QStringLiteral("+%1").arg(f.targets.count() - 4);
             out << f.message << "  [" << keys.join(QLatin1Char(',')) << "]\n";
+            for (const QString &d : f.details)
+                out << "    " << d << "\n";
             if (f.state != ReviewFinding::Open)
                 out << "           \"" << f.acceptedNote << "\" -- " << f.acceptedBy << ", "
                     << f.acceptedWhen.left(10) << "\n";

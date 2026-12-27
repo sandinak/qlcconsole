@@ -43,6 +43,8 @@ private slots:
     void savedWithTheShowOnlyWhenSet();
     void remoteGoIsOffAndSavedOnlyWhenOn();
     void preshowFirstIsOnAndSavedOnlyWhenOff();
+    /** The show's connections and fixtures locked: saved only when on, a handout's too */
+    void thePatchLockIsSavedOnlyWhenOn();
 
 private:
     Doc *m_doc = nullptr;

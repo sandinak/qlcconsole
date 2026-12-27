@@ -66,6 +66,7 @@ private slots:
     void loadWrongID();
     void loader();
     void save();
+    void rdmUidRoundTripsOnlyWhenKnown();
     void stageLookDefaultAndSet();
     void stageLookKeys();
     void stageLookSaveLoad();

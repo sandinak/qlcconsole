@@ -65,12 +65,12 @@ QList<PatchLabels::Sheet> PatchLabels::sheets()
     makeTape(tape, 24);
     out << tape;
 
-    /* The Brother PT-P710BT: the same tape through Brother's own macOS
-       driver, which takes the page size as the label. Picked as the printer
-       when it is there. */
+    /* The Brother PT-P710BT: the same tape. On a Mac it is printed to over
+       USB, Brother having no driver there; elsewhere through its driver,
+       which takes the page size as the label, picked when it is there. */
     Sheet brother;
     brother.key = QStringLiteral("ptp710bt");
-    brother.name = QCoreApplication::translate("PatchLabels", "Brother PT-P710BT (TZe tape, Brother driver)");
+    brother.name = QCoreApplication::translate("PatchLabels", "Brother PT-P710BT (TZe tape)");
     makeTape(brother, 24);
     brother.printer = QStringLiteral("PT-P710BT");
     out << brother;
@@ -430,6 +430,23 @@ QImage PatchLabels::preview(const PatchList::Row &row, const Sheet &sheet, const
     p.setPen(QPen(QColor(160, 160, 160), 1));
     p.setBrush(Qt::NoBrush);
     p.drawRect(QRectF(0.5, 0.5, img.width() - 1, img.height() - 1));
+    p.end();
+    return img;
+}
+
+QImage PatchLabels::tapePicture(const PatchList::Row &row, const Sheet &sheet, const Options &options,
+                                int dpi)
+{
+    const qreal pxPerMm = dpi / 25.4;
+    const QSizeF mm = sheet.label;
+    QImage img(qMax(1, qRound(mm.width() * pxPerMm)), qMax(1, qRound(mm.height() * pxPerMm)),
+               QImage::Format_RGB32);
+    img.setDotsPerMeterX(qRound(pxPerMm * 1000));
+    img.setDotsPerMeterY(qRound(pxPerMm * 1000));
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::TextAntialiasing, false);
+    drawLabel(p, QRectF(QPointF(0, 0), mm), pxPerMm, row, sheet, options);
     p.end();
     return img;
 }

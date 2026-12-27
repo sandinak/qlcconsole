@@ -3,7 +3,7 @@
 A persistent **{external input → action}** table that lives in the workspace,
 is edited in one place, and is dispatched by one engine subscriber — with
 LED/fader feedback back to the controller. The point: let a hardware MIDI wing
-drive QLC+ (fire looks, run functions, push submasters, hit blackout) **without
+drive qlcconsole (fire looks, run functions, push submasters, hit blackout) **without
 placing a Virtual Console widget on screen for every control**. Zero canvas
 real-estate.
 

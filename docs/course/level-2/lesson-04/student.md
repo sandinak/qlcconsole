@@ -6,6 +6,8 @@ permalink: /class/2-4/
 nav_exclude: true
 search_exclude: true
 today: "Light the dance break with two effects of the song's own: a sparkle on the steps in its own colour, and a wave on the truss boxes."
+next: 2-5
+next_title: "Lesson 2.5: Moving lights and lines"
 files: [lesson-2-4-start.qlcc]
 app: true
 words:
@@ -15,6 +17,8 @@ words:
     means: "Where an effect is made: the browser, its settings, and **Try on** to pick the lights it plays on while you shape it. **Save in This Show…** keeps it for the whole show."
   - term: Sparkle / wave
     means: "Pixels flash at random like glitter / brightness travels across the lights."
+  - term: Finish
+    means: "On an early GO, the wave already crossing the stage runs out to its last light while the next cue starts."
   - term: Based on
     means: "The grey line under an effect's name: the effect it was made from. Built-in effects come with qlcconsole, **Mine** are saved on this computer, **This show** are the show's own palettes."
   - term: Its own colour
@@ -44,7 +48,7 @@ Which lights move, and which stay still?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.5 Bridge**, **+ Cue**, type `Dance Break`, **Return**.
-   **Mode**: **Block**.
+   **Tracking** tab, **Mode**: **Block**.
 4. Drop **Steps** (Chorus Colour, Full), **StepTops** (Blue, 25%) and
    **TrussW-RGB** (Blue, Full) as layers.
 5. In the Library click **Palettes → Colour → 01-Everybody Scream**, then
@@ -79,9 +83,19 @@ Which lights move, and which stay still?
 12. **↩ Show Tree** until the cue's page is back. **File ▸ Save As** →
     `Lesson2-4-yourname.qlcc`.
 
-An effect comes in with its cue, so a sudden sparkle never jumps out of a slow build: over the cue's fade in it grows from nothing to its full movement, and over the fade out of the cue that ends it, it dies away. To change that, use **⋯ → Fade In / Out** on the effect's row.
+An effect comes in with its cue, so a sudden sparkle never jumps out of a slow build: over the cue's fade in it grows from nothing to its full movement, and over the fade out of the cue that ends it, it dies away. To change that, use **⋯ → Fade In / Out** on the effect's row. The same menu is on every look: **Delay…** makes the sparkle wait a moment after GO, and **Fade Curve → Smooth** lets a colour turn gently instead of at one steady speed.
 
 The sparkle runs as long as the cue plays (**Runs: Loop**, on the **Timing** tab in the Look Editor). Once and N times stop it after that many runs. A wave such as Breathe runs whole breaths: on **Once** it rises, falls and stops on its floor, and its **Length** is that one breath.
+
+**What if GO comes early?** Singers don't wait for a wave to end, so you may have to call the next cue while one is still crossing the stage.
+
+- **A wave** (Breathe, a phaser, a pulse) on Once finishes: it runs out to the last light while the next cue starts on your GO.
+- **An effect with no end** (a sparkle, a chase, fire) fades out.
+- **An effect that moves heads** stops, and the heads go to the next cue's position.
+
+The wave's **Timing** tab has the choice: **On the next GO: Finish the wave** or **Start over**.
+
+![The same two cues set each way: the first wave finishes, or is cut off at the GO](../../images/lesson-2-4/early-go-waves.png)
 
 **Stuck?** The search finds nothing: clear the box first. Nothing twinkles
 in the designer: **Try on** has no lights picked. No *Its own colour*: use
@@ -95,6 +109,8 @@ the **Steps** row, not the dashed box.
    given up for it?
 3. What does **its own colour** do on the Step Sparkle?
 4. Why make effect palettes in the song's folder, named for their job?
+5. The singer comes in early and you press GO with a Breathe wave halfway
+   across the stage. What do you want the first wave to do, and why?
 
 ## At home
 

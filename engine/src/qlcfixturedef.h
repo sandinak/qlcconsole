@@ -26,6 +26,7 @@
 #include <QFile>
 
 #include "qlcphysical.h"
+#include "hazardmarks.h"
 
 /** @addtogroup engine Engine
  * @{
@@ -242,6 +243,24 @@ public:
 
 protected:
     QLCPhysical m_physical;
+
+    /*********************************************************************
+     * Hazard (qlcconsole)
+     *********************************************************************/
+public:
+    /** What this definition marks as dangerous (docs/design/HAZARD_MARKS.md) */
+    HazardMarks hazardMarks() const { return m_hazard; }
+    void setHazardMarks(const HazardMarks &marks);
+
+    /** What another copy of this same definition declares -- this computer's,
+     *  while a show uses its own -- not saved: HazardMarks::declaredBy() gives
+     *  the stricter of the two. */
+    HazardMarks otherCopyHazard() const { return m_otherHazard; }
+    void setOtherCopyHazard(const HazardMarks &marks);
+
+protected:
+    HazardMarks m_hazard;
+    HazardMarks m_otherHazard;
 
     /*********************************************************************
      * Load & Save

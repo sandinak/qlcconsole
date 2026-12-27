@@ -262,11 +262,21 @@ QString joined(ReviewContext &ctx, const QList<quint32> &ids, int max = 4)
     return s;
 }
 
-/** How far each ray runs before solid scenery (not a scrim) stops it: a
- *  zone behind a cyc or a closed drape is not reached through it. */
+/** How far each ray runs before the ground or solid scenery (not a scrim)
+ *  stops it: a zone behind a cyc or a closed drape is not reached through
+ *  it, and a pit's zone is reached down to the pit's floor. */
 QVector<double> sceneryStops(MonitorProperties *mp, const QVector3D &apex, const QVector<QVector3D> &rays)
 {
     QVector<double> stops(rays.size(), kRange);
+    /* The ground first: the stage deck, or a house floor or pit below it
+       (with no house area this is exactly the deck the zone used to stop
+       every ray at). */
+    for (int i = 0; i < rays.size(); ++i)
+    {
+        double t = 0.0;
+        if (mp->groundRayHit(apex, rays.at(i), 1e-6, kRange, t))
+            stops[i] = t;
+    }
     QList<const Scenery *> solid;
     for (const Scenery *sc : mp->sceneries())
         if (sc != nullptr && !sc->isSeeThrough())
@@ -299,7 +309,7 @@ bool anyHit(const NoLightZone &z, const QVector3D &apex, const QVector<QVector3D
     for (int i = 0; i < rays.size(); ++i)
     {
         double ez = 0.0;
-        if (z.hitByRay(apex, rays.at(i), stops.at(i), &ez))
+        if (z.hitByRay(apex, rays.at(i), stops.at(i), &ez, false))   // the ground is in the stops
         {
             hit = true;
             if (lowZ == nullptr)

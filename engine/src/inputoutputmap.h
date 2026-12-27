@@ -28,6 +28,8 @@
 #include <QVector>
 #include <QMutex>
 #include <QDir>
+#include <atomic>
+#include <functional>
 
 #include "qlcinputprofile.h"
 #include "faderpickup.h"
@@ -309,6 +311,9 @@ signals:
     /** Blind is about to end (before anything is sent again): Show only
      *  starts a new session (OutputRuleKeeper) */
     void outputResuming();
+    /** Blind is about to begin (the frame it keeps not frozen yet): a
+     *  hazard worked by hand goes to safe first (OutputRuleKeeper) */
+    void outputInhibiting();
     /** Sent when the Blind (output-inhibited) state changes. */
     void outputInhibitedChanged(bool state);
 
@@ -619,6 +624,19 @@ public:
      */
     InputPatch* inputPatch(quint32 universe) const;
 
+    /** The board on @p universe's input, plugged in or not: a universe whose
+     *  device is away keeps its input (Universe::OfflinePatch), which says
+     *  what board it is and by which profile. What is drawn, named and
+     *  programmed by hand asks these; what a press does asks inputPatch(). */
+    /** A device is on @p universe's input now. */
+    bool isInputHere(quint32 universe) const;
+    /** The input kept for @p universe's device that is not here; false: none. */
+    bool keptInput(quint32 universe, Universe::OfflinePatch *kept = NULL) const;
+    /** The profile's name of the board there, here or kept; empty: none. */
+    QString boardProfileName(quint32 universe) const;
+    /** That profile; NULL when there is none, or it is not loaded. */
+    QLCInputProfile *boardProfile(quint32 universe) const;
+
     /**
      * What the fader on @p universe's input @p channel is, as the input
      * profile patched there declares it (QLCInputChannel::faderFact()):
@@ -778,6 +796,18 @@ public:
      *  follows (by QLCIOPlugin::inputDeviceId(); with no ids, no patch on
      *  the line): a pad of that name that no universe has. */
     bool hasFreeInputDevice(QLCIOPlugin *plugin, const QString &name) const;
+
+    /** A show that moves between computers (docs/design/PORTABLE_DESKS.md
+     *  phase 2): the line of @p plugin with the same board as universe
+     *  @p universe's kept input @p rec, though its port is named otherwise
+     *  here (macOS "APC40 mkII", Linux "APC40 mkII MIDI 1"). The same USB
+     *  vendor:product ID when both are known, else, for a drawn board, the
+     *  same profile. Only a line no universe has, and no other universe's
+     *  kept input names; never a board's other port. -1: none. */
+    int lineForSameBoard(QLCIOPlugin *plugin, const Universe::OfflinePatch &rec, quint32 universe) const;
+    /** lineForSameBoard() for every universe whose input is kept: each takes
+     *  its board here. How many were taken. */
+    int adoptSameBoards();
 
     /** How a patch with saved identity @p uid would resolve here: a line
      *  index, or -1 when nothing on this machine reaches it. */
@@ -1124,10 +1154,44 @@ public:
      */
     bool sendFeedBack(quint32 universe, quint32 channel, uchar value, const QVariant &params);
 
+    /** A board's level meter (Mackie channel pressure: BoardTransport sends
+     *  a strip's many times a second while a board shows its meters): out
+     *  at once as sendFeedBack() sends it, but never held for a returning
+     *  board (a meter is now or nothing; the next one follows), never kept
+     *  as lastFeedback() (the channel is every strip's), and not said by
+     *  feedbackSent(): the Board Log and the surface map's lamps would be
+     *  flooded with it. False: not sent (no feedback line, the board held,
+     *  its port going, its setup listening). */
+    bool sendMeter(quint32 universe, quint32 channel, uchar value);
+
     /** What sendFeedBack() last sent to @p channel of @p universe's
      *  feedback line (what the board's light was told: the surface map
      *  shows it). False: nothing was sent there yet. Any thread. */
     bool lastFeedback(quint32 universe, quint32 channel, uchar *value) const;
+
+    /**
+     * A Mackie Control board (the X-Touch) found again by its kept patch
+     * (retryOfflinePatches()) is not spoken to first (dink, 0.6.0: our
+     * queries, strips and ~300 lights went out in one millisecond, 2 s
+     * before the board's own connection query). Everything for its
+     * universe -- sendFeedBack() and the SysEx given to holdOrSend() -- is
+     * held, newest value per control, until the board speaks (a SysEx in
+     * from it: its connection query) or replugQuietMs() pass without one,
+     * then sent kReplugPerTick at a time every kReplugTickMs, in order.
+     */
+    static constexpr int kReplugQuietMs = 1500;
+    static constexpr int kReplugPerTick = 16;
+    static constexpr int kReplugTickMs = 10;
+    /** @p universe's board is held (waiting for it, or its refresh going out paced). */
+    bool isFeedbackHeld(quint32 universe) const;
+    /** How many messages wait for @p universe's board. */
+    int heldFeedbackCount(quint32 universe) const;
+    /** @p universe's feedback port is being taken away (the plugin said
+     *  so, its patch not yet let go): nothing is written to it. */
+    bool isFeedbackGoing(quint32 universe) const;
+    /** @p send now, or after the hold of @p universe's board (in its turn).
+     *  @p urgent (a reply to the board's own question) goes now regardless. */
+    void holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent = false);
 
 signals:
     /** A controller's setup let go of @a universe's lights
@@ -1143,6 +1207,31 @@ signals:
 private:
     mutable QMutex m_feedbackMutex;
     QHash<quint64, uchar> m_lastFeedback;
+
+    /** A returning board's held messages (isFeedbackHeld()). */
+    struct HeldMessage
+    {
+        bool isControl = false;     // a sendFeedBack(): the newest value per channel
+        quint32 channel = 0;
+        uchar value = 0;
+        QVariant params;
+        std::function<void()> send;
+    };
+    struct FeedbackHold
+    {
+        qint64 quietUntil = 0;      // ms since the epoch; 0: the board spoke, sending
+        qint64 lastBatch = 0;       // ms since the epoch of the last batch sent
+        QList<HeldMessage> queue;
+    };
+    QHash<quint32, FeedbackHold> m_holds;           // under m_feedbackMutex
+    std::atomic<int> m_holdCount { 0 };
+    QSet<quint32> m_goingFeedback;                  // under m_feedbackMutex
+    std::atomic<bool> m_anyGoing { false };
+    QTimer *m_holdTimer = nullptr;
+    void startFeedbackHold(quint32 universe);
+    void slotFeedbackHoldTick();
+    void slotBoardSpoke(quint32 universe, const QByteArray &sysEx);
+    bool sendFeedBackNow(quint32 universe, quint32 channel, uchar value, const QVariant &params);
 
 private:
     /** In case of duplicate strings, append a number to make them unique */
@@ -1333,6 +1422,11 @@ signals:
     /** Notifies (InputOutputManager) of plugin configuration changes */
     void pluginConfigurationChanged(const QString& pluginName, bool success);
 
+    /** @p universe's kept input @p was takes @p line of @p pluginName, the
+     *  same board under another name (adoptSameBoards()): said just before it
+     *  is patched, so what this computer keeps for the board can follow. */
+    void keptInputAdopted(quint32 universe, const QString &pluginName, const QString &was, quint32 line);
+
     /** Kept offline patches reconnected (or were forgotten). */
     void offlinePatchesChanged();
 
@@ -1417,8 +1511,9 @@ public:
     QList<ShadowedProfile> shadowedProfiles() const { return m_shadowed; }
     /** One line each for the Control surfaces panel: "Your copy of the
      *  Akai APC40 mkII profile (…/InputProfiles/…) is older than the
-     *  built-in one: the built-in one is used." Empty: none. */
-    QStringList shadowedProfileNotes() const;
+     *  built-in one: the built-in one is used." Empty: none.
+     *  @a patchedOnly: only for the boards on an input now. */
+    QStringList shadowedProfileNotes(bool patchedOnly = false) const;
 
     /** Get a list of available profile names */
     /**

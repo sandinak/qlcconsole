@@ -8,6 +8,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Firelight";
     effect.description = "Warm flickering fire colors — independent per fixture";
+    effect.tab         = "Nature";
     effect.author      = "QLC+";
     effect.requires    = ["fire"];
     effect.fixtureTypes = ["rgb"];

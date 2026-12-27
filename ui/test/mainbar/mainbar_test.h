@@ -47,6 +47,10 @@ private slots:
      *  the status bar: the same actions either way */
     void theShowControlsWorkInBothPlacements();
     void theModeButtonSwitchesBothWaysAndKeepsItsGuards();
+    /* Bench 12-17: a board's SHIFT + Design/Operate back to Design is the
+       confirmation: a quiet show goes straight back, no question (the
+       screen's button still asks). Fails on d14edc34 (the question came). */
+    void aBoardsShiftedModeKeyLeavesOperateWithoutAsking();
     void theKeyActionsStayOnTheBarAt1024();
     /** Settings → Show Controls: saved, read back, applied at once */
     void thePlacementRoundTripsAndSwitchesLive();
@@ -63,10 +67,13 @@ private slots:
      *  buttons fold into », not the hint (it says where a drag will go) */
     void theShowTreesHintIsNeverFolded();
     /** Operate hides the Virtual Console's tools, in the top bar as at home */
-    void operateModeStillHidesTheConsolesTools();
+    void operateModeLeavesTheConsolesSearch();
     /** Blind never survives into a show: Operate turns it off and greys it;
      *  Design gives the button back. */
     void operateClearsBlindAndMakesItAView();
+    /** The Run tab in a window of its own: its mode chip switches as the top
+     *  bar's button does, asking the same, and its BLIND chip shows there */
+    void runsOwnWindowHasTheModeAndBlindChips();
     void leavingBlindRestoresTheFooter_data();
     void leavingBlindRestoresTheFooter();
     /** The Blind view moves the cue in edit's effects (a dimmer pulsing)
@@ -104,6 +111,7 @@ private slots:
     void theFootersNextIsStatusOnly();
     /** With a Show Tree production current, the footer says whose GO it is */
     void theFooterNamesTheCurrentProduction();
+    void theFootersNextIsGreyWhenAnotherCueIsOnView();
     /** The footer's Grand Master: moving it sets the GM and dims the rig */
     void theFooterGrandMasterDimsTheRig();
     /** Q89: the power estimate only for a show with its power set up */

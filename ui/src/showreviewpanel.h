@@ -23,6 +23,7 @@
 #include "qlcui_export.h"
 #include <QPointer>
 #include <QVariantList>
+#include <QSet>
 #include <functional>
 
 #include "showreview.h"
@@ -62,6 +63,9 @@ public:
     /** Go where @a jump points (a finding's jump, or "status:<footer key>":
      *  the footer's own fix). True when it went. */
     static bool runJump(QWidget *parent, const QString &jump, const QVariantList &data);
+    /** The level key of the place @p jump opens, empty when every level
+     *  shows it (WORKSPACE_LEVELS.md §2, Show Status and Review). */
+    static QString levelKeyOfJump(const QString &jump);
     /** Ask why @a findings are on purpose (the Accept dialog): the note and
      *  who. False when cancelled. */
     static bool askAcceptNote(QWidget *parent, const QList<ReviewFinding> &findings,
@@ -87,7 +91,8 @@ public:
     QPushButton *cutButton() const { return m_cut; }
     void applySuggestedCut();
 
-    /** The findings selected (rows of findings, not footer rows). */
+    /** The findings selected (rows of findings, not footer rows; a heading
+     *  is every finding under it). */
     QList<ReviewFinding> selectedFindings() const;
     /** Select the first row of check @a checkId; false when none is listed. */
     bool selectCheck(const QString &checkId);
@@ -130,7 +135,10 @@ public:
     QString said() const { return m_said; }
     /** Undo the last one-click fix (also pushed on the Fixtures tab's undo). */
     bool undoLast();
-    /** The row's How to Fix text and Go There / Fix button, by finding key. */
+    /** How the songs run: Flow into each other, or Each starts clean. */
+    QComboBox *songsBox() const { return m_songs; }
+    /** A one-click finding's Fix button on its row (null for a row that is
+     *  a double-click, or Return, away from its place), by finding key. */
     QPushButton *rowButton(const QString &key) const;
     /** The right-click menu of the selected rows (also what a test reads). */
     QMenu *buildRowMenu(QWidget *parent);
@@ -165,6 +173,10 @@ private:
     QString m_said;
     std::function<void()> m_undoLast;
     QHash<QString, QPointer<QPushButton>> m_rowButtons;
+    QWidget *m_songsRow;
+    QComboBox *m_songs;
+    QLabel *m_songsWhy;
+    QSet<QString> m_folded;     ///< headings folded here, kept over a re-check
     QPushButton *m_why;
     QPushButton *m_off;
     QList<ReviewFinding> m_findings;
@@ -174,6 +186,20 @@ private:
     int m_stayed = 0;   ///< ... and how many were left where they were (a no
                         ///  to the pan fix, or nothing it could do): there is
                         ///  no place to visit for those -- the fix IS here
+
+    /** The one cue @p f is about; invalid for none, or several. */
+    static quint32 cueOf(const ReviewFinding &f);
+    /** A cue as its heading names it, with its list when the show has several. */
+    QString cueHeading(quint32 cueId) const;
+    QString withoutCue(const QString &message, quint32 cueId) const;
+    /** A line that says one thing: a finding, a footer entry, this
+     *  computer's. Not a heading, nor what a row lists inside it. */
+    static bool isRow(const QTreeWidgetItem *item);
+    /** The rows selected, a selected heading's being all of its own. */
+    QList<QTreeWidgetItem *> selectedRows() const;
+    /** Whether a cue's heading, and nothing else, is selected. */
+    bool cueHeadingAlone() const;
+    void sayCouldNotGo();
 
     /** A row's fix in place (directFixOf()). */
     struct DirectFix

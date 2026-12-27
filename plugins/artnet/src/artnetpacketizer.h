@@ -20,6 +20,7 @@
 #include <QHostAddress>
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QHash>
 
 #ifndef ARTNETPACKETIZER_H
@@ -170,8 +171,15 @@ public:
     void setupArtNetDmx(QByteArray& data, const int& universe, const QByteArray &values,
                         const QHostAddress &node = QHostAddress());
 
-    /** Prepare an ArtTodRequest packet */
+    /** Prepare an ArtTodRequest packet for one Port-Address: 56 bytes, the
+     *  Address field the spec's fixed 32 entries with AddCount 1 (a strict
+     *  node drops a shorter packet; OLA takes either). */
     void setupArtNetTodRequest(QByteArray& data, const int& universe);
+
+    /** Prepare an ArtTodControl packet (24 bytes). @a command is Art-Net's:
+     *  0x01 AtcFlush makes the node run RDM discovery again (a TodRequest
+     *  alone only asks for the table it already holds). */
+    void setupArtNetTodControl(QByteArray& data, const int& universe, uchar command = 0x01);
 
     /** Prepare an ArtRdm packet */
     void setupArtNetRdm(QByteArray& data, const int &universe, uchar command, QVariantList params);
@@ -199,6 +207,23 @@ public:
 
     /** Process a ArtTodData packet and extract the relevant information */
     bool processTODdata(const QByteArray &data, quint32 &universe, QVariantMap &values);
+
+    /** One ArtTodData packet, as sent: a table over 200 UIDs comes as
+     *  several, numbered by blockCount, with uidTotal the whole table's
+     *  size. */
+    struct TodBlock
+    {
+        quint32 portAddress = 0;    //!< Net << 8 | Address
+        quint8 bindIndex = 0;       //!< which of a node's bound devices (Art-Net 4)
+        quint8 commandResponse = 0; //!< 0 TodFull, 0xFF TodNak
+        quint16 uidTotal = 0;
+        quint8 blockCount = 0;
+        QStringList uids;
+    };
+
+    /** Parse an ArtTodData into @a block. False for a malformed packet
+     *  (short, or promising more UIDs than it carries). */
+    bool processTODblock(const QByteArray &data, TodBlock &block);
 
     /** Process an ArtTimeCode packet: the position in milliseconds, worked
      *  out as the MIDI plugin does MTC (same rate codes), and the nominal

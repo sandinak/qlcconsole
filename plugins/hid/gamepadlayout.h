@@ -229,6 +229,56 @@ namespace GamepadLayout
      *  untouched, for anything else or a short report. */
     bool parseGipReport(const uchar *report, int length, PadState *state);
 
+    /**
+     * An Xbox pad's state as Windows' XInput gives it (XINPUT_GAMEPAD; the
+     * fields copied as they are, so this header needs no Windows one).
+     * Windows' older joystick API (winmm) put both triggers on ONE axis --
+     * pulled together they cancel out -- and had no D-pad buttons, so the
+     * emergency stop (LB + RB + LT + RT) could never be made there; XInput
+     * reads each trigger and the D-pad on its own.
+     */
+    struct XInputGamepad
+    {
+        quint16 buttons = 0;       ///< XINPUT_GAMEPAD_* bits
+        uchar leftTrigger = 0;     ///< 0..255
+        uchar rightTrigger = 0;
+        qint16 thumbLX = 0;        ///< -32768..32767, right positive
+        qint16 thumbLY = 0;        ///< UP positive
+        qint16 thumbRX = 0;
+        qint16 thumbRY = 0;
+    };
+    /** XInput's button bits (xinput.h), and 0x0400: the guide button,
+     *  which only XInput's unlisted XInputGetStateEx reports. */
+    enum XInputButton : quint16
+    {
+        XiDpadUp = 0x0001, XiDpadDown = 0x0002, XiDpadLeft = 0x0004, XiDpadRight = 0x0008,
+        XiStart = 0x0010, XiBack = 0x0020, XiLeftThumb = 0x0040, XiRightThumb = 0x0080,
+        XiLeftShoulder = 0x0100, XiRightShoulder = 0x0200, XiGuide = 0x0400,
+        XiA = 0x1000, XiB = 0x2000, XiX = 0x4000, XiY = 0x8000
+    };
+    /** @p pad into @p state: every axis and button of the layout but Share
+     *  (and Guide unless the guide bit is set). */
+    void readXInput(const XInputGamepad &pad, PadState *state);
+
+    /**
+     * A DualShock 4 or DualSense as Windows' joystick API (winmm, JOYINFOEX)
+     * reads it -- Windows has no driver of its own for them, so they are
+     * plain HID gamepads there: buttons 1-14 in the HID order mapElement()
+     * names for PlayStation (Square, Cross, Circle, Triangle, L1, R1, L2,
+     * R2, Create, Options, L3, R3, PS, touchpad), and the axes X Y Z Rz Rx
+     * Ry as winmm's X Y Z R U V (left stick, right stick, L2, R2), 0..65535.
+     * POV: hundredths of a degree clockwise from up, 0xFFFF centred.
+     */
+    struct WinmmJoystick
+    {
+        quint32 buttons = 0;       ///< bit 0 = button 1
+        quint32 x = 32767, y = 32767, z = 32767, r = 32767;
+        quint32 u = 0, v = 0;
+        quint32 pov = 0xFFFF;
+    };
+    /** @p joy into @p state, as mapElement(PlayStation, ...) would. */
+    void readWinmmPlayStation(const WinmmJoystick &joy, PadState *state);
+
     /** A signed 16-bit stick reading as 0..255 (-32768 = 0). */
     uchar stickToByte(int raw);
     /** @p value in @p min..@p max as 0..255. */

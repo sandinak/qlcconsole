@@ -37,6 +37,9 @@ private slots:
 
     void aCueFollowSpotMovesFromEveryRoute();
     void theStickIsWhicheverPadIsPatched();
+    /** A show in a folder called "followspot ...": its other effects are not
+     *  follow spots (no "no stick" in the footer), its follow spot is. */
+    void aFolderCalledFollowspotMakesNoFollowSpot();
     void everyCueSelectedShowsItsEffect();
     void hisShow();
     /** A worn DUALSHOCK 4 (and Xbox pad) whose sticks rest at +0.10 / -0.07:
@@ -55,6 +58,11 @@ private slots:
     /** A pad that stops answering while it is opened (the bench's clone
      *  after View + Menu): the footer names it, the app stays live. */
     void aControllerThatHangsIsNamedInTheFooter();
+    /** Floor Lights changed in the Look Editor while its cue plays
+     *  (bench NF3-NF5): only Off and Within Radius offered; Within
+     *  Radius, the subject walking, then Off. */
+    void floorLightsChangedWhileTheCuePlays_data();
+    void floorLightsChangedWhileTheCuePlays();
 
 private:
     bool open(const QString &path);

@@ -22,6 +22,7 @@
 
 #include <QStyledItemDelegate>
 #include <QColor>
+#include <QPalette>
 #include <QIcon>
 #include <QSize>
 
@@ -29,6 +30,8 @@
 #include <functional>
 class QWidget;
 class QScrollArea;
+class QTabBar;
+class QLayout;
 class QStyle;
 class QStyleOptionToolButton;
 class QToolButton;
@@ -169,6 +172,11 @@ namespace AppUtil
      *  the focus (it changes only the one that does); not a Tab stop. */
     QScrollArea *verticalScroller(QWidget *content, QWidget *parent = nullptr);
 
+    /** A bare QTabBar already in @p layout: centred there, as every
+     *  QTabWidget's strip is (the app style). One too long for its page
+     *  takes the whole width and scrolls. */
+    void centreTabStrip(QLayout *layout, QTabBar *bar);
+
     /*********************************************************************
      * Stylesheets
      *********************************************************************/
@@ -177,6 +185,37 @@ namespace AppUtil
      * stylesheet file on disk
      */
     QString getStyleSheet(QString component);
+
+    /**
+     * The text colour of a disabled item in a Qt-drawn menu under the
+     * bundled chrome QSS (default.qss's QMenu::item:disabled), for @p pal:
+     * its Disabled WindowText when that is opaque, at least 3:1 on the
+     * menu's Base and clearly dimmer than the enabled WindowText; else the
+     * enabled WindowText moved toward Base until it reads at 4.5:1.
+     */
+    QColor menuDisabledTextColor(const QPalette &pal);
+
+    /** @p colour, lightened on a dark page or darkened on a light one until
+     *  it reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
+    QColor readableColor(QColor colour, const QColor &window, const QColor &base);
+
+    /** Secondary words (a hint, a caption, "On the rig: ..."): @p pal's
+     *  WindowText moved toward its Window as far as 4.5:1 on Window, Base and
+     *  Button allows. Never palette(mid) or a fixed grey for text: mid is the
+     *  shade of a groove, on a dark theme the page's own colour. */
+    QColor quietTextColor(const QPalette &pal);
+
+    /** A style sheet of @p widget's own whose colours follow the theme:
+     *  @quiet-text@ is quietTextColor(), @ink:#rrggbb@ that colour made to
+     *  read (readableColor()). Worked out again on every change of the
+     *  application palette (a theme, macOS from Light to Dark). A sheet with
+     *  neither, or an empty one, is set as it is. */
+    void setThemedSheet(QWidget *widget, const QString &sheet);
+    void refreshThemedSheets();
+
+    /** @p widget's text in quietTextColor(), or in @p ink made to read, with
+     *  @p extra as further properties ("font-style: italic;"). */
+    void setThemedText(QWidget *widget, const QColor &ink = QColor(), const QString &extra = QString());
 
     /*********************************************************************
      * Digits

@@ -40,6 +40,29 @@ An update is only put in place when **you** quit qlcconsole, or click
 If one of these is true when you quit, the update is left for the next quit.
 **Restart and Install** stays greyed out, and the window says why.
 
+## Hold updates for a show
+
+From the final rehearsals to the last performance you want the same
+qlcconsole every night: no new version, even between shows. Set a hold
+(a show lockout) in **Settings → General → Software Update**:
+
+**Hold updates for a show, from** *date* **to** *date*
+
+Between those dates, both days included:
+
+- qlcconsole does not look for updates at launch or at night;
+- **Install**, and **Install updates automatically**, download nothing;
+- an update downloaded before the hold is not installed, not when you
+  quit and not by **Restart and Install**.
+
+The footer chip says *Update 0.7.1 held until 2/4/27*, and **Software
+Update** says until when. **Help → Check for Updates…** still shows what is
+out, so you can read the release notes. The day after the hold ends,
+everything works as before. To end it early, untick the box.
+
+The hold belongs to this computer, like the rest of this group: set it on
+the show computer, and on any spare you might swap in.
+
 ## Settings
 
 The **Software Update** group in **Settings → General** belongs to this computer, not
@@ -55,6 +78,9 @@ to the show:
   first. When it is on, an update is downloaded and checked in the
   background as soon as it is found. The chip then says it will install
   when you quit, and it does.
+- **Hold updates for a show, from … to …**: nothing is looked for,
+  downloaded or installed between the two dates
+  ([Hold updates for a show](#hold-updates-for-a-show)).
 
 ### For IT: turning it off
 

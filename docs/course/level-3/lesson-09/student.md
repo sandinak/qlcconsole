@@ -5,7 +5,10 @@ title: "Troubleshooting, and the Level 3 check"
 permalink: /class/3-9/
 nav_exclude: true
 search_exclude: true
-today: "Find what is wrong with a show left in a state, with Show Review and "Why is this on?", mend it, and accept what is on purpose."
+today: "Find what is wrong with a show left in a state, with Show Review and *Why is this on?*, mend it, and accept what is on purpose."
+solo: "Read each *tell your partner* as *write it down*."
+next: 3-check
+next_title: "Level 3 check: Preshow check and a song"
 files: [lesson-3-9-start.qlcc]
 app: true
 words:
@@ -40,7 +43,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
    now, on this computer.
 3. Click **Review** in the footer.
    - *You should see:* findings, worst first. Hover a row for why it
-     matters. Look for **CUE-02**, and for the four **CUE-01** just above it.
+     matters. Look for **CUE-02**, and for the two **CUE-01** under one
+     heading just above it.
 
    ![Show Review's findings](../../images/lesson-3-9/show-review.png)
 
@@ -51,7 +55,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 4. Select **CUE-02** and click **Fix ▸**. It takes you to the second song.
    Click the header **2 — Slow Dance** and tick **Block at section start**.
    Click **Re-check**.
-   - *You should see:* CUE-02 and the four CUE-01 gone. They were one
+   - *You should see:* CUE-02 and the two CUE-01 gone. They were one
      fault: the Button's spread still on in Slow Dance.
 5. Select **VC-03**, a hit called *Spare* that no button fires. **Not a Problem…**,
    write `Kept for the encore`, your name, **OK**. Show **Not a Problem**.
@@ -82,6 +86,23 @@ opens. **Fix ▸** greyed: select a finding first. **Not a Problem…** needs a 
 The lanterns still dark: the Grand Master (**GM** in the footer) or Blackout.
 Ask the light again.
 
+## What wins?
+
+Two things ask for one light, and the higher one wins:
+
+1. **your own hand**: a parked light, or **Highlight**;
+2. **an override hit, or an effect**;
+3. **the cues**: the brightest of them wins;
+4. **what was left over** from before.
+
+The **Grand Master**, **Blackout** and **STOP ALL** come after all four. A
+flame, a cannon or a strong laser stays off until its spotter lets it,
+whoever asks.
+
+So a light that won't follow the cue is usually being held higher up. ⌘I
+names the holder on its top line. The whole order is one chart: **Help ▸
+What Wins**.
+
 ## If it's wrong and the house is opening
 
 Undo is ⌘Z, in the order you did things. A show that crashed leaves a
@@ -95,6 +116,7 @@ what you changed.
 2. A finding is on purpose. What do you do with it, and who benefits?
 3. A light is dark and the cue says it should be on. What do you ask, and what is the first thing it tells you?
 4. A cue looks wrong and has six layers. How do you find the one that does it?
+5. A light sits at 20 % and the cue says 50 %. Nothing is broken. Name two things that could be holding it, and how you find out which.
 
 ## At home
 

@@ -19,6 +19,7 @@
 
 #include <QContextMenuEvent>
 #include <QPainter>
+#include <QFontMetricsF>
 #include <QMenu>
 #include <QtGlobal>
 #include <climits>
@@ -26,6 +27,7 @@
 #include <QHash>
 #include <QPolygonF>
 #include <cmath>
+#include <algorithm>
 
 #include "linespreadpreview.h"
 #include "monitorproperties.h"
@@ -100,10 +102,19 @@ void LineSpreadPreview::paintEvent(QPaintEvent *)
     // Room for A and B outside the end dots.
     const double left = 26.0 * s, right = width() - 26.0 * s;
     const double base = height() - 16.0 * s;
-    const double hangY = 18.0 * s;
     QFont f = p.font();
     f.setPointSizeF(8.0 * s);
     p.setFont(f);
+    /* Big enough to read (the pop-out, as its plan): a row of the lights'
+       names over where they hang, under the note's row. */
+    bool naming = false;
+    if (s >= 1.6)
+        for (const LineFormation::Light &l : m_form.lights())
+            if (!l.name.isEmpty())
+                naming = true;
+    const QFontMetricsF nameFm(f);
+    const double nameTop = 12.0 * s, nameH = naming ? nameFm.height() + 2.0 * s : 0.0;
+    const double hangY = 18.0 * s + nameH;
 
     // Cross chosen but nothing crosses yet: say so, small, top right.
     if (!m_dots.isEmpty() && m_form.crossIdle() && m_form.grouped())
@@ -194,6 +205,45 @@ void LineSpreadPreview::paintEvent(QPaintEvent *)
         p.setPen(QPen(QColor(20, 20, 24), s));
         p.setBrush(grouped ? c : QColor(170, 170, 180));
         p.drawRect(QRectF(hang - QPointF(3 * s, 3 * s), QSizeF(6 * s, 6 * s)));
+    }
+
+    /* Each name centred over its square, as wide as the room to the next
+       square either side; cut short in the middle where it must, left out
+       where only an ellipsis would fit (the plan names it too). */
+    m_namesDrawn.clear();
+    if (naming)
+    {
+        QList<int> byHang;
+        for (int i = 0; i < lights.count(); ++i)
+            byHang << i;
+        std::sort(byHang.begin(), byHang.end(), [&lights](int a, int b) {
+            return lights.at(a).slot < lights.at(b).slot;
+        });
+        p.setPen(QColor(200, 200, 210));
+        for (int k = 0; k < byHang.count(); ++k)
+        {
+            const LineFormation::Light &l = lights.at(byHang.at(k));
+            if (l.name.isEmpty())
+                continue;
+            const double x = left + (right - left) * l.slot;
+            double room = width() - 4.0 * s;
+            if (k > 0)
+                room = qMin(room, x - (left + (right - left) * lights.at(byHang.at(k - 1)).slot));
+            if (k + 1 < byHang.count())
+                room = qMin(room, (left + (right - left) * lights.at(byHang.at(k + 1)).slot) - x);
+            room -= 4.0 * s;
+            const QString text = nameFm.elidedText(l.name, Qt::ElideMiddle, room);
+            if (text.isEmpty() || (text != l.name && text.size() < 4))
+                continue;
+            QRectF box(0, nameTop, nameFm.horizontalAdvance(text) + 2.0, nameH);
+            box.moveCenter(QPointF(x, box.center().y()));
+            if (box.left() < 0)
+                box.moveLeft(0);
+            if (box.right() > width())
+                box.moveRight(width());
+            p.drawText(box, Qt::AlignCenter, text);
+            m_namesDrawn << text;
+        }
     }
 
     for (int i = 0; i < lights.count(); ++i)

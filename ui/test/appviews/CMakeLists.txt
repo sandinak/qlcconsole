@@ -14,6 +14,10 @@ target_include_directories(${module_name} PRIVATE
     ../../../engine/test/iopluginstub
 )
 
+# conversionShots(): a real QLC+ show for the pictures.
+target_compile_definitions(${module_name} PRIVATE
+    APPVIEWS_SAMPLE="${CMAKE_SOURCE_DIR}/resources/samples/Sample.qxw")
+
 include_ui_header(${module_name})
 
 target_link_libraries(${module_name} PRIVATE

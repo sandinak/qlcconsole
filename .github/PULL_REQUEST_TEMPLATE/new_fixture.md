@@ -1,5 +1,8 @@
 <!--
-Thank you for contributing a new fixture to QLC+!
+Thank you for contributing a new fixture to qlcconsole!
+
+qlcconsole takes its fixture library from QLC+ every release, so a new definition
+helps most people when it is also sent to QLC+'s fixture library upstream.
 
 Please make sure you've tested the fixture file thoroughly. This template will help reviewers validate and merge your contribution smoothly.
 -->
@@ -36,4 +39,4 @@ Please make sure you've tested the fixture file thoroughly. This template will h
 
 ---
 
-Thank you for improving the QLC+ fixture library.
+Thank you for improving the fixture library.

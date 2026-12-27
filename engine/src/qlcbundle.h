@@ -33,6 +33,8 @@ struct BundleEntry
     // fade). See Scene::setPaletteFade.
     int fadeIn  = -1;
     int fadeOut = -1;
+    int delay   = 0;    //!< its wait before the fade in, ms
+    QString curve;      //!< its own fade curve (FadeShape::toString()); empty: none
 
     // Color
     QString color;  //!< Hex "#rrggbb"

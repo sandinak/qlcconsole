@@ -31,6 +31,7 @@ private slots:
      *  Tree's rows, for every bundled effect (UX-77). */
     void aParamReadsTheSameInTheLookEditorAndTheShowTree();
     /** A position or zoom look on lights that can't do it says so */
+    void anOldSpreadKeepsItsMotionAndShowsItsRealName();
     void aLookTheTargetsCantDoIsSaid();
     /** An Aim look on a line shows the line's Spread; the slider and the
      *  box move together, write the look's param, and the strip shows where
@@ -68,6 +69,7 @@ private slots:
     /** "when selecting an effect we need a better way than a drop down ...
      *  AND for WLED based fixtures we should be selecting WLED effects". */
     void effectsArePickedFromABrowserWithWledsOwn();
+    void testEffectsOnlyWithShowAll();
     /** A WLED effect's palette is a dropdown of names, each with its strip;
      *  colour-slot palettes take the look's colours; picking sets the number. */
     void aWledPaletteIsPickedByNameWithItsStrip();
@@ -100,7 +102,9 @@ private slots:
     void anEffectSettingTakesATypedValue();
     void aLengthShowsAndTakesTheChosenUnit();
     void theFollowSpotEditorSaysWhatItIsDoing();
+    void aFastStrobeSaysToPostAWarning();
     void aWavesLengthIsOneCycle();
+    void aWaveSaysWhatTheNextGoDoes();
     /** Fire Spread's Colours: Fire, its Front and Behind settings greyed
      *  until Front and Behind is chosen. */
     void fireSpreadOffersFrontAndBehindColours();
@@ -139,6 +143,7 @@ private slots:
      *  only update the color part .. the folder should stay consistent."
      *  The name field follows live; the value and the name are one Undo. */
     void aLooksNameFollowsItsColour();
+    void aGelIsTypedOrPickedFromTheSwatchBook();
     /** A name of the user's own is never rewritten. */
     void aCustomNameStays();
     /** "Intensity 45%" -> "Intensity 60%"; "Strobe 40%" -> "Strobe 70%". */
@@ -183,6 +188,7 @@ private slots:
      *  with no lights, with six, pointed at the centre, and the PanTilt
      *  page with the show's areas. */
     void areaCoverShots();
+    void fadeSettingsAreBehindTheirFold();
 };
 
 #endif

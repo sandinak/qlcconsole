@@ -160,7 +160,7 @@ What it can propose (each is a word of the command line; see `help`):
 | Name the selected layer or cue | `name "Hero"` |
 | Duplicate the cue | `dup` |
 | Include a cue | `include 0.0.3` |
-| A group set | `set "All" Towers Steps` |
+| A fixture group of groups | `set "All" Towers Steps` |
 | Play a function as a layer | `function Haze` |
 
 Palettes made, renamed or deleted, patching and configuration import are

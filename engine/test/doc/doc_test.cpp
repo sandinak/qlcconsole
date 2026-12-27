@@ -700,6 +700,75 @@ void Doc_Test::addFixtureGroup()
     QCOMPARE(spy[2][0].toUInt(), quint32(1));
 }
 
+/** The show as saved, read into @p into (cleared first). */
+static void saveAndLoad(Doc *from, Doc *into)
+{
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
+    from->saveXML(&w);
+    into->clearContents();
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(into->loadXML(r));
+}
+
+/* A cue on a deleted group must light nothing, not whatever group is made
+   next: its number is kept back, in this session and in the saved show. */
+void Doc_Test::aDeletedGroupsNumberIsNotGivenAgain()
+{
+    auto add = [this]() {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        m_doc->addFixtureGroup(g);
+        return g->id();
+    };
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+        return xml;
+    };
+    QCOMPARE(add(), quint32(0));
+    QCOMPARE(add(), quint32(1));
+    QCOMPARE(add(), quint32(2));
+    QVERIFY(!saved().contains("NextFixtureGroup"));    // saved as before
+
+    QVERIFY(m_doc->deleteFixtureGroup(2));
+    QCOMPARE(add(), quint32(3));
+    QVERIFY(m_doc->deleteFixtureGroup(3));
+    QVERIFY(m_doc->deleteFixtureGroup(0));
+
+    saveAndLoad(m_doc, m_doc);
+    QCOMPARE(m_doc->fixtureGroups().size(), 1);
+    QCOMPARE(add(), quint32(4));
+    saveAndLoad(m_doc, m_doc);                          // and saved on
+    QCOMPARE(add(), quint32(5));
+
+    // An undo puts a deleted group back under its own number.
+    FixtureGroup *back = new FixtureGroup(m_doc);
+    QVERIFY(m_doc->addFixtureGroup(back, 2));
+
+    // A new show starts again.
+    m_doc->clearContents();
+    QCOMPARE(add(), quint32(0));
+}
+
+/* A show saved before the deleted numbers were kept: what still names one
+   keeps it back, a hidden scene (a cue's layer) too. */
+void Doc_Test::aGroupNumberASceneNamesIsNotGivenAgain()
+{
+    Scene *shown = new Scene(m_doc);
+    shown->addFixtureGroup(0);
+    m_doc->addFunction(shown);
+    Scene *hidden = new Scene(m_doc);
+    hidden->addFixtureGroup(1);
+    hidden->setVisible(false);
+    m_doc->addFunction(hidden);
+
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    QVERIFY(m_doc->addFixtureGroup(g));
+    QCOMPARE(g->id(), quint32(2));
+}
+
 void Doc_Test::removeFixtureGroup()
 {
     QSignalSpy spy(m_doc, SIGNAL(fixtureGroupRemoved(quint32)));
@@ -1280,6 +1349,51 @@ void Doc_Test::loadUniverseOutOfRange()
     m_doc->clearContents();
     while (iom->universesCount() > 4)
         QVERIFY(iom->removeUniverse(int(iom->universesCount()) - 1));
+}
+
+void Doc_Test::aShowsOwnPaletteWinsItsIdAtLoad()
+{
+    /* A palette left over from the show before (a board's Refined colour
+       made as it closed) under an id the next show uses: the file's own
+       palette is the one there after the load (show copy walk 12-23). */
+    QLCPalette *stale = new QLCPalette(QLCPalette::Color, m_doc);
+    stale->setName(QStringLiteral("Refined colour"));
+    stale->setValue(QStringLiteral("#b43cc8"));
+    QVERIFY(m_doc->addPalette(stale, 4));
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    xmlWriter.writeStartElement("Engine");
+    QLCPalette own(QLCPalette::Color);
+    own.setID(4);
+    own.setName(QStringLiteral("Blue"));
+    own.setValue(QStringLiteral("#0000ff"));
+    QVERIFY(own.saveXML(&xmlWriter));
+    QLCPalette base(QLCPalette::PanTilt);
+    base.setID(11);
+    base.setName(QStringLiteral("Base"));
+    base.setValue(270, 135);
+    QVERIFY(base.saveXML(&xmlWriter));
+    xmlWriter.writeEndElement();
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xmlReader));
+    QCOMPARE(m_doc->palettes().size(), 2);
+    QVERIFY(m_doc->palette(4) != nullptr);
+    QCOMPARE(m_doc->palette(4)->name(), QStringLiteral("Blue"));
+    QCOMPARE(m_doc->palette(4)->type(), QLCPalette::Color);
+    QCOMPARE(m_doc->palette(11)->type(), QLCPalette::PanTilt);
+
+    // Outside a load, an id that is taken is still refused.
+    QLCPalette *again = new QLCPalette(QLCPalette::Color, m_doc);
+    QVERIFY(!m_doc->addPalette(again, 4));
+    delete again;
+    QCOMPARE(m_doc->palette(4)->name(), QStringLiteral("Blue"));
 }
 
 void Doc_Test::loadWrongRoot()

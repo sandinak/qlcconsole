@@ -72,7 +72,7 @@ VCWidget* VCLabel::createCopy(VCWidget* parent) const
 void VCLabel::editProperties()
 {
     bool ok = false;
-    QString text = QInputDialog::getText(NULL, tr("Rename Label"), tr("Caption:"),
+    QString text = QInputDialog::getText(this, tr("Rename Label"), tr("Caption:"),
                                          QLineEdit::Normal, caption(), &ok);
     if (ok == true)
         setCaption(text);

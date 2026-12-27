@@ -2399,6 +2399,51 @@ void RefineSession_Test::aBoardRecordsItsTurnsIntoTheCue()
     e->drop();
 }
 
+/* 0.7 spare-keys plan step 2: a game pad's sticks aim from the board
+   (BoardCueEdit::aim()). One light picked: its own exception, the layer as
+   it was; none picked: the whole layer. Fails on e061f57dc (no aim()). */
+void RefineSession_Test::aBoardAimsOneLightOrTheWholeLayer()
+{
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QString why;
+    // No layer open: refused, with the reason.
+    QVERIFY(!e->aim(m_spots.at(1), 1.0f, 0.0f, &why));
+    QVERIFY2(why.contains("Open a layer"), qPrintable(why));
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    // Nothing to move: refused quietly.
+    QVERIFY(!e->aim(m_spots.at(1), 0.0f, 0.0f));
+    // A light not in the layer.
+    Fixture *x = makeSpot(m_doc, "X", 12.0f);
+    why.clear();
+    QVERIFY(!e->aim(x->id(), 1.0f, 0.0f, &why));
+    QVERIFY2(why.contains("not in"), qPrintable(why));
+
+    // Spot 2 alone, three degrees of tilt in two moves: its exception, pending.
+    QVERIFY(e->aim(m_spots.at(1), 0.0f, 2.0f));
+    QVERIFY(e->aim(m_spots.at(1), 0.0f, 1.0f));
+    QCOMPARE(e->session()->scope(), RefineSession::LayerScope);     // the encoders stay on the layer
+    float pan = 0.0f, tilt = 0.0f;
+    QVERIFY(e->session()->pendingPosition(m_spots.at(1), pan, tilt));
+    QVERIFY2(qAbs(tilt - 138.0f) < 0.05f, qPrintable(QString::number(tilt)));
+    QVERIFY(!e->session()->pendingPosition(m_spots.at(0), pan, tilt));
+    QVERIFY2(e->record(&why), qPrintable(why));
+    const Cue *c = st->cue(m_cue);
+    QCOMPARE(c->layers.size(), 2);
+    QCOMPARE(c->layers.at(1).parent, m_layer);
+    QCOMPARE(c->layers.at(1).target.fixtures, QList<quint32>({ m_spots.at(1) }));
+    QCOMPARE(m_doc->palette(c->layers.at(1).look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 270, 138 }));
+    QCOMPARE(c->layers.first().look(KeyPosition)->palettes, QList<quint32>({ m_position }));
+
+    // No light picked: the whole layer.
+    QVERIFY(e->aim(ShowTree::invalidId(), 2.0f, 0.0f));
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 272, 135 }));
+    e->drop();
+}
+
 void RefineSession_Test::aBoardUpdatesWhereTheCueTracksFrom()
 {
     ShowTreeController *st = m_doc->showTree();

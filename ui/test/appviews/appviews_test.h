@@ -45,6 +45,7 @@ private slots:
 
     /** Picking a view from the View menu switches to it even when an earlier
      *  tab has been detached and every index after it has shifted. */
+    void moveOnThePlotOpensTheStudioRecording();
     void jumpingToADockedViewSurvivesAnEarlierDetach();
 
     /** Picking a view that is ALREADY detached brings its own window forward
@@ -73,6 +74,7 @@ private slots:
     void theShowTreeSaysItHoldsCuesAndHits();
     /** Q68: Window ▸ Effects is Build ▸ Effects; no Effects window. */
     void windowEffectsIsBuildEffects();
+    void recordAsACueNeedsTheShowTree();
     void withBuildHiddenItsJumpsLandInTheShowTree();
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();
@@ -163,6 +165,7 @@ private slots:
      *  Show Tree (or saved by qlcconsole) in qlcconsole; a new show in
      *  qlcconsole. */
     void aShowWithoutAViewOpensInItsDefault();
+    void aNarrowWindowKeepsTheTabsNames();
     void theTabBarDefaultsPerView();
     void aCustomTabSetRoundTripsThroughTheShow();
     void runAndConnectionsCantBeUnchecked();   // and every other box works from a click
@@ -212,7 +215,8 @@ private slots:
     /** Q293: a right-click on the footer shows or hides a chip, the same
      *  setting Settings ▸ Appearance shows; a chip whose feature is off for
      *  the show is greyed in both. */
-    void rightClickingTheFooterTogglesAChip();
+    void rightClickingAFooterItemHidesIt();
+    void viewFooterSaysWhatHasNothingToShow();
     /** Q293 pictures (QLC_SHOT_DIR): Tabs & Features over the window and the
      *  footer's right-click menu, at three sizes. */
     void tabsAndFeaturesShots();
@@ -220,6 +224,16 @@ private slots:
     /** File ▸ Upgrade This Show… on a Classic show: offered (once) the
      *  qlcconsole view, as a quiet line with a button. */
     void upgradingAClassicShowOffersTheConsoleView();
+    /** Save As from a .qxw to a .qlcc in Classic QLC+ says so and offers
+     *  the qlcconsole view, once each save, never switching by itself; not
+     *  .qxw to .qxw, not in the qlcconsole view, not over a line already up. */
+    void savingAQlcShowAsQlccOffersTheConsoleView();
+    /** What changed, in five steps: after the switch, once on a computer,
+     *  marking tabs that are on the bar; gone in Operate, unseen; not with
+     *  Tips off; never changes the show. The Help page shows it again. */
+    void theConversionTourShowsOnce();
+    /** Pictures of both (CONVERSION_SHOTS=dir): the Sample show, dark. */
+    void conversionShots();
     /** P45: Classic QLC+ with Show Tree content on the Virtual Console (a
      *  Cue Runner, a button on a Show Tree list): a footer line and a button
      *  to the qlcconsole view; none without such content or in another
@@ -314,7 +328,8 @@ private slots:
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit
      *  off) until it's given; "Open in Operate" opens the saved show there. */
     void aPinKeepsTheShowInOperate();
-    void operateLandsOnTheRunTab();
+    void aPinAloneNeverHoldsTheShowInOperate();
+    void operateStaysOnTheTabInFront();
     void operateOffersBeforeTheHouseOpensFirst();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button
      *  goes through the show's PIN. */
@@ -344,6 +359,7 @@ private slots:
     void aHandoutResetsToItself();
     /** A Teaching show asks before its patch changes; others do not */
     void teachingAsksBeforePatchChanges();
+    void aLockedShowAsksBeforePatchChanges();
     /** Save As ⇧⌘S and Quit ⌘Q on every platform, owned by nothing else;
      *  Undo/Redo show the tabs' keys without binding them (so they never
      *  fire twice); Settings… is called that everywhere. */
@@ -368,11 +384,22 @@ private slots:
      *  window: it duplicates the cue (Dump DMX's Ctrl+D made it ambiguous,
      *  and neither fired). Nothing selected: Dump DMX has the key. */
     void ctrlDOnTheShowTreeDuplicates();
-    /** Bench 060b R2.1: on the Shows page Cmd/Ctrl+D (New video), E (New
-     *  sequence), A (New audio) and N (Add a track, not File ▸ New) act; a
-     *  text field there keeps Cmd/Ctrl+A for Select All, and the Show Tree
-     *  keeps its Cmd/Ctrl+D. */
+    /** Bench 060b R2.1: on the Shows page Cmd/Ctrl+E (New sequence), N (Add
+     *  a track, not File ▸ New) and D (Duplicate, on the whole page) act; New
+     *  video and New audio have no key; a text field there keeps Cmd/Ctrl+A
+     *  for Select All, and the Show Tree keeps its Cmd/Ctrl+D. */
     void theShowsPagesAddKeysActThereOnly();
+    /** Cmd/Ctrl+N on every tab makes that tab's own thing (cue, fixture,
+     *  universe, track, scene, button, target position), wherever the focus
+     *  is; Run and Simple Desk say there is nothing; never a new show. */
+    void shiftCmdCommaOpensShowSettings();
+    void cmdNMakesTheTabsOwnThing();
+    /** Shift+Cmd/Ctrl+N is File ▸ New on every tab, and asks before it
+     *  closes a show, a saved one too. */
+    void newShowAlwaysAsksFirst();
+    /** On the Timeline page a real Cmd/Ctrl+A selects every clip, with the
+     *  timeline focused and from the Functions list beside it. */
+    void cmdASelectsEveryClipOnTheTimeline();
     /** WF1-A: Cmd/Ctrl+D in Build's Palettes, Effects and Scenes lists
      *  duplicates the selection; Cmd/Ctrl+C then V in Effects copies the
      *  effect (it copied the outline's scene). */
@@ -399,6 +426,13 @@ private slots:
     void aPmjOverlayHearsOnlyItsOwnBoard();
     void aPmjControlTheDeskHasIsNotAlsoThePmjs();
     void aPmjFaderOrEncoderInOperateEditsNothing();
+    /** 2026-12-23: an error line was lost while the X-Touch came back. The
+     *  key it refused, and the board that came back silent, stay through a
+     *  board's routine lines until seen; Recent messages lists them. */
+    void aProblemOutlivesABoardComingBack();
+    /** Words in the footer never squeeze the "Stage:" chip to its icon, and
+     *  every chip is as it was once they have gone. */
+    void aFooterMessageLeavesTheStageChipReadable();
     void masterMoveKeepsShowLamps();
     /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
      *  the double-GO guard), and leave a key the show learned to the show. */
@@ -419,6 +453,14 @@ private slots:
     void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
+
+    /** Every stage in File ▸ New from Template: no output, its lights the
+     *  app's own definitions at addresses of their own, all in groups, none a
+     *  hazard, movers that reach every target; and each group takes a colour
+     *  and a level in a first cue. Near the end: it loads the app's own fixture
+     *  definitions, which the tests before it run without. */
+    void everyTemplateOpensSafeAndComplete_data();
+    void everyTemplateOpensSafeAndComplete();
 
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)

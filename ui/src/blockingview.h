@@ -19,6 +19,7 @@
 #define BLOCKINGVIEW_H
 
 #include <QObject>
+#include <QList>
 #include <climits>
 #include "qlcui_export.h"
 
@@ -44,8 +45,16 @@ public:
     /** The blocking the views show now. */
     quint32 blocking() const { return m_blocking; }
     QString blockingName() const;
-    /** A drag on the plot edits a blocking set, not Default. */
-    bool editsSet() const { return m_blocking != 0; }
+    /** A drag on the plot edits a blocking set, picked by hand. With the cue
+     *  in edit shown it never does: it moves homes, or is recorded in the
+     *  cue (ShowTreeController::isRecordingMoves()). */
+    bool editsSet() const { return m_pick != followCue() && m_blocking != 0; }
+    /** The cue a drag is recorded in (Record Moves in Cue), else invalid. */
+    quint32 movesCue() const;
+    /** Back to where a drag moves homes: Record Moves in Cue off, no set. */
+    void done();
+    /** The targets selected on the plot: the banner counts their cues. */
+    void setSelectedTargets(const QList<quint32> &ids);
 
     /** "Save Positions as Blocking...": a new set @p name holding where
      *  every target stands in blocking @p from now (a copy of its
@@ -54,15 +63,17 @@ public:
     /** The menu/button text, the same everywhere. */
     static QString saveActionText();
 
-    /** "Moving targets in: Apron number" (empty in Default). */
-    QString bannerText() const;
+    /** What a drag changes when that isn't the targets' homes, else empty:
+     *  "RECORDING MOVES IN 1.1.2 Solo Start: changes 16 cues, ...", "Moving
+     *  targets in: Apron number". */
+    QString bannerText() const { return m_banner; }
 
 public slots:
     /** Work it out again (a cue picked, a set renamed, the mode). */
     void refresh();
 
 signals:
-    /** blocking() or its name changed: views redraw their targets. */
+    /** blocking(), its name or the banner changed: views redraw. */
     void changed();
 
 private:
@@ -71,6 +82,9 @@ private:
     quint32 m_pick = followCue();
     quint32 m_blocking = 0;
     QString m_name;
+    QString m_banner;
+    QList<quint32> m_selected;
+    QString makeBanner() const;
 };
 
 #endif // BLOCKINGVIEW_H

@@ -31,9 +31,25 @@ private slots:
     void areaAndLineShapesChangePerBlocking();
     void theFollowSpotFollowsTheBlockedPosition();
     void theFollowSpotStickMovesTheLiveBlocking();
+    /** A new show's follow-spot cue starts on its own subject, not where
+     *  the last show's beam was left (Hold Last Position is per show). */
+    void aNewShowsFollowSpotStartsOnItsOwnSubject();
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();
+    /** Moves in a cue: recorded for that cue on, never before it. */
+    void aRecordedMoveChangesThatCueAndTheOnesAfter();
+    void aSharedSetIsCopiedForTheCueRecorded();
+    void sendingHomeAndDeletingAMove();
+    void movingTheHomeLeavesRecordedPlaces();
+    void recordingEndsWithItsCueAndDesign();
+    void theStickInDesignMovesTheHomeUnlessRecording();
+    /** A board's fader on a move: tried part way, never in the show. */
+    void aMoveIsTriedPartWayInThePreviewOnly();
+    void aHitOverACueKeepsItsRecordedMoves();
+    void theLayersAimedAtATarget();
+    /** The stage areas and the show's marks: a move goes to one by name. */
+    void aMoveGoesToAPointByName();
 
 private:
     Doc *m_doc = nullptr;

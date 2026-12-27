@@ -48,8 +48,10 @@
 #include "virtualconsole.h"
 #include "inputpatch.h"
 #include "vcwidget.h"
+#include "controlmap.h"
 #include "doc.h"
 #include "apputil.h"
+#include "showlevel.h"
 
 #define GRID_RESOLUTION 5
 
@@ -153,6 +155,7 @@ QString VCWidget::typeToString(int type)
         case ClockWidget: return QString(tr("Clock"));
         case ShowControlWidget: return QString(tr("Show control"));
         case CueRunnerWidget: return QString(tr("Cue Runner"));
+        case HazardsWidget: return QString(tr("Hazards"));
         case UnknownWidget:
         default:
              return QString(tr("Unknown"));
@@ -177,6 +180,7 @@ QIcon VCWidget::typeToIcon(int type)
         case ClockWidget: return QIcon(":/clock.png");
         case ShowControlWidget: return QIcon(":/show.png");
         case CueRunnerWidget: return QIcon(":/chaser.png");
+        case HazardsWidget: return QIcon(":/laser.svg");
         case UnknownWidget:
         default:
              return QIcon(":/virtualconsole.png");
@@ -260,13 +264,7 @@ bool VCWidget::copyFrom(const VCWidget* widget)
     {
         it.next();
         quint8 id = it.key();
-        QSharedPointer<QLCInputSource> src(new QLCInputSource(it.value()->universe(), it.value()->channel()));
-        src->setFeedbackValue(QLCInputFeedback::LowerValue, it.value()->feedbackValue(QLCInputFeedback::LowerValue));
-        src->setFeedbackValue(QLCInputFeedback::UpperValue, it.value()->feedbackValue(QLCInputFeedback::UpperValue));
-        src->setFeedbackValue(QLCInputFeedback::MonitorValue, it.value()->feedbackValue(QLCInputFeedback::MonitorValue));
-        src->setFeedbackExtraParams(QLCInputFeedback::LowerValue, it.value()->feedbackExtraParams(QLCInputFeedback::LowerValue));
-        src->setFeedbackExtraParams(QLCInputFeedback::UpperValue, it.value()->feedbackExtraParams(QLCInputFeedback::UpperValue));
-        src->setFeedbackExtraParams(QLCInputFeedback::MonitorValue, it.value()->feedbackExtraParams(QLCInputFeedback::MonitorValue));
+        QSharedPointer<QLCInputSource> src(it.value()->createCopy());
         setInputSource(src, id);
     }
 
@@ -599,6 +597,13 @@ bool VCWidget::checkInputSource(quint32 universe, quint32 channel,
 
 void VCWidget::setInputSource(QSharedPointer<QLCInputSource> const& source, quint8 id)
 {
+    // A control a widget listens to is no hit button while it does (HitButtons).
+    if (ControlMap *map = m_doc->controlMap())
+    {
+        map->queueHitKeys();
+        connect(this, &QObject::destroyed, map, &ControlMap::queueHitKeys, Qt::UniqueConnection);
+    }
+
     // Connect when the first valid input source is set
     if (m_inputs.isEmpty() == true && !source.isNull() && source->isValid() == true)
     {
@@ -1438,6 +1443,15 @@ void VCWidget::mousePressEvent(QMouseEvent* e)
         return;
     }
 
+    /* At Student the console is pressed in Operate, not built: a click in
+       Design says so, with the switch, and selects nothing. */
+    if (!ShowLevel::shown(QStringLiteral("vc.design")))
+    {
+        if (e->button() == Qt::LeftButton || e->button() == Qt::RightButton)
+            ShowLevel::instance()->offer(QStringLiteral("vc.design"));
+        return;
+    }
+
     /* Perform widget de/selection in virtualconsole's selection buffer */
     handleWidgetSelection(e);
 
@@ -1525,6 +1539,8 @@ void VCWidget::mouseReleaseEvent(QMouseEvent* e)
 
 void VCWidget::mouseDoubleClickEvent(QMouseEvent* e)
 {
+    if (mode() == Doc::Design && !ShowLevel::shown(QStringLiteral("vc.design")))
+        return;     // the press already said the level
     if (mode() == Doc::Design)
         editProperties();
     else

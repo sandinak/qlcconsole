@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "MIDI Keys";
     effect.description = "Fixtures light as keys when you play MIDI notes";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "WLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["midi"];

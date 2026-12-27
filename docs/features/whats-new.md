@@ -4,6 +4,47 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.1 (December 2026)
+
+A fix release: update before your next show.
+
+- **The Rig Overview no longer uses more and more memory, or crashes,** on a
+  show with WLED props.
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later they could move the wrong light, or none.
+- **Fixture groups:** a new group never takes a deleted group's number, and a
+  light that joins or leaves a group is right in every cue at once.
+- **Space in the Run tab's Cue # box is no longer a GO.** See
+  [Show Tree](show-tree.md).
+- **Show Review stops a show whose hazard key can't be pressed,** and names
+  the key. See [Show Review](show-review.md).
+- **The curtain line and number line stay under Stage** on the plot. See
+  [Lighting Studio](lighting-studio.md).
+
+## 0.6.0 (December 2026)
+
+- **Spotters on phones.** A hazard can need several spotters, and each holds
+  it from their own phone, paired by a QR code. See
+  [Spotters on phones](fixture-manager.md#spotters-on-phones).
+- **Control Surfaces in one window.** **Control ▸ Control Surfaces…** lists
+  every board, desk and game pad with its map, set-up and Board Log, and each
+  board is drawn as it is built. See [Control surfaces](control-surfaces.md).
+- **The Shows timeline keeps a song's own tempo,** plays cue lists and video,
+  and its markers can stop the show or follow a cue. **Rehearse** scores your
+  calling of each cue. See [Shows](shows.md).
+- **Show safety in Operate:** a double-click on a cue only puts it on
+  standby, **Stop** takes two presses, a held GO key is one GO, and leaving
+  Operate mid-show keeps the show running unless you say otherwise.
+- **Not on Stage:** take a performer off the stage for a cue, and Show Review
+  warns when a look still aims at them. See
+  [Stage targets](stage-targets.md).
+- **Sub GO fires a cue's hits** when it has no sub-cues, and you choose which.
+- **Record as a Cue** on a scene's right-click menu makes a cue that plays it.
+- **Levels:** Student, Standard and Advanced trim the app to what you need.
+  See [Levels](getting-started.md#levels).
+- **The footer and menus are readable on every theme,** in macOS Light and
+  Dark.
+
 ## 0.5.2 (November 2026)
 
 - **Lightning Spread**, a new effect: **One Burst** blasts out from the
@@ -127,7 +168,7 @@ This section covers 0.4.5 through 0.4.12.
   Operate. In Design, Blind, the Workbench, previews and Test buttons it
   stays off, and the emergency stop cuts it at once. See [Output
   rules](fixture-manager.md#output-rules).
-- **The Workbench opens Blind in Operate.** What you load there stays off
+- **The Workbench opens off the stage in Operate.** What you load there stays off
   the stage until **Play Live**.
 - **Two GOs a moment apart play one cue.** See [Two GOs at
   once](show-control.md#two-gos-at-once).
@@ -296,8 +337,9 @@ This section covers 0.4.5 through 0.4.12.
   Position at the pointer). See [New here](show-tree.md#new-here).
 - **Effect rows read as names**: **Follow Mode: Hold Last Position**, with
   the full sentence as the tooltip.
-- **Build's Workbench points to where a look is recorded**: under Play, a
-  grey line, **Record it as a cue in the Show Tree ▸**.
+- **Build's Workbench has a way to a cue for a look**: under Play. It is now
+  the button **Record as a Cue**, which makes a cue that plays the look
+  ([the Workbench](build.md#the-workbench)).
 
 ### WLED
 
@@ -461,7 +503,7 @@ This section covers 0.4.5 through 0.4.12.
 ### A home for QLC+ 4 users
 
 - **Coming from QLC+ 4**, a help page for QLC+ 4.x users: what stays the
-  same, what's better, moving a show over and going back, each old
+  same, what qlcconsole adds, moving a show over and going back, each old
   workflow beside its new one, and what's different. See [Coming from
   QLC+ 4](coming-from-qlc4.md).
 - **Save As offers .qxw.** **QLC+ 4 Workspaces** is a type in Save As,
@@ -605,10 +647,8 @@ their house lights, relays and subs.
 - **One Mode column.** The channel count is in the Mode when its name
   doesn't say it ("Open + Fly (2 ch)").
 - **Labels on tape.** Right-click a row → **Print Label…**: "Spot 3 D101"
-  (a template you can change) on 12 mm (½ in) or 24 mm (1 in) tape, printed through the
-  system's print dialog — with a preset for the **Brother PT-P710BT** —
-  or saved as a PDF. A PT-P710BT set up on the Mac is found and picked
-  when you haven't chosen a stock. See [The patch list](fixture-manager.md#the-patch-list).
+  (a template you can change) on 12 mm (½ in) or 24 mm (1 in) tape, printed
+  or saved as a PDF, with a preset for the **Brother PT-P710BT**. See [The patch list](fixture-manager.md#the-patch-list).
 - **What's missing stands out.** A fixture not patched yet is highlighted
   amber in the list: **— not patched**.
 
@@ -1377,7 +1417,7 @@ their house lights, relays and subs.
   **Spread, Grouping and Cross** rows of their own. Rename a row in place
   with **Return**, copy and paste cues with **⌘C / ⌘V**, and type **`help`**
   in the command line for every word with examples. See
-  [Group sets](show-tree.md#group-sets), [Child layers](show-tree.md#child-layers),
+  [Several groups as one](show-tree.md#several-groups-as-one), [Child layers](show-tree.md#child-layers),
   [Line aims](show-tree.md#line-aims) and [Help](show-tree.md#help).
 - **Show Tree: Library | Tree | Editor, and adding without dragging.** The
   Library is on the left now, beside the tree. **Return** or a double-click
@@ -1455,7 +1495,7 @@ their house lights, relays and subs.
   head type for each fixture, in a folder. The groups are listed — names,
   head counts, layout — before any is made. It replaces the two separate
   items. See
-  [Create Group(s) from Selection](fixture-manager.md#create-fixture-group-from-selection).
+  [New Fixture Group from Selection](fixture-manager.md#new-fixture-group-from-selection).
 
 ### Effects
 

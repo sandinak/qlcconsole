@@ -40,7 +40,10 @@
 class ZoneItem final : public QGraphicsItem
 {
 public:
-    enum Role { Zone, ScanWindow };
+    /** Zone: a no-light zone. ScanWindow: where a fixed laser's window
+     *  lands. House: a house area (a floor of the house off the deck's
+     *  height), dragged and edited like a zone. */
+    enum Role { Zone, ScanWindow, House };
 
     /** @p outline in scene pixels; @p id the zone's id (or the laser's fixture id). */
     ZoneItem(Role role, quint32 id, const QPolygonF &outline, const QString &label,
@@ -51,7 +54,7 @@ public:
     QPolygonF outline() const { return m_outline; }
     bool contains(const QPointF &scenePos) const override;
     /** Whether @a scenePos is on the zone's outline (within @a tol pixels) or
-     *  on its centre handle: where a drag takes hold. Only a Zone grabs. */
+     *  on its centre handle: where a drag takes hold. A Zone and a House grab. */
     bool grabAt(const QPointF &scenePos, qreal tol) const;
     /** The centre handle's rectangle, in scene pixels. */
     QRectF handleRect() const;

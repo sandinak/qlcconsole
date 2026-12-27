@@ -64,7 +64,7 @@ int ShowControlListener::oscPort()
 
 bool ShowControlListener::mscEnabled()
 {
-    // Windows (board Q257): off, and not turned on.
+    // Where it is turned off (board Q257): off, and not turned on.
     if (!PadRun::padRunSupported())
         return false;
     // On: MSC only arrives on a MIDI input someone patched.

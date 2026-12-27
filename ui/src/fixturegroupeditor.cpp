@@ -45,6 +45,8 @@
 #include <QDrag>
 #include <QTimer>
 #include <QSignalBlocker>
+#include <QScopedValueRollback>
+#include <algorithm>
 #include <climits>
 
 #include "fixturegroupeditor.h"
@@ -59,6 +61,8 @@
 #include "qlcchannel.h"
 #include "doc.h"
 #include "itemicons.h"
+#include "focusmenu.h"
+#include "contextmenus.h"
 
 // A short tag for what THIS ONE head actually emits -- "RGB"/"RGBW"/"W"/
 // "Wheel" -- so a grid cell reads as more than just "some head of this
@@ -237,6 +241,30 @@ FixtureGroupEditor::FixtureGroupEditor(FixtureGroup* grp, Doc* doc, QWidget* par
                                  "Grand Master (positions and colours are left alone)."));
     m_masterCheck->setChecked(m_grp->hasMaster());
     horizontalLayout->addWidget(m_masterCheck);
+
+    // Which way effects on it run: as its lights stand, or by its grid.
+    QLabel *viewLabel = new QLabel(tr("Effects run across:"), this);
+    QHBoxLayout *viewRow = new QHBoxLayout;
+    viewRow->addWidget(viewLabel);
+    m_viewCombo = new QComboBox(this);
+    m_viewCombo->setObjectName(QStringLiteral("fgEffectsAcross"));
+    m_viewCombo->setToolTip(GroupEdits::viewTip());
+    viewRow->addWidget(m_viewCombo);
+    viewRow->addStretch();
+    gridLayout->addLayout(viewRow, gridLayout->rowCount(), 0, 1, gridLayout->columnCount());
+    auto showView = [this]() {
+        const QSignalBlocker block(m_viewCombo);
+        m_viewCombo->clear();
+        for (FixtureGroup::PlotView v : GroupEdits::views(m_grp->plotView()))
+            m_viewCombo->addItem(GroupEdits::viewName(v), int(v));
+        m_viewCombo->setCurrentIndex(qMax(0, m_viewCombo->findData(int(m_grp->plotView()))));
+    };
+    showView();
+    connect(m_grp, &FixtureGroup::changed, m_viewCombo, showView);
+    connect(m_viewCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int at) {
+        m_grp->setPlotView(FixtureGroup::PlotView(m_viewCombo->itemData(at).toInt()));
+        m_doc->setModified();
+    });
     connect(m_masterCheck, &QCheckBox::toggled, this, [this](bool on) {
         m_grp->setMaster(on);
     });
@@ -676,6 +704,9 @@ void FixtureGroupEditor::slotRemoveFixtureClicked()
         pts << QLCPoint(m_column, m_row);
     if (pts.isEmpty())
         return;
+    if (std::any_of(pts.begin(), pts.end(), [this](const QLCPoint &p) { return m_grp->head(p).isValid(); })
+        && !GroupEdits::confirmTakingOut(m_doc, m_grp->id(), this))
+        return;
 
     beginEdit();
     bool removed = false;
@@ -683,7 +714,10 @@ void FixtureGroupEditor::slotRemoveFixtureClicked()
         if (m_grp->resignHead(p))
             removed = true;
     if (removed)
+    {
+        const QScopedValueRollback<bool> asked(m_removing, true);
         endEdit();
+    }
     else
         cancelEdit();
 }
@@ -802,49 +836,96 @@ void FixtureGroupEditor::addFixtureHeads(Qt::ArrowType direction)
     }
 }
 
+void FixtureGroupEditor::fillCellMenu(QMenu *out, const QLCPoint &pt)
+{
+    const GroupHead gh = m_grp->head(pt);
+    if (gh.isValid() == false)
+        return; // empty cell
+
+    // The fixtures of the cells picked, the clicked one first.
+    QList<quint32> fixtures = { gh.fxi };
+    int heads = 0;
+    foreach (QTableWidgetItem *item, m_table->selectedItems())
+    {
+        const GroupHead h = m_grp->head(QLCPoint(item->column(), item->row()));
+        if (h.isValid() == false)
+            continue;
+        heads++;
+        if (fixtures.contains(h.fxi) == false)
+            fixtures << h.fxi;
+    }
+
+    out->setToolTipsVisible(true);
+    ContextMenu menu(out);
+    auto moves = [this, &menu](const QString &title, const QString &name, const QList<QLCPoint> &pts) {
+        QMenu *sub = menu.addMenu(ContextMenu::Place, title, name);
+        const QList<QPair<QString, QPoint> > ways = { { tr("Up"), QPoint(0, -1) }, { tr("Down"), QPoint(0, 1) },
+                                                      { tr("Left"), QPoint(-1, 0) }, { tr("Right"), QPoint(1, 0) } };
+        for (const auto &w : ways)
+        {
+            const QPoint d = w.second;
+            QAction *a = sub->addAction(w.first, this, [this, pts, d]() { moveHeads(pts, d.x(), d.y()); });
+            FocusMenu::setAvailable(a, canMoveHeads(pts, d.x(), d.y())
+                                           ? QString() : tr("Another head, or the edge, is in the way"), QString());
+        }
+    };
+    // Every head of the fixtures, as one block.
+    const Fixture *fxi = m_doc->fixture(gh.fxi);
+    moves(fixtures.size() > 1 ? tr("Move %1 Fixtures").arg(fixtures.size())
+                              : tr("Move “%1”").arg(fxi != NULL ? fxi->name() : tr("Fixture")),
+          QStringLiteral("headLayoutMove"),
+          headsWhere([this, fixtures](const QLCPoint &p) { return fixtures.contains(m_grp->head(p).fxi); }));
+    // The group added as a block that this cell belongs to.
+    if (const quint32 sg = m_grp->headSubGroup(pt))
+        moves(tr("Move Block"), QStringLiteral("headLayoutMoveBlock"),
+              headsWhere([this, sg](const QLCPoint &p) { return m_grp->headSubGroup(p) == sg; }));
+
+    menu.addRemoval(heads > 1 ? tr("Remove %1 Heads from Group").arg(heads) : tr("Remove Head from Group"),
+                    [this]() { slotRemoveFixtureClicked(); }, QStringLiteral("headLayoutRemove"));
+
+    // Then the fixtures' own menu, as everywhere (docs/design/CONTEXT_MENUS.md).
+    ContextMenus::RigPlace place;
+    place.parent = this;
+    place.changed = [this]() { updateTable(); };
+    place.selectable = m_grp->fixtureList();
+    place.selectFixtures = [this](const QList<quint32> &ids) {
+        m_table->clearSelection();
+        for (const QLCPoint &p : headsWhere([this, ids](const QLCPoint &at) { return ids.contains(m_grp->head(at).fxi); }))
+            if (QTableWidgetItem *item = m_table->item(p.y(), p.x()))
+                item->setSelected(true);
+    };
+    ContextMenus::fixture(menu, m_doc, fixtures, place);
+    menu.finish();
+}
+
+QList<QLCPoint> FixtureGroupEditor::headsWhere(const std::function<bool(const QLCPoint &)> &is) const
+{
+    QList<QLCPoint> pts;
+    const QMap<QLCPoint, GroupHead> heads = m_grp->headsMap();
+    for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+        if (is(it.key()))
+            pts << it.key();
+    return pts;
+}
+
 void FixtureGroupEditor::slotTableContextMenu(const QPoint &pos)
 {
     const QModelIndex idx = m_table->indexAt(pos);
     if (idx.isValid() == false)
         return;
-    const QLCPoint pt(idx.column(), idx.row());
-    const GroupHead gh = m_grp->head(pt);
-    if (gh.isValid() == false)
-        return; // empty cell
-
-    const quint32 sg = m_grp->headSubGroup(pt);
-    const Fixture *fxi = m_doc->fixture(gh.fxi);
-
-    QMenu menu(this);
-
-    // Whole-fixture move: shifts every head of this fixture as one block.
-    const QString fxName = (fxi != NULL) ? fxi->name() : tr("fixture");
-    QAction *fUp    = menu.addAction(tr("Move %1 Up").arg(fxName));
-    QAction *fDown  = menu.addAction(tr("Move %1 Down").arg(fxName));
-    QAction *fLeft  = menu.addAction(tr("Move %1 Left").arg(fxName));
-    QAction *fRight = menu.addAction(tr("Move %1 Right").arg(fxName));
-
-    // Sub-group move (only when this cell belongs to a pasted block).
-    QAction *up = NULL, *down = NULL, *left = NULL, *right = NULL;
-    if (sg != 0)
+    // A cell outside the selection: that one alone, as in every list.
+    if (m_table->selectionModel()->isSelected(idx) == false)
     {
-        menu.addSeparator();
-        up    = menu.addAction(tr("Move Sub-group Up"));
-        down  = menu.addAction(tr("Move Sub-group Down"));
-        left  = menu.addAction(tr("Move Sub-group Left"));
-        right = menu.addAction(tr("Move Sub-group Right"));
+        m_table->setCurrentCell(idx.row(), idx.column(), QItemSelectionModel::ClearAndSelect);
+        slotCellActivated(idx.row(), idx.column());
     }
-
-    QAction *c = menu.exec(m_table->viewport()->mapToGlobal(pos));
-    if (c == NULL)            return;
-    else if (c == fUp)        moveFixture(gh.fxi, 0, -1);
-    else if (c == fDown)      moveFixture(gh.fxi, 0, 1);
-    else if (c == fLeft)      moveFixture(gh.fxi, -1, 0);
-    else if (c == fRight)     moveFixture(gh.fxi, 1, 0);
-    else if (c == up)         moveSubGroup(sg, 0, -1);
-    else if (c == down)       moveSubGroup(sg, 0, 1);
-    else if (c == left)       moveSubGroup(sg, -1, 0);
-    else if (c == right)      moveSubGroup(sg, 1, 0);
+    QMenu *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    fillCellMenu(menu, QLCPoint(idx.column(), idx.row()));
+    if (menu->isEmpty())
+        delete menu;
+    else
+        menu->popup(m_table->viewport()->mapToGlobal(pos));
 }
 
 bool FixtureGroupEditor::canMoveHeads(const QList<QLCPoint>& pts, int dx, int dy) const
@@ -906,40 +987,11 @@ void FixtureGroupEditor::moveHeads(const QList<QLCPoint>& pts, int dx, int dy)
     endEdit();
 }
 
-void FixtureGroupEditor::moveSubGroup(quint32 sg, int dx, int dy)
-{
-    if (sg == 0)
-        return;
-
-    QList<QLCPoint> pts;
-    QMapIterator<QLCPoint, GroupHead> it(m_grp->headsMap());
-    while (it.hasNext())
-    {
-        it.next();
-        if (m_grp->headSubGroup(it.key()) == sg)
-            pts << it.key();
-    }
-    moveHeads(pts, dx, dy);
-}
-
-void FixtureGroupEditor::moveFixture(quint32 fxid, int dx, int dy)
-{
-    QList<QLCPoint> pts;
-    QMapIterator<QLCPoint, GroupHead> it(m_grp->headsMap());
-    while (it.hasNext())
-    {
-        it.next();
-        if (it.value().fxi == fxid)
-            pts << it.key();
-    }
-    moveHeads(pts, dx, dy);
-}
-
 void FixtureGroupEditor::slotAddGroupBlock()
 {
     // Pick another fixture group.
     QList<FixtureGroup*> others;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g != NULL && g->id() != m_grp->id())
             others.append(g);
     if (others.isEmpty())
@@ -1019,6 +1071,7 @@ void FixtureGroupEditor::pushUndo()
 void FixtureGroupEditor::beginEdit()
 {
     pushUndo();
+    m_adding.reset(new GroupEdits::Adding(m_doc, m_grp->id(), false));
     m_grp->blockSignals(true); // suppress the per-head changed() storm
 }
 
@@ -1029,10 +1082,32 @@ void FixtureGroupEditor::endEdit()
     if (m_doc != NULL)
         m_doc->setModified();
     updateTable();
+
+    const std::unique_ptr<GroupEdits::Adding> adding = std::move(m_adding);
+    /* A light dropped on another's cell takes its place: the one it put out
+       is asked about, as any other -- once the drop is over. */
+    if (m_doc != NULL && !m_undoStack.isEmpty())
+    {
+        const QList<GroupHead> now = m_grp->headList();
+        const QList<GroupHead> had = m_undoStack.last().heads.values();
+        const bool putOut = !m_removing
+            && std::any_of(had.begin(), had.end(), [&now](const GroupHead &gh) { return !now.contains(gh); });
+        if (putOut)
+        {
+            QTimer::singleShot(0, this, [this]() {
+                if (!GroupEdits::confirmTakingOut(m_doc, m_grp->id(), this))
+                    slotUndo();
+            });
+            return;
+        }
+    }
+    if (adding)
+        adding->said();
 }
 
 void FixtureGroupEditor::cancelEdit()
 {
+    m_adding.reset();
     m_grp->blockSignals(false);
     if (m_undoStack.isEmpty() == false)
         m_undoStack.removeLast();

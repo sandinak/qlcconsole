@@ -42,7 +42,11 @@ private slots:
     void aCycStretchesButDoesNotTurnAndAGroupTurnsAsOne();
     void groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach();
     void groupMenuIsGreyedWithTheReasonWhenALockStopsIt();
+    /** Studio Groups are Stage Groups: one group, with Edit in Studio */
+    void aStageGroupIsEditedInTheStudio();
     void ctrlGGroupsAtOnceAndPlotLayersSaysGroupNotFolder();
+    void theGroupMenuOffersTheRightKind();
+    void aPlotEditAsksBeforeItChangesACue();
     void theCanvasMenuHasGroupInPlaceOfGroupSelected();
     void aStudioCanvasOffersGroupForItsStructure();
     void theBoomTopHandleIsHiddenWhileLocked();

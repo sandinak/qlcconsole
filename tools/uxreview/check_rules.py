@@ -278,7 +278,7 @@ IMPERIAL_AFTER = re.compile(r"\s\([^)]*\b(?:in|ft)\b")
 
 
 # A product named by its size, as the app's own option text spells it.
-PRODUCT_NAMES = ("*62 mm roll",)
+PRODUCT_NAMES = ("*62 mm roll", "*12 mm TZe ")
 
 
 def help_length_hits(line, with_pos=False):

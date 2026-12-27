@@ -40,7 +40,7 @@ The app guides, it never fences. While a busk look lights what the running
 cue lights, the footer's Overrides chip says **Busking over cue 2.5**, and
 clicking it offers **Park Cue List** (stop the list, keep the
 look). Show Review's **VC-13** warns before the show: which busk look, which
-cue, which fixtures; **Go There** opens the cue. Light different fixtures
+cue, which fixtures; a double-click opens the cue. Light different fixtures
 with the busk look, or park the list when you busk, and the warning is
 gone. Nothing is blocked either way.
 
@@ -115,14 +115,11 @@ Two panes, left to right:
   stays selected, its folders stay open and it is scrolled to the middle.
   Right-click a row for the menu a fixture or group has
   everywhere ([one menu per kind](fixture-manager.md#right-click-menus)):
-  on a group **Edit Head Layout…**, **Locate**, [Output
-  Rules…](fixture-manager.md#output-rules), **Select All Similar** (the
-  [Fixture Manager's rule](fixture-manager.md#fixture-group-folders)),
-  **Move to Folder ▸** (a folder in use, or **New Folder…**), **Rename**
-  and **Delete Fixture Group…**; on a fixture **Fixture Properties…**,
-  **Locate**, **Why is this on?**, **Patch…**, **Output Rules…**, **Select
-  All Similar** and **Create Fixture Group from Selection…** (filed in the
-  folder it was made in). The section you pick is the one the tab opens on next
+  on a group **Fixture Group “DS1” ▸** (its head layout and folder) and **Its
+  12 Fixtures ▸**, on a fixture **Fixture Properties…**, **Fixture ▸** and
+  **Group ▸**; then on both **Use in Cue ▸**, **Locate**, **Output Rules…**,
+  **Park Here**, **Select ▸** and **Rename**
+  ([what each does](fixture-manager.md#lights-and-groups)). The section you pick is the one the tab opens on next
   time.
 - **Right — [the Workbench](#the-workbench)**: what is loaded, its layers,
   and the editor pane for the selected row. It is the same in every
@@ -154,7 +151,7 @@ Where you leave them is remembered.
 The bottom of the navigator is **the Library**: the Show Tree's very
 widget, lent to Build while this tab shows and handed back when you go to
 the Show Tree. It is one list, not a copy: the same groups, fixtures,
-group sets, palettes and functions, the same **Recent**, the same filter
+Stage Groups, palettes and functions, the same **Recent**, the same filter
 and the same **+ Palette**. A palette you used in Build is Recent in the
 Show Tree and the other way round.
 
@@ -238,11 +235,37 @@ holds, **Used in** (the collections, chaser steps and shows that play it),
 **Stop** / **Play**. Something the Show Tree made for its cues is marked so,
 with **Show in Show Tree**; it is changed there, not here.
 
-Under Play, while a look with something in it is loaded, a grey line says
-**Record it as a cue in the Show Tree ▸**. Click it and the Show Tree comes
-up with a cue selected and **Record** ready, so what is on stage becomes a new
-cue after it. It is not shown for an empty scene, and not for a cue (Record
-is beside it in the Show Tree).
+**Record as a Cue** (the button under Play, or right-click a scene in **Build
+▸ Scenes**, the **Functions** tab or the Library) makes a new cue in the Show
+Tree that plays the scene. The Show Tree opens with the new cue selected.
+
+- It goes after the cue selected in the Show Tree, or at the end of the cue list
+  or song section selected there. With none of these selected, it goes at the end
+  of the current production's main cue list. A show with no cue list gets its
+  first one.
+- The cue plays the scene itself, not a copy: change the scene later and the cue
+  follows. It is named after the scene and numbered as **+ Cue** would, and one
+  ⌘Z takes it out.
+- In a tracking list it behaves as any new cue: what tracks in from earlier cues
+  plays with the scene (on the same lights, the two mix), and the scene carries on
+  into the cues after it until a Block cue.
+- Making it doesn't change a running show. In Design the Workbench's preview
+  stops and the Show Tree previews the new cue, unless a cue list is running:
+  that keeps the stage, and **Play** previews the cue. In Operate, what you are
+  playing live goes on.
+- With the Workbench open in the Show Tree, it stays on what it has while you play
+  live or a cue list runs, in Design and in Operate:
+  - On a scene, the new cue is selected beside it. Double-click the cue to open it
+    in the Workbench. That ends Play Live, as clicking any other cue does.
+  - On a cue, that cue stays selected. Click the new one to open it. Recording
+    several in a row puts each straight after the selected cue, so the last one
+    made comes first.
+- In a view with no Show Tree (Classic QLC+) it is greyed.
+
+The button also takes a loaded collection, chaser or effect. It is not shown for
+an empty scene (the menu item is greyed) or for a cue. To freeze what is on
+stage instead, use the Show Tree's
+[Record](show-tree.md#record-and-duplicate).
 
 **Click a row** and the editor pane edits it, at full height:
 
@@ -388,10 +411,10 @@ holds it; **Play** (or loading something) plays again. Leaving the tab stops
 it. A **GO** (the Run tab, ⌘↩, OSC, MSC, the Virtual Console) holds it too,
 so the show plays alone: the header says **■ Held — GO took the stage**,
 loading something else keeps it off while the show runs, and **Play**
-previews over the show. In Operate mode what is loaded is **Blind**: the
-header says so in blue and nothing you change reaches the stage, which keeps
+previews over the show. In Operate mode what is loaded stays **off the stage**: the
+header says *Not on stage: Play Live puts it there* and nothing you change reaches the stage, which keeps
 the show. **Play Live** (one click, in the header) plays it on the stage and
-the footer says *LIVE · Workbench: name*; **Back to Blind** (the same
+the footer says *LIVE · Workbench: name*; **Take Off Stage** (the same
 button), loading something else, leaving the Workbench or switching to Design
 takes it off again. Play Live is still a preview for Show-only fixtures
 (lasers, foggers): they stay held; only the show's GO drives them.
@@ -481,22 +504,22 @@ reads it.
   of the group's spacing) is outlined in blue and offered the same way.
   Click the chip or press **Tab** to take it; **Esc**, ✕ or simply picking
   something else leaves the selection exactly as it is.
-- **Selection ▸** is on every right-click menu where fixtures are picked
+- **Use in Cue ▸** is on every right-click menu where fixtures are picked
   (the plot, the Studio views, the Fixture Manager, Fixtures & Groups, the
-  Workbench's target rows). It names the selection, then:
-  - **New Layer from Selection** — a new scene layer in the collection
+  Library). At its top is the cue, or the look, that is open; then:
+  - **New Cue Layer** — a new scene layer in the collection
     loaded (in a Show Tree cue, a layer of the cue's own), selected and
     ready to edit. Whole groups get a layer each, on the group itself (so
     it follows the group and uses its head layout); the fixtures left over
     get one more. One Undo takes it back. A scene loaded on its own is one
     layer, so this is greyed with the reason.
-  - **Add to Current Layer** — the selection added to the layer selected
+  - **Add to Cue Layer “Towers”** — the selection added to the layer selected
     in the Workbench (whole groups as groups). One Undo.
-  - then the menu's own selection items, such as **Create Fixture Group
-    from Selection…** on the plot and in Fixtures & Groups.
+  - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
+    found by number, name or song. You stay on the page you are on.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
-  *plot*, is now **New Map Layer from Selection…**.
+  *plot*, is now **Move to Plot Layer ▸ New Plot Layer from Selection…**.
 
 ## The outline
 
@@ -617,7 +640,7 @@ per collection.
 | **▣** | The scene sets raw channel values directly (a fixed fixture row shows how many). On the Workbench, a layer that plays as it is. |
 | **⇄** | It has a [transition](#transitions). |
 | **⏱** | Its effects keep time with a speed master. |
-| **◷** | A look with a fade of its own. |
+| **◷** | A look with a fade, delay or curve of its own. |
 | **also in n** | On the Workbench: a layer used in n other collections or chaser steps. |
 
 **Drag and drop.** The line over the outline (and over the Workbench's
@@ -630,7 +653,8 @@ layers) says what a drop will do before you let go.
 | a colour or dimmer row | an effect row | makes it that effect's own |
 | a palette (Build ▸ Palettes) | a scene, or a row in it | adds it: a base look, or above the look it was dropped on, or the effect's own if dropped on an effect |
 | a group or fixture | a scene | a dynamic or fixed target |
-| a group set (the Show Tree's, e.g. *Towers*) | a scene | adds its groups (*SL*, *SR*) as targets; the scene holds the groups, not the set |
+| a Stage Group (e.g. *Fountain SR*) | a scene | adds the lights it has now; the scene doesn't follow the plot |
+| an older show's group set (e.g. *Towers*) | a scene | adds its groups (*SL*, *SR*) as targets; the scene holds the groups, not the set |
 | a scene, collection or chaser | a folder; empty space | files it there; takes it out of its folder |
 | a scene, collection or chaser | the Workbench's layers | adds it to the collection loaded, as a layer |
 | scenes (or any function) | a chaser's row | appends them as its steps, in the order dragged |
@@ -650,7 +674,8 @@ Build ▸ Palettes, Chaser from Selection, a new scene in that folder, open or
 close everything under it. Under them, the row's own menu, the same as
 everywhere ([right-click menus](fixture-manager.md#right-click-menus)): a
 scene's **Open in Workbench**, **Assign to Control…** (in the Classic QLC+
-view only: elsewhere a control fires a cue, a cue list or a hit), **Used By ▸** (the
+view only: elsewhere a control fires a cue, a cue list or a hit), **Record
+as a Cue**, **Used By ▸** (the
 chasers and collections it is in), **Move to Folder ▸**, **Duplicate**,
 **Rename** and **Delete…**; a palette's **Edit Palette** to **Delete
 Palette…**.
@@ -661,10 +686,10 @@ folder. Each loads in the Workbench, ready to name (F2) and fill.
 
 ### New here
 
-**⇧⌘N** makes the next thing for where you are in Build. The **Edit** menu
-names it first, for example *New Scene in Act 1 (⇧⌘N)*.
+**⌘N** makes the next thing for where you are in Build. The **Edit** menu
+names it first, for example *New Scene in Act 1 (⌘N)*.
 
-| Where | ⇧⌘N makes |
+| Where | ⌘N makes |
 |---|---|
 | Scenes: a folder, or a scene in one | A new scene in that folder (nothing selected: at the top level), loaded, its name open to type |
 | The Workbench, a collection loaded | A new empty scene as a layer, as **+ Scene ▸ New Empty Scene** |
@@ -851,7 +876,7 @@ The editor shown depends on the selected look's palette type:
 
 | Type | What you get |
 |---|---|
-| **Color** | A color-wheel picker, a grid of **stage-colour swatches** (below), and six numbered sliders (1 R · 2 G · 3 B · 4 White · 5 Amber · 6 UV — matching a physical-fader numbering convention). Amber/UV only appear if your target fixtures actually have those emitters. Fixtures with a colour wheel or a colour ring add a **Wheel / ring** list: *Nearest to the colour* (each wheel and ring takes its slot nearest the colour), or a slot by name — a ring's chase, which no colour can pick. See [Colour rings](show-tree.md#colour-rings). |
+| **Color** | A color-wheel picker, a grid of **stage-colour swatches** (below), and six numbered sliders (1 R · 2 G · 3 B · 4 White · 5 Amber · 6 UV — matching a physical-fader numbering convention). Amber/UV only appear if your target fixtures actually have those emitters. Fixtures with a colour wheel or a colour ring add a **Wheel / ring** list: *Nearest to the colour* (each wheel and ring takes its slot nearest the colour), or a slot by name — a ring's chase, which no colour can pick. See [Colour rings](show-tree.md#colour-rings). **Gel or K** takes a gel number or a white's temperature; see [Gels and whites by temperature](#gels-and-whites-by-temperature). |
 | **Dimmer** | A gradient bar marked with the fixture's actual intensity capability regions (e.g. strobe bands), with a live capability-name readout. |
 | **Pan/Tilt** | An XY pad plus Home/Down/Front/Left/Right preset buttons — the same raw pan/tilt pair applied to every target, regardless of where it's physically rigged. |
 | **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. On an **Area**, the page shows how the lights cover it (a plan and *Covers 82% of Chorus*) and a **Point at the centre** tick. See [Stage Targets](stage-targets.md) and [Area targets](stage-targets.md#area-targets). |
@@ -873,6 +898,37 @@ line under the picker always names the nearest colour to the one chosen.
 (on RGB-only fixtures it plays as a deep violet). The same grid opens from
 every colour button elsewhere (palette editor, swatch buttons).
 
+### Gels and whites by temperature
+
+**Use it:** type a gel's number or a white's temperature in **Gel or K** on
+the colour page: `L201`, `Lee 201`, `R80`, `G480`, `E201` or `3200K`. The
+list under the field finds a gel by its name as you type (*lavender*). The
+look takes the gel's colour, is named after it (*L201 Full C.T. Blue*,
+*3200 K*) and remembers it.
+
+**Shape it:** **Swatch Book…** opens the books (Lee, Rosco, GAM, Rosco
+E-Colour+, about 950 gels) and **Whites by temperature** (2700 K to
+6500 K), each gel as a swatch with its number and name; search by either.
+
+**What the lights do with it:** each light makes the gel with the LEDs it
+has. An RGB par mixes it from red, green and blue; an RGBW, RGBA, RGBAW,
+RGBAL or six-colour head uses its white, amber, lime, cyan and indigo too,
+as bright as that head can make the colour, so a 3200 K white on an RGBA par
+uses its amber and a daylight white on an RGBW par its white LED. A gel's
+colour is what it makes of a **tungsten** lamp, as a gel on a conventional
+does (Full C.T. Blue is a daylight white, not a blue). A colour the LEDs
+can't reach (a deep Congo Blue on most pars) keeps its hue, as near as they
+come. A white-only head, a colour wheel and CMY take the swatch, as for any
+colour. Under the field a note says when the gel is a white (*about 5600 K*).
+
+Picking a colour with the picker, a swatch or the sliders afterwards makes it
+a plain colour again. **Tune it:** on the Show Tree command line,
+`Specials colour L201`, `Front colour 3200K` (one palette per gel, found
+again however it is typed).
+
+The gel data is the MIT-licensed `lighting_filters` dataset (measured under
+illuminant A); see `resources/colorfilters/GELS-LICENSE.txt`.
+
 The colour page never overlaps itself: if the panel is too narrow to hold the
 picker and sliders side by side, the sliders move under the picker, and if it
 is still too small the page scrolls.
@@ -880,7 +936,11 @@ is still too small the page scrolls.
 Every type except Effect also shows a per-look **Fade in / Fade out**
 override (leave at "step" to inherit the scene or chaser's own timing). A
 scene [transition](#transitions), when set, takes the place of the scene's
-fade.
+fade. **More Fade Settings ▸** beside it has the look's **Delay** (how long
+it waits before it fades in) and its **Curve** (Straight, Smooth, Ease in,
+Ease out, or the one of the cue that plays the scene); the number on the row
+is how many of the two are set. What they do:
+[Fade curves and delays](show-tree.md#fade-curves-and-delays).
 
 ### Formation palettes
 
@@ -971,7 +1031,7 @@ palette onto the look to keep it. With no look open it says "Not in a look".
 ![The effect browser](../images/programming-tab-effect-browser.png)
 
 1. **Search effects…** — every category at once.
-2. **The tabs**: Recent, Color, Dimmer, Position, Beam, Other, WLED.
+2. **The tabs**, by what an effect does: Recent, Color, Intensity, Pixels, Movement, Beam, Spread, Nature, Sound & MIDI, Lasers, RGB Matrix, Other, Tests, WLED. A tab only shows when it has an effect for the fixtures you are working on.
 3. **The effects**, each with a live preview; the one picked is playing.
 4. **What the picked effect does**, what it works with and its settings.
 5. **Done** keeps it; **Cancel** puts back what the look had.
@@ -1005,8 +1065,7 @@ names the effect, with **Change Effect…** to open the browser again:
   With none on, everything is listed; turn some on to list only those,
   from every tab. A **mine** mark shows an effect you saved on this
   computer; the palette mark shows one of the show's effect palettes.
-- Tabs: **Recent**, **Color**, **Dimmer**, **Position**, **Beam**, **Other**
-  and **WLED**. Recent is remembered between sessions.
+- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last, and only with **Show All Effects** on). Recent is remembered between sessions.
 - **The list fits the look's fixtures.** Once the look has fixtures or
   groups, the browser lists only the effects that run on them, in the tabs
   and in search: WLED's own effects, and the "WLED …" ports of them, only where a WLED device is among them,
@@ -1251,7 +1310,7 @@ It follows the app's global Design/Operate mode:
 - **Design mode**: what the Workbench has loaded plays live so you can see
   what you're building (**Stop** in its header holds it), and edits don't
   disturb a running show elsewhere.
-- **Operate mode**: what is loaded is Blind -- the stage keeps the show --
+- **Operate mode**: what is loaded stays off the stage, which keeps the show,
   until you click **Play Live**; the footer says *LIVE · Workbench* while it
   plays. Show-only fixtures (lasers, foggers) still wait for a GO.
 

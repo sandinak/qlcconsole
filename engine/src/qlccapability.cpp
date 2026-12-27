@@ -20,6 +20,7 @@
 
 #include <QCoreApplication>
 #include <QXmlStreamReader>
+#include <QRegularExpression>
 #include <QMetaEnum>
 #include <QString>
 #include <QDebug>
@@ -128,6 +129,62 @@ QLCCapability::PresetType QLCCapability::presetType() const
 /* please see
 https://github.com/mcallegari/qlcplus/wiki/Fixture-definition-presets
 when changing this function */
+/** Whether @p name says the effect @p word begins is running: not when it is
+ *  "no", "off", "open" or "closed". "Fast on, slow off" is one running. */
+static bool namesRunningEffect(const QString &name, const QString &word)
+{
+    const QString n = name.toLower().simplified();
+    if (n.contains(word) == false)
+        return false;
+
+    static const QRegularExpression no(QStringLiteral("\\b(no|non|without)\\b[^,/]*\\b(strob|puls)"
+                                                      "|\\b(strob|puls)\\w*:? no\\b"
+                                                      "|\\bstrob\\w* (open|closed?)$"));
+    if (no.match(n).hasMatch())
+        return false;
+
+    static const QRegularExpression off(QStringLiteral("\\boff\\b"));
+    static const QRegularExpression rate(QStringLiteral("\\b(slow|fast|speed)\\b"));
+    return off.match(n).hasMatch() == false || rate.match(n).hasMatch();
+}
+
+bool QLCCapability::isStrobe() const
+{
+    switch (m_preset)
+    {
+        case StrobeSlowToFast:
+        case StrobeFastToSlow:
+        case StrobeRandom:
+        case StrobeRandomSlowToFast:
+        case StrobeRandomFastToSlow:
+        case StrobeFrequency:
+        case StrobeFreqRange:
+            return true;
+        case ShutterOpen:
+        case ShutterClose:
+            return false;
+        default:
+            return namesRunningEffect(m_name, QStringLiteral("strob"));
+    }
+}
+
+bool QLCCapability::isPulse() const
+{
+    switch (m_preset)
+    {
+        case PulseSlowToFast:
+        case PulseFastToSlow:
+        case PulseFrequency:
+        case PulseFreqRange:
+            return true;
+        case ShutterOpen:
+        case ShutterClose:
+            return false;
+        default:
+            return namesRunningEffect(m_name, QStringLiteral("pulse"));
+    }
+}
+
 QString QLCCapability::presetUnits() const
 {
     switch (m_preset)

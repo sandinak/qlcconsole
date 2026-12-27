@@ -4,6 +4,9 @@
 > cue and tracked forward; drag on the plot edits the cue's blocking; every
 > view, Focus, coverage and Show Review use it. (user, 2026-11-03)
 
+Since 2026-12-24 a drag no longer edits the cue's blocking by itself:
+[Moves in a cue](#moves-in-a-cue-2026-12-24).
+
 Some numbers put the performers on the apron. With one position per target
 the only way to light them there was a second target and a second look.
 With blocking, looks keep aiming at the same targets and the targets move
@@ -58,6 +61,9 @@ target, in "Apron number" only the target's offset there. When the cue
 ends it glides back to where that blocking has it. A wand held by a
 person (`PixelPath::heldCentre`) follows the person's blocked place.
 
+In Design, for an Aim look open in the Workbench, the stick follows the
+rule of [Moves in a cue](#moves-in-a-cue-2026-12-24), as a drag does.
+
 ### Tracking
 
 `Cue::blocking`: invalid (unset) = what the cue before it in the list has; 0 =
@@ -72,6 +78,62 @@ per frame.
 Resolving is a hash lookup under the target's existing position mutex: no
 allocation per tick. The cue's resolved set is cached on its Collection at
 bake time.
+
+## Moves in a cue (2026-12-24)
+
+Asked for after a target dragged to rehome it changed 22 cues: "we need to
+make sure target movement is on purpose and not because we happen to be in a
+specific state", "might be something we just record for a cue and add it as a
+tracked set of information in the tree". Agreed with the user, 2026-12-24.
+
+- **A drag is for one thing at a time, and the plot says which**
+  (`MonitorGraphicsView::dragFor()`): the target's **home** (Default),
+  whichever cue is open; the **cue**, only while **Record Moves in Cue** is on;
+  a **set** picked by hand in Blocking ▾. When the open cue already moves the
+  target, a drag with nothing recording changes nothing and asks: its home, or
+  the cue. The same rule for a line's points (refused with a notice), a hand
+  prop dropped or given, and the stick on an Aim look in Design.
+- **Recording is not a place to be left in.** `setRecordingMoves()` holds the
+  cue it records in; another cue picked, that cue gone, Operate, another tab or
+  **Done** ends it. It is never saved. A set picked by hand ends the same ways.
+  The plot's lock holds homes, so a move can be recorded on a locked plot.
+- **Storage is unchanged**: moves are still blocking sets, so a show made
+  before plays the same. What is new is reading and editing one cue and one
+  target at a time (engine/src/showtreemoves.cpp):
+  - `cueTargetMoves(cue)`: the targets whose place differs from the cue
+    before (own), and those still away from home (tracked, with the cue that
+    moved them). A set named again further down the list is not a move.
+  - `recordTargetMoves(cue, states)`: changes that cue and those after it,
+    until a cue that moves the same target itself or is set to Default; its
+    sub-cues too. Never a cue before it. A set that other cues play as well is
+    copied, named after the cue; one nobody else plays is changed in place.
+    One Show Tree step, which the plot's Undo reaches too.
+  - A cue left with no moves goes back to tracking.
+- **A home moves alone** (`StageTarget::moveHome()`): sets hold offsets from
+  home, so each one that moves the target is changed by as much the other way,
+  and a recorded place stays where it was recorded. Not with a venue applied:
+  its fit carries the recorded places along.
+- **In the Show Tree** a move is a row under its cue (*Target Announcer
+  to DSC*, *to home*, *to off stage*), grey with the source cue and ⤳ n where it
+  tracks. Its menu: **Target … To ▸**, **Move on the Plot…**, **Send Home in
+  This Cue**, **Delete Move**. The row, the undo step and the menu use the words
+  the command line takes: `target Announcer to DSC`.
+- **The track** (`TargetTracksView`, on a move row's page and on the page of a
+  layer aimed at a moved target): the end of the cue's own move is dragged
+  there with no switch, since picking the row says which move is meant. The
+  start is another cue's to change, a tracked move the cue's that made it: both
+  link there. The drag previews through `setPreviewTargetState()`.
+- **Trying a move** (`StageTarget::setPreview()`): the readers answer with it
+  for that set until it is cleared; nothing recorded changes, and a cue read on
+  its own (an open `BlockingScope`) doesn't see it. A board's fader sets it part
+  way (`setPreviewTargetMove()`). Another cue, Operate, or a run ends it.
+- **Points** (`StagePoints`): nine stage areas found from the deck and the
+  centre line, and the show's own marks (targets that aren't people, lines or
+  hand props). Not stored: a target within 0.15 m of a point is at it, so the
+  row says so whichever way it got there. A mark dragged on the plot carries the
+  moves that go to it, in one undo step with the mark, and says which cues. An
+  area that shifts because the deck was edited carries nothing: those rows read
+  as distances again.
 
 ## Props someone holds (2026-11-14)
 

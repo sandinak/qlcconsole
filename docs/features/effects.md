@@ -6,8 +6,9 @@ An **Effect** palette runs a small script on its look's fixtures, many
 times a second: colour chases, flicker, pan/tilt shapes, pixel patterns,
 music-driven effects. Pick one in the look editor's effect browser (see
 [The effect browser](build.md#the-effect-browser)); its settings
-appear beside the list. They're grouped here by what they do (the
-browser's tabs group them by the kind of fixture they're for); its search
+appear beside the list. They're grouped here by what they do, as the
+browser's tabs are (Color, Intensity, Pixels, Movement, Beam, Spread,
+Nature, Sound & MIDI, Lasers, RGB Matrix, Tests, and WLED); its search
 finds any of them by name or by what you mean (*breathe*, *circle*, *sky*), and
 the chips above the list (Fire, Candle, Breathe, Chase, Strobe, Circle, Sweep, Sky)
 list the ones for that idea.
@@ -154,6 +155,11 @@ in Build ▸ Effects (**Runs ▸**):
   waits for Go). With neither, the effect's own length applies. Set a
   time to fix it.
 
+**Matrix Zips** and **Matrix Strobe** count instead: with Length on auto,
+Once is one zip or one flash, and N times is that many. The first starts at
+the GO or the press, on the beat or free, and the pixels end dark. Set a
+Length and it repeats for that long, as before.
+
 On a **WLED's own effect** (picked from the WLED tab), the WLED fixtures
 run the effect themselves, and Runs sets how long they run it: Once is one
 run's Length, not one cycle of the effect. A WLED effect that keeps
@@ -184,18 +190,24 @@ then holds its floor or releases. Looping, the spread stays an offset in
 the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
-A **Toggle** button on a hit that carries a Once or N times effect plays
-it again when you press after it has finished: the hit stays on, and it
-breathes again. A press while it is still playing turns the hit off, as
-for any Toggle. So to turn such a hit off after its breath has ended,
-press once to start the next breath and press again during it (or use a
-Stop all button). **Flash** breathes on every press as before, and a hit
-with no one-shot is on and off as ever.
+**A hit that carries a Once or N times effect lets go by itself** when the
+run is over (all of them, if it has several), in Design and Operate,
+whatever fired it: a console key, a button, the pad. The cue is back, and
+the next press plays the hit again. At the end makes no difference there:
+the effect keeps its last frame until the hit is off. A press on a
+**Toggle** while it is still playing turns the hit off, as for any Toggle.
+A hit whose effect loops ends by itself too, after its
+[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
+until you let go. A button or key
+on a look or a collection that is no hit stays on after the run, and the
+next press plays it again.
 
 Each new start of what carries the effect plays a Once or N times effect
 again from its start. That includes a cue's **GO** (also the next cue
 copied from this one, sharing its effect), a hit fired again, and a
-chaser step. A cue that only **tracks** the layer through, setting
+chaser step. If the last wave is still on its way out, it can finish while
+the new one starts ([When the next cue comes early](#when-the-next-cue-comes-early)).
+A cue that only **tracks** the layer through, setting
 nothing of its own on it, leaves the effect as it is: a breath that has
 finished stays on its floor.
 
@@ -223,6 +235,60 @@ them.
 
 A run that has ended stops working: a held or released effect costs
 nothing while the cue goes on.
+
+### When the next cue comes early
+
+You press GO while an effect is still playing. What happens to it depends
+on the kind of effect:
+
+| Effect | On the next GO |
+|---|---|
+| **A wave**: Breathe, Dimmer Phaser, Color Phaser, Warm Cool, and the amber, UV, iris and zoom pulses | Can finish the wave it is in, while the next cue starts on GO |
+| **No clear end**: a chase, fire, sparkle | Fades out with the cue |
+| **Moves heads**: orbit, sweep, ballyhoo | Stops with its cue, and the heads go to the next cue's position |
+
+![Two waves going out from the center, the second GO pressed at one second. Set to Finish the wave, the first runs out to the end lights while the second starts. Set to Start over, the first is cut off at the GO](../images/early-go-waves.png)
+
+**A wave can finish.** Say a Breathe goes out from the center, once, in two
+cues in a row, and you call the second cue early. The first wave carries on
+out to the last light, and the second leaves the center on your GO. Nothing
+waits. Where the two waves meet on a light, the brighter one shows, so no
+light dips or jumps. With a color wave, a light keeps the first wave's color
+until the second wave reaches it.
+
+**On the next GO:**, on the wave's **Timing** tab, chooses. A new effect
+has the setting marked *new*:
+
+| Runs | Choices |
+|---|---|
+| **Once**, **N times** | **Finish the wave** (*new*) or **Start over** |
+| **Loop** | **Stop with the cue** (*new*) or **Finish the wave** |
+
+**Finish the wave** means every wave already on its way runs out to the last
+light, and no new one starts behind it. Of N times, the repeats that haven't
+begun are dropped. A loop that the next cue plays too just carries on.
+
+An effect saved before 0.7 is on **Start over** (**Stop with the cue** on
+Loop), so a show you already have plays as it did until you change it. 0.6
+ignores the setting and always starts over.
+
+**The next cue still wins.** If it gives those lights a different look, it
+takes them on its own fade and the wave doesn't hold them. Stopping the cue
+list stops the wave too, and [**Replay**](show-tree.md#seeing-it-on-the-rig)
+cuts it, so the cue you replay plays from its start with nothing left over.
+After an iris or a zoom pulse, a light the next cue doesn't light still goes
+out on the cue's fade: the pulse finishes, but it doesn't keep the light on.
+
+**An effect with no clear end fades out.** There is no last step to wait
+for, so these effects don't have the setting. They go out over the next
+cue's fade, or at once if it has none
+([Effects fade in and out with the cue](show-tree.md#effects)).
+
+**Heads never run on.** An effect that moves heads never outlasts its cue.
+From wherever they are, with no jump, the heads go to the next cue's
+position on the cue's fade in. If that position look has a fade time, delay
+or curve of its own ([Fade curves and delays](show-tree.md#fade-curves-and-delays)),
+the heads follow those.
 
 ### Make a layer
 
@@ -265,15 +331,40 @@ previews.
 | Effect | What it does |
 |---|---|
 | **Color Alternate** | Cycles up to four colours across the group |
+| **Palette Steps** | Steps through the colour palettes under it, in their order, any number of them: **Step** snaps, **Fade** crossfades, **Wave** rolls them across the group. **Step Time** is the seconds on each colour, **Spread** how many steps each light is on from the next (0: all together). Under **More Effect Settings**: **Fade** (how much of a step is the crossfade), **Order** (As Placed, Back and Forth, Shuffle) and **Direction**. Made by **Step Between** (below) |
 | **Color Chase** | A band of colour chases through the fixtures; a second colour fills behind it. Its speed is in fixtures a second along the line they stand in: pixel boxes and bars go box by box (one pixel fixture on its own, pixel by pixel) |
 | **Color Gradient** | A smooth gradient between two colours, optionally moving |
 | **Color Phaser** | A waveform crossfade between two colours, phase-spread across the fixtures |
 | **Color Spread** | Two colours distributed across the group |
 | **Rainbow** | Continuous hue rotation across the fixtures. With a colour in the look it sweeps **that colour** instead (a wave of it across the heads); with two or more, it sweeps through them |
 | **Spatial Gradient** | A gradient laid across the rig by where each fixture really is (its 3D position), at a direction you set on a compass |
+| **Mirror Ball** | Spots of a turning mirror ball sweep across the set: step faces, risers, fences, tower bars and washes lit as one picture by where each light (each pixel) really stands |
 | **Spell Spread** | The look's colour reaches each light in turn, out from the look's Aim target or in from a side of the stage; lights not yet reached keep what the cue under them gives |
 | **Warm Cool** | Alternates warm (white) and cool (blue) across the fixtures |
 | **Amber Pulse** / **UV Pulse** | A phase-shifted pulse or chase on the amber / UV emitters; Amber Pulse's **Variation** wanders each head on its own, like a candle |
+
+### Step Between: a chase through palettes
+
+Select two or more colour palettes in the Show Tree's **Library**
+(⌘-click), select a layer in the tree, then right-click one of the
+palettes ▸ **Step Between**. The layer steps through the colours in that
+order, one second on each, each light a step on from its neighbour. That
+is a **Palette Steps** effect, and the colours belong to it. One undo
+step. If a cue is selected and no layer, the whole cue steps.
+
+When you drop a second colour palette on a layer that already has one,
+the hint at the top offers **Step between Red and Blue?** Click it to
+step between the two. Ignore it and the layer simply takes the new
+colour, as before.
+
+On the command line: `Towers step Red Blue Amber`, and add `fade` or
+`wave`, `time 2` (seconds on each colour) or `spread 0` (all together).
+
+The effect's rows on the layer page are **How**, **Step Time** and
+**Spread**. Its finer settings are under **More Effect Settings ▸**,
+which says how many of them are set (**More Effect Settings (1) ▸**).
+Once opened, it stays open for every effect until the show is closed. At
+the **Advanced** level these settings are always shown.
 
 ### On CMY and colour-wheel fixtures
 
@@ -358,8 +449,54 @@ colour. Once the look has stopped, starting it again spreads it again.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the spell to reach the last light (6) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, lights are reached a little early or late at random and glow faintly in the colour just before (0.2) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target are reached together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own. Not for a spell in from Stage Left or Stage Right |
 | **Flash** | How bright and white a light flashes as the spell reaches it (0.5) |
 | **Seed** | The same seed gives the same ragged front every run (1) |
+
+### Mirror Ball
+
+**Mirror Ball** lights the set as if a turning mirror ball were throwing
+its spots onto it. The step faces and risers, the fences, the towers' bars
+and the washes each show the part of a spot that would land on them, so a
+spot slides along a step bar, off its end and onto the next light along,
+and the whole set reads as one picture of moving spots.
+
+It works from where the rig stands: the 2D plan and each light's height,
+each pixel of a pixel bar by its own place. The ball hangs above the
+highest light, in front of the stage, over it, or upstage of it, and the
+spots are worked out as the ball would see each light. Lights that aren't
+placed all sit in one spot and light together.
+
+To put a mirror ball on the set:
+
+1. Put the lights on a layer: the step bars, the fences, the tower bars,
+   the washes, or a group that holds them all.
+2. Pick **Mirror Ball** as its effect. With no colour in the look it throws
+   white spots on a deep blue background.
+3. For your own colours, add Colour looks: the first is the spots, the
+   second the background, the third a second spot colour (set **Spot
+   Colours** to **Two Colours**).
+
+Each kind of light shows it its own way, as with Spell Spread: a par takes
+the colour and its level on its dimmer, a pixel bar takes it pixel by
+pixel, a colour wheel goes to its nearest slot. Moving heads take colour
+and dimmer only and never move. A relay is left alone.
+
+| Setting | Does |
+|---|---|
+| **Ball At** | Where the ball hangs, above the highest light: **In Front** of the stage (out in the house), **Overhead**, or **Upstage** |
+| **Direction** | Which way the spots run: **Stage Left** or **Stage Right** across the set, **Up** or **Down** it. With the ball Overhead, Up runs upstage and Down downstage |
+| **Speed** | How fast the ball turns, in turns a minute (2). 0 holds it still |
+| **Spot Size** | How big a spot is, in degrees as the ball sees it (4). The same size covers more of a light far from the ball |
+| **Spots** | How many of the ball's mirrors catch the light, 1 for every one (0.75) |
+| **Softness** | How soft a spot's edge is: 0 hard, 1 a glow that fades to its middle (0.35) |
+| **Twinkle** | How much the spots flicker as the mirrors catch the light (0.3) |
+| **Background** | How bright the look's second colour is between the spots, 0 for black (0.15) |
+| **Spot Colours** | **One Colour** (the look's first), **Two Colours** (its first and third, spot by spot), or **Rainbow** (each spot its own hue) |
+| **Seed** | Which ball: the same seed is the same pattern of spots every run (1) |
+
+To fade the ball in or out, give the cue a fade time: the effect follows
+the layer's level like any other.
 
 ## Dimmer
 
@@ -375,7 +512,35 @@ colour. Once the look has stopped, starting it again spreads it again.
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Wave** | A travelling sine wave across the fixtures |
-| **Native Strobe** | The fixture's own shutter strobe |
+| **Strobe** | Flashes any light: by its own strobe where it has one, by level where it has none |
+
+**Strobe** is one strobe for a mixed set of lights:
+
+- **Speed** is flashes a second, 3 to start with. Over 3 it says *Over 3 a
+  second: post a strobe warning*, because faster flashing can set off a
+  seizure in someone with photosensitive epilepsy. Show Review flags it too
+  (PWR-05).
+- **Flash Length** is how much of each flash is lit, for the lights flashed
+  by level.
+- **Use** is **Own strobe** (a light with a strobe channel, or a strobe
+  range on its shutter, does the flashing itself) or **By level** (every
+  light at the same speed and in step). A light's own strobe is only as
+  exact as its definition: most say no more than slow to fast, taken as 1 to
+  20 a second. A light whose strobe is on its dimmer channel is flashed by
+  level, and so is one whose strobe channel has a channel modifier that
+  changes its strobe values.
+- **Lasers** are left out unless this is set to **Strobe too**. The effect
+  then only sets their strobe: it never turns a laser on. Curtains, relays,
+  flames and hazers are never strobed.
+
+For a single flash on a hit, set **Runs** to **Once**; for a set number,
+**N times**. Counted flashes are by level on every light, because a light's
+own strobe can't count, and with **At the end: Hold** they end dark. When
+the effect goes, a light's own strobe stops at once, without passing through
+other speeds.
+
+*Strobe* replaces *Native Strobe* and the *Strobe* preset in the lists.
+Looks that already use those still play.
 
 On a wash with no dimmer channel, a **Spotlight Chase** with no colour of
 its own brightens and dims the colour already on each light: everything
@@ -529,6 +694,7 @@ instead.
 | **Spread Over** | What times the spread: **Spread Time**, or **The Cue's Time** (the look's Length when set, else the chase step or Show Tree cue it plays in, its fade in when the cue waits for Go) |
 | **Spread Time** | Seconds for the fire to reach the farthest head (8) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, heads catch a little early or late at random and kindle with a faint ember just before (0.3) |
+| **Edge Match** | **Left and Right**: lights that mirror each other either side of the target catch together, however ragged the Edge, even when they aren't placed quite the same (up to about 3' out). **Off** (the default): each light on its own |
 | **Flare** | How bright and white a head flares as it catches (0.6) |
 | **Colours** | **Fire**, the fire's own colours (the default); or **Front and Behind**, the look's first colour as the front and its second as the backfill behind it |
 | **Front Width** | Front and Behind: seconds each head holds the front's colour before the backfill reaches it (1.5; 0.1 to 20) |
@@ -624,12 +790,30 @@ where it is.
 | **Diamond** / **Figure-8** / **Lissajous** | Shapes traced by each head |
 | **Drawn Path** | Heads follow a path you draw in the look editor |
 | **Free Spin** | Turns heads that rotate endlessly on pan or tilt round and round — see [Free Spin](#free-spin) |
-| **Fan** / **Orbit** / **Followspot** | Fan out, orbit, or follow a joystick's X/Y (see [Moving a follow spot](stage-targets.md#moving-a-follow-spot): the editor shows what it is doing with a light). Followspot can fade a head out near its pan/tilt limit (**Fade Near Limit**) or while a drape, wall or riser is between it and the subject (**Fade When Blocked** — see [Line of sight](stage-targets.md#line-of-sight)) |
+| **Fan** / **Orbit** / **Followspot** | Fan out, orbit, or follow a joystick's X/Y (see [Moving a follow spot](stage-targets.md#moving-a-follow-spot): the editor shows what it is doing with a light). Followspot can fade a head out near its pan/tilt limit (**Fade Near Limit**) or while a drape, wall or riser is between it and the subject (**Fade When Blocked** — see [Line of sight](stage-targets.md#line-of-sight)), and bring up the floor lights under the subject as they walk (**Floor Lights** — see [Floor lights under the subject](stage-targets.md#floor-lights-under-the-subject)) |
 | **Pan/Tilt Phaser** | Independent pan and tilt sines, phase-spread |
+| **Beam Shapes** | A line of beams makes a shape in the air — see [Beam Shapes](#beam-shapes) |
 | **Stage Shape** | Heads trace the outline of a shape (circle, polygon, star, line) round the look's Aim target, on the floor or stood up as a wall. With **Spread** on, the spread decides which head takes which point — Axis *stage left to right* puts the leftmost heads on the left of the line, no beams crossing |
 | **Sweep** | A synchronised pan or tilt scan with a cascade |
 | **Wander** | Organic drift, each head on its own path |
 
+
+### Beam Shapes
+
+Each head (each arm of a two-arm light) aims at its own point in the air,
+so a line of beams makes a shape in the haze. Place the lights on the plot:
+each aims from where it is. Colour and dimmer stay with the look's other
+palettes.
+
+| Setting | What it does |
+|---|---|
+| **Shape** | **Curtain** (all parallel), **Fan** (opening out from the middle), **Tent** (all meeting over the middle), **Cross** (each side crossing to the other), **Scissors** (neighbours crossing; a two-arm light's arms open as a V) or **Wave** (a ripple rolls along the curtain) |
+| **Then** | A second shape to snap to and back on every step, or **Hold the shape** |
+| **Timing** / **Division** / **Speed** | When it snaps: on the beat, every so many beats, or free at so many changes a second |
+| **Move** | How much of a step the beams take to get there; the rest of the step they hold |
+| **Height** | How far above the lights the shape is; a minus height points it below them, for lights hung on a truss |
+| **Lean** | How far toward the audience |
+| **Width** | How far the fan, scissors and wave open |
 
 ### Free Spin
 
@@ -647,7 +831,7 @@ is left alone.
 | Setting | What it does |
 |---|---|
 | **Axis** | Pan, tilt, or both. A head that only spins one way round turns on the axis it has |
-| **Speed** | From the slowest the head goes (1) to its fastest (100), each head by its own range |
+| **Speed** | A percentage: from the slowest the head goes (1%) to its fastest (100%), each head by its own range |
 | **RPM** | Revolutions per minute, for a head whose definition gives them; 0 (off) uses Speed |
 | **Direction** | Clockwise, counter-clockwise, alternate fixtures, or **Bounce**: reverse every **Seconds between bounces**, easing through each reversal |
 | **Stagger seconds per fixture** | Each fixture starts this many seconds after the one before |
@@ -667,6 +851,43 @@ position.
 | **Iris Pulse** | Iris pulse or chase, closed to open |
 | **Zoom Pulse** | Beam zoom pulse or chase, narrow to wide |
 
+## Lasers
+
+| Effect | What it does |
+|---|---|
+| **Laser Pattern Chase** | Steps lasers through their own patterns on the beat, as Gobo Chase steps a gobo wheel — see [Laser Pattern Chase](#laser-pattern-chase) |
+
+### Laser Pattern Chase
+
+A new pattern on every step: **On the beat** (every bar, every 2 beats,
+every beat, twice or four times a beat) or **Free** at **Speed** patterns
+a second. It uses the laser's own patterns: the channel named for them
+(Pattern, Graphic, Figure, Shape), or a gobo wheel where the definition
+files its patterns as gobos. Slots that are off, sound active, auto or
+random are skipped. It is listed for a fixture whose definition is a
+Laser, or whose model says laser (a "laser moving head"), and only when
+it has such a channel: a star-field laser with only dimming, strobe,
+prism and colour macros (the Starry Laser Sky Light) has no patterns to
+step, so the chase is not offered for it.
+
+| Setting | What it does |
+|---|---|
+| **Order** | In order, back and forth, or random |
+| **First** / **Patterns** | Which of the laser's patterns to use: from the First, so many of them (round again past the laser's last) |
+| **Lights** | All on the same pattern, or each laser a step on from the last |
+
+Only the pattern is set. Turning the laser on, its colour and its size stay
+with the scene's other looks.
+
+**It never steps a laser that is a hazard**, armed or not: a hazard takes
+only the levels its cue sets, never an effect's
+([Hazards and arming](fixture-manager.md#hazards-and-arming)). That is a
+laser of class 3R or above, and one whose definition gives no class, as
+none of the bundled ones do. Where the label says class 1 to 2M, set
+**Laser class** on the definition's Hazard tab and the chase runs. For the
+others, set the pattern in each cue; Show Review lists the cues where an
+effect is on a hazard (**FIX-24**).
+
 ## Pixels and grids
 
 These draw on a **grid**: the look's group as laid out in its head layout
@@ -679,8 +900,24 @@ stands on stage. For pixel boxes and panels see also
 | **Confetti** | Random coloured speckles that blink and fade |
 | **Meteor** | A meteor with a fading trail sweeps across the pixels |
 | **Plasma** | Smooth shifting colour fields |
+| **Step Climb** | Light climbs the steps a row at a time and drops back — see [Step Climb](#step-climb) |
 | **Text** | Words on the grid — scrolling, or still in the middle; see [Text](build.md#text) |
 | **Wand** | A bright wand sweeps across once, then clears |
+
+### Step Climb
+
+Light climbs the steps a row at a time and drops back to the bottom. A
+step is every light at one height on the plot; where they are all at one
+height, every light at one depth; where nothing is placed, one row of the
+group's grid.
+
+| Setting | What it does |
+|---|---|
+| **Pattern** | **One step and a tail**, **Fill up** (the steps fill from the bottom), or **Up and back down** |
+| **Climb** | On the beat: how long one climb takes (a beat to four bars); **Free**: climbs a second at **Speed** |
+| **Tail** | How many steps fade behind the lit one |
+| **Direction** | Up, or down from the top |
+| **Colour** | The look's first colour, or a colour a step through the look's colours |
 
 ## Matrix effects
 
@@ -689,7 +926,7 @@ throws across a festival box rig, done as effects. Each draws on a
 **canvas**: the look's group as laid out in its head layout (eight boxes
 side by side are one 120 × 5 picture), the rig as it stands on stage for
 a look on several groups, or — a box in a look with no group — the box's
-own grid (an XL-450 is 15 × 5). They're under the **Matrix** tab of the
+own grid (an XL-450 is 15 × 5). They're under the **Pixels** tab of the
 effect browser, and work on any RGB matrix, strip or row of pars as well.
 
 | Effect | What it does | Main settings |
@@ -719,6 +956,8 @@ effect browser, and work on any RGB matrix, strip or row of pars as well.
 | **Matrix Spiral** | Spiral arms wind round the middle and turn, a pinwheel of the look's colours | Arms, Tightness, Width, Direction |
 | **Matrix Starfield** | Stars stream out from a point, faster and brighter as they come: warp speed | Density, Trails, Centre (middle, an edge, wandering) |
 | **Matrix Strobe** | Strobe hits on the beat: the whole canvas, alternate boxes, a random box, random blocks, halves or rows | Pattern, Colour, Flash length, Decay |
+| **Matrix Veins** | Veins of lightning climb slowly across the pixels (up, down, sideways or on a slant): big bright ones in front with white-hot cores, smaller dimmer ones behind rising more slowly (the depth), both swaying as they climb, on a haze of the look's second colour; hot pink on red with no colours in the look | Speed (minus runs them the other way), Direction (up, down, left, right, up on a slant), Pattern (0: this effect's own veins, unlike any other; 1–999: a pattern you pick, to match two looks), Size, Width, Sway, Far veins, Haze |
+| **Matrix Zips** | Strobe flashes zip along the pixels and die away in a tail — one way, back and forth, out from or in to the middle, random zips per strip — or the whole run hits and fades (**Burst**); with **Look colours, white core** the core flashes white over a colour that lingers, like a hybrid strobe's tube over its plate | Pattern, Direction, Zip time, Width, Tail, Colour |
 | **Matrix Wipe** | Colour fills and empties — across, from the middle, diagonally, as a circle — or wipes each look colour over the last | Direction, Cycle, Edge |
 
 Colours come from the look, in its order (each bar, ring, chevron or step
@@ -840,7 +1079,7 @@ beat gently rather than jolting it.
 
 Effects that chase across their heads share one **Spread** row in the look
 editor, so they all spread the same way: the dimmer, colour and pan/tilt
-phasers, the pulses, native strobe, rainbow, warm/cool, gobo chase — and
+phasers, the pulses, rainbow, warm/cool, gobo chase — and
 every movement effect: orbit, diamond, figure 8, Lissajous, ballyhoo,
 sweep, wave, wander, fan, drawn path, spotlight chase, and Stage Shape's
 outline:
@@ -855,10 +1094,19 @@ outline:
   **around the target** (from straight downstage of it, round towards
   stage right, a sweep). Heads at the same place share a phase (a column, a bar seen
   from the side). With no Aim look, the target axes use centre stage.
-- **Direction** — **forward**, **reverse**, **centre out**, **ends in**.
-- **Wings** — split the heads into mirrored parts, each running the
-  spread (2 wings: out from the middle seam both ways).
+- **Direction** — which way the wave runs. **Forward** goes the way the axis
+  is named: the first head to the last, stage left to right, front to back,
+  from the top down, out from the target. **Reverse** goes the other way,
+  **centre out** starts in the middle, **ends in** at both ends.
+- **Wings** — split the heads into mirrored parts, the first running the way
+  Direction says (2 wings: *forward* runs in from both ends to the middle
+  seam, *reverse* out from it).
 - **Blocks of** — neighbouring heads that share a phase.
+
+Up to 0.6.1 these names read backwards on many effects (a *centre out*
+Breathe ran from the ends to the middle). Shows made there keep moving
+exactly as they did; the row now shows the name for the way each one really
+runs, so an old *reverse* may read *forward*.
 
 With the spread on, the effect's own spread (and a phaser's reverse) is
 hidden — the Spread row stands in for them — and a **preview** under it
@@ -931,8 +1179,8 @@ beat** chooses how the beat shows: a **Blink**, a **Bar across each beat**
 beat**, and **Show the beat** chooses when: **Only while something on it
 plays** (the default: a look, chase or effect on that master, or on one
 following it, is running), or **Always**. Click one to open this window at
-that master. Right-click the footer and untick **Speed Masters** to put
-them away (the same as **Settings ▸ Appearance ▸ Show the speed masters**). With more than eight in use the names are
+that master. Untick **Speed Masters** in **View ▸ Footer** to put
+them away (or right-click them and choose **Hide**). With more than eight in use the names are
 shortened (an unnamed one shows its number, "S9"); the tooltip has it all.
 
 **What runs on a master** — choose **Speed** in any of these; the
@@ -1195,6 +1443,8 @@ is checked end to end, through to DMX, on all four kinds of fixture.
 
 ## Diagnostics
 
+These are the browser's **Tests** tab, last. They check a rig, not a show, so the tab shows only with **Show All Effects** on (greyed, with why), and a board's jog never steps onto them.
+
 | Effect | What it does |
 |---|---|
 | **Grid Probe** | Colours each pixel by its grid column (red) and row (blue) — shows how a group's layout maps onto the rig |
@@ -1214,8 +1464,9 @@ See [WLED effects](build.md#wled-effects).
 
 The classic **RGB Matrix** function (Build ▸ Effects) has its own
 algorithms — Fire, Text (with a **Centered** style), Plasma and many
-scripted ones. Where one shares a name with an effect, the browser lists it
-as "&lt;name&gt; (RGB Matrix)".
+scripted ones. The effect browser lists them in a tab of their own,
+**RGB Matrix**; where one shares a name with an effect, it is
+"&lt;name&gt; (RGB Matrix)".
 
 ## Writing your own
 

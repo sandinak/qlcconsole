@@ -47,6 +47,7 @@
 #include "monitorfixtureitem.h"
 #include "fixturetreewidget.h"
 #include "fixturefields.h"
+#include "crewcalls.h"
 #include "contextmenus.h"
 #include "cuerunner.h"
 #include "qlcpalette.h"
@@ -70,7 +71,11 @@
 #include "showtreemodel.h"
 #include "showcontrol.h"
 #include "outputrulekeeper.h"
+#include "hazardpanel.h"
 #include <QLabel>
+#include <QMenu>
+#include <QToolButton>
+#include "simpledesk.h"
 #include "curtaindraw_test.h"
 
 using namespace ShowTree;
@@ -253,7 +258,7 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
     QVERIFY(layer(c2, open->id()) && layer(c2, full->id()));
     {
         // His curtain cue: a Mix, fading in over 2 s.
-        Cue timed = *st->cue(c1);
+        ShowTree::Cue timed = *st->cue(c1);
         timed.fadeIn = 2000;
         QVERIFY(st->setCue(timed));
     }
@@ -370,6 +375,40 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
         StructureStudioView view(doc, StructureStudioView::StageKind, 0);
         view.setLiveValues(true);
         QCOMPARE(view.computeDrapePose(drape).open, 1.0);
+    }
+
+    /* His 4:1 (2026-12-23): the Simple Desk moves it, on stage and in both
+       pictures, over the pick's hold; marked so; the footer counts it. */
+    {
+        SimpleDesk *desk = SimpleDesk::instance();
+        QVERIFY(desk != nullptr);
+        const uint abs = doc->fixture(fid)->universeAddress();
+        desk->setAbsoluteChannelValue(abs, 26);
+        QTRY_COMPARE_WITH_TIMEOUT(onWire(fid, 0), 26, 2000);
+        QVERIFY(qAbs(drawnOpen(sid, fid, "set on the Simple Desk:") - 26.0 / 255.0) < 0.01);
+        QVERIFY(markShown(sid));
+        StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+        view.setLiveValues(true);
+        QVERIFY(qAbs(view.computeDrapePose(drape).open - 26.0 / 255.0) < 0.01);
+        QVERIFY(m_app->simpleDeskChip()->isVisibleTo(m_app));
+        QCOMPARE(m_app->simpleDeskChip()->text(), QStringLiteral("Simple Desk Holds 1"));
+        // One click lets go: it stays there on stage, drawn as the cue again.
+        QMenu *menu = m_app->simpleDeskChip()->menu();
+        emit menu->aboutToShow();
+        QCOMPARE(menu->actions().size(), 3);
+        if (!shots.isEmpty())
+        {
+            m_app->grab().save(QDir(shots).filePath(QStringLiteral("curtain-set-on-simple-desk.png")));
+            menu->popup(QPoint(0, 0));
+            settle(100);
+            menu->grab().save(QDir(shots).filePath(QStringLiteral("simple-desk-chip-menu.png")));
+            menu->hide();
+        }
+        menu->actions().first()->trigger();
+        settle(300);
+        QCOMPARE(onWire(fid, 0), 26);
+        QCOMPARE(drawnOpen(sid, fid, "let go of:"), 1.0);
+        QVERIFY(!m_app->simpleDeskChip()->isVisibleTo(m_app));
     }
 
     // Into Operate: let go to the run, which plays the cue that opens it --
@@ -567,19 +606,19 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     shoot(run, QStringLiteral("behaves-run-parked"), true);
 
     /* Hazard arming (Q352/Q353): the Run tab lists each hazard, its kind
-       and state; the footer's chip says DISARMED / ARMED / HELD and what a
+       and state; the footer's chip says SAFE / ARMED / HOLD DOWN and what a
        cue skipped. */
     {
         QWidget *hbox = run->findChild<QWidget *>(QStringLiteral("crHazardBox"));
-        QLabel *hlist = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+        StateRows *hlist = run->findChild<StateRows *>(QStringLiteral("crHazards"));
         QVERIFY(hbox != nullptr && hlist != nullptr);
         QVERIFY(hbox->isVisible());
         // None of the spotter's buttons is set: the box says where to set them up.
-        QPushButton *hset = hbox->findChild<QPushButton *>(QStringLiteral("crHazardSetUp"));
+        QAction *hset = hbox->findChild<QAction *>(QStringLiteral("crHazardKeys"));
         QVERIFY(hset != nullptr);
         QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
-        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · DISARMED")), qPrintable(hlist->text()));
-        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · DISARMED")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · SAFE")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · SAFE")), qPrintable(hlist->text()));
         // The box offers where to set the buttons: unset, then with one set.
         shoot(run, QStringLiteral("hazards-run-box-set-up-buttons"), true);
         {
@@ -600,22 +639,33 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
         QVERIFY(chip != nullptr);
         QVERIFY(chip->isVisibleTo(m_app));
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         OutputRuleKeeper *k = doc->outputRuleKeeper();
+        // Design: nothing fires, armed or not, and both say so.
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design)"));
+        k->armHazards();
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design) · ARMED"));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · SAFE · Nothing fires in Design")));
+        k->disarmHazards(QStringLiteral("the test"));
+        doc->setRehearsalMode(true);
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE"));
         k->armHazards();
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED"));
-        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · Running · ARMED")));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · ARMED")));
         k->setHazardHold(true);
         settle(50);
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED · HELD"));
-        QVERIFY(hlist->text().contains(QStringLiteral("CO2 jet · Burst · HELD")));
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED · HOLD DOWN"));
+        QVERIFY(hlist->text().contains(QStringLiteral("CO2 jet · HOLD DOWN")));
         shoot(run, QStringLiteral("hazards-run-armed-held"), true);
         k->disarmHazards(QStringLiteral("the test"));
         k->setHazardHold(false);
         settle(50);
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE"));
         QVERIFY(chip->toolTip().contains(QStringLiteral("Disarmed: the test")));
+        doc->setMode(Doc::Design);
+        settle(50);
     }
     unpark->click();
     settle(100);
@@ -625,15 +675,12 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     st->stopPreview();
     settle(200);
 
-    // Fixture Properties: Behaves as; a 3B laser as a Light needs "3B" typed.
+    /* Fixture Properties: Behaves as can only make a hazard more hazardous
+       (owner, 2026-12-23): Light is greyed for a 3B laser, and why is said. */
     m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(mon));
     settle(200);
-    QStringList asked;
-    QString answer;
-    FixtureFields::setLaserConfirm([&](const QString &cls) { asked << cls; return answer; });
-    QString autoText;
-    bool shotDialog = false;
-    int step = 0;
+    QString autoText, why;
+    QMap<int, bool> offered;
     QTimer watch;
     watch.setInterval(20);
     QObject::connect(&watch, &QTimer::timeout, [&]() {
@@ -646,28 +693,17 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
             d->reject();
             return;
         }
-        if (step == 0)
+        autoText = cb->itemText(0);
+        for (int i = 1; i < cb->count(); ++i)
+            offered.insert(cb->itemData(i).toInt(), cb->model()->flags(cb->model()->index(i, 0)) & Qt::ItemIsEnabled);
+        if (QLabel *l = d->findChild<QLabel *>(QStringLiteral("fixtureBehavesWhy")))
+            why = l->text();
+        if (!shots.isEmpty())
         {
-            autoText = cb->itemText(0);
-            if (!shots.isEmpty() && !shotDialog)
-            {
-                QDir().mkpath(shots);
-                if (!fixtureRowShown(d, cb))
-                    qWarning() << "Behaves as not on the tab shown";
-                d->grab().save(QDir(shots).filePath(QStringLiteral("behaves-fixture-properties.png")));
-                shotDialog = true;
-            }
-            answer = QStringLiteral("3");               // the wrong class: refused
-            cb->setCurrentIndex(cb->findData(int(Fixture::LightBehaviour)));
-            step = 1;
-            return;
-        }
-        if (step == 1)
-        {
-            answer = QStringLiteral("3b");              // its class: taken
-            cb->setCurrentIndex(cb->findData(int(Fixture::LightBehaviour)));
-            step = 2;
-            return;
+            QDir().mkpath(shots);
+            if (!fixtureRowShown(d, cb))
+                qWarning() << "Behaves as not on the tab shown";
+            d->grab().save(QDir(shots).filePath(QStringLiteral("behaves-fixture-properties.png")));
         }
         d->accept();
         watch.stop();
@@ -676,11 +712,16 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     mon->editFixtureProperties(laser->id());
     QTRY_VERIFY_WITH_TIMEOUT(!watch.isActive(), 10000);
     settle(200);
-    FixtureFields::setLaserConfirm(nullptr);
     QCOMPARE(autoText, QStringLiteral("Auto (Hazard — Running)"));
-    QCOMPARE(asked, QStringList({ QStringLiteral("3B"), QStringLiteral("3B") }));
-    QCOMPARE(laser->behaviourSetting(), int(Fixture::LightBehaviour));
-    QVERIFY(FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(!offered.value(int(Fixture::LightBehaviour), true));
+    QVERIFY(!offered.value(int(Fixture::SwitchBehaviour), true));
+    QVERIFY(offered.value(int(Fixture::HazardRunningBehaviour)));
+    QVERIFY(offered.value(int(Fixture::HazardBurstBehaviour)));
+    QVERIFY2(why.contains(QStringLiteral("definition")), qPrintable(why));
+    // A show saved with it as a Light: not followed.
+    laser->setBehaviourSetting(Fixture::LightBehaviour);
+    QVERIFY(FixtureRest::behaviourRefused(laser));
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
     laser->setBehaviourSetting(-1);
     doc->resetModified();
 }
@@ -695,6 +736,7 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
     f->setAddress(300);
     QVERIFY(doc->addFixture(f));
     f->setBehaviourSetting(Fixture::SwitchBehaviour);       // set by hand
+    f->setMovedByPerson(true, 2);
     f->setHazardKeep(400, true);                            // and what it kept of a hazard row (H3)
     {
         FixtureRemap remap(doc);
@@ -714,6 +756,9 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
         QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
         QCOMPARE(clone->hazardKeepLimitMs(), 400u);
         QVERIFY(clone->hazardKeepLso());
+        QVERIFY(clone->isMovedByPerson());
+        QCOMPARE(clone->movedByStation(), 2u);
+        clone->setMovedByPerson(false);
         // A full remap onto a target that has neither carries both (H3).
         clone->setBehaviourSetting(-1);
         clone->setHazardKeep(0, false);
@@ -727,6 +772,7 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
         QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
         QCOMPARE(clone->hazardKeepLimitMs(), 400u);
         QVERIFY(clone->hazardKeepLso());
+        QCOMPARE(clone->movedByStation(), 2u);
         // A Running source onto a Burst target: the target stays the tighter Burst.
         f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
         clone->setBehaviourSetting(Fixture::HazardBurstBehaviour);
@@ -734,6 +780,77 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
         QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
     }
     doc->deleteFixture(f->id());
+    doc->resetModified();
+}
+
+void CurtainDraw_Test::movedByIsSetInFixtureProperties()
+{
+    Doc *doc = m_app->doc();
+    auto add = [doc](const QString &name, int address, Fixture::StageLook look) {
+        Fixture *f = new Fixture(doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(3);
+        f->setAddress(address);
+        f->setStageLook(look);
+        doc->addFixture(f);
+        return f;
+    };
+    Fixture *drape = add(QStringLiteral("Hand drape"), 310, Fixture::CurtainLook);
+    Fixture *par = add(QStringLiteral("Par"), 311, Fixture::AutoLook);
+    const quint32 rail = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(mon));
+    settle(200);
+
+    bool shown = false;
+    QStringList choices;
+    int pick = -1;
+    QTimer watch;
+    watch.setInterval(20);
+    QObject::connect(&watch, &QTimer::timeout, [&]() {
+        QDialog *d = qobject_cast<QDialog *>(modalOrFixtureEditor());
+        if (d == nullptr)
+            return;
+        watch.stop();
+        QComboBox *cb = d->findChild<QComboBox *>(QStringLiteral("fixtureMovedBy"));
+        shown = cb != nullptr && !cb->isHidden();
+        choices.clear();
+        for (int i = 0; shown && i < cb->count(); ++i)
+            choices << cb->itemText(i);
+        if (shown && pick >= 0)
+        {
+            cb->setCurrentIndex(pick);
+            emit cb->activated(pick);           // as a click picks it
+            const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!shots.isEmpty() && fixtureRowShown(d, cb))
+                d->grab().save(QDir(shots).filePath(QStringLiteral("moved-by-fixture-properties.png")));
+        }
+        d->accept();
+    });
+    auto open = [&](Fixture *f, int choose) {
+        pick = choose;
+        watch.start();
+        mon->editFixtureProperties(f->id());
+        return QTest::qWaitFor([&]() { return !watch.isActive(); }, 10000);
+    };
+    // A light has no such row.
+    QVERIFY(open(par, -1));
+    QVERIFY(!shown);
+    QVERIFY(open(drape, 1));
+    QVERIFY(shown);
+    QCOMPARE(choices.value(0), QStringLiteral("A motor"));
+    QCOMPARE(choices.value(1), QStringLiteral("A person: Fly rail"));
+    QVERIFY(choices.contains(QStringLiteral("A person, no crew station")));
+    QTRY_VERIFY(drape->isMovedByPerson());
+    QCOMPARE(drape->movedByStation(), rail);
+    // And back to a motor.
+    QVERIFY(open(drape, 0));
+    QTRY_VERIFY(!drape->isMovedByPerson());
+    doc->deleteFixture(drape->id());
+    doc->deleteFixture(par->id());
+    doc->crewCalls()->removeStation(rail);
     doc->resetModified();
 }
 

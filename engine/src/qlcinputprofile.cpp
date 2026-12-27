@@ -843,7 +843,7 @@ int QLCInputProfile::deviceMatchScore(const QString &deviceName) const
     for (const QString &m : m_deviceMatches)
     {
         // The name as the system gives it, a glob: the strongest.
-        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                     QRegularExpression::CaseInsensitiveOption);
         const QStringList pw = deviceWords(QString(m).remove(QLatin1Char('*')).remove(QLatin1Char('?')));
         if (re.match(name).hasMatch())
@@ -895,7 +895,7 @@ bool QLCInputProfile::isOtherPortOf(const QString &deviceName) const
         static const QRegularExpression unit(QStringLiteral("^\\d+- "));
         name.remove(unit);
         for (const QString &m : m_devicePorts)
-            if (QRegularExpression(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+            if (QRegularExpression(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                    QRegularExpression::CaseInsensitiveOption).match(name).hasMatch())
                 return true;
     }
@@ -935,7 +935,7 @@ bool QLCInputProfile::asksForDevice(const QString &deviceName) const
     name.remove(unit);
     for (const QString &m : m_deviceAsks)
     {
-        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                     QRegularExpression::CaseInsensitiveOption);
         if (re.match(name).hasMatch())
             return true;

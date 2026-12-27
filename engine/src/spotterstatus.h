@@ -39,7 +39,7 @@ class OutputRuleKeeper;
  *
  * Eight states, each with a word, a colour and a blink pattern (colour is
  * never the only signal): NO PHONE, SAFE, STANDBY, READY, REFUSED,
- * FIRING, CUT and ARMED (an LSO's Running hazard armed). of() works the
+ * ACTIVE, CUT and ARMED (an LSO's Running hazard armed). of() works the
  * state out from the OutputRuleKeeper's published spotter state, read
  * only, on the main thread: never from the output thread's hot path, and
  * it holds, arms and kills nothing.
@@ -102,7 +102,7 @@ public:
      *  state. @p needed (when given) says that a Burst hazard on their list
      *  is called and they are not there to answer it. Main thread. */
     static State of(const OutputRuleKeeper *keeper, quint32 id, bool *needed = nullptr);
-    /** "NO PHONE", "SAFE", "STANDBY", "READY", "REFUSED", "FIRING", "CUT",
+    /** "NO PHONE", "SAFE", "STANDBY", "READY", "REFUSED", "ACTIVE", "CUT",
      *  "ARMED" */
     static QString word(State state);
     /** What the state means, for the help and the map's legend */
@@ -136,7 +136,7 @@ public:
          *  three levels only, the board's own (a Mackie LED: velocity 0
          *  off, 1 flash, 127 on). Off: not holding, nothing needed; flash:
          *  needs a hand (STANDBY, REFUSED, NO PHONE when called); on:
-         *  holding or out (READY, FIRING, ARMED). */
+         *  holding or out (READY, ACTIVE, ARMED). */
         LabelledPanel
     };
     /** The dialect of the board whose input profile is @p profileName, for a
@@ -167,7 +167,7 @@ public:
      *  their cycles are equal. */
     static QList<PadLamp> cycle(const Look &look, Dialect dialect);
     /** The pattern a Plain lamp gets for @p state. A plain lamp has no
-     *  colour and its dim level may show as on or as off, so only FIRING is
+     *  colour and its dim level may show as on or as off, so only ACTIVE is
      *  ever steady lit; every other state is dark or a blink (some share
      *  one: said in the help). The job is not offered on such a pad; this
      *  is for a show file that has it there. */

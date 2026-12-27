@@ -29,6 +29,8 @@
 #include <QPair>
 #include <QList>
 #include <QSet>
+#include <QRect>
+#include <QVariant>
 
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -45,13 +47,16 @@ class QKeyEvent;
 class QListWidget;
 class ShowTreeCommand;
 class QBoxLayout;
+class QHBoxLayout;
 class QSplitter;
 class ShowNotesPane;
 class BoardCueEdit;
 class ShowNotesList;
 class QMimeData;
+class QSpinBox;
 class QDoubleSpinBox;
 class QTreeWidgetItem;
+class QFontMetrics;
 class LookEditor;
 class CallingScriptView;
 class QTreeWidget;
@@ -108,6 +113,8 @@ public:
         TrackedLayerNode,   //!< carried into the cue (tracked, included, base)
         LookFolderNode,     //!< a folder of a Looks section (R3): IdRole its list, FolderRole its path
         SectionNode,        //!< a song section of a list (Q190): IdRole its list, SectionRole which
+        MoveNode,           //!< a target a cue moves, or a move tracked into it: CueRole the cue,
+                            //!< TargetRole the target's id, OwnMoveRole which (showtreetargetmoves.cpp)
         HitsNode            //!< the hits living at a place (Q154): IdRole its production's Hits section,
                             //!< ScopeRole the HitScope, PlaceRole the cue / list / production
     };
@@ -146,7 +153,21 @@ public:
         SearchMarkRole = Qt::UserRole + 52,
         /** A layer's own row: what it holds (groups, fixtures, looks) -- the
          *  text the search matches besides its name. */
-        SearchHoldsRole = Qt::UserRole + 53
+        SearchHoldsRole = Qt::UserRole + 53,
+        /** A cue's or layer's looks at a glance (A, the Looks column): a
+         *  QVariantList of chips, each a QVariantMap -- "kind" (colour,
+         *  level, position, more), "colour" (a swatch's), "text", "key"
+         *  (the look's key) and "tracked" (carried in: grey, italic). */
+        LooksRole = Qt::UserRole + 54,
+        /** The row spans its columns (a song section): set on a row built
+         *  off the view, made so in it (patchRows()). */
+        SpannedRole = Qt::UserRole + 55,
+        /** The flags column's badge of a cue or layer that fires a hazard
+         *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
+         *  the spotters it needs (hazardBadge()). */
+        HazardPieceRole = Qt::UserRole + 56,
+        /** A MoveNode row: this cue's own move, not one that tracks in. */
+        OwnMoveRole = Qt::UserRole + 57
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -166,23 +187,105 @@ public:
 
     /** The tree's columns (Q104): the name; what a list, a production or a
      *  carried layer says (InfoCol); then a column each for what a cue sets,
-     *  tracks and releases (a count on a cue, a dot on a layer) and its mode,
-     *  and the occasional flags as words. */
+     *  tracks and releases (a count on a cue, a dot on a layer), its mode and
+     *  its times, and the occasional flags as words. */
     enum TreeColumn
     {
         NameCol = 0, InfoCol, SetsCol, TracksCol, ReleasesCol, ModeCol,
-        FlagsCol, TreeColumnCount
+        FlagsCol,
+        /** What the cue looks like (A, docs/design/CUE_AT_A_GLANCE.md):
+         *  swatches, a level chip and a position chip, shown after InfoCol.
+         *  After the flags in the model, so they keep their numbers. */
+        LooksCol,
+        /** A cue's fade in, a hit's hold and the fade out, in seconds, shown
+         *  between ModeCol and FlagsCol. Last in the model: the hidden
+         *  columns are remembered by number. */
+        FadeInCol, HoldCol, FadeOutCol,
+        TreeColumnCount
     };
 
     /** Library item kinds. */
     enum LibraryKind { LibSection = 100, LibFolder, LibGroup, LibFixture, LibPalette, LibFunction, LibSet, LibTarget,
-                       LibReusable, LibPaletteFolder, LibBlocking };
+                       LibReusable, LibPaletteFolder, LibBlocking, LibStage };
+
+    /** The id a Library row puts in Target::sets: a set's own, or a Stage
+     *  Group's (ShowTreeController::pickStageGroup()); invalid for others. */
+    quint32 setOfRow(const QTreeWidgetItem *item) const;
 
     QTreeWidget *tree() const { return m_tree; }
+
+    /************************************************************************
+     * Cue at a glance (A) and the value popover (B)
+     ************************************************************************/
+    /** The cues playing now, in any list (the green bar and ▶ on their
+     *  rows): looked at four times a second while the tree shows. */
+    /** C: where a picked cue previews in Design. On stage (the default):
+     *  it plays on the rig. Screens only: it shows in the rig views (Blind)
+     *  and the stage keeps what it had -- Operate's blind editing, in
+     *  Design. Kept for the session. */
+    bool previewScreensOnly() const { return m_screensOnly; }
+    void setPreviewScreensOnly(bool on);
+    /** Settings ▸ Show Tree ▸ "Preview in Design": "stage" (default: On
+     *  stage), "screens" (Screens only) or "auto" (Screens only while a
+     *  list runs for real, On stage when none does; a click on the bar
+     *  holds until the next start or stop). */
+    static QString previewWhereKey();
+    static QString previewWhereSetting();
+    /** Store @a where and apply it to the open Show Tree now. */
+    static void setPreviewWhereSetting(const QString &where);
+    /** Apply the setting (on open, after Settings, and as lists start
+     *  and stop when it is "auto"). */
+    void applyPreviewWhere(bool force);
+    /** C: what the bars say (the tests). */
+    QWidget *contextBar(const QString &prefix) const;
+
+    /** S: the stage under the cue page at Student level (null until the
+     *  level first asks for it). */
+    class StagePane *stagePane() const { return m_stagePane; }
+    void syncStagePane();
+
+    bool isLiveCue(quint32 cueId) const { return m_liveCues.contains(cueId); }
+    QSet<quint32> liveCues() const { return m_liveCues; }
+    /** Look again now (the tests; the timer otherwise). On a new live cue
+     *  the tree scrolls to it -- never selecting it -- unless the tree was
+     *  touched in the last kRevealQuietMs. */
+    void refreshLiveCues();
+    /** The live rows alone: the cues that run, and the hits that are on. */
+    void markLiveRows();
+    /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
+    void noteTreeTouched();
+    static constexpr int kRevealQuietMs = 10000;
+    /** The Looks column's chips of @a item, laid out in @a rect: where each
+     *  is drawn (the delegate) and what a click there opens. Chips that
+     *  don't fit fold away -- the position first, then the level, the
+     *  swatches last. */
+    static QList<QPair<QRect, QVariantMap>> layoutLookChips(const QRect &rect, const QVariantList &chips,
+                                                           const QFontMetrics &fm);
+    /** B: the value popover for @a key of the layer row @a item (an own
+     *  layer or one carried in), in the docked picker strip: the value now
+     *  and whether it is shared, Cooler / Warmer / Paler / Deeper (Colour)
+     *  or -5% / +5% (Dimmer), and where it applies -- This cue (default),
+     *  From here on (tracks to …), Everywhere (the shared palette; never
+     *  remembered). Apply is one undo step. False: nothing to edit there. */
+    bool openValuePopover(QTreeWidgetItem *item, const QString &key);
+    enum ValueScope { ScopeThisCue = 0, ScopeFromHere, ScopeEverywhere };
+    /** The open popover's pending value, its scope choice and nudges (the
+     *  tests drive these as the buttons do). */
+    QColor popoverColour() const { return m_popColour; }
+    int popoverLevel() const { return m_popLevel; }
+    void nudgePopover(const QString &how, bool fine = false);
+    void setPopoverScope(int scope);
+    int popoverScope() const { return m_popScope; }
+    /** The words beside each scope ("tracks to 1.0.15", "6 cues · 2 hits"),
+     *  and whether Everywhere is offered (a shared palette). */
+    QString popoverScopeText(int scope) const;
+    bool popoverOffersEverywhere() const { return m_popShared != QLCPalette::invalidId(); }
     /** The level buttons of a Production / Show row: fold everything under
      *  @a item to its songs / sections, or (@a openAll) open it all. The
      *  selected row stays in view. */
     void foldLevel(QTreeWidgetItem *item, bool openAll);
+    /** ⊞ ⊟ over the tree: foldLevel() on every production */
+    void foldAll(bool openAll);
     /** Where a level button sits (0 fold to songs, 1 open all) in the tree's
      *  viewport; empty on any row but a Production / Show. */
     QRect levelButtonRect(QTreeWidgetItem *item, int which) const;
@@ -207,6 +310,15 @@ public:
     /** Light the "follow" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
+    /** What the hazard badges say, as one text: every hazard, its name and
+     *  its spotters' names. The rows are built again when it changes. */
+    QString hazardKey() const;
+    /** A spotter given, renamed or a fixture become a hazard: the badges
+     *  follow (an arm or a hold changes nothing on a row). */
+    void refreshHazardBadges();
+    /** The badge of a row that fires @p hazards ("H Spotter 1 + Spotter 2",
+     *  "H no spotter"), and its tooltip; empty for none. */
+    QString hazardBadge(const QList<quint32> &hazards, QString *tip = nullptr) const;
     /** The open PWR-12 finding cue @a cueId is marked for: its key, or
      *  empty when it has none. */
     QString backwashFindingKey(quint32 cueId) const;
@@ -224,6 +336,22 @@ public:
     void applyNoteMarks();
     ShowNotesList *showAllNotes();
 private:
+    /** The marks of the rows under @a root, a tree being built off the
+     *  view (buildTree()); the view's own rows when null. */
+    void applyBackwashMarksIn(QTreeWidgetItem *root);
+    void refreshFollowBadgesIn(QTreeWidgetItem *root);
+    void applyNoteMarksIn(QTreeWidgetItem *root);
+    /** Every row under @a root (the view's own when null), each before
+     *  the rows under it. A QTreeWidgetItemIterator needs a view. */
+    QList<QTreeWidgetItem *> treeRows(QTreeWidgetItem *root) const;
+    /** Make @a old's rows what @a fresh's are (fresh is emptied): a row
+     *  found again by what it is keeps its place, its open state and its
+     *  selection and takes the new row's text and data, repainted only
+     *  when they changed; new rows go in, rows gone come out. */
+    void patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh);
+    /** The rows on screen while patchRows() runs. */
+    QSet<QTreeWidgetItem *> m_onScreen;
+
     QMenu *m_lastWarningMenu = nullptr;
     void setupBackwashMarks();
     void setupNotes(QSplitter *pageSplit);
@@ -287,14 +415,21 @@ public:
     bool dropChildLayers(quint32 cueId, quint32 parentId, const QList<quint32> &groups,
                          const QList<quint32> &fixtures, const QList<quint32> &sets = QList<quint32>(),
                          bool separate = false, QString *why = nullptr);
-    /** Make set (§1): the groups and fixtures selected in the Library as a
-     *  group set named @a name. Invalid: nothing selected. */
-    quint32 makeSetFromLibrary(const QString &name);
-    /** Select All Similar: every group in the Library like one selected
-     *  there (FixtureManager::similarGroups: same folder, same fixtures,
-     *  as many heads) -- selected, ready for Make set. Returns how many
-     *  groups are selected. */
-    int selectSimilarLibraryGroups();
+    /** New Fixture Group: of what is selected in the Library (a Stage
+     *  Group's lights, an old set's members). Returns the first made;
+     *  invalid when nothing is selected or it was cancelled. */
+    quint32 createGroupFromLibrary();
+    /** Turn an old set into a fixture group of the same name in every cue
+     *  that uses it, asking first where an effect or a fan will look
+     *  different. False when it wasn't done. */
+    bool convertSet(quint32 setId);
+    /** Everything layer @a layerId lights as one fixture group, which the
+     *  layer then uses: one that has exactly those lights if there is one,
+     *  else a new one. False when it wasn't done. */
+    bool collapseLayer(quint32 cueId, quint32 layerId);
+    /** Whether an effect or a fan on @a target changes when its lights are
+     *  in @a grp instead: a sentence naming the cues, empty when none. */
+    QString orderChange(const ShowTree::Target &target, const QList<quint32> &newOrder) const;
     /** Move to folder: file the groups selected in the Library in group
      *  folder @a path ("" = none) -- reloaded with them still selected.
      *  Returns how many moved. */
@@ -369,6 +504,10 @@ public:
     /** In place of opening it in Build when nothing is docked (tests). */
     typedef std::function<bool(quint32 functionId)> FunctionOpener;
     void setFunctionOpener(const FunctionOpener &opener) { m_functionOpener = opener; }
+    /** A cue list's Rehearse… (REHEARSAL_MODE.md A): the App hands the
+     *  list to the Run tab, which rehearses it on its own clock. */
+    typedef std::function<bool(quint32 listId)> ListRehearser;
+    static void setListRehearser(const ListRehearser &rehearser);
     /** Where else @a functionId plays, besides cue @a cueId: "cue 0.0.3
      *  Announcer", "collection 0.0.4-SHOUT" (W0, the "also in" line). */
     QStringList alsoIn(quint32 functionId, quint32 cueId) const;
@@ -411,11 +550,18 @@ public:
      *  with the new list selected. False: not sent
      *  (ShowTreeController::whyNotSend), or nothing was upgraded. */
     bool sendToShowTree(quint32 chaserId, QWidget *parent = nullptr);
-    /** Build's "Record it as a cue in the Show Tree ▸": the tree comes
-     *  forward with a cue selected (the selected one, else the last cue of
-     *  the current production's main list) and Record focused. False: no
-     *  cue to record after (Record stays greyed; the hint says so). */
-    bool readyToRecord();
+    /** Build's Record as a Cue: a new cue that plays function @a functionId
+     *  itself (a ▣ layer: an edit of it shows in the cue), named after it,
+     *  after the selected cue -- none selected, at the end of the current
+     *  production's main list; no list, the first one is made as New (here)
+     *  makes it. One undo step. The tree comes forward with it selected:
+     *  Design previews it as any cue selected, except over a list that
+     *  runs; in Operate what plays goes on. The cue (invalid: none made). */
+    quint32 recordAsCue(quint32 functionId);
+    /** Shows @a cueId, just made, with nothing on stage changed by it: a
+     *  docked Workbench that is live, or docked while a cue list runs (in
+     *  Design or Operate), stays on what it has. False when the tree's selection stays there too. */
+    bool showMadeCue(quint32 cueId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
      *  list fires the chaser again; one undo step. */
@@ -482,6 +628,16 @@ public:
     /** Clears the search and puts the expanded rows back; the selection stays. */
     void clearTreeSearch();
 
+    /** Lists only the cues tagged Needs work, under their songs, alone or with
+     *  a search. A bar over the tree says so while it is on. A cue whose tag
+     *  is cleared meanwhile stays until the filter goes off, and a row
+     *  selected from elsewhere (a cue just added) comes into view. */
+    void setNeedsWorkOnly(bool on);
+    bool isNeedsWorkOnly() const { return m_needsWorkOnly; }
+    /** Selects the next (@a by 1) or previous (-1) cue that needs work, as a
+     *  click on it would (wraps). */
+    void needsWorkMove(int by);
+
     /** W6: the Library is ONE widget with ONE model, used by this tab and by
      *  Build. Build lends it (lendLibrary()) while it is the tab shown and
      *  gives it back when the Show Tree is: same instance, same Recent and
@@ -531,6 +687,18 @@ public:
     bool dropMime(quint32 cueId, quint32 layerId, const QMimeData *mime, bool separate = false,
                   const ShowTree::Target &target = ShowTree::Target(), bool stayOnCue = false,
                   bool child = false);
+    /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a Palette
+     *  Steps effect over @a colours (two or more Colour palettes, in order)
+     *  on the layer @a layerId of @a cueId -- or on the carried-in layer
+     *  @a carried (brought in), or with neither on the cue's looks. One
+     *  undo step. False (and the hint says why) when it can't. */
+    bool stepBetween(quint32 cueId, quint32 layerId, const ShowTree::Target &carried,
+                     const QList<quint32> &colours);
+    /** The colours the last drop offers to step between ("Step between Red
+     *  and Blue?" in the hint, once): empty when there is no offer. */
+    QList<quint32> stepOffer() const { return m_stepOffer.colours; }
+    /** Takes the offer (the hint's link): stepBetween() on its layer. */
+    bool takeStepOffer();
     /** The cue page's layer rows, as text ("⤳ Towers  Blue · tracked from 1
      *  One"), and the list itself (it takes drops). */
     QStringList cueLayerItems() const;
@@ -540,6 +708,26 @@ public:
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
     /** Select a layer carried into cue @a cueId, by its target signature. */
     bool selectTracked(quint32 cueId, const QString &signature);
+    /** Replay in a right-click menu: cue (or hit) @a cueId, or its layer on
+     *  @a target (empty: the whole cue; @a layerId: its own layer), is
+     *  selected and played again from the end of the cue before. */
+    void replayNode(quint32 cueId, quint32 layerId = 0xFFFFFFFF,
+                    const ShowTree::Target &target = ShowTree::Target());
+    /** Replay's words, the same on every button and menu item. */
+    static QString replayTip(bool design, bool layer);
+    /** The arrow on a Replay button: whether a change replays by itself
+     *  (ShowTreeController::setAutoReplay()). */
+    static void addReplayMenu(QToolButton *button, Doc *doc);
+    /** A board's ◀ / ▶ / SEL (BoardTransport::EditHandler::openLayer): layer
+     *  @a layerId of cue @a cueId opened in the Workbench -- the cue's own,
+     *  or one carried in, found by its target (bench walk XB14, 12-20: ▶
+     *  onto a tracked layer opened nothing). */
+    bool openLayerForBoard(quint32 cueId, quint32 layerId);
+    /** The layer a board reads as open (EditHandler::openLayerId): the one
+     *  layer selected, the cue's own or carried in (then its resolved
+     *  layer's id, as BoardTransport::editLayers() lists it); invalid when
+     *  none or several. */
+    quint32 boardOpenLayer() const;
 
     /** MIME type of cues dragged within the tree (a stream of cue ids). */
     static const char *cueMimeType();
@@ -626,6 +814,10 @@ public:
     /** ⌘/ in the tree: the selected cues skipped -- or, when every one of
      *  them is skipped already, put back. False: no cue selected. */
     bool toggleSkipSelected();
+    /** ⌘↑ (@a by -1) / ⌘↓ (1) in the tree: the selected cues of one list, or
+     *  hits, one place up or down as a block -- the cue menu's Move Up or
+     *  Down. Design mode only. False, the hint saying why: nothing moved. */
+    bool shiftSelectedCues(int by);
     /** Mode ▸ (the tree's cue menu, the Workbench's layer menu): List
      *  default / Track / Block / Cue-only for cues @a cueIds, the one they
      *  all have ticked. One undo step. */
@@ -730,11 +922,30 @@ public:
     bool dropLooksOnFolder(const QList<quint32> &lookIds, quint32 listId, const QString &folder);
     /** What that drop would do ("Hit 1 → Hits"); empty: refused. */
     QString lookFolderDropHint(const QList<quint32> &lookIds, quint32 listId, const QString &folder) const;
+    /** Where a page of hits looks: the production's Hits section (as made),
+     *  or the hits of cue or list @a of, of its song @a song, or everywhere's. */
+    struct HitPlace
+    {
+        ShowTree::HitScope scope = ShowTree::HitScope::Production;
+        quint32 of = 0xFFFFFFFF;
+        QString song;
+    };
+    /** Where hit @a hitId lives; not a hit: the production's Hits section. */
+    HitPlace hitPlaceFor(quint32 hitId) const;
+    /** The hits that belong at @a where: in the production, those of Looks
+     *  section @a listId in @a folder ("": all), without its cues', lists'
+     *  and songs' own. */
+    QList<quint32> hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const;
     /** Make VC page (P-D7): a frame on the Virtual Console with one Toggle
-     *  button per look in @a folder of Looks section @a listId ("": every
-     *  look), captioned with the look's name, coloured by its first colour.
-     *  False (and @a message why) when there is no VC or no look. */
-    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
+     *  button per hit of hitsThere(), captioned with the hit's name,
+     *  coloured by its first colour. False (and @a message why) when there
+     *  is no VC or no hit. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message, const HitPlace &where);
+    /** The same for the production's own hits. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr)
+    {
+        return makeVcPage(listId, folder, message, HitPlace());
+    }
     /** What fires look @a lookId, as text: its VC buttons, and the game
      *  pad's RT when the hit is assigned to it (Q439). */
     QStringList lookFiredBy(quint32 lookId) const;
@@ -773,15 +984,27 @@ public:
     bool setEffectOwn(quint32 cueId, quint32 layerId, const QString &effectKey,
                       const QList<quint32> &palettes,
                       const ShowTree::Target &target = ShowTree::Target());
-    /** An effect's fade in / fade out (ms, or Look::FadeFollowCue: the
-     *  cue's; Look::FadeSnap: at once), on its row's ⋯ menu. */
+    /** A look's timing (its fades, its delay and its curve: @a timing's,
+     *  ShowTree::Look::takeTiming()), on its row's ⋯ menu. False when
+     *  the layer has no such look, or it is timed so already. */
+    bool setLookTiming(quint32 cueId, quint32 layerId, const QString &key, const ShowTree::Look &timing,
+                       const ShowTree::Target &target = ShowTree::Target());
+    /** An effect's fade in / fade out alone (ms, or Look::FadeFollowCue:
+     *  the cue's; Look::FadeSnap: at once); its delay and curve stay. */
     bool setEffectFades(quint32 cueId, quint32 layerId, const QString &effectKey,
                         int fadeIn, int fadeOut,
                         const ShowTree::Target &target = ShowTree::Target());
-    /** The effect @a effectKey as it plays on @a layerId / @a target in
+    /** Fade In / Out ▸ of a look's ⋯ menu: with the cue, at once, its own
+     *  times, a delay and a curve. */
+    void addLookTiming(QMenu *menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const ShowTree::Target &target);
+    /** How @a look is timed, where the cue doesn't ("delay 2s, Smooth");
+     *  empty: as the cue. */
+    static QString timingText(const ShowTree::Look &look);
+    /** The look @a key as it plays on @a layerId / @a target in
      *  cue @a cueId (set there, or inherited): false when it has none. */
-    bool effectLookHere(quint32 cueId, quint32 layerId, const QString &effectKey,
-                        const ShowTree::Target &target, ShowTree::Look *look) const;
+    bool lookHere(quint32 cueId, quint32 layerId, const QString &key,
+                  const ShowTree::Target &target, ShowTree::Look *look) const;
     bool setAttributeNone(quint32 cueId, quint32 layerId, const QString &key);
 
     /** Set a line parameter look (@a key KeySpread / KeyGrouping /
@@ -835,6 +1058,21 @@ public:
      *  receives and whether the last edit changed it: the cue row's
      *  tooltip in the tree. */
     QString cueTrackingTip(quint32 cueId) const;
+    /** m_st->resolved(@a list): once per list inside a ResolveScope (the
+     *  tree built, the page shown), straight through outside one. */
+    QList<ShowTree::ResolvedCue> resolvedOf(const ShowTree::CueList &list) const;
+    /** While one lives, resolvedOf() keeps what it worked out; the last to
+     *  go (or any change to the tree) lets go of it. */
+    class ResolveScope
+    {
+    public:
+        explicit ResolveScope(const ShowTreeView *view);
+        ~ResolveScope();
+        ResolveScope(const ResolveScope &) = delete;
+        ResolveScope &operator=(const ResolveScope &) = delete;
+    private:
+        const ShowTreeView *m_view;
+    };
     /** The tree's badge column (the second): its width, kept as the tree
      *  pane is resized, set by dragging the line between the columns and
      *  remembered (QSettings). */
@@ -936,6 +1174,8 @@ public:
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
 private:
+    mutable int m_resolveScope = 0;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
@@ -986,21 +1226,19 @@ public:
     bool isRenaming() const { return m_renaming; }
 
     /************************************************************************
-     * ⇧⌘N, New (here): the next thing the selection calls for
+     * ⌘N, New (here): the next thing the selection calls for
      * (showtreenewhere.cpp)
      ************************************************************************/
 public:
-    /** ⇧⌘N (and Edit ▸ New …): with groups, fixtures or sets selected in
-     *  the Library and the focus there, a layer on them in the selected
-     *  cue; else by the tree's selection -- nothing, or a production: a cue
-     *  list in it (no production yet: one); a cue list: a cue at its end; a
-     *  cue: the next cue after it (numbered as + Cue numbers one; a sub-cue:
-     *  the next main cue, as + Cue does); a layer: a new layer in its cue,
-     *  on what the Library has selected (nothing there: the cue selected and
-     *  the Library's filter focused, so Return makes it); a look: the next
-     *  look. Something other than a cue opened in the docked Workbench: its
-     *  + Scene / + Step. One undo step; the new row selected and renaming in
-     *  place. Its id (invalid: nothing made). */
+    /** ⌘N (and Edit ▸ New …), wherever in the tab the focus is: a cue, a
+     *  layer or a song section selected -- the next cue after it (numbered
+     *  as + Cue numbers one; a sub-cue: the next main cue); a cue list: a
+     *  cue at its end; a hit: the next hit; a production, or nothing: a cue
+     *  list (no production yet: one). Something other than a cue opened in
+     *  the docked Workbench: its + Scene / + Step. One undo step; the new
+     *  row selected and renaming in place. While another name is being typed
+     *  it is kept, and the new one made just after. Its id (invalid: nothing
+     *  made, or not yet). */
     quint32 newHere();
     /** What newHere() would make now ("New Cue After 0.0.3"; empty:
      *  nothing) -- the Edit menu's text. */
@@ -1021,6 +1259,9 @@ public:
     /** The tree's selection (a cue, a look, a layer -- every layer of several
      *  selected) in the Workbench: an edit there reaches all of them. */
     bool openSelectionInWorkbench();
+    /** Open in Workbench answered: the docked Workbench wide enough to
+     *  see, its band lit, the hint "… is in the Workbench". */
+    void answerOpenInWorkbench();
     /** Function @a functionId (a scene, a collection, a chaser...) in the
      *  Workbench, docked here with no cue (board Q228: Build is not a tab
      *  of the qlcconsole view); ↩ Show Tree comes back. False: no such
@@ -1062,9 +1303,21 @@ public:
     enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
-    /** Forget the tab kept for the session: the next cue page opens on Edit
-     *  (a new show; a test starting clean). */
+    /** Forget the tab kept for the session: the next cue page opens on Edit,
+     *  More Cue Settings closed (a new show; a test starting clean). */
     static void forgetCueTab();
+    /** Redesign B: the cue page is in its Student form (More Cue Settings). */
+    bool studentCuePage() const { return m_cueStudent; }
+    /** Student or Standard: the cue page's Tune it rows sit behind More Cue
+     *  Settings (the 0.7 depth plan); Advanced and Classic show the page as
+     *  built. */
+    bool foldedCuePage() const { return m_cueFolded; }
+    /** D2: whether the cue page's @p row is set away from its default on
+     *  this cue, and putting it back (one undo step); false if it can't. */
+    bool cueRowSet(QWidget *row) const { return m_cueSet.contains(row); }
+    bool resetCueRow(QWidget *row);
+    /** Opens or closes More Cue Settings (the session keeps it). */
+    void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
     /** The tab that holds the cue page's row of @a w (a field, or a widget
      *  inside one); -1: none (the header, or not the cue page's). */
@@ -1077,6 +1330,15 @@ public:
 
     bool isPinned(int kind, quint32 id) const;
     void setPinned(int kind, quint32 id, bool pinned);
+
+signals:
+    /** Move on the Plot…: the Lighting Studio, recording moves in cue @p
+     *  cueId with target @p targetId selected. */
+    void moveOnPlot(quint32 cueId, quint32 targetId);
+    /** The person deleted cues or layers (Delete, the context menu): the
+     *  undo tip (Tips::undoDelete()). Not for a list or production, whose
+     *  question already says Undo brings it back. */
+    void deletedByHand();
 
 public slots:
     void reload();
@@ -1110,16 +1372,48 @@ protected:
     /** A theme change re-colours the cue page's drop area. */
     void changeEvent(QEvent *ev) override;
 
+private:
+    /** A cue's target moves (showtreetargetmoves.cpp). */
+    void addMoveRows(QTreeWidgetItem *cueItem, quint32 cueId, const QBrush &grey);
+    /** Where the targets that cues move stand, and what they are called. */
+    QString movesSignature() const;
+    QString m_movesSig;
+    QTreeWidgetItem *findMove(quint32 cueId, quint32 targetId) const;
+    /** The targets of the move rows selected under cue @p cueId. */
+    QList<quint32> selectedMoves(quint32 cueId, bool ownOnly) const;
+    void fillMoveMenu(class ContextMenu &menu, QTreeWidgetItem *item);
+    /** The page of a move row: its track on the stage, whose end is dragged. */
+    QWidget *makeMovePage(QWidget *parent);
+    void showMovePage(quint32 cueId, quint32 targetId);
+    /** The same picture on a layer aimed at a target its cue moves. */
+    void showLayerTracks(quint32 cueId, quint32 layerId);
+    /** What the picture says about @p targetId's move in cue @p cueId. */
+    QString moveText(quint32 cueId, quint32 targetId) const;
+    void goToMove(const QString &link);
+    QWidget *m_movePage = nullptr;
+    QLabel *m_moveTitle = nullptr;
+    /** "Target Announcer To": the marks and the stage areas. */
+    void fillMoveToMenu(QMenu *menu, quint32 cueId, quint32 targetId);
+    QPushButton *m_moveTo = nullptr;
+    QLabel *m_moveText = nullptr;
+    class TargetTracksView *m_moveView = nullptr;
+    QLabel *m_layerTracksText = nullptr;
+    class TargetTracksView *m_layerTracks = nullptr;
+
 private slots:
     void slotTreeSelectionChanged();
 public:
     /** Where the words start in a numbered name ("1.2.0 Chorus" -> 6,
      *  "01-02.03-Chorus" -> 9); 0 when it has no leading number. */
     static int wordsStart(const QString &name);
+    /** Blind went on or off: the badge and the lines that name it follow. */
+    void blindChanged() { slotPreviewChanged(); }
 private slots:
     /** A cue the user picked (docs/design/LIVE_BLIND.md): the latest
      *  action wins over a run's hold. */
     void pickCurrentCue();
+    /** Shift + Back: the list's first cue selected (Design, list stopped). */
+    void listWentToStart(quint32 chaserId);
     void slotPreviewChanged();
     void slotTreeContextMenu(const QPoint &pos);
     void slotLibraryContextMenu(const QPoint &pos);
@@ -1132,6 +1426,8 @@ private slots:
     void slotCueNoMibToggled(bool on);
     int tcFps() const;
     void slotCueTimecodeEdited();
+    /** Called At (Rehearse a list, REHEARSAL_MODE.md A): typed */
+    void slotCueCalledAtEdited();
     void slotCueTimecodeLearn();
     void slotListFollowTimecodeToggled(bool on);
     void refreshFocusCallState();
@@ -1139,6 +1435,8 @@ private slots:
     void slotLayerReleaseToggled(bool on);
     void slotCommandEntered();
     void slotFilterChanged(const QString &text);
+    /** Keeps which of the Library's headings are closed */
+    void noteShutLibrarySections();
     void slotTreeChanged();
     void reloadLibrary();
     QString targetSignature() const;
@@ -1149,6 +1447,8 @@ private:
     /** Select (only) the Library's rows of @a groupIds, their folders
      *  opened, the first scrolled to. Returns how many groups. */
     int selectLibraryGroups(const QList<quint32> &groupIds);
+    /** The same for rows of any kind: kind and id. */
+    int selectLibraryRows(const QList<QPair<int, quint32> > &rows);
     void buildTree();
     void updateInspector();
     void updateButtons();
@@ -1172,6 +1472,11 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** The look row's Delete, at the bottom of its menu: takes @p key out of
+     *  the layer (or of every selected one). Greyed with the reason when it
+     *  isn't set there; @p source: the cue it comes from, if any. */
+    void addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const QString &source = QString());
     void includesMenu(QMenu *menu, quint32 cueId);
     /** A line's Spread / Grouping / Cross (D16): submenus that set them on
      *  the layer (or the carried-in @a target, or the cue). */
@@ -1179,6 +1484,13 @@ private:
      *  row @a row; returns the next free row. */
     int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
+    /** The value column of effect row @a r: its text, and grey italic when
+     *  it isn't this cue's own. A list beside it (@a list) says the value. */
+    void showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list);
+    /** A gesture moved settings of effects @a palettes: their rows here show
+     *  the new values where they are, the page is not rebuilt. False when
+     *  that isn't enough (another page, a row that comes, goes or greys). */
+    bool refreshEffectRows(const QList<quint32> &palettes);
     /** The widget an effect row of kind scope / fork / Front and Behind /
      *  Starts from shows in its value column (null: a plain row). */
     QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
@@ -1242,21 +1554,48 @@ private:
      *  every resize and doesn't walk the tree. */
     void measureInfoColumn();
     QString paletteName(quint32 id) const;
+    /** A palette's stored value, raw: "DMX 128", "#FF8800", "45°" (empty
+     *  for one that has none to say: an aim, an effect, a gobo by name). */
+    static QString rawPaletteText(const class QLCPalette *p);
+    /** At Advanced, @p look's palettes' raw values (Q343); empty otherwise. */
+    QString rawLookText(const ShowTree::Look &look) const;
     /** The Look Editor changed @a paletteId (@a full: its name/icon too). */
     void paletteEdited(quint32 paletteId, bool full);
     void noteRecent(int kind, quint32 id, const QString &label = QString());
     QTreeWidgetItem *findItem(quint32 id, quint32 cueId) const;
     void saveExpanded();
     /** Preview the selected cue (Design mode, tab on screen), else stop. */
-    void syncPreview();
+    /** @a pick: the cue is newly picked (ShowTreeController::pickCue()),
+     *  started once here rather than picked and then previewed again. */
+    void syncPreview(bool pick = false);
 
     // Play / Solo on the cue and layer pages (showtreeplay.cpp)
     /** A page's Play / Stop and Solo row; @a prefix names them
      *  (prefix + "Play", prefix + "Solo"). */
     QWidget *makePageRig(QWidget *parent, const QString &prefix);
-    /** The pages' Play / Solo say what plays (Design), greyed in Operate. */
+    /** The pages' Play / Solo say what plays (Design), greyed in Operate;
+     *  the context bar (C) says what is in edit and what is on stage. */
     void updatePageRig();
+    /** C: the words of the bar's EDITING line, its role and the STAGE line
+     *  (empty: the stage shows what is in edit). */
+    QString contextEditingText() const;
+    QString contextKindText() const;
+    QString contextStageText(quint32 *stageCue = nullptr) const;
+    QString contextInfoText() const;
+    int contextEditingRole() const;
+    /** The badge beside the cue in edit: "EDITING", and where it shows.
+     *  BLIND only while Blind is on (OnView::blindOn()). */
+    QString contextEditingBadge() const;
     void pagePlayClicked();
+    /** The page's Replay: the whole cue, on a layer's page too (his pick,
+     *  2026-12-23: "replay should [be] cue level"). */
+    void pageReplayClicked();
+    /** A board's Replay key: the button, on the cue last picked when a song
+     *  or a list is selected now (the key is lit for it). */
+    void boardReplay();
+    /** Replay the cue selected, or only its layer @a layerId; docked, in
+     *  the Workbench. */
+    void replayPicked(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
@@ -1281,10 +1620,41 @@ private:
     QToolButton *m_merge;
     QLabel *m_hint;
     QString m_lastDropFailure;      //!< why the last refused drop did nothing
+    struct StepOffer
+    {
+        quint32 cue = ShowTree::invalidId();
+        quint32 layer = ShowTree::invalidId();
+        QList<quint32> colours;
+    } m_stepOffer;                  //!< Step Between offered after a second colour's drop
     QToolButton *m_previewPlay = nullptr;   //!< RC8: Play over a running show
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
+    QList<QToolButton *> m_pageReplay;      //!< ...and their Replay
     bool m_previewStopped = false;          //!< Stop pressed: held until Play or another cue
+    /** C: one bar per page (cue, layer): what is in edit, the preview's
+     *  place, Play / Solo, and the STAGE line under it. */
+    struct ContextBar
+    {
+        QWidget *box = nullptr;
+        QWidget *bar = nullptr;
+        QHBoxLayout *row = nullptr;
+        QLabel *editing = nullptr;
+        QLabel *name = nullptr;
+        QLabel *kind = nullptr;
+        QToolButton *info = nullptr;
+        QToolButton *onStage = nullptr;
+        QToolButton *screens = nullptr;
+        QToolButton *stage = nullptr;
+        QWidget *hits = nullptr;
+        QLayout *hitsFlow = nullptr;
+    };
+    QList<ContextBar> m_contextBars;
+    /** The cue in edit's hits, a button each on the context bars. */
+    void updateHitButtons();
+    /** The key that fires the next hit (ControlMap's Fire Hit job), as its
+     *  board prints it ("DROP"); empty: no key has the job. */
+    QString fireHitKey() const;
+    QStringList m_hitButtonsSig;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
@@ -1300,12 +1670,30 @@ private:
     int m_searchAt = 0;
     void applyTreeSearch();
     void setupTreeSearch();
+    QToolButton *m_needsWorkButton = nullptr;   //!< the filter, with how many there are
+    QFrame *m_needsWorkBar = nullptr;           //!< shown while the filter is on
+    QLabel *m_needsWorkLabel = nullptr;
+    QToolButton *m_needsWorkPrevious = nullptr;
+    QToolButton *m_needsWorkNext = nullptr;
+    bool m_needsWorkOnly = false;
+    QSet<quint32> m_needsWorkKept;              //!< cues listed since the filter went on
+    QSet<QString> m_needsWorkShown;             //!< rows selected from elsewhere since, by key
+    QSet<QString> m_needsWorkPassed;            //!< what was selected when it went on, by key
+    void setupNeedsWorkBar(class QVBoxLayout *column);
+    void updateNeedsWorkBar();
+    void narrowToNeedsWork();
+    bool noteNeedsWorkSelection();
+    QSet<QString> selectedRowKeys() const;
+    QList<QTreeWidgetItem *> needsWorkRows() const;
     static QString treeSearchKey(const QTreeWidgetItem *item);
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it
+    QString m_hazardKey;                //!< hazardKey() at the last build
     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
     int m_flagsNeeds = 0;               //!< ...and the F column's
+    /** Likewise for each times column (FadeInCol, HoldCol, FadeOutCol). */
+    QHash<int, int> m_timesNeed;
     bool m_fittingColumns = false;
 
     // Inspector
@@ -1376,6 +1764,8 @@ private:
     QPushButton *m_cueBlockingRename = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
+    /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
+    class QLineEdit *m_cueCalledAt = nullptr;
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;
@@ -1399,11 +1789,25 @@ private:
     QToolButton *m_includeDown;
     QDoubleSpinBox *m_cueFadeIn;
     QDoubleSpinBox *m_cueFadeOut;
+    QComboBox *m_cueCurve = nullptr;    //!< the fades' curve (FadeShape)
     QDoubleSpinBox *m_cueHold;
     QWidget *m_cueFollowRow = nullptr;
+    /* Then (showtreelink.cpp): the cue after this one -- the next, another
+       (Link), or back round to an earlier one (Loop). */
+    void buildCueThenRow(QWidget *inner, QFormLayout *f);
+    void showCueThen(const ShowTree::CueList &list, int index);
+    void commitCueThen();
+    QWidget *m_cueThenRow = nullptr;
+    QComboBox *m_cueThen = nullptr;
+    QComboBox *m_cueThenCue = nullptr;
+    QSpinBox *m_cueThenTimes = nullptr;
+    QLabel *m_cueThenHint = nullptr;
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
+    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
+    uint holdOnPage(const ShowTree::Cue &c) const;
+    void showHoldOnPage(const ShowTree::Cue &c);
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;
@@ -1424,7 +1828,17 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+     *  cue's page and each sub-cue's, beside Advance. */
+    QComboBox *m_subEnd = nullptr;
+public:
+    /** "Make 4 a step of its own" on the cue on the page (or a sub-cue's
+     *  cue): an older show's cue whose first sub-cue plays with GO. The
+     *  hint says what changed, or why not. */
+    bool makeCueOwnStep();
+private:
     QToolButton *m_newSubCue = nullptr;
+    QToolButton *m_newHit = nullptr;
 public:
     /** + Sub-cue: a sub-cue of the selected cue (after the selected
      *  sub-cue). Its id (invalid: none). */
@@ -1471,6 +1885,28 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** The layer page's effects as shown, for refreshEffectRows(). */
+    struct EffectRowWidgets
+    {
+        QPointer<QLabel> value;
+        QPointer<QWidget> live;         //!< the slider or the list
+        QPointer<QToolButton> more;
+        int text = -1;                  //!< its line in m_rowText
+    };
+    struct EffectBlock
+    {
+        ShowTree::ResolvedLayer layer;
+        QString key, carried;
+        QList<ShowTree::Target> span;
+        quint32 palette;
+        QList<EffectRows::Row> rows;
+        QList<EffectRowWidgets> widgets;    //!< one per row; empty where folded away
+        QPointer<class MoreFold> fold;
+        int foldText = -1;
+        bool tuneOpen = true;
+    };
+    QList<EffectBlock> m_effectBlocks;
+    QTimer *m_gestureTimer = nullptr;   //!< a gesture at rest: the page again
     /** Effect palettes whose settings the layer page changes Everywhere
      *  (the rest: This cue, the default), as last chosen on its row. */
     QSet<quint32> m_effectEverywhere;
@@ -1506,6 +1942,7 @@ private:
     QList<QPair<int, quint32>> m_pinned;
     /** Library folders open before a filter was typed (it opens more). */
     QSet<QString> m_openWithoutFilter;
+    QSet<int> m_libraryShut;                //!< the Library's headings closed by hand, by their order
     bool m_filtering = false;
 
     QTimer *m_libraryTimer = nullptr;
@@ -1559,7 +1996,7 @@ private:
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */
     QString reuseLine(quint32 cueId, quint32 layerId) const;
     void reuseLinkActivated(const QString &link);
-    // ⇧⌘N (showtreenewhere.cpp): what newHere() makes, worked out once for
+    // ⌘N (showtreenewhere.cpp): what newHere() makes, worked out once for
     // the label and the doing.
     struct NewHerePlan;
     NewHerePlan planNewHere() const;
@@ -1622,6 +2059,8 @@ private:
     quint32 m_pageCue = 0xFFFFFFFF;      //!< the cue the cue page shows
     bool m_reloading = false;
     bool m_renaming = false;
+    bool m_restyleQueued = false;       //!< changeEvent(): a rebuild for the new theme is on its way
+    int m_buildCount = 0;               //!< buildTree() calls (a test counts them: rows are patched, not reset)
     QList<QPair<quint32, quint32>> m_multi;
     bool m_applyingMulti = false;
     void slotTreeItemRenamed(QTreeWidgetItem *item, int column);
@@ -1661,6 +2100,26 @@ private:
     void registerCueTabs();
     void setCueRow(QWidget *w, bool wanted);
     bool inCueTab(QWidget *w) const;
+    /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
+       is the cue's name, its lights and its timing; the rest is behind one
+       closed "More Cue Settings" row, and Timing's rows are in it. */
+    class MoreFold *m_cueMore = nullptr;
+    QLabel *m_cueMoreLevel = nullptr;
+    QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
+    QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
+    bool m_cueStudent = false;
+    bool m_cueFolded = false;                   //!< Student or Standard: Tune it rows behind the fold
+    static bool s_cueMoreOpen;                  //!< the fold, for the session
+    void applyStudentCuePage();
+    bool foldsOnEdit(QWidget *w) const;
+    /** D2: @p row's value is not its default on this cue: marked, counted. */
+    void markCueRowSet(QWidget *row, bool set);
+    bool cueRowResettable(QWidget *row) const;
+    QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
+    void orderCueRows(const QList<QWidget *> &order);
+    bool cueRowShown(QWidget *w) const;
+    void updateCueMore();
     void applyCueTabs();
     void updateCueTabTitles(int tracked, bool timing, bool notes);
     QFormLayout *m_listForm = nullptr;
@@ -1702,7 +2161,11 @@ private:
     bool selectionInLooks() const;
     /** The production the selection is in (invalid: none). */
     quint32 currentProductionId() const;
-    void showLooksPage(quint32 listId, const QString &folder);
+    /** The place of the Hits row selected (any other row: the production). */
+    HitPlace currentHitPlace() const;
+    /** "1.1.2 Drop", "everywhere"; empty for the production. */
+    QString hitPlaceText(const HitPlace &where) const;
+    void showLooksPage(quint32 listId, const QString &folder, const HitPlace &where);
     void lookLinkActivated(const QString &link);
     /** "Move to folder" for looks @a lookIds of Looks section @a listId. */
     void lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds);
@@ -1825,6 +2288,39 @@ private:
     int m_learnSection = -1;
     int m_learnCount = 0;
     qint32 m_learnLast = -1;
+
+    /* A and B: the live cues, the tree's last touch, the popover. */
+    QSet<quint32> m_liveCues;
+    class StagePane *m_stagePane = nullptr;
+    class QSplitter *m_pageSplit = nullptr;
+    static bool m_screensOnly;
+    int m_previewAutoRunning = -1;  //!< "auto": a list was running at the last look (-1: not looked)
+    class QTimer *m_liveTimer = nullptr;
+    qint64 m_treeTouchedAt = -1;
+    /** Highlight, Flash and Park work on the lights of the layers picked. */
+    void selectLayersLights();
+    QStringList m_lightsOfLayers;   //!< the layer rows selectLayersLights() last read
+    /** @a layer has a Colour and its lights no level at all in @a cue. */
+    bool hasNoLevel(const ShowTree::ResolvedCue &cue, const ShowTree::ResolvedLayer &layer) const;
+    void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
+                      QStringList *words, bool dark = false) const;
+    void applyPopover();
+    void refreshPopover();
+    quint32 m_popCue = 0xFFFFFFFF;
+    quint32 m_popLayer = 0xFFFFFFFF;
+    ShowTree::Target m_popTarget;
+    QString m_popKey;
+    QColor m_popColour;
+    QColor m_popWas;
+    int m_popLevel = -1;
+    int m_popLevelWas = -1;
+    int m_popScope = ScopeThisCue;
+    quint32 m_popShared = 0xFFFFFFFF;
+    QString m_popSharedUse;
+    QString m_popTracksTo;
+    QPointer<QLabel> m_popNow;
+    QPointer<QWidget> m_popSwatch;
+    QList<QPointer<class QRadioButton>> m_popScopes;
 };
 
 /** @} */

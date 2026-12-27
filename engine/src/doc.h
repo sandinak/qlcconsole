@@ -23,6 +23,7 @@
 
 #include <climits>
 #include <QObject>
+#include <QDateTime>
 #include <atomic>
 #include "qlcengine_export.h"
 #include <QTimer>
@@ -69,6 +70,7 @@ class ShowEmbedding;
 #define KXMLQLCEngine QStringLiteral("Engine")
 #define KXMLQLCStagedFixtures QStringLiteral("StagedFixtures")
 #define KXMLQLCStartupFunction QStringLiteral("Autostart")
+#define KXMLQLCNextFixtureGroup QStringLiteral("NextFixtureGroup")
 
 class QLC_ENGINE_EXPORT Doc final : public QObject
 {
@@ -254,7 +256,10 @@ private:
     class DeskRecord *m_deskRecord = nullptr;
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
+    class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class ReadyCheck *m_readyCheck = nullptr;
+    class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
     class GoLog *m_goLog = nullptr;
@@ -282,6 +287,25 @@ public:
     Mode mode() const;
 
     /**
+     * Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as in
+     * Operate -- mode() is Operate, so everything that asks "does the show
+     * run?" says yes -- with the show-content lock off. Only the lock
+     * checks (editing, Stop twice, the Operate double-click, the PIN to
+     * leave) ask isRehearsalMode(). On: Operate with the lock off; off: to
+     * plain Operate. setMode() (to Design or to Operate) clears it. Never
+     * saved in the show.
+     */
+    void setRehearsalMode(bool on);
+    bool isRehearsalMode() const { return m_rehearsalMode; }
+    /** Operate, locked: the show runs and isn't to be edited */
+    bool isLocked() const { return m_mode == Operate && !m_rehearsalMode; }
+    /** The last Rehearsal mode session of this run of the app: when it
+     *  began and ended (an invalid end: it runs now; an invalid start:
+     *  none yet). The notes list's "This rehearsal" reads it. Not saved. */
+    QDateTime rehearsalStarted() const { return m_rehearsalFrom; }
+    QDateTime rehearsalEnded() const { return m_rehearsalTo; }
+
+    /**
      * Enable/disable kiosk mode. This doesn't do practically anything by itself.
      * It's mostly a convenient helper for engine components to detect if kiosk
      * mode is on.
@@ -294,10 +318,16 @@ public:
 signals:
     /** Tells that the current operating mode has changed */
     void modeChanged(Doc::Mode mode);
+    /** Rehearsal mode went on or off (after modeChanged, when both change) */
+    void rehearsalModeChanged(bool on);
 
 protected:
     Mode m_mode;
     bool m_kiosk;
+    bool m_rehearsalMode = false;
+    QDateTime m_rehearsalFrom;
+    QDateTime m_rehearsalTo;
+    void applyMode(Mode mode, bool rehearsal);
 
     /*********************************************************************
      * Modified status
@@ -753,7 +783,8 @@ public:
      *  that function releases its faders). Must be called on the timer thread
      *  with the tick's live @p universes. Caller decides whether to invoke. */
     void captureLastLook(quint32 fid, const QList<Universe*> &universes,
-                         bool append = false) const;
+                         bool append = false,
+                         const QSet<quint32> *only = nullptr) const;
 
 private:
     ProgrammerController *m_programmer = nullptr;
@@ -987,10 +1018,21 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** The same, by name: for a list or menu people read. */
+    QList <FixtureGroup*> fixtureGroupsByName() const;
+
+    /** Whether a new group may have ID @p id: no group has it, no deleted
+     *  group had it, and nothing in the show names it (a show saved before
+     *  the deleted ones were kept track of). */
+    bool isFixtureGroupIdFree(quint32 id) const;
+
 signals:
     void fixtureGroupAdded(quint32 id);
     void fixtureGroupRemoved(quint32 id);
     void fixtureGroupChanged(quint32 id);
+    /** What is in a Stage Group (on the plot) may have changed:
+     *  MonitorProperties::stageGroupsChanged(), or a light mounted. */
+    void stageGroupsChanged();
 
 private slots:
     /** Catch fixture group property changes */
@@ -1006,6 +1048,11 @@ private:
 
     /** Latest assigned fixture group ID */
     quint32 m_latestFixtureGroupId;
+
+    /** One past the highest ID a deleted fixture group had: a new group's ID
+     *  is this or more, so what still names the deleted one never lights the
+     *  new one. Saved with the show once a group has been deleted. */
+    quint32 m_fixtureGroupIdMark = 0;
 
     /*********************************************************************
      * Channel groups
@@ -1284,9 +1331,17 @@ public:
     /** Whether opening the show goes to Operate, and the PIN that leaving
      *  Operate asks for (the show's settings; App acts on them) */
     class ShowOperate *operateSettings() const { return m_operate; }
+    /** Which buttons of the game controller and the boards fire which hits */
+    class HitButtons *hitButtons() const { return m_hitButtons; }
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** "Are you ready?": every crew station and hazard spotter asked at once
+     *  (live, never saved) */
+    class ReadyCheck *readyCheck() const { return m_readyCheck; }
+    /** Where the curtains, lifts and turntables are, and what GO or Back
+     *  would move, in words */
+    class StageMachines *stageMachines() const { return m_stageMachines; }
     /** Teaching mode (a flag saved with the show; docs/features/teaching.md) */
     class TeachingSettings *teachingSettings() const { return m_teaching; }
     /** Show Review: the show's acceptances and its last review

@@ -143,7 +143,16 @@ private:
     quint32 m_fixture;
     quint32 m_universe;
     quint32 m_primaryChannel;
-    QVector<quint32> m_channels;
+    /** The channels it drives, the first the coarse one: at most four,
+     *  as its values are 32 bits (8 a channel). Held in place, not in a
+     *  QVector: an effect builds a fade channel per channel per tick
+     *  (EffectScriptRunner::writeDMX(), 24,000 a tick on a burning rig),
+     *  and each one's own heap block was a third of that tick. */
+    static constexpr int kMaxChannels = 4;
+    quint32 m_channels[kMaxChannels] = {};
+    quint8 m_channelCount = 0;
+    /** setFadeShape(); in the padding, so a FadeChannel doesn't grow. */
+    quint8 m_shape = 0;
     quint32 m_address;
     /* setMix(): its two floats sit in what was padding (here and after
        m_delay), so a FadeChannel stays 96 bytes -- a show holds one per
@@ -206,6 +215,13 @@ public:
      *  stage). setFadeTime() clears it -- set it after. */
     void setDelay(uint ms) { m_delay = ms; }
     uint delay() const { return m_delay; }
+
+    /** The curve the fade follows (FadeShape::Shape): straight unless set.
+     *  setFadeTime() makes it straight again -- set it after, so whatever
+     *  re-times a channel without a word about curves fades as it always
+     *  did. */
+    void setFadeShape(int shape) { m_shape = quint8(shape > 0 ? shape : 0); }
+    int fadeShape() const { return m_shape; }
 
     /** Set the elapsed time for this channel. */
     void setElapsed(uint time);

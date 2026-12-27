@@ -114,6 +114,12 @@ public:
      *  kept to write back). */
     void setFromAttribute(const QString &attr);
 
+    /** A show has finished opening: say changed() once, so every view that
+     *  lays itself out on it (the Student cue page, the stage pane, ...)
+     *  sees the level the show was saved at. Loading sets the level with
+     *  changed() blocked, before the show's parts exist. */
+    void announceLoaded();
+
     /** Whether @p key shows at the effective level. A key with no row is
      *  always shown. */
     static bool shown(const QString &key);
@@ -126,6 +132,15 @@ public:
     /** @p action follows @p key from now on (put on it now). */
     void bind(QAction *action, const QString &key);
     void bind(QWidget *widget, const QString &key);
+    /** A whole page the level greys (a Settings page, Connections'
+     *  Universes page; WORKSPACE_LEVELS.md §4): a banner goes at the top of
+     *  @p page's box layout, saying the level with its own Switch button,
+     *  and every other child of the page is greyed under @p key, so what it
+     *  holds can still be read. Call it once the page is built. A page with
+     *  no box layout is greyed whole, with no banner. */
+    void bindPage(QWidget *page, const QString &key);
+    /** The level banner bindPage() put on @p page, or null. */
+    static QWidget *banner(const QWidget *page);
     /** @p menu gets the "More at …" line that its folded items leave. */
     void addMoreLine(QMenu *menu);
     /** A bound action with nothing to do in this show (Upgrade This Show…
@@ -158,6 +173,9 @@ signals:
     void changed();
     /** Say @p text in the notice line, with Switch to @p level. */
     void switchOffered(int level, const QString &text);
+    /** A page banner's Switch was pressed: raise to @p level (App asks the
+     *  PIN in a Teaching show). */
+    void switchRequested(int level);
 
 public:
     /** Use instance(); public only for the process-wide holder. */
@@ -174,6 +192,12 @@ private:
     void answerShortcut(QAction *action, bool hidden);
     void applyTo(QAction *action);
     void applyTo(QWidget *widget);
+    void applyToBanner(QWidget *banner);
+    /** A click on a greyed action (in a menu, or its toolbar button) is
+     *  answered like a click on a greyed widget: one filter on the
+     *  application, put on with the first greyed action. */
+    void watchGreyedActionClicks();
+    bool answerGreyedActionClick(QObject *watched, QEvent *event);
 
     Level m_level = Standard;
     int m_session = -1;
@@ -185,6 +209,9 @@ private:
     QList<QPointer<QMenu>> m_menus;
     QList<QPointer<QObject>> m_neverHidden;
     QList<QPointer<QObject>> m_shortcutAnswers;
+    bool m_watchingActionClicks = false;
+    const void *m_lastClick = nullptr;   ///< the click answered last (both filters see it)
+    quint64 m_lastClickTime = 0;
 };
 
 /** @} */

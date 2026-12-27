@@ -354,9 +354,15 @@ void Audio::setRendererFactory(const RendererFactory &factory)
 AudioRenderer *Audio::makeRenderer()
 {
     m_outputsOpened++;
-    if (rendererFactory())
-        return rendererFactory()(this);
-    return new AudioRendererQt6(m_audioDevice, doc());
+    AudioRenderer *r = rendererFactory() ? rendererFactory()(this)
+                                         : new AudioRendererQt6(m_audioDevice, doc());
+    /* A song starts on the master timer's thread, which runs no event loop:
+       an output that stayed there was never deleted by deleteLater()
+       (releaseOutput(), dropRenderer()), so every play of a song kept its
+       sound card output until the app quit. The song's own thread has one. */
+    if (r != NULL && r->thread() != thread())
+        r->moveToThread(thread());
+    return r;
 }
 
 void Audio::dropRenderer(AudioRenderer *r)
@@ -435,11 +441,11 @@ void Audio::preRun(MasterTimer* timer)
     {
         uint fadeIn = overrideFadeInSpeed() == defaultSpeed() ? fadeInSpeed() : overrideFadeInSpeed();
 
-        if (m_audio_out != NULL && m_audio_out->isRunning())
-        {
-            delete m_audio_out;
-            m_audio_out = NULL;
-        }
+        // The last play's, still playing or left by its fade out
+        // (postRun()): nothing else lets it go.
+        dropRenderer(m_audio_out);
+        m_audio_out = NULL;
+        m_endFading = false;
 
         // Primed where it starts (a count-in): that output, already open and
         // read ahead; primed elsewhere: let it go and open one here.
@@ -510,10 +516,16 @@ void Audio::write(MasterTimer* timer, QList<Universe *> universes)
 
         if (fadeout)
         {
-            if (m_audio_out != NULL && totalDuration() - elapsed() <= fadeOutSpeed())
+            // Once: asked again each tick it started over at full each time,
+            // and the song was cut at its end instead of faded.
+            if (!m_endFading && totalDuration() - elapsed() <= fadeOutSpeed())
+            {
+                m_endFading = true;
                 m_audio_out->setFadeOut(fadeOutSpeed());
+            }
         }
-        if (m_audio_out->isEos())
+        // Or faded to nothing just short of the end: the output has stopped.
+        if (m_audio_out->isEos() || (m_endFading && !m_audio_out->isRunning()))
             slotEndOfStream();
     }
 }

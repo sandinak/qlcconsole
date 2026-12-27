@@ -24,6 +24,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <QFontMetrics>
 #include <QRadialGradient>
 #include <QPolygonF>
 #include <qmath.h>
@@ -39,6 +40,7 @@
 #include <QtMath>
 #include "headlayout.h"
 #include "monitorfixtureitem.h"
+#include "monitorgraphicsview.h"
 #include "outputrulekeeper.h"
 #include "fixturevisualtraits.h"
 #include "uprighttext.h"
@@ -335,6 +337,8 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
                QLCChannel *ch = mode->channel(wheel);
                if (ch == NULL)
                    continue;
+               if (fxiItem->m_rgb.isEmpty() && !fxiItem->m_cmy.isEmpty() && !isColourSlotChannel(ch))
+                   continue;            // a CMY head's flag, not a slot
 
                bool containsColor = false;
                for (quint32 v = 0; v < 256; ++v)
@@ -456,7 +460,7 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
     }
 
     slotUpdateValues();
-    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotUpdateValues()));
+    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
 }
 
 /* A head shape of the other kind (round <-> square), with everything the
@@ -536,7 +540,7 @@ MonitorFixtureItem::~MonitorFixtureItem()
     {
         Fixture* fxi = m_doc->fixture(m_fid);
         if (fxi != NULL)
-            disconnect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotUpdateValues()));
+            disconnect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
     }
 
     foreach (FixtureHead *head, m_heads)
@@ -772,9 +776,11 @@ void MonitorFixtureItem::refreshLabel()
     if (below.isEmpty() && above.isEmpty() && (fields & MonitorProperties::LabelName))
         below = m_name;
     QFontMetrics fm(m_font);
-    const QRect belowRect = below.isEmpty() ? QRect()
-        : fm.boundingRect(QRect(-10, m_height + 2, m_width + 20, 30),
-                          Qt::AlignHCenter | Qt::TextWrapAnywhere, below);
+    // Below: each field on its own lines, broken only between words.
+    const QStringList laid = below.isEmpty() ? QStringList() : labelLines(below, fm, int(m_width) + 20);
+    const QString belowDrawn = laid.join(QLatin1Char('\n'));
+    const QRect belowRect = belowDrawn.isEmpty() ? QRect()
+        : fm.boundingRect(QRect(-10, m_height + 2, m_width + 20, 30), Qt::AlignHCenter, belowDrawn);
     // Above: the box's bottom edge sits just over the icon.
     QRect aboveRect;
     if (!above.isEmpty())
@@ -785,10 +791,11 @@ void MonitorFixtureItem::refreshLabel()
         aboveRect.moveBottom(-3);
     }
     if (belowRect == m_labelRect && aboveRect == m_labelRectAbove && below == m_labelTextBelow
-        && above == m_labelTextAbove)
+        && above == m_labelTextAbove && laid == m_labelLinesBelow)
         return;
     prepareGeometryChange();
     m_labelTextBelow = below;
+    m_labelLinesBelow = laid;
     m_labelTextAbove = above;
     m_labelRect = belowRect;
     m_labelRectAbove = aboveRect;
@@ -803,9 +810,47 @@ void MonitorFixtureItem::refreshLabel()
         st.setTextWidth(box.width());
         st.prepare(QTransform(), m_font);
     };
-    prep(m_labelStaticBelow, belowRect, below, QTextOption::WrapAnywhere);
+    prep(m_labelStaticBelow, belowRect, belowDrawn, QTextOption::NoWrap);
     prep(m_labelStaticAbove, aboveRect, above, QTextOption::NoWrap);
     update();
+}
+
+/* The words below the icon as drawn, @p width wide: a field that fits is one
+   line; a longer one breaks between its words ("In the" / "box", never "In
+   the b" / "ox"), and a single word too long for the width is cut short with
+   an ellipsis rather than broken a letter or two to a line. */
+QStringList MonitorFixtureItem::labelLines(const QString &text, const QFontMetrics &fm, int width)
+{
+    QStringList out;
+    auto put = [&](const QString &line) {
+        const QString fit = fm.horizontalAdvance(line) <= width ? line
+                                                                : fm.elidedText(line, Qt::ElideRight, width);
+        if (!fit.isEmpty())
+            out << fit;
+    };
+    for (const QString &field : text.split(QLatin1Char('\n')))
+    {
+        if (fm.horizontalAdvance(field) <= width)
+        {
+            out << field;
+            continue;
+        }
+        QString cur;
+        for (const QString &word : field.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+        {
+            const QString next = cur.isEmpty() ? word : cur + QLatin1Char(' ') + word;
+            if (cur.isEmpty() || fm.horizontalAdvance(next) <= width)
+                cur = next;
+            else
+            {
+                put(cur);
+                cur = word;
+            }
+        }
+        if (!cur.isEmpty())
+            put(cur);
+    }
+    return out;
 }
 
 QPolygonF MonitorFixtureItem::labelPolygonAbove() const
@@ -863,6 +908,19 @@ void MonitorFixtureItem::setViewTint(const QColor &color)
 
 QColor MonitorFixtureItem::computeColor(const FixtureHead *head, const QByteArray & values)
 {
+    /* CMY flags and colour wheels filter the same white beam, so both count.
+       The wheel alone used to win, and its open slot is white: a mover mixed
+       to cyan was drawn white. */
+    if (head->m_rgb.isEmpty() && head->m_cmy.count() > 0)
+    {
+        QColor light = QColor::fromCmyk(uchar(values.at(head->m_cmy.at(0))),
+                                        uchar(values.at(head->m_cmy.at(1))),
+                                        uchar(values.at(head->m_cmy.at(2))), 0).toRgb();
+        foreach (quint32 c, head->m_colorWheels)
+            light = lightThroughSlot(light, head->m_colorValues[c].at(uchar(values.at(c))));
+        return light;
+    }
+
     foreach (quint32 c, head->m_colorWheels)
     {
         const uchar val = static_cast<uchar>(values.at(c));
@@ -892,15 +950,6 @@ QColor MonitorFixtureItem::computeColor(const FixtureHead *head, const QByteArra
             r += v; g += qRound(v * 0.494);
         }
         return QColor(qMin(r, 255), qMin(g, 255), qMin(b, 255));
-    }
-
-    if (head->m_cmy.count() > 0)
-    {
-        uchar c = 0, m = 0, y = 0;
-        c = values.at(head->m_cmy.at(0));
-        m = values.at(head->m_cmy.at(1));
-        y = values.at(head->m_cmy.at(2));
-        return QColor::fromCmyk(c, m, y, 0);
     }
 
     if (m_gelColor.isValid())
@@ -956,18 +1005,46 @@ FixtureHead::ShutterState MonitorFixtureItem::computeShutter(const FixtureHead *
     return result;
 }
 
+void MonitorFixtureItem::slotValuesChanged()
+{
+    if (!m_valuesLive)
+    {
+        m_valuesStale = true;
+        return;
+    }
+    if (scene() != nullptr)
+        for (QGraphicsView *v : scene()->views())
+            if (MonitorGraphicsView *plot = qobject_cast<MonitorGraphicsView *>(v))
+                if (plot->isVisible())          // on screen: at its live pace
+                {
+                    plot->paceValues(this);
+                    return;
+                }
+    slotUpdateValues();
+}
+
 void MonitorFixtureItem::slotUpdateValues()
 {
     /* Check that this MonitorFixture represents a fixture */
     if (m_fid == Fixture::invalidId())
         return;
 
+    /* Off screen: caught up when the plot shows again (setValuesLive()) */
+    if (!m_valuesLive)
+    {
+        m_valuesStale = true;
+        return;
+    }
+    m_valuesStale = false;
+
     /* Check that this MonitorFixture's fixture really exists */
     Fixture* fxi = m_doc->fixture(m_fid);
     if (fxi == NULL)
         return;
 
-    QByteArray fxValues = fxi->channelValues();
+    // What goes out; in Design a hazard as its cue sets it (tagged SAFE).
+    QByteArray fxValues = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->drawnValues(fxi)
+                                                               : fxi->channelValues();
     /* Q350: held where it is while a cue is picked in Design -- drawn
        where that cue puts it (where it is, if the cue never sends it). */
     if (m_editHeld && m_doc->outputRuleKeeper() != nullptr)
@@ -1168,7 +1245,7 @@ QPointF MonitorFixtureItem::facingTip() const
 
 bool MonitorFixtureItem::facingHandleShown() const
 {
-    return m_hasPan && m_editable && isSelected() && (flags() & ItemIsMovable);
+    return facingTurnable() && isSelected();
 }
 
 bool MonitorFixtureItem::onFacingHandle(const QPointF &itemPos) const
@@ -1278,13 +1355,20 @@ QRectF MonitorFixtureItem::boundingRect() const
     return rect;
 }
 
+qreal MonitorFixtureItem::clickMargin() const
+{
+    return (MOVEMENT_THICKNESS + 1) / qMax(qreal(1.0), m_viewScale);
+}
+
 QPainterPath MonitorFixtureItem::shape() const
 {
     // Hit-test / selection area = the fixture body (+ movement margin and
     // label), deliberately EXCLUDING the facing arrow's reach. boundingRect()
     // is enlarged to fit the arrow for repaint, but the arrow must never steal
     // clicks from fixtures it overlaps.
-    const qreal m = MOVEMENT_THICKNESS + 1;
+    /* Zoomed in, the margin stays its few pixels on SCREEN: grown with the
+       plot, it took clicks well inside the light next to it. */
+    const qreal m = clickMargin();
     QPainterPath path;
     path.setFillRule(Qt::WindingFill);     // a turned label may overlap the body
     path.addRect(QRectF(-m, -m, m_width + 2 * m, m_height + 2 * m));
@@ -1440,8 +1524,6 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
         defColor = QColor(255, 140, 0);   // orange — externally highlighted
     else if (m_hinted)
         defColor = QColor(80, 170, 255);  // blue — the selection chip's likely miss
-    else if (m_ghosted)
-        defColor = QColor(200, 60, 60);   // red — on a locked layer, like every locked object
     else if (this->isSelected() == true)
     {
         if (m_isolated)
@@ -1774,15 +1856,15 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
         painter->restore();
     }
 
-    // Facing arrow: an editing affordance shown only while the layout is
-    // unlocked (rig-setup mode). It points the way a moving head's pan-zero
+    // Facing arrow: an editing affordance, shown on every mover while the
+    // layout is unlocked and on a locked one while it is selected. It points the way a moving head's pan-zero
     // faces relative to the stage (downstage = screen-down). Direction =
     // facingDir(f) = (-sin f, cos f) so f=0 -> downstage, 90 -> stage right
     // (the plot's left), 180 -> upstage, 270 -> stage left, the aim solver's
     // azimuth convention. Selected, its head is a handle that turns it.
     // Counter-rotated by -rotation() (pivot = item centre) so the VISUAL icon
     // rotation never moves the GREEN aim arrow.
-    if (m_hasPan && m_editable)
+    if (m_hasPan && (m_editable || facingHandleShown()))
     {
         const QPointF c(m_width / 2.0, m_height / 2.0);
         painter->save();
@@ -1871,14 +1953,15 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
     }
 }
 
-void MonitorFixtureItem::setMovable(bool movable)
+void MonitorFixtureItem::setMovable(bool movable, bool editable, bool aimable)
 {
     setFlag(QGraphicsItem::ItemIsMovable, movable);
     setCursor(movable ? smallOpenHandCursor() : Qt::ArrowCursor);
-    // Locking the layout (movable=false) also hides the facing arrow and
-    // disables rig editing — the rig is frozen for the show.
-    m_editable = movable;
-    if (!m_editable)
+    // Locking the layout (editable=false) also hides the facing arrows of
+    // what isn't selected, and disables rig editing.
+    m_editable = editable;
+    m_aimable = aimable;
+    if (!m_aimable)
         m_rotating = false;
     update();
 }
@@ -1922,13 +2005,12 @@ void MonitorFixtureItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
     // Alt-drag on a moving head rotates its facing (panZeroDir) instead of
     // moving the item. Swallow the press so the base class doesn't start a move.
-    // Disabled when the layout is locked (rig frozen).
+    // A lock leaves it alone: it holds where the light hangs, not its focus.
     m_dragMoved = false;   // a drag only counts once the pointer actually moves
     /* Or on the arrow's head, selected, with no modifier needed: the head is
-       a handle. Locked (the plot, its layer or itself), it is not. */
+       a handle. */
     const bool onHandle = event->button() == Qt::LeftButton && onFacingHandle(event->pos());
-    if (onHandle || (m_hasPan && m_editable && (flags() & ItemIsMovable)
-                     && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
+    if (onHandle || (facingTurnable() && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
     {
         prepareGeometryChange();          // room for the readout
         m_rotating = true;
@@ -1978,11 +2060,11 @@ void MonitorFixtureItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
         return;
     }
     QGraphicsItem::mouseReleaseEvent(event);
-    setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+    setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     // Only commit (and re-snap) a fixture that was actually DRAGGED while editable.
     // A plain click (select / double-click), or any interaction while the layout
     // is locked, must not move the fixture.
-    if (m_editable && m_dragMoved)
+    if ((flags() & ItemIsMovable) && m_dragMoved)
         emit itemDropped(this);
     m_dragMoved = false;
 }
@@ -1996,7 +2078,7 @@ void MonitorFixtureItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
         if (over)
             setCursor(Qt::PointingHandCursor);
         else
-            setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+            setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     }
     QGraphicsItem::hoverMoveEvent(event);
 }
@@ -2006,7 +2088,7 @@ void MonitorFixtureItem::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
     if (m_overHandle)
     {
         m_overHandle = false;
-        setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+        setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     }
     QGraphicsItem::hoverLeaveEvent(event);
 }
@@ -2034,10 +2116,9 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     FixtureRigProps rp = props->fixtureRigProps(m_fid);
 
     QMenu menu;
-    // Facing (pan-zero direction) quick-set for moving heads — rig editing, so
-    // only offered while unlocked.
+    // Facing (pan-zero direction) quick-set for moving heads, locked or not.
     QAction *faceDS = NULL, *faceSR = NULL, *faceUS = NULL, *faceSL = NULL;
-    if (m_hasPan && m_editable)
+    if (facingTurnable())
     {
         QMenu *fm = menu.addMenu(tr("Facing (Pan Zero)"));
         faceDS = fm->addAction(tr("Downstage (0°)"));
@@ -2055,7 +2136,7 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     {
         Truss *t = props->truss(rp.trussId);
         QString trussName = t ? t->name() : tr("truss");
-        removeAct = menu.addAction(tr("Remove from Truss “%1”").arg(trussName));
+        removeAct = menu.addAction(tr("Unmount from “%1”").arg(trussName));
     }
 
     // Mounting height (Z) — used by the elevation views.
@@ -2137,9 +2218,11 @@ bool MonitorFixtureItem::askMountingHeight(QWidget *parent, MonitorProperties *p
 {
     const QVector3D cur = props->fixturePosition(fid, 0, 0);
     bool ok = false;
+    // From the stage deck (0); below it only as far as a house floor goes.
     const double mm = LengthInputDialog::getMillimetres(parent, tr("Mounting Height"),
-                                                        tr("Height above the floor:"),
-                                                        double(cur.z()), 0.0, 100000.0, &ok);
+                                                        tr("Height above the stage deck:"),
+                                                        double(cur.z()), double(props->lowestGround()) * 1000.0,
+                                                        100000.0, &ok);
     if (!ok)
         return false;
     QVector3D np = cur;

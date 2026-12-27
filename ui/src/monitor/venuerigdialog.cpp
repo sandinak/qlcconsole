@@ -338,7 +338,7 @@ void VenueRigDialog::refresh()
     const bool applied = vc->activeVenue() == m_venue;
     const VenueCorrections::Venue v = vc->venue(m_venue);
     m_state->setText(applied
-        ? tr("<b>%1</b> is applied. Set a fixture or a fixture group to House (Fixture Manager, Fixture "
+        ? tr("<b>%1</b> is applied. Set a fixture or a fixture group to House (Fixtures tab, Fixture "
              "Properties) and it goes into this venue's file, not the show's; change an output on the "
              "Connections tab and it is this venue's patch.").arg(m_venue.toHtmlEscaped())
         : tr("<b>%1</b> is not applied. Apply it (Apply Now) to change its house rig or its patch; "

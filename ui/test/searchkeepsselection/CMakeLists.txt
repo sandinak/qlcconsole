@@ -9,6 +9,7 @@ add_executable(${module_name} WIN32 MACOSX_BUNDLE
 target_include_directories(${module_name} PRIVATE
     ../../../engine/src
     ../../src
+    ../../src/monitor
 )
 
 include_ui_header(${module_name})

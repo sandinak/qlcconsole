@@ -42,6 +42,9 @@
 #include "show.h"
 #include "track.h"
 #include "scene.h"
+#include "chaser.h"
+#include "chaserstep.h"
+#include "video.h"
 #include "doc.h"
 #include "showrunner_test.h"
 
@@ -228,16 +231,32 @@ struct Rig
         return s;
     }
 
-    /** A new track, playing @a s from @a start for @a duration ms. */
-    Track *track(Scene *s, quint32 start, quint32 duration)
+    /** A chase of one scene a dimmer, each at 200, held this long (ms) */
+    Chaser *chase(const QList<uint> &times, uint fadeIn = 0)
     {
-        Track *t = new Track(s->id(), show);
+        Chaser *c = new Chaser(doc);
+        c->setDurationMode(Chaser::PerStep);
+        c->setFadeInMode(Chaser::PerStep);
+        c->setFadeOutMode(Chaser::PerStep);
+        for (int i = 0; i < times.size(); ++i)
+            c->addStep(ChaserStep(scene(dims[i], 200)->id(), fadeIn, times.at(i) > fadeIn ? times.at(i) - fadeIn : 0, 0));
+        doc->addFunction(c);
+        return c;
+    }
+
+    /** The four dimmers */
+    QList<int> levels() { return { at(0), at(1), at(2), at(3) }; }
+
+    /** A new track, playing @a s from @a start for @a duration ms. */
+    Track *track(Function *s, quint32 start, quint32 duration)
+    {
+        Track *t = new Track(s->type() == Function::SceneType ? s->id() : Function::invalidId(), show);
         show->addTrack(t);
         item(t, s, start, duration);
         return t;
     }
 
-    void item(Track *t, Scene *s, quint32 start, quint32 duration)
+    void item(Track *t, Function *s, quint32 start, quint32 duration)
     {
         ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
         sf->setFunctionID(s->id());
@@ -315,6 +334,129 @@ void ShowRunner_Test::aSoloTrackPlaysAndTheOthersOnlyIfSoloSafe()
     QCOMPARE(rig.at(0), 200);
     QCOMPARE(rig.at(1), 150);
     QCOMPARE(rig.at(2), 100);
+}
+
+void ShowRunner_Test::videoTrackMuteCutsSoundAndDisableStopsIt()
+{
+    Rig rig(this);
+    Video *video = new Video(rig.doc);
+    rig.doc->addFunction(video);
+    Track *vt = new Track(Function::invalidId(), rig.show);
+    rig.show->addTrack(vt);
+    ShowFunction *sf = new ShowFunction(rig.show->getLatestShowFunctionId());
+    sf->setFunctionID(video->id());
+    sf->setStartTime(0);
+    sf->setDuration(5000);
+    vt->addShowFunction(sf);
+    Track *light = rig.track(rig.scene(rig.dims[0], 200), 0, 5000);
+
+    rig.start();
+    rig.playTo(200);
+    QVERIFY(video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    QCOMPARE(rig.at(0), 200);
+
+    // Muted mid-run: the video keeps going with the show, its sound cut;
+    // the lighting track stops as it always has.
+    vt->setMute(true);
+    light->setMute(true);
+    rig.tick(3);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    QCOMPARE(rig.at(0), 0);
+    const quint32 before = video->elapsed();
+    rig.playTo(400);
+    QVERIFY(video->elapsed() >= before + 400);
+
+    // Unmuted: heard again, never restarted (its elapsed carries on).
+    const quint32 kept = video->elapsed();
+    vt->setMute(false);
+    rig.tick(2);
+    QVERIFY(video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    QVERIFY(video->elapsed() >= kept);
+
+    // Another track soloed: the video's sound is cut, the picture runs.
+    light->setMute(false);
+    light->setSolo(true);
+    rig.tick(2);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    QCOMPARE(rig.at(0), 200);
+    light->setSolo(false);
+    rig.tick(2);
+    QVERIFY(!video->isSoundMuted());
+
+    // Disabled: it stops. Enabled again: it starts where the show is.
+    vt->setDisabled(true);
+    rig.tick(3);
+    QVERIFY(!video->isRunning());
+    const quint32 at = video->elapsed();
+    Q_UNUSED(at)
+    rig.playTo(200);
+    vt->setDisabled(false);
+    rig.tick(3);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->elapsed() >= 500);            // not from the top
+
+    // Muted before the show starts: plays from the start with no sound;
+    // stopping the show lets go of the mute (a standalone run is heard).
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QVERIFY(!video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    vt->setMute(true);
+    rig.start();
+    rig.playTo(100);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QVERIFY(!video->isSoundMuted());
+
+    // Disabled before the show starts: never started.
+    vt->setMute(false);
+    vt->setDisabled(true);
+    rig.start();
+    rig.playTo(200);
+    QVERIFY(!video->isRunning());
+}
+
+void ShowRunner_Test::aDisabledTrackPlaysNothingAndIsSaved()
+{
+    Rig rig(this);
+    Track *off = rig.track(rig.scene(rig.dims[0], 200), 0, 2000);
+    Track *on = rig.track(rig.scene(rig.dims[1], 150), 0, 2000);
+    QVERIFY(!off->isDisabled());
+    off->setDisabled(true);
+    off->setSoloSafe(true);                      // solo-safe doesn't bring it back
+    rig.start();
+    rig.playTo(200);
+    QCOMPARE(rig.at(0), 0);
+    QCOMPARE(rig.at(1), 150);
+    Q_UNUSED(on)
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    QVERIFY(off->saveXML(&xmlWriter));
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+    QVERIFY(buffer.data().contains("Disabled=\"1\""));
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    Track loaded(Function::invalidId(), rig.show);
+    QVERIFY(loaded.loadXML(xmlReader));
+    QVERIFY(loaded.isDisabled());
+
+    // Not saved when off (shows from before it read the same).
+    QBuffer plain;
+    plain.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w2(&plain);
+    QVERIFY(on->saveXML(&w2));
+    QVERIFY(!plain.data().contains("Disabled"));
 }
 
 void ShowRunner_Test::holdLastKeepsTheLookThroughAGap()
@@ -726,4 +868,151 @@ void ShowRunner_Test::aStopHereMarkerStopsTheShowOnIt()
     rig.tick(2);
 }
 
-QTEST_APPLESS_MAIN(ShowRunner_Test)
+QTEST_GUILESS_MAIN(ShowRunner_Test)
+
+void ShowRunner_Test::aChaseOnATrackFollowsTheShowsClock()
+{
+    const QList<int> one { 200, 0, 0, 0 }, two { 0, 200, 0, 0 }, three { 0, 0, 200, 0 };
+    Rig rig(this);
+    Chaser *c = rig.chase({ 400, 0, 1000 });    // the second has no time: 3 s
+    rig.track(c, 200, 6000);
+    rig.start();
+    rig.playTo(100);
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    rig.tick(150 / MasterTimer::tick());        // 250 ms: its first cue
+    QCOMPARE(rig.levels(), one);
+    rig.tick(300 / MasterTimer::tick());        // 550
+    QCOMPARE(rig.levels(), one);
+    rig.tick(150 / MasterTimer::tick());        // 700: past 200 + 400
+    QCOMPARE(rig.levels(), two);
+    rig.tick(2700 / MasterTimer::tick());       // 3400: still inside its 3 s
+    QCOMPARE(rig.levels(), two);
+    rig.tick(400 / MasterTimer::tick());        // 3800
+    QCOMPARE(rig.levels(), three);
+    rig.tick(1800 / MasterTimer::tick());       // 5600: the last one holds to
+    QCOMPARE(rig.levels(), three);              // the end of its block
+
+    // Back on the timeline, as a timecode locate or a cycle does
+    rig.show->seekRunning(300);
+    rig.tick(4);
+    QCOMPARE(rig.levels(), one);
+    rig.tick(400 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), two);
+
+    // Started from the middle: on the cue of that moment, the first never seen
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    rig.show->start(rig.doc->masterTimer(), FunctionParent::master(), 3800);
+    for (int i = 0; i < 6; i++)
+    {
+        rig.tick(1);
+        QCOMPARE(rig.at(0), 0);
+        QCOMPARE(rig.at(1), 0);
+    }
+    QCOMPARE(rig.levels(), three);
+}
+
+void ShowRunner_Test::aChaseOnAHalfTrackStaysAtHalf()
+{
+    Rig rig(this);
+    Track *half = rig.track(rig.chase({ 300, 300, 300 }), 0, 900);
+    rig.show->setTrackIntensity(half->id(), 0.5);
+    rig.start();
+    rig.playTo(100);
+    QCOMPARE(rig.levels(), (QList<int> { 100, 0, 0, 0 }));
+    rig.tick(300 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 100, 0, 0 }));
+    rig.show->setTrackIntensity(half->id(), 0.25);
+    rig.tick(3);
+    QCOMPARE(rig.levels(), (QList<int> { 0, 50, 0, 0 }));
+    rig.tick(300 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 50, 0 }));
+}
+
+void ShowRunner_Test::pauseStopsAFadeAndPlayCarriesOn()
+{
+    Rig rig(this);
+    rig.track(rig.chase({ 1000, 1000 }, 800), 0, 2000);
+    Scene *plain = rig.scene(rig.dims[3], 200);
+    plain->setFadeInSpeed(800);
+    rig.track(plain, 0, 2000);
+    Scene *outside = rig.scene(rig.dims[2], 200);       // not the show's
+    outside->setFadeInSpeed(800);
+    rig.start();
+    rig.playTo(400);
+    outside->start(rig.doc->masterTimer(), FunctionParent::master());
+    rig.show->setPause(true);
+    rig.tick(2);
+    const quint32 clock = rig.show->runningTime();
+    const int chase = rig.at(0), scene = rig.at(3);
+    QVERIFY2(chase > 60 && chase < 140, qPrintable(QString("half way: %1").arg(chase)));
+    QVERIFY2(scene > 60 && scene < 140, qPrintable(QString("half way: %1").arg(scene)));
+    rig.tick(1000 / MasterTimer::tick());
+    QCOMPARE(rig.show->runningTime(), clock);
+    QCOMPARE(rig.at(0), chase);
+    QCOMPARE(rig.at(3), scene);
+    QCOMPARE(rig.at(2), 200);                           // carried on
+
+    rig.show->setPause(false);
+    rig.tick(3);
+    QVERIFY2(rig.at(0) >= chase && rig.at(0) < chase + 40, "the fade jumped when it carried on");
+    QVERIFY2(rig.at(3) >= scene && rig.at(3) < scene + 40, "the fade jumped when it carried on");
+    rig.tick(460 / MasterTimer::tick());
+    QCOMPARE(rig.at(0), 200);
+    QCOMPARE(rig.at(3), 200);
+    QCOMPARE(rig.at(1), 0);                             // not yet: 1 s on the clock
+
+    // Stopped while paused, then played: it isn't still paused
+    rig.show->setPause(true);
+    rig.tick(3);
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QCOMPARE(rig.at(0), 0);
+    rig.start();
+    rig.playTo(900);
+    QCOMPARE(rig.at(0), 200);
+    QCOMPARE(rig.at(3), 200);
+}
+
+void ShowRunner_Test::aSuspendedTimelineLetsGoAndComesBackInPlace()
+{
+    Rig rig(this);
+    rig.doc->setLastLookEnabled(false);
+    rig.track(rig.chase({ 400, 400, 400 }), 0, 1200);
+    rig.track(rig.scene(rig.dims[3], 150), 0, 600);     // over by the time it is back
+    rig.start();
+    rig.playTo(200);
+    QCOMPARE(rig.levels(), (QList<int> { 200, 0, 0, 150 }));
+
+    rig.show->setTimelineSuspended(true);
+    rig.tick(3);
+    QVERIFY(rig.show->isTimelineSuspended());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    // On its own clock it waits there...
+    const quint32 clock = rig.show->runningTime();
+    rig.tick(500 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    QCOMPARE(rig.show->runningTime(), clock);
+    rig.show->setTimelineSuspended(false);
+    rig.tick(4);
+    QCOMPARE(rig.levels(), (QList<int> { 200, 0, 0, 150 }));
+
+    // ...on timecode the clock runs on, and it comes back where that is
+    rig.show->setTimecodeFollow(true);
+    rig.show->setTimelineSuspended(true);
+    for (quint32 ms = rig.show->runningTime(); ms < 700; ms += MasterTimer::tick())
+    {
+        rig.show->setExternalTime(ms);
+        rig.tick(1);
+    }
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    QVERIFY(rig.show->runningTime() > 650);
+    rig.show->setTimelineSuspended(false);
+    for (quint32 ms = 700; ms < 760; ms += MasterTimer::tick())
+    {
+        rig.show->setExternalTime(ms);
+        rig.tick(1);
+    }
+    QCOMPARE(rig.levels(), (QList<int> { 0, 200, 0, 0 }));
+}

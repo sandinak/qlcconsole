@@ -41,6 +41,9 @@ private slots:
     /** M998: a preset's scene or EFX deleted (in Design, after a click in
      *  Operate): the pad lets go; the next tick read the freed scene */
     void aPresetFunctionDeleted();
+    /** From a board: the pan and tilt faders, a preset's button, and the
+     *  faders again once something else has stopped a preset's EFX */
+    void workedFromABoard();
 
 private:
     Doc* m_doc;

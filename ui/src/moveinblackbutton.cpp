@@ -22,6 +22,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QStyle>
+#include <QStyleOptionToolButton>
 
 #include "moveinblackbutton.h"
 #include "fadetimespin.h"
@@ -95,6 +97,19 @@ MoveInBlackButton::MoveInBlackButton(Doc *doc, QWidget *parent)
     if (m_doc != nullptr && m_doc->showTree() != nullptr)
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &MoveInBlackButton::sync);
     sync();
+}
+
+/* With a style sheet on it macOS sizes the button for its text and draws the
+   arrow over the last letter once lit ("MIE", 2026-12-25). Wide enough that
+   the text clears the arrow even centred over the whole button. */
+QSize MoveInBlackButton::sizeHint() const
+{
+    QStyleOptionToolButton opt;
+    initStyleOption(&opt);
+    const int arrow = qMax(16, style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &opt, this));
+    QSize s = QToolButton::sizeHint();
+    s.setWidth(qMax(s.width(), fontMetrics().horizontalAdvance(text()) + 2 * (arrow + 3)));
+    return s;
 }
 
 ProgrammerController *MoveInBlackButton::controller() const

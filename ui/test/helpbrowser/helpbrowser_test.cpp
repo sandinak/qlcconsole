@@ -28,6 +28,7 @@
 #include <QTextBlock>
 #include <QTextDocumentFragment>
 
+#include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "helpbrowser.h"
 #undef private

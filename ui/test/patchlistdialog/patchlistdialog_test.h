@@ -60,6 +60,7 @@ private slots:
     void theLabelsKnowTheShowUsesTwoUniverses();
     void unpatchedRowsAreHighlighted();
     void anInstalledBrotherPicksItsStockAndPrinter();
+    void aPTouchOnUsbNeedsNoQueue();
     void aSavedStockWinsOverTheBrother();
     void noBrotherNoPrinterPicked();
 

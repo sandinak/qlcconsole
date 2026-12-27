@@ -35,6 +35,9 @@ private slots:
     void cleanup();
 
     void theTreeShowsProductionsListsCuesAndLayers();
+    /** A theme change sends several palette and style events: the tree is
+     *  built again once for all of them, and again for the next change. */
+    void aThemeChangeBuildsTheTreeOnce();
     /** The level buttons on a Production / Show row fold it to its songs
      *  or open it all; the selected row stays in view; cue rows wear none. */
     void levelButtonsFoldAShowToItsSongs();
@@ -48,22 +51,23 @@ private slots:
     /** The level buttons sit clear of the flag columns on a hovered row. */
     void levelButtonsNeverCoverTheFlags();
     void shotsHoveredShowRowAndTooltip();
-    /** ⇧⌘N, New (here): nothing -- a production; a production -- a cue
-     *  list; a list -- a cue at its end; a cue -- the next cue after it
-     *  (D23 numbering; a sub-cue: the next main cue); groups in the
-     *  Library (focused) or a layer -- a layer on them; a layer with
-     *  nothing picked -- the cue and the Library's filter; a look -- a
-     *  look. Each one undo step, selected, renaming in place. */
+    /** ⌘N, New (here): nothing -- a production; a production -- a cue
+     *  list; a list -- a cue at its end; a cue, or a layer in it, wherever
+     *  the focus is -- the next cue after it (D23 numbering; a sub-cue: the
+     *  next main cue), a name being typed kept first; a look -- a look.
+     *  Each one undo step, selected, renaming in place. */
     void newHereMakesTheNextThing();
     void trackedLayersShowGreyWithWhereTheyCameFrom();
     void groupsDroppedOnACueBecomeLayers();
     /** A fixture in no group is a Library row (All > Fixtures) and a cue drop makes a one-fixture layer. */
     void aFixtureInNoGroupIsInTheLibraryAndMakesALayer();
+    void aGroupedFixtureIsUnderItsGroupAndMakesALayer();
     /** With QLC_SHOT_DIR: the Library without / with the Fixtures section, three sizes. */
     void libraryFixturesShots();
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();
     void oneOffValuesGoToRecentNotAll();
@@ -105,9 +109,22 @@ private slots:
     void theCommandLine();
     // P2 answers (2026-10-17)
     void recordAsksWhenTheChoicesDiffer();
+    void theEmptyPagesSayWhatCanBeDone();
     void severalGroupsOneLayerOrEach();
     void aPickedValueReusesAPalette();
     void pictureOfARealShow();
+    void aBigTreesPickAndUndoBench();
+    /** A cue picked in the tree is started once: the held curtains worked
+     *  out in one walk back, not a pick's and then a preview's. */
+    void aPickInTheTreeWorksTheCurtainsOutOnce();
+    /** A rebuild of the tree resolves each list once, not again for each
+     *  cue row's tooltip; the rows say the same. */
+    void aRebuildResolvesEachListOnce();
+    /** An edit, an undo and a redo patch the tree: the rows that stay
+     *  are the same rows, and every row reads as a tree built afresh. */
+    void anEditPatchesTheRowsItChanged();
+    void aDeletedCueLeavesNothingSelected();
+    void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
     // Drop on the page (2026-10-17)
@@ -125,6 +142,8 @@ private slots:
 
     // P3 (2026-10-17)
     void groupSetsInTheLibrary();
+    void stageGroupsInTheLibrary();
+    void anOldSetAndALayerBecomeAFixtureGroup();
     void libraryGroupToolsSelectSimilarAndMove();
     void libraryGroupToolsOnARealShow();
     void childLayersByMouse();
@@ -141,6 +160,7 @@ private slots:
     void formationRowsSayWhereTheyComeFrom();
     void saveAsFormationIsOnTheRowMenuAndGreyedWhenNothingIsSet();
     void planPopOutWindow();
+    void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
@@ -159,6 +179,7 @@ private slots:
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();
     void renameSelectsTheWords();
+    void renameLeavesAnUnnamedCuesNumber();
     void palettesInTheLibrary();
     void aPaletteDeletedFromTheLibraryComesBackWithUndo();
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();
@@ -167,6 +188,7 @@ private slots:
     void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
+    void aHitsRowIsItsOwnHitsOnly();
     void looksAreOneUndoStepAndTyped();
 
     // P5: multiple productions
@@ -245,6 +267,31 @@ private slots:
      *  just closes, one at a time. */
     void pickersDockInTheWindow();
     void pickersOpenAtTheLayersValueShowLiveAndCancelReverts();
+    // A: the Looks column and the live bar; B: the scoped value popover.
+    void highlightFollowsTheLayerPicked();
+    void aColourWithNoLevelSaysItStaysDark();
+    void theLooksColumnShowsEffects();
+    void theLooksColumnShowsEachLayersLooks();
+    void lookChipsFoldFromTheRight();
+    void theLiveCueHasABar();
+    /** The cue in edit's hits are buttons on its page: held, one plays. */
+    void theCuesHitsAreButtonsHeldToPlay();
+    /** The hit a Fire Hit key fires next is outlined, its tip names the key. */
+    void theHitFireHitTakesNextIsOutlined();
+    void theValuePopoverNudgesThisCueOnly();
+    void theValuePopoverChangesASharedPaletteEverywhere();
+    // C: one context bar.
+    void theContextBarSaysWhatIsInEditAndOnStage();
+    void blindIsSaidOnlyWhileBlindIsOn();
+    void whatAnEditInOperateReaches();
+    void theContextBarNeverCutsItsText();
+    void screensOnlyKeepsTheStage();
+    void previewInDesignIsASettingThatCanFollowTheRun();
+    void theStudentCuePageIsNameLightsTiming();
+    void theFoldCountsWhatTheCueSets();
+    /** Link and Loop: the cue page's Then row (docs/design/CUE_LINK_LOOP.md). */
+    void cuePageThenRow();
+    void stepBetweenFromTheLibraryAndTheDropOffer();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();
@@ -273,6 +320,7 @@ private slots:
     /** Q104: each flag column names itself on hover; right-click the
      *  header hides one; in a narrow pane they fold before the names. */
     void theFlagColumnsNameThemselvesHideAndFold();
+    void theTimesHaveColumns();
     /** COURSE_PLAN §8 #18: + Palette → Effect, twice: the second starts as
      *  New Effect with the picker open, whatever the editor showed. */
     void aSecondNewEffectPaletteStartsAfresh();
@@ -291,6 +339,7 @@ private slots:
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
+    void theHitPageHasAHoldAndShowsItsLinesWhole();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();
     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of
@@ -306,6 +355,16 @@ private slots:
      *  set here becomes this cue's own, one undo step. */
     void anEffectShowsWhatItRunsOnAndWhereEachValueComesFrom();
     void anEffectSettingSetHereBecomesThisCuesOwn();
+    /* 0.7 board plan: what the X-Touch's FX level reads and sets
+       (EffectRowsBoard::settings / set): the page's settings in
+       order with their values; a fader's gesture forks a shared effect for
+       this cue, then merges into one step. Fails on f93db5b8 (no such). */
+    void anEffectSettingFromABoardIsThisCuesOwn();
+    void aBoardsFaderMovesTheEffectRowsInPlace();
+    /** A board's fader on an effect that ends plays it again once, when the
+     *  fader stops. */
+    void aBoardsFaderReplaysItsEffectOnceItStops();
+    void theBoardsJogSwapsALayersEffectForAnotherOfItsKind();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's
      *  Front / Behind and Starts from. */
@@ -319,8 +378,13 @@ private slots:
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
     /** With QLC_SHOT_DIR: the two effect layer pages at three sizes. */
     void aFreeSpinSaysWhichHeadsCanTurn();
+    void aFreeSpinsSpeedReadsAsAPercent();
     void freeSpinShots();
     void effectRowsShots();
+    void aBoardOpensALayerCarriedIntoTheCue();
+    void aLooksDelayAndCurveFromItsMenu();
+    void targetMovesAreRowsUnderTheirCues();
+    void aMovesTrackIsDrawnAndDragged();
 
 private:
     quint32 dimmer(int level, const QString &name);

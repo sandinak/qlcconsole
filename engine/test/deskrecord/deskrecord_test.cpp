@@ -1221,6 +1221,44 @@ void DeskRecord_Test::aBareStopReleasesTheCueListNeverTheEmergencyStop()
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
+/* Owner, 2026-12-23: "stop ALWAYS goes back .. should stop in place .. Shift
+   back could goto beginning". The board's STOP, then PLAY: the same cue. */
+void DeskRecord_Test::stopThenPlayStaysAndShiftBackGoesToTheBeginning()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    learn(D::Go, 0, kFpPlay);
+    learn(D::Back, 0, 219);
+    QVERIFY(desk->isLive(D::Stop));
+    quint32 act2 = 0;
+    const quint32 act1 = twoLists(&act2);
+    m_doc->controlMap()->setRunTabList(act1);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(act1)->chaser));
+    QVERIFY(chaser != nullptr);
+    auto press = [this](quint32 ch) {
+        send(0, ch, 127);
+        send(0, ch, 0);
+        tick(5);
+        QTest::qWait(700);          // past the double-GO guard
+    };
+    press(kFpPlay);
+    press(kFpPlay);
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    press(kFpStop);
+    QVERIFY(!chaser->isRunning());
+    press(kFpPlay);
+    QVERIFY(chaser->isRunning());
+    QCOMPARE(chaser->currentStepIndex(), 1);
+
+    press(kFpStop);
+    send(0, kFpShift, 127);
+    press(219);
+    send(0, kFpShift, 0);
+    QVERIFY(!chaser->isRunning());
+    press(kFpPlay);
+    QCOMPARE(chaser->currentStepIndex(), 0);
+}
+
 /* Review S2 (Q397 A): a board plugged back dumps its keys' state; a STOP
    "pressed" in that dump is no bare STOP -- the running list is not
    released. GO's strict rule: a release, then a press. */
@@ -1484,6 +1522,24 @@ void DeskRecord_Test::reviewLinesSayWhatIsReachable()
     lines = ShowReview::thisComputer(m_doc);
     QCOMPARE(lines.at(0), QString("STOP: APC MINI is not patched in this show"));
     QVERIFY(desk->reviewNeedsAttention());
+}
+
+/* His ask, 2026-12-23: "review should only report things actionable". What
+   works and what was never set is not listed; a dead STOP is, once a cause. */
+void DeskRecord_Test::reviewIssuesAreOnlyWhatNeedsDoing()
+{
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->reviewIssues().isEmpty());
+    learn(D::Stop, 0, kStop);
+    learn(D::Go, 0, kGo);
+    QVERIFY(desk->reviewIssues().isEmpty());
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
+    const QList<D::ReviewIssue> issues = desk->reviewIssues();
+    QCOMPARE(issues.count(), 1);
+    QCOMPARE(issues.first().text, QString("STOP and GO do nothing: APC MINI is not patched in this show."));
+    QVERIFY(issues.first().warns);
+    QVERIFY(issues.first().howToFix.contains("Patch APC MINI"));
+    QCOMPARE(issues.first().jump, QString("deskroles"));
 }
 
 /*****************************************************************************

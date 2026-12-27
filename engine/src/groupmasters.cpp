@@ -34,13 +34,26 @@ GroupMasters::GroupMasters(Doc *doc)
     , m_doc(doc)
 {
     connect(doc, &Doc::fixtureGroupAdded, this, &GroupMasters::slotGroupAdded);
-    connect(doc, &Doc::fixtureGroupRemoved, this, [this](quint32) { scheduleRebuild(); emit changed(); });
+    connect(doc, &Doc::fixtureGroupRemoved, this, [this](quint32 id) {
+        if (m_muted.remove(id))
+            emit mutedChanged();
+        scheduleRebuild();
+        emit changed();
+    });
     connect(doc, &Doc::fixtureGroupChanged, this, [this](quint32) { scheduleRebuild(); emit changed(); });
     connect(doc, &Doc::fixtureAdded, this, [this](quint32) { scheduleRebuild(); });
     connect(doc, &Doc::fixtureRemoved, this, [this](quint32) { scheduleRebuild(); });
     connect(doc, &Doc::fixtureChanged, this, [this](quint32) { scheduleRebuild(); });
     connect(doc, &Doc::loaded, this, [this]() { scheduleRebuild(); emit changed(); });
-    connect(doc, &Doc::cleared, this, [this]() { scheduleRebuild(); emit changed(); });
+    connect(doc, &Doc::cleared, this, [this]() {
+        if (!m_muted.isEmpty())
+        {
+            m_muted.clear();
+            emit mutedChanged();
+        }
+        scheduleRebuild();
+        emit changed();
+    });
     connect(doc->inputOutputMap(), &InputOutputMap::universeAdded, this, [this](quint32) { scheduleRebuild(); });
 }
 
@@ -66,6 +79,18 @@ void GroupMasters::setFlashed(const QSet<quint32> &groupIds)
     m_flashed = groupIds;
     rebuild();      // at once: a Flash is a hand on a key
     emit flashedChanged();
+}
+
+void GroupMasters::setMuted(quint32 groupId, bool on)
+{
+    if (on == m_muted.contains(groupId))
+        return;
+    if (on)
+        m_muted.insert(groupId);
+    else
+        m_muted.remove(groupId);
+    rebuild();      // at once: a hand on a key
+    emit mutedChanged();
 }
 
 void GroupMasters::slotGroupAdded(quint32 id)
@@ -157,6 +182,24 @@ void GroupMasters::rebuild()
                 bytes = QByteArray(UNIVERSE_SIZE, char(UCHAR_MAX));
             const uint now = uchar(bytes.at(c));
             bytes[c] = char((now * level + 127) / 255);
+        }
+    }
+
+    /* A muted group (a board's MUTE) is dark: its channels scaled to 0,
+       master or none, unless a Flash holds them. */
+    foreach (const quint32 id, m_muted)
+    {
+        const FixtureGroup *grp = m_doc->fixtureGroup(id);
+        if (grp == nullptr)
+            continue;
+        foreach (quint32 abs, channelsOf(grp))
+        {
+            if (exempt.contains(abs))
+                continue;
+            QByteArray &bytes = scales[abs >> 9];
+            if (bytes.isEmpty())
+                bytes = QByteArray(UNIVERSE_SIZE, char(UCHAR_MAX));
+            bytes[int(abs & 0x1FF)] = char(0);
         }
     }
 

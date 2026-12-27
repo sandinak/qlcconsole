@@ -19,11 +19,16 @@
  <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
  <Channel Name="Auto Modes">
   <Group Byte="0">Effect</Group>
-  <Capability Min="0" Max="255">Modes</Capability>
+  <Capability Min="0" Max="50">NO Effect</Capability>
+  <Capability Min="51" Max="100">Color from Speed - CH10</Capability>
+  <Capability Min="101" Max="150">Micro fade 1 : Color switch</Capability>
+  <Capability Min="151" Max="200">Micro fade 2 : Color fade to color</Capability>
+  <Capability Min="201" Max="250">Micro fade 3 : Color fade to black</Capability>
+  <Capability Min="251" Max="255">Sound Active Mode</Capability>
  </Channel>
  <Channel Name="Auto Mode Speed">
   <Group Byte="0">Speed</Group>
-  <Capability Min="0" Max="255">Funtion Speed Adjustment CH9</Capability>
+  <Capability Min="0" Max="255">Function Speed Adjustment - CH9</Capability>
  </Channel>
  <Mode Name="10 Channel">
   <Channel Number="0">Master dimmer</Channel>
@@ -37,7 +42,7 @@
   <Channel Number="8">Auto Modes</Channel>
   <Channel Number="9" ActsOn="8">Auto Mode Speed</Channel>
  </Mode>
- <Mode Name="6 Channels">
+ <Mode Name="6 Channel">
   <Channel Number="0">Red</Channel>
   <Channel Number="1">Green</Channel>
   <Channel Number="2">Blue</Channel>

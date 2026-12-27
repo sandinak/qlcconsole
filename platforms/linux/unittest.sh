@@ -249,10 +249,13 @@ list_tests()
     echo plugins/osc/test
     echo plugins/dmxusb/test
     echo plugins/wled/test
+    echo plugins/ddp/test
     if [ "$TARGET" != "qmlui" ]; then
         echo webaccess/test
         # The web pages' scripts (/run, /focus, the gamepad), in a QJSEngine.
         echo webaccess/test/pagescript
+        # The Virtual Console and Simple Desk in a browser.
+        echo webaccess/test/vcpage
     fi
     # The HID plugin: its scan and open threads (not built on Windows), and
     # on a Mac its GameController side.

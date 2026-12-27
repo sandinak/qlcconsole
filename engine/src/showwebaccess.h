@@ -279,6 +279,9 @@ public:
      *  statusChanged() on a change. */
     int runClients() const { return m_runClients; }
     void setRunClients(int count);
+    /** The same for the phone focus remote's page. */
+    int focusClients() const { return m_focusClients; }
+    void setFocusClients(int count);
 
 signals:
     void settingsChanged();
@@ -315,6 +318,7 @@ private:
     QString m_url;
     QString m_message;
     int m_runClients = 0;
+    int m_focusClients = 0;
     bool m_fallbackSaid = false;
 };
 

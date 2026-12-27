@@ -54,6 +54,17 @@ public:
     /** The audience window (tests) */
     QVideoWidget *outputWidget() const { return m_videoWidget; }
 
+    /** Its player is playing (tests) */
+    bool isPlaying() const;
+
+    /** Stopped but still loaded (paused), so a start shows its first frame
+     *  at once rather than after reopening the media (tests) */
+    bool isWarm() const;
+
+    /** Its sound is cut: a muted or solo-silenced video track plays on with
+     *  no sound (Video::isSoundMuted()) */
+    bool soundMuted() const;
+
 signals:
     /** It started or stopped playing, or its picture moved (screen or
      *  viewer only) */
@@ -68,6 +79,7 @@ protected slots:
     void slotSetPause(bool enable);
     void slotStopVideo();
     void slotBrightnessVolumeAdjust(qreal value);
+    void slotSoundMuted(bool muted);
 
 public:
     /** The picture to where its track's mode says now (a mode changed while
@@ -79,6 +91,13 @@ public:
     static bool routesToScreen(Video *video);
     /** The track @p video is placed on (a running show's first), or null */
     static Track *trackOf(Video *video);
+    /** The screen set on @p video isn't there (a projector unplugged, or
+     *  the show open at home). Its picture then plays in a small window
+     *  beside the console, never full screen or on top of it. */
+    static bool screenMissing(const Video *video);
+    /** A screen was plugged in or out: a picture on show moves to its own
+     *  screen, or off the console */
+    void screensChanged();
 
 private:
     int getScreenCount();
@@ -102,6 +121,8 @@ protected:
     /** Design's output: frames for the Shows viewer only, no window */
     QVideoSink *m_designSink;
     bool m_toScreen;
+    /** On show in the small window (screenMissing()) */
+    bool m_standingIn = false;
     /** The window that had the keyboard when the audience window showed */
     QPointer<QWidget> m_focusReturn;
 
@@ -149,6 +170,9 @@ protected slots:
     void slotFunctionRemoved(quint32 id);
 
 private:
+    /** Screens come and go in twos (one resized is out and in): once, after */
+    void queueScreensChanged();
+    bool m_screensQueued = false;
     static VideoProvider *s_instance;
     static bool s_inline;
     Doc *m_doc;

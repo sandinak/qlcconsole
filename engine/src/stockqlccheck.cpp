@@ -61,7 +61,8 @@ const QSet<QString> &forkMonitor()
         QStringLiteral("Scenery"), QStringLiteral("Truss"),
         QStringLiteral("Tower"), QStringLiteral("Boom"), QStringLiteral("Hanger"),
         QStringLiteral("Stand"), QStringLiteral("StagePlatform"), QStringLiteral("StageTarget"),
-        QStringLiteral("MonitorImage"), QStringLiteral("FixtureRig") };
+        QStringLiteral("MonitorImage"), QStringLiteral("FloorNumberLine"),
+        QStringLiteral("FixtureRig") };
     return s;
 }
 

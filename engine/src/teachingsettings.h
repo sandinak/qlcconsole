@@ -80,6 +80,13 @@ public:
      *  "Blind (Teaching)". @a blind is the Blind state. */
     QString showControlHeldBecause(bool blind) const;
 
+    /** Instructor flag: tips (Tips, the footer's tip chip) show in this show
+     *  for its students even where the computer has them turned off, and a
+     *  tip's ⋯ menu says the instructor turned them on. Saved as Tips="1",
+     *  only while Teaching is on; a handout copy carries it. */
+    bool tipsForStudents() const { return m_tipsForStudents; }
+    void setTipsForStudents(bool on);
+
     /** Lesson number ("3.6") and the page of its handout; both optional. */
     QString lesson() const { return m_lesson; }
     QString link() const { return m_link; }
@@ -166,6 +173,7 @@ private:
     bool m_allowOutput = false;
     bool m_allowShowControl = false;
     bool m_holdInBlind = false;
+    bool m_tipsForStudents = false;
     QString m_lesson;
     QString m_link;
     QString m_handedOut;

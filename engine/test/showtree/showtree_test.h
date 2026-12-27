@@ -43,6 +43,9 @@ private slots:
     void saveKeepsAProductionWithNothingBaked();
 
     // The model and the cascade (§2, §3), no Doc behind them
+    /** Target::sameAs() (what == is) says what equal signatures say,
+     *  without building them: order and repeats ignored, sets apart. */
+    void sameTargetIsWhatTheSignatureSays();
     void globalLayerEffect_3_1();
     void trackingAcrossThreeCues_3_2();
     void aBlockCue_3_3();
@@ -59,6 +62,10 @@ private slots:
     void renumberThisLevel();
     void aMoveKeepsShowControlsStandby();
     void pointCuesRoundTripInXml();
+    /** Cue::calledAt (Rehearse a list's calling reference) saves as
+     *  CalledAt= on a main cue, reads back, and is never written for a
+     *  cue without one */
+    void calledAtRoundTripsInXml();
     /** Crew calls (docs/design/CREW_CALLS.md): the show's stations and a
      *  cue's calls come back from the file as they went (ids, names, QR
      *  tokens, standby and GO words), a setCueCall() is one undo step, and
@@ -124,7 +131,8 @@ private slots:
      *  nothing"): a selected hit plays alone, as a cue does -- an empty
      *  one is a dark rig, also with a list running; Solo on a hit's layer
      *  plays only that layer. */
-    void anEmptyHitShowsNothingAndSoloShowsOnlyIt();
+    void anEmptyHitShowsItsCueAndSoloShowsOnlyIt();
+    void aPickedHitShowsOverItsCue();
     /** A running list that follows on by itself under the preview never
      *  flashes through: every cue of it is held, not only the one playing. */
     void anAutoFollowUnderThePreviewStaysOffStage();
@@ -180,8 +188,18 @@ private slots:
     void previewShowsTheTrackedState();
     void convertAnImportToTracking();
     void cueTimingCommands();
+    void songsAndListsRenamedByCommand();
+    void namesNeedNoQuotes();
+    void namesThatCouldBeMoreSayQuotes();
     void commandLine();
+    void commandLineStepsBetweenColours();
     void commandLineFailsAsAWhole();
+    void commandLineDeletes();
+    void commandLineRenumbersAndMoves();
+    void commandLineSetsSeveralCues();
+    void commandLineCueNotesAndTimes();
+    void commandLineLayerGroups();
+    void commandLineTargetMoves();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();
@@ -217,6 +235,12 @@ private slots:
 
     // P3: group sets, child layers, overlap
     void groupSetsAreOneTargetAndKeepTracking();
+    void aStageGroupInACueIsItsLightsOnly();
+    void aStageGroupInACueFollowsThePlot();
+    void aStageGroupIsSavedAsASetAnOlderBuildPlays();
+    void aStageGroupTypedByName();
+    void aSetIsTurnedIntoAFixtureGroup();
+    void aLightAddedToAGroupLeavesTheLayerUnderIt();
     /** A target's fixtures are named as the fixture groups they make up,
      *  and a long remainder as a count ("this is a bit messy"). */
     void aTargetIsNamedByItsWholeGroups();
@@ -282,6 +306,10 @@ private slots:
     void recordLitTakesARunningLooksLayers();
     void lookCommands();
     void hitCommandMakesAndPlaysAHit();
+    void aCuesHitsAreNumbered();
+    void deletingAHitRenamesNoOther();
+    void hitNumbersAreSavedAndRead();
+    void hitsByNumberOnTheCommandLine();
     void hitForCueCommand();
     void anOlderLooksSectionKeepsItsName();
     void aFlashButtonPlaysAHitWhileHeld();
@@ -309,6 +337,7 @@ private slots:
     void textColoursAnOlderReaderIgnores();
     void textColourTyped();
     void colourFleshTypedByName();
+    void colourGelsAndWhitesTypedByNumber();
     void textColoursAreMadeReadable();
     // Mutation gaps (2026-10-28)
     /** Between two tracked values on a fixture, the later cue's wins. */
@@ -334,6 +363,7 @@ private slots:
     /** A reusable cue's use keeps each layer's own fades when another use
      *  gets a layer inserted at the top, its layers reordered or deleted. */
     void reusableCueLayersKeepTheirOwnFadesWhenUseOneIsRearranged();
+    void aLookHasItsOwnDelayAndCurve();
 
 private:
     /** A reusable layer "Wash" in cues One (l1) and Two (l2), an effect

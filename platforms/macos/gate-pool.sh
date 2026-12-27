@@ -60,9 +60,10 @@
 # --remote auto never parks on one busy host: with nothing free it waits and,
 # every GATE_POOL_POLL seconds, looks at all hosts again and takes the first
 # that frees up ("moved from X to Y (Y freed up)"). Waiting runs queue in
-# ~/gates-queue/ (a ticket per run, <start epoch>-<pid>): only the oldest
-# live ticket may take a freed host, so the run that waited longest wins; a
-# dead run's ticket is ignored. --remote NAME still waits for that host.
+# ~/gates-queue/ (a ticket per run, <start epoch>-<pid>): a freed host goes
+# to the oldest live ticket whose run can use that host, so the run that
+# waited longest wins, and one that waits for a busy host never keeps the
+# others from a free one; a dead run's ticket is ignored. --remote NAME still waits for that host.
 # A host with the conf flag "nice" (someone's own Mac) runs the gate at
 # nice 20, the whole tree.
 #
@@ -97,6 +98,13 @@ if [ -z "${GATE_POOL_SNAP:-}" ] && [ "${GATE_POOL_NOSNAP:-0}" != 1 ]; then
     mkdir -p "$SNAP/platforms/macos" && cp "$SRC"/gate-*.sh "$SRC"/gate-*.conf "$SNAP/platforms/macos/" \
         || { echo >&2 "gate-pool.sh: cannot copy the scripts to $SNAP"; rm -rf "$SNAP"; exit 2; }
     export GATE_POOL_SNAP="$SNAP" GATE_POOL_REPO="$(cd "$SRC/../.." && pwd)"
+    # This Mac stays awake for the whole run, its wait for a host included: the
+    # host's gate keeps only the host awake, and a Mac that sleeps while it
+    # waits starts nothing (ender, 2026-12-18: asleep from 22:42 to 08:30 with
+    # runs queued). -w: it ends with this script, however that ends.
+    if command -v caffeinate >/dev/null 2>&1; then
+        caffeinate -ims -w $$ </dev/null >/dev/null 2>&1 &
+    fi
     # The child handles Ctrl-C itself; this shell only waits and cleans up.
     trap : INT TERM
     bash "$SNAP/platforms/macos/gate-pool.sh" "$@"; rc=$?
@@ -110,6 +118,7 @@ CONF="${GATE_HOSTS:-$HERE/gate-hosts.conf}"
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
 POLL="${GATE_POOL_POLL:-30}"
 LOCKLIB="$HERE/gate-lock.sh"
+. "$HERE/gate-mem.sh"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
 SNAPPROBE=""
@@ -248,17 +257,40 @@ gp_selftest() {
     printf '# c\nbrm2 # x\n' > "$tmp/maint.txt"
     GATE_MAINT="$tmp/maint.txt"
     in_maint brm2 && ! in_maint brm && ok "maintenance list: brm2 yes, brm no" || no "maintenance list: brm2 yes, brm no"
+    # Nothing else usable: the fallback to this Mac keeps maint.txt, bench and LOW MEMORY.
+    probe() { case "${N[$1]}" in far) echo down ;; *) echo "8 0.5 0 0 yes 0 32768 0 0" ;; esac; }
+    N=(here far); DEST=(local far.example); QTP=(/q /q); XPATH=(- -); MINS=(30 30); FLAGS=("" "")
+    survey 1
+    [ "$LOCAL" = 0 ] && [ -z "$(local_block)" ] && ok "fallback: a plain local Mac may run" || no "fallback: a plain local Mac may run ($(local_block))"
+    printf 'here\n' > "$tmp/maint.txt"; GATE_MAINT="$tmp/maint.txt"
+    survey 1
+    [ ${#ALL_LIST[@]} = 0 ] && [ "$(local_block)" = "this Mac is in maintenance (maint.txt)" ] \
+        && ok "fallback: not to a local Mac in maint.txt" || no "fallback: not to a local Mac in maint.txt ($(local_block))"
+    : > "$tmp/maint.txt"; FLAGS=("bench" "")
+    survey 1
+    [ ${#ALL_LIST[@]} = 0 ] && [ "$(local_block)" = "this Mac is a bench Mac" ] \
+        && ok "fallback: not to a local bench Mac" || no "fallback: not to a local bench Mac ($(local_block))"
+    GATE_AUTO_BENCH=1 survey 1
+    [ -z "$(local_block)" ] && ok "...unless GATE_AUTO_BENCH=1" || no "...unless GATE_AUTO_BENCH=1"
+    FLAGS=("" ""); probe() { case "${N[$1]}" in far) echo down ;; *) echo "8 0.5 0 0 yes 30000 32768 0 0" ;; esac; }
+    survey 1
+    [ "$(local_block)" = "this Mac is LOW MEMORY" ] && ok "fallback: not to a local Mac LOW MEMORY" || no "fallback: not to a local Mac LOW MEMORY"
     GATE_MAINT=/nonexistent
     # Editing the clone mid-run must not break a run: it runs on its copy.
     mkdir -p "$tmp/clone/platforms/macos"
     cp "$HERE"/gate-*.sh "$HERE"/gate-*.conf "$tmp/clone/platforms/macos/"
-    ( unset GATE_POOL_SNAP GATE_POOL_REPO; TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
+    mkdir -p "$tmp/awake"
+    printf '#!/bin/sh\necho "$@" > "%s/awake/args"\n' "$tmp" > "$tmp/awake/caffeinate"; chmod +x "$tmp/awake/caffeinate"
+    ( unset GATE_POOL_SNAP GATE_POOL_REPO; PATH="$tmp/awake:$PATH" TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
     local pp=$! k
     for k in $(seq 50); do grep -q started "$tmp/probe.out" 2>/dev/null && break; sleep 0.2; done
     printf 'echo broken (\n' > "$tmp/clone/platforms/macos/gate-pool.sh"; touch "$tmp/go"
     wait "$pp"
     grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
     grep -q "snap-probe: started from .*/gate-pool-snap.*repo .*/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    # caffeinate starts in the background: on a slow Mac it may not have run yet.
+    for k in $(seq 50); do [ -s "$tmp/awake/args" ] && break; sleep 0.2; done
+    grep -qE '^-ims -w [0-9]+$' "$tmp/awake/args" 2>/dev/null && ok "this Mac is kept awake while the run lasts" || no "this Mac is kept awake while the run lasts"
     ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""
@@ -277,8 +309,36 @@ gp_selftest() {
     q_enter "$pb" 3000
     q_my_turn && ok "a dead ticket is skipped" || no "a dead ticket is skipped"
     [ ! -e "$tdead" ] && ok "and removed" || no "and removed"
-    q_leave; kill "$pb" 2>/dev/null; wait "$pb" 2>/dev/null
+    q_leave
+    # runs that can't use the same hosts: oldest "a" (only h1), then b (h1 h2),
+    # then c (h1 h2). h2 goes to b, not c; h1 still to a.
+    sleep 60 & pa=$!; sleep 60 & local pc=$!
+    q_enter "$pa" 1000; ta=$QTICKET; q_accept h1
+    q_enter "$pb" 2000; tb=$QTICKET; q_accept h1 h2
+    q_enter "$pc" 3000; local tc=$QTICKET; q_accept h1 h2
+    turn() { QTICKET=$1; q_my_turn "$2"; }
+    turn "$tb" h2 && ok "a host the oldest run can't use goes to the next that can" || no "a host the oldest run can't use goes to the next that can"
+    turn "$tc" h2 && no "...and not to a newer one" || ok "...and not to a newer one"
+    turn "$ta" h1 && ! turn "$tb" h1 && ok "a host they all can use goes to the oldest" || no "a host they all can use goes to the oldest"
+    turn "$ta" h2 && no "the oldest has no turn for a host it can't use" || ok "the oldest has no turn for a host it can't use"
+    QTICKET=$ta; q_accept h1 h2
+    turn "$ta" h2 && ok "once it can use it, it is first again" || no "once it can use it, it is first again"
+    rm -f "$(q_hosts "$ta")"
+    turn "$tb" h2 && no "an older pool's ticket (no hosts) counts for every host" || ok "an older pool's ticket (no hosts) counts for every host"
+    [ "$(cat "$ta")" = "$pa" ] && ok "a ticket is still a bare pid" || no "a ticket is still a bare pid"
+    QTICKET=$ta; q_accept h1; kill "$pa" 2>/dev/null; wait "$pa" 2>/dev/null
+    turn "$tb" h1 && [ ! -e "$(q_hosts "$ta")" ] && ok "a dead run's hosts go with its ticket" || no "a dead run's hosts go with its ticket"
+    QTICKET=$tc; q_leave; QTICKET=$tb; q_leave; kill "$pc" 2>/dev/null; wait "$pc" 2>/dev/null
+    [ -z "$(ls "$tmp/queue.hosts")" ] && ok "host lists are gone on leave" || no "host lists are gone on leave"
+    kill "$pb" 2>/dev/null; wait "$pb" 2>/dev/null
     [ -z "$(ls "$tmp/queue")" ] && ok "tickets are gone on leave" || no "tickets are gone on leave"
+    # memory lost to macOS: over the limit out, a restarted Mac back in
+    GM_LEAK_PCT=75
+    gm_over 28000 0 36864 && ! gm_over 27000 0 36864 && ok "ender stops at 27 GB lost" || no "ender stops at 27 GB lost"
+    gm_over 900 25600 24576 && ! gm_over 5000 400 32768 && ok "Universal Control's leak counts, a healthy Mac is fine" || no "Universal Control's leak counts, a healthy Mac is fine"
+    ! GM_LEAK_PCT=0 gm_over 99999 0 1024 && ok "0 turns it off" || no "0 turns it off"
+    out=$(gm_measure)
+    case "$out" in *[!0-9\ ]*|'') no "this Mac is measured ($out)" ;; *) [ "$(echo "$out" | wc -w | tr -d ' ')" = 4 ] && ok "this Mac is measured" || no "this Mac is measured ($out)" ;; esac
     # the nice flag: nice -n 20 for flagged hosts only
     N=(a b); FLAGS=("bench,nice" "tmux")
     [ "$(nice_prefix 0)" = "nice -n 20 " ] && [ -z "$(nice_prefix 1)" ] && ok "nice -n 20 for flagged hosts only" || no "nice -n 20 for flagged hosts only"
@@ -287,6 +347,7 @@ gp_selftest() {
         awk -v h="$h" '$1 == h && $NF ~ /nice/ { f = 1 } END { exit !f }' "$cf" && ok "$h is nice in gate-hosts.conf" || no "$h is nice in gate-hosts.conf"
     done
     awk '$1 == "ender" || $1 == "newaudio" || $1 == "evoms" { if ($NF ~ /nice/) bad = 1 } END { exit bad }' "$cf" && ok "ender, newaudio, evoms are not" || no "ender, newaudio, evoms are not"
+    out=$(bash "$HERE/gate-mem.sh" --self-test) && ok "gate-mem.sh's own self-test" || no "gate-mem.sh's own self-test: $out"
     rm -rf "$tmp"
     if [ "$fails" -eq 0 ]; then echo "gate-pool.sh self-test: ok"; return 0; fi
     echo "gate-pool.sh self-test: $fails failed"; return 1
@@ -328,8 +389,8 @@ onlock() { # <i> [ssh options...]
     { cat "$LOCKLIB"; cat; } | on "$i" "$@"
 }
 
-probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB"
-    onlock "$1" <<EOF
+probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB lostMB universalcontrolMB"
+    { cat "$HERE/gate-mem.sh"; cat <<EOF
 gl_reap >/dev/null 2>&1
 p=\$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu)
 l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
@@ -339,16 +400,17 @@ l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
 g=\$(ps -axo command= | awk '(\$1 ~ /check-all\.sh\$/ || \$2 ~ /check-all\.sh\$/) && !/--remote/' | wc -l | tr -d ' ')
 c=\$(GL_CLEAN=0 gl_holder | grep -vc '^note:')
 q=no; [ -f "$(hostpath "${QTP[$1]}")/lib/cmake/Qt6/Qt6Config.cmake" ] && q=yes
-s=\$(sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9]+).*/\1/')
-r=\$(( \$(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1048576 ))
-echo "\$p \$l \$g \$c \$q \${s:-0} \${r:-0}"
+echo "\$p \$l \$g \$c \$q \$(gm_measure)"
 EOF
+    } | onlock "$1"
 }
 
 # A Mac whose swap holds more than half its RAM is skipped (2026-11-30: on macOS 27 the
 # swap a gate's compilers push out is not given back after they exit; ender reached
 # 85 GB of swap on 36 GB of RAM and locked up twice). GATE_POOL_SWAP_PCT sets the limit
 # (percent of RAM); 0 turns the check off. Rebooting that Mac clears it.
+# Before it comes to that, a Mac that lost too much memory to macOS's leaks is
+# skipped too: gate-mem.sh (GATE_POOL_LEAK_PCT).
 SWAPPCT="${GATE_POOL_SWAP_PCT:-50}"
 lowmem() { # <swapMB> <ramMB>: true when swap is over the limit
     [ "$SWAPPCT" -gt 0 ] && [ "${2:-0}" -gt 0 ] && [ "${1:-0}" -gt $(( $2 * SWAPPCT / 100 )) ]
@@ -366,7 +428,7 @@ in_maint() { # <name>
     [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
 }
 survey() { # <quiet>
-    local i p l g c q score state sc=() lines pids=()
+    local i p l g c q s r lost uc score state sc=() lines pids=()
     for ((i = 0; i < ${#N[@]}; i++)); do
         ( probe $i > "$PROBES/$i" 2>/dev/null || echo "down" > "$PROBES/$i" ) &
         pids+=($!)
@@ -375,12 +437,12 @@ survey() { # <quiet>
     # (started in the background before the auto queue), which froze a queued
     # run until its Linux leg finished (2026-12-02: 8 min with val idle).
     wait "${pids[@]}"
-    FREE_LIST=(); ALL_LIST=(); LOCAL=-1
+    FREE_LIST=(); ALL_LIST=(); LOCAL=-1; LOCALLOW=0; LOCALOFF=""
     [ "$1" = 1 ] || printf '%-10s %-24s %s\n' host ssh state >&2
     local freel="" alll=""
     for ((i = 0; i < ${#N[@]}; i++)); do
         [ "${DEST[i]}" = local ] && LOCAL=$i
-        read -r p l g c q s r < "$PROBES/$i"
+        read -r p l g c q s r lost uc < "$PROBES/$i"
         if [ "$p" = down ] || [ -z "${q:-}" ]; then
             state="unreachable"
         elif [ "$q" != yes ]; then
@@ -388,13 +450,18 @@ survey() { # <quiet>
         elif lowmem "${s:-0}" "${r:-0}"; then
             state="LOW MEMORY: swap $(( ${s:-0} / 1024 )) GB on $(( ${r:-0} / 1024 )) GB of RAM (over ${SWAPPCT}%); reboot it to clear"
             [ "${DEST[i]}" = local ] && LOCALLOW=1
+        elif gm_over "${lost:-0}" "${uc:-0}" "${r:-0}"; then
+            state="LOW MEMORY: macOS has lost $(( (lost + uc) / 1024 )) GB of $(( r / 1024 )) GB of RAM (over ${GM_LEAK_PCT}%); reboot it to clear"
+            [ "${DEST[i]}" = local ] && LOCALLOW=1
         else
             score=$(awk -v m="${MINS[i]}" -v l="$l" -v p="$p" 'BEGIN { printf "%.1f", m * (1 + l / p) }')
             state="load $l on $p perf cores, score $score"
             if in_maint "${N[i]}"; then
                 state="in maintenance (maint.txt), only by name (--remote ${N[i]}); $state"
+                [ "${DEST[i]}" = local ] && LOCALOFF="in maintenance (maint.txt)"
             elif flag "$i" bench && [ "${GATE_AUTO_BENCH:-0}" != 1 ]; then
                 state="bench Mac, only by name (--remote ${N[i]}); $state"
+                [ "${DEST[i]}" = local ] && LOCALOFF="a bench Mac"
             else
                 alll="$alll$score $i
 "
@@ -413,11 +480,25 @@ survey() { # <quiet>
     while read -r score i; do [ -n "$i" ] && ALL_LIST+=("$i"); done < <(printf '%s' "$alll" | sort -n -k1,1 -s)
     return 0
 }
+# Why this Mac may not take a gate when nothing else can (empty: it may). The
+# fallback to "local" keeps the rules auto keeps for every other host: a Mac
+# that is LOW MEMORY, in maint.txt or a bench Mac is not picked by default
+# just because the network dropped (2026-12-24: on dink, the lead Mac, a blip
+# would have started a full gate there).
+local_block() {
+    if [ "${LOCALLOW:-0}" = 1 ]; then echo "this Mac is LOW MEMORY"
+    elif [ -n "${LOCALOFF:-}" ]; then echo "this Mac is $LOCALOFF"; fi
+}
 
 # The auto queue: every waiting auto run has a ticket in ~/gates-queue (this
-# Mac), named <start epoch>-<pid>; only the OLDEST live ticket may take a
-# host that freed up, so a run that has waited longer wins over a newer one.
-# A ticket whose pid is dead is stale and ignored (and removed).
+# Mac), named <start epoch>-<pid>. A host that freed up goes to the OLDEST live
+# ticket among the runs that can use it, so a run that has waited longer wins
+# over a newer one for the same host. The hosts a run can use are in
+# ~/gates-queue.hosts/<ticket> (2026-12-18: a run limited to newaudio headed the
+# queue for 88 min while evoms stood free and three runs waited behind it); a
+# ticket without that file -- an older clone's pool -- counts for every host.
+# They are beside the tickets, not in them: an older pool reads a ticket as a
+# bare pid. A ticket whose pid is dead is stale and ignored (and removed).
 QDIR="${GATE_QUEUE:-$HOME/gates-queue}"
 QTICKET=""
 q_enter() { # <pid> [<epoch>]: makes the ticket, sets QTICKET
@@ -425,17 +506,28 @@ q_enter() { # <pid> [<epoch>]: makes the ticket, sets QTICKET
     QTICKET="$QDIR/$(printf '%012d' "${2:-$(date +%s)}")-$1"
     echo "$1" > "$QTICKET"
 }
-q_leave() { [ -z "$QTICKET" ] || rm -f "$QTICKET"; QTICKET=""; return 0; }
-q_oldest() { # the oldest live ticket's path (stale ones removed)
-    local t pid
+q_hosts() { echo "$QDIR.hosts/${1##*/}"; } # <ticket>: the file with its hosts
+q_accept() { # <host>...: the hosts this run can use now
+    local f
+    [ -n "$QTICKET" ] || return 0
+    mkdir -p "$QDIR.hosts" && f=$(q_hosts "$QTICKET") || return 0
+    printf '%s\n' "$@" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+q_leave() { [ -z "$QTICKET" ] || rm -f "$QTICKET" "$(q_hosts "$QTICKET")"; QTICKET=""; return 0; }
+q_oldest() { # [<host>]: the oldest live ticket's path, of the runs that can use that host (stale ones removed)
+    local t pid f
     for t in $(ls "$QDIR" 2>/dev/null | sort); do
         pid=$(cat "$QDIR/$t" 2>/dev/null)
-        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "$QDIR/$t"; return 0; fi
-        rm -f "$QDIR/$t"
+        f=$(q_hosts "$t")
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            [ -z "${1:-}" ] || [ ! -e "$f" ] || grep -qxF -- "$1" "$f" 2>/dev/null || continue
+            echo "$QDIR/$t"; return 0
+        fi
+        rm -f "$QDIR/$t" "$f"
     done
     return 1
 }
-q_my_turn() { [ -n "$QTICKET" ] && [ "$(q_oldest)" = "$QTICKET" ]; }
+q_my_turn() { [ -n "$QTICKET" ] && [ "$(q_oldest "${1:-}")" = "$QTICKET" ]; } # [<host>]
 
 if [ "$SELFTEST" = 1 ]; then gp_selftest; exit $?; fi
 
@@ -452,7 +544,8 @@ if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
         AUTOWAIT=1
     elif [ "$BEST" -lt 0 ]; then
         [ "$LOCAL" -ge 0 ] || { echo >&2 "gate-pool.sh: nothing free and no local host in $CONF"; exit 2; }
-        [ "${LOCALLOW:-0}" = 1 ] && { echo >&2 "gate-pool.sh: nothing free, and this Mac is LOW MEMORY (above): not running here"; exit 2; }
+        why=$(local_block)
+        [ -z "$why" ] || { echo >&2 "gate-pool.sh: nothing free, and $why (above): not running here"; exit 2; }
         BEST=$LOCAL
         [ "$STATUS" = 1 ] && echo >&2 "nothing free (a run would wait for the first host to free up)" \
             || echo >&2 "nothing usable: falling back to ${N[BEST]} (this Mac)"
@@ -557,21 +650,29 @@ if [ "${AUTOWAIT:-0}" = 1 ] && [ -z "$LXT" ]; then
         ROUND=$((ROUND + 1))
         if [ ${#ALL_LIST[@]} -eq 0 ]; then
             [ "$LOCAL" -ge 0 ] || fail 99 "no host to run on"
+            why=$(local_block)
+            if [ -n "$why" ]; then       # not even here: wait for a host to come back
+                [ "$WAITED" -lt "$PATIENCE" ] || fail 99 "no host to run on for ${WAITED}s, and $why"
+                [ $((WAITED % 300)) -lt "$POLL" ] && echo "waiting for any host: none can be used, and $why (${WAITED}s so far)"
+                sleep "$POLL"; WAITED=$((WAITED + POLL)); continue
+            fi
             ALL_LIST=("$LOCAL"); FREE_LIST=("$LOCAL")
         fi
         [ "$FIRST" -ge 0 ] || FIRST=${ALL_LIST[0]}
-        if q_my_turn; then
-            for i in ${FREE_LIST[@]+"${FREE_LIST[@]}"}; do
-                out=$(onlock "$i" <<<"gl_try '$ID' '$SHA' '$(hostname -s)'" 2>/dev/null)
-                if [ "$(printf '%s\n' "$out" | tail -n 1)" = "@@ok" ]; then
-                    printf '%s\n' "$out" | sed -n "s/^note: /gate pool: ${N[i]}: /p"
-                    q_leave; sethost "$i"; break 2
-                fi
-            done
-        fi
+        CAN=(); for i in "${ALL_LIST[@]}"; do CAN+=("${N[i]}"); done
+        q_accept "${CAN[@]}"
+        for i in ${FREE_LIST[@]+"${FREE_LIST[@]}"}; do
+            q_my_turn "${N[i]}" || continue
+            out=$(onlock "$i" <<<"gl_try '$ID' '$SHA' '$(hostname -s)'" 2>/dev/null)
+            if [ "$(printf '%s\n' "$out" | tail -n 1)" = "@@ok" ]; then
+                printf '%s\n' "$out" | sed -n "s/^note: /gate pool: ${N[i]}: /p"
+                q_leave; sethost "$i"; break 2
+            fi
+        done
         if [ "$WAITED" -eq 0 ] || [ $((WAITED % 300)) -lt "$POLL" ]; then
-            mine="my turn"; q_my_turn || mine="queued behind an older run"
-            echo "waiting for the first free host of: $(for i in "${ALL_LIST[@]}"; do printf '%s ' "${N[i]}"; done)(${WAITED}s so far, $mine)"
+            mine=""; for i in "${CAN[@]}"; do q_my_turn "$i" && mine="$mine $i"; done
+            if [ -n "$mine" ]; then mine="my turn for:$mine"; else mine="queued behind an older run"; fi
+            echo "waiting for the first free host of: ${CAN[*]} (${WAITED}s so far, $mine)"
         fi
         sleep "$POLL"
         WAITED=$((WAITED + POLL))

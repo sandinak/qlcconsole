@@ -6,7 +6,14 @@ export DYLD_FALLBACK_LIBRARY_PATH=../src
 # Plugin executables build flat into build/plugins/ (see plugins/CMakeLists.txt),
 # not alongside this test.sh, so look one level up from the plugin source dir.
 if [ -x ../../midi_test.app/Contents/MacOS/midi_test ]; then
-    exec ../../midi_test.app/Contents/MacOS/midi_test
+    ../../midi_test.app/Contents/MacOS/midi_test || exit $?
 else
-    exec ../../midi_test
+    ../../midi_test || exit $?
+fi
+
+# The plugin itself, over boards that are not there.
+if [ -x ../../midiplugin_test.app/Contents/MacOS/midiplugin_test ]; then
+    exec ../../midiplugin_test.app/Contents/MacOS/midiplugin_test
+else
+    exec ../../midiplugin_test
 fi

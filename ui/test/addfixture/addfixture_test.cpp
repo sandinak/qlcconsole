@@ -21,6 +21,12 @@
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QList>
+#include <QCheckBox>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QTemporaryDir>
+#include <QStandardPaths>
 
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
@@ -30,6 +36,8 @@
 #include "fixture.h"
 #include "doc.h"
 #include "inputoutputmap.h"
+#include "fixtureindex.h"
+#include "onlinefixturelibrary.h"
 
 #include "addfixture_test.h"
 #define protected public
@@ -571,6 +579,331 @@ void AddFixture_Test::aTakenNameIsRefusedWhenEditingAndNumberedWhenAdding()
     }
     m_doc->deleteFixture(a->id());
     m_doc->deleteFixture(b->id());
+}
+
+/* Search online: an index and its files in a folder, read through file:
+   URLs (no network in a test). */
+namespace
+{
+    QByteArray onlineQxf(const QString &man, const QString &model)
+    {
+        return QStringLiteral(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE FixtureDefinition>\n"
+            "<FixtureDefinition xmlns=\"http://www.qlcplus.org/FixtureDefinition\">\n"
+            " <Creator><Name>Q Light Controller Plus</Name><Version>4.14.4</Version><Author>T</Author></Creator>\n"
+            " <Manufacturer>%1</Manufacturer>\n <Model>%2</Model>\n <Type>Dimmer</Type>\n"
+            " <Channel Name=\"Intensity\" Preset=\"IntensityDimmer\"/>\n"
+            " <Mode Name=\"1 Channel\">\n  <Channel Number=\"0\">Intensity</Channel>\n </Mode>\n"
+            "</FixtureDefinition>\n").arg(man, model).toUtf8();
+    }
+
+    /* Writes fixture-index.json listing @p model, whose file holds
+       @p served, and points the online library at it. */
+    void serveIndex(const QTemporaryDir &dir, const QString &model, const QByteArray &listed,
+                    const QByteArray &served)
+    {
+        QDir(dir.path()).mkpath(QStringLiteral("ofl/zz"));
+        QFile f(dir.filePath(QStringLiteral("ofl/zz/beam.qxf")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(served);
+        f.close();
+        QJsonObject e;
+        e[QStringLiteral("source")] = QStringLiteral("ofl");
+        e[QStringLiteral("manufacturer")] = QStringLiteral("Zzyzx Lights");
+        e[QStringLiteral("model")] = model;
+        e[QStringLiteral("type")] = QStringLiteral("Dimmer");
+        e[QStringLiteral("url")] = QStringLiteral("ofl/zz/beam.qxf");
+        e[QStringLiteral("sha256")] = FixtureIndex::sha256(listed);
+        e[QStringLiteral("modes")] = QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("1 Channel")},
+                                                            {QStringLiteral("channels"), 1}}};
+        QJsonObject root;
+        root[QStringLiteral("format")] = FixtureIndex::Format;
+        root[QStringLiteral("generated")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+        root[QStringLiteral("fixtures")] = QJsonArray{e};
+        QFile idx(dir.filePath(QStringLiteral("fixture-index.json")));
+        QVERIFY(idx.open(QIODevice::WriteOnly));
+        idx.write(QJsonDocument(root).toJson());
+        idx.close();
+        OnlineFixtureLibrary *lib = OnlineFixtureLibrary::instance();
+        lib->setIndexUrl(QUrl::fromLocalFile(idx.fileName()));
+        lib->load(true);
+        QTRY_VERIFY(!lib->isLoading());
+        QCOMPARE(lib->index().entries().size(), 1);
+    }
+
+    QTreeWidgetItem *onlineItem(QTreeWidget *tree, const QString &text)
+    {
+        const QList<QTreeWidgetItem *> found = tree->findItems(text, Qt::MatchExactly | Qt::MatchRecursive);
+        for (QTreeWidgetItem *it : found)
+            if (it->parent() != nullptr && it->parent()->text(0) == QStringLiteral("Online"))
+                return it;
+        return nullptr;
+    }
+
+    struct ScratchHome
+    {
+        QTemporaryDir dir;
+        QByteArray home = qgetenv("HOME");
+        QByteArray profile = qgetenv("USERPROFILE");
+        ScratchHome()
+        {
+            QStandardPaths::setTestModeEnabled(true);
+            qputenv("HOME", dir.filePath(QStringLiteral("home")).toUtf8());
+            qputenv("USERPROFILE", dir.filePath(QStringLiteral("home")).toUtf8());
+            QDir().mkpath(QLCFixtureDefCache::userDefinitionDirectory().absolutePath());
+            QFile::remove(OnlineFixtureLibrary::cacheFile());
+        }
+        ~ScratchHome()
+        {
+            OnlineFixtureLibrary::setEnabled(false);
+            QFile::remove(OnlineFixtureLibrary::cacheFile());
+            qputenv("HOME", home);
+            if (profile.isEmpty())
+                qunsetenv("USERPROFILE");
+            else
+                qputenv("USERPROFILE", profile);
+        }
+    };
+}
+
+/* The models listed under makers that are open, "Maker/Model". */
+static QStringList openModels(const QTreeWidget *tree)
+{
+    QStringList out;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    {
+        const QTreeWidgetItem *maker = tree->topLevelItem(i);
+        if (!maker->isExpanded() || maker->text(0) == KXMLFixtureGeneric)
+            continue;
+        for (int j = 0; j < maker->childCount(); ++j)
+            out << maker->text(0) + QLatin1Char('/') + maker->child(j)->text(0);
+    }
+    return out;
+}
+
+void AddFixture_Test::searchMatchesEveryWordAndCountsThem()
+{
+    AddFixture af(NULL, m_doc);
+    const QString all = af.m_fixturesCount->text();
+
+    // Words of the maker and of the model, in any order.
+    af.m_searchEdit->setText(QStringLiteral("dj mega american"));
+    const QStringList found = openModels(af.m_tree);
+    QVERIFY2(found.contains(QStringLiteral("American DJ/Mega TriPar Profile Plus")),
+             qPrintable(found.join(QStringLiteral(", "))));
+    for (const QString &name : found)
+        QVERIFY2(name.contains(QStringLiteral("mega"), Qt::CaseInsensitive), qPrintable(name));
+    QCOMPARE(af.m_fixturesCount->text(), QStringLiteral("Fixtures found: %1").arg(found.size()));
+
+    af.m_searchEdit->setText(QStringLiteral("zzzz"));
+    QVERIFY(openModels(af.m_tree).isEmpty());
+    QCOMPARE(af.m_fixturesCount->text(), QStringLiteral("Fixtures found: 0"));
+
+    af.m_searchEdit->clear();
+    QCOMPARE(af.m_fixturesCount->text(), all);
+}
+
+void AddFixture_Test::searchNeverAddsAModelNobodyPicked()
+{
+    AddFixture af(NULL, m_doc);
+    af.show();
+    QSignalSpy done(&af, &QDialog::finished);
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);     // the generic dimmer
+
+    // No match: the dimmer isn't picked any more, and Return closes nothing.
+    af.m_searchEdit->setFocus();
+    QTest::keyClicks(af.m_searchEdit, QStringLiteral("zzzz"));
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) == NULL);
+    QTest::keyClick(af.m_searchEdit, Qt::Key_Return);
+    QCOMPARE(done.count(), 0);
+
+    // A match: Return picks it, and adds nothing yet.
+    af.m_searchEdit->clear();
+    QTest::keyClicks(af.m_searchEdit, QStringLiteral("mega tripar profile"));
+    QVERIFY(af.fixtureDef() == NULL);
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) == NULL);
+    QTest::keyClick(af.m_searchEdit, Qt::Key_Return);
+    QCOMPARE(done.count(), 0);
+    QVERIFY(af.fixtureDef() != NULL);
+    QVERIFY2(af.fixtureDef()->model().startsWith(QStringLiteral("Mega TriPar Profile")),
+             qPrintable(af.fixtureDef()->model()));
+    QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);
+}
+
+void AddFixture_Test::searchKeepsThePickedModelAndTheOpenFolders()
+{
+    QSettings settings;
+    const QVariant was = settings.value(SETTINGS_EXPANDED);
+    settings.setValue(SETTINGS_EXPANDED, QVariantList() << QStringLiteral("Martin"));
+    {
+        AddFixture af(NULL, m_doc);
+        af.show();
+        QTreeWidgetItem *pick = NULL;
+        const QList<QTreeWidgetItem *> named =
+            af.m_tree->findItems(QStringLiteral("MAC250+"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!named.isEmpty());
+        pick = named.first();
+        af.m_tree->setCurrentItem(pick);
+        QLCFixtureDef *def = af.fixtureDef();
+        QVERIFY(def != NULL);
+        QVERIFY(af.m_modeCombo->count() > 1);
+        af.m_modeCombo->setCurrentIndex(1);
+        af.slotModeActivated(1);
+        const QString mode = af.mode()->name();
+
+        // Still listed: still picked, mode and all.
+        af.m_searchEdit->setText(QStringLiteral("martin mac"));
+        QCOMPARE(af.fixtureDef(), def);
+        QCOMPARE(af.mode()->name(), mode);
+        // Hidden by the search, then back.
+        af.m_searchEdit->setText(QStringLiteral("zzzz"));
+        QVERIFY(af.fixtureDef() == NULL);
+        af.m_searchEdit->clear();
+        QCOMPARE(af.fixtureDef(), def);
+        QCOMPARE(af.mode()->name(), mode);
+        QVERIFY(af.m_buttonBox->button(QDialogButtonBox::Ok) != NULL);
+
+        af.m_searchEdit->setText(QStringLiteral("american"));
+    }
+    // The makers a search opened aren't the ones open next time.
+    QCOMPARE(settings.value(SETTINGS_EXPANDED).toList(), QVariantList() << QStringLiteral("Martin"));
+    settings.setValue(SETTINGS_EXPANDED, was);
+}
+
+void AddFixture_Test::searchOnlineFindsInstallsAndSelectsAFixture()
+{
+    ScratchHome scratch;
+    QTemporaryDir site;
+    const QByteArray beam = onlineQxf(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 7"));
+    serveIndex(site, QStringLiteral("Beam 7"), beam, beam);
+
+    AddFixture af(NULL, m_doc);
+    QVERIFY(af.onlineCheck() != NULL);
+    af.m_searchEdit->setText(QStringLiteral("zzyzx"));
+    QVERIFY2(onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 7")) == NULL,
+             "off by default: nothing online");
+
+    af.onlineCheck()->setChecked(true);
+    QVERIFY(OnlineFixtureLibrary::enabled());
+    QTreeWidgetItem *item = onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 7"));
+    QVERIFY(item != NULL);
+    QCOMPARE(item->text(1), QStringLiteral("Open Fixture Library"));
+    QVERIFY2(item->parent()->text(1).isEmpty(), "a list built today isn't marked out of date");
+
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY(af.fixtureDef() != NULL);
+    QCOMPARE(af.fixtureDef()->manufacturer(), QStringLiteral("Zzyzx Lights"));
+    QCOMPARE(af.fixtureDef()->model(), QStringLiteral("Beam 7"));
+    QVERIFY(af.mode() != NULL);
+    QVERIFY(af.m_fixturesCount->text().contains(QStringLiteral("Fixtures folder")));
+    QVERIFY(QFile::exists(QLCFixtureDefCache::userDefinitionDirectory()
+                              .absoluteFilePath(QStringLiteral("Zzyzx-Lights-Beam-7.qxf"))));
+    // Now it's here, it is listed as a local definition, not online.
+    QVERIFY(onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 7")) == NULL);
+}
+
+void AddFixture_Test::searchOnlineRefusesAFileThatIsNotTheListedOne()
+{
+    ScratchHome scratch;
+    QTemporaryDir site;
+    serveIndex(site, QStringLiteral("Beam 8"),
+               onlineQxf(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 8")),
+               onlineQxf(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 8 changed")));
+
+    AddFixture af(NULL, m_doc);
+    af.onlineCheck()->setChecked(true);
+    af.m_searchEdit->setText(QStringLiteral("zzyzx beam 8"));
+    QTreeWidgetItem *item = onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 8"));
+    QVERIFY(item != NULL);
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY(af.m_fixturesCount->text().contains(QStringLiteral("checksum")));
+    QVERIFY(af.fixtureDef() == NULL);
+    QVERIFY(m_doc->fixtureDefCache()->fixtureDef(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 8")) == NULL);
+    QVERIFY(QDir(QLCFixtureDefCache::userDefinitionDirectory()).entryList(QStringList() << QStringLiteral("*.qxf")).isEmpty());
+}
+
+/* Typed the way a person names a light ("Zzyzx Lights Beam 9"), the one
+   fetched online is selected once it is here, and a local fixture is found
+   by maker and model together too (found live 12-25: it was fetched and
+   installed, then hidden by the search box). */
+void AddFixture_Test::searchByMakerAndModelSelectsWhatItFetched()
+{
+    ScratchHome scratch;
+    QTemporaryDir site;
+    const QByteArray beam = onlineQxf(QStringLiteral("Zzyzx Lights"), QStringLiteral("Beam 9"));
+    serveIndex(site, QStringLiteral("Beam 9"), beam, beam);
+
+    AddFixture af(NULL, m_doc);
+    af.onlineCheck()->setChecked(true);
+    af.m_searchEdit->setText(QStringLiteral("Zzyzx Lights Beam 9"));
+    QTreeWidgetItem *item = onlineItem(af.m_tree, QStringLiteral("Zzyzx Lights Beam 9"));
+    QVERIFY(item != NULL);
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY2(af.fixtureDef() != NULL, qPrintable(af.m_fixturesCount->text()));
+    QCOMPARE(af.fixtureDef()->model(), QStringLiteral("Beam 9"));
+
+    // A fixture already here, typed as maker and model, is listed and kept.
+    AddFixture again(NULL, m_doc);
+    again.m_searchEdit->setText(QStringLiteral("zzyzx lights beam 9"));
+    QList<QTreeWidgetItem *> found = again.m_tree->findItems(QStringLiteral("Beam 9"),
+                                                             Qt::MatchExactly | Qt::MatchRecursive);
+    QCOMPARE(found.size(), 1);
+    QCOMPARE(found.first()->parent()->text(0), QStringLiteral("Zzyzx Lights"));
+}
+
+/* The real thing, by hand only (needs the network): with QLC_FIXTURE_LIVE=1,
+   the published index (QLC_FIXTURE_INDEX_URL or the default) is read, an
+   Open Fixture Library fixture this build doesn't ship is searched for,
+   picked, downloaded, checked and installed, and patched into the show. */
+void AddFixture_Test::searchOnlineLive()
+{
+    if (qEnvironmentVariable("QLC_FIXTURE_LIVE") != QLatin1String("1"))
+        QSKIP("QLC_FIXTURE_LIVE=1 runs it against the published list");
+    ScratchHome scratch;
+    OnlineFixtureLibrary *lib = OnlineFixtureLibrary::instance();
+    lib->setIndexUrl(OnlineFixtureLibrary::defaultIndexUrl());
+    lib->load(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!lib->isLoading(), 60000);
+    QVERIFY2(!lib->index().isEmpty(), qPrintable(lib->lastError()));
+    qInfo("list: %d fixtures, generated %s", int(lib->index().entries().size()),
+          qPrintable(lib->index().generated()));
+    QVERIFY(!lib->index().isStale(QDateTime::currentDateTimeUtc()));
+
+    const QString want = qEnvironmentVariable("QLC_FIXTURE_LIVE_MODEL");
+    FixtureIndex::Entry pick;
+    for (const FixtureIndex::Entry &e : lib->index().entries())
+        if (e.source == QLatin1String("ofl")
+            && m_doc->fixtureDefCache()->fixtureDef(e.manufacturer, e.model) == NULL
+            && (want.isEmpty() || (e.manufacturer + QLatin1Char(' ') + e.model) == want))
+        {
+            pick = e;
+            break;
+        }
+    QVERIFY2(!pick.model.isEmpty(), "no OFL fixture this build lacks");
+    qInfo("picking %s %s", qPrintable(pick.manufacturer), qPrintable(pick.model));
+
+    AddFixture af(NULL, m_doc);
+    af.onlineCheck()->setChecked(true);
+    af.m_searchEdit->setText(pick.manufacturer + QLatin1Char(' ') + pick.model);
+    QTreeWidgetItem *item = onlineItem(af.m_tree, pick.manufacturer + QLatin1Char(' ') + pick.model);
+    QVERIFY(item != NULL);
+    QCOMPARE(item->text(1), QStringLiteral("Open Fixture Library"));
+    af.m_tree->setCurrentItem(item);
+    QTRY_VERIFY2_WITH_TIMEOUT(af.fixtureDef() != NULL || af.m_onlineError,
+                              qPrintable(af.m_fixturesCount->text()), 60000);
+    QVERIFY2(af.fixtureDef() != NULL, qPrintable(af.m_fixturesCount->text()));
+    QVERIFY(af.mode() != NULL);
+
+    Fixture *fxi = new Fixture(m_doc);
+    fxi->setName(af.name().isEmpty() ? pick.model : af.name());
+    fxi->setUniverse(af.universe());
+    fxi->setAddress(af.address());
+    fxi->setFixtureDefinition(af.fixtureDef(), af.mode());
+    QVERIFY(m_doc->addFixture(fxi));
+    qInfo("patched %s at %u.%u, %u channels, mode %s", qPrintable(fxi->name()), fxi->universe() + 1,
+          fxi->address() + 1, fxi->channels(), qPrintable(af.mode()->name()));
+    QCOMPARE(fxi->channels(), quint32(af.mode()->channels().size()));
+    m_doc->deleteFixture(fxi->id());
 }
 
 QTEST_MAIN(AddFixture_Test)

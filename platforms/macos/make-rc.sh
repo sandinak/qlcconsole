@@ -17,12 +17,23 @@
 # has it now (fetched): an RC was nearly
 # built from a main a push behind, because the clone's origin/main was stale.
 # ALLOW_DIRTY=1 / ALLOW_BEHIND=1 build anyway.
+#
+# BENCH_SUFFIX=xtbench BENCH_NAME="X-Touch bench" (`make bench-rc`): a bench
+# build instead (docs/dev/BENCH_APP.md), "~/qlcconsole X-Touch bench.app",
+# installed BESIDE /Applications/qlcconsole.app by install-bench-app.sh,
+# which never touches qlcconsole.app.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO"
 SIGN_ID="${SIGN_ID:-Developer ID Application: Branson Matheson (B4N7HJ7VZ6)}"
 APP="$HOME/qlcconsole.app"
+BENCH_SUFFIX="${BENCH_SUFFIX:-}"
+if [ -n "$BENCH_SUFFIX" ]; then
+  BENCH_NAME="${BENCH_NAME:-$BENCH_SUFFIX bench}"
+  APP="$HOME/qlcconsole $BENCH_NAME.app"
+  export BENCH_SUFFIX BENCH_NAME
+fi
 [ $# -gt 0 ] || { echo "usage: make rc HOSTS=\"dink kronk local\" [ARCH=native]"; exit 2; }
 
 step() { echo; echo "######## $* ########"; }
@@ -57,7 +68,11 @@ step "Sign (sign-notarize.sh, NOTARIZE=0)"
 NOTARIZE=0 REPO="$REPO" APP="$APP" SIGN_ID="$SIGN_ID" "$REPO/platforms/macos/sign-notarize.sh"
 
 step "Install on: $*"
-"$REPO/platforms/macos/install-test-app.sh" --app "$APP" "$@"
+if [ -n "$BENCH_SUFFIX" ]; then
+  "$REPO/platforms/macos/install-bench-app.sh" --app "$APP" "$@"
+else
+  "$REPO/platforms/macos/install-test-app.sh" --app "$APP" "$@"
+fi
 echo
 echo "Test build $(git rev-parse --short HEAD) installed. Not notarized (for our own Macs);"
 echo "the DMG to publish: make dmg."

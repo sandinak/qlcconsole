@@ -27,10 +27,20 @@ static void CALLBACK MidiInProc(HMIDIIN hMidiIn, UINT wMsg,
                                 DWORD_PTR dwInstance, DWORD_PTR dwParam1,
                                 DWORD_PTR dwParam2)
 {
-    Q_UNUSED(hMidiIn)
     Q_UNUSED(dwParam2)
     Win32MidiInputDevice* self = (Win32MidiInputDevice*) dwInstance;
     Q_ASSERT(self != NULL);
+
+    // SysEx (MIDI Show Control, MTC full frames): a buffer the driver filled.
+    // A malformed one (MIM_LONGERROR) still goes back to the driver.
+    if (wMsg == MIM_LONGDATA || wMsg == MIM_LONGERROR)
+    {
+        MIDIHDR *header = reinterpret_cast<MIDIHDR *>(dwParam1);
+        if (wMsg == MIM_LONGERROR)
+            header->dwBytesRecorded = 0;
+        self->longDataReceived(hMidiIn, header);
+        return;
+    }
 
     if (wMsg == MIM_DATA)
     {
@@ -76,8 +86,11 @@ Win32MidiInputDevice::Win32MidiInputDevice(const QVariant& uid, const QString& n
     , m_handle(NULL)
     , m_universe(MAX_MIDI_DMX_CHANNELS, char(0))
     , m_mbc_counter(UINT_MAX)
+    , m_sysExPrepared(0)
+    , m_closing(false)
 {
     qDebug() << Q_FUNC_INFO;
+    ZeroMemory(m_sysExHeaders, sizeof(m_sysExHeaders));
 }
 
 Win32MidiInputDevice::~Win32MidiInputDevice()
@@ -100,11 +113,61 @@ bool Win32MidiInputDevice::open()
         m_handle = NULL;
         return false;
     }
-    else
+
+    m_closing = false;
+    // Without SysEx buffers the device still gives notes, CCs and MTC
+    // quarter frames: a failure here is told, not fatal.
+    if (addSysExBuffers() == false)
+        qWarning() << Q_FUNC_INFO << "No SysEx buffers on MIDI input" << name()
+                   << ": MIDI Show Control and MTC full frames will not arrive";
+
+    midiInStart(m_handle);
+    return true;
+}
+
+bool Win32MidiInputDevice::addSysExBuffers()
+{
+    for (int i = 0; i < kSysExBuffers; i++)
     {
-        midiInStart(m_handle);
+        MIDIHDR *header = &m_sysExHeaders[i];
+        ZeroMemory(header, sizeof(MIDIHDR));
+        header->lpData = m_sysExData[i];
+        header->dwBufferLength = kSysExBufferSize;
+        if (midiInPrepareHeader(m_handle, header, sizeof(MIDIHDR)) != MMSYSERR_NOERROR)
+            return false;
+        m_sysExPrepared = i + 1;
+        if (midiInAddBuffer(m_handle, header, sizeof(MIDIHDR)) != MMSYSERR_NOERROR)
+            return false;
     }
     return true;
+}
+
+void Win32MidiInputDevice::releaseSysExBuffers()
+{
+    for (int i = 0; i < m_sysExPrepared; i++)
+    {
+        MMRESULT result = midiInUnprepareHeader(m_handle, &m_sysExHeaders[i], sizeof(MIDIHDR));
+        if (result != MMSYSERR_NOERROR)
+            qWarning() << Q_FUNC_INFO << "Unable to release SysEx buffer" << i
+                       << "of MIDI input" << name() << ":" << result;
+    }
+    m_sysExPrepared = 0;
+}
+
+void Win32MidiInputDevice::longDataReceived(HMIDIIN handle, MIDIHDR *header)
+{
+    if (header == NULL)
+        return;
+    if (header->dwBytesRecorded > 0)
+        feedSysEx(reinterpret_cast<const uchar *>(header->lpData), int(header->dwBytesRecorded));
+    // Back to the driver for the next message (as PortMidi and RtMidi do
+    // from this callback); never while closing, when midiInReset() is
+    // handing every buffer back.
+    if (m_closing == false)
+    {
+        header->dwBytesRecorded = 0;
+        midiInAddBuffer(handle, header, sizeof(MIDIHDR));
+    }
 }
 
 void Win32MidiInputDevice::close()
@@ -114,10 +177,19 @@ void Win32MidiInputDevice::close()
     if (m_handle == NULL)
         return;
 
+    m_closing = true;
     MMRESULT result = midiInStop(m_handle);
     if (result != MMSYSERR_NOERROR)
         qWarning() << Q_FUNC_INFO << "Unable to stop MIDI input with id:" << m_id
                    << "name:" << name() << ":" << result;
+
+    // Every SysEx buffer back from the driver (as MIM_LONGDATA, empty),
+    // then released: midiInClose() refuses while one is still queued.
+    result = midiInReset(m_handle);
+    if (result != MMSYSERR_NOERROR)
+        qWarning() << Q_FUNC_INFO << "Unable to reset MIDI input with id:" << m_id
+                   << "name:" << name() << ":" << result;
+    releaseSysExBuffers();
 
     result = midiInClose(m_handle);
     if (result != MMSYSERR_NOERROR)

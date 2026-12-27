@@ -46,6 +46,11 @@
 #include "qlcconfig.h"
 #include "fixturegroup.h"
 #include "fixture.h"
+#include "showlevel.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturemode.h"
+#include "qlcchannel.h"
 #include "doc.h"
 #include "startupwindow.h"
 #include "showtreecontroller.h"
@@ -899,6 +904,70 @@ void Autosave_Test::startUpWithAFolderSaysSoAndOpensNothing()
     verifyNothingTouched(m_app, c);
 }
 
+/* The copy written half a minute after an edit went through the show's own
+   save, which knows a .qlcc by its name -- and "Show.qlcc.autosave" is not
+   one: the definitions and scripts the show carries were left out, and a
+   recovered show saved again had lost them. Neither copy had the level, the
+   features or the tabs. */
+void Autosave_Test::aRecoveryCopyCarriesWhatTheShowDoes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Carries.qlcc");
+    Doc *doc = m_app->doc();
+    doc->clearContents();
+    auto tidy = qScopeGuard([this, doc]() {
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+    });
+
+    // A light whose definition is only on this computer.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Autosave"));
+    def->setModel(QStringLiteral("Home Made"));
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Dimmer"));
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    const QString qxf = dir.filePath("home-made.qxf");
+    QCOMPARE(def->saveXML(qxf), QFile::NoError);
+    def->setDefinitionSourceFile(qxf);
+    def->setSource(QLCFixtureDef::Local);
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    Fixture *f = new Fixture(doc);
+    f->setName(QStringLiteral("Mine"));
+    f->setFixtureDefinition(def, mode);
+    f->setAddress(0);
+    QVERIFY(doc->addFixture(f));
+    ShowLevel::instance()->setLevel(ShowLevel::Student);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    QVERIFY(contents(show).contains("<Embedded>"));
+    QVERIFY(contents(show).contains("Level=\"student\""));
+
+    const QString copy = m_app->autosaveFilePath();
+    // The copy after an edit, then the interval's: each the whole show.
+    for (int which = 0; which < 2; ++which)
+    {
+        QFile::remove(copy);
+        doc->setModified();
+        if (which == 0)
+            emit doc->needAutosave();
+        else
+            m_app->slotAutosave();
+        const QByteArray got = contents(copy);
+        QVERIFY(!got.isEmpty());
+        QVERIFY2(got.contains("<Embedded>") && got.contains("Home Made"),
+                 which == 0 ? "after an edit" : "on the interval");
+        QVERIFY2(got.contains("Level=\"student\""), which == 0 ? "after an edit" : "on the interval");
+    }
+}
+
 void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()
 {
     QTemporaryDir dir;
@@ -1207,6 +1276,216 @@ void Autosave_Test::theAutosaveIsNotWrittenOverBeforeTheChoice()
     QVERIFY(QFile::exists(other + ".autosave"));
 }
 
+static void writeFile(const QString &path, const QByteArray &what)
+{
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(f.write(what), qint64(what.size()));
+}
+
+/* The question Save asks, answered with the button named @a button;
+   what it said goes to @a said. */
+static void answerChanged(const QString &button, QString *said)
+{
+    onModal([button, said](QWidget *w) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr || box->objectName() != QLatin1String("ShowChangedOnDisk"))
+            return false;
+        *said = box->text() + "|" + box->informativeText();
+        if (button.isEmpty())
+            box->button(QMessageBox::Cancel)->click();
+        else
+            box->findChild<QPushButton *>(button)->click();
+        return true;
+    });
+}
+
+void Autosave_Test::aShowChangedOnDiskIsNeverSavedOver()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Two.qlcc");
+    const QStringList others = { "Two (other copy *).qlcc" };
+    Doc *doc = m_app->doc();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+    });
+    doc->clearContents();
+    QVERIFY(addNamedFixture(doc, "Mine", 0) != nullptr);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+
+    // The other computer saves; this one goes on editing.
+    QByteArray theirs = contents(show);
+    theirs.replace("Mine", "Hers");
+    writeFile(show, theirs);
+    QVERIFY(addNamedFixture(doc, "Mine too", 10) != nullptr);
+
+    // Nobody to ask (a save by signal calls this): fails, and writes nothing.
+    QCOMPARE(m_app->saveXML(show), QFile::WriteError);
+    QVERIFY(m_app->showChangedOnDisk());
+    QCOMPARE(contents(show), theirs);
+    QVERIFY(doc->isModified());
+    QVERIFY(!QFile::exists(show + ".temp"));
+
+    // Cancel
+    QString said;
+    answerChanged(QString(), &said);
+    m_app->slotFileSave();
+    QVERIFY2(said.contains("Two.qlcc was changed by another computer"), qPrintable(said));
+    QCOMPARE(contents(show), theirs);
+    QVERIFY(doc->isModified());
+
+    // Save As offers a free name, and leaves theirs alone.
+    const QString mine = dir.filePath("Two (2).qlcc");
+    said.clear();
+    QString offered;
+    onModal([&](QWidget *w) {
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
+        {
+            QLineEdit *name = fd->findChild<QLineEdit *>("fileNameEdit");
+            offered = name != nullptr ? name->text() : QString();
+            if (name != nullptr)
+                name->setText(mine);
+            static_cast<QDialog *>(fd)->accept();
+            return true;
+        }
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr || box->objectName() != QLatin1String("ShowChangedOnDisk"))
+            return false;
+        said = box->text();
+        box->findChild<QPushButton *>("SaveAs")->click();
+        return false;
+    });
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(!said.isEmpty());
+    QCOMPARE(QFileInfo(offered).fileName(), QString("Two (2).qlcc"));
+    QCOMPARE(m_app->fileName(), mine);
+    QVERIFY(!doc->isModified());
+    QCOMPARE(contents(show), theirs);
+    QVERIFY(contents(mine).contains("Mine too"));
+
+    // Replace: ours has the name, theirs is kept beside it.
+    QByteArray again = contents(mine);
+    again.replace("Mine too", "Hers too");
+    writeFile(mine, again);
+    doc->setModified();
+    answerChanged("Replace", &said);
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(!doc->isModified());
+    QVERIFY(contents(mine).contains("Mine too"));
+    const QStringList kept = QDir(dir.path()).entryList({ "Two (2) (other copy *).qlcc" });
+    QCOMPARE(kept.size(), 1);
+    QCOMPARE(contents(dir.filePath(kept.first())), again);
+    QCOMPARE(QDir(dir.path()).entryList(others).size(), 0);
+
+    // And the next one is an ordinary save.
+    doc->setModified();
+    QCOMPARE(m_app->saveXML(mine), QFile::NoError);
+}
+
+void Autosave_Test::onlyAnotherVersionAsks()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Same.qlcc");
+    Doc *doc = m_app->doc();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+    });
+    doc->clearContents();
+    QVERIFY(addNamedFixture(doc, "One", 0) != nullptr);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    doc->clearContents();
+    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+
+    // Synced again, the same contents under another date
+    writeFile(show, contents(show));
+    setModified(show, QDateTime::currentDateTime().addSecs(3600));
+    QVERIFY(!m_app->showChangedOnDisk());
+    QVERIFY(addNamedFixture(doc, "Two", 10) != nullptr);
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(!doc->isModified());
+
+    // Our own saves, one after the other
+    doc->setModified();
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+
+    // Gone from the disk: the save puts it back.
+    QVERIFY(QFile::remove(show));
+    doc->setModified();
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(contents(show).contains("Two"));
+}
+
+void Autosave_Test::aRecoveredAutosaveKnowsWhatItWasMadeFrom()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Base.qlcc");
+    Doc *doc = m_app->doc();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+    });
+    makeShowWithNewerAutosave(m_app, show);
+    // Nothing changed since: an ordinary save.
+    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
+    QVERIFY(!m_app->showChangedOnDisk());
+    QVERIFY(!contents(show).contains("AutosaveOf"));
+
+    // The other computer saved between this one's autosave and its crash.
+    doc->clearContents();
+    QByteArray theirs = contents(show);
+    theirs.replace("Saved", "Hers.");
+    writeFile(show, theirs);
+    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
+    QVERIFY(m_app->showChangedOnDisk());
+    QCOMPARE(m_app->saveXML(show), QFile::WriteError);
+    QCOMPARE(contents(show), theirs);
+}
+
+void Autosave_Test::aChangeOnDiskIsSaidBeforeTheSave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Early.qlcc");
+    Doc *doc = m_app->doc();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->setMode(Doc::Design);
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+        m_app->showViewNotice(QString(), QString(), nullptr);
+    });
+    doc->clearContents();
+    QVERIFY(addNamedFixture(doc, "One", 0) != nullptr);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    m_app->m_viewNoticeText->setText("nothing");
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
+
+    writeFile(show, contents(show) + "<!-- hers -->");
+    // Never over a running show
+    doc->setMode(Doc::Operate);
+    m_app->m_viewNoticeText->setText("nothing");
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
+    doc->setMode(Doc::Design);
+    m_app->slotLookForOtherChanges();
+    QVERIFY2(m_app->m_viewNoticeText->text().contains("Another computer changed Early.qlcc"),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    // Once
+    m_app->m_viewNoticeText->setText("nothing");
+    setModified(show, QDateTime::currentDateTime().addSecs(60));
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
+}
+
 void Autosave_Test::aWebLoadThatIsNotAShowKeepsTheShow()
 {
     Doc *doc = m_app->doc();
@@ -1360,6 +1639,72 @@ void Autosave_Test::aCrashLeavesTheLiveCueACleanCloseDoesNot()
     QCOMPARE(doc->showControl()->loadedStep(main->id()), 1);
     QVERIFY(!main->isRunning());                    // LOADed, not played
     doc->setMode(Doc::Design);
+}
+
+/* Operate no longer goes to the Run tab, the only place that offers the cue
+   a crash left: from another tab a notice says it and goes there. */
+void Autosave_Test::afterACrashOperatePointsToTheRunTab()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Point.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    runShowInOperate(m_app, show, 2);
+    if (QTest::currentTestFailed())
+        return;
+    const QString record = CueResume::defaultPath();
+    QFile f(record);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray left = f.readAll();
+    f.close();
+    auto crashed = [&]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+        QFile w(record);
+        if (w.open(QIODevice::WriteOnly))
+            w.write(left);
+        w.close();
+        return m_app->loadXML(show) == QFile::NoError && CueResume::of(doc)->hasOffer();
+    };
+    QTabWidget *tabs = m_app->m_tab;
+    auto front = [tabs]() { return tabs->tabBar()->tabData(tabs->currentIndex()).toString(); };
+    auto noticed = [this]() {
+        return m_app->m_viewNotice->property("wanted").toBool()
+               && m_app->m_viewNoticeText->text().contains("The show was at cue 2");
+    };
+
+    // From the Show Tree: it stays, and says so; the button goes to Run.
+    QVERIFY(crashed());
+    m_app->showContext("Show Tree");
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(front(), QString("Show Tree"));
+    QVERIFY(noticed());
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(front(), QString("Run"));
+    QVERIFY(!noticed());                            // the Run tab's own offer now
+    QVERIFY(CueResume::of(doc)->offerShown());
+
+    // A GO instead: the offer goes, and its notice too.
+    QVERIFY(crashed());
+    m_app->showContext("Show Tree");
+    m_app->slotModeOperate();
+    QVERIFY(noticed());
+    doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
+    QTRY_VERIFY(!CueResume::of(doc)->offerShown());
+    QTRY_VERIFY(!noticed());
+
+    // Already on Run: no second line about it.
+    QVERIFY(crashed());
+    m_app->showContext("Run");
+    m_app->slotModeOperate();
+    QVERIFY(CueResume::of(doc)->offerShown());
+    QVERIFY(!noticed());
 }
 
 void Autosave_Test::quittingLeavesNothingToResume()

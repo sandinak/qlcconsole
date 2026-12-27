@@ -6,6 +6,8 @@ permalink: /class/3-3/
 nav_exclude: true
 search_exclude: true
 today: "Read a lighting plot's symbols, let qlcconsole guess each light's symbol, and correct the guesses that are wrong."
+next: 3-4
+next_title: "Lesson 3.4: Building the rig"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:

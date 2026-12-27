@@ -15,6 +15,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Grid Probe";
     effect.description = "Diagnostic: colours fixtures by grid column/row";
+    effect.tab         = "Tests";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.notes = "Diagnostic tool. RED = column (left→right), BLUE = row (top→bottom), GREEN edge = col 0 / row 0. Red should brighten across the physical WIDTH; if it brightens down the height, your head layout is transposed. The tooltip target size prints as cols×rows via the first cell.";

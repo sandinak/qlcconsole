@@ -48,6 +48,8 @@ private slots:
     void pat04();
     void pat06();
     void fix01();
+    void fix03();
+    void fix30();
     void fix05();
     void fix07();
     void fix17();
@@ -67,10 +69,14 @@ private slots:
     void pwr01Palette();
     void pwr03();
     void pwr05();
+    void pwr05Effects();
     void pwr06();
     /** Board Q351: Behaves as set by hand (FIX-20) and a 3R+ laser as a
      *  Light (FIX-21) */
     void fix20fix21();
+    /** A laser with no class, or with no off value at 0 (FIX-26) */
+    void aLaserThatMayNotBeHeldOff();
+    void fix31();
     /** Board Q352/Q353: hazard cues with no spotter's control (FIX-22, an
      *  error); every hazard and switch with its kind (FIX-23, notes) */
     void fix22fix23();
@@ -92,6 +98,9 @@ private slots:
     void pal05();
     void cue01();
     void cue02();
+    void songsFlowOrStartClean();
+    void aSongNotWrittenYetIsNoCarryOver();
+    void anOldAcceptancePerAttributeStillCounts();
     void cue04();
     void cue05();
     void cue06();
@@ -101,6 +110,7 @@ private slots:
     void vc01();
     void teach01();
     void pwr09();
+    void pwr09UsesTheHouseFloors();
     void zonesSaveAndLoad();
     void zoneGeometry();
     void laserWindowAndPwr09();
@@ -135,6 +145,8 @@ private slots:
     void mov08();
     void mov13();
     void mov14();
+    void mov15();
+    void mov15Held();
     /** The VcIndex reads the Virtual Console without it */
     void vcIndexReads();
     void vc03();
@@ -153,6 +165,7 @@ private slots:
     /** CUE-17: a press (the candles' Dim) that tracks; quiet released */
     void cue17();
     void cue18();
+    void cue19();
     void ven01();
     void ven02();
     void ven05();

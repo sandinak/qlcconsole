@@ -3,7 +3,7 @@
 # signed, notarized, stapled universal DMG of HEAD.
 #
 #   package-local.sh   universal Release build -> ~/qlcconsole.app (the old
-#                      one kept as ~/qlcconsole.app.prev) + an ad-hoc DMG
+#                      one kept in ~/qlcconsole-prev.noindex/) + an ad-hoc DMG
 #   sign-notarize.sh   Developer ID sign, notarize (qlc-notary), staple the
 #                      app; rebuild, sign, notarize and staple the DMG
 #   then               dist/SHA256SUMS for that DMG, and a Gatekeeper check
@@ -57,16 +57,26 @@ untracked="$(git ls-files --others --exclude-standard -- . ':(exclude)test-works
 [ -z "$untracked" ] || { echo "Note: untracked files (not in the build unless a glob picks them up):"; echo "$untracked"; }
 security find-identity -v -p codesigning | grep -qF "$SIGN_ID" ||
   { echo "ERROR: no '$SIGN_ID' signing identity in the keychain (docs/dev/RELEASE.md, prerequisites)."; exit 1; }
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
-  { echo "ERROR: notarytool profile '$NOTARY_PROFILE' missing or not working:"
-    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <Apple ID> --team-id B4N7HJ7VZ6"; exit 1; }
+# While the screen is locked, notarytool cannot read its profile and says
+# "No Keychain password item found", as if the profile were gone (ender,
+# 2026-12-23: a release build failed on a locked screen; unlocking fixed it).
+if ! nz_out="$(xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" 2>&1)"; then
+    if ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
+        echo "ERROR: this Mac's screen is locked, so notarytool can't read its profile '$NOTARY_PROFILE'."
+        echo "  Unlock the Mac's screen first (and keep it unlocked until notarizing ends), then run this again."
+        exit 1
+    fi
+    echo "ERROR: notarytool profile '$NOTARY_PROFILE' missing or not working:"
+    printf '%s\n' "$nz_out" | tail -n 3 | sed 's/^/  /'
+    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <Apple ID> --team-id B4N7HJ7VZ6"; exit 1
+fi
 echo "  signing identity and notary profile OK"
 if pgrep -f "^$APP/Contents/MacOS/" >/dev/null; then
   echo "ERROR: $APP is running -- quit it first (the build replaces it)."
   exit 1
 fi
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && exit 0
-echo "  ~/qlcconsole.app will be replaced (backup: ~/qlcconsole.app.prev)"
+echo "  ~/qlcconsole.app will be replaced (backup: in ~/qlcconsole-prev.noindex/)"
 
 step "Build + bundle (package-local.sh)"
 REPO="$REPO" "$REPO/platforms/macos/package-local.sh"
@@ -118,7 +128,7 @@ fi
 echo
 echo "DMG:        $DMG"
 echo "SHA256SUMS: $REPO/dist/SHA256SUMS"
-echo "Installed:  $APP  (previous: $APP.prev)"
+echo "Installed:  $APP  (previous: in ${APP%.app}-prev.noindex/)"
 echo "/Applications/qlcconsole.app is untouched. To update it: quit qlcconsole, then"
 echo "  open \"$DMG\"   and drag qlcconsole onto Applications (Replace), or"
 echo "  rm -rf /Applications/qlcconsole.app && ditto \"$APP\" /Applications/qlcconsole.app"

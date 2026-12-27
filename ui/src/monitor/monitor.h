@@ -35,6 +35,7 @@
 #include "monitorproperties.h"
 
 class MonitorGraphicsView;
+class StructureStudioView;
 class StageTarget;
 class MonitorLayersPanel;
 class MonitorInventoryPanel;
@@ -71,6 +72,10 @@ class Monitor final : public QWidget
 public:
     /** Get the monitor singleton instance. Can be NULL. */
     static Monitor* instance();
+
+    /** Select @p ids on the plot and scroll to the first (Show Review's Go
+     *  There). A fixture not on the plot is skipped. */
+    void selectFixturesOnPlot(const QList<quint32> &ids);
 
     /** Item 10: the rig views draw only the stage targets the cue on show
      *  uses -- Aim looks (lines too) and effects centred on a target, in the
@@ -264,6 +269,10 @@ public:
      *  Properties' button for a selection, the plot's menu, Show Review's
      *  fix. Returns what changed, a line a head (PanTurn::changeText). */
     QStringList centrePanOnStage(const QList<quint32> &fids);
+    /** Take the offsets head @p fid's measured points fit (FocusFit, the
+     *  plot's "Take Fitted Offsets"): only when asked, one undo step, and
+     *  the notice line says what changed or why not. True when it changed. */
+    bool takeFittedOffsets(quint32 fid);
     /** Show Review's MOV-14 fix where no turn clears the stage: each head
      *  in @p facings turned to its new Facing (degrees), then every head of
      *  @p fids centred on the stage -- one undo step for all of it. */
@@ -388,6 +397,9 @@ protected:
 public:
     void showFixturePropertiesById(quint32 fxId);
 
+    /** The plot: what is selected on it, and its Stage Groups. */
+    MonitorGraphicsView *plotView() const { return m_graphicsView; }
+
     /** Flash a fixture at full intensity 3x to help find it on the rig -- same
      *  mechanism as the rig editor's own "Locate" button, but callable directly
      *  (e.g. from a right-click), no dialog required. Calling this again on a
@@ -447,6 +459,21 @@ private:
     /** One Fixture Properties editor for @p fids; @p next is set to the fixture
      *  clicked in a rig view meanwhile (the editor closed as OK for it). */
     void fixtureEditorOnce(const QList<quint32> &fids, quint32 &next);
+    /** What holds @p kind / @p id in its own editor: ItemLock::Hold flags
+     *  (its own lock, its layer's, the plot's), 0 for none. Read from the
+     *  model; not for a light's mount, nor for the thing just being added. */
+    int editHolds(const QString &kind, quint32 id, quint32 *layerId = nullptr) const;
+    /** Its editor's lock line, with Edit Anyway, when it is held (EditHold);
+     *  @p view is the editor's structure view, whose lights it frees too. */
+    void holdWhileLocked(class QDialog *dlg, class QDialogButtonBox *buttons, const QString &kind, quint32 id,
+                         const QString &name, const QList<QWidget *> &fields,
+                         StructureStudioView *view = nullptr);
+    /** The same for Fixture Properties, of one or several. */
+    void holdFixturesWhileLocked(class QDialog *dlg, class QDialogButtonBox *buttons,
+                                 const QList<quint32> &fids, const QList<QWidget *> &fields);
+    /** Just added, its editor opening for the first time: no lock holds it
+     *  (a plot locked as a whole would, before it has a place at all). */
+    QPair<QString, quint32> m_addingItem;
     /** Shows @p dlg beside the usable rig views (look, zoom, pan, pick) with the
      *  rest of the app held still, and returns its result. */
     int execFixtureEditor(class QDialog &dlg, const QList<quint32> &fids, quint32 &next);
@@ -600,15 +627,31 @@ protected slots:
     void slotTowerRemoveRequested(quint32 tid);
     void slotSceneryRemoveRequested(quint32 sid);
     void slotAddImage();
+    /** Add Scenery > Number Line: one of the show's own, on a layer. */
+    void slotAddNumberLine();
     /** Add No-light Zone: a floor area that must stay dark (Show Review PWR-11). */
     void slotAddNoLightZone();
     void slotEditNoLightZone(quint32 zoneId);
     void slotMoveNoLightZone(quint32 zoneId, float dx, float dy, float dz);
     void slotRemoveNoLightZone(quint32 zoneId);
+    /** Add House Floor: a floor of the house off the stage deck's height (a
+     *  house floor below a raised stage, a rake, a pit). */
+    void slotAddHouseArea();
+    void slotEditHouseArea(quint32 areaId);
+    void slotMoveHouseArea(quint32 areaId, float dx, float dy, float dz);
+    void slotRemoveHouseArea(quint32 areaId);
 
 protected:
     /** The zone's dialog; false when refused (nothing changed). */
     bool editNoLightZone(quint32 zoneId);
+    /** The house area's dialog; false when refused (nothing changed). */
+    bool editHouseArea(quint32 areaId);
+    /** After a house area changes: the plot, the decks standing on it and
+     *  the Rig Overview. */
+    void houseAreasChanged();
+    /** A number line's dialog, following its fields on the plot; false when
+     *  refused (nothing changed). */
+    bool editNumberLine(quint32 imageId);
 
 protected slots:
 
@@ -710,6 +753,9 @@ protected slots:
      *  Properties dialog and the Lighting Studio inspector so they cannot
      *  describe the same fixture differently. */
     QString mountDescription(const struct FixtureRigProps &rp, quint32 fid) const;
+    /** Asks before @p fids leave another feature for this one
+     *  (MonitorGraphicsView::confirmMountMove()). */
+    bool confirmMountOnStructure(const QList<quint32> &fids, int kind, quint32 id, quint32 boomId);
     /** Mount one fixture on the structure (clears its other mounts). */
     void mountFixtureOnStructure(quint32 fid, int kind, quint32 id, quint32 boomId);
     /** The pipe id to hang fixtures on for a stand/pipe kind (invalid if none). */
@@ -765,6 +811,14 @@ protected slots:
 
     /** Open the target edit dialog for the given target ID. */
     void slotEditTarget(quint32 tid);
+
+public:
+    /** The plot recording moves in the cue in edit, target @p targetId
+     *  selected. False when there is no cue to record in. */
+    bool recordTargetMove(quint32 targetId);
+
+protected:
+    void hideEvent(QHideEvent *event) override;
 
 private:
     /** The line at the top of Edit Target: it edits Default; this cue's
@@ -842,7 +896,13 @@ protected:
      *  plot that says so when it is not Default. */
     class QToolButton *m_blockingBtn = nullptr;
     void fillBlockingMenu(class QMenu *menu);
+    /** Over the plot while a drag changes something else than homes: what,
+     *  how many cues, and Done. */
+    QWidget   *m_blockingBar = nullptr;
     QLabel    *m_blockingBanner = nullptr;
+    class QToolButton *m_recordMovesBtn = nullptr;
+    void refreshBlockingBar();
+    void refreshRecordMoves();
     quint32    m_shownBlocking = 0;     ///< the blocking the plot last drew
     void fillBlockingCombo();
     void refreshBlocking();
@@ -951,6 +1011,7 @@ private:
         int     stepCount = 2;
         float   stepRise = 0.2f, stepRun = 0.2f, stepWidth = 1.0f;
         int     climb = 0;
+        int     assembly = -1;      ///< index into m_assemblyClipboard (a fountain's base)
         bool    propBox = false;
         int     topMaterial = 0;
         bool    solid = true, stackable = false;
@@ -967,14 +1028,26 @@ private:
         QByteArray xml;
     };
 
-    /** A fixture hung on a copied truss: pasted as a new fixture on the
-     *  truss's copy (unpatched -- the copy's address is a patching choice). */
+    /** A copied feature lights can be on: its id, and its place in the
+     *  clipboard list its kind is kept in. */
+    struct CopiedFeature
+    {
+        QString kind;
+        quint32 id;
+        int     index;
+    };
+
+    /** A light on a copied feature: pasted as a new fixture on the
+     *  feature's copy (unpatched -- the copy's address is a patching choice). */
     struct FixtureClip
     {
-        int                truss;      ///< index into m_trussClipboard
+        quint32            source = 0; ///< the original
+        QString            kind;       ///< truss, platform, tower or pipe
+        int                feature = -1;    ///< index into that kind's clipboard
+        int                assembly = -1;   ///< index into m_assemblyClipboard
         QByteArray         xml;        ///< the fixture (definition, mode, rules…)
         FixturePreviewItem item;       ///< plot position, rotation, gel, layer
-        FixtureRigProps    rig;        ///< its mount on the truss
+        FixtureRigProps    rig;        ///< its mount on the feature
         bool               patched = false;    ///< the original's patch, when copied:
         quint32            universe = 0;       ///< where the copies' addresses follow on
         quint32            address = 0;
@@ -991,8 +1064,12 @@ private:
     {
         enum Kind { SceneryKind, TowerKind, PipeKind, StandKind } kind;
         QByteArray xml;
+        int assembly = -1;      ///< index into m_assemblyClipboard (a fountain's wall)
+        QPointF origin;         ///< metres: Paste Here's reference
     };
     QList<StructureClip> m_structureClipboard;
+    QStringList m_assemblyClipboard;        ///< names of the fountains copied
+    QList<QByteArray> m_groupClipboard;     ///< fixture groups wholly on what was copied
     /** How many times the current clipboard has been pasted; each paste
      *  cascades a little further so repeats don't stack exactly. Reset on copy. */
     int                 m_pasteCount = 0;
@@ -1017,7 +1094,7 @@ public:
      *  False: nothing came off (nothing selected, or the question was
      *  cancelled). */
     bool removeSelectionWithUndo();
-    /** ⇧⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
+    /** ⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
      *  Position, without the dialog) at the pointer, else mid-view, on the
      *  active layer with its Aim palette; selected, its name open in Plot
      *  layers; one undo step. StageTarget::invalidId(): nothing made. */

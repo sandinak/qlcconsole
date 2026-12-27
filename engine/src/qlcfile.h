@@ -159,7 +159,8 @@ public:
      * for code that has to name them itself (the engine, the fixture
      * editor): on macOS the domain, "qlcplus.org" (the
      * org.qlcplus.qlcconsole plist); elsewhere the name, "qlcplus".
-     * QSettings(settingsOrganisation(), "qlcconsole") is the app's own.
+     * QSettings(settingsOrganisation(), appSettingsName()) is the app's own
+     * ("qlcconsole", or a bench build's "qlcconsole-xtbench").
      */
     static QString settingsOrganisation();
 
@@ -236,6 +237,26 @@ public:
      *  user could plant a link first. */
     static QString showDebugLogPath();
 
+    /*********************************************************************
+     * A bench build (docs/dev/BENCH_APP.md)
+     *********************************************************************/
+    /** QSettings' application name for a build with @a benchSuffix:
+     *  @a appName, or "appName-suffix" for a bench build */
+    static QString settingsName(const QString &appName, const QString &benchSuffix);
+
+    /** The user data folder (under the home folder) for a build with
+     *  @a benchSuffix: @a userDataDir, or "userDataDir-suffix" */
+    static QString userDataDirName(const QString &userDataDir, const QString &benchSuffix);
+
+    /** True in a bench build (built with QLC_BENCH_SUFFIX) */
+    static bool isBenchBuild();
+
+    /** This build's QSettings application name (QLC_SETTINGS_NAME) */
+    static QString appSettingsName();
+
+    /** A bench build's name ("X-Touch bench"); empty in a normal build */
+    static QString benchName();
+
     /** @brief Return a OS dependent prefix used for local file URLs.
       *        Linux and macOS needs "file://", while Windows needs "file:///" */
     static QString fileUrlPrefix();
@@ -254,6 +275,18 @@ public:
      * it never fetches it. Follows symlinks.
      */
     static bool isOnlineOnly(const QString &path);
+
+    /** What @p path holds now, as a fingerprint: SHA-256 in hex. Empty when
+     *  there is no such file; "unreadable" when it is there and can't be
+     *  read. Compared by contents, never by date: a synced folder changes
+     *  the dates of files that are the same. */
+    static QByteArray fingerprint(const QString &path);
+    static QByteArray fingerprintOf(const QByteArray &contents);
+
+    /** A free name beside @p path for the version another computer wrote:
+     *  "Show (other copy 20261224-101500).qlcc". @p ending is the part that
+     *  stays last (".venues.xml"); empty = the file's own. */
+    static QString otherCopyName(const QString &path, const QString &ending = QString());
 
     /** A file a loader skipped for being online-only (isOnlineOnly()), and
      *  every one skipped so far -- for the readiness footer. Thread-safe. */

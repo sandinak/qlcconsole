@@ -21,6 +21,7 @@
 #define HAZARDARMING_TEST_H
 
 #include <QObject>
+#include <functional>
 #include <QTemporaryDir>
 
 class Doc;
@@ -125,6 +126,16 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void aMustHoldHazardNeedsArmAndHold();
+    void mustHoldIsSavedAndArmOnceStaysAsItWas();
+    /** A list of its own for Rehearsal: only it counts there, Operate's
+     *  everywhere else; the mode changing disarms, and a cue already up never
+     *  comes on because fewer have to clear it now. */
+    void rehearsalHasAListOfItsOwn();
+    void theRehearsalListIsSavedOnlyWhenItDiffers();
+    /** Show Review on Dry or Live and the lists per mode. */
+    void showReviewSaysWhatIsOddAboutAMode();
+    void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();
     void spotterStatusIsOnlyRead();
@@ -157,10 +168,6 @@ private slots:
      *  stricter keeps older builds out, one that only confirms does not. */
     void hazardTypesAreSavedWithTheShow();
     /* The safety review of the first H3 head (each fails there). */
-    /** 1: Confirm on one unit of a type whose units are guessed as different
-     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
-     *  why, from either unit; a new row for such a type is a Burst. */
-    void confirmNeedsEveryUnitGuessedAlike();
     /** 3: a row that runs units guessed as Burst is warned in Show Review. */
     void aRowThatRunsBurstsIsWarned();
     /** 4: a row taken away keeps its unpatched units hazards too. */
@@ -177,8 +184,7 @@ private slots:
     void aRowRemovedNeverLetsABurstRun();
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
-    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
-    void confirmsUndoRestoresExactly();
+    void anUnclassedLaserIsDarkUntilArmed();
     /* The third review of 947ac54ae (each fails there). */
     /** 1: the away unit's pin is in the venues file: another Doc opening
      *  the show from disk, switched to that venue, finds it pinned. */
@@ -203,9 +209,10 @@ private slots:
     /** 3: a venues file that cannot be written refuses the row's removal:
      *  the row stays, said why. */
     void anUnwritableVenuesFileRefusesTheRemoval();
-    /** 4: Confirm's undo lets go of its own units only: another hazard
-     *  renamed meanwhile still stays a hazard. Refused in Operate. */
-    void confirmsUndoExemptsOnlyItsOwnUnits();
+    /** An old show's row moved onto its fixtures (Show Review FIX-29): each
+     *  unit, here and at another venue, keeps its kind, limit, clearance
+     *  and notes as its own, saved with it. Refused in Operate. */
+    void anOldHazardTypeMovesOntoItsFixtures();
     /* The fifth review of a9b634f34 (each fails there). */
     /** 1: an away unit leaving its row keeps kind, limit and LSO in its
      *  venue copy, said by name (no reading freed under the pin). */
@@ -234,6 +241,10 @@ private slots:
     /** 3: each venue copy's own kept values come back with the undo of a
      *  Clear, and the log names what the copies had. */
     void undoingAClearRestoresEachCopysOwn();
+    /** A unit's own limits set by hand (Fixture Properties ▸ Edit Limits…):
+     *  they gate, disarm, reach the venue copies (a stricter copy kept) and
+     *  are refused in Operate or out of range. */
+    void aUnitsLimitsAreSetByHand();
     /** 4: a row change only the copies needed, with the venues file not
      *  writable, is refused. */
     void aCopiesOnlyPinThatCannotBeWrittenIsRefused();
@@ -403,20 +414,74 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void byHandOffIsWhatItsDefinitionSays();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
     void stopsAndOpeningDisarm();
+    /** A hazard whose definition says 0 is not off is sent the value that is
+     *  (docs/design/HAZARD_MARKS.md): disarmed, and by a cue that sets it out. */
+    void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
+    /** HazardRecord: the date, the show, the mode, the cue and who, in a
+     *  file that is there once the app is gone; off the main thread. */
+    void theRecordIsKeptInAFile();
+    /** When a hazard was last sent today: only once a frame with it on went
+     *  out; the cue that left it out after; there after a restart, gone the
+     *  next day and for a unit patched somewhere else. */
+    void lastSentTodayIsWhatWentOut();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
      *  nor a computer key; learned on a button of its own. */
     void theControlsAreRefusedOnGoAndTheKeyboard();
     /** Park still wins; an edit pick in Design never fires, armed or not. */
     void parkAndEditsNeverFire();
+    /** Design (owner, 2026-12-24): a run fires no hazard, armed, held or
+     *  not, and calls no spotter; the picture has what the cue sets, and
+     *  Operate starts with nothing cleared. */
+    void aRunInDesignFiresNothing();
+    void backToDesignTakesItOut();
+    /** hazardPicture() of a cue picked in Design. */
+    void thePictureOfAPickedCue();
+    /** Rehearsal: a hazard its cue sets, but nobody cleared, is Held. */
+    void rehearsalShowsWhatWasHeld();
+    /** An empty spotter list: nothing fires it, in any mode. */
+    void nobodyOnItsListNeverFires();
+    /** Into Operate, from Design or Rehearsal: disarmed, what is out off. */
+    void intoOperateDisarms();
+    /** Dry in Rehearsal by default (a Burst): the call, the press and the
+     *  cue all run, the picture shows it, and nothing ever comes out. */
+    void aDryRunFiresNothing();
+    /** Dry to Live fires neither the cue that is up nor a press made for
+     *  the dry run; the next cue under a new press does. */
+    void liveNeverFiresTheCueThatIsUp();
+    /** Live to Dry takes it off at once, by its cue or by hand */
+    void dryTakesItOffAtOnce();
+    /** Live is not cleared: nobody on the list, not armed, not held */
+    void liveNeverSkipsASpotter();
+    /** The switch goes with every change of mode; Rehearsal to Operate and
+     *  back never lets the cue that is up out */
+    void theSwitchGoesWithTheMode();
+    /** What each hazard starts as is saved, read back, and is this show's;
+     *  a word it cannot read is Dry */
+    void startsAsIsSaved();
+    /** FIRES FOR REAL and DRY RUN: when they are said, and in every chip */
+    void dryAndLiveAreSaid();
+    /** Another kind of hazard starts as that kind does, not mid-cue */
+    void anotherKindNeverRelights();
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();
+    void aKillOnABoardNotUsedHereRefusesArming();
     /** Every fire, skip, arm, kill and disarm is in the hazard log. */
     void everyEventIsLogged();
 
@@ -487,8 +552,12 @@ private slots:
     void aStartupFunctionNeverFires();
     /** The Run's own GO still fires, in Design and in Operate; and the
      *  list going on by itself after a held GO. */
-    void aGoStillFiresInDesignAndOperate();
+    void aGoFiresInRehearsalAndOperateOnly();
     void anAutoFollowAfterAHeldGoStillFires();
+    /** Blackout cuts one that fires, on a dimmer channel or any other */
+    void blackoutCutsABurstOnAnyChannel_data();
+    void blackoutCutsABurstOnAnyChannel();
+    void blackoutCutsARunningHazardUntilTheNextGo();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();
 
@@ -506,7 +575,40 @@ private slots:
      *  it unstamped: nothing fires. */
     void aStartDuringFadeAndStopNeverFires();
 
+    /** A phone user's sheet: a spotter's cues in running order (on, stays
+     *  on, off), how each comes and what else is in it; a station's calls;
+     *  a skipped cue left out; the job kept with the show */
+    void aPhoneUsersSheetListsTheirCues();
+    /* A board or a game controller read on a thread of its own, the main
+       thread busy: QLCIOPlugin::inputReadAtOnce(). */
+    /** Kill pressed 100 ms into a 2 s stall: off at the output within
+     *  300 ms, not when the stall ends; its copy, heard after, is no
+     *  second Kill, and a fresh Arm then counts. */
+    void aKillNeverWaitsForABusyMainThread();
+    /** The Hold let go mid-stall: the same; the press it was read with, heard
+     *  after the stall, holds nothing; a fresh press does. */
+    void aLetGoNeverWaitsForABusyMainThread();
+    /** At once only ever makes safe: a press of Hold or Arm holds and arms
+     *  nothing, another line's or control's Kill is not ours. */
+    void atOnceOnlyEverMakesSafe();
+    /** The board unplugged with the Hold down, back on another line: off,
+     *  its old line heard no more, its Kill at once again. */
+    void aReplugKeepsTheKillAtOnce();
+    /** Patches unpatched and patched again while a device thread sends
+     *  values without a pause: none lands on a patch that has gone. */
+    void aPatchGoesWhileItsDeviceSends();
+    /** Many Kills read before the main thread gets to them queue one finish,
+     *  and the next Kill after it is finished too. */
+    void manyKillsQueueOneFinish();
+
 private:
+    /** @p control read by its device's thread at @p value (0..127), as the
+     *  MIDI plugin says it: at once, then its copy queued to the main thread. */
+    void readByDevice(const QString &control, uchar value);
+    /** Runs @p onDevice on a device's thread @p at ms into a main thread
+     *  stalled for @p stall ms, the output running on its own thread; how
+     *  long until @p fixture was at 0 on it (-1: not while stalled). */
+    qint64 darkDuringStall(const char *fixture, int at, int stall, const std::function<void()> &onDevice);
     static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();

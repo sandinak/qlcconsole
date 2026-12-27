@@ -22,6 +22,7 @@
 #include <QDataStream>
 #include <QMessageBox>
 #include <QMenu>
+#include <QTreeWidgetItemIterator>
 #include <QSet>
 #include <QMap>
 #include <QTimer>
@@ -39,6 +40,7 @@
 #include "speedmasterspanel.h"
 #include "speedmasters.h"
 #include "scenegrouplooks.h"
+#include "contextmenus.h"
 #include "lookstackcheck.h"
 #include "flowlayout.h"
 #include "fadetimespin.h"
@@ -61,6 +63,7 @@
 #include "scene.h"
 #include "doc.h"
 #include "qlceventpos.h"
+#include "treefold.h"
 
 // Target kinds, stored at Qt::UserRole + 1 on target items.
 enum { TargetGroup = 0, TargetFixture = 1, TargetTypeFolder = 2 };
@@ -343,7 +346,11 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     // --- Targets column (groups + optionally fixtures) ---
     QVBoxLayout *targetCol = new QVBoxLayout();
     m_targetsLabel = new QLabel(tr("Targets"), this);
-    targetCol->addWidget(m_targetsLabel);
+    QHBoxLayout *targetTop = new QHBoxLayout;
+    targetTop->addWidget(m_targetsLabel, 1);
+    // Wraps, all of it readable, before the buttons beside it widen the pane.
+    m_targetsLabel->setWordWrap(true);
+    targetCol->addLayout(targetTop);
     /* Targets in the inventory -- not patched -- send nothing ("not seeing
        output on farts .. we need a warning in programming view for unpatched
        fixtures"): a group of them looked like any other target. */
@@ -382,6 +389,7 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     m_targetList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_targetList->setContextMenuPolicy(Qt::CustomContextMenu);
     targetCol->addWidget(m_targetList);
+    targetTop->addWidget(new TreeFoldButtons(m_targetList, this));
     QHBoxLayout *targetBtns = new QHBoxLayout();
     m_removeTargetButton = new QPushButton(tr("Remove"), this);
     targetBtns->addWidget(m_removeTargetButton);
@@ -392,7 +400,9 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     // --- Looks column ---
     QVBoxLayout *lookCol = new QVBoxLayout();
     QLabel *looksLabel = new QLabel(tr("Looks"), this);
-    lookCol->addWidget(looksLabel);
+    QHBoxLayout *lookTop = new QHBoxLayout;
+    lookTop->addWidget(looksLabel, 1);
+    lookCol->addLayout(lookTop);
     m_lookList = new QTreeWidget(this);
     m_lookList->setObjectName("sceneLooks");
     m_lookList->setColumnCount(LookColCount);
@@ -464,6 +474,7 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
            "0 = snap instantly; \"step\" = follow the chaser step / scene fade "
            "(spin below 0, or right-click → Reset, to return to \"step\")."));
     lookCol->addWidget(m_lookList);
+    lookTop->addWidget(new TreeFoldButtons(m_lookList, this));
     /* What in this stack won't do what it looks like it does (a look the one
        below always covers, an effect for fixtures the look hasn't...): the
        rows are marked, this line says how many. LookStackCheck. */
@@ -751,6 +762,7 @@ void SceneGroupLooks::reload()
     }
 
     m_targetList->blockSignals(true);
+    const QSet<QString> shutTargets = TreeFold::closed(m_targetList);   // stay closed
     m_targetList->clear();
 
     /* Aimed at something they cannot reach. Worse than a missing look: the
@@ -914,9 +926,9 @@ void SceneGroupLooks::reload()
     if (unpatched > 0)
         m_unpatchedNote->setText(unpatched == allFixtures.count()
             ? tr("⚠ None of these fixtures is patched: they send no DMX. The look shows in the "
-                 "Lighting Studio only. Patch them in the Fixture Manager.")
+                 "Lighting Studio only. Patch them on the Fixtures tab.")
             : tr("⚠ %1 of these %2 fixtures are not patched: they send no DMX. They show in "
-                 "the Lighting Studio only. Patch them in the Fixture Manager.")
+                 "the Lighting Studio only. Patch them on the Fixtures tab.")
                   .arg(unpatched).arg(allFixtures.count()));
 
     // Declared scope: (re)populate from every group in the doc (not just this
@@ -928,7 +940,7 @@ void SceneGroupLooks::reload()
         m_scopeCombo->addItem(tr("(not set)"), QVariant(Scene::ScopeUnset));
         m_scopeCombo->addItem(tr("Whole Stage"), QVariant(Scene::ScopeWholeStage));
         int selectIndex = (m_scene->lookScope() == Scene::ScopeWholeStage) ? 1 : 0;
-        foreach (FixtureGroup *g, m_doc->fixtureGroups())
+        foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         {
             if (g == NULL)
                 continue;
@@ -953,6 +965,8 @@ void SceneGroupLooks::reload()
     }
 
     m_lookList->blockSignals(true);
+    TreeFold::closeAgain(m_targetList, shutTargets);
+    const QSet<QString> shutLooks = TreeFold::closed(m_lookList);
     m_lookList->clear();
     // Build the tree from the ordered palette list: each Effect becomes a
     // top-level parent, and any Colour/Dimmer that FOLLOWS it (until the next
@@ -1049,6 +1063,7 @@ void SceneGroupLooks::reload()
             it->setSelected(true);
     }
     m_lookList->expandAll();
+    TreeFold::closeAgain(m_lookList, shutLooks);
     markStackIssues();
     m_lookList->blockSignals(false);
     if (!m_listsVisible)
@@ -1473,9 +1488,41 @@ void SceneGroupLooks::slotTargetContextMenu(const QPoint &pos)
     if (m_targetList->selectedItems().isEmpty())
         return;
     QMenu menu(m_targetList);
-    QAction *removeAct = menu.addAction(tr("Remove"));
-    if (menu.exec(m_targetList->viewport()->mapToGlobal(pos)) == removeAct)
-        slotRemoveTarget();
+    menu.setToolTipsVisible(true);
+    fillTargetMenu(&menu);
+    menu.exec(m_targetList->viewport()->mapToGlobal(pos));
+}
+
+void SceneGroupLooks::fillTargetMenu(QMenu *out)
+{
+    QList<quint32> groups, fixtures;
+    auto addFixture = [&fixtures](const QTreeWidgetItem *it) {
+        const quint32 fid = it->data(0, Qt::UserRole).toUInt();
+        if (!fixtures.contains(fid))
+            fixtures << fid;
+    };
+    foreach (QTreeWidgetItem *it, m_targetList->selectedItems())
+    {
+        const int kind = it->data(0, TARGET_KIND_ROLE).toInt();
+        if (kind == TargetFixture)
+            addFixture(it);
+        else if (kind == TargetGroup)
+            groups << it->data(0, Qt::UserRole).toUInt();
+        else if (kind == TargetTypeFolder)
+            for (int c = 0; c < it->childCount(); c++)
+                addFixture(it->child(c));
+    }
+    if (groups.isEmpty() && fixtures.isEmpty())
+        return;
+    ContextMenu menu(out);
+    menu.addRemoval(ContextMenus::removeFromSceneText(int(m_targetList->selectedItems().size())),
+                    [this]() { slotRemoveTarget(); }, QStringLiteral("sceneRemoveTarget"));
+    ContextMenus::RigPlace place;
+    place.parent = this;
+    // The group in this scene: taken out of it, not deleted from the show.
+    place.offerDelete = false;
+    place.changed = [this]() { reload(); };
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
 
 void SceneGroupLooks::slotScopeChanged(int index)
@@ -1547,82 +1594,88 @@ void SceneGroupLooks::moveLooksToTarget(const QList<quint32> &pids, quint32 effe
 void SceneGroupLooks::slotLookContextMenu(const QPoint &pos)
 {
     QTreeWidgetItem *clicked = m_lookList->itemAt(pos);
+    QMenu menu(m_lookList);
+    menu.setToolTipsVisible(true);
+    fillLookMenu(&menu, clicked);
+    if (!menu.isEmpty())
+        menu.exec(m_lookList->viewport()->mapToGlobal(pos));
+}
+
+void SceneGroupLooks::fillLookMenu(QMenu *out, QTreeWidgetItem *clicked)
+{
     QList<QTreeWidgetItem*> rows = m_lookList->selectedItems();
     if (clicked != NULL && rows.contains(clicked) == false)
+    {
+        m_lookList->setCurrentItem(clicked);
         rows = QList<QTreeWidgetItem*>() << clicked;
-    // Only looks that carry a fade (non-Effect, editable) can be reset / re-homed.
-    rows.erase(std::remove_if(rows.begin(), rows.end(), [](QTreeWidgetItem *it) {
-                   return (it->flags() & Qt::ItemIsEditable) == 0;
-               }), rows.end());
-    if (rows.isEmpty())
-        return;
-
-    // Collect the moved palette ids + whether any row is currently nested under
-    // an effect (→ can become base) or at the top level (→ can feed an effect).
-    QList<quint32> movePids;
-    bool anyNested = false, anyBase = false;
-    foreach (QTreeWidgetItem *it, rows)
-    {
-        movePids << it->data(LookColName, Qt::UserRole).toUInt();
-        if (it->parent() != NULL) anyNested = true; else anyBase = true;
     }
-    // The look's effects, in list order, for the "Feed effect ▸" submenu.
-    QList<QPair<quint32,QString>> effects;
-    foreach (quint32 pid, m_scene->palettes())
-    {
-        QLCPalette *p = m_doc->palette(pid);
-        if (p != NULL && p->type() == QLCPalette::Effect)
-            effects << qMakePair(pid, p->name());
-    }
+    // The one clicked first: its name heads what is for one of them.
+    if (rows.removeOne(clicked))
+        rows.prepend(clicked);
 
-    QMenu menu(m_lookList);
-    // --- Role: base (fixtures) vs feed an effect ---
-    QAction *toBase = NULL;
-    QHash<QAction*, quint32> feedActions;
-    if (!effects.isEmpty())
-    {
-        if (anyNested)
-            toBase = menu.addAction(tr("Move to Fixtures (static base)"));
-        if (anyBase || anyNested)
-        {
-            QMenu *feed = menu.addMenu(tr("Feed Effect"));
-            for (const auto &e : effects)
-            {
-                QAction *a = feed->addAction(e.second.isEmpty() ? tr("(effect)") : e.second);
-                feedActions.insert(a, e.first);
-            }
-        }
-        menu.addSeparator();
-    }
-    QAction *rin   = menu.addAction(tr("Reset Fade In to Step"));
-    QAction *rout  = menu.addAction(tr("Reset Fade Out to Step"));
-    QAction *rboth = menu.addAction(tr("Reset Both to Step"));
-    QAction *chosen = menu.exec(m_lookList->viewport()->mapToGlobal(pos));
-    if (chosen == NULL)
-        return;
-
-    if (chosen == toBase)
-    {
-        moveLooksToTarget(movePids, QLCPalette::invalidId());
-        return;
-    }
-    if (feedActions.contains(chosen))
-    {
-        moveLooksToTarget(movePids, feedActions.value(chosen));
-        return;
-    }
-
-    const bool resetIn  = (chosen == rin  || chosen == rboth);
-    const bool resetOut = (chosen == rout || chosen == rboth);
-
-    m_lookList->blockSignals(true);
+    /* Looks that carry a fade (not an effect) can feed one, and go back to
+       the step's fade; whether any is nested under an effect (it can become
+       base) or at the top level (it can feed one). */
+    QList<quint32> pids, fading;
+    bool anyNested = false;
     foreach (QTreeWidgetItem *it, rows)
     {
         const quint32 pid = it->data(LookColName, Qt::UserRole).toUInt();
-        int inMs  = it->data(LookColIn,  Qt::UserRole).toInt();
-        int outMs = it->data(LookColOut, Qt::UserRole).toInt();
-        if (resetIn)  inMs  = -1;
-        if (resetOut) outMs = -1;
+        if (m_doc->palette(pid) == NULL)
+            continue;
+        pids << pid;
+        if ((it->flags() & Qt::ItemIsEditable) == 0)
+            continue;
+        fading << pid;
+        anyNested = anyNested || it->parent() != NULL;
+    }
+    if (pids.isEmpty())
+        return;
+
+    ContextMenu menu(out);
+    if (!fading.isEmpty())
+    {
+        if (anyNested)
+            menu.add(ContextMenu::Place, tr("Move to Fixtures (static base)"),
+                     [this, fading]() { moveLooksToTarget(fading, QLCPalette::invalidId()); });
+        QMenu *feed = NULL;
+        foreach (quint32 pid, m_scene->palettes())
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p == NULL || p->type() != QLCPalette::Effect)
+                continue;
+            if (feed == NULL)
+                feed = menu.addMenu(ContextMenu::Place, tr("Feed Effect"));
+            connect(feed->addAction(p->name().isEmpty() ? tr("(effect)") : p->name()), &QAction::triggered,
+                    this, [this, fading, pid]() { moveLooksToTarget(fading, pid); });
+        }
+        QMenu *reset = menu.addMenu(ContextMenu::Place, tr("Reset Fade"), QStringLiteral("sceneResetFade"));
+        reset->addAction(tr("In, to the Step's"), this, [this, fading]() { resetLookFades(fading, true, false); });
+        reset->addAction(tr("Out, to the Step's"), this, [this, fading]() { resetLookFades(fading, false, true); });
+        reset->addAction(tr("Both, to the Step's"), this, [this, fading]() { resetLookFades(fading, true, true); });
+    }
+    menu.addRemoval(tr("Remove from Scene"), [this]() { slotRemoveLook(); },
+             QStringLiteral("sceneRemoveLook"));
+    ContextMenus::PalettePlace place;
+    place.parent = this;
+    place.editable = m_doc->mode() == Doc::Design;
+    // Edited here, under the list, as a double-click does.
+    place.edit = [this](quint32 pid) { emit lookSelected(pid); };
+    place.changed = [this]() { reload(); };
+    ContextMenus::palette(menu, m_doc, pids, place);
+}
+
+void SceneGroupLooks::resetLookFades(const QList<quint32> &pids, bool in, bool out)
+{
+    m_lookList->blockSignals(true);
+    for (QTreeWidgetItemIterator at(m_lookList); *at; ++at)
+    {
+        QTreeWidgetItem *it = *at;
+        const quint32 pid = it->data(LookColName, Qt::UserRole).toUInt();
+        if (!pids.contains(pid))
+            continue;
+        const int inMs  = in  ? -1 : it->data(LookColIn,  Qt::UserRole).toInt();
+        const int outMs = out ? -1 : it->data(LookColOut, Qt::UserRole).toInt();
         it->setData(LookColIn,  Qt::UserRole, inMs);
         it->setData(LookColOut, Qt::UserRole, outMs);
         it->setText(LookColIn,  fadeCellText(it, LookColIn));

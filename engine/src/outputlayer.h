@@ -53,10 +53,16 @@ public:
          *  hazard following its cue's fade); 0: at @a value at once */
         uchar from = 0;
         uint fadeMs = 0;
+        /** 0 or more: not a value but a scale -- the channel is what is
+         *  under the layer this frame times @a scale (FadeChannel::Mix at
+         *  depth 0), so what plays under it (a colour effect) keeps moving:
+         *  a layer ride's virtual dimmer (docs/design/VIRTUAL_DIMMER.md).
+         *  @a value is not written then. Negative: a value. */
+        float scale = -1.0f;
         bool operator==(const Level &o) const
         {
             return fixtureId == o.fixtureId && channel == o.channel && value == o.value
-                   && from == o.from && fadeMs == o.fadeMs;
+                   && from == o.from && fadeMs == o.fadeMs && scale == o.scale;
         }
     };
 

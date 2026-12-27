@@ -56,6 +56,9 @@ private slots:
     void theIndexIsCachedAndFollowsEdits();
     /** The uses of a group come by kind, then name. */
     void usesAreOrderedByKind();
+    /** The cues a change to a group reaches: its own, and those of the groups
+     *  that keep up with it, each once */
+    void cuesAreCountedThroughTheGroupsThatFollow();
 };
 
 #endif

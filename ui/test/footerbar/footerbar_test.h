@@ -42,6 +42,24 @@ private slots:
     void aPermanentChipShownDuringAMessageTakesItsClick();
     /** A long message is cut short with an ellipsis, the whole in its tooltip. */
     void aLongMessageIsElided();
+    /** A press refused ("... Lanterns is not a Show Tree cue's layer") stays
+     *  in full beside the messages after it, past its own seconds. */
+    void aProblemStaysBesideLaterMessages();
+    /** It folds into "⚠ 1" when its time is up, which stays until it is
+     *  seen; × is seeing it. */
+    void aProblemFoldsAndIsCountedUntilSeen();
+    /** What it asked for is done ("STOP held. Press it again.", and the stop
+     *  made): it goes, unread, and is not counted; the others stay. */
+    void aProblemAnsweredGoesByItself();
+    /** The same problem again is one, counted; a newer one takes its place
+     *  and the first is still counted. */
+    void repeatsAreCountedAndANewerProblemKeepsTheFirst();
+    /** One on the line above the tabs is counted once it leaves it. */
+    void aProblemShownElsewhereIsCountedOnceItIsNot();
+    /** A menu's hint is no message, and leaving the menu takes no message away. */
+    void aMenuHintIsNotAMessage();
+    /** Every message is kept, newest last, with a time; not without end. */
+    void messagesAreKept();
 };
 
 #endif

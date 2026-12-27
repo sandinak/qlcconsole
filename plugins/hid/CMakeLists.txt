@@ -94,6 +94,7 @@ if(WIN32)
     target_sources(${module_name} PRIVATE
         win32/hidapi.cpp
         win32/hidwindowsjoystick.cpp win32/hidwindowsjoystick.h
+        win32/hidwinhotplug.cpp win32/hidwinhotplug.h
     )
 
     target_link_libraries(${module_name} PRIVATE

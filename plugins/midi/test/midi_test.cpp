@@ -19,12 +19,19 @@
 
 #include <QTest>
 #include <QCoreApplication>
+#include <QSignalSpy>
+#include <mutex>
+#include <thread>
 
 #include "midiendpointfilter.h"
+#include "midiplugin.h"
+#include "midiinputdevice.h"
+#include "fakemidienumerator.h"
 
 #define private public
 #include "midi_test.h"
 #include "midiprotocol.h"
+#include "midiusbid.h"
 #include "midimtcdecoder.h"
 #include "midisysexassembler.h"
 
@@ -82,6 +89,24 @@ void Midi_Test::feedbackGoesOutOnTheControlsOwnChannel()
     QCOMPARE(QLCMIDIProtocol::feedbackMidiChannel(128U, int(MAX_MIDI_CHANNELS), -1), int(MAX_MIDI_CHANNELS));
     // A profile's own MidiChannel is added to the line's, as ever.
     QCOMPARE(QLCMIDIProtocol::feedbackMidiChannel(go, 0, 2), 2);
+}
+
+void Midi_Test::aMetersMessageIsTwoBytes()
+{
+    for (int ch = 0; ch < 16; ++ch)
+    {
+        QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(MIDI_CHANNEL_AFTERTOUCH | ch)), 2);
+        QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(MIDI_PROGRAM_CHANGE | ch)), 2);
+        for (uchar cmd : { uchar(MIDI_NOTE_OFF), uchar(MIDI_NOTE_ON), uchar(MIDI_NOTE_AFTERTOUCH),
+                           uchar(MIDI_CONTROL_CHANGE), uchar(MIDI_PITCH_WHEEL) })
+            QCOMPARE(QLCMIDIProtocol::channelMessageLength(uchar(cmd | ch)), 3);
+    }
+    // Strip 4's meter at 0xB, as BoardTransport sends it (channel 512, the data byte twice).
+    uchar cmd = 0, d1 = 0, d2 = 0;
+    QVERIFY(QLCMIDIProtocol::feedbackToMidi(512, uchar(((3 << 4) | 0x0B) << 1), 0, true, &cmd, &d1, &d2));
+    QCOMPARE(int(cmd), 0xD0);
+    QCOMPARE(int(d1), 0x3B);
+    QCOMPARE(QLCMIDIProtocol::channelMessageLength(cmd), 2);
 }
 
 void Midi_Test::mtcQuarterFrame()
@@ -226,6 +251,67 @@ void Midi_Test::onlyBoardsThatAreHereAreLines()
     // The key the bench and the plugin share.
     QCOMPARE(QString::fromLatin1(MidiEndpointFilter::testBenchOwnerKey()),
              QStringLiteral("org.qlcconsole.testBenchOwner"));
+}
+
+/* A port's USB vendor:product ID, as the Mac and Linux readers give it and
+   as Windows' device interface path names it (PORTABLE_DESKS.md phase 2). */
+void Midi_Test::usbIdText()
+{
+    QCOMPARE(MidiUsbId::text(0x09E8, 0x0028), QString("09e8:0028"));
+    QCOMPARE(MidiUsbId::text(0x1a86, 0x752d), QString("1a86:752d"));
+    QCOMPARE(MidiUsbId::text(0, 0), QString());
+    QCOMPARE(MidiUsbId::fromDevicePath("\\\\?\\USB#VID_09E8&PID_0028&MI_01#7&2a1b&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\GLOBAL"),
+             QString("09e8:0028"));
+    QCOMPARE(MidiUsbId::fromDevicePath("\\\\?\\swd#mmdevapi#{0.0.1.00000000}"), QString());
+    QCOMPARE(MidiUsbId::fromDevicePath("vid_zzzz&pid_0028"), QString());
+}
+
+void Midi_Test::aValueIsSaidAtOnceOnItsLine()
+{
+    FakeMidi::list({ QStringLiteral("One"), QStringLiteral("Two") });
+    MidiPlugin plugin;
+    plugin.init();
+    QCOMPARE(plugin.inputs(), QStringList({ QStringLiteral("One"), QStringLiteral("Two") }));
+    QVERIFY(plugin.openInput(1, 0));
+
+    struct Said { quint32 line; quint32 channel; uchar value; };
+    std::mutex lock;
+    QList<Said> said;
+    connect(&plugin, &QLCIOPlugin::inputReadAtOnce, this, [&](quint32 line, quint32 channel, uchar value) {
+        std::lock_guard<std::mutex> l(lock);
+        said << Said { line, channel, value };
+    }, Qt::DirectConnection);
+    QSignalSpy heard(&plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    auto send = [](const QString &board, uint channel, uchar value) {
+        MidiInputDevice *dev = FakeMidi::input(board);
+        std::thread([=]() { dev->emitValueChanged(channel, value); }).join();
+    };
+
+    // No event handled since: only what is said at once is out.
+    send(QStringLiteral("Two"), 130, 255);
+    QCOMPARE(said.size(), 1);
+    QCOMPARE(said.at(0).line, 1u);
+    QCOMPARE(said.at(0).channel, 130u);
+    QCOMPARE(said.at(0).value, uchar(255));
+    QCOMPARE(heard.count(), 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(heard.count(), 1);
+
+    // The first board goes: the second is on its line, still open.
+    FakeMidi::list({ QStringLiteral("Two") });
+    plugin.rescan();
+    send(QStringLiteral("Two"), 130, 0);
+    QCOMPARE(said.size(), 2);
+    QCOMPARE(said.at(1).line, 0u);
+
+    // Closed and opened again: once each, not twice; closed: nothing.
+    plugin.closeInput(0, 0);
+    QVERIFY(plugin.openInput(0, 0));
+    send(QStringLiteral("Two"), 131, 255);
+    QCOMPARE(said.size(), 3);
+    plugin.closeInput(0, 0);
+    send(QStringLiteral("Two"), 131, 0);
+    QCOMPARE(said.size(), 3);
 }
 
 QTEST_MAIN(Midi_Test)

@@ -50,8 +50,10 @@
 #include <QFileInfo>
 
 #include "powerdistributionwidget.h"
+#include "contextmenus.h"
 #include "powerlimiter.h"
 #include "powerdistribution.h"
+#include "treefold.h"
 #include "venue.h"
 #include "inputoutputmap.h"
 #include "universe.h"
@@ -423,6 +425,7 @@ PowerDistributionWidget::PowerDistributionWidget(Doc *doc, bool withFixtureList,
     m_tree->setItemDelegateForColumn(ColType, new SourceTypeDelegate(m_tree));
     m_tree->setItemDelegateForColumn(ColConnector, new ConnectorDelegate(m_tree));
     lv->addWidget(m_tree, 1);
+    TreeFoldButtons::above(m_tree);
 
     QHBoxLayout *lb = new QHBoxLayout();
     m_addSourceBtn = new QPushButton(tr("Add Source"), left);
@@ -1079,6 +1082,7 @@ void PowerDistributionWidget::updateSourceRow(QTreeWidgetItem *si, int s)
 void PowerDistributionWidget::rebuildTree()
 {
     m_tree->blockSignals(true);
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
 
     PowerDistribution *pd = m_doc->powerDistribution();
@@ -1103,6 +1107,7 @@ void PowerDistributionWidget::rebuildTree()
             }
         }
     }
+    TreeFold::closeAgain(m_tree, shut);
     m_tree->blockSignals(false);
 }
 
@@ -1531,14 +1536,28 @@ void PowerDistributionWidget::slotFixtureContextMenu(const QPoint &pos)
         return;
 
     QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    fillFixtureMenu(&menu);
+    menu.exec(m_fixtureList->viewport()->mapToGlobal(pos));
+}
+
+/* The circuits on top, then the lights' own menu, as everywhere
+   (ContextMenus::rig). */
+void PowerDistributionWidget::fillFixtureMenu(QMenu *out)
+{
+    const int count = m_fixtureList->selectedItems().size();
+    if (count == 0)
+        return;
+    ContextMenu menu(out);
     const QString scope = (count == 1)
             ? m_fixtureList->selectedItems().first()->text(0)
-            : tr("%1 fixtures").arg(count);
+            : tr("%1 Fixtures").arg(count);
 
     PowerDistribution *pd = m_doc->powerDistribution();
     const QList<PowerSource> &srcs = pd->sources();
 
-    QMenu *assign = menu.addMenu(tr("Add %1 to Circuit").arg(scope));
+    QMenu *assign = menu.addMenu(ContextMenu::Place, tr("Add “%1” to Circuit").arg(scope),
+                                 QStringLiteral("powerAddToCircuit"));
     bool haveCircuit = false;
     for (int s = 0; s < srcs.size(); s++)
     {
@@ -1556,11 +1575,20 @@ void PowerDistributionWidget::slotFixtureContextMenu(const QPoint &pos)
         none->setEnabled(false);
     }
 
-    menu.addSeparator();
-    QAction *un = menu.addAction(tr("Unassign %1").arg(scope));
-    connect(un, &QAction::triggered, this, [this]() { assignSelectionTo(-1, -1); });
+    QList<quint32> ids;
+    foreach (QTreeWidgetItem *it, m_fixtureList->selectedItems())
+        ids << it->data(0, Qt::UserRole).toUInt();
+    menu.addRemoval(ids.size() > 1 ? tr("Remove %1 from Circuit").arg(ids.size()) : tr("Remove from Circuit"),
+                    [this]() { assignSelectionTo(-1, -1); }, QStringLiteral("powerUnassign"));
+    addRigMenu(menu, ids);
+}
 
-    menu.exec(m_fixtureList->viewport()->mapToGlobal(pos));
+void PowerDistributionWidget::addRigMenu(ContextMenu &menu, const QList<quint32> &ids)
+{
+    ContextMenus::RigPlace place;
+    place.parent = this;
+    place.changed = [this]() { refresh(); };
+    ContextMenus::rig(menu, m_doc, QList<quint32>(), ids, place);
 }
 
 void PowerDistributionWidget::slotTreeContextMenu(const QPoint &pos)
@@ -1586,17 +1614,19 @@ void PowerDistributionWidget::slotTreeContextMenu(const QPoint &pos)
             ids.append(it->data(0, RoleFixtureId).toUInt());
 
         QMenu menu(this);
-        QAction *un = menu.addAction(ids.size() > 1
-            ? tr("Unassign %1 fixtures").arg(ids.size())
-            : tr("Unassign %1").arg(it->text(ColName)));
-        if (menu.exec(m_tree->viewport()->mapToGlobal(pos)) == un)
+        menu.setToolTipsVisible(true);
         {
-            PowerDistribution *pd = m_doc->powerDistribution();
-            foreach (quint32 id, ids)
-                pd->unassignFixture(id);
-            m_doc->setModified();
-            refresh();
+            ContextMenu cm(&menu);
+            cm.addRemoval(ids.size() > 1 ? tr("Remove %1 from Circuit").arg(ids.size()) : tr("Remove from Circuit"), [this, ids]() {
+                PowerDistribution *pd = m_doc->powerDistribution();
+                foreach (quint32 id, ids)
+                    pd->unassignFixture(id);
+                m_doc->setModified();
+                refresh();
+            }, QStringLiteral("powerUnassign"));
+            addRigMenu(cm, ids);
         }
+        menu.exec(m_tree->viewport()->mapToGlobal(pos));
         return;
     }
 
@@ -1810,6 +1840,7 @@ void PowerDistributionWidget::slotSceneCheck()
     rt->setHeaderLabels(QStringList() << tr("Scene / Collection")
                         << tr("Type") << tr("Load (circuit: amps / limit)"));
     vl->addWidget(rt, 1);
+    TreeFoldButtons::above(rt);
 
     int funcs = 0, overloadFuncs = 0;
     const bool haveCircuits = !pd->sources().isEmpty();

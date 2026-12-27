@@ -29,6 +29,7 @@
 #include "qlcengine_export.h"
 
 class Doc;
+struct FocusFit;
 
 /** @addtogroup engine Engine
  * @{
@@ -88,6 +89,13 @@ public:
      *  the UI owns levels, so it installs this (empty: no level said). */
     static void setLevelNameProvider(const std::function<QString()> &provider);
     static QString html(Doc *doc, const QString &venue, const QString &showName);
+
+    /** The "Measured points" section of the page: the show's focus
+     *  observations, light by light, with each light's FocusFit (floor
+     *  follow phase 2). Empty when the show has none. */
+    static QString observationsHtml(Doc *doc);
+    /** One light's fit in words: "fit from 3 points: +1.2° pan, ...". */
+    static QString fitText(const FocusFit &fit);
 
     /** The Lightwright-style CSV: a header line, then one line per row. */
     static QString csv(Doc *doc, const QString &venue);

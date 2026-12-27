@@ -40,6 +40,7 @@
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
 #include "monitor.h"
+#include "lanternpixels.h"
 #undef protected
 #undef private
 
@@ -302,7 +303,7 @@ void RenderPerf_Test::aRunningShowStaysWithinItsShare()
 #endif
 
     // A value-driven frame close on the last is drawn light, then a full one settles.
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     v.m_valueFrame = true;
     v.repaint();
     QVERIFY(v.m_degraded);
@@ -751,7 +752,7 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     };
 
     // The show is running: a value frame, drawn light.
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     v.m_valueFrame = true;
     const QImage light = v.grab().toImage();
     QVERIFY(v.m_degraded);
@@ -762,7 +763,7 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     for (int i = 0; i <= 8; ++i)
     {
         const QPoint at = (i < 8) ? QPoint(120 + i * 70, 400 - i * 30) : last;
-        v.m_lastFrameAt.start();            // frames keep coming, as in a running show
+        v.m_lastValueAt.start();            // frames keep coming, as in a running show
         hover(at);
         QCOMPARE(v.m_cursorPx, QPointF(at));
         if (i < 8)
@@ -801,14 +802,14 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
 
     // The values stop: the settle frame is still full quality, pointer or not.
     v.m_qualityFrame = true;
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     hover(QPoint(300, 300));
     v.repaint();
     QVERIFY(!v.m_degraded);
     // ...and hovering a still show draws full quality, as before.
     for (int i = 0; i < 3; ++i)
     {
-        v.m_lastFrameAt.start();
+        v.m_lastValueAt.start();
         hover(QPoint(200 + i * 40, 260));
         v.repaint();
         QVERIFY(!v.m_degraded);
@@ -820,6 +821,89 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     v.repaint();
     QVERIFY(!v.m_hasCursor);
     cameraHeld(QStringLiteral("leave"));
+    v.setLiveValues(false);
+}
+
+/* "Created a zip effect and the rig view is shimmying side to side", with the
+   flame front and the lanterns running: the lanterns' own effect asked for
+   full frames between the values' light ones, so the picture went back and
+   forth between two renderings of the same rig. A running show is one light
+   run now, whoever asks for a frame; one full frame ends it. */
+void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
+{
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);
+    auto restore = qScopeGuard([moveSpeedWas]() { StructureStudioView::setMoveSpeed(moveSpeedWas); });
+
+    StructureStudioView v(m_doc, StructureStudioView::StageKind, 0);
+    v.resize(800, 520);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.m_supersample = 2;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();                  // frames by hand below
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+    changeValues(900);
+    v.repaint();
+    const QImage full = v.grab().toImage();
+    QVERIFY(!v.m_degraded);
+
+    // A value that changes now and then: full, no light run.
+    v.m_lastValueAt.invalidate();
+    v.m_valueFrame = true;
+    QElapsedTimer frame;
+    frame.start();
+    v.repaint();
+    const qint64 sinceFrame = v.m_lastValueAt.nsecsElapsed();
+    QVERIFY(!v.m_degraded);
+    // Timed from the frame's end: a computer slow over a frame starts a run too.
+    QVERIFY(sinceFrame < frame.nsecsElapsed() / 2);
+
+    // The show runs: light from the second value frame on.
+    v.m_valueFrame = true;
+    const QImage light = v.grab().toImage();
+    QVERIFY(v.m_degraded);
+    QVERIFY(light != full);                 // what going back and forth would show
+
+    // A lantern's effect, an edit, the camera tag, among the values' frames.
+    for (int i = 0; i < 6; ++i)
+    {
+        if (i % 3 == 0)
+            emit v.m_lanternPixels->changed();
+        else if (i % 3 == 1)
+            v.m_liveDirty = true;
+        const QImage between = v.grab().toImage();
+        QVERIFY2(v.m_degraded, qPrintable(QString("frame %1 went back to full").arg(i)));
+        QVERIFY2(between == light, qPrintable(QString("frame %1: the rig moved").arg(i)));
+        v.m_valueFrame = true;
+        QVERIFY2(v.grab().toImage() == light, qPrintable(QString("value frame %1: the rig moved").arg(i)));
+    }
+
+    // The values moved and the lantern's request got there first: still theirs.
+    v.m_lastValueAt.invalidate();
+    changeValues(901);
+    emit v.m_lanternPixels->changed();
+    v.repaint();
+    QVERIFY(v.m_degraded);
+    QVERIFY2(v.m_lastValueAt.isValid(), "a frame with new values did not count as one");
+
+    // A zip's dark gap: longer than "fast", still the same run.
+    QTest::qWait(600);
+    v.repaint();
+    QVERIFY(v.m_degraded);
+    v.m_valueFrame = true;
+    v.repaint();
+    QVERIFY(v.m_degraded);
+
+    // It stops: the lantern's frames don't hold the full one back.
+    QTRY_VERIFY_WITH_TIMEOUT((emit v.m_lanternPixels->changed(), v.m_qualityFrame), 5000);
+    changeValues(900);
+    v.m_lastValueAt.invalidate();
+    v.repaint();
+    QVERIFY(!v.m_degraded);
+    QVERIFY(v.grab().toImage() == full);
     v.setLiveValues(false);
 }
 
@@ -1201,6 +1285,178 @@ void RenderPerf_Test::anIdleRigWithFrostAndNoStrobeDrawsNothing()
     v.repaint();
     QVERIFY(v.m_opticsAnimating);
 #endif
+}
+
+/* Where a gobo's pool lands is kept while the beam stays put, and its rays are
+   asked only of what stands in the beam: the picture is the same, to the
+   pixel, as with every ray thrown afresh at everything -- the heads moving,
+   still, and still with another gobo turned in. */
+void RenderPerf_Test::keptGoboPoolsDrawTheSamePicture()
+{
+    Doc doc(nullptr, 2);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(14, 8, 14));
+    // Risers, one of them turned, a flight of steps, and a cyc behind.
+    struct { float x, y, w, d, h, turn; } decks[] = { { 1.0f, 1.0f, 4.0f, 2.0f, 0.4f, 0.0f },
+                                                      { 5.0f, 1.0f, 4.0f, 2.0f, 0.8f, 0.0f },
+                                                      { 9.5f, 2.0f, 3.0f, 2.0f, 0.6f, 30.0f } };
+    for (const auto &k : decks)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(k.x); p->setOriginY(k.y);
+        p->setWidth(k.w); p->setDepth(k.d); p->setHeight(k.h); p->setRotation(k.turn);
+    }
+    StagePlatform *steps = props->addPlatform();
+    steps->setSteps(4, 0.2f, 0.35f, 2.0f);
+    steps->setOriginX(5.0f); steps->setOriginY(3.2f);
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(7.0f); cyc->setOriginY(0.4f); cyc->setWidth(12.0f); cyc->setHeight(5.0f);
+
+    const QList<Fixture *> rig = featureRig(&doc, 12, featureValues(15, 15, 0, 0));
+    for (int i = 0; i < rig.size(); ++i)
+        props->setFixturePosition(rig.at(i)->id(), 0, 0,
+                                  QVector3D(float(1500 + (i % 6) * 2000), i < 6 ? 2500.0f : 4500.0f, 5.0f));
+    auto look = [&](int step, int gobo) {
+        for (int i = 0; i < rig.size(); ++i)
+        {
+            QByteArray v = featureValues(gobo, 15, 0, 0);
+            v[0] = char((i * 37 + step * 13) & 0xff);
+            v[1] = char(90 + ((i * 23 + step * 7) % 76));
+            rig.at(i)->setOwnChannelValues(v);
+        }
+    };
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(900, 560);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setBeams(true);
+    v.m_gpuWanted = false;                  // the CPU's picture: exact everywhere
+    v.m_supersample = 1;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);       // there at once
+    auto restore = qScopeGuard([moveSpeedWas]() {
+        StructureStudioView::setMoveSpeed(moveSpeedWas);
+        StructureStudioView::s_referenceThrows = false;
+    });
+    auto frame = [&](bool reference) {
+        StructureStudioView::s_referenceThrows = reference;
+        v.m_liveDirty = true;
+        v.repaint();
+        return v.grab().toImage();
+    };
+    int kept = 0, cut = 0;
+    QStringList wrong;
+    struct { int step, gobo; } looks[] = { { 0, 15 }, { 0, 15 }, { 0, 25 }, { 1, 25 }, { 2, 45 }, { 2, 35 }, { 3, 5 } };
+    QList<QImage> fast;                     // in a row, so what is kept is used
+    for (const auto &l : looks)
+    {
+        look(l.step, l.gobo);
+        fast << frame(false);
+        for (const auto &m : std::as_const(v.m_beamMeshes))
+        {
+            kept += l.gobo != 5;
+            cut += int(m.edge.size());
+        }
+    }
+    for (int i = 0; i < fast.size(); ++i)
+    {
+        look(looks[i].step, looks[i].gobo);
+        if (frame(true) != fast.at(i))
+            wrong << QString::number(i);
+    }
+    v.setLiveValues(false);
+    QVERIFY2(wrong.isEmpty(), qPrintable("looks drawn otherwise: " + wrong.join(", ")));
+    QVERIFY2(fast.at(1) != fast.at(2), "another gobo, the same picture");
+    QVERIFY2(kept > 20 && cut > 1000, qPrintable(QString("%1 meshes, %2 corners cut").arg(kept).arg(cut)));
+}
+
+/* Where a tall riser's side meets the lower top beside it, the light on the
+   two met but for a hair: single pixels between them stayed dark, a dotted
+   line down the corner. */
+void RenderPerf_Test::aPoolLeavesNoSeamInARisersCorner()
+{
+    Doc doc(nullptr, 2);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(8, 6, 6));
+    struct { float x, h; } decks[] = { { 1.0f, 1.0f }, { 4.0f, 0.4f } };
+    for (const auto &k : decks)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(k.x); p->setOriginY(1.0f);
+        p->setWidth(3.0f); p->setDepth(3.0f); p->setHeight(k.h);
+    }
+    // Over the low riser: a head for the corner and one for the back edge, in turn.
+    const QList<Fixture *> rig = featureRig(&doc, 2, featureValues(5, 15, 0, 0));
+    props->setFixturePosition(rig.at(0)->id(), 0, 0, QVector3D(4600.0f, 2400.0f, 5.0f));
+    props->setFixturePosition(rig.at(1)->id(), 0, 0, QVector3D(5400.0f, 1000.0f, 5.0f));
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.resize(1100, 700);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(30.0, 40.0);            // the tall one's side faces the eye
+    v.setBeams(true);
+    v.setHaze(0.0);
+    v.m_gpuWanted = false;
+    v.m_supersample = 1;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);       // there at once
+    auto restore = qScopeGuard([moveSpeedWas]() { StructureStudioView::setMoveSpeed(moveSpeedWas); });
+
+    // The corner, and the back edge of the low riser with the lit floor behind.
+    const QPair<QVector3D, QVector3D> lines[] = {
+        { QVector3D(4.0f, 1.2f, 0.4f), QVector3D(4.0f, 3.8f, 0.4f) },
+        { QVector3D(4.2f, 1.0f, 0.4f), QVector3D(6.8f, 1.0f, 0.4f) } };
+    int asked[2] = { 0, 0 }, dark[2] = { 0, 0 };
+    for (int step = 0; step < 80; ++step)
+    {
+        QByteArray values = featureValues(5, 15, 0, 0);
+        values[0] = char(step * 3);
+        values[1] = char(124 + step / 2 % 8);
+        rig.at(step % 2)->setOwnChannelValues(values);
+        rig.at(1 - step % 2)->setOwnChannelValues(featureValues(5, 15, 0, 0, 0));
+        v.m_liveDirty = true;
+        const QImage img = v.grab().toImage();
+        const qreal dpr = img.devicePixelRatio();
+        for (int l = 0; l < 2; ++l)
+        {
+            const QPointF from = v.w2s(lines[l].first) * dpr, to = v.w2s(lines[l].second) * dpr;
+            const QPointF along = (to - from) / QLineF(from, to).length();
+            // Across the edge, by the screen's axis it runs less along.
+            const QPoint over = qAbs(along.x()) > qAbs(along.y()) ? QPoint(0, 1) : QPoint(1, 0);
+            const int n = int(QLineF(from, to).length()) * 2;
+            for (int i = 0; i <= n; ++i)
+            {
+                // Lit on either side: is it dark between?
+                const QPoint at = (from + (to - from) * i / n).toPoint();
+                const int least = qMin(qGreen(img.pixel(at - over * 4)), qGreen(img.pixel(at + over * 4)));
+                if (least < 90)
+                    continue;
+                ++asked[l];
+                int here = 255;
+                for (int k = -2; k <= 2; ++k)
+                    here = qMin(here, qGreen(img.pixel(at + over * k)));
+                dark[l] += here < least - 25;
+            }
+        }
+    }
+    v.setLiveValues(false);
+    const QString said = QString("%1 of %2 points in the corner and %3 of %4 on the back edge are darker than both sides")
+                         .arg(dark[0]).arg(asked[0]).arg(dark[1]).arg(asked[1]);
+    QVERIFY2(asked[0] > 1000 && asked[1] > 1000, qPrintable(said));
+    QVERIFY2(dark[0] == 0 && dark[1] == 0, qPrintable(said));
 }
 
 /* Nothing asserted (see the class comment). QLC_PERF_REPS scales the

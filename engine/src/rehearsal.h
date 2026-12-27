@@ -26,6 +26,7 @@
 #include <QList>
 #include <QSet>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <functional>
 #include <memory>
 
@@ -74,6 +75,12 @@ class Track;
  * never moved for real -- a GO is scored, anything else that would take
  * the stage is a counted stray -- and another named list is never taken.
  * A change of the Doc's mode (to Operate) ends the rehearsal.
+ *
+ * A cue list on its own (the Run tab, the Show Tree; REHEARSAL_MODE.md A):
+ * no Show plays, so the rehearsal keeps its own clock (tick(), a 100 ms
+ * timer) and calls the list's cues at their calling reference
+ * (Cue::calledAt) or, with none, their timecode. The times are moved so
+ * the first call is leadMs() into the run: a count-in, then its Standby.
  */
 class QLC_ENGINE_EXPORT Rehearsal final : public QObject
 {
@@ -107,15 +114,54 @@ public:
      *  cue-list clip on its tracks, in time order. */
     static QList<Call> callsOf(const Doc *doc, const Show *show, const TrackFilter &filter = TrackFilter());
 
+    /** Where a cue list's due times come from, rehearsed on its own */
+    enum Timing { NoTiming, Reference, Timecode };
+    Q_ENUM(Timing)
+    /** The calling reference when any cue of list @a listId has one
+     *  (Cue::calledAt), else its cues' timecode when any has one */
+    static Timing timingOf(const Doc *doc, quint32 listId);
+    /** The count-in before the first call of a list rehearsed on its own */
+    static constexpr int kCountInMs = 3000;
+    /** The calls of list @a listId on its own: each main cue, not skipped,
+     *  with a time (timingOf()), in time order, moved so the first is at
+     *  @a leadMs. */
+    static QList<Call> callsOfList(const Doc *doc, quint32 listId, qint32 leadMs);
+    /** A Called At time as typed: "12.5" (seconds), "1:02.5", "1:00:02";
+     *  false when it isn't one. CueListClip::formatTime() writes them. */
+    static bool parseTime(const QString &text, qint32 *ms);
+    /** Why list @a listId can't be rehearsed on its own; empty: it can */
+    static QString listBlockedReason(const Doc *doc, quint32 listId);
+
     Rehearsal(Doc *doc, Show *show, const QString &student, QObject *parent = nullptr);
+    /** A cue list rehearsed on its own clock (the Run tab, the Show Tree) */
+    Rehearsal(Doc *doc, quint32 listId, const QString &student, QObject *parent = nullptr);
     ~Rehearsal();
 
-    Show *show() const { return m_show.data(); }
+    /** Out of line: Show is only declared here (a QPointer of it needs
+     *  the whole class where it is read) */
+    Show *show() const;
+    /** The list rehearsed on its own; invalid for a Show's rehearsal */
+    quint32 list() const { return m_list; }
+    bool ownClock() const { return m_list != 0xFFFFFFFF; }
+    /** A list on its own: the count-in and the Standby lead before the
+     *  first call (kCountInMs + the Standby time) */
+    qint32 leadMs() const { return kCountInMs + m_settings.standbyMs; }
+    /** A list on its own: where begin() starts the run to call cue
+     *  @a index of calls() (its count-in first); 0 for the first */
+    qint32 startOf(int index) const;
     QString student() const { return m_student; }
     TeachingSettings::Rehearse settings() const { return m_settings; }
     /** Before begin(); the show's own (TeachingSettings) by default */
     void setSettings(const TeachingSettings::Rehearse &settings) { m_settings = settings.bounded(); }
     void setTrackFilter(const TrackFilter &filter) { m_filter = filter; }
+    /** Before begin(): run on the rig (REHEARSAL_MODE.md A, Rehearsal mode
+     *  only) -- each GO is scored AND goes out for real (the list runs,
+     *  output and show control out are not held). Hazards stay parked.
+     *  Taken only for a list on its own while the show is in Rehearsal
+     *  mode; otherwise the held, scored-only run. */
+    void setOnRig(bool on) { m_wantRig = on; }
+    /** The run under way (or last run) is on the rig */
+    bool onRig() const;
 
     /** Holds real output and show control out, takes the GOs (scored, not
      *  carried out), and starts calling from @a fromMs on the timeline.
@@ -126,6 +172,14 @@ public:
      *  Safe to call twice. */
     void end();
     bool active() const;
+
+    /** A list on its own: hold the clock (no call is missed while held)
+     *  or let it run on. Nothing for a Show's rehearsal (the Show pauses). */
+    void setPaused(bool paused);
+    bool isPaused() const { return m_paused; }
+    /** A list on its own: move the clock to now and call position() with
+     *  it. The 100 ms timer calls it; tests call it with their clock. */
+    void tick();
 
     /** The playhead (ms on the Show): Standby, GO and Missed are called */
     void position(quint32 ms);
@@ -178,6 +232,8 @@ signals:
     void scored(int index);
     /** A GO that matched no call, or a command Rehearse does not count */
     void stray(const QString &why);
+    /** A list on its own: the count-in, @a secondsLeft 3, 2, 1, then 0 */
+    void countIn(int secondsLeft);
     void ended();
 
 private:
@@ -196,12 +252,23 @@ private:
 private:
     QPointer<Doc> m_doc;
     QPointer<Show> m_show;
+    quint32 m_list = 0xFFFFFFFF;
+    /** The own clock (a list on its own): where it ran from, and when */
+    QTimer m_tick;
+    qint64 m_clockPos = 0;
+    qint64 m_clockAt = 0;
+    bool m_paused = false;
+    qint64 m_countInFrom = -1;
+    int m_countInSaid = -1;
     QString m_student;
     TeachingSettings::Rehearse m_settings;
     TrackFilter m_filter;
     QList<Call> m_calls;
     std::shared_ptr<Gate> m_gate;
     QMetaObject::Connection m_modeChange;
+    QMetaObject::Connection m_rehearsalModeChange;
+    bool m_wantRig = false;
+    bool m_held = false;            //!< begin() held real output (end() lets it go)
     int m_strays = 0;
     QString m_started;
 };

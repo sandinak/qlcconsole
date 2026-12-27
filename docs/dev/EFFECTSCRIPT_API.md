@@ -79,15 +79,20 @@ how it shows up in the look editor and how the host knows what to inject.
 | `version` | int | Generator content version (default `1`). Bump when you change params/behaviour so Effects (presets) authored against an older version can be reasoned about. |
 | `name` | string | Display name in the effect picker. |
 | `hostSpread` | string | The script takes the **host's spread** (the look editor's Spread row): when `inputs._spread` is true it reads each fixture's `phase` instead of working out its own offset. The value names the script's own params the host spread stands in for, comma-separated (`"spread,reverse"`); the look editor hides them while it's on. `""` if it has none. |
+| `spreadLeads` | string | With `hostSpread`: which end of the phases the script plays first, so the Spread row's Direction names the way its wave really runs. `"last"` (the default): it **adds** `phase` to its time, so the largest phase is ahead. `"first"`: it **takes it off** (`t * speed - f.phase`), as Wave and Sweep do. `"none"`: the phase is a place, not a moment (Fan, Stage Shape). `SpreadLayer_Test` plays every shipped script and checks it. |
 | `cycleParam` | string | The script is a **wave**: names the param that sets its cycles per second (per beat on a speed master), e.g. `"rate"`. Run Once or N times, the host plays whole cycles at that rate -- `inputs._time` stops exactly on the end of the last one, so the wave ends where it began (a sine Breathe on its floor) -- and the look editor's Length is one cycle (it sets the param to 1 / length). Omitted: a run lasts the cue's time or the set Length. |
+| `runSteps` | object | The script plays in **steps**, each whole in itself (a zip, a flash): `{ rate, timing, division, perBeat }` names the params for its steps a second, whether it is on the beat (0 = on it) and how often, and lists the steps a beat for each `division`. A matrix script on `MATRIX.clock()` uses `MATRIX.runSteps()`. Run Once or N times with its Length on auto, the host plays that many steps from the moment it starts: `inputs._time`, `_beat`, `_beatCount` and `_beatPos` count from there and stop at the end of the last, and `inputs._runs` is how many. The script shows nothing outside them (`MATRIX.clock().off`). A set Length plays for that time instead. Matrix Zips and Matrix Strobe use it. |
 | `targetDistance` | bool | The script spreads **out from a point**: each fixture gets `fromTarget`, how far it stands from the look's Aim target on the floor (metres; centre stage when the look has no Aim; each pixel of a pixel fixture by its own place), and inputs carry `_fromTargetFar` (the farthest head's) and `_targetAimed` (an Aim target was found). Worked out only when the heads, where they stand or the target change. Fire Spread and Spell Spread use it. |
-| `floorPlace` | bool | The script sweeps **in from a side of the stage**: each fixture gets `floorX` and `floorY`, where it stands on the floor (metres; +X stage left, +Y downstage; each pixel of a pixel fixture by its own place), and inputs carry `_floorBox` (`{x0, y0, x1, y1}`, the heads' extent). Worked out with `targetDistance`'s distances, only when the heads or where they stand change. Spell Spread's From uses it. |
+| `floorFollow` | bool | The script brings up the **floor lights under the look's Aim target** (the follow spot's subject; `FloorFollow`): the fixture type `"floor"` lets through lights that cannot point and stand in or on what people walk on (a riser or step, a deck, the floor), only while the look's `floorLights` is not 0, and each such cell gets `floorLevel`, 0..1, from its floor distance to the target by `floorLights` and `floorRadius` (cm). A pixel fixture's heads each by their own place. Worked out again when the subject, the heads or the settings change. `followspot.js` uses it. |
+| `floorPlace` | bool | The script sweeps **in from a side of the stage**: each fixture gets `floorX` and `floorY`, where it stands on the floor (metres; +X stage left, +Y downstage; each pixel of a pixel fixture by its own place), and `floorZ`, how high it is (metres, up), and inputs carry `_floorBox` (`{x0, y0, x1, y1, z0, z1}`, the heads' extent). Worked out with `targetDistance`'s distances, only when the heads or where they stand change. Spell Spread's From and Mirror Ball's spots use it. |
+| `mirrorPairs` | string | The name of one of the script's params. While that param is on (0.5 or more), each fixture gets `mirrorOf`: the index of the fixture standing in its place across the target's line up- and downstage (centre stage without a target), or -1. Partners are the same kind of head, on opposite sides, within 1 m of each other's mirrored place. Worked out with `targetDistance`'s distances. Fire Spread and Spell Spread's Edge Match use it. |
 | `cueTime` | bool | The script reads the **cue's time** as `inputs._cueTime` (seconds): the look's Length when set, else the chase step or Show Tree cue it plays in (its fade in when the cue waits for Go), else `naturalDurationMs`. For a looping effect whose opening fits the cue (Fire Spread's Spread over: The cue's time). |
 | `endsWhenDone` | bool | Run **Once** with **At the end: Hold** and its Length on auto, the run ends when the script sets `state.done` (true once it has finished), not at the cue's time; At the end: Hold then keeps that frame. A set Length, N times, or Loop are as ever. Fire Spread sets `state.done` once the fire has reached every head and settled. (A `lifecycle: "oneshot"` script may also end early on `state.done`, but never later than its run length.) |
 | `description` | string | One-line tooltip. |
 | `notes` | string | Long help shown in the editor panel. |
 | `author` | string | Credit. |
-| `fixtureTypes` | string[] | Capability tags the effect targets: `"moving"`/`"mover"`/`"pantilt"`, `"rgb"`/`"rgbw"`/`"color"`, `"dimmer"`, `"shutter"`, `"colorwheel"`, `"freerotate"` (a head that turns endlessly on pan or tilt — see `fixture.spin`; filed under **Position**). The host **filters** the scene's fixtures to those matching at least one tag. Empty/omitted = all fixtures. `"matrix"` matches no fixture by itself: it files the effect under the browser's **Matrix** tab (give it beside the real tags, `["matrix", "rgb", "dimmer"]`). |
+| `fixtureTypes` | string[] | Capability tags the effect targets: `"moving"`/`"mover"`/`"pantilt"`, `"rgb"`/`"rgbw"`/`"color"`, `"dimmer"`, `"shutter"`, `"colorwheel"`, `"freerotate"` (a head that turns endlessly on pan or tilt — see `fixture.spin`; filed under **Position**). `"laser"` (a laser or star projector: a Laser definition, or a fixture whose model says laser, `FixtureRest::drivesAsLaser()`). `"floor"` (with `floorFollow`: the floor lights under the Aim target, see `floorLevel`). The host **filters** the scene's fixtures to those matching at least one tag. Empty/omitted = all fixtures. `"matrix"` matches no fixture by itself: it files the effect under the browser's **Matrix** tab (give it beside the real tags, `["matrix", "rgb", "dimmer"]`). |
+| `hidden` | bool | Not offered in any list; looks that use it still play. |
 | `requires` | string[] | Helper libraries from `effectscripts/lib/` evaluated before the script: `"wled"` (the WLED ports' segment and maths), `"matrix"` (`lib/matrix.js`: the canvas, each head's place on it or in its own box, the shared white-pixel setting, repeatable hash/noise and the beat clock — the matrix effects are built on it; `MATRIX.scoped(cv, fixtures, inputs, params, state, MATRIX.cycle(...), draw)` gives an effect the three scopes, Whole canvas / Each box / Each box staggered, from `MATRIX.SCOPES` and `MATRIX.staggerParams()`), `"fire"` (`lib/fire.js`: Firelight's flame, `FIRE.flame(t, seed, speed)`, and its colours, `FIRE.colour(flame, coolness, intensity)`; for thousands of heads, `FIRE.phases(seeds)` once, `FIRE.clock(t, speed)` a tick and `FIRE.flameAt(phases, i, clock)` a head; Firelight and Fire Spread burn with it), and `"spread"` (`lib/spread.js`: a front that reaches each head in turn -- `SPREAD.seconds(params, inputs)` its length from Spread Over / Spread Time / `_cueTime`, `SPREAD.front(inputs, from)` each head's share of the way out from the Aim target or in from a side, `SPREAD.arrival(frac, i, seed, spread, edge)` when it is reached with a ragged Edge, `SPREAD.arrivals(fixtures, inputs, from, seed, spread, edge, state)` every head's, kept in `state` until `_placesBuilt` or the settings change, `SPREAD.light(f, colour, level, levelled, wheel)` what each kind of head shows, `SPREAD.dark(f)` each kind held dark; Fire Spread and Spell Spread share it). |
 | `dataChannels` | string[] | Real-time host data channels to subscribe to (e.g. `["joystick"]`). Arrive as `data.<name>` each tick. |
 | `inputs` | InputDef[] | Named 0..1 control slots (joystick axis, MIDI CC, OSC…). |
@@ -112,6 +117,10 @@ effect.targets = [
 
 effect.parameters = [
     { name: "speed", description: "Scale", min: 0.1, max: 3.0, defaultValue: 1.0 },
+    // warnAbove + warning: over that many a second (at the speed it plays) the
+    // editor and the cue's effect rows say the warning:
+    { name: "rate",  description: "Flashes a second", min: 0.5, max: 10, defaultValue: 3,
+      warnAbove: 3, warning: "Over 3 a second: post a strobe warning" },
     // 'values' present → integer-index dropdown:
     { name: "mode",  description: "Mode",  defaultValue: 0, values: ["A", "B", "C"] },
     // type:"path" → XY drawn-path widget; value is a JSON array [[x,y],...] of 0..1 pairs:
@@ -184,8 +193,13 @@ One object per (filtered) fixture in the scene. Fields:
 | `pos` | `{x,y,z}` | 3-D rig world position in **metres** (`{0,0,0}` if unplaced). |
 | `phase` | number | Where this head is in the effect's cycle, in **cycles**, from the host's spread (amount × its place along the chosen axis, direction, wings and blocks). 0 when the spread is off. Use it as the offset you'd otherwise compute from `i / n`: `t * rate + (inputs._spread ? f.phase : i * spread / n)`. |
 | `fromTarget` | number | Only with `targetDistance`: how far the head stands from the look's Aim target (centre stage without one), on the floor, in metres. A pixel fixture's heads each by their own place. |
-| `floorX`, `floorY` | number | Only with `floorPlace`: where the head stands on the floor, in metres (+X stage left, +Y downstage). A pixel fixture's heads each by their own place. |
+| `mirrorOf` | number | Only while the param `mirrorPairs` names is on: the index of this head's partner across the target's line, -1 without one. |
+| `floorLevel` | number | Only with `floorFollow`, and only on a floor cell: how far up it comes for where the subject stands, 0..1 (1 within `floorRadius`, 0 by twice it). |
+| `floorX`, `floorY`, `floorZ` | number | Only with `floorPlace`: where the head stands on the floor, in metres (+X stage left, +Y downstage), and how high it is (`floorZ`, metres up). A pixel fixture's heads each by their own place. |
 | `switches` | bool | The fixture only switches on and off: a relay (its Switch output rule) or a silk flame (its fan is on a relay). A level between none and full chatters it: send `dimmer` 0 or 1. |
+| `ownStrobe` | bool | The light has a strobe of its own (a strobe channel, or a strobe range on its shutter): it takes the `strobe` answer. |
+| `isLaser` | bool | A laser. An effect that lets lasers through must never raise their level. |
+| `ended` | bool | A wave with the host's spread, run Once or N times: this head has played its cycles. |
 | `grid` | `{col,row,cols,rows}` | Cell coords for **pixel-style / matrix effects** (ripple, comet, plasma, RGBScript ports). `col,row` = this fixture's cell; `cols,rows` = grid size. Sourced from the fixture group's **head layout** (the same map RGB Matrix uses) when the scene targets a single laid-out group; with no laid-out group, a fixture that is a grid of its own (its head map, or its definition's layout: an XL-450 is 15 × 5) is laid out as that grid, fixtures side by side; otherwise the fixtures are a **1-D strip** in list order (`cols = N, rows = 1, row = 0`). Always present, so an effect can render on a grid unconditionally — a 1×N strip is just the degenerate case. |
 | `aimAt` | `{ <slot>: {pan,tilt,reachMargin, blocked,blockedBy,blockedKind,blockedAt,clearance} }` | Per-fixture aim **degrees** toward each bound `effect.targets` slot, with the same reach and [line-of-sight](#line-of-sight) fields as `sceneTarget`. Empty object per slot when unbound/unsolvable. |
 | `sceneTarget` | `{x,y,z, pan,tilt}` | The scene's **own Aim look** (implicit target). **Present only when the scene carries an Aim look.** `x,y,z` = the target's **world location** in metres (shared by all fixtures) — centre a shape/formation on it and return world-space aim intents (`aimX/aimY/aimZ`). `pan,tilt` = this fixture's pre-solved aim **degrees** at the target (subject-height biased; present only with usable rig geometry) — the followspot defers to the host's converged aim when these are present. With them: `reachMargin` (degrees to spare before a pan/tilt limit; negative = it cannot point there), `distance` (metres to the subject), `level` (how flat the throw comes in: 1 straight on, toward 0 from overhead -- a beam stretches down an upright body by 1 / level), `height` (a Person's own height in metres, 0 for other kinds), `beamWidth` (the followspot only: the width wanted on the subject from this head, metres, 0 for none -- the host's FollowSpotFraming, the pad's change in it), and the [line-of-sight](#line-of-sight) fields `blocked`, `blockedBy`, `blockedKind`, `blockedAt`, `clearance`. |
@@ -225,13 +239,18 @@ unbound). Plus host-injected timing, always present:
 | `inputs._bpm` | current tempo, may be fractional (0 = no clock) |
 | `inputs._beatCount` | whole beats since this effect started |
 | `inputs._beatPos` | the beat clock's running count; its fraction is `_beat` |
+| `inputs._timeRate` | how far `_time` runs in a second: beats a second on a speed master, else the effect's own rate |
+| `inputs._runs` | a wave (`cycleParam`) or a stepped script (`runSteps`) run Once or N times: how many cycles or steps it plays; 0 = it loops, or runs for a time |
+| `inputs._cycles` | the cycles such a run has played so far, from 0 wherever a speed master's beat was |
+| `inputs._ended` | true on such a run's last frame, the one Hold keeps |
+| `inputs._seed` | which effect this is (its palette's id): the same for its preview and on stage, another for another look's effect. Seed a pattern of the effect's own from it (Matrix Veins' Pattern 0); absent in the effect browser's preview |
 | `inputs._fade` | how far in the effect is, 0..1: its fade in and out (the look's or the Show Tree's), 1 while it plays full. An effect whose output can't be mixed part way — a spin speed — eases itself by it |
 | `inputs._spread` | true when the look's host spread is on (see `hostSpread`, `fixture.phase`) |
 | `inputs._spreadAmount` | the host spread's amount in cycles, for an effect that lays heads out by it rather than offsetting time (`f.phase / _spreadAmount` is 0..1 along the spread) |
 | `inputs._fromTargetFar` | only with `targetDistance`: the farthest head's `fromTarget` (0 when every head is on the point) |
 | `inputs._targetAimed` | only with `targetDistance`: true when the look has an Aim target, false when the heads are measured from centre stage |
 | `inputs._cueTime` | only with `cueTime`: the cue's time in seconds (see `cueTime`) |
-| `inputs._floorBox` | only with `floorPlace`: `{x0, y0, x1, y1}`, the extent of the heads' `floorX` / `floorY` (metres) |
+| `inputs._floorBox` | only with `floorPlace`: `{x0, y0, x1, y1, z0, z1}`, the extent of the heads' `floorX` / `floorY` / `floorZ` (metres) |
 | `inputs._placesBuilt` | only with `targetDistance` or `floorPlace`: a count that changes exactly when `fromTarget` / `floorX` / `floorY` are worked out again, so a script can keep what it works out from them (when each head is reached) in `state` until it does |
 
 When the effect runs on the main clock or a **speed master** (the look
@@ -353,6 +372,8 @@ palette retains that channel. Return `{}` to drive nothing for a fixture.
 | `tilt` | degrees (0..tiltRange) | Tilt position. |
 | `aimX`,`aimY`,`aimZ` | metres (absolute world) | **World-space aim.** Give `aimX`+`aimY` (and optional `aimZ`, default 0) and the host solves this fixture's pan/tilt with the shared **AimSolver** — the same rig geometry the Aim palette uses, so the beam points the same way in Edit and Run. Lets every head converge on its **own** stage point (e.g. a different point on a shape's outline). Needs the fixture placed in the 2D Monitor; unsolvable fixtures are skipped. Explicit `pan`/`tilt` override this if both are present. |
 | `panSpin`, `tiltSpin` | -1..1 | **Free rotation** (heads with `fixture.spin`): > 0 clockwise, < 0 counter-clockwise, its size from the slowest the head goes (just above 0) to its fastest (1); **0 stops it** (the definition's stop value; a `band` head has none: send `pan` to point it). The host finds the channel and the DMX in the head's own capability ranges (`FreeRotation`, engine/src/freerotation.h): a channel of its own or a band on the pan channel, slow-to-fast or fast-to-slow, presets or the words of the definition. A head that only goes one way goes that way. Written whole, never mixed part way during a fade (`DmxWrite::snap`). Gobo and prism rotation are never touched. |
+| `pattern` | int (0-based) | **A laser's pattern** (`fixtureTypes: ["laser"]`): the index-th selectable pattern on its pattern channel -- the first channel named for its patterns ("pattern", "graphic", "figure", "shape"), else a gobo wheel -- skipping "off", "blackout", "sound", "music", "auto" and "random" slots, round again past the last (`EffectInstance::patternSlots()`). Only the pattern channel is written: the laser's on/off, colour and size stay with the scene, and a hazardous laser still needs its hold. Laser Pattern Chase uses it. |
+| `strobe` | flashes a second | **The light's own strobe**, at the nearest speed its definition has (`StrobeRange`). Written whole, never faded, and put to steady when the effect stops sending it. Ignored by a light with none (`fixture.ownStrobe`). |
 | `dimmer` | 0.0–1.0 | Master intensity channel. |
 | `level` | 0.0–1.0 | On a head with no dimmer channel, and only without `dimmer` or a colour in the same intent: each of the head's emitters is **what is under the effect** (the cue, a layer below, the look's own colour) times this. It brightens and dims the colour already there: an emitter at 0 stays at 0, no white is added. Spotlight Chase uses it on a wash with no dimmer when the look gives it no colour. |
 | `r`,`g`,`b`,`w`,`a`,`uv` | 0–255 | Additive colour channels (Red/Green/Blue/White/Amber/UV). If `r/g/b` are given but the fixture has **no** additive RGB, the host falls back to the **closest colour-wheel slot**. |
@@ -364,6 +385,28 @@ palette retains that channel. Return `{}` to drive nothing for a fixture.
 > Note: `gobo`/`shutter` appear in the fixture `hasGobo`/`hasShutter` flags but
 > are **not yet wired** as intent keys in the host's intent parser. Adding a new
 > intent key is a small, backward-compatible host change (`EffectInstance::parseIntents`).
+
+### Answers as numbers
+
+A script over a big rig (thousands of heads) may answer with **one block of
+numbers** instead of an object per head, when the host reads them that way:
+the global `__packedAnswers` is `true` then (the playing effect's host; a
+preview, the Effect Browser or Lantern Pixels may not, and get objects).
+
+```js
+// { keys: [...], values: Float64Array(heads * keys.length) }
+return { keys: ["r", "g", "b", "w", "dimmer"], values: v };
+```
+
+A row a head, in `fixtures[]` order, a column a key from the table above, in
+`keys` order. **NaN means the key is not given** (an omitted key); a row all
+NaN is `{}` (drives nothing). Numbers only: the same values an object would
+carry. `lib/spread.js` has the writer Fire Spread uses: `SPREAD.answers(n,
+state)` (null when the host reads objects: answer as ever), `SPREAD.put(P, i,
+o)`, `SPREAD.lightInto(P, i, ...)` = `SPREAD.light()`. Both forms must write the
+same DMX (`FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid`). Reading an
+object a head and collecting it after was most of what answering cost on the
+stage rig.
 
 ---
 

@@ -44,8 +44,10 @@ private slots:
     /** Edit Target says it edits Default, names the cue's blocking, and the
      *  button switches the plot to it. */
     void editTargetPointsToTheBlocking();
+    void aPropChangesHandsInACueOnlyWhenRecorded();
     /** QLC_SHOT_DIR: the announcer on stage in Default, gone in 1.1.2. */
     void offStageShots();
+    void recordMovesShots();
     /** QLC_HELDPROPS_SHOTS=dir: before/after pictures at three sizes. */
     void shots();
 };

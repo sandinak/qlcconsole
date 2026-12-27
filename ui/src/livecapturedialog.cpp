@@ -20,6 +20,7 @@
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
 #include "scene.h"
+#include "treefold.h"
 
 namespace
 {
@@ -79,6 +80,7 @@ LiveCaptureDialog::LiveCaptureDialog(Doc* doc, QWidget* parent)
                             << tr("Save as new (name)"));
     m_tree->header()->setStretchLastSection(true);
     layout->addWidget(m_tree, 1);
+    TreeFoldButtons::above(m_tree);
 
     buildTree();
     connect(m_tree, &QTreeWidget::itemChanged,

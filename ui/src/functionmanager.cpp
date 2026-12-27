@@ -49,6 +49,7 @@
 #include "functionselection.h"
 #include "collectioneditor.h"
 #include "audioplugincache.h"
+#include "sortmemory.h"
 #include "functionmanager.h"
 #include "contextmenus.h"
 #include "rgbmatrixeditor.h"
@@ -60,6 +61,7 @@
 #include "scripteditor.h"
 #include "sceneeditor.h"
 #include "audioeditor.h"
+#include "treefold.h"
 #include "videoeditor.h"
 #include "showeditor.h"
 #include "collection.h"
@@ -288,6 +290,7 @@ void FunctionManager::initActions()
     /* Manage actions */
     m_addSceneAction = new QAction(QIcon(":/scene.png"),
                                    tr("New &Scene"), this);
+    m_addSceneAction->setObjectName(QStringLiteral("functionNewScene"));   // App's ⌘N too
     m_addSceneAction->setShortcut(QKeySequence("CTRL+1"));
     m_addSceneAction->setToolTip(tr(
         "Creates a new scene — rename it to follow this show's naming "
@@ -800,7 +803,7 @@ void FunctionManager::slotAddVideo()
         Video *video = qobject_cast<Video*> (f);
         if (video->setSourceUrl(fn) == false)
         {
-            QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file cannot be played with QLC+. Sorry."));
+            QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file can't be played here. Convert it to MP4 (H.264), then add it again."));
             return;
         }
 
@@ -1076,6 +1079,7 @@ void FunctionManager::initTree()
     m_tree = new FunctionsTreeWidget(m_doc, this);
     Q_ASSERT(m_hsplitter != NULL);
     m_hsplitter->addWidget(m_tree);
+    TreeFoldButtons::above(m_tree);
 
     QStringList labels;
     labels << tr("Function"); // << "Path";
@@ -1085,7 +1089,7 @@ void FunctionManager::initTree()
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setSortingEnabled(true);
-    m_tree->sortByColumn(COL_NAME, Qt::AscendingOrder);
+    SortMemory::remember(m_tree, QStringLiteral("functions"), COL_NAME);
     m_tree->setDragEnabled(true);
     m_tree->setAcceptDrops(true);
     m_tree->setDragDropMode(QAbstractItemView::InternalMove);
@@ -1306,6 +1310,21 @@ void FunctionManager::fillContextMenu(QMenu *menu)
     cm.add(ContextMenu::View, m_selectAllAction);
     cm.add(ContextMenu::View, m_showTreeFunctionsAction);
 
+    // Only palettes picked: a palette's own menu, as in Build and the Library.
+    QList<quint32> pids;
+    foreach (QTreeWidgetItem *item, m_tree->selectedItems())
+        if (m_doc->palette(m_tree->itemPaletteId(item)) != NULL)
+            pids << m_tree->itemPaletteId(item);
+    if (!pids.isEmpty() && pids.count() == m_tree->selectedItems().count())
+    {
+        ContextMenus::PalettePlace place;
+        place.parent = this;
+        place.changed = [this]() { refreshTree(); };
+        ContextMenus::palette(cm, m_doc, pids, place);
+        cm.finish();
+        return;
+    }
+
     // Only functions picked (no folder, no palette): a function's own menu.
     QList<quint32> fids;
     bool functionsOnly = !m_tree->selectedItems().isEmpty();
@@ -1349,7 +1368,7 @@ void FunctionManager::fillContextMenu(QMenu *menu)
     }
     else
     {
-        // A folder or a palette: this tab's own Duplicate and Delete.
+        // A folder, or a mix: this tab's own Duplicate and Delete.
         cm.add(ContextMenu::Edit, m_cloneAction);
         cm.add(ContextMenu::Remove, m_deleteAction);
     }

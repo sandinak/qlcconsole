@@ -41,8 +41,8 @@ teacher says. It can be turned into a deck as it is.*
 - **Roles**: House to half works in any room because it is written on
   **House Lights**, not on the room's lights. Each venue fills the role
   with its own (venue page ▸ Fill Roles, Flash to check).
-- On the plot's **Stage** layer (Plot layers), each with its own eye.
-- Picture: the classroom plot with the marks. "SL 1 · DS 1."
+- On the plot: **Show ▸ Stage Lines**, each with its own tick.
+- Picture: the classroom plot with the marks. "SL 1 · US 3."
 
 ## 5. Venue focus: the focus calls
 

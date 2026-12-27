@@ -40,6 +40,7 @@
 #include "qlcfile.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showoperate.h"
 
 typedef OperationRegistry R;
 
@@ -450,6 +451,19 @@ void ConfigImport_Test::operateRefused()
     QVERIFY(reg.check("import_config", args()).contains("Operate"));
     QCOMPARE(m_doc->inputOutputMap()->universesCount(), quint32(1));
     m_doc->setMode(Doc::Design);
+}
+
+void ConfigImport_Test::aLockedShowRefusesIt()
+{
+    R reg(m_doc);
+    m_doc->operateSettings()->setLockPatch(true);
+    QVERIFY(reg.check("import_config", args()).contains("locked"));
+    QVERIFY(!reg.runPlan({ { "import_config", args() } }, ShowTreeCommand::Context(), "x").ok);
+    QCOMPARE(m_doc->inputOutputMap()->universesCount(), quint32(1));
+    // Looking at what it would do is no change.
+    QCOMPARE(reg.check("import_config", args({ { "apply", false } })), QString());
+    m_doc->operateSettings()->setLockPatch(false);
+    QCOMPARE(reg.check("import_config", args()), QString());
 }
 
 void ConfigImport_Test::fixturesAreNotTouched()

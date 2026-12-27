@@ -37,9 +37,9 @@ when the setup lets go.
    on stage; a fader waits until it meets the value on stage (pick-up),
    then follows.
 
-Only the channels you moved sit over the cue (at the Simple Desk's place in
-the output, under Highlight, Locate, Focus and Park; the Grand Master and
-Blackout still apply). The show file does not change until you Store.
+Only the channels you moved sit over the cue (under Highlight, Locate, Focus,
+Park and the [Simple Desk](other-improvements.md#simple-desk-wins); the Grand
+Master and Blackout still apply). The show file does not change until you Store.
 
 A trim is a move from where things are. On stage it starts from what the
 stage shows now (an override hit's colour, a fade half way: the first touch
@@ -80,7 +80,10 @@ from → to* (**Front 1 · Red · 100% → 50%**), and:
   the stage shows. A colour look is one colour for all of a fixture's
   heads: a pixel bar whose heads now differ is not stored (the status line
   says so, *heads differ, set colour in Design*) and its trim stays on
-  stage, pending, until GO or Drop. Some of the layer's heads with one result get one exception (a
+  stage, pending, until GO or Drop. A light with **no dimmer** (an RGB
+  bar) whose intensity was trimmed stores a **Dimmer** look (the level
+  its colour was dimmed to), never a darker colour, as a fader riding its
+  layer does; trim its colour too and both are stored as its colour. Some of the layer's heads with one result get one exception (a
   child layer) on just those heads. Only heads that now truly differ get
   one each, so the next GO plays exactly what was on stage. All of it is
   **one undo step**, and the status line names what was stored where
@@ -92,6 +95,10 @@ from → to* (**Front 1 · Red · 100% → 50%**), and:
 - **Drop**: the trims go at once; the cue's own values are back (with
   nothing pending, the stored ones held until GO go).
 - **Turn Edit Live Off**.
+
+A [layer ride](control-surfaces.md#riding-a-layer) is stored through the
+same path: its level goes into the look that sets the layer's dimmer, as
+one undo step.
 
 ## GO with trims not stored
 

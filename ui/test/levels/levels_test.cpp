@@ -50,11 +50,28 @@
 #include "focusreport.h"
 #include "teachingsettings.h"
 #include "qlcfixturedefcache.h"
+#include "showstatus.h"
+#include "showreviewpanel.h"
+#include "connectioneditor.h"
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QSplitter>
+#include "shutterautoopen.h"
+#include "mastertimer.h"
+#include "systemtuning.h"
+#include "qlcpalette.h"
+#include <QSettings>
+#include <QVBoxLayout>
+#include <QFileInfo>
+#include <QGroupBox>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #define protected public
 #include "doc.h"
+#include "fixturegroupeditor.h"
+#include "helpbrowser.h"
+#include "fixturegroup.h"
 #include "controlmap.h"
 #include "editlive.h"
 #include "app.h"
@@ -62,12 +79,21 @@
 #include "showsettingsdialog.h"
 #include "showtreeview.h"
 #include "cuerunner.h"
+#include "stagepane.h"
+#include "structurestudioview.h"
+#include "inputoutputmap.h"
+#include "cuerunner.h"
 #include "chaser.h"
 #include "chaserstep.h"
 #include "scene.h"
 #include "moveinblackbutton.h"
 #include "fixturemanager.h"
 #include "monitor.h"
+#include "inputoutputmanager.h"
+#include "connectionstree.h"
+#include "showcontrolsyncpage.h"
+#include "controlsurfacespanel.h"
+#include "appsettings.h"
 #undef private
 #undef protected
 
@@ -540,23 +566,34 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        back (Clear Hold at End, Shift-Click a Tab, the VC's Programmer Frame
        wizard), so it holds flat. 99 since 2026-12-03: File > Control
        Surfaces... is one item more, an exception decided Q420 (a Logic-style
-       home for boards; Desk Set-Up was never in File). */
-    const int kBefore = 99;
+       home for boards; Desk Set-Up was never in File). 100 since 2026-12-24:
+       the VC's Add menu has New Hazards, the widget the owner asked for
+       2026-12-23 ("shoudl show hazards in that screen and a VC widget as
+       well"); at Student it is one more too, greyed with the rest of Add:
+       77. Student 76 since
+       2026-12-18: View > Tips is one item more, the owner's pick (both View >
+       Tips and Settings > General > Tips, docs/design/TIPS.md). 106 and 83 since 2026-12-24: six more stages in
+       File > New from Template, the owner's ask ("we need more templates to
+       open"); one closed submenu, as before. 107 and 84:
+       Help > What Wins is one item more, asked for by the owner 2026-12-23
+       ("have off the help readily available"), at every level. */
+    const int kBefore = 107;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 75, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 84, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
 
     const int atStandard = menuCount(m_app, &standard);
     // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
-    QVERIFY2(atStandard <= 69, qPrintable(standard.join(QStringLiteral(", "))));
+    // 70 since 2026-12-23: Help > What Wins, as above.
+    QVERIFY2(atStandard <= 70, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
-    QVERIFY2(atStudent <= 52, qPrintable(student.join(QStringLiteral(", "))));
+    QVERIFY2(atStudent <= 53, qPrintable(student.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     // Advanced adds only inside Settings and Help ▸ Troubleshooting.
     QCOMPARE(menuCount(m_app, &advanced), atStandard);
@@ -842,6 +879,81 @@ void Levels_Test::aGreyedFooterChipSaysItsLevelOnItsFace()
     QTest::qWait(30);
 }
 
+/* S (docs/design/STUDENT_STAGE.md): at Student the Rig Overview's picture
+   sits in the Run tab beside the list and in the Show Tree under the cue
+   page -- no window to find. Other levels: not there (nor drawn). */
+void Levels_Test::theStageSitsBesideTheWorkAtStudent()
+{
+    ShowLevel *level = ShowLevel::instance();
+    auto runTab = [this]() -> CueRunner * {
+        for (CueRunner *r : m_app->findChildren<CueRunner *>())
+            if (r->runnerSize() == CueRunner::Full)
+                return r;
+        return nullptr;
+    };
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    QVERIFY(runTab() != nullptr);
+    auto shown = [](StagePane *p) { return p != nullptr && !p->isHidden(); };
+    QVERIFY(!shown(view->stagePane()));
+    QVERIFY(!shown(runTab()->stagePane()));
+
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    QTest::qWait(30);
+    QVERIFY(shown(view->stagePane()));
+    QVERIFY(shown(runTab()->stagePane()));
+    StagePane *pane = runTab()->stagePane();
+    // The same renderer as the Rig Overview, live, and its three controls.
+    QVERIFY(pane->view() != nullptr && pane->view()->liveValues());
+    QVERIFY(pane->findChild<QToolButton *>("stagePaneViewMenu") != nullptr);
+    QVERIFY(pane->findChild<QToolButton *>("stagePaneFit") != nullptr);
+    QVERIFY(pane->findChild<QToolButton *>("stagePanePopOut") != nullptr);
+    QCOMPARE(pane->liveText(), QStringLiteral("Nothing playing"));
+
+    // Blackout keeps the lights off the picture: said on it, with the way out.
+    m_app->doc()->inputOutputMap()->setBlackout(true);
+    QTest::qWait(30);
+    QCOMPARE(pane->blockedText(), QStringLiteral("Not showing the lights: Blackout is on."));
+    QVERIFY(!pane->findChild<QWidget *>("stagePaneBlocked")->isHidden());
+    pane->findChild<QPushButton *>("stagePaneBlockedFix")->click();
+    QVERIFY(!m_app->doc()->inputOutputMap()->blackout());
+    QVERIFY(pane->findChild<QWidget *>("stagePaneBlocked")->isHidden());
+
+    level->setLevel(ShowLevel::Standard);
+    level->apply();
+    QTest::qWait(30);
+    QVERIFY(!shown(view->stagePane()));
+    QVERIFY(!shown(runTab()->stagePane()));
+}
+
+void Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages()
+{
+    /* 2026-12-20 critical pass: the level is read with changed() blocked,
+       so a show saved at Student opened with Standard's cue page and no
+       stage pane until the level was changed by hand. */
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("student.qxw"));
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+    QVERIFY(!view->studentCuePage());
+
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QCoreApplication::processEvents();
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
+    QVERIFY(view->studentCuePage());
+    QVERIFY(view->stagePane() != nullptr && !view->stagePane()->isHidden());
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QCoreApplication::processEvents();
+    QVERIFY(!view->studentCuePage());
+    m_app->doc()->resetModified();
+}
+
 void Levels_Test::aHiddenTabIsInTheWindowMenuSwitchLine()
 {
     QAction *more = m_app->m_windowMoreTabs;
@@ -1040,10 +1152,14 @@ void Levels_Test::theRegistryIsWhole()
     // use (Q340), and the table only lists what is above it.
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         QVERIFY2(r.level > ShowLevel::Student, qPrintable(r.key));
-    // Standard stays today's surface but for the script editor (Q343).
+    // Standard stays today's surface but for the script editor and its
+    // settings (Q343).
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         if (r.level == ShowLevel::Advanced && !r.followUp)
-            QCOMPARE(r.key, QStringLiteral("effects.script"));
+            QVERIFY2(QStringList({ QStringLiteral("effects.script"), QStringLiteral("settings.scripts"),
+                                   QStringLiteral("settings.engine"), QStringLiteral("values.rawbesidenames") })
+                         .contains(r.key),
+                     qPrintable(r.key));
 }
 
 void Levels_Test::classicActsAsAdvancedAndStudentLeavesIt()
@@ -1168,6 +1284,418 @@ void Levels_Test::theL2RowsGreyAndSayTheirLevel()
     m_app->doc()->resetModified();
 }
 
+void Levels_Test::theL3RowsGreyAndSayTheirLevel()
+{
+    const QString std = QStringLiteral("Standard level");
+    InputOutputManager *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    ConnectionsTree *ct = io->m_devicesTree;
+    QVERIFY(ct != nullptr);
+    ShowControlSyncPage *sc = io->m_showControlPage;
+    QVERIFY(sc != nullptr);
+    ControlSurfacesPanel *hub = sc->surfaces();
+    QVERIFY(hub != nullptr);
+    VirtualConsole *vc = VirtualConsole::instance();
+    QVERIFY(vc != nullptr);
+    FixtureManager *fm = FixtureManager::instance();
+    QVERIFY(fm != nullptr);
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    settle();
+
+    // Connections: the wiring read, not changed. Rescan stays.
+    QVERIFY(!ct->m_panePlaceholder->text().contains(QStringLiteral("change")));
+    for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_undo, ct->m_testButton })
+    {
+        QVERIFY2(!w->isEnabled(), qPrintable(w->objectName()));
+        QVERIFY2(w->toolTip().contains(std), qPrintable(w->objectName() + ": " + w->toolTip()));
+    }
+    QVERIFY(ct->m_rescan->isEnabled());
+    QCOMPARE(ct->m_tree->editTriggers(), QAbstractItemView::NoEditTriggers);
+    {
+        QMenu *ro = ct->readOnlyMenu(nullptr);
+        QAction *edit = ro->findChild<QAction *>(QStringLiteral("connectionsEditLine"));
+        QVERIFY(edit != nullptr);
+        QVERIFY(!edit->isEnabled());
+        QVERIFY(edit->toolTip().contains(std));
+        QVERIFY(ro->toolTipsVisible());
+        delete ro;
+    }
+    // Its Universes page: greyed under a banner.
+    QWidget *uniPage = io->m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage"));
+    QVERIFY(uniPage != nullptr);
+    QWidget *banner = ShowLevel::banner(uniPage);
+    QVERIFY(banner != nullptr);
+    QVERIFY(!banner->isHidden());
+    QVERIFY(!io->m_splitter->isEnabled());
+    // Show control and web access: read, greyed.
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
+                                QStringLiteral("mtc"), QStringLiteral("web") })
+    {
+        QWidget *g = sc->m_groups.value(key);
+        QVERIFY2(g != nullptr && !g->isEnabled(), qPrintable(key));
+        QVERIFY2(g->toolTip().contains(std), qPrintable(key + ": " + g->toolTip()));
+    }
+    QVERIFY(sc->m_groups.value(QStringLiteral("surfaces"))->isEnabled());
+    // The hub's rows read; every Set Up… greyed; Rescan stays.
+    QVERIFY(!hub->m_buttons.isEmpty());
+    for (auto it = hub->m_buttons.constBegin(); it != hub->m_buttons.constEnd(); ++it)
+    {
+        QVERIFY2(!it.value()->isEnabled(), qPrintable(it.key()));
+        QVERIFY2(it.value()->toolTip().contains(std), qPrintable(it.key()));
+    }
+    if (hub->m_rescan != nullptr)
+        QVERIFY(hub->m_rescan->isEnabled());
+
+    // The Virtual Console: pressed, not built.
+    for (QAction *a : { vc->m_addButtonAction, vc->m_addSliderAction, vc->m_editPropertiesAction,
+                        vc->m_editDeleteAction, vc->m_bgColorAction, vc->m_functionWizardAction })
+    {
+        QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
+        QVERIFY2(a->toolTip().contains(std), qPrintable(a->text()));
+    }
+    QVERIFY(!vc->m_toolsSettingsAction->isEnabled());
+    {
+        // The hub's Grand Master Set Up… lands in editSettings(): said, not opened.
+        QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+        vc->editSettings(nullptr, QStringLiteral("GrandMaster"));
+        QCOMPARE(offered.count(), 1);
+    }
+    // Fixtures: making groups and the head-layout grid are Standard's.
+    for (QAction *a : { fm->m_groupAction, fm->m_newGroupAction, fm->m_unGroupAction })
+    {
+        QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
+        QVERIFY2(a->toolTip().contains(std), qPrintable(a->text()));
+    }
+    {
+        // A group's grid, name and owner are read; its Group master is
+        // ticked at Student (lesson 3.8).
+        FixtureGroup *grp = new FixtureGroup(m_app->doc());
+        grp->setName(QStringLiteral("L3 Lanterns"));
+        QVERIFY(m_app->doc()->addFixtureGroup(grp));
+        fm->fixtureGroupSelected(grp);
+        QWidget *ed = fm->m_groupEditor;
+        QVERIFY(ed != nullptr);
+        QWidget *grid = ed->findChild<QWidget *>(QStringLiteral("m_table"));
+        QVERIFY(grid != nullptr && !grid->isEnabled());
+        QVERIFY(grid->toolTip().contains(std));
+        QWidget *name = ed->findChild<QWidget *>(QStringLiteral("m_nameEdit"));
+        QVERIFY(name != nullptr && !name->isEnabled());
+        QCheckBox *master = ed->findChild<QCheckBox *>(QStringLiteral("fgMaster"));
+        QVERIFY(master != nullptr);
+        QVERIFY(master->isEnabled());
+        master->click();
+        QVERIFY(grp->hasMaster());
+        master->click();
+        QVERIFY(!grp->hasMaster());
+        QVERIFY(m_app->doc()->deleteFixtureGroup(grp->id()));
+    }
+
+    // Settings: General and Appearance whole; the rest read under a banner.
+    {
+        AppSettings dlg(m_app, m_app);
+        QWidget *adv = dlg.m_advancedPage;
+        QVERIFY(ShowLevel::banner(adv) != nullptr);
+        QVERIFY(!ShowLevel::banner(adv)->isHidden());
+        QWidget *out = adv->findChild<QWidget *>(QStringLiteral("settingsOutput"));
+        QVERIFY(out != nullptr && !out->isEnabled());
+        // Auto-open shutters is still read out (lesson 1.3).
+        QCOMPARE(dlg.m_autoOpenCheck->isChecked(), m_app->doc()->shutterAutoOpen()->isEnabled());
+        QVERIFY(ShowLevel::banner(dlg.m_performancePage) != nullptr);
+        QVERIFY(!ShowLevel::banner(dlg.m_performancePage)->isHidden());
+        QWidget *general = dlg.m_tabs->findChild<QWidget *>(QStringLiteral("settingsGeneral"));
+        QVERIFY(general != nullptr && general->isEnabled());
+        QVERIFY(ShowLevel::banner(general) == nullptr);
+    }
+
+    // The footer's and Show Review's fixes: a hidden place says its level.
+    {
+        ShowStatus *ss = ShowStatus::instance();
+        bool ran = false;
+        const QString key = QStringLiteral("levels.testfix");
+        ss->setAction(key, QStringLiteral("Patch…"), [&ran](QWidget *, const QVariantList &) { ran = true; });
+        ss->setActionLevel(key, QStringLiteral("fixtures.inventory"));
+        QVERIFY(!ss->actionShown(key));
+        QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+        QVERIFY(ss->runAction(key, m_app, QVariantList()));
+        QVERIFY(!ran);
+        QCOMPARE(offered.count(), 1);
+        QCOMPARE(ShowReviewPanel::levelKeyOfJump(QStringLiteral("status:") + key),
+                 QStringLiteral("fixtures.inventory"));
+        QVERIFY(ShowReviewPanel::runJump(m_app, QStringLiteral("status:") + key, QVariantList()));
+        QVERIFY(!ran);
+        QCOMPARE(offered.count(), 2);
+        // The real ones: patching from the footer is Standard's; opening
+        // Connections to read the wiring is not.
+        QCOMPARE(ss->actionLevel(QStringLiteral("fixtures.unpatched")), QStringLiteral("fixtures.inventory"));
+        QVERIFY(ss->actionLevel(QStringLiteral("universes.nooutput")).isEmpty());
+
+        QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+        QVERIFY(ss->runAction(key, m_app, QVariantList()));
+        QVERIFY(ran);
+        ss->setAction(key, QString(), ShowStatus::Action());
+        ss->setActionLevel(key, QString());
+    }
+    settle();
+
+    // Standard: all of it back.
+    for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_testButton })
+        QVERIFY2(w->isEnabled(), qPrintable(w->objectName()));
+    QVERIFY(ct->m_tree->editTriggers() != QAbstractItemView::NoEditTriggers);
+    QVERIFY(banner->isHidden());
+    QVERIFY(io->m_splitter->isEnabled() || m_app->doc()->mode() == Doc::Operate);
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("web") })
+        QVERIFY2(sc->m_groups.value(key)->isEnabled(), qPrintable(key));
+    QVERIFY(vc->m_toolsSettingsAction->isEnabled());
+    QVERIFY(!vc->m_addButtonAction->toolTip().contains(std));
+    QVERIFY(fm->m_newGroupAction->isEnabled());
+    {
+        // At Standard the script settings stay greyed: they are Advanced's (Q343).
+        AppSettings dlg(m_app, m_app);
+        QVERIFY(ShowLevel::banner(dlg.m_advancedPage)->isHidden());
+        QVERIFY(dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsOutput"))->isEnabled());
+        for (const QString &name : { QStringLiteral("settingsScripts"), QStringLiteral("settingsEffects") })
+        {
+            QWidget *w = dlg.m_advancedPage->findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr && !w->isEnabled(), qPrintable(name));
+            QVERIFY2(w->toolTip().contains(QStringLiteral("Advanced level")), qPrintable(name + ": " + w->toolTip()));
+        }
+        QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+        for (const QString &name : { QStringLiteral("settingsScripts"), QStringLiteral("settingsEffects") })
+            QVERIFY2(dlg.m_advancedPage->findChild<QWidget *>(name)->isEnabled(), qPrintable(name));
+    }
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::aGreyedMenuItemOrToolButtonAnswersAClick()
+{
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+
+    // A greyed menu item: the click is answered, the menu closes.
+    ConnectionsTree *ct = InputOutputManager::instance()->m_devicesTree;
+    QMenu *ro = ct->readOnlyMenu(nullptr);
+    QAction *edit = ro->findChild<QAction *>(QStringLiteral("connectionsEditLine"));
+    QVERIFY(edit != nullptr && !edit->isEnabled());
+    ro->popup(m_app->mapToGlobal(QPoint(40, 40)));
+    QVERIFY(QTest::qWaitForWindowExposed(ro));
+    const QPoint at = ro->actionGeometry(edit).center();
+    QTest::mouseClick(ro, Qt::LeftButton, Qt::NoModifier, at);
+    settle();
+    QCOMPARE(offered.count(), 1);
+    QCOMPARE(offered.first().at(0).toInt(), int(ShowLevel::Standard));
+    QVERIFY(offered.first().at(1).toString().contains(QStringLiteral("Standard level")));
+    QVERIFY(!ro->isVisible());
+    delete ro;
+
+    // A greyed action's toolbar button: the same.
+    QToolBar bar;
+    QAction *a = bar.addAction(QStringLiteral("Patch"));
+    ShowLevel::instance()->bind(a, QStringLiteral("connections.edit"));
+    QVERIFY(!a->isEnabled());
+    bar.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&bar));
+    QWidget *btn = bar.widgetForAction(a);
+    QVERIFY(btn != nullptr && !btn->isEnabled());
+    QTest::mouseClick(btn, Qt::LeftButton, Qt::NoModifier, btn->rect().center());
+    settle();
+    QCOMPARE(offered.count(), 2);
+
+    // An enabled item is left to do its job.
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    bool triggered = false;
+    connect(a, &QAction::triggered, this, [&triggered]() { triggered = true; });
+    QTest::mouseClick(btn, Qt::LeftButton, Qt::NoModifier, btn->rect().center());
+    settle();
+    QVERIFY(triggered);
+    QCOMPARE(offered.count(), 2);
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::aGreyedPagesBannerSwitches()
+{
+    QWidget page;
+    QVBoxLayout *lay = new QVBoxLayout(&page);
+    QGroupBox *box = new QGroupBox(QStringLiteral("Box"), &page);
+    QCheckBox *tick = new QCheckBox(QStringLiteral("Tick"), box);
+    (new QVBoxLayout(box))->addWidget(tick);
+    tick->setChecked(true);
+    lay->addWidget(box);
+    ShowLevel::instance()->bindPage(&page, QStringLiteral("settings.performance"));
+    QWidget *banner = ShowLevel::banner(&page);
+    QVERIFY(banner != nullptr);
+    QCOMPARE(lay->indexOf(banner), 0);
+    QVERIFY(banner->isHidden());            // Standard: no banner
+    QVERIFY(box->isEnabled());
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QVERIFY(!banner->isHidden());
+    QVERIFY(!box->isEnabled());
+    QVERIFY(tick->isChecked());             // read, not changed
+    QLabel *text = banner->findChild<QLabel *>(QStringLiteral("levelBannerText"));
+    QVERIFY(text != nullptr && text->text().contains(QStringLiteral("Standard level")));
+    QPushButton *sw = banner->findChild<QPushButton *>(QStringLiteral("levelBannerSwitch"));
+    QVERIFY(sw != nullptr && sw->isEnabled());
+    QCOMPARE(sw->text(), QStringLiteral("Switch to Standard"));
+    sw->click();
+    settle();
+    QCOMPARE(ShowLevel::instance()->chosenLevel(), ShowLevel::Standard);
+    QVERIFY(banner->isHidden());
+    QVERIFY(box->isEnabled());
+
+    // In a Teaching show (saved at Student) the banner's Switch asks the
+    // PIN, as every raise does; a wrong one changes nothing.
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
+    m_app->doc()->teachingSettings()->setEnabled(true);
+    QVERIFY(m_app->doc()->operateSettings()->setPin(QStringLiteral("1234")));
+    ShowSettingsDialog::testAnswers() = { QStringLiteral("0000") };
+    sw->click();
+    settle();
+    QCOMPARE(ShowLevel::instance()->chosenLevel(), ShowLevel::Student);
+    QVERIFY(!banner->isHidden());
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
+{
+    // No Advanced tab, and no Advanced menu entry: Advanced's menus count
+    // as Standard's (theMenuCountFallsOrStaysFlat).
+    QStringList bound;
+    QDirIterator it(QStringLiteral(UI_SRC_DIR), { QStringLiteral("*.cpp") }, QDir::Files,
+                    QDirIterator::Subdirectories);
+    QHash<QString, QString> sources;
+    while (it.hasNext())
+    {
+        const QString path = it.next();
+        if (path.endsWith(QLatin1String("levelregistry.cpp")))
+            continue;
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly))
+            sources.insert(QFileInfo(path).fileName(), QString::fromUtf8(f.readAll()));
+    }
+    for (const LevelRegistry::Row &r : LevelRegistry::rows())
+    {
+        if (r.level != ShowLevel::Advanced)
+            continue;
+        QVERIFY2(r.treatment != ShowLevel::Tab, qPrintable(r.key));
+        // The script editor moved up (Q343), the follow-ups are switch points.
+        if (r.followUp || r.key == QLatin1String("effects.script"))
+            continue;
+        // Raw values are a line beside a name (§2.1), not a control: nothing binds it.
+        if (r.key == QLatin1String("values.rawbesidenames"))
+        {
+            QVERIFY(!ShowLevel::instance()->boundKeys().contains(r.key));
+            continue;
+        }
+        QStringList where;
+        for (auto s = sources.constBegin(); s != sources.constEnd(); ++s)
+            if (s.value().contains(QStringLiteral("\"%1\"").arg(r.key)))
+                where << s.key();
+        QVERIFY2(!where.isEmpty(), qPrintable(r.key));
+        for (const QString &file : where)
+            QVERIFY2(file == QLatin1String("appsettings.cpp"), qPrintable(r.key + " in " + file));
+        QCOMPARE(r.treatment, ShowLevel::Grey);
+    }
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    const int standardMenus = menuCount(m_app);
+    const QStringList standardTabs = barTabs(m_app);
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    QCOMPARE(menuCount(m_app), standardMenus);
+    QCOMPARE(barTabs(m_app), standardTabs);
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::theEngineSettingsAreAdvancedAndApplyFromTheNextStart()
+{
+    // Only whole-ms frames: 60 Hz would be 16 ms and every fade 4% slow.
+    QCOMPARE(MasterTimer::snapFrameRate(0), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(50), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(60), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(44), 40u);
+    QCOMPARE(MasterTimer::snapFrameRate(30), 25u);
+    QCOMPARE(MasterTimer::snapFrameRate(1000), 250u);
+    for (uint hz : MasterTimer::frameRates())
+        QCOMPARE(1000 % hz, 0u);
+    for (uint hz : MasterTimer::offeredFrameRates())
+        QVERIFY(MasterTimer::frameRates().contains(hz));
+    QSettings().setValue(QStringLiteral("mastertimer/frequency"), 60);
+    QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    QSettings().remove(QStringLiteral("mastertimer/frequency"));
+
+    QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    QVERIFY(MasterTimer::realtimeWanted());
+    {
+        // Standard: the box is greyed, says Advanced, and OK writes nothing.
+        AppSettings dlg(m_app, m_app);
+        QWidget *engine = dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine"));
+        QVERIFY(engine != nullptr);
+        QVERIFY(!engine->isEnabled());
+        QVERIFY(engine->toolTip().contains(QStringLiteral("Advanced level")));
+        dlg.m_frameRateCombo->setCurrentIndex(dlg.m_frameRateCombo->findData(100u));
+        dlg.accept();
+        QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    }
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    {
+        AppSettings dlg(m_app, m_app);
+        QWidget *engine = dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine"));
+        QVERIFY(engine->isEnabled());
+        // Its help link lands on the heading (the ▸ drops, leaving "--").
+        QCOMPARE(engine->property("helpTopic").toString().section(QLatin1Char('#'), 1),
+                 HelpBrowser::headingSlug(QStringLiteral("The engine (Settings ▸ Advanced, Advanced level)")));
+        QCOMPARE(dlg.m_frameRateCombo->currentData().toUInt(), 50u);
+        dlg.m_frameRateCombo->setCurrentIndex(dlg.m_frameRateCombo->findData(100u));
+        dlg.m_timerPriorityCombo->setCurrentIndex(dlg.m_timerPriorityCombo->findData(false));
+        dlg.accept();
+    }
+    QCOMPARE(MasterTimer::savedFrameRate(), 100u);
+    QVERIFY(!MasterTimer::realtimeWanted());
+    // From the next start: the running engine keeps its frame.
+    QCOMPARE(MasterTimer::frequency(), 50u);
+    const QString diag = SystemTuning::engineDiagnostics(m_app->doc());
+    QVERIFY2(diag.contains(QStringLiteral("Frame rate: 50 Hz")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("100 Hz from the next start")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("Real-time timer thread: turned off")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("Universes: %1").arg(m_app->doc()->inputOutputMap()->universesCount())),
+             qPrintable(diag));
+
+    // Back to the defaults: nothing kept in the settings.
+    MasterTimer::setSavedFrameRate(50);
+    MasterTimer::setRealtimeWanted(true);
+    QVERIFY(!QSettings().contains(QStringLiteral("mastertimer/frequency")));
+    QVERIFY(!QSettings().contains(QStringLiteral("mastertimer/realtime")));
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::rawValuesShowBesideNamesAtAdvanced()
+{
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer);
+    dim->setName(QStringLiteral("Half"));
+    dim->setValue(128);
+    QVERIFY(m_app->doc()->addPalette(dim));
+    QLCPalette *col = new QLCPalette(QLCPalette::Color);
+    col->setName(QStringLiteral("Amber"));
+    col->setValue(QLCPalette::colorToString(QColor(255, 136, 0), QColor(Qt::black)));
+    QVERIFY(m_app->doc()->addPalette(col));
+    QCOMPARE(ShowTreeView::rawPaletteText(dim), QStringLiteral("DMX 128"));
+    QCOMPARE(ShowTreeView::rawPaletteText(col), QStringLiteral("#FF8800"));
+
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    ShowTree::Look look;
+    look.key = QStringLiteral("Dimmer");
+    look.palettes = { dim->id() };
+    QVERIFY(view->rawLookText(look).isEmpty());             // Standard: names only
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    QCOMPARE(view->rawLookText(look), QStringLiteral("DMX 128"));
+    look.palettes = { dim->id(), col->id() };
+    QCOMPARE(view->rawLookText(look), QStringLiteral("DMX 128 + #FF8800"));
+    look.none = true;
+    QVERIFY(view->rawLookText(look).isEmpty());
+    m_app->doc()->resetModified();
+}
+
 void Levels_Test::aHiddenItemReachedByCommandOrShortcutAnswersOnScreen()
 {
     ShowTreeView *view = ShowTreeView::instance();
@@ -1270,8 +1798,14 @@ const QMultiMap<QString, QString> &coursePhrases()
         { QStringLiteral("fixtures.inventory"), QStringLiteral("Add to Inventory") },
         { QStringLiteral("fixtures.inventory"), QStringLiteral("Add Fixture") },
         { QStringLiteral("fixtures.tools"), QStringLiteral("Print Labels") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Patch List") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Fixture Editor") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Fixture Definitions") },
         { QStringLiteral("fixtures.rules"), QStringLiteral("Plot Symbol") },
+        { QStringLiteral("fixtures.rules"), QStringLiteral("Definition & Mode") },
         { QStringLiteral("studio.venues"), QStringLiteral("Edit Focus Calls") },
+        { QStringLiteral("studio.structures"), QStringLiteral("Add Here") },
+        { QStringLiteral("studio.structures"), QStringLiteral("Add Scenery") },
         { QStringLiteral("studio.structures"), QStringLiteral("Add Truss") },
         { QStringLiteral("studio.structures"), QStringLiteral("Add Platform") },
         { QStringLiteral("tab.build"), QStringLiteral("Build tab") },
@@ -1281,14 +1815,32 @@ const QMultiMap<QString, QString> &coursePhrases()
     return map;
 }
 
-/* The lesson's folder in docs/course for a start or finish file name. */
-QString lessonDir(const QString &fileName)
+/* What the lessons that open @a fileName say: a lesson-L-N-... file's own
+   lesson, and every lesson whose student page downloads it (files: in its
+   front matter; the classroom show serves several). Student page and
+   handout together, by lesson folder. */
+QMap<QString, QString> lessonTexts(const QString &fileName)
 {
-    static const QRegularExpression re(QStringLiteral("^lesson-(\\d)-(\\d)-"));
-    const QRegularExpressionMatch m = re.match(fileName);
-    if (!m.hasMatch())
-        return QString();
-    return QStringLiteral(COURSE_DIR "/level-%1/lesson-0%2").arg(m.captured(1), m.captured(2));
+    QMap<QString, QString> out;
+    static const QRegularExpression own(QStringLiteral("^lesson-(\\d)-(\\d)-"));
+    static const QRegularExpression files(QStringLiteral("^files: *\\[([^\\]]*)\\]"),
+                                          QRegularExpression::MultilineOption);
+    const QRegularExpressionMatch m = own.match(fileName);
+    const QDir course(QStringLiteral(COURSE_DIR));
+    for (const QString &level : course.entryList({ QStringLiteral("level-*") }, QDir::Dirs))
+        for (const QString &lesson : QDir(course.filePath(level)).entryList({ QStringLiteral("lesson-*") }, QDir::Dirs))
+        {
+            const QString dir = course.filePath(level + QLatin1Char('/') + lesson);
+            const QString page = readFile(dir + QStringLiteral("/student.md"));
+            QStringList named = files.match(page).captured(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            for (QString &n : named)
+                n = n.trimmed();
+            const bool mine = m.hasMatch() && level == QStringLiteral("level-") + m.captured(1)
+                              && lesson == QStringLiteral("lesson-0") + m.captured(2);
+            if (mine || named.contains(fileName))
+                out.insert(level + QLatin1Char('/') + lesson, page + readFile(dir + QStringLiteral("/handout.md")));
+        }
+    return out;
 }
 }
 
@@ -1302,7 +1854,8 @@ void Levels_Test::everyLessonOpensAtItsLevelAndItsStepsAreReachable()
     for (const QString &name : files)
     {
         const QString path = QStringLiteral(COURSE_DIR "/shows/") + name;
-        const bool standard = name.startsWith(QLatin1String("lesson-3-5-")) || name.startsWith(QLatin1String("lesson-3-6-"));
+        const bool standard = name.startsWith(QLatin1String("lesson-3-5-")) || name.startsWith(QLatin1String("lesson-3-6-"))
+                              || name == QLatin1String("ShowChoir-Classroom.qlcc");
         // Saved at its lesson's level: Student in the file, Standard writing nothing.
         bool present = false;
         const QString saved = workspaceAttr(path, QStringLiteral("Level"), &present);
@@ -1319,18 +1872,23 @@ void Levels_Test::everyLessonOpensAtItsLevelAndItsStepsAreReachable()
         QCOMPARE(ShowLevel::instance()->chosenLevel(), standard ? ShowLevel::Standard : ShowLevel::Student);
         ++opened;
 
-        // Its student page and handout name nothing the level hides.
-        const QString dir = lessonDir(name);
-        if (dir.isEmpty())
-            continue;
-        const QString text = readFile(dir + QStringLiteral("/student.md")) + readFile(dir + QStringLiteral("/handout.md"));
-        if (text.isEmpty())
-            continue;
-        for (auto it = coursePhrases().cbegin(); it != coursePhrases().cend(); ++it)
-            if (!ShowLevel::shown(it.key()))
-                QVERIFY2(!text.contains(it.value()),
-                         qPrintable(QStringLiteral("%1: the lesson names \"%2\", hidden at Student (%3)")
-                                    .arg(name, it.value(), it.key())));
+        // No lesson that opens it names anything the level hides, or the
+        // scramble practice, which only a Teaching show lists.
+        const QMap<QString, QString> lessons = lessonTexts(name);
+        if (name == QLatin1String("ShowChoir-Classroom.qlcc"))
+            QVERIFY2(lessons.size() >= 5, qPrintable(lessons.keys().join(QLatin1Char(' '))));
+        for (auto l = lessons.cbegin(); l != lessons.cend(); ++l)
+        {
+            for (auto it = coursePhrases().cbegin(); it != coursePhrases().cend(); ++it)
+                if (!ShowLevel::shown(it.key()))
+                    QVERIFY2(!l.value().contains(it.value()),
+                             qPrintable(QStringLiteral("%1 opens %2: it names \"%3\", hidden at Student (%4)")
+                                        .arg(l.key(), name, it.value(), it.key())));
+            if (l.value().contains(QStringLiteral("Practice (scramble)")))
+                QVERIFY2(m_app->doc()->teachingSettings()->enabled(),
+                         qPrintable(QStringLiteral("%1 opens %2: the scramble practice needs Teaching mode")
+                                    .arg(l.key(), name)));
+        }
     }
     QVERIFY(opened >= 25);
 
@@ -1391,8 +1949,10 @@ void Levels_Test::levelShots()
             QVERIFY(m_app->grab().save(QStringLiteral("%1/level-%2-%3x%4.png")
                                        .arg(dir, QString::fromLatin1(l.name)).arg(size.width()).arg(size.height())));
         }
-        // L2: the Fixtures tab and the Lighting Studio, where the rows grey.
-        for (const QString &ctx : { QStringLiteral("Fixtures"), QStringLiteral("Lighting Studio") })
+        // L2: the Fixtures tab and the Lighting Studio, where the rows grey;
+        // L3: Connections and the Virtual Console.
+        for (const QString &ctx : { QStringLiteral("Fixtures"), QStringLiteral("Lighting Studio"),
+                                    QStringLiteral("Connections"), QStringLiteral("Virtual Console") })
         {
             m_app->showContext(ctx);
             for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
@@ -1407,6 +1967,24 @@ void Levels_Test::levelShots()
             }
         }
         m_app->showContext(QStringLiteral("Show Tree"));
+        // L3: Settings ▸ Advanced (the banner, the Engine box) and Performance.
+        {
+            AppSettings dlg(m_app, m_app);
+            dlg.resize(900, 700);
+            for (QWidget *page : { dlg.m_advancedPage, dlg.m_performancePage })
+            {
+                dlg.m_tabs->setCurrentWidget(page);
+                dlg.show();
+                settle();
+                QTest::qWait(60);
+                settle();
+                QVERIFY(dlg.grab().save(QStringLiteral("%1/level-%2-settings-%3.png")
+                                        .arg(dir, QString::fromLatin1(l.name),
+                                             page == dlg.m_advancedPage ? QStringLiteral("advanced")
+                                                                        : QStringLiteral("performance"))));
+            }
+            dlg.reject();
+        }
         // The menus as each level has them.
         for (QMenu *menu : topMenus(m_app))
         {

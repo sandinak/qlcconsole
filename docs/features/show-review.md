@@ -19,7 +19,7 @@ footer's readiness list.
 
 ## The Review chip and the panel
 
-![Show Review: a blocker with its Fix button, notes with Go There, and what this computer lacks](../images/show-review-panel.png)
+![Show Review: a blocker with its Fix button, findings alike under one heading, and what this computer lacks](../images/show-review-panel.png)
 
 The footer has a **Review** chip beside the readiness chip:
 
@@ -89,28 +89,33 @@ The panel lists findings by severity:
 | **Note** | Tidy-up and paperwork. Never blocks anything. |
 
 Each row shows its check's id (PAT-01, CUE-07...) and what it found, in the
-show's own names. Hover a row for **why it matters**. Show **Open**,
+show's own names. A warning about many lights of one kind is one row: open it
+to see each light. Hover a row for **why it matters**. Show **Open**,
 **Not a Problem** or **All**, and type in **Search** to narrow the list.
 **Re-check** runs every check again.
 
 - **How to fix**: every finding has a line under it saying what to do, in
   crew words and about that finding ("Patch 'Spot 3' to a free address").
-  Next to it is a button named for what it does:
-  - **Fix**: one click, safe and unambiguous. Today that is **PAT-01** and
+  - **A Fix button on the row**: one click, safe and unambiguous. Today that is **PAT-01** and
     **PAT-02**: the later fixture moves to the first free address that fits
     (the venue's kept channels respected). It is one undo step (⌘Z on the
     Fixtures tab), and the line under the list says what it did. In
-    Operate the patch is locked: press **Design** (the PIN, if the show
-    has one), then Fix.
-  - **Go There**: opens the place, with the item selected. The change is
-    yours. Every safety finding (hazards FIX-22..24, lasers, the
-    emergency stop) is Go There at most, never one click.
-  - Nothing on the row: it is done by hand (the how-to line says why).
+    Operate the patch is locked: press **Design**, then Fix.
+  - **No button**: the change is yours to make. **Double-click** the row, or
+    press **Return** on it, and you are there with the item selected. Every
+    safety finding (hazards FIX-22..24, lasers, the emergency stop) is like
+    this, never one click.
   **Fix All Safe (N)** does every one-click finding in view as one undo step;
-  it never touches Go There or by-hand rows.
+  it never touches the other rows.
+- **Alike under one heading**: a check that found several things is named
+  once, with how many and, where it is the same for all, how to fix them.
+  Under it, a cue with several of them has a heading of its own, with a row
+  for each layer or light. Double-click a check's heading to fold it (it
+  stays folded), a cue's heading to go to the cue. A heading selected is all
+  of its rows: **Not a Problem…** then takes one note for them all.
 - **Right-click** a row: **Fix** or **Go There**, **How to Fix…**, **Copy**,
   then Not a Problem… / Reopen as before.
-- **Fix ▸** (or double-click) goes to the place to fix it: the cue in the
+- **Fix ▸** (or double-click, or Return) goes to the place to fix it: the cue in the
   Show Tree, the function, the Patch dialog on the fixtures, Connections on
   the universe, the Lighting Studio. If that place has changed or gone
   since the last check, the summary line says so: **Re-check**.
@@ -125,6 +130,32 @@ show's own names. Hover a row for **why it matters**. Show **Open**,
 - **Why?** opens the check's paragraph.
 - **Turn Check Off…** turns a check off for this show, with a note ("No
   moving heads in this rig").
+
+## This computer
+
+Under the show's findings, **This computer** lists what is wrong with this
+computer's own boards, and only what you can do something about: STOP, GO,
+Back or the Grand Master on a board that is unplugged or not in the show, and
+[console keys](control-surfaces.md#console-keys-this-computers-in-every-show)
+that do nothing. Double-click one to go there: **GO, STOP and Hazards**, or that board's
+own page with its keys. Nothing to do, no section. It is not part of the show,
+so nothing there is marked Not a Problem or saved.
+
+## Songs that flow, songs that start clean
+
+In a dance or theatre show a look often carries on from one number into the
+next on purpose. In a band's set each song usually starts from nothing. What
+Show Review should warn about differs, so **Songs**, above the list, has
+three answers:
+
+| Songs | What is listed |
+|---|---|
+| **Work it out from the show** (as it comes) | Show Review counts how many songs start with nothing carried over, and shows the count and the answer it came to. Three songs or more (songs with nothing in their cues yet aren't counted) that carry something over most of the time **flow**; anything else **starts clean**. |
+| **Flow into each other** | Looks carrying into the next song are fine. **CUE-01** lists only light or an effect that played right through a whole song without any cue touching it: what looks forgotten. A song whose cues are all empty isn't written yet and doesn't count, so the line comes only once it is. **CUE-02** is quiet. |
+| **Each starts clean** | **CUE-01** lists every look carried into a later song, **CUE-02** every song whose first cue lets something in. |
+
+The answer is saved with the show. Songs are the song sections of the
+production's numbering scheme, so the choice is there once a list has two.
 
 ## Accepting a finding
 
@@ -190,6 +221,22 @@ in the design (docs/design/SHOW_REVIEW.md in the source).
   the head on its pipe, so the fix says which heads it left alone and does
   only their turn (and warns, as always, that a live beam moves).
 
+- **MOV-15** Colour ring left on in the dark: a head whose [colour
+  ring](show-tree.md#colour-rings) is still on in a cue where the light itself
+  is dark. The ring has no dimmer and keeps its last colour until something
+  changes it, so it glows through the dark cue, and move in black leaves the
+  head alone because it isn't dark. **One warning per kind of light** in a cue
+  list ("8 LED Movinghead+Circle"); open the row for the single lights, each
+  cue that turned the ring on and the dark cues after it. Turn the ring off in
+  the first dark cue. Or, where no look sets it, set only the ring's channel to
+  **HTP** with **Can fade** off (Channel Behaviour & Modifiers), and it goes
+  out whenever no look sets it. If it is meant to glow, or the dimmer dims the
+  ring on the real light, mark it Not a Problem: that covers every dark cue
+  after that same cue, and it comes back when a light or the ring's colour
+  changes, or another cue turns the ring on. A cue that sets the ring itself
+  while the light is dark is a ring look, and isn't listed. A light with a
+  master dimmer is taken to dim its ring.
+
 How long a move takes comes from the head's type: a moving head turns 180°
 in 0.4 s, a scanner in 0.1 s, pan and tilt together (the slower of the two).
 Definitions don't carry a speed, so this is a default; the Rig Overview draws
@@ -216,6 +263,14 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-03** An older definition: which fixtures use one, what updating it
+  changes, and a channel modifier that isn't needed afterwards (one that only
+  kept the light out of a strobe range the new definition knows). A double-click
+  opens [Definition Updates](definition-updates.md) or the show's
+  differences, which name the cues before anything changes.
+- **FIX-30** Missing channel modifier: neither this computer nor the show has
+  it, so the channel's values go out unchanged, with no curve and no limit
+  (blocker). See [Channel modifiers and other computers](fixture-manager.md#channel-modifiers-and-other-computers).
 - **FIX-05** Not on the plot: a warning when a focus call needs to aim it.
   Only asked of a show that uses the plot.
 - **FIX-07** A definition with no lumens or power.
@@ -232,24 +287,51 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   as** was set in Fixture Properties to something other than its
   definition and plot symbol suggest — a relay set to Light, a fogger to
   Machinery. Check it is meant, and accept it.
-- **FIX-21** A 3R or stronger laser treated as a light (a warning): a
-  laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
-  previews, edits and Locate can fire it. Accept it with the note naming
-  who approved it.
+- **FIX-21** A hazard set to behave as less (a warning): a fixture its
+  definition makes a hazard, set in Fixture Properties to behave as a
+  **Light** or another kind that is less. It is not followed: the unit
+  stays a hazard. Set **Behaves as** back to **Auto**; if the definition
+  is wrong, edit it, or a copy of it, in the Fixture Editor.
+- **FIX-26** A laser that may still fire while it is held off (a warning):
+  a hazard laser whose definition names no off value at 0 and whose
+  **Hazard** tab nobody has confirmed, so the 0 the app holds it at may not
+  be dark. Look at the real unit with every channel at 0, on its key switch
+  until you have, then mark the tab, or accept it. A class 1 or 2 laser
+  isn't listed.
+- **FIX-27** A hazard whose channels aren't marked (a note, once per
+  definition): nobody has confirmed, on the definition's **Hazard** tab,
+  at which values some or all of its channels can cause output. Those
+  channels stay locked at every value until it is armed or held. A laser
+  whose definition gives no laser class is listed here too.
+- **FIX-28** A hazard with no known off value (a warning, once per
+  definition): its definition says a channel can cause output at every
+  value, or nobody knows whether it is off at 0. A stop sends 0, which
+  may not be dark: use the unit's key switch or emergency stop.
 - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
   spotter** on its list, or one whose spotter has no hold (past the 15th,
-  or gone) — Go There opens **Show Settings ▸ Hazards**; and a hazard whose
+  or gone) — a double-click opens **Show Settings ▸ Hazards**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
-  **Hazard arm** (a Running one) is set on this computer — Go There opens
-  **Control ▸ Control Surfaces… ▸ Hazards**. Warnings: no **Hazard kill** on this
+  **Hazard arm** (a Running one) is set on this computer — a double-click opens
+  **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**. An error too: a Hazard hold,
+  arm or kill that is set but **can't be pressed** now (its device is not
+  plugged in or not patched in this show, or the key is turned off on this
+  computer). Warnings: no **Hazard kill** on this
   computer, and a hazard held from a spotter's phone while the show has
   no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
-  with its kind and every switch, guessed or set by hand. Accept each once
-  checked; one whose behaviour changes (a rename can change a guess) is
-  listed again.
+  with its kind and every switch, and where that comes from: its
+  definition, set by hand, an older show's hazard type, or a guess. Accept
+  each once checked; one whose behaviour changes (a rename can change a
+  guess) is listed again. A guess is best settled in the definition: the
+  Fixture Editor's **Hazard** tab.
+- **FIX-29** Hazard types from an older show (a warning per type): the show
+  still has a row from the old **Hazard types** list. It works as it did.
+  **Fix** puts what it says (kind, Burst limit, laser safety officer,
+  clearance, notes) on its fixtures, here and at every venue, and takes the
+  row away; nothing gets less protected
+  ([What a hazard's fixture carries](fixture-manager.md#what-a-hazards-fixture-carries)).
 - **FIX-24** An effect on a hazard (a note per cue): an EFX, an RGB
   matrix, an effect look or a chase inside the cue reaches a hazard. A
   hazard takes only its cue's own level, so the effect never drives it:
@@ -259,6 +341,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   next cue. It stays out there too: the spotter keeps holding through it,
   and the cue's **Burst limit** counts the whole span. Set it to **Out** in
   the next cue, or accept it if it is meant.
+- **FIX-31** Moved by hand, but nobody is called (a warning): a curtain set
+  to **Moved by: A person** with no crew station, so its cues call nobody's
+  phone. Choose one in Fixture Properties, or accept it if you call it by
+  voice. See [A curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand).
 - **FIX-19** Loaded gobo missing from a light: a Gobo look named after
   glass you loaded and named in some lights (Gobo Wheels, "Moon") reaches a
   light that has no glass of that name, so that light ignores it. A warning,
@@ -274,7 +360,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   mount, so it follows the deck when the deck moves or grows); a light that
   overhangs an edge with its middle off the deck is told to move clear
   instead. Not flagged: a light clamped to a truss, pipe, tower or hanger,
-  or in a studio group (the structure places it); a light standing on or
+  or in a Stage Group arranged in the Studio (that places it); a light standing on or
   bolted to that deck; a deck with a Clear or Open top (lights go inside
   those on purpose); and a body that only touches or sinks less than 1 in.
   It re-reads a moment after any edit.
@@ -314,11 +400,14 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 
 **Tracking and cues** (the Show Tree)
 
-- **CUE-01** A value from one song still on in a later song. Songs are the
-  song sections of the production's numbering scheme
-  ([Reordering and numbering](show-tree.md#reordering-and-numbering)).
+- **CUE-01** A layer from one song still on in a later song: one line a cue
+  and layer, with all it carries (*Specials: dimmer and colour still on in
+  3.0.1*). Songs are the song sections of the production's numbering scheme
+  ([Reordering and numbering](show-tree.md#reordering-and-numbering)). Where
+  the songs flow, only what played through a whole song untouched
+  ([Songs](#songs-that-flow-songs-that-start-clean)).
 - **CUE-02** The first cue of a song tracks in from the song before: make it
-  a Block cue.
+  a Block cue. Not asked where the songs flow.
 - **CUE-03** A cue that looks exactly like the cue before it: GO changes
   nothing (a note). Cues with sub-cues and focus calls are left alone.
 - **CUE-04** An empty cue (fine in a Block cue called a blackout).
@@ -352,6 +441,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   Each use plays its own, as saved, and a change to one use's fades stays
   that use's. **Fix** makes them one: every use takes the first use's fades
   (one undo step) ([Reusable layers and cues](show-tree.md#reusable-layers-and-cues)).
+- **CUE-19** A loop until GO with a cue in it that waits for GO: the list
+  stops at that cue, and the GO it waits for leaves the loop, so it never
+  goes round. Set the cue to **Auto-follow**
+  ([Tracking](show-tree.md#tracking), *Loop*).
 
 **Hits**
 
@@ -379,7 +472,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **VC-13** A busk look and a cue on the same fixtures: a scene, chaser
   or effect on a Virtual Console button lights fixtures that a cue of a
   cue list lights, so whichever started last wins them. Says which busk
-  look, which cue and which fixtures; Go There opens the cue. A warning,
+  look, which cue and which fixtures; a double-click opens the cue. A warning,
   not a block: light other fixtures, or park the cue list while you busk
   ([Busking or cued](build.md#busking-or-cued)).
 - **VC-09** A VC Cue List still on the old chaser after Import in place: it
@@ -435,8 +528,9 @@ both give the same answer.
   up. A colour set by a palette counts as white, the most it can draw.
 - **PWR-03** Lights on no circuit, once the power is set up.
 - **PWR-05** Light flashing faster than 3 times a second (the
-  photosensitivity guidance): a warning for four lights or more at once, a
-  note for fewer. Accept it with a note that the strobe warning is posted.
+  photosensitivity guidance), by a strobe level or look, or by a Strobe or
+  Dimmer Phaser effect: a warning for four lights or more at once, a note
+  for fewer. Accept it with a note that the strobe warning is posted.
 - **PWR-06** A stage light that ignores Blackout or the Grand Master.
 - **PWR-09** A laser, or a star projector, whose beam or star field can
   reach the audience or eye height. The plot has no audience area, so the
@@ -510,7 +604,7 @@ both give the same answer.
 - **FILE-01** A sound or video outside the show's folder: it works on this
   computer only. File ▸ Collect for Transfer copies it in.
 - **FILE-02** A sound or video that isn't there (blocker).
-- **FILE-03** A definition or script the .qlcc carries that couldn't be read
+- **FILE-03** A definition, script or channel modifier the .qlcc carries that couldn't be read
   or was altered (a warning), or that differs from this computer's (a note).
   Definitions only the show has are normal and stay information.
 - **FILE-08** A video track in Build or Train: its picture plays only in the

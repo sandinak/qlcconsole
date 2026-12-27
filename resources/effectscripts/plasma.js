@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Plasma";
     effect.description = "Smooth shifting 2-D colour fields across the pixel grid";
+    effect.tab         = "Pixels";
     effect.author      = "Demoscene idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.notes = "A flowing plasma computed from each fixture's grid cell. On a matrix it's a 2-D plasma; on a strip it's a hue wave. Scale sets the pattern size, Speed the flow rate. Colours: Rainbow spans the hue wheel; Look palette maps the plasma onto the look's stacked colours.";

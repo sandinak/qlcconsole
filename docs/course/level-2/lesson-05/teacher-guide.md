@@ -149,8 +149,9 @@ idea for stage targets. Why it matters: a look aimed at "Front Rank" keeps
 working when the front rank moves to the apron, because the cue moves the
 target, not the look. If a group asks how to light the same people in a
 different place, show the cue page's **Blocking** row and the Lighting
-Studio's **Blocking ▾** button (banner: *Moving targets in: …*). Not part of
-the hands-on; see the help's Stage Targets ▸ Blocking.
+Studio's **Record Moves in Cue** (orange bar: *RECORDING MOVES IN …*). A drag
+without it moves the target's home in every cue that doesn't move it: the
+usual surprise, and the reason the switch exists. Not part of the hands-on; see the help's Stage Targets ▸ Blocking.
 
 ## Teacher note: props someone holds
 

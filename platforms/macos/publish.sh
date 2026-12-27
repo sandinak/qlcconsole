@@ -37,6 +37,8 @@
 #                HEAD (make perf writes build-perf/guard-result.txt; a
 #                release needs perf=0 on its own commit -- docs/dev/RELEASE.md)
 #   PERF_RESULT= another guard result file than build-perf/guard-result.txt
+#                (a pass in build-perf/guard-result-<host>.txt, from
+#                `make perf-remote HOST=name`, counts as well)
 #   REPLACE=1    the tag (and its release) already exist: delete both and
 #                publish again -- only after the new DMG is built and verified
 #   TITLE=...    the release name (defaults above)
@@ -143,18 +145,19 @@ verify_assets() { # <release-id> <local-sums-or-empty> <name>...
 
 # The "Windows and Linux builds:" line of the notes, from what is attached.
 platforms_line() { # <asset names...>
-  local win="" lin="" a
+  local win="" lin="" a pis
   for a in "$@"; do
     case "$a" in *-win64-setup.exe) win=1 ;; *.AppImage) lin=1 ;; esac
   done
+  pis="Raspberry Pi users can build from source (tag $TAG)."
   if [ -n "$win" ] && [ -n "$lin" ]; then
-    echo "Windows and Linux builds: attached below — the Windows installer is not code-signed (SmartScreen warns on first run); the Linux AppImage is x86_64. Raspberry Pi users can build from source (tag $TAG)."
+    echo "Windows and Linux builds: attached below — the Windows installer is not code-signed (SmartScreen warns on first run); the Linux AppImage is x86_64. $pis"
   elif [ -n "$win" ]; then
-    echo "Windows and Linux builds: the Windows installer is attached below (not code-signed: SmartScreen warns on first run); Linux not attached yet — Linux / Raspberry Pi users can build from source (tag $TAG)."
+    echo "Windows and Linux builds: the Windows installer is attached below (not code-signed: SmartScreen warns on first run); Linux not attached yet. $pis"
   elif [ -n "$lin" ]; then
-    echo "Windows and Linux builds: the Linux AppImage (x86_64) is attached below; Windows not attached yet. Raspberry Pi users can build from source (tag $TAG)."
+    echo "Windows and Linux builds: the Linux AppImage (x86_64) is attached below; Windows not attached yet. $pis"
   else
-    echo "Windows and Linux builds: not attached yet; Linux / Raspberry Pi users can build from source (tag $TAG)."
+    echo "Windows and Linux builds: not attached yet. $pis"
   fi
 }
 
@@ -176,6 +179,14 @@ if [ "${1:-}" = attach ]; then
   shift
   [ $# -gt 0 ] || die "usage: make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe ...\""
   for f in "$@"; do [ -f "$f" ] || die "no such file: $f"; done
+  # The Raspberry Pi package is built and checked with each release but not
+  # published (owner, 2026-12-23; docs/dev/RASPI.md).
+  for f in "$@"; do
+    case "$(basename "$f" | tr 'A-Z' 'a-z')" in
+      *.deb|*linux*arm64*|*linux*aarch64*|*arm64*.appimage|*aarch64*.appimage)
+        die "$(basename "$f"): the Raspberry Pi package is internal, not published (docs/dev/RASPI.md)" ;;
+    esac
+  done
   gh_ready
   rid="$(release_id_for "$TAG")"
   [ -n "$rid" ] || die "no GitHub release for $TAG"
@@ -300,8 +311,12 @@ if [ -n "${PERF_WAIVE:-}" ]; then
   echo "  performance guard WAIVED: $PERF_WAIVE"
 elif grep -q "^perf=0 .*sha=$SHA " "$PERF_RESULT" 2>/dev/null; then
   echo "  performance guard: $(cut -d' ' -f1-3 "$PERF_RESULT") ($(sed -n 's/.*date=//p' "$PERF_RESULT"))"
+elif r=$(grep -l "^perf=0 .*sha=$SHA " build-perf/guard-result-*.txt 2>/dev/null | head -1) && [ -n "$r" ]; then
+  # Another pool Mac's pass on this commit, against its own baseline
+  # (make perf-remote HOST=name): a release need not wait on this Mac.
+  echo "  performance guard: $(cut -d' ' -f1-3 "$r") ($(sed -n 's/.*date=//p' "$r"), $r)"
 else
-  problems+=("no passing performance guard on $REV: run 'make perf' (docs/dev/RELEASE.md step 0)$([ -f "$PERF_RESULT" ] && echo "; $PERF_RESULT says: $(cut -d' ' -f1-3 "$PERF_RESULT")"), or PERF_WAIVE='reason'")
+  problems+=("no passing performance guard on $REV: run 'make perf' (docs/dev/RELEASE.md step 0)$([ -f "$PERF_RESULT" ] && echo "; $PERF_RESULT says: $(cut -d' ' -f1-3 "$PERF_RESULT")" || true), or PERF_WAIVE='reason'")
 fi
 
 if [ ${#problems[@]} -gt 0 ]; then

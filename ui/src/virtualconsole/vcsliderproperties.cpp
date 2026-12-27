@@ -39,6 +39,8 @@
 #include "qlcchannel.h"
 
 #include "inputselectionwidget.h"
+#include "sortmemory.h"
+#include "treefold.h"
 #include "vcsliderproperties.h"
 #include "functionselection.h"
 #include "vcslider.h"
@@ -65,6 +67,7 @@ VCSliderProperties::VCSliderProperties(VCSlider* slider, Doc* doc)
     m_ovrResetSelWidget = NULL;
 
     setupUi(this);
+    TreeFoldButtons::above(m_levelList);
     // Sorting is enabled in the .ui. Inserting the full fixture/channel/capability
     // tree (tens of thousands of nodes on a large rig) with live re-sort is O(n^2)
     // and can hang the dialog for minutes. Build with sorting OFF, then sort once
@@ -198,7 +201,7 @@ VCSliderProperties::VCSliderProperties(VCSlider* slider, Doc* doc)
     levelUpdateFixtures();
     levelUpdateChannelSelections();
     m_levelList->setSortingEnabled(true);
-    m_levelList->sortByColumn(KColumnName, Qt::AscendingOrder);
+    SortMemory::remember(m_levelList, QStringLiteral("sliderLevels"), KColumnName);
     m_levelList->setUpdatesEnabled(true);
 
     connect(m_levelList, SIGNAL(expanded(QModelIndex)),
@@ -460,7 +463,7 @@ void VCSliderProperties::buildGroupMasterPage()
     box->addLayout(form);
     if (groups.isEmpty())
     {
-        QLabel *none = new QLabel(tr("This show has no fixture groups yet: make one in the Fixture Manager."),
+        QLabel *none = new QLabel(tr("This show has no fixture groups yet: make one on the Fixtures tab."),
                                   m_groupMasterBox);
         none->setWordWrap(true);
         box->addWidget(none);

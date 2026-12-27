@@ -140,6 +140,25 @@ bool ArtNetNodeWatch::replyHeard(const QHostAddress &from, const ArtNetNodeInfo 
     return changed;
 }
 
+bool ArtNetNodeWatch::hasHeard(const QHostAddress &target, bool broadcast, quint16 portAddress) const
+{
+    const QString targetText = target.toString();
+    for (auto it = m_nodes.constBegin(); it != m_nodes.constEnd(); ++it)
+    {
+        const NodeState &n = it.value();
+        if (!broadcast)
+        {
+            if (it.key() == target || n.ip == targetText)
+                return true;
+            continue;
+        }
+        for (const PortState &ps : n.ports)
+            if (ps.portAddress == portAddress)
+                return true;
+    }
+    return false;
+}
+
 QList<ArtNetNodeWatch::Issue> ArtNetNodeWatch::issuesFor(const QHostAddress &target,
                                                          bool broadcast,
                                                          quint16 portAddress) const

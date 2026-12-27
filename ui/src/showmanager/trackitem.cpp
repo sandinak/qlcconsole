@@ -311,6 +311,13 @@ void TrackItem::buildContextMenu(QMenu *menu)
              [t]() { t->setSoloSafe(!t->isSoloSafe()); });
         flag(menu, tr("Hold at End (stays up between cues)"), "holdLast", t->isHoldLast(),
              [t]() { t->setHoldLast(!t->isHoldLast()); });
+        /* Disable: plays nothing at all, whatever Mute, Solo or Solo-safe
+           say (bench 12-15 M8: a video kept for cue timing or training).
+           Mute on a video track cuts only its sound. */
+        flag(menu, tr("Disable (plays nothing)"), "trackDisabled", t->isDisabled(),
+             [t]() { t->setDisabled(!t->isDisabled()); })
+            ->setToolTip(m_hasMedia ? tr("Stops this track's video or audio. Mute only cuts the sound.")
+                                    : tr("This track plays nothing until enabled again."));
 
         if (m_hasMedia)
         {
@@ -552,10 +559,22 @@ void TrackItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
     if (!m_hasMedia && m_track != NULL && m_track->getSceneID() != Function::invalidId())
         painter->drawPixmap(TRACK_WIDTH - 33, 5, 24, 24, QIcon(":/scene.png").pixmap(24, 24));
 
+    /* Disabled: the header greyed out, its name struck through -- it plays
+       nothing (the right-click menu's Disable). */
+    const bool disabled = m_track != NULL && m_track->isDisabled();
+    if (disabled)
+    {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(20, 20, 20, 140));
+        painter->drawRect(0, 0, TRACK_WIDTH - 4, TRACK_HEIGHT - 1);
+    }
+
     // Track name (hidden while the inline editor is open).
     if (m_editing == false)
     {
-        painter->setFont(m_font);
+        QFont nameFont = m_font;
+        nameFont.setStrikeOut(disabled);
+        painter->setFont(nameFont);
         // draw shadow
         painter->setPen(QPen(QColor(10, 10, 10, 150), 2));
         painter->drawText(QRect(5, 47, TRACK_WIDTH - 7, 28), Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignBottom, m_name);

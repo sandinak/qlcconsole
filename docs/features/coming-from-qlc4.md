@@ -3,7 +3,7 @@
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
 For someone who already runs shows on QLC+ 4.x and wants to know what
-moving to qlcconsole involves: what stays, what's better, how to move a
+moving to qlcconsole involves: what stays, what's new, how to move a
 show over, how the old ways of working map to the new ones, and how to
 go back.
 
@@ -21,7 +21,7 @@ using it.
 | **Fixture definitions** | The QLC+ library (with QLC+ 4.14.4's new and updated ones), your own definitions, and the fixture editor |
 | **Plugins** | QLC+ 4's input and output plugins (Art-Net, sACN, DMX USB, MIDI, OSC, HID and the rest), plus a WLED output |
 | **Virtual Console** | Every widget, external input on MIDI and OSC, Design and Operate, kiosk mode (**-k**) |
-| **Simple Desk, Show Manager** | Simple Desk as it was; Show Manager is the **Shows** tab, with a few additions ([Shows](shows.md)) |
+| **Simple Desk, Show Manager** | Simple Desk, now over everything but safety, Park included ([Simple Desk wins](other-improvements.md#simple-desk-wins)); Show Manager is the **Shows** tab, with a few additions ([Shows](shows.md)) |
 | **Web access** | The same pages, started with **-w** (but see [What's different](#whats-different-or-not-here)) |
 | **The QLC+ tabs** | The **Classic QLC+** view: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs, in QLC+'s order, names and toolbars |
 
@@ -36,7 +36,7 @@ using it.
 A view only shows and hides tabs; the show is the same in each. See
 [Views](getting-started.md#views).
 
-## What you'll notice that's better
+## What you'll notice that's new
 
 All of it is optional. A show built the QLC+ way keeps working without
 any of it.
@@ -57,7 +57,7 @@ any of it.
 | **The footer** | Ready / Not ready, with each problem and its fix; the Grand Master, speed masters, what GO plays next | [Readiness footer](other-improvements.md#readiness-footer) |
 | **Files** | Autosave and recovery; **.qlcc** shows carry their own fixture definitions and scripts; safe saving in cloud folders; **Collect for Transfer** | [Show files](getting-started.md#show-files) |
 | **Sturdier** | Fuzzing (show files, fixture definitions, input profiles, Art-Net and RDM packets) and ASan, UBSan and ThreadSanitizer runs, with what they found fixed; malformed network packets dropped; a damaged show says so and is never saved over; a security review of web access and scripts | [Security](troubleshooting.md#security) |
-| **Measured speed** | How much one computer drives, measured: about 80 universes on a Raspberry Pi 5, 256 on a Linux i7, 768 on an Apple M4 | [Choosing a computer](getting-started.md#choosing-a-computer) |
+| **Measured speed** | How much one computer drives, measured: about 100 universes on a Raspberry Pi 5, 256 on a Linux i7, 768 on an Apple M4 (engine, test load) | [Choosing a computer](getting-started.md#choosing-a-computer) |
 | **Packaging** | Qt 6; a signed and notarized universal Mac app; Windows installer and Linux AppImage; updates that install at quit, never during a show | [Software updates](updates.md) |
 
 ## Moving over, step by step
@@ -120,6 +120,32 @@ was: nothing is converted, it plays as before, and **Save** writes the
   file, after the save, with how many of each and **Save as .qlcc…** to
   keep a full copy (or **Don't ask again for this show**). See
   [Saving for QLC+ 4](getting-started.md#saving-for-qlc-4).
+
+#### What changed, in five steps
+
+Saving a .qxw as a .qlcc keeps you in the Classic QLC+ view. A line above
+the tabs says the .qxw stays as it was, and offers **Switch to the
+qlcconsole View** or **Stay in Classic QLC+**.
+
+The first time you switch, five short steps show what is different. Each
+one opens the tab it is about:
+
+1. **Your show is all here**: its fixtures, groups and functions, and the
+   fixture definitions the .qlcc carries. Those are the ones that don't
+   come with the app.
+2. **New tab names**: Inputs/Outputs is Connections, and Shows is Timeline.
+   Functions and Simple Desk are in the **Window** menu.
+3. **Fixture groups** work the same and have a new icon. **Stage Groups**
+   are new: they place things together on the plot.
+4. **Cue lists** live in the Show Tree, and which of your chasers can
+   become one.
+5. **Run** and GO, and the way back to Classic.
+
+They change nothing in the show. **Done** takes you back to the tab you
+started from. **Skip** puts them away and leaves you on the tab you're on.
+They show once on a computer. **Show What Changed** at the top of this page, in the
+app's Help, shows them again. They only show in Design, with no cue list
+running, and not with **View ▸ Tips** off.
 
 To start every new show in Classic too: **Settings ▸ General ▸ Start new
 shows in the Classic view**.
@@ -193,7 +219,7 @@ Every left-hand column still works, in the Classic QLC+ view.
   top bar (or the footer), and are in the **Control** menu too.
 - **Shortcuts.** GO is ⌘↩, Stop all ⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux), Design / Operate ⌘F12; plain
   Esc never stops playback. The VC button matrix and animation keys are
-  ⇧⌘G and ⇧⌘N, and a new VC slider is ⇧⌘U (⇧⌘S is Save As). See
+  ⇧⌘G and ⇧⌘E, and a new VC slider is ⇧⌘U (⇧⌘S is Save As). See
   [Keyboard and mouse](shortcuts.md).
 - **Web access is safer by default.** **-w** answers on this computer
   only, where QLC+ 4 answered on every network. Add **--web-bind** to

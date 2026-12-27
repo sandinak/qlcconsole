@@ -65,7 +65,7 @@ class Doc;
  * Two owners are this computer's, not the show's, and are asked only for
  * one control at a time (owners(), never collisions()): a game pad's
  * buttons and triggers are its Run map (Pad: "Cross is GO with L2 held on
- * the pad"; RT fires hits by their place), and a computer key the app
+ * the pad"; hits have their own buttons, RT held), and a computer key the app
  * already uses (Keyboard). Neither can be moved.
  *
  * Reads the models live and keeps nothing (GUI thread only).
@@ -265,7 +265,7 @@ public:
 
     /** What a game pad's control @a role (GamepadRole::Role) does on the
      *  pad, in @a family's words (PadNames::Family): "GO with L2 held",
-     *  "the arm, with R1", "the armed hit (hits fire by their place)". */
+     *  "the arm, with R1", "the hit buttons, held with A, B, X, Y or the D-pad". */
     static QString padJob(int role, int family);
 
     /** One job a control has now, for a person (jobsFor()). */

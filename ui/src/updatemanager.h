@@ -51,6 +51,11 @@ class Doc;
  * new app; it is then put in place when the person quits -- or restarts
  * from the dialog -- and never while the show is running
  * (UpdateInstaller::safeToInstall()).
+ *
+ * The show hold (Settings > Software Update, UpdateChecker::isHeld()):
+ * between its dates no background check, no download and no install; an
+ * update found by hand or staged before the hold waits, and the chip says
+ * until when.
  */
 class QLC_UI_EXPORT UpdateManager : public QObject
 {
@@ -109,7 +114,8 @@ public:
     void checkNow();
     void showDialog();
 
-    /** Download, verify and (macOS) stage the update. */
+    /** Download, verify and (macOS) stage the update. Nothing during the
+     *  show hold (UpdateChecker::isHeld()). */
     void install();
     /** Don't offer this release again (a newer one still is). */
     void skipVersion();

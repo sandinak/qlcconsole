@@ -43,6 +43,8 @@ class Doc;
  * Built on the App's own actions: the same shortcuts, the same slots, the
  * same Control menu entries. Only the buttons are new.
  */
+class QMenu;
+
 class ShowControls final : public QToolBar
 {
     Q_OBJECT
@@ -61,6 +63,9 @@ public:
     /** The mode button's own widget, placed beside this bar (by the top
      *  bar, or the status bar) */
     QWidget *modeSwitch() const { return m_modeSwitch; }
+    /** The mode button's ▾: Design, Rehearsal, Operate (REHEARSAL_MODE.md
+     *  B). A click on the button itself still goes to the other side. */
+    void setModeMenu(QMenu *menu);
 
     /** App::TabLabelMode: icons and words, icons only or words only.
      *  Stop, Blackout and Blind are icons either way. */

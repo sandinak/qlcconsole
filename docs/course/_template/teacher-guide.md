@@ -28,6 +28,10 @@ Students can:
 - [ ] On the projector: the start file open, Show Tree tab, **View → Rig
   Overview** beside it.
 - [ ] Print the [handout](handout.md) and the [exit ticket](exit-ticket.md).
+- [ ] The start file opens at this lesson's level (the footer says
+  **STUDENT** for Levels 0 to 2 and 3.8, 3.9). A step the level greys
+  says so when clicked: unlock with your PIN from the TEACHING chip, or
+  hand out a Standard copy ([what each level allows](../../features/teaching.md#what-each-level-lets-a-class-do)).
 
 ## Vocabulary (introduce in this order)
 

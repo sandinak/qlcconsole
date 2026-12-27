@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/leaveoperate.h"
 #include <QDir>
 #include <QTabWidget>
 #include <QTabBar>
@@ -43,10 +44,16 @@
 #include <memory>
 
 #include "mainbar_test.h"
+#include "showfunction.h"
 #include "showtreecontroller.h"
+#include "track.h"
+#include "structurestudioview.h"
+#include "onview.h"
+#include "monitor.h"
 #include "blindeffects.h"
 #include "functionparent.h"
 #include "showcontrol.h"
+#include "controlmap.h"
 #include "mastertimer.h"
 #include "chaserstep.h"
 #include "universe.h"
@@ -71,6 +78,7 @@
 #define protected public
 #include "app.h"
 #include "appsettings.h"
+#include "cuerunner.h"
 #include "mainbar.h"
 #include "blindstyle.h"
 #include "doc.h"
@@ -89,6 +97,8 @@
 #include "vcframe.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "jumpsearch.h"
+#include "show.h"
 
 /* The mode button follows the mode: a click switches only when it is not
    there already (what the two halves did by their names). */
@@ -97,7 +107,11 @@ static void goMode(ShowControls *sc, Doc::Mode want)
     QToolButton *b = sc->modeButton();
     const bool inOperate = b->text() == QStringLiteral("Operate");
     if (inOperate != (want == Doc::Operate))
+    {
+        if (want == Doc::Design)
+            answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         b->click();
+    }
 }
 
 #undef protected
@@ -432,6 +446,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QVERIFY(modeBtn->isChecked());
         QVERIFY(modeBtn->toolTip().contains(QStringLiteral("Design")));   // where a click goes
         QVERIFY(modeBtn->toolTip().contains(QKeySequence("CTRL+F12").toString(QKeySequence::NativeText)));
+        answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         modeBtn->click();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -440,6 +455,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Operate);
         QCOMPARE(modeBtn->text(), QStringLiteral("Operate"));
+        answerLeaveOperate();
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -462,6 +478,26 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
 /* The one Design / Operate button: a click goes to the other mode, both
    ways, and the guards are the action's -- a show locked in Operate with a
    PIN asks it on the way back to Design, and a wrong one stays. */
+void MainBar_Test::aBoardsShiftedModeKeyLeavesOperateWithoutAsking()
+{
+    Doc *doc = m_app->doc();
+    ShowControls *sc = m_app->m_showControls;
+    sc->modeButton()->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    // Armed to stay if a question comes: none must come.
+    QString asked;
+    answerLeaveOperate(false, &asked);
+    emit doc->controlMap()->modeSwitchAsked(false);
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QVERIFY2(asked.isEmpty(), qPrintable(asked));
+    // And back into Operate from the board, as the button does.
+    emit doc->controlMap()->modeSwitchAsked(true);
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    answerLeaveOperate(true);
+    sc->modeButton()->click();
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+}
+
 void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
 {
     ShowControls *sc = m_app->m_showControls;
@@ -476,7 +512,17 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     b->click();
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(b->text(), QStringLiteral("Operate"));
+    // Bench XT25: leaving Operate asks, even with nothing running; staying is the default.
+    QString asked;
+    answerLeaveOperate(false, &asked);
     b->click();
+    QVERIFY2(asked.contains(QStringLiteral("Go back to Design")), qPrintable(asked));
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(b->text(), QStringLiteral("Operate"));
+    asked.clear();
+    answerLeaveOperate(true, &asked);
+    b->click();
+    QVERIFY(!asked.isEmpty());
     QCOMPARE(doc->mode(), Doc::Design);
     QCOMPARE(b->text(), QStringLiteral("Design"));
 
@@ -495,11 +541,13 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     auto cleanup = qScopeGuard([this]() {
         ShowSettingsDialog::setTestMode(false);
         ShowSettingsDialog::testAnswers().clear();
+        m_app->doc()->operateSettings()->setLockDesign(false);
         m_app->doc()->operateSettings()->setPin(QString());     // always: a PIN left behind asks in every later test
         if (m_app->doc()->mode() == Doc::Operate)
             m_app->slotModeDesign();
     });
     doc->operateSettings()->setPin("2468");
+    doc->operateSettings()->setLockDesign(true);
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     ShowSettingsDialog::testAnswers() = { "1111" };
@@ -657,6 +705,67 @@ void MainBar_Test::leavingBlindRestoresTheFooter()
     restored("view + remote off");
 
     doc->setMode(Doc::Design);
+}
+
+void MainBar_Test::runsOwnWindowHasTheModeAndBlindChips()
+{
+    Doc *doc = m_app->doc();
+    ShowControls *sc = m_app->m_showControls;
+    QCOMPARE(doc->mode(), Doc::Design);
+    showTab(QStringLiteral("Run"));
+    QWidget *page = m_app->m_tab->currentWidget();
+    m_app->slotDetachContext(m_app->m_tab->currentIndex());
+    QCoreApplication::processEvents();
+    QVERIFY(page->window() != m_app);
+    page->window()->resize(1200, 640);
+    CueRunner *run = page->findChild<CueRunner *>();
+    if (run == nullptr)
+        run = qobject_cast<CueRunner *>(page);
+    QVERIFY(run != nullptr);
+    QLabel *chip = run->findChild<QLabel *>(QStringLiteral("crMode"));
+    QLabel *blind = run->findChild<QLabel *>(QStringLiteral("crBlind"));
+    QVERIFY(chip != nullptr && blind != nullptr);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&](const char *name) {
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        run->refresh();
+        QTest::qWait(150);
+        page->window()->grab().save(QStringLiteral("%1/%2.png").arg(dir, QLatin1String(name)));
+    };
+    QTRY_COMPARE(run->modeText(), QStringLiteral("DESIGN"));
+    shot("run-design");
+
+    // Design's Blind, by the top bar: here too, and off again from here.
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QStringLiteral("BLIND, RIG MUTED"));
+    shot("run-design-blind");
+    QTest::mouseClick(blind, Qt::LeftButton);
+    QTRY_VERIFY(!doc->inputOutputMap()->outputInhibited());
+    QTRY_COMPARE(run->blindText(), QString());
+    QVERIFY(!sc->blindButton()->isChecked());
+
+    // DESIGN clicks to Operate, LIVE back, with the top bar's question.
+    QTest::mouseClick(chip, Qt::LeftButton);
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    QTRY_COMPARE(run->modeText(), QStringLiteral("LIVE"));
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QStringLiteral("BLIND, GO IS LIVE"));
+    shot("run-operate-blind");
+    page->window()->resize(760, 640);
+    QTest::qWait(150);
+    shot("run-operate-blind-narrow");
+    page->window()->resize(1200, 640);
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QString());
+    answerLeaveOperate();
+    QTest::mouseClick(chip, Qt::LeftButton);
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QTRY_COMPARE(run->modeText(), QStringLiteral("DESIGN"));
+
+    page->window()->close();
+    QCoreApplication::processEvents();
 }
 
 /* docs/design/LIVE_BLIND.md. Design: Blind mutes the rig. Into Operate
@@ -1700,6 +1809,124 @@ void MainBar_Test::theFooterNamesTheCurrentProduction()
     QVERIFY2(footer->text().startsWith(QString("Next:")), qPrintable(footer->text()));
 }
 
+/* The owner, 2026-12-23: "misleading in design .. we have the cue at the
+   first .. but the view is something else". Read off the pixels: the
+   footer's Next greys and comes back, and the Rig Overview's corner has
+   the tag. */
+void MainBar_Test::theFootersNextIsGreyWhenAnotherCueIsOnView()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ShowControls *sc = m_app->m_showControls;
+    const quint32 prod = st->addProduction("Grey P");
+    auto tidy = qScopeGuard([this, doc, st, prod]() {
+        doc->showControl()->execute({ ShowControl::Stop, QString(), QString() });
+        st->stopPreview();
+        st->setCurrentProduction(ShowTree::invalidId());
+        st->removeProduction(prod);
+        removeAddedFunctionsAndFixtures();
+    });
+    const quint32 list = st->addCueList(prod, "Act 1", ShowTree::ListMode::Tracking);
+    const quint32 setup = st->addCue(list, -1, "Setup");
+    const quint32 solo = st->addCue(list, 0, "Solo Start");
+    QVERIFY(st->setCurrentProduction(prod));
+
+    QToolButton *footer = m_app->m_statusStandby;
+    auto words = [this, footer]() {     // how strongly its words read
+        m_app->slotUpdateStandby();
+        QCoreApplication::processEvents();
+        double best = 0;
+        background(footer->grab().toImage(), &best);
+        return best;
+    };
+    st->stopPreview();
+    const double plain = words();
+    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
+
+    st->pickCue(solo);
+    const double grey = words();
+    QVERIFY2(grey < plain * 0.6, qPrintable(QString("%1 %2").arg(grey).arg(plain)));
+    QVERIFY2(grey >= 4.4, qPrintable(QString::number(grey)));       // still readable
+    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
+    QVERIFY2(footer->toolTip().startsWith("Grey:") && footer->toolTip().contains("Solo Start"),
+             qPrintable(footer->toolTip()));
+
+    // The rig pictures' corners say the same cue, over the picture.
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    mon->showStageOverview();
+    QCoreApplication::processEvents();
+    StructureStudioView *rig = mon->stageOverviewView();
+    QVERIFY(rig != nullptr && rig->onViewTag() != nullptr);
+    OnViewTag *corner = rig->onViewTag();
+    QVERIFY(corner->isVisible());
+    QVERIFY2(corner->text().startsWith("PREVIEW") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
+    QVERIFY(rig->rect().contains(corner->geometry()));
+    QVERIFY(corner->geometry().right() < rig->width() / 2);
+    double read = 0;
+    background(rig->grab(corner->geometry()).toImage(), &read);
+    QVERIFY2(read >= 4.5, qPrintable(QString::number(read)));
+    OnViewTag *plot = mon->findChild<OnViewTag *>();
+    QVERIFY(plot != nullptr);
+    plot->refresh();
+    // Its Live turned off, the picture follows no cue: it says so.
+    rig->setLiveValues(false);
+    QVERIFY2(corner->text().startsWith("Live is off"), qPrintable(corner->text()));
+    rig->setLiveValues(true);
+    QVERIFY(corner->text().contains("Solo Start"));
+
+    // The cue GO plays next picked: plain again, and so with none picked.
+    st->pickCue(setup);
+    QVERIFY(words() > plain * 0.95);
+    QVERIFY(!footer->toolTip().startsWith("Grey:"));
+
+    // Operate: never grey, whatever is selected or seen blind.
+    st->pickCue(solo);
+    goMode(sc, Doc::Operate);
+    QCOMPARE(doc->mode(), Doc::Operate);
+    st->previewCue(solo);
+    QVERIFY(words() > plain * 0.95);
+    sc->blindButton()->click();
+    QVERIFY(m_app->blindView());
+    corner->refresh();
+    QVERIFY2(corner->text().startsWith("BLIND") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
+    words();
+    QVERIFY(!footer->toolTip().startsWith("Grey:"));
+    sc->blindButton()->click();
+    goMode(sc, Doc::Design);
+    rig->window()->close();
+
+    // The Timeline playing: its show, and where it is.
+    st->stopPreview();
+    Show *song = new Show(doc);
+    song->setName("Song 1");
+    doc->addFunction(song);
+    m_addedFunctions << song->id();
+    // A minute long: an empty show ends as it starts.
+    Scene *wash = new Scene(doc);
+    wash->setName("Wash");
+    doc->addFunction(wash);
+    m_addedFunctions << wash->id();
+    Track *track = new Track(wash->id(), song);
+    song->addTrack(track);
+    ShowFunction *item = track->createShowFunction(wash->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    song->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(OnView::now(doc).text().startsWith("LIVE \u00b7 Timeline Song 1 0:0"), 5000);
+    song->stop(FunctionParent::master());
+    QTRY_COMPARE_WITH_TIMEOUT(OnView::now(doc).text(), QString("Nothing playing"), 5000);
+
+    // Pictures of it, when asked for.
+    const QString dir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!dir.isEmpty())
+    {
+        st->pickCue(solo);
+        words();
+        m_app->grab().save(dir + "/footer-next-grey.png");
+    }
+}
+
 void MainBar_Test::theFooterGrandMasterDimsTheRig()
 {
     auto tidy = qScopeGuard([this]() {
@@ -2026,7 +2253,9 @@ void MainBar_Test::theShowTreesHintIsNeverFolded()
     QCoreApplication::processEvents();
 }
 
-void MainBar_Test::operateModeStillHidesTheConsolesTools()
+/* In Operate the console's Design tools leave the bar and its search stays;
+   its place in the bar and at home is as in Design. */
+void MainBar_Test::operateModeLeavesTheConsolesSearch()
 {
     showTab(QStringLiteral("Virtual Console"));
     QWidget *tools = MainBar::tabTools(VirtualConsole::instance());
@@ -2034,14 +2263,19 @@ void MainBar_Test::operateModeStillHidesTheConsolesTools()
     QVERIFY(tools->isVisible());
     m_app->doc()->setMode(Doc::Operate);
     QCoreApplication::processEvents();
-    QVERIFY(!tools->isVisible());
+    QToolBar *bar = qobject_cast<QToolBar *>(tools);
+    QVERIFY(bar != nullptr);
+    QCOMPARE(m_app->m_mainBar->hostedTools(), tools);
+    QCOMPARE(int(bar->actions().size()), 1);
+    QVERIFY(VirtualConsole::instance()->searchBox()->isVisible());
     QVERIFY(m_app->m_showControls->isVisible());
     QVERIFY(m_app->m_showControls->modeButton()->isChecked());
-    // Hidden it goes home, and hidden it stays there.
+    // It goes home with its tab.
     showTab(QStringLiteral("Run"));
     QVERIFY(VirtualConsole::instance()->isAncestorOf(tools));
-    QVERIFY(tools->isHidden());
+    QVERIFY(!VirtualConsole::instance()->searchBox()->isVisible());
     m_app->doc()->setMode(Doc::Design);
+    QVERIFY(bar->actions().size() > 1);
     showTab(QStringLiteral("Virtual Console"));
     QVERIFY(tools->isVisible());
 }

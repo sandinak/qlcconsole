@@ -20,6 +20,7 @@
 */
 
 #include <QtTest>
+#include <QCryptographicHash>
 #include <QBuffer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,6 +30,7 @@
 #include <QRegularExpression>
 
 #include "showreview_test.h"
+#include "../common/resource_paths.h"
 #include "showreviewcli.h"
 #include "audioplugincache.h"
 #include "teachingsettings.h"
@@ -59,12 +61,16 @@
 #include "fixture.h"
 #include "qlcfile.h"
 #include "scene.h"
+#include "cueoutput.h"
 #include "show.h"
 #include "track.h"
 #include "video.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
+#include "crewcalls.h"
 #include "doc.h"
+
+#include "../common/resource_paths.h"
 #include "movespeed.h"
 #include "stagetarget.h"
 #include "gobolibrary.h"
@@ -341,7 +347,7 @@ void ShowReview_Test::howToFixCoversEveryCheck()
         f.jump.clear();
         QVERIFY2(ShowReview::fixKind(f) != ReviewFinding::GoThere || ShowReview::hasHowToFix(c.id), qPrintable(c.id));
     }
-    for (const char *safety : { "FIX-21", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
+    for (const char *safety : { "FIX-21", "FIX-26", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
     {
         ReviewFinding f;
         f.check = QString::fromLatin1(safety);
@@ -462,6 +468,55 @@ void ShowReview_Test::fix01()
     const ReviewFinding f = findings("FIX-01").first();
     QCOMPARE(f.severity, ReviewFinding::Blocker);
     QVERIFY(f.message.contains("Nobody Warmdance XL"));
+    QCOMPARE(f.targets, QStringList() << "fx:7");
+}
+
+/* The show carries an older LM70 than the library's: which lights, and what
+   updating changes (FixtureDefUpdates_Test has the rest). */
+void ShowReview_Test::fix03()
+{
+    QVERIFY(quiet("FIX-03"));
+    const QString path = QDir(INTERNAL_FIXTUREDIR).absoluteFilePath("Betopper/Betopper-LM70.qxf");
+    QVERIFY(m_doc->fixtureDefCache()->loadQXF(path, false));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray old = file.readAll();
+    old.replace("5.0.0 Beta 3", "4.14.4").replace("SpeedPanTiltSlowFast", "SpeedPanTiltFastSlow");
+    const QString sha = QString::fromLatin1(QCryptographicHash::hash(old, QCryptographicHash::Sha256).toHex());
+    QXmlStreamReader r(QStringLiteral("<Embedded><FixtureDefinition Manufacturer=\"Betopper\" Model=\"LM70\" "
+                                      "File=\"Betopper-LM70.qxf\" SHA256=\"%1\"><![CDATA[%2]]></FixtureDefinition></Embedded>")
+                           .arg(sha, QString::fromUtf8(old)));
+    while (!r.atEnd() && !(r.isStartElement() && r.name() == KXMLShowEmbedded))
+        r.readNext();
+    QVERIFY(m_doc->showEmbedding()->loadXML(r));
+    m_doc->showEmbedding()->apply();
+    QVERIFY(quiet("FIX-03"));               // carried, but no light uses it
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Betopper", "LM70");
+    QVERIFY(def != nullptr && def->mode("9 Channel") != nullptr);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName("Mover 1");
+    fx->setFixtureDefinition(def, def->mode("9 Channel"));
+    QVERIFY(m_doc->addFixture(fx));
+    QVERIFY(fires("FIX-03"));
+    const ReviewFinding f = findings("FIX-03").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("Mover 1") && f.message.contains("Speed: now slow to fast"), qPrintable(f.message));
+    QCOMPARE(f.jump, QString("status:embedded.differ"));
+}
+
+void ShowReview_Test::fix30()
+{
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-30"));
+    QVERIFY(loadFixtureXml(m_doc,
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+        "<ID>7</ID><Name>LM70 #1</Name><Universe>0</Universe><Address>100</Address><Channels>3</Channels>"
+        "<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/></Fixture>"));
+    QVERIFY(fires("FIX-30"));
+    const ReviewFinding f = findings("FIX-30").first();
+    QCOMPARE(f.severity, ReviewFinding::Blocker);
+    QVERIFY2(f.message.contains("'LED-No Strobe'") && f.message.contains("LM70 #1 channel 3"),
+             qPrintable(f.message));
     QCOMPARE(f.targets, QStringList() << "fx:7");
 }
 
@@ -1161,6 +1216,42 @@ void ShowReview_Test::pwr05()
     QVERIFY(quiet("PWR-05"));
 }
 
+/* An effect that flashes them is flagged as a level or a strobe look is:
+   by the speed it plays at, and not for a flash or three. */
+void ShowReview_Test::pwr05Effects()
+{
+    Scene *s = new Scene(m_doc);
+    s->setName("Hit");
+    for (int i = 0; i < 4; ++i)
+        s->addFixture(mover(QStringLiteral("Spot %1").arg(i + 1), quint32(i * 10))->id());
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
+    fx->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT "effectscripts/strobe.js"));
+    QVERIFY(m_doc->addPalette(fx));
+    s->addPalette(fx->id());
+    m_doc->addFunction(s);
+    QVERIFY(quiet("PWR-05"));                           // it starts at 3 a second
+    fx->setEffectParamValue("rate", 6);
+    QVERIFY(fires("PWR-05"));
+    QCOMPARE(findings("PWR-05").size(), 1);
+    const ReviewFinding six = findings("PWR-05").first();
+    QCOMPARE(six.severity, ReviewFinding::Warning);
+    fx->setEffectParamValue("rate", 8);                 // faster: what was accepted reopens
+    QCOMPARE(findings("PWR-05").first().targets, six.targets);
+    QVERIFY(findings("PWR-05").first().fingerprint != six.fingerprint);
+    fx->setEffectParamValue("__runs", 1);               // one flash
+    QVERIFY(quiet("PWR-05"));
+    fx->setEffectParamValue("__runs", 10);
+    QVERIFY(fires("PWR-05"));
+    // The Strobe preset is a Dimmer Phaser; a Breathe is one too.
+    fx->setEffectParamValues({ { "waveform", 4 }, { "rate", 8 } });
+    fx->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT "effectscripts/dimmer-phaser.js"));
+    QVERIFY(fires("PWR-05"));
+    fx->setEffectParamValues({ { "waveform", 0 }, { "rate", 0.5 } });
+    QVERIFY(quiet("PWR-05"));
+    fx->setEffectParamValue("__ownRate", 10);           // half a cycle, ten times as fast
+    QVERIFY(fires("PWR-05"));
+}
+
 void ShowReview_Test::pwr06()
 {
     Fixture *a = par("Par 1", 0);
@@ -1201,6 +1292,129 @@ void ShowReview_Test::fix20fix21()
     rp.laserClass = 2;                      // Class 2: a light anyway
     m_doc->monitorProperties()->setFixtureRigProps(laser->id(), rp);
     QVERIFY(quiet("FIX-21"));
+
+    // FIX-27, FIX-28: a hazard by its definition, its channels marked or not.
+    QVERIFY(quiet("FIX-27"));               // a light
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(fires("FIX-27"));
+    QVERIFY(quiet("FIX-28"));
+    for (const QLCChannel *ch : wash->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-27"));
+    QVERIFY(fires("FIX-28"));               // on at every value
+    wash->fixtureDef()->setHazardMarks(HazardMarks());
+}
+
+void ShowReview_Test::aLaserThatMayNotBeHeldOff()
+{
+    const QDir lib(QStringLiteral(INTERNAL_FIXTUREDIR));
+    auto add = [&](const QString &file, const QString &mode, quint32 address) -> Fixture * {
+        QLCFixtureDef *def = new QLCFixtureDef;
+        if (def->loadXML(lib.filePath(file)) != QFile::NoError || def->mode(mode) == nullptr)
+            return nullptr;
+        m_doc->fixtureDefCache()->addFixtureDef(def);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(def->model());
+        fx->setFixtureDefinition(def, def->mode(mode));
+        fx->setUniverse(0);
+        fx->setAddress(address);
+        return m_doc->addFixture(fx) ? fx : nullptr;
+    };
+    auto setClass = [&](Fixture *fx, int cls) {
+        FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(fx->id());
+        rp.laserClass = cls;
+        m_doc->monitorProperties()->setFixtureRigProps(fx->id(), rp);
+    };
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-26"));
+
+    // "Laser off" at 0: held dark, whatever its class (none is FIX-27's).
+    Fixture *cs = add("Laserworld/Laserworld-CS-1000RGB.qxf", "CS-1000RGB", 20);
+    QVERIFY(cs != nullptr);
+    QVERIFY(FixtureRest::laserDarkAtZero(cs));
+    QVERIFY(FixtureRest::isHazard(cs));
+    QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-27"));
+    setClass(cs, 4);
+    QVERIFY(quiet("FIX-26"));
+
+    // Its maker's manual lists no off value: said with a class and without.
+    Fixture *dual = add("Chauvet/Chauvet-Scorpion-Dual.qxf", "10-Channel", 60);
+    QVERIFY(dual != nullptr);
+    QVERIFY(!FixtureRest::laserDarkAtZero(dual));
+    QVERIFY(fires("FIX-26"));
+    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
+    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
+    setClass(dual, 3);
+    QCOMPARE(findings("FIX-26").size(), 1);
+    // Every channel marked by somebody: FIX-28 says it, once.
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    for (const QLCChannel *ch : dual->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    dual->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-28"));
+
+    // The library's: which have no off value the app can see.
+    QStringList none;
+    for (const QString &maker : lib.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        for (const QFileInfo &fi : QDir(lib.filePath(maker)).entryInfoList({ "*.qxf" }, QDir::Files))
+        {
+            QLCFixtureDef def;
+            if (def.loadXML(fi.filePath()) != QFile::NoError || def.type() != QLCFixtureDef::Laser)
+                continue;
+            for (QLCFixtureMode *mode : def.modes())
+            {
+                Fixture fx(m_doc);
+                fx.setFixtureDefinition(&def, mode);
+                if (!FixtureRest::laserDarkAtZero(&fx))
+                    none << fi.completeBaseName() + ": " + mode->name();
+                fx.setFixtureDefinition(nullptr, nullptr);
+            }
+        }
+    none.sort();
+    qInfo().noquote() << none.join("\n");
+    for (const char *must : { "Chauvet-Scorpion-Dual: 10-Channel", "Chauvet-Scorpion-Dual-RGB: 10-Channel",
+                              "Laserworld-PRO-730RGB: Normal", "Ghost-Green-30: 4 Channel" })
+        QVERIFY2(none.contains(QLatin1String(must)), must);
+    QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
+}
+
+void ShowReview_Test::fix31()
+{
+    Fixture *drape = dimmer("Main drape", 40);
+    drape->setBehaviourSetting(Fixture::MachineryBehaviour);
+    Scene *open = new Scene(m_doc);
+    open->setValue(drape->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "Main");
+    const quint32 cue = st->addCue(list, -1, "Curtain");
+    ShowTree::Target layer;
+    layer.function = open->id();
+    QVERIFY(st->addLayer(cue, layer) != ShowTree::invalidId());
+    QVERIFY(quiet("FIX-31"));               // a motor's
+    drape->setMovedByPerson(true);
+    QVERIFY(fires("FIX-31"));
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    QVERIFY(quiet("FIX-31"));
+    QVERIFY(m_doc->crewCalls()->removeStation(rail));
+    QVERIFY(fires("FIX-31"));               // the station went
 }
 
 void ShowReview_Test::fix22fix23()
@@ -1213,6 +1427,20 @@ void ShowReview_Test::fix22fix23()
     QVERIFY(fires("FIX-23"));
     QCOMPARE(findings("FIX-23").first().severity, ReviewFinding::Note);
     QVERIFY(findings("FIX-23").first().message.contains(QStringLiteral("Hazard — Burst")));
+
+    // FIX-29: a hazard type row an older show still has, gone once moved.
+    Fixture *sparks = mover("Spark box", 60);
+    QVERIFY(quiet("FIX-29"));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(sparks);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(fires("FIX-29"));
+    QCOMPARE(findings("FIX-29").first().severity, ReviewFinding::Warning);
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    QVERIFY(quiet("FIX-29"));
+    QVERIFY(FixtureRest::isHazard(sparks));
+    m_doc->deleteFixture(sparks->id());
+    k->rebuild();
     Scene *s = new Scene(m_doc);
     s->setName(QStringLiteral("Blast"));
     s->setValue(jet->id(), 0, 255);
@@ -1300,10 +1528,16 @@ void ShowReview_Test::fix22SpotterLists()
     // Nobody: it never fires.
     QVERIFY(k->setSpottersOf(jet->id(), {}));
     now = got();
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet, but it has no spotter: it never "
-                                                          "fires.*@hazards$"))).size() == 1,
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:NO SPOTTER on CO2 jet: it never fires.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
+    // No cue uses it: still an error. The Board operator ticked is a spotter: none.
+    QVERIFY(m_doc->deleteFunction(s->id()));
+    k->rebuild();
+    QVERIFY(k->hazardsCued().isEmpty());
+    QCOMPARE(got().filter(QStringLiteral("2:NO SPOTTER on CO2 jet")).size(), 1);
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator }));
+    QVERIFY(got().filter(QStringLiteral("NO SPOTTER")).isEmpty());
 }
 
 /****************************************************************************
@@ -1507,6 +1741,21 @@ void ShowReview_Test::pal05()
     g->resignFixture(a->id());              // a group now empty
     QVERIFY(fires("PAL-05"));
     QVERIFY(findings("PAL-05").first().message.contains("empty"));
+
+    // A Stage Group with no light in it any more.
+    g->assignFixture(a->id());
+    QVERIFY(quiet("PAL-05"));
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->createGroup(5, "Balcony", MonitorProperties::defaultLayerId);
+    props->setFixturePosition(a->id(), 0, 0, QVector3D(1000, 3000, 0));
+    props->setFixtureGroup(a->id(), 5);
+    Target stage;
+    stage.sets = { st->pickStageGroup(5) };
+    st->addLayer(cue, stage);
+    QVERIFY(quiet("PAL-05"));
+    props->setFixtureGroup(a->id(), 0);
+    QTRY_VERIFY(fires("PAL-05"));
+    QVERIFY(findings("PAL-05").first().message.contains("Balcony"));
 }
 
 /****************************************************************************
@@ -1561,6 +1810,175 @@ void ShowReview_Test::cue02()
     QCOMPARE(findings("CUE-02").first().targets, QStringList() << QStringLiteral("list:%1/cue:%2").arg(lid).arg(c2));
     QVERIFY(st->setCueMode(c2, CueMode::Block));
     QVERIFY(quiet("CUE-02"));
+}
+
+namespace
+{
+/* Five songs of two cues, the wash and the special set in the first and never touched again. */
+struct FiveSongs { quint32 list = 0, layer = 0; QList<quint32> tops; };
+}
+
+/* His flowing show, 2026-12-23: looks track over the songs on purpose. The
+   show itself says so (most songs start with something carried over); there
+   only light left on through a whole song is listed, and CUE-02 not at all. */
+void ShowReview_Test::songsFlowOrStartClean()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    FiveSongs show;
+    show.list = st->addCueList(pid, "Main");
+    QList<quint32> seconds;
+    for (int song = 1; song <= 5; ++song)
+    {
+        show.tops << st->addCueNumbered(show.list, QString("%1.0.1").arg(song), QString("Song %1").arg(song));
+        seconds << st->addCueNumbered(show.list, QString("%1.0.2").arg(song), "Verse");
+    }
+    auto layerWith = [&](quint32 cue, FixtureGroup *g, const QStringList &keys) {
+        Target t;
+        t.groups = { g->id() };
+        const quint32 layer = st->addLayer(cue, t);
+        for (const QString &key : keys)
+        {
+            Look look;
+            look.key = key;
+            if (key == KeyColour)
+                look.palettes = { colour(Qt::red)->id() };
+            else
+                look.value = QStringLiteral("255");
+            if (!st->setLayerLook(cue, layer, look))
+                return quint32(0);
+        }
+        return layer;
+    };
+    // The wash is set again in every song's second cue: it carries over each top, and never for a whole song.
+    FixtureGroup *wash = group("Wash", { par("Par 1", 0) });
+    for (quint32 cue : seconds)
+        QVERIFY(layerWith(cue, wash, { KeyDimmer, KeyColour }) != 0);
+    sr->run();
+    QCOMPARE(sr->lastResult().songs.tops, 4);
+    QCOMPARE(sr->lastResult().songs.clean, 0);
+    QVERIFY(sr->lastResult().songs.flow);
+    QVERIFY(quiet("CUE-01"));
+    QVERIFY(quiet("CUE-02"));
+
+    // A special nobody touches again plays through song 2 and on: one line, whatever it holds.
+    FixtureGroup *special = group("Special", { par("Par 2", 10) });
+    QVERIFY(layerWith(show.tops.first(), special, { KeyDimmer, KeyColour }) != 0);
+    QVERIFY(fires("CUE-01"));
+    QCOMPARE(findings("CUE-01").count(), 1);
+    const ReviewFinding f = findings("CUE-01").first();
+    QVERIFY2(f.message.contains("Special") && f.message.contains("4 song"), qPrintable(f.message));
+    QVERIFY2(f.howToFix.contains("a whole song"), qPrintable(f.howToFix));
+    QVERIFY(quiet("CUE-02"));
+
+    // Told that each song starts clean: every carry-over, and every top that has one.
+    QSignalSpy modified(m_doc, &Doc::modified);
+    sr->setSongFlow(ShowReview::SongsStartClean);
+    QVERIFY(m_doc->isModified());
+    QVERIFY(fires("CUE-02"));
+    QCOMPARE(findings("CUE-02").count(), 4);
+    QCOMPARE(findings("CUE-01").count(), 5);        // the special, and the wash of songs 1 to 4
+
+    // Saved with the show; worked out again when nothing is said.
+    QBuffer buffer;
+    QVERIFY(buffer.open(QIODevice::ReadWrite));
+    QXmlStreamWriter writer(&buffer);
+    writer.writeStartElement("Root");
+    sr->saveXML(&writer);
+    writer.writeEndElement();
+    writer.writeEndDocument();
+    QVERIFY2(buffer.data().contains("Songs=\"clean\""), buffer.data().constData());
+    sr->setSongFlow(ShowReview::SongsFlow);
+    buffer.seek(0);
+    QXmlStreamReader reader(&buffer);
+    QVERIFY(reader.readNextStartElement() && reader.readNextStartElement());
+    sr->loadXML(reader);
+    QCOMPARE(sr->songFlow(), ShowReview::SongsStartClean);
+    sr->setSongFlow(ShowReview::WorkItOut);
+    QVERIFY(quiet("CUE-02"));
+
+    // Blocked tops: nothing carries over, so each song starts clean by itself.
+    for (int i = 1; i < show.tops.count(); ++i)
+        QVERIFY(st->setCueMode(show.tops.at(i), CueMode::Block));
+    sr->run();
+    QCOMPARE(sr->lastResult().songs.clean, 4);
+    QVERIFY(!sr->lastResult().songs.flow);
+}
+
+/* "Haven't written the between parts yet" (his show, 2026-12-23): a look on
+   through songs of empty cues is not left on, until one of them is written. */
+void ShowReview_Test::aSongNotWrittenYetIsNoCarryOver()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    sr->setSongFlow(ShowReview::SongsFlow);
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    const quint32 lid = st->addCueList(pid, "Main");
+    QList<quint32> tops;
+    for (int song = 1; song <= 4; ++song)
+        tops << st->addCueNumbered(lid, QString("%1.0.1").arg(song), "Start");
+    auto light = [&](quint32 cue, FixtureGroup *g) {
+        Target t;
+        t.groups = { g->id() };
+        Look look;
+        look.key = KeyDimmer;
+        look.value = QStringLiteral("255");
+        return st->setLayerLook(cue, st->addLayer(cue, t), look);
+    };
+    QVERIFY(light(tops.at(0), group("Special", { par("Par 1", 0) })));
+    QVERIFY(quiet("CUE-01"));
+    QCOMPARE(sr->lastResult().songs.tops, 0);
+    QVERIFY(sr->lastResult().songs.any);
+    // Song 2 gets its own look and leaves the special alone: now it played through a song.
+    QVERIFY(light(tops.at(1), group("Wash", { par("Par 2", 10) })));
+    QCOMPARE(findings("CUE-01").count(), 1);
+    QVERIFY(findings("CUE-01").first().message.contains("Special"));
+}
+
+/* CUE-01 was one line an attribute until 2026-12-23: a show whose lines were
+   all marked Not a Problem stays quiet, one answered in part asks again. */
+void ShowReview_Test::anOldAcceptancePerAttributeStillCounts()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    const quint32 lid = st->addCueList(pid, "Main");
+    const quint32 c1 = st->addCueNumbered(lid, "1.0.1", "Ballad");
+    st->addCueNumbered(lid, "2.0.1", "Finale");
+    Target t;
+    t.groups = { group("Special", { par("Par 1", 0) })->id() };
+    const quint32 layer = st->addLayer(c1, t);
+    for (const QString &key : { QString(KeyDimmer), QString(KeyColour) })
+    {
+        Look look;
+        look.key = key;
+        if (key == KeyColour)
+            look.palettes = { colour(Qt::red)->id() };
+        else
+            look.value = QStringLiteral("255");
+        QVERIFY(st->setLayerLook(c1, layer, look));
+    }
+    QCOMPARE(findings("CUE-01").count(), 1);
+    const ReviewFinding now = findings("CUE-01").first();
+    QCOMPARE(now.formerly.count(), 2);
+    auto acceptOld = [&](int which) {
+        ReviewFinding old = now;
+        old.targets = now.formerly.at(which).first.split(',');
+        old.fingerprint = QByteArray::number(st->cueList(lid)->cues.last().id);
+        QCOMPARE(old.hash(), now.formerly.at(which).second);
+        QVERIFY(sr->accept(old, "The special stays", "Ava"));
+    };
+    acceptOld(0);
+    QVERIFY(findings("CUE-01").first().isOpen());
+    acceptOld(1);
+    QVERIFY(!findings("CUE-01").first().isOpen());
+    // Reopened: both old answers go.
+    QVERIFY(sr->reopen(findings("CUE-01").first()));
+    QVERIFY(sr->acceptances().isEmpty());
 }
 
 void ShowReview_Test::cue04()
@@ -1737,6 +2155,49 @@ void ShowReview_Test::pwr09()
     Fixture *p = par("Par 1", 20);
     QVERIFY(p != nullptr);
     QVERIFY(quiet("PWR-09"));
+}
+
+/* With house floors drawn, the audience is on them: their eyes are below
+   3 m above the floor under them, wherever the stage's edge is. */
+void ShowReview_Test::pwr09UsesTheHouseFloors()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridSize(QVector3D(10, 3, 8));   // the stage's front edge is 8 m downstage
+    // The pencil laser of pwr09(): at 5 m, 20 degrees down, 2.8 m up at the edge.
+    Fixture *l = laser("Laser 1", 0, QLCPhysical::LaserEmission, 10, QVector3D(5, 2, 5), 20);
+    QVERIFY(l != nullptr);
+    QVERIFY(fires("PWR-09"));
+
+    // The seats a metre below the deck from the edge on: the beam comes
+    // down to 2 m (eye height over that floor) about 2 m past the edge.
+    const quint32 house = mp->addHouseArea(HouseArea::Flat, -10.0f, 8.0f);
+    HouseArea a = mp->houseArea(house);
+    a.width = 30.0f;
+    a.depth = 20.0f;
+    a.height = -1.0f;
+    mp->setHouseArea(a);
+    QVERIFY2(fires("PWR-09"), "beam over the house floor below eye height");
+    QVERIFY(findings("PWR-09").first().message.contains("house floor"));
+
+    // The house drawn far back: the beam lands on the deck first (15.7 m
+    // downstage), past the stage's edge but short of any seat: quiet now.
+    a.y = 20.0f;
+    mp->setHouseArea(a);
+    QVERIFY(quiet("PWR-09"));
+
+    // A rake rising high at the back meets the beam's height later on:
+    // its back rows' eyes are higher, so it fires again.
+    a.y = 8.0f;
+    a.kind = HouseArea::Rake;
+    a.height = 0.0f;
+    a.backHeight = 6.0f;
+    mp->setHouseArea(a);
+    QVERIFY(fires("PWR-09"));
+
+    // Gone: exactly the old rule (past the edge, below 3 m).
+    mp->removeHouseArea(house);
+    QVERIFY(fires("PWR-09"));
+    QVERIFY(!findings("PWR-09").first().message.contains("house floor"));
 }
 
 void ShowReview_Test::cue03()
@@ -2355,7 +2816,8 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     const ReviewFinding f = findings("CUE-15").first();
     QCOMPARE(f.severity, ReviewFinding::Note);
-    QVERIFY2(f.message.contains("Chorus") && f.message.contains("1 sub-cue"), qPrintable(f.message));
+    // GO plays Chorus itself (0.7), so both wait for Sub GO.
+    QVERIFY2(f.message.contains("Chorus") && f.message.contains("2 sub-cue"), qPrintable(f.message));
     // A Cue Runner shows Sub GO unless it is turned off.
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\"/>"));
     QVERIFY(quiet("CUE-15"));
@@ -2363,9 +2825,15 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\" SubGo=\"0\"><SubGo><Key>J</Key></SubGo></CueRunner>"));
     QVERIFY(quiet("CUE-15"));
-    // The second sub-cue follows by itself: nothing waits for Sub GO.
+    // One follows by itself: the other still waits for Sub GO.
     console(QString());
     QVERIFY(st->setSubCueFollow(second, true, 500));
+    QVERIFY(fires("CUE-15"));
+    QVERIFY2(findings("CUE-15").first().message.contains("1 sub-cue"), qPrintable(findings("CUE-15").first().message));
+    // Both follow (the first after the cue's own look): nothing waits.
+    const ShowTree::CueList *subs = st->cueList(st->subCueList(cue));
+    QVERIFY(subs != nullptr);
+    QVERIFY(st->setSubCueFollow(subs->cues.first().id, true, 500));
     QVERIFY(quiet("CUE-15"));
 }
 
@@ -2455,6 +2923,38 @@ void ShowReview_Test::cue18()
     QCOMPARE(f.jump, QString("sharefades"));
     QVERIFY(st->shareReusableFades(f.jumpData.first().toUInt()));
     QVERIFY(quiet("CUE-18"));
+}
+
+/* CUE-19: a loop until GO with a cue that waits for GO never goes round. */
+void ShowReview_Test::cue19()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (const char *name : { "Dusk", "Sunset", "Night", "Opener" })
+        cues << st->addCue(lid, int(cues.count()) - 1, name);
+    auto hold = [&](int i, uint ms) {
+        ShowTree::Cue c = *st->cue(cues[i]);
+        c.hold = ms;
+        st->setCue(c);
+    };
+    hold(0, 1000);
+    hold(2, 1000);
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    const ReviewFinding f = findings("CUE-19").first();
+    QVERIFY2(f.message.contains("Night") && f.message.contains("Sunset"), qPrintable(f.message));
+    // Skipped, a number of times, or on Auto-follow: nothing to say.
+    st->setCuesSkipped({ cues[1] }, true);
+    QVERIFY(quiet("CUE-19"));
+    st->setCuesSkipped({ cues[1] }, false);
+    QVERIFY(st->setCueLink(cues[2], cues[0], 3));
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    hold(1, 0);
+    QVERIFY(quiet("CUE-19"));
 }
 
 /****************************************************************************
@@ -2766,6 +3266,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
     QCOMPARE(ShowReview::footerCheckId("fixtures.clash"), QStringLiteral("PAT-01"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.unpatched"), QStringLiteral("PAT-03"));
     QCOMPARE(ShowReview::footerCheckId("fixtures.nodefinition"), QStringLiteral("FIX-01"));
+    QCOMPARE(ShowReview::footerCheckId("fixtures.nomodifier"), QStringLiteral("FIX-30"));
     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
     // Runtime: the footer's only.
@@ -3123,6 +3624,160 @@ void ShowReview_Test::mov13()
     aimAt(narrow);
     area->setFootprint(QSizeF());
     QVERIFY(quiet("MOV-13"));
+}
+
+/* MOV-15: his Circle spots (2026-12-23): Setup turns the ring white, no look
+   turns it off, and it glows in every dark cue after. One warning for the
+   kind, answered once; back when what it covers changes. */
+void ShowReview_Test::mov15()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    QLCFixtureMode *mode = def->mode(QStringLiteral("12 Channel"));
+    QVERIFY(mode != nullptr);
+    QList<Fixture *> spots;
+    auto spot = [&]() {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("Circle %1").arg(spots.count() + 1));
+        fx->setFixtureDefinition(def, mode);
+        fx->setAddress(quint32(spots.count()) * 20);
+        QVERIFY(m_doc->addFixture(fx));
+        spots << fx;
+    };
+    for (int i = 0; i < 8; ++i)
+        spot();
+    quint32 ring = QLCChannel::invalid();
+    for (const CueOutput::LightChannel &l : CueOutput::lightChannels(spots.first()))
+        if (l.ring)
+            ring = l.channel;
+    QVERIFY(ring != QLCChannel::invalid());
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Act 1");
+    const quint32 setup = st->addCue(lid, -1, "Setup");
+    const quint32 lit = st->addCue(lid, 0, "Lit");
+    const quint32 dark = st->addCue(lid, 1, "First Ahhs");
+    QVERIFY(st->addCue(lid, 2, "Music Start") != 0xFFFFFFFF);
+    auto palette = [&](QLCPalette::PaletteType type, const QVariant &v) {
+        QLCPalette *p = new QLCPalette(type, m_doc);
+        p->setValue(v);
+        p->setName(QStringLiteral("P%1").arg(m_doc->palettes().count()));
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 white = palette(QLCPalette::Color, QStringLiteral("#ffffff"));
+    const quint32 black = palette(QLCPalette::Color, QStringLiteral("#000000"));
+    const quint32 full = palette(QLCPalette::Dimmer, 255);
+    const quint32 out = palette(QLCPalette::Dimmer, 0);
+    auto look = [&](quint32 cue, const QString &key, quint32 pal) {
+        Target t;
+        for (Fixture *fx : spots)
+            t.fixtures << fx->id();
+        Cue c = *st->cueList(lid)->cue(cue);
+        quint32 layer = c.layers.isEmpty() ? st->addLayer(cue, t) : c.layers.first().id;
+        Look l;
+        l.key = key;
+        l.palettes = { pal };
+        QVERIFY(st->setLayerLook(cue, layer, l));
+    };
+    look(setup, KeyColour, white);
+    look(setup, KeyDimmer, full);
+    QVERIFY(quiet("MOV-15"));                               // lit throughout: nothing to say
+    look(dark, KeyDimmer, out);
+    QVERIFY(fires("MOV-15"));
+    QCOMPARE(findings("MOV-15").count(), 1);                // the kind once, not eight times
+    ReviewFinding f = findings("MOV-15").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("8 LED Movinghead+Circle") && f.message.contains("White")
+             && f.message.contains("First Ahhs") && f.message.contains("Setup"), qPrintable(f.message));
+    QVERIFY(!f.message.contains("Move in Black"));          // off for the show: nothing to warn of
+    QCOMPARE(f.details.count(), 2);
+    QVERIFY2(f.details.first().contains("Circle 1") && f.details.first().contains("Circle 8"),
+             qPrintable(f.details.first()));
+    QCOMPARE(f.jumpData.first().toUInt(), dark);            // Go There: the first dark cue
+    m_doc->programmer()->setAutoMoveInBlack(true);
+    QVERIFY(findings("MOV-15").first().message.contains("Move in Black"));
+    m_doc->programmer()->setAutoMoveInBlack(false);
+
+    // Accepted once for all eight; a rename or another dark cue asks nothing new.
+    QVERIFY(m_doc->showReview()->accept(f, "The ring is off at 0 on these", "BM"));
+    spots.first()->setName("Circle SR");
+    const quint32 dark3 = st->addCue(lid, 3, "Bows");
+    look(dark3, KeyDimmer, out);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+    // Another cue turns the ring on: asked again, still one row.
+    const quint32 blue = palette(QLCPalette::Color, QStringLiteral("#0000ff"));
+    look(lit, KeyColour, blue);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    look(lit, KeyColour, white);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+    // One of the eight changes its answer: the finding is back, with the old note.
+    Target one;
+    one.fixtures = { spots.last()->id() };
+    const quint32 own = st->addLayer(setup, one);
+    Look red;
+    red.key = KeyColour;
+    red.palettes = { palette(QLCPalette::Color, QStringLiteral("#ff0000")) };
+    QVERIFY(st->setLayerLook(setup, own, red));
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    QCOMPARE(findings("MOV-15").first().acceptedNote, QString("The ring is off at 0 on these"));
+    st->removeLayer(setup, own);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+
+    // On again later, and left on again: the same row, with both causes in it.
+    look(dark3, KeyColour, blue);
+    const quint32 dark4 = st->addCue(lid, 4, "Exit");
+    look(dark4, KeyDimmer, out);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    QCOMPARE(findings("MOV-15").first().details.count(), 3);
+    look(dark3, KeyColour, black);
+
+    // Fixed: the ring turned off in the dark cue.
+    look(dark, KeyColour, black);
+    QVERIFY(quiet("MOV-15"));
+}
+
+/* Nothing sets the ring any more, and it is still on: it is LTP, so it holds
+   its last value. On HTP it goes out, and the warning with it. */
+void ShowReview_Test::mov15Held()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName("Circle 1");
+    fx->setFixtureDefinition(def, def->mode(QStringLiteral("12 Channel")));
+    QVERIFY(m_doc->addFixture(fx));
+    int ring = -1;
+    for (const CueOutput::LightChannel &l : CueOutput::lightChannels(fx))
+        if (l.ring)
+            ring = int(l.channel);
+    QVERIFY(ring >= 0);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Act 1");
+    const quint32 c1 = st->addCue(lid, -1, "Setup");
+    QLCPalette *white = new QLCPalette(QLCPalette::Color, m_doc);
+    white->setValue(QStringLiteral("#ffffff"));
+    m_doc->addPalette(white);
+    Target t;
+    t.fixtures = { fx->id() };
+    Look look;
+    look.key = KeyColour;
+    look.palettes = { white->id() };
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, t), look));
+    // Set with the dimmer down, by its own cue: a ring look, not a leftover.
+    QVERIFY(quiet("MOV-15"));
+    // A Block cue with nothing for the spot: no look sets its ring there.
+    const quint32 c2 = st->addCue(lid, 0, "Song");
+    Cue cue = *st->cueList(lid)->cue(c2);
+    cue.mode = CueMode::Block;
+    QVERIFY(st->setCue(cue));
+    QVERIFY(!CueOutput::compute(m_doc, st->cueList(lid)->cue(c2)->collection).contains(fx->id()));
+    QVERIFY(fires("MOV-15"));
+    fx->setForcedHTPChannels({ ring });
+    QVERIFY(quiet("MOV-15"));
 }
 
 /* MOV-14: a 540 head out front whose pan zero faces away from the stage

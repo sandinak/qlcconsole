@@ -294,6 +294,16 @@ void SystemTuning::appendHostItems(const Probe &p, QList<Item> *items)
                     it.howTo = tr("Give this user a real-time limit: see Real-time DMX timer.");
             break;
             case Universe::ThreadsNormal:
+                if (p.universesPastRealtime())
+                {
+                    it.status = Good;
+                    it.state = tr("Standard for this show: %1 universes, and this computer runs up to %2 "
+                                  "in Real-time").arg(p.universeThreads).arg(p.universeRealtimeLimit);
+                    it.what += QLatin1Char(' ')
+                            + tr("Past that, real-time universe threads would keep the timer waiting and "
+                                 "frames would leave late. Smaller shows still use Real-time.");
+                    break;
+                }
                 it.state = tr("normal priority (%1); patched universes: %2").arg(asked).arg(p.patchedUniverses);
                 if (p.os != OsWindows && p.patchedUniverses >= 64
                     && p.universePriority == Universe::PriorityStandard
@@ -456,7 +466,13 @@ void SystemTuning::appendHostItems(const Probe &p, QList<Item> *items)
         it.title = tr("Local Network permission");
         it.what = tr("macOS can refuse an app the local network. Then every Art-Net or sACN "
                      "output fails, however good the wiring is.");
-        if (p.failingOutputs >= p.networkOutputs)
+        const int open = p.networkOutputs - p.waitingOutputs;
+        if (open <= 0)
+        {
+            it.status = NotAvailable;
+            it.state = tr("no network output is sending yet, so this can't be checked");
+        }
+        else if (p.failingOutputs >= open)
         {
             it.status = CanImprove;
             it.important = true;
@@ -468,7 +484,10 @@ void SystemTuning::appendHostItems(const Probe &p, QList<Item> *items)
         else
         {
             it.status = Good;
-            it.state = tr("outputs are sending");
+            it.state = p.failingOutputs + p.waitingOutputs > 0
+                ? tr("%1 of %2 network outputs are sending")
+                      .arg(open - p.failingOutputs).arg(p.networkOutputs)
+                : tr("outputs are sending");
         }
         items->append(it);
     }

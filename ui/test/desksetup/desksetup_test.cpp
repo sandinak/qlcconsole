@@ -27,6 +27,8 @@
 #include <QDialogButtonBox>
 #include <QXmlStreamReader>
 #include <QtTest>
+#include <QtMath>
+#include <QScopeGuard>
 #include <QDir>
 
 #include "desksetup_test.h"
@@ -50,19 +52,28 @@
 #include "iopluginstub.h"
 #include "virtualconsole.h"
 #include "showoperate.h"
+#include "cuerunner.h"
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "deskchip.h"
+#include "footericons.h"
+#include "apputil.h"
+#include "app.h"
 #include "controllearndialog.h"
 #include "qlcfile.h"
 #include "doc.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
+#include "lengthspinbox.h"
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
 #include "crewcalls.h"
 #include "phoneqrsheet.h"
+#include "phonesheetdialog.h"
+#include <QTextDocument>
+#include <memory>
 #include <QDoubleSpinBox>
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
@@ -80,6 +91,8 @@
 #include "qlcpalette.h"
 #include <QApplication>
 #include <QListWidget>
+#include <QMenu>
+#include <QScreen>
 #include <QToolButton>
 #include <QScopeGuard>
 #include <QShortcut>
@@ -241,6 +254,122 @@ void DeskSetup_Test::theOnTickTurnsOneRoleOff()
     QVERIFY(desk->isLive(D::Go));
 }
 
+/* The owner, 2026-12-22: the footer said "USB2.0-MIDI Port 1 not connected" and
+   nothing said which key was on it, nor let it be taken off. */
+void DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared()
+{
+    D *desk = m_doc->deskRecord();
+    DeskChip chip(m_doc);
+    QSignalSpy setUp(&chip, &DeskChip::setUpRequested);
+    D::Binding hold;
+    hold.identity = QStringLiteral("midi:USB2.0-MIDI Port 1");
+    hold.device = QStringLiteral("USB2.0-MIDI Port 1");
+    hold.plugin = QStringLiteral("MIDI");
+    hold.channel = 60;
+    hold.control = QStringLiteral("Note 60");
+    QVERIFY(desk->setBinding(D::HazardHold, hold));
+    QCOMPARE(desk->state(D::HazardHold), D::NotConnected);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(chip.text(), QStringLiteral("Desk: Hazard hold on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("▸ GO, STOP and Hazards.")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 1);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The show has a hazard it is for: red, before any other warning.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QVERIFY(m_doc->addFixture(jet));
+    QTRY_COMPARE(chip.colour(), DeskChip::HazardDead);
+    QCOMPARE(chip.text(), QStringLiteral("Hazard hold can't be pressed"));
+    QVERIFY(!chip.isHidden());
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("USB2.0-MIDI Port 1 is not connected")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 2);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The Run tab's Hazards box says it too.
+    {
+        CueRunner run(m_doc, CueRunner::Full);
+        QLabel *dead = run.findChild<QLabel *>(QStringLiteral("crHazardDead"));
+        QVERIFY(dead != nullptr);
+        QVERIFY(!dead->isHidden());
+        QVERIFY2(dead->text().contains(QStringLiteral("Hazard hold can't be pressed: USB2.0-MIDI Port 1 is not connected")),
+                 qPrintable(dead->text()));
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QVERIFY(QDir().mkpath(shots));
+            run.resize(1000, 700);
+            run.show();
+            ControlSurfacesWindow win(m_doc);
+            win.resize(900, 560);
+            win.show();
+            win.showTab(ControlSurfacesWindow::HazardsTab);
+            QTest::qWait(300);
+            QVERIFY(run.grab().save(shots + QStringLiteral("/hazard-key-run-tab.png")));
+            QVERIFY(win.grab().save(shots + QStringLiteral("/hazard-key-clear.png")));
+            chip.adjustSize();
+            QVERIFY(chip.grab().save(shots + QStringLiteral("/hazard-key-footer.png")));
+        }
+        QVERIFY(desk->clear(D::HazardHold));
+        QVERIFY(dead->isHidden());
+        QCOMPARE(chip.colour(), DeskChip::Hidden);
+        QVERIFY(desk->setBinding(D::HazardHold, hold));
+    }
+    QVERIFY(m_doc->deleteFixture(jet->id()));
+    QTRY_COMPARE(chip.colour(), DeskChip::Amber);
+    // Two keys on it: one warning, counted.
+    D::Binding kill = hold;
+    kill.channel = 61;
+    QVERIFY(desk->setBinding(D::HazardKill, kill));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: 2 keys on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY(desk->clear(D::HazardKill));
+
+    // Clear, on the Hazards page: the warning goes at once, kept so in the settings.
+    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    panel.show();
+    QPushButton *clear = panel.clearButton(D::HazardHold);
+    QVERIFY(!clear->isHidden());
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    QVERIFY2(panel.clearButton(D::HazardArm)->isHidden(), "Clear offered on a key that is not set");
+    clear->click();
+    QVERIFY(!desk->isSet(D::HazardHold));
+    QCOMPARE(chip.colour(), DeskChip::Hidden);
+    QVERIFY(!D(m_doc).isSet(D::HazardHold));
+    // Undo, in its place.
+    QCOMPARE(clear->text(), QStringLiteral("Undo"));
+    clear->click();
+    QCOMPARE(desk->binding(D::HazardHold), hold);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    // Another key given that control since: no Undo that would share it.
+    clear->click();
+    QVERIFY(desk->setBinding(D::HazardKill, hold));
+    QVERIFY(clear->isHidden());
+    QVERIFY(desk->clear(D::HazardKill));
+    // Nor once the page is left.
+    QVERIFY(!clear->isHidden());
+    panel.hide();
+    panel.show();
+    QVERIFY(clear->isHidden());
+
+    // GO's warning opens Desk Roles; the show's PIN guards Clear.
+    learnGo();
+    QVERIFY(desk->setOn(D::Go, false));
+    chip.click();
+    QCOMPARE(setUp.last().first().toBool(), false);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    bool answer = false;
+    DeskSetupPanel::setPinAsker([&answer](QWidget *, const QString &) { return answer; });
+    panel.clearButton(D::Go)->click();
+    QVERIFY(desk->isSet(D::Go));
+    answer = true;
+    panel.clearButton(D::Go)->click();
+    QVERIFY(!desk->isSet(D::Go));
+    QVERIFY2(desk->isLocked(), "the PIN stayed open after Clear");
+}
+
 void DeskSetup_Test::thePinGuardsThePanel()
 {
     learnGo();
@@ -344,12 +473,38 @@ void DeskSetup_Test::theChipIsGreenAmberOrRed()
     QVERIFY(chip.toolTip().contains(QStringLiteral("APC MINI")));
     // The one warning the footer keeps for the desk (the Desk chip itself is gone): red.
     QCOMPARE(chip.property("deskState").toString(), QStringLiteral("notpatched"));
-    QVERIFY2(chip.styleSheet().contains("#d32f2f"), qPrintable(chip.styleSheet()));
+    // The Programmer chip's red, lightened or darkened to read on each theme's
+    // footer: still red, never pink or brown, and no neighbour's amber.
+    QVERIFY2(chip.property("chipSheet").toString().contains("#e60000"), qPrintable(chip.styleSheet()));
+    const QPalette before = QApplication::palette();
+    auto back = qScopeGuard([before]() { QApplication::setPalette(before); });
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    for (const char *page : { "#ffffff", "#1e1e1e" })                   // macOS in Light, in Dark
+        for (const auto &t : App::themeChoices())
+        {
+            QPalette mac = before;
+            mac.setColor(QPalette::Window, QColor(page));
+            mac.setColor(QPalette::Base, QColor(page));
+            QApplication::setPalette(App::themePalette(t.first, mac));
+            FooterChips::setStyle(&chip, chip.property("chipSheet").toString());
+            const QColor fill = QApplication::palette().color(QPalette::Window);
+            const QColor red(chip.styleSheet().section("color: ", 1).left(7));
+            const QByteArray said = QStringLiteral("%1 on %2: %3").arg(t.second, fill.name(), red.name()).toUtf8();
+            QVERIFY2(red.isValid(), said.constData());
+            QVERIFY2(qMin(red.hslHue(), 360 - red.hslHue()) <= 3, said.constData());
+            QVERIFY2(red.hslSaturationF() >= 0.9 && red.hsvSaturationF() >= 0.5 && red.valueF() >= 0.6, said.constData());
+            QVERIFY2((qMax(lum(red), lum(fill)) + 0.05) / (qMin(lum(red), lum(fill)) + 0.05) >= 4.5, said.constData());
+            for (const char *amber : { "#a06000", "#d08000", "#b9770e", "#d08020" })    // the footer's, as written
+                QVERIFY2(AppUtil::readableColor(QColor(amber), fill, fill).hslHue() >= 25, said.constData());
+        }
     // Unplugged altogether: amber (Patch It can't help), at once.
     m_stub->m_lineNames = QStringList() << QStringLiteral("nanoKONTROL2");
     desk->rebind();
     QCOMPARE(chip.colour(), DeskChip::Amber);
-    QVERIFY(chip.text().contains("not connected"));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: GO on APC MINI not connected"));
     // Plugged in again: grey with Patch It, with nothing else to refresh it.
     m_stub->m_lineNames = QStringList() << QStringLiteral("APC MINI") << QStringLiteral("nanoKONTROL2");
     desk->rebind();
@@ -428,7 +583,8 @@ void DeskSetup_Test::theHubShowsTheDeskFirst()
     DeskSetupPanel *desk = win.rolesPanel();
     QVERIFY(desk != nullptr);
     QVERIFY(win.isAncestorOf(desk));
-    QVERIFY(win.tabs()->widget(ControlSurfacesWindow::DeskRolesTab)->isAncestorOf(desk));   // the Desk Roles tab of Control ▸ Control Surfaces…
+    win.showTab(ControlSurfacesWindow::DeskRolesTab);
+    QVERIFY(win.tabs()->currentWidget()->isAncestorOf(desk));   // Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards
     // Who has it now names a show trigger the desk blocks (Q309).
     learnGo();
     ControlMap *cm = m_doc->controlMap();
@@ -483,7 +639,7 @@ void DeskSetup_Test::theHazardsTabIsAlwaysThere()
     for (D::Role r : { D::HazardHold, D::HazardArm, D::HazardKill })
         QVERIFY(h->learnButton(r)->isVisible());
     QVERIFY(h->noHazardsLine()->isVisible());
-    QVERIFY(h->noHazardsLine()->text().contains("Fixture Manager"));
+    QVERIFY(h->noHazardsLine()->text().contains("Fixtures tab"));
     QVERIFY(h->noHazardsLine()->text().contains("Behaves as Hazard"));
     QSettings().remove(QStringLiteral("controlSurfaces"));
 }
@@ -527,18 +683,22 @@ void DeskSetup_Test::theDeskSetUpWindowOpens()
     QVERIFY(!w->isModal());
     QCOMPARE(w->windowTitle(), QStringLiteral("Control Surfaces"));
     QTabWidget *tabs = w->tabs();
-    QCOMPARE(tabs->tabText(0), QStringLiteral("Boards"));
+    // With no board yet it opens on All Surfaces.
+    QCOMPARE(w->boards()->place(), ControlSurfaceBoards::AllSurfaces);
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->tabText(0), QStringLiteral("GO, STOP and Hazards"));
     QCOMPARE(tabs->tabText(1), QStringLiteral("Control Map"));
-    QCOMPARE(tabs->tabText(2), QStringLiteral("Triggers and Jobs"));
-    QCOMPARE(tabs->tabText(3), QStringLiteral("Board Options"));
-    QCOMPARE(tabs->tabText(4), QStringLiteral("Desk Roles"));
-    QCOMPARE(tabs->tabText(5), QStringLiteral("Hazards"));
-    QCOMPARE(tabs->currentIndex(), 0);
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Options"));
     w->showTab(ControlSurfacesWindow::DeskRolesTab);
     QVERIFY(w->rolesPanel()->exportButton()->isVisible());
+    QVERIFY(w->hazardsPanel()->isVisible());        // GO, STOP and the hazard keys on one page
     // Opened again on the Hazards tab: the same window.
     QCOMPARE(ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::HazardsTab), w);
-    QCOMPARE(tabs->currentIndex(), int(ControlSurfacesWindow::HazardsTab));
+    QCOMPARE(tabs->currentIndex(), 0);
+    QScrollArea *page = w->findChild<QScrollArea *>(QStringLiteral("controlSurfacesRolesScroll"));
+    QVERIFY(page != nullptr);
+    QVERIFY(!w->hazardsPanel()->visibleRegion().isEmpty());
     // Connections' own button opens it.
     w->close();
     QCoreApplication::processEvents();
@@ -568,7 +728,7 @@ void DeskSetup_Test::deskSetUpWindowShots()
     const QDir out(QString::fromLocal8Bit(env));
     QDir().mkpath(out.absolutePath());
     D *desk = m_doc->deskRecord();
-    // STOP and GO set, so the Desk Roles tab has rows to show beside Export…/Import….
+    // STOP and GO set, so GO, STOP and Hazards has rows to show beside Export…/Import….
     QVERIFY(desk->learn(D::Stop));
     send(0, 200, 127);
     send(0, 200, 0);
@@ -580,20 +740,23 @@ void DeskSetup_Test::deskSetUpWindowShots()
     QTest::qWait(150);
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr);
     QVERIFY(w != nullptr);
-    const char *tabNames[] = { "boards", "map", "jobs", "options", "roles", "hazards" };
+    const QList<QPair<ControlSurfacesWindow::Tab, const char *>> places = {
+        { ControlSurfacesWindow::BoardsTab, "boards" }, { ControlSurfacesWindow::ControlMapTab, "map" },
+        { ControlSurfacesWindow::OptionsTab, "options" }, { ControlSurfacesWindow::DeskRolesTab, "roles" },
+        { ControlSurfacesWindow::HazardsTab, "hazards" } };
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
         // The window must fit the screen it is on (less a title bar and a dock).
         QVERIFY2(w->sizeHint().height() <= sz.height() - 100 && w->sizeHint().width() <= sz.width(),
                  qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                 .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
-        w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
-        for (int tab = 0; tab < 6; ++tab)
+        w->resize(qMin(sz.width() - 100, 1100), qMin(sz.height() - 110, 760));
+        for (const auto &place : places)
         {
-            w->tabs()->setCurrentIndex(tab);
+            w->showTab(place.first);
             QCoreApplication::processEvents();
             QVERIFY(w->grab().save(out.absoluteFilePath(QString("control-surfaces-window-%1-%2x%3.png")
-                                       .arg(tabNames[tab]).arg(sz.width()).arg(sz.height()))));
+                                       .arg(place.second).arg(sz.width()).arg(sz.height()))));
         }
     }
     w->showTab(ControlSurfacesWindow::DeskRolesTab);
@@ -885,7 +1048,7 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
                      qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                     .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
             QCoreApplication::processEvents();
-            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("controlSurfacesHazardsScroll")))
+            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("controlSurfacesRolesScroll")))
                 scroll->ensureWidgetVisible(w->hazardsPanel()->openSpottersButton());
             QCoreApplication::processEvents();
             QVERIFY(w->grab().save(out.absoluteFilePath(
@@ -1131,7 +1294,7 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QVERIFY(hz->spotterAddress().isEmpty());
     QVERIFY(hz->qrLabel()->pixmap().isNull());
     QVERIFY2(hz->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(hz->qrCaption()->text()));
-    // Print QR Codes… prints none of them, and says why (no dead card).
+    // Print Sheets… prints none of them, and says why (no dead card).
     QVERIFY2(dlg.printQrCodes().contains(QStringLiteral("10.20.0.0/24 is not on this computer")),
              qPrintable(dlg.printQrCodes()));
     QVERIFY(!hz->newQrButton()->isEnabled());              // nor a new QR no phone could scan
@@ -1170,6 +1333,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     auto off = qScopeGuard([]() {
         ShowSettingsDialog::setTestMode(false);
         PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
         ShowWebAccess::setTestNetworks(QStringList(), QStringList());
     });
     /* The host's own networks never decide what is asserted (safety review S5): this computer is on
@@ -1302,7 +1466,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
         QVERIFY(!page->spotterList()->item(i)->toolTip().contains(token));
     // The button names whom it acts on.
     QCOMPARE(page->newQrButton()->text(), QStringLiteral("New QR for SL pyro"));
-    // Print QR Codes…: one sheet with every spotter.
+    // Print Sheets… ▸ QR Codes Only…: one sheet with every spotter.
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -1314,6 +1478,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
             printer->setOutputFileName(pdf);
             return true;
         });
+        PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) { d->codesButton()->click(); });
         QVERIFY(page->printButton()->isEnabled());
         page->printButton()->click();
         QCOMPARE(asked, 1);
@@ -1523,6 +1688,74 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
 }
 
+void DeskSetup_Test::showSettingsOpensWithinTheScreen()
+{
+    // On every page: no taller or wider than the screen, title bar and all (it was, 2026-12-23).
+    for (const ShowSettingsDialog::Page page : { ShowSettingsDialog::General, ShowSettingsDialog::Hazards,
+                                                 ShowSettingsDialog::Crew })
+    {
+        ShowSettingsDialog dlg(m_doc, nullptr, page);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        const QSize room = dlg.screen()->availableGeometry().size();
+        QVERIFY2(dlg.height() <= room.height() - 40 && dlg.width() <= room.width(),
+                 qPrintable(QStringLiteral("%1x%2 on %3x%4").arg(dlg.width()).arg(dlg.height())
+                                .arg(room.width()).arg(room.height())));
+        // Large enough to use, not the few rows a scroll area asks for.
+        QVERIFY(dlg.height() >= qMin(500, room.height() - 60));
+    }
+}
+
+void DeskSetup_Test::returnInABoxKeepsShowSettingsOpen()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    dlg.activateWindow();
+    auto type = [&](const char *name, const QString &text, int key) {
+        QLineEdit *box = dlg.findChild<QLineEdit *>(QString::fromLatin1(name));
+        QVERIFY2(box != nullptr, name);
+        box->setFocus();
+        QTRY_VERIFY2(box->hasFocus(), name);
+        box->selectAll();
+        QTest::keyClicks(box, text);
+        QTest::keyClick(box, Qt::Key(key));
+        QVERIFY2(dlg.isVisible(), name);
+    };
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Return);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    QCOMPARE(k->spotterPeople().first().name, QStringLiteral("SL spotter"));
+    // Refused (taken): still open, so its reason is read.
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Enter);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    dlg.tabs()->setCurrentIndex(2);
+    type("crewStationName", QStringLiteral("House"), Qt::Key_Return);
+    QCOMPARE(m_doc->crewCalls()->stations().size(), 1);
+    dlg.tabs()->setCurrentIndex(0);
+    if (QCheckBox *teaching = dlg.findChild<QCheckBox *>(QStringLiteral("showSettingsTeaching")))
+        teaching->setChecked(true);
+    QLineEdit *lesson = dlg.findChild<QLineEdit *>(QStringLiteral("showSettingsLesson"));
+    QVERIFY(lesson != nullptr);
+    if (lesson->isEnabled())
+        type("showSettingsLesson", QStringLiteral("2.8"), Qt::Key_Return);
+    // On OK itself, Return is OK.
+    QDialogButtonBox *btns = dlg.findChild<QDialogButtonBox *>();
+    QVERIFY(btns != nullptr);
+    QPushButton *ok = btns->button(QDialogButtonBox::Ok);
+    ok->setFocus();
+    QTRY_VERIFY(ok->hasFocus());
+    QTest::keyClick(ok, Qt::Key_Return);
+    QVERIFY(!dlg.isVisible());
+}
+
 void DeskSetup_Test::aStationOrSpotterAddedHasItsQrAtOnce()
 {
     ShowSettingsDialog::setTestMode(true);
@@ -1679,6 +1912,7 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
         ShowSettingsDialog::setTestMode(false);
         ShowSettingsDialog::testAnswers().clear();
         PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
         ShowWebAccess::setTestNetworks(QStringList(), QStringList());
     });
     ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
@@ -1708,8 +1942,8 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     QPushButton *crewPrint = dlg.crewPage()->printButton();
     QPushButton *hazardPrint = dlg.hazardsPage()->printButton();
     QVERIFY(crewPrint != nullptr && hazardPrint != nullptr);
-    QCOMPARE(crewPrint->text(), QStringLiteral("Print QR Codes…"));
-    QCOMPARE(hazardPrint->text(), QStringLiteral("Print QR Codes…"));
+    QCOMPARE(crewPrint->text(), QStringLiteral("Print Sheets…"));
+    QCOMPARE(hazardPrint->text(), QStringLiteral("Print Sheets…"));
     QVERIFY(crewPrint->isVisible());
     // Every station and spotter, labelled with role and name, the address in words.
     const QList<PhoneQrSheet::Card> cards = dlg.qrCards();
@@ -1736,7 +1970,8 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     for (const QString &t : tokens)
         for (const QString &d : drawn)
             QVERIFY2(!d.contains(t), qPrintable(d));
-    // Printed from either tab through the print dialog (a PDF here).
+    // Printed from either tab (QR Codes Only…) through the print dialog (a PDF here).
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) { d->codesButton()->click(); });
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString pdf = dir.filePath(QStringLiteral("phones.pdf"));
@@ -1771,6 +2006,172 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     hazardPrint->click();
     QCOMPARE(asked, 2);
     QVERIFY(dlg.hazardsPage()->messageLine()->text().contains(QStringLiteral("no network address")));
+}
+
+void DeskSetup_Test::eachPhoneUserGetsASheet()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        PhoneQrSheet::setPrintAsker(nullptr);
+        PhoneSheetDialog::setRunner(nullptr);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 fly = crew->addStation(QStringLiteral("Fly rail"));
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sl }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    m_doc->webAccess()->setEnabled(true);
+    m_doc->webAccess()->setNetwork(true);
+    // Sixty calls: more than a page holds.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Dance Hysteria")), QStringLiteral("Main"));
+    for (int i = 0; i < 60; ++i)
+    {
+        const quint32 cue = st->addCue(list, i - 1, QStringLiteral("Cue %1").arg(i + 1));
+        QVERIFY(st->setCueCall(cue, fly, QString(), QStringLiteral("Drape %1").arg(i + 1)));
+    }
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QTemporaryDir dir;
+    const QString pdf = dir.filePath(QStringLiteral("sheets.pdf"));
+    int asked = 0;
+    PhoneQrSheet::setPrintAsker([&](QPrinter *printer, QWidget *) {
+        ++asked;
+        printer->setOutputFormat(QPrinter::PdfFormat);
+        printer->setOutputFileName(pdf);
+        return true;
+    });
+    QList<PhoneSheetPage> pages;
+    PhoneSheetDialog::setRunner([&](PhoneSheetDialog *d) {
+        d->show();
+        QCOMPARE(d->table()->rowCount(), 2);
+        // No crew PIN yet: it says why one is wanted, and sets it here.
+        QVERIFY2(d->pinNote()->text().contains(QStringLiteral("No crew PIN yet")), qPrintable(d->pinNote()->text()));
+        QVERIFY(!d->pinEdit()->isEnabled());
+        ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("2468");
+        d->findChild<QPushButton *>(QStringLiteral("phoneSheetSetPin"))->click();
+        QVERIFY(crew->checkPin(QStringLiteral("2468")));
+        QCOMPARE(d->pinEdit()->text(), QStringLiteral("2468"));
+        QVERIFY(d->printButton()->isEnabled());
+        // A wrong one is not printed.
+        d->pinEdit()->setText(QStringLiteral("4321"));
+        QVERIFY(!d->printButton()->isEnabled());
+        d->pinEdit()->setText(QStringLiteral("2468"));
+        // The address, and where to print, in words.
+        const QString where = d->findChild<QLabel *>(QStringLiteral("phoneSheetWhere"))->text();
+        QVERIFY2(where.contains(QStringLiteral("172.18.2.10:")) && where.contains(QStringLiteral("runs the show")),
+                 qPrintable(where));
+        qobject_cast<QLineEdit *>(d->table()->cellWidget(0, 3))->setText(QStringLiteral("Pull the main drape"));
+        if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+        {
+            QDir().mkpath(QString::fromLocal8Bit(env));
+            QCoreApplication::processEvents();
+            d->grab().save(QDir(QString::fromLocal8Bit(env)).absoluteFilePath(QStringLiteral("print-sheets.png")));
+        }
+        pages = d->chosen();
+        d->printButton()->click();
+    });
+    dlg.crewPage()->printButton()->click();
+    QCOMPARE(asked, 1);
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("a sheet for 2")),
+             qPrintable(dlg.crewPage()->messageLine()->text()));
+    {
+        QFile f(pdf);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readAll().startsWith("%PDF"));
+    }
+    QCOMPARE(pages.size(), 2);
+    // The words: name, PIN, job, address, cues; never the pairing secret, never the show's PIN.
+    for (const PhoneSheetPage &p : pages)
+    {
+        const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(p));
+        const QString words = doc->toPlainText();
+        for (const QString &want : { p.sheet.name, QStringLiteral("2468"), p.address, QStringLiteral("Dance Hysteria") })
+            QVERIFY2(words.contains(want), qPrintable(want + QStringLiteral(" not in: ") + words));
+        for (const QString &secret : { crew->stations().first().token, k->spotterToken(sl), crew->showId(),
+                                       k->spotterShowId(), QStringLiteral("4321") })
+            QVERIFY2(!words.contains(secret), qPrintable(words));
+        const bool rail = p.sheet.role == PhoneSheet::Crew;
+        QVERIFY(words.contains(rail ? QStringLiteral("Pull the main drape") : QStringLiteral("KILL")));
+        QVERIFY(words.contains(rail ? QStringLiteral("Drape 60") : QStringLiteral("No cue uses your hazards yet")));
+        // Sixty calls run on to more pages; each page paints.
+        const int count = PhoneSheetPrint::pageCount(p);
+        QVERIFY2(rail ? count > 1 : count == 1, qPrintable(QString::number(count)));
+        for (int i = 0; i < count; ++i)
+        {
+            QImage img(1700, 2200, QImage::Format_RGB32);
+            img.fill(Qt::red);
+            QPainter painter(&img);
+            PhoneSheetPrint::paint(&painter, img.rect(), p, i);
+            painter.end();
+            QCOMPARE(img.pixelColor(img.width() - 2, img.height() - 2), QColor(Qt::white));
+            int dark = 0;
+            for (int y = 0; y < img.height(); y += 4)
+                for (int x = 0; x < img.width(); x += 4)
+                    dark += qGray(img.pixel(x, y)) < 100 ? 1 : 0;
+            QVERIFY2(dark > 500, "an empty page");
+        }
+    }
+    // How each kind is worked: told apart by name only when they differ.
+    {
+        PhoneSheetPage p = pages.last();
+        auto words = [&p]() { return std::unique_ptr<QTextDocument>(PhoneSheetPrint::document(p))->toPlainText(); };
+        PhoneSheet::Hazard laser, haze;
+        laser.name = QStringLiteral("Laser");
+        haze.name = QStringLiteral("Haze");
+        p.sheet.hazards = { laser };
+        QVERIFY2(words().contains(QStringLiteral("nothing to hold")) && !words().contains(QStringLiteral("HOLD")),
+                 qPrintable(words()));
+        QVERIFY(!words().contains(QStringLiteral("Laser: Before the cue")));
+        haze.mustHold = true;
+        p.sheet.hazards = { laser, haze };
+        QVERIFY(words().contains(QStringLiteral("Laser: Before the cue")));
+        QVERIFY2(words().contains(QStringLiteral("Haze: Before the cue"))
+                     && words().contains(QStringLiteral("tap ARM, then press HOLD")), qPrintable(words()));
+    }
+    // The job is the show's, one step; Undo takes it back (then the PIN).
+    const QString key = PhoneSheet::key(PhoneSheet::Crew, fly);
+    QCOMPARE(crew->job(key), QStringLiteral("Pull the main drape"));
+    QVERIFY(dlg.undoLastStep());
+    QVERIFY(crew->job(key).isEmpty() && crew->hasPin());
+    // Cancelled: nothing printed, nothing kept.
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) {
+        qobject_cast<QLineEdit *>(d->table()->cellWidget(0, 3))->setText(QStringLiteral("Not kept"));
+        d->reject();
+    });
+    dlg.hazardsPage()->printButton()->click();
+    QCOMPARE(asked, 1);
+    QVERIFY(crew->job(key).isEmpty());
+    // A crew PIN that is the show's too is never printed.
+    QVERIFY(dlg.crewPage()->setCrewPin(QStringLiteral("4321")));
+    PhoneSheetDialog::setRunner([](PhoneSheetDialog *d) {
+        QCOMPARE(d->pinEdit()->text(), QStringLiteral("4321"));
+        QVERIFY(!d->printButton()->isEnabled());
+        QVERIFY(d->pinNote()->text().contains(QStringLiteral("show's PIN too")));
+        // Left empty: a line to write it on.
+        d->pinEdit()->clear();
+        QVERIFY(d->printButton()->isEnabled());
+        const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(d->chosen().first()));
+        QVERIFY(doc->toPlainText().contains(QStringLiteral("Type the PIN: ____")));
+        d->reject();
+    });
+    dlg.crewPage()->printButton()->click();
 }
 
 void DeskSetup_Test::phoneTabsShots()
@@ -1939,9 +2340,39 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(srItem->text(), QStringLiteral("SR pyro"));
     srItem->setText(QStringLiteral("SR flame"));
     QTRY_VERIFY(page->needsLabel(jetId)->text().contains(QStringLiteral("SR flame")));
+    /* From the spotter's side: their row shows their hazards, + Hazard gives
+       them another and a hazard's ✕ takes it off; the hazard's row follows. */
+    auto ofSpotter = [page](quint32 spotter, quint32 fixture) {
+        return page->findChild<QToolButton *>(QStringLiteral("hazardOfSpotter_%1_%2").arg(spotter).arg(fixture));
+    };
+    QVERIFY(ofSpotter(sl, jetId) != nullptr);
+    QVERIFY(ofSpotter(sl, flameId) == nullptr);
+    QToolButton *give = page->findChild<QToolButton *>(QStringLiteral("hazardAddTo%1").arg(sl));
+    QVERIFY(give != nullptr && give->menu() != nullptr);
+    QCOMPARE(give->menu()->actions().size(), 2);        // the flame and the hazer: not the jet, theirs already
+    for (QAction *a : give->menu()->actions())
+        if (a->text() == QStringLiteral("Flame bar 1"))
+        {
+            a->trigger();
+            break;
+        }
+    QTRY_VERIFY(page->chip(flameId, sl)->isChecked());
+    QTRY_VERIFY(ofSpotter(sl, flameId) != nullptr);
+    ofSpotter(sl, flameId)->click();
+    QTRY_VERIFY(!page->chip(flameId, sl)->isChecked());
+    // Renamed on their row, too.
+    QLineEdit *rowName = page->findChild<QLineEdit *>(QStringLiteral("hazardSpotterRowName%1").arg(sr));
+    QVERIFY(rowName != nullptr);
+    QCOMPARE(rowName->text(), QStringLiteral("SR flame"));
+    // On a laptop's screen (1280x800) the whole page shows, unscrolled.
+    dlg.resize(1100, 700);
+    QCoreApplication::processEvents();
+    if (QScrollArea *whole = dlg.findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll")))
+        QTRY_VERIFY2(whole->verticalScrollBar()->maximum() == 0,
+                     qPrintable(QStringLiteral("%1 px past the window").arg(whole->verticalScrollBar()->maximum())));
     // The flame left with nobody: said, in words and in bold red.
     page->chip(flameId, OutputRuleKeeper::kBoardOperator)->click();
-    QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));
+    QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("NO SPOTTER: never fires, in any mode"));
     QVERIFY(page->problemLine()->isVisible());
     QVERIFY(page->problemLine()->text().contains(QStringLiteral("Flame bar 1 has no spotter")));
     // On a 1024x640 screen, Add, Rename and Remove are in view, unscrolled.
@@ -1961,6 +2392,48 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
                                                      .arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height())
                                                      .arg(inView.width()).arg(inView.height())));
     }
+    // Arm Once or Must Hold, on what is not a Burst; it waits for OK as the chips do.
+    QVERIFY(page->findChild<QComboBox *>(QStringLiteral("hazardMustHold%1").arg(jetId)) == nullptr);
+    const QString mustName = QStringLiteral("hazardMustHold%1").arg(hazer.first->id());
+    QComboBox *must = page->findChild<QComboBox *>(mustName);
+    QVERIFY(must != nullptr);
+    QCOMPARE(must->currentText(), QStringLiteral("Arm Once"));
+    must->setCurrentIndex(1);
+    emit must->activated(1);
+    QTRY_VERIFY(page->needsLabel(hazer.first->id())->text().contains(QStringLiteral("have armed and hold")));
+    QCOMPARE(page->findChild<QComboBox *>(mustName)->currentText(), QStringLiteral("Must Hold"));
+    QVERIFY(!k->mustHold(hazer.first->id()));
+    /* Per mode: what each starts as, and a list of its own for Rehearsal.
+       A Burst starts Dry there, anything else Live; Operate always Live. */
+    using Mode = OutputRuleKeeper::ShowMode;
+    using Firing = OutputRuleKeeper::Firing;
+    auto firing = [page](const char *mode, quint32 id) {
+        QComboBox *c = page->findChild<QComboBox *>(QStringLiteral("hazard%1Firing%2").arg(QLatin1String(mode)).arg(id));
+        return c != nullptr ? c->currentText() : QString();
+    };
+    QCOMPARE(firing("Operate", jetId), QStringLiteral("Live"));
+    QCOMPARE(firing("Rehearsal", jetId), QStringLiteral("Dry"));
+    QCOMPARE(firing("Rehearsal", hazer.first->id()), QStringLiteral("Live"));
+    QVERIFY(page->rehearsalChip(jetId, sl) == nullptr);
+    QToolButton *own = page->findChild<QToolButton *>(QStringLiteral("hazardRehearsalOwn%1").arg(jetId));
+    QVERIFY(own != nullptr);
+    own->click();
+    QTRY_VERIFY(page->rehearsalChip(jetId, sl) != nullptr);
+    // Opened alone it is Operate's still: nothing to save.
+    QVERIFY(page->plan().rehearsalLists.isEmpty());
+    page->rehearsalChip(jetId, sl)->click();
+    QTRY_VERIFY(!page->plan().listIn(jetId, Mode::Rehearsal).contains(sl));
+    QVERIFY(page->plan().listOf(jetId).contains(sl));
+    QLabel *mind = page->findChild<QLabel *>(QStringLiteral("hazardModeMind%1").arg(jetId));
+    QVERIFY(mind != nullptr);
+    QCOMPARE(mind->text(), QStringLiteral("In Rehearsal it doesn't wait for SL pyro."));
+    QComboBox *show = page->findChild<QComboBox *>(QStringLiteral("hazardOperateFiring%1").arg(hazer.first->id()));
+    QVERIFY(show != nullptr);
+    show->setCurrentIndex(1);
+    emit show->activated(1);
+    QTRY_VERIFY(page->findChild<QLabel *>(QStringLiteral("hazardModeWrong%1").arg(hazer.first->id())) != nullptr);
+    QVERIFY(page->pending() && page->changed());
+    QCOMPARE(k->startsAs(hazer.first->id(), Mode::Operate), Firing::Live);
     /* The chips and the rename wait for OK; the spotters added are in the
        show at once (their QRs work as they are drawn). */
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
@@ -1991,6 +2464,10 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
     QCOMPARE(k->spotterName(sr), QStringLiteral("SR flame"));
     QVERIFY(k->spottersOf(flameId).isEmpty());
+    QVERIFY(k->mustHold(hazer.first->id()));
+    QCOMPARE(k->startsAs(hazer.first->id(), Mode::Operate), Firing::Dry);
+    QCOMPARE(k->startsAs(jetId, Mode::Rehearsal), Firing::Dry);
+    QCOMPARE(k->spotterPlan().listIn(jetId, Mode::Rehearsal), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sr }));
     QCOMPARE(k->spottersForCue(blast), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
     QVERIFY(m_doc->isModified());
 
@@ -2050,7 +2527,7 @@ static Fixture *typedFixture(Doc *doc, const QString &name, const QString &model
     return fx;
 }
 
-void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
+void DeskSetup_Test::theHazardsPageHasNoTypesButSaysAnOldOne()
 {
     ShowSettingsDialog::setTestMode(true);
     const MeasurementUnits::LengthUnit was = MeasurementUnits::preferredLength();
@@ -2058,155 +2535,108 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
         ShowSettingsDialog::setTestMode(false);
         MeasurementUnits::setPreferredLength(was);
     });
-    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
-    ShowSettingsDialog::lastRefusal().clear();      // another test's, never this one's
+    Fixture *laser = typedFixture(m_doc, QStringLiteral("SR beam"), QStringLiteral("Hazer Box"), 100);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    // A row an older show saved: still in force, said on its hazard's own row.
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(laser);
+    row.kind = Fixture::HazardRunningBehaviour;
+    row.needsLso = true;
+    row.clearanceMm = 4572.0;
+    row.notes = QStringLiteral("Permit 12, gloves");
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->hazards().contains(laser->id()));
+    for (const MeasurementUnits::LengthUnit unit : { MeasurementUnits::Feet, MeasurementUnits::Millimetres })
+    {
+        MeasurementUnits::setPreferredLength(unit);
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        HazardSettingsPage *page = dlg.hazardsPage();
+        // No list of types to fill in: the definition says it.
+        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesBox")) == nullptr);
+        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesFold")) == nullptr);
+        const QString needs = page->needsLabel(laser->id())->text();
+        QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
+                     && needs.contains(MeasurementUnits::formatLength(4572.0, unit)), qPrintable(needs));
+        // Nothing here to apply: OK leaves the old row as it is.
+        QVERIFY(!page->changed() && !page->pending());
+        dlg.accept();
+        QCOMPARE(k->hazardTypes().size(), 1);
+    }
+    // On its fixture now: the same words.
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    const QString needs = dlg.hazardsPage()->needsLabel(laser->id())->text();
+    QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
+                 && needs.contains(MeasurementUnits::formatLength(4572.0)), qPrintable(needs));
+}
+
+void DeskSetup_Test::aHazardsLimitsAreEditedInFixtureProperties()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() { ShowSettingsDialog::setTestMode(false); });
     Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
-    Fixture *glitter = typedFixture(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Glitter Box"), 102);
+    Fixture *flame2 = typedFixture(m_doc, QStringLiteral("SL flame"), QStringLiteral("Stage Flame"), 110);
+    Fixture *hazer = typedFixture(m_doc, QStringLiteral("Hazer"), QStringLiteral("Hazer Box"), 120);
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
     QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::LightBehaviour);
-    const QString key = OutputRuleKeeper::typeKeyOf(glitter);
+    QCOMPARE(FixtureRest::behaviour(hazer), Fixture::HazardRunningBehaviour);
+    flame2->setHazardWords(0.0, QStringLiteral("Propane"));
+    QVERIFY(HazardLimitsDialog::words(m_doc, flame->id()).isEmpty());
 
-    auto open = [this]() {
-        ShowSettingsDialog *d = new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards);
-        d->resize(1000, 640);
-        d->show();
-        return d;
-    };
-    QScopedPointer<ShowSettingsDialog> dlg(open());
-    QVERIFY(QTest::qWaitForWindowExposed(dlg.data()));
-    HazardSettingsPage *page = dlg->hazardsPage();
-    // No row yet: said, and both of the rig's types offered (the light among them).
-    QVERIFY(page->typeTable()->isHidden());
-    QVERIFY(!page->findChild<QLabel *>(QStringLiteral("hazardTypesNone"))->isHidden());
-    QCOMPARE(page->typeAddPicker()->count(), 2);
-    QVERIFY(page->typeAddPicker()->findData(key) >= 0);
-
-    QVERIFY(page->addType(key));
-    QVERIFY(!page->addType(key));                       // one row a type
-    QVERIFY(!page->typeTable()->isHidden());
-    QCOMPARE(page->typeTable()->rowCount(), 1);
-    QCOMPARE(page->typeAddPicker()->count(), 1);
-    QComboBox *kind = page->kindField(key);
-    QVERIFY(kind != nullptr);
-    QCOMPARE(kind->currentData().toInt(), int(Fixture::HazardBurstBehaviour));
-    QVERIFY(page->limitField(key)->isEnabled());
-    QVERIFY(!page->lsoField(key)->isEnabled());         // a Burst always needs its hold
-    QCOMPARE(page->limitField(key)->text(), QStringLiteral("The cue's"));
-
-    // The clearance is a length in Settings ▸ Units: typed as feet, kept as millimetres.
-    LengthSpinBox *clear = page->clearanceField(key);
-    QVERIFY(clear != nullptr);
-    QCOMPARE(clear->unit(), MeasurementUnits::Feet);
-    QCOMPARE(clear->text(), QStringLiteral("Not said"));
-    QLineEdit *edit = clear->findChild<QLineEdit *>();
-    QVERIFY(edit != nullptr);
-    edit->setText(QStringLiteral("15'"));
-    clear->interpretText();
-    QVERIFY2(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5,
-             qPrintable(QString::number(page->types().first().clearanceMm)));
-    // A bare number is in the units the show is shown in (feet), never millimetres.
-    edit->setText(QStringLiteral("15"));
-    clear->interpretText();
-    QVERIFY(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5);
-    // A limit in whole milliseconds stays as typed when another field is edited.
-    page->limitField(key)->setValue(2.555);
-    QCOMPARE(page->types().first().limitMs, 2555u);
-    page->notesField(key)->setText(QStringLiteral("Permit 12, gloves"));
-    QCOMPARE(page->types().first().limitMs, 2555u);
-    // Nothing applied until OK.
-    QVERIFY(k->hazardTypes().isEmpty());
-    QVERIFY(page->changed() && page->pending());
-    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    // One flame: a limit, no LSO field; a clearance typed in feet.
     {
-        const QDir out(QString::fromLocal8Bit(env));
-        QDir().mkpath(out.absolutePath());
-        QScrollArea *area = dlg->findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll"));
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
-        {
-            dlg->resize(sz.width() - 24, sz.height() - 100);
-            QCoreApplication::processEvents();
-            if (area != nullptr)
-                area->ensureWidgetVisible(page->typeTable());
-            QCoreApplication::processEvents();
-            QVERIFY(dlg->grab().save(out.absoluteFilePath(
-                QString("hazard-types-%1x%2.png").arg(sz.width()).arg(sz.height()))));
-        }
-        dlg->resize(1000, 640);
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.show();
+        QVERIFY(dlg.limitField()->isVisible());
+        QVERIFY(!dlg.lsoBox()->isVisible());
+        dlg.limitField()->setValue(2.0);
+        dlg.clearanceField()->setValue(4572.0);
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            dlg.grab().save(QDir(shots).filePath(QStringLiteral("hazard-limits.png")));
+        dlg.accept();
+        QCOMPARE(dlg.result(), int(QDialog::Accepted));
     }
-    ShowSettingsDialog::lastRefusal().clear();
-    dlg->accept();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().size(), 1);
-    QVERIFY(qAbs(k->hazardTypes().first().clearanceMm - 4572.0) < 0.5);
-    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("Permit 12, gloves"));
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
-    QVERIFY(k->hazards().contains(glitter->id()));
+    QCOMPARE(k->effectiveLimitMs(flame), 2000u);
+    QVERIFY2(HazardLimitsDialog::words(m_doc, flame->id()).contains(QStringLiteral("keep clear"))
+                 && HazardLimitsDialog::words(m_doc, flame->id()).startsWith(QStringLiteral("cut after 2")),
+             qPrintable(HazardLimitsDialog::words(m_doc, flame->id())));
 
-    // Shown in millimetres after a switch: the same distance.
-    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    clear = page->clearanceField(key);
-    QCOMPARE(clear->unit(), MeasurementUnits::Millimetres);
-    QCOMPARE(clear->text(), MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres));
-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(
-                 MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres)),
-             qPrintable(page->needsLabel(glitter->id())->text()));
-    // Running: the LSO can be asked for; the hazard's row says it never fires without.
-    page->kindField(key)->setCurrentIndex(page->kindField(key)->findData(int(Fixture::HazardRunningBehaviour)));
-    QVERIFY(page->lsoField(key)->isEnabled());
-    QVERIFY(!page->limitField(key)->isEnabled());
-    page->lsoField(key)->setChecked(true);
-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
-             qPrintable(page->needsLabel(glitter->id())->text()));
-    // Burst to Running loosens: said, and the glitter already a Burst stays one (the one pin).
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keep what this loosens")),
-             qPrintable(page->messageLine()->text()));
-    ShowSettingsDialog::lastRefusal().clear();
-    dlg->accept();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardRunningBehaviour));
-    QVERIFY(k->hazardTypes().first().needsLso);
-    QVERIFY(glitter->behaviourOverridden());
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
+    // All three: what differs reads mixed and stays; an LSO is only the hazer's.
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id(), flame2->id(), hazer->id() });
+        dlg.show();
+        QCOMPARE(dlg.limitField()->text(), QStringLiteral("mixed"));
+        QCOMPARE(dlg.notesField()->placeholderText(), QStringLiteral("mixed"));
+        dlg.lsoBox()->click();
+        dlg.accept();
+    }
+    QCOMPARE(k->effectiveLimitMs(flame), 2000u);
+    QCOMPARE(k->effectiveLimitMs(flame2), 0u);
+    QCOMPARE(flame2->hazardNotes(), QStringLiteral("Propane"));
+    QVERIFY(k->needsLsoFor(hazer));
+    QVERIFY(!k->needsLsoFor(flame));
 
-    // A copy made before another change is refused, said.
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    QVERIFY(k->setHazardTypes(k->hazardTypes(), k->hazardTypesGeneration()));   // unchanged: no new edit
-    QVERIFY(k->confirmHazardType(flame));                                        // a change meanwhile
-    page->notesField(key)->setText(QStringLiteral("changed"));
-    ShowSettingsDialog::lastRefusal().clear();
-    QPushButton *apply = dlg->findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-    QVERIFY(apply != nullptr);
-    apply->click();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("open it again")),
-             qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().size(), 2);
-    QVERIFY(k->hazardTypes().first().notes != QStringLiteral("changed"));
-
-    // Taken away: said that its units stay hazards; they do once applied.
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    page->removeType(key);
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps whatever it would lose")),
-             qPrintable(page->messageLine()->text()));
-    dlg->accept();
-    QVERIFY(!k->hazardTypeOf(glitter));
-    QVERIFY(FixtureRest::isHazard(glitter));
-
-    // In Operate: read only.
-    m_doc->setMode(Doc::Operate);
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    const QString flameKey = OutputRuleKeeper::typeKeyOf(flame);
-    QVERIFY(page->kindField(flameKey) != nullptr);
-    QVERIFY(!page->kindField(flameKey)->isEnabled());
-    QVERIFY(!page->clearanceField(flameKey)->isEnabled());
-    QVERIFY(!page->addType(key));
-    m_doc->setMode(Doc::Design);
+    // Stricter asks nothing; looser asks the show's PIN, and stays as it was without it.
+    m_doc->operateSettings()->setPin(QStringLiteral("4321"));
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.limitField()->setValue(1.0);
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 1000u);
+    }
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.limitField()->setValue(5.0);
+        ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 1000u);
+        QVERIFY2(dlg.messageLine()->text().contains(QStringLiteral("PIN")), qPrintable(dlg.messageLine()->text()));
+        ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 5000u);
+    }
 }
 
 void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()

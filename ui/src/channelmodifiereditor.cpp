@@ -25,6 +25,7 @@
 #include "channelmodifiereditor.h"
 #include "qlcmodifierscache.h"
 #include "channelmodifier.h"
+#include "showembedding.h"
 #include "qlcfile.h"
 #include "doc.h"
 
@@ -54,6 +55,14 @@ ChannelModifierEditor::ChannelModifierEditor(Doc *doc, QString modifier, QWidget
     QVariant geometrySettings = settings.value(SETTINGS_GEOMETRY);
     if (geometrySettings.isValid() == true)
         restoreGeometry(geometrySettings.toByteArray());
+
+    m_missingNote = new QLabel(tr("This computer has no file of this modifier and the show no copy of it: the "
+                                  "channel's values go out unchanged. OK keeps its name on the channel. Draw the "
+                                  "curve and save it under the same name to have it back."), this);
+    m_missingNote->setObjectName(QStringLiteral("missingModifierNote"));
+    m_missingNote->setWordWrap(true);
+    m_missingNote->hide();
+    verticalLayout->insertWidget(0, m_missingNote);
 
     connect(m_view, SIGNAL(itemClicked(uchar,uchar)),
             this, SLOT(slotHandlerClicked(uchar,uchar)));
@@ -107,6 +116,11 @@ void ChannelModifierEditor::updateModifiersList(QString modifier)
     m_templatesTree->clear();
     foreach (QString name, names)
     {
+        /* One that is only a name here (no file, no copy in the show) is
+           listed for the channel that has it, not offered to others. */
+        const bool missing = m_doc->modifiersCache()->modifier(name)->isMissing();
+        if (missing && name != modifier)
+            continue;
         QTreeWidgetItem *item = new QTreeWidgetItem(m_templatesTree);
         item->setText(0, name);
         if (name == modifier)
@@ -160,6 +174,7 @@ void ChannelModifierEditor::slotItemSelectionChanged()
         m_currentTemplate = m_doc->modifiersCache()->modifier(item->text(0));
         m_view->setModifierMap(m_currentTemplate->modifierMap());
         m_templateNameEdit->setText(m_currentTemplate->name());
+        m_missingNote->setVisible(m_currentTemplate->isMissing());
     }
 }
 
@@ -204,16 +219,25 @@ void ChannelModifierEditor::slotSaveClicked()
     ChannelModifier *newModifier = new ChannelModifier();
     newModifier->setName(m_templateNameEdit->text());
     newModifier->setModifierMap(map);
-    newModifier->saveXML(filename);
-
+    const bool saved = newModifier->saveXML(filename) == QFile::NoError;
     if (modifier == NULL)
     {
         QTreeWidgetItem *item = new QTreeWidgetItem(m_templatesTree);
         item->setText(0, m_templateNameEdit->text());
         m_doc->modifiersCache()->addModifier(newModifier);
+        modifier = newModifier;
     }
     else
+    {
         modifier->setModifierMap(map);
+        modifier->setMissing(false);
+        delete newModifier;
+    }
+    if (saved)
+        modifier->setSourceFile(filename);
+    m_missingNote->hide();
+    // A show that carries a copy of it carries this one from now on
+    m_doc->showEmbedding()->modifierSaved(modifier->name());
 }
 
 void ChannelModifierEditor::slotUnsetClicked()

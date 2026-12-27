@@ -24,11 +24,14 @@ add_library(${module_name} SHARED
     efx.cpp efx.h
     efxfixture.cpp efxfixture.h
     fadechannel.cpp fadechannel.h
+    fadeshape.h
+    palettefade.h
     fixture.cpp fixture.h
     fixturepower.cpp fixturepower.h
     powerlimiter.cpp powerlimiter.h
     groupmasters.cpp groupmasters.h
     shutterautoopen.cpp shutterautoopen.h
+    stroberange.cpp stroberange.h
     showwebaccess.cpp showwebaccess.h
     blackoutkeyguard.cpp blackoutkeyguard.h
     controlmap.cpp controlmap.h controlmapjobs.cpp
@@ -38,20 +41,27 @@ add_library(${module_name} SHARED
     surfaceratings.cpp surfaceratings.h
     spotterstatus.cpp spotterstatus.h
     p1mscreen.cpp p1mscreen.h
+    cuescreen.cpp cuescreen.h
     opendecklink.cpp opendecklink.h
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h
     boardlogfile.cpp boardlogfile.h
+    hazardrecord.cpp hazardrecord.h
+    hazardsenttoday.cpp hazardsenttoday.h
     surfaceautopatch.cpp surfaceautopatch.h
     pageset.cpp pageset.h
     surfacepages.cpp surfacepages.h
     editlive.cpp editlive.h
+    layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
+    hitbuttons.cpp hitbuttons.h
     crewcalls.cpp crewcalls.h
+    readycheck.cpp readycheck.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
@@ -65,6 +75,7 @@ add_library(${module_name} SHARED
     teachingglossary.cpp teachingglossary.h
     outputrulekeeper.cpp outputrulekeeper.h
     fixturegroup.cpp fixturegroup.h
+    gellibrary.cpp gellibrary.h
     function.cpp function.h
     genericdmxsource.cpp genericdmxsource.h
     genericfader.cpp genericfader.h
@@ -76,6 +87,8 @@ add_library(${module_name} SHARED
     inputslots.cpp
     patchundo.cpp patchundo.h
     hazardfastpath.h
+    hazardinputtap.cpp hazardinputtap.h
+    showclock.cpp showclock.h
     inputpatch.cpp inputpatch.h
     iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
@@ -90,6 +103,7 @@ add_library(${module_name} SHARED
     palettenaming.cpp palettenaming.h
     patchlist.cpp patchlist.h
     cuesheet.cpp cuesheet.h
+    phonesheet.cpp phonesheet.h
     cueresume.cpp cueresume.h
     xlsxwriter.cpp xlsxwriter.h
     csvfield.h
@@ -97,12 +111,14 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecontroller.cpp showtreecontroller.h
+    showtreereplay.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp
     showtreepresses.cpp
     showtreehits.cpp
     showtreeblocking.cpp
+    showtreemoves.cpp
     showtreeproductions.cpp
     showtreesubcues.cpp
     showtreesubcueconvert.cpp
@@ -117,6 +133,7 @@ add_library(${module_name} SHARED
     showtreereusable.cpp
     showtreemodel.cpp showtreemodel.h
     spreadlayer.cpp spreadlayer.h
+    mirrorpairs.cpp mirrorpairs.h
     linecurve.cpp linecurve.h
     areacover.cpp areacover.h
     linespread.cpp linespread.h
@@ -126,12 +143,14 @@ add_library(${module_name} SHARED
     aimsolver.cpp aimsolver.h
     panturn.cpp panturn.h
     freerotation.cpp freerotation.h
+    colourmatch.cpp colourmatch.h
     colourmix.cpp colourmix.h
     beamlanding.cpp beamlanding.h
     beamocclusion.cpp beamocclusion.h
     lightmap.cpp lightmap.h
     stageplatform.cpp stageplatform.h
     nolightzone.cpp nolightzone.h
+    housearea.cpp housearea.h
     pipe.cpp pipe.h
     scenery.cpp scenery.h
     stockqlccheck.cpp stockqlccheck.h
@@ -150,6 +169,7 @@ add_library(${module_name} SHARED
     stand.cpp stand.h
     tower.cpp tower.h
     performerfill.cpp performerfill.h
+    stagepoints.cpp stagepoints.h
     stagetarget.cpp stagetarget.h
     candleremote.cpp candleremote.h
     presses.cpp presses.h
@@ -166,6 +186,7 @@ add_library(${module_name} SHARED
     qlcclipboard.cpp qlcclipboard.h
     legacysettings.cpp legacysettings.h
     qlcfile.cpp qlcfile.h
+    hazardmarks.cpp hazardmarks.h
     qlcfixturedef.cpp qlcfixturedef.h
     qlcfixturedefcache.cpp qlcfixturedefcache.h
     qlcfixturehead.cpp qlcfixturehead.h
@@ -198,6 +219,8 @@ add_library(${module_name} SHARED
     testchannels.cpp testchannels.h
     focussession.cpp focussession.h
     followspotdrive.cpp followspotdrive.h
+    floorfollow.cpp floorfollow.h
+    focusobservation.cpp focusobservation.h
     followspotframing.cpp followspotframing.h
     followspotmover.cpp followspotmover.h
     followspotoperator.cpp followspotoperator.h
@@ -245,6 +268,7 @@ add_library(${module_name} SHARED
     blindeffects.cpp blindeffects.h
     showembedding.cpp showembedding.h
     fixturedefupdates.cpp fixturedefupdates.h
+    fixtureindex.cpp fixtureindex.h
     programmercontroller.cpp programmercontroller.h
     selectionshape.cpp selectionshape.h
     scene.cpp scene.h
@@ -259,6 +283,7 @@ add_library(${module_name} SHARED
     timelinecues.cpp timelinecues.h
     cuelistclip.cpp cuelistclip.h
     rehearsal.cpp rehearsal.h
+    rehearsalrun.cpp rehearsalrun.h
     timecodeanchors.cpp timecodeanchors.h
     midimarkers.cpp midimarkers.h
     ltcdecoder.cpp ltcdecoder.h
@@ -271,6 +296,9 @@ add_library(${module_name} SHARED
 # The surface map's layouts (SurfaceLayout), built in.
 qt_add_resources(qlcplusengine_layout_files "surfacelayouts.qrc")
 target_sources(${module_name} PRIVATE ${qlcplusengine_layout_files})
+# The gel swatch books (GelLibrary), built in.
+qt_add_resources(qlcplusengine_gel_files "gels.qrc")
+target_sources(${module_name} PRIVATE ${qlcplusengine_gel_files})
 
 target_include_directories(${module_name} PUBLIC
     ../../plugins/interfaces

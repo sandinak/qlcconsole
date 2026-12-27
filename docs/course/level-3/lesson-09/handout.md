@@ -49,13 +49,14 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
      it is on (**⚠ cyc**): hover the mark for the detail, right-click it to
      answer it there (**I Meant It** turns it green, **Not a Problem…** hides it, **Not Meant: Show Me the Layer**,
      **Open in Show Review**). Hover a row for why it
-     matters. Look for **CUE-02**, and for the four **CUE-01** just above it.
+     matters. Look for **CUE-02**, and for the two **CUE-01** under one
+     heading just above it.
 
    ![Show Review's findings](../../images/lesson-3-9/show-review.png)
 4. Select **CUE-02** and click **Fix ▸**. It takes you to the second song.
    Click the header **2 — Slow Dance** and tick **Block at section start**.
    Click **Re-check**.
-   - *You should see:* CUE-02 and the four CUE-01 gone. They were one
+   - *You should see:* CUE-02 and the two CUE-01 gone. They were one
      fault: the Button's spread still on in Slow Dance.
 5. Select **VC-03**, a hit called *Spare* that no button fires. **Not a Problem…**,
    write `Kept for the encore`, your name, **OK**. Show **Not a Problem**.
@@ -85,6 +86,23 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 opens. **Fix ▸** greyed: select a finding first. **Not a Problem…** needs a note.
 The lanterns still dark: the Grand Master (**GM** in the footer) or Blackout.
 Ask the light again.
+
+## What wins?
+
+Two things ask for one light, and the higher one wins:
+
+1. **your own hand**: a parked light, or **Highlight**;
+2. **an override hit, or an effect**;
+3. **the cues**: the brightest of them wins;
+4. **what was left over** from before.
+
+The **Grand Master**, **Blackout** and **STOP ALL** come after all four. A
+flame, a cannon or a strong laser stays off until its spotter lets it,
+whoever asks.
+
+So a light that won't follow the cue is usually being held higher up. ⌘I
+names the holder on its top line. The whole order is one chart: **Help ▸
+What Wins**.
 
 ## If it's wrong and the house is opening
 

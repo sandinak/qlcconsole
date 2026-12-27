@@ -1,7 +1,7 @@
 <!--
-Thank you for contributing to QLC+!
+Thank you for contributing to qlcconsole!
 
-Please ensure your code changes adhere to the project's standards and guidelines to facilitate a smooth review process.
+Please make sure your changes follow CONTRIBUTING.md, so the review goes smoothly.
 -->
 
 ## Description
@@ -14,7 +14,7 @@ Please ensure your code changes adhere to the project's standards and guidelines
 
 ## Checklist
 
-- [ ] I have read and followed the [QLC+ Coding Guidelines](https://github.com/mcallegari/qlcplus/wiki/Coding-guidelines).
+- [ ] I have read and followed [CONTRIBUTING.md](https://github.com/sandinak/qlcconsole/blob/main/CONTRIBUTING.md) and the [QLC+ coding guidelines](https://github.com/mcallegari/qlcplus/wiki/Coding-guidelines) qlcconsole's code follows.
 - [ ] My code adheres to the project's coding style, including:
   - [ ] Placing opening braces `{` on a new line for functions and class definitions.
   - [ ] Consistent use of spaces and indentation.
@@ -22,7 +22,8 @@ Please ensure your code changes adhere to the project's standards and guidelines
   - [ ] Linux
   - [ ] Windows
   - [ ] macOS
-- [ ] I have added or [updated documentation](https://docs.qlcplus.org/) as necessary.
+- [ ] I have added or updated the help ([docs/features/](https://github.com/sandinak/qlcconsole/tree/main/docs/features)) and a CHANGELOG line as necessary.
+- [ ] `make check` passes, and the change has its own test.
 
 ## Testing
 
@@ -38,4 +39,4 @@ Please ensure your code changes adhere to the project's standards and guidelines
 
 ---
 
-Thank you for your contribution to QLC+!
+Thank you for your contribution to qlcconsole!

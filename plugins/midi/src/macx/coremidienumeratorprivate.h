@@ -46,6 +46,8 @@ public:
     /** Whether @p endpoint is a port of a board that is here: not offline,
      *  and not another program's test port (MidiEndpointFilter). */
     static bool isPresent(MIDIEndpointRef endpoint);
+    /** The port's USB vendor:product ID ("vvvv:pppp"; empty: not on USB). */
+    static QString extractUsbId(MIDIEndpointRef endpoint);
     static QVariant extractEntityUID(MIDIEntityRef entity);
 
     MidiOutputDevice* outputDevice(const QVariant& uid) const;

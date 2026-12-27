@@ -87,7 +87,8 @@ public:
      *   call in words), mode ("LIVE" / "DESIGN"), arms (a Running hazard
      *   is on their list), armed, armMine, armElsewhere,
      *   hazards:[{id, name, kind ("Burst" / "Running"), state, with:[the
-     *   other spotters on its list], cues:[{num, name}]}]}. */
+     *   other spotters on its list], cues:[{num, name}]}]}, and while a
+     *   ready check is on check {round, in (they have answered)}. */
     QByteArray stateJson(const void *client) const;
 
     /** A page says hello: it is watched, and told its state. */
@@ -100,17 +101,28 @@ public:
 
     /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
     void setUnlocked(const void *client);
+    /** Whether @p pin is the crew PIN and lets a spotter's phone in: only
+     *  with the show's phones on, where a QR alone makes a phone a spotter
+     *  (nobody picks a name). It is what a printed sheet carries, so the
+     *  show's PIN, which also works GO and opens Design, stays with the
+     *  operator. */
+    bool crewPinOpens(const QString &pin) const;
+    /** @p client gave the crew PIN (crewPinOpens()): it may hold and arm,
+     *  this page alone, until the crew PIN changes. */
+    void setCrewUnlocked(const void *client);
     /** The card @p client is paired by now ("show|id|token"), empty when
      *  none: what makes a phone known to the crew network's PIN count
      *  (CrewPinGate), never its address. */
     QString pairingKey(const void *client) const;
 
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair, NotAsked, NotYet };
     /** @p client scans a spotter's QR: spotter @p id with their @p token
      *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
      *  of another show never pairs here. BadPair for an id or token that is not
      *  one's now; NeedsRelease while the phone holds or arms another
-     *  spotter. Never a PIN: that is asked at the first hold. */
+     *  spotter; NotYet while no show is in (one is being opened): the page
+     *  keeps its card and asks again. Never a PIN: that is asked at the
+     *  first hold. */
     Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
@@ -133,8 +145,16 @@ public:
     void setPhoneIds(std::function<quint64(const void *client)> idOf) { m_phoneId = std::move(idOf); }
     /** @p client's ARM (true) or DISARM: the Running hazards on its
      *  spotter's list armed from this phone. Needs the PIN like a hold;
-     *  one phone arms a spotter at a time. */
-    Result arm(const void *client, bool on);
+     *  one phone arms a spotter at a time. After the show or its spotters
+     *  changed, an arm counts only from a page that has seen the change:
+     *  @p seen is the "seen" of the last state it drew (-1: an older page,
+     *  which must lift HOLD once instead). So one tap arms, and a tap
+     *  already on its way across the change arms nothing. */
+    Result arm(const void *client, bool on, qint64 seen = -1);
+    /** "Yes, I'm in place" for ready check @p round (ReadyCheck). It arms,
+     *  holds and fires nothing. Needs the PIN like a hold; NotAsked when
+     *  that check is over. */
+    Result inPlace(const void *client, quint32 round);
     /** @p client's KILL: every hazard off at once and disarmed (as the
      *  desk's Hazard kill). Needs the PIN like a hold, unless the phone is
      *  paired by its QR (board Q443 A; mayKill()). */
@@ -212,12 +232,20 @@ private:
     QHash<const void *, Pairing> m_pairOf;
     /** Pages that must send an up before a down counts (S2) */
     QSet<const void *> m_mustLift;
+    /** Counted up at every such change; each state says it ("seen") */
+    qint64 m_changes = 0;
+    void mustLift(const void *client);
     mutable QHash<quint32, QJsonArray> m_cues;
     mutable bool m_cuesValid = false;
     mutable int m_cueLookups = 0;
     QString m_pinHash;
     /** Pages that gave the show's PIN */
     QSet<const void *> m_unlocked;
+    /** Pages that gave the crew PIN -> its hash then: another one now, and
+     *  the page is locked again */
+    QHash<const void *, QString> m_crewUnlocked;
+    /** Whether @p client gave the crew PIN and it still opens the page */
+    bool crewUnlocked(const void *client) const;
     /** Each page -> when it was last heard (ms since the epoch) */
     QHash<const void *, qint64> m_heard;
 };

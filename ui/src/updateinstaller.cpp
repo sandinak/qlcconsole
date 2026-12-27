@@ -56,8 +56,10 @@ UpdateInstaller::~UpdateInstaller()
 
 bool UpdateInstaller::safeToInstall(const Doc *doc, QString *why)
 {
-    QString reason;
-    if (doc != nullptr)
+    // The show hold first: whatever the show is doing, no update goes in
+    // while it is being finalised and run (Settings > Software Update).
+    QString reason = UpdateChecker::holdReason();
+    if (reason.isEmpty() && doc != nullptr)
     {
         const int running = doc->masterTimer()->runningFunctions();
         if (doc->isKiosk())

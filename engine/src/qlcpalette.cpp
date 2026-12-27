@@ -23,6 +23,7 @@
 #include <QSet>
 #include <QDir>
 #include <QtMath>
+#include <QtAlgorithms>
 #include <QDebug>
 
 #include "monitorproperties.h"
@@ -34,6 +35,7 @@
 #include <QFile>
 #include <QHash>
 #include "qlcpalette.h"
+#include "colourmatch.h"
 #include "followspotframing.h"
 #include "fixture.h"
 #include "grouphead.h"
@@ -56,6 +58,7 @@
    on load. Older versions ignore it and show the folders at the top level. */
 #define KXMLQLCPaletteFolders   QStringLiteral("Folders")
 #define KXMLQLCPalettePersistent QStringLiteral("Persistent")
+#define KXMLQLCPaletteEarlyGo QStringLiteral("EarlyGo")
 #define KXMLQLCPaletteValue     QStringLiteral("Value")
 #define KXMLQLCPaletteFanning     QStringLiteral("Fan")
 #define KXMLQLCPaletteFanLayout   QStringLiteral("Layout")
@@ -88,9 +91,11 @@ QLCPalette *QLCPalette::createCopy()
     copy->setGoboName(this->goboName());
     copy->setGoboValues(this->goboValues());
     copy->setColourMacro(this->colourMacro());
+    copy->setColourSource(this->colourSource());
     copy->setDimWhenBlocked(this->dimWhenBlocked());
     copy->setScriptPath(this->scriptPath());
     copy->setPersistent(this->persistent());
+    copy->setEarlyGo(this->earlyGo());
     copy->setEffectPreset(this->effectPreset());
     copy->setWledEffect(this->wledEffect());
     copy->setEffectForkOf(this->effectForkOf());
@@ -123,6 +128,18 @@ QLCPalette::~QLCPalette()
 quint32 QLCPalette::id() const
 {
     return m_id;
+}
+
+static std::atomic<quint32> s_lookRevision { 1 };
+
+quint32 QLCPalette::lookRevision()
+{
+    return s_lookRevision.load(std::memory_order_acquire);
+}
+
+void QLCPalette::touchLooks()
+{
+    s_lookRevision.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void QLCPalette::setID(quint32 id)
@@ -392,12 +409,14 @@ QColor QLCPalette::wauvValue() const
 
 void QLCPalette::setValue(QVariant val)
 {
+    touchLooks();
     m_values.clear();
     m_values.append(val);
 }
 
 void QLCPalette::setValue(QVariant val1, QVariant val2)
 {
+    touchLooks();
     m_values.clear();
     m_values.append(val1);
     m_values.append(val2);
@@ -410,11 +429,13 @@ QVariantList QLCPalette::values() const
 
 void QLCPalette::setValues(QVariantList values)
 {
+    touchLooks();
     m_values = values;
 }
 
 void QLCPalette::resetValues()
 {
+    touchLooks();
     m_values.clear();
 }
 
@@ -589,9 +610,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
 
                 if (masterIntensityChannel != QLCChannel::invalid())
                 {
-                    const QLCChannel *ch = fixture->channel(masterIntensityChannel);
-                    int ceiling = (ch != NULL) ? int(ch->dimmerCeiling()) : 255;
-                    list << SceneValue(id, masterIntensityChannel, uchar(dValue * ceiling / 255));
+                    const uchar level = uchar(qBound(0, dValue, 255));
+                    list << SceneValue(id, masterIntensityChannel, fixture->levelToValue(masterIntensityChannel, level));
                 }
 
                 for (int i = 0; i < fixture->heads(); i++)
@@ -601,9 +621,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     quint32 headDimmerChannel = fixture->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, i);
                     if (headDimmerChannel != QLCChannel::invalid())
                     {
-                        const QLCChannel *ch = fixture->channel(headDimmerChannel);
-                        int ceiling = (ch != NULL) ? int(ch->dimmerCeiling()) : 255;
-                        list << SceneValue(id, headDimmerChannel, uchar(dValue * ceiling / 255));
+                        const uchar level = uchar(qBound(0, dValue, 255));
+                        list << SceneValue(id, headDimmerChannel, fixture->levelToValue(headDimmerChannel, level));
                     }
                 }
             }
@@ -640,6 +659,20 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     col.setBlue(startColor.blue() + qRound(bDelta * factor));
                 }
 
+                /* An emitter's level, under a strobe that shares its channel
+                   (a laser whose Red is off / on / strobe): full colour is
+                   steady on, never the strobe. */
+                auto emitter = [&](quint32 ch, int level) {
+                    list << SceneValue(id, ch, fixture->levelToValue(ch, uchar(level)));
+                };
+
+                /* A gel or a colour temperature: each head makes it with its
+                   own emitters. Not with a fan (that blends two colours). */
+                ColourMatch::XY sourceXy;
+                if (!m_colourSource.isEmpty() && fType == Flat)
+                    sourceXy = ColourMatch::parseSource(m_colourSource);
+                const bool matched = sourceXy.isValid();
+
                 bool anyHead = false;
                 for (int i = 0; i < fixture->heads(); i++)
                 {
@@ -672,6 +705,16 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     // count are skipped, so stacking more colour looks than a
                     // fixture has sets simply ignores the extras on that fixture.
                     const QVector<QVector<quint32> > rgbSets = fixture->rgbChannelSets(i);
+                    /* One emitter alone (a bar's white pixels) can't mix: it
+                       keeps the plain path, which lights it by the colour. */
+                    unsigned emitterMask = matched ? ColourMatch::emitterMask(fixture, i) : 0;
+                    if (qPopulationCount(emitterMask) < 2)
+                        emitterMask = 0;
+                    const QVector<double> levels = emitterMask != 0
+                        ? ColourMatch::solve(emitterMask, sourceXy) : QVector<double>();
+                    auto level = [&levels](ColourMatch::Emitter e) {
+                        return uchar(qRound(qBound(0.0, levels.value(e), 1.0) * 255.0));
+                    };
                     for (int k = 0; k < lookColours.size(); k++)
                     {
                         const int setIdx = colorSetOffset + k;
@@ -680,9 +723,16 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                         const QColor c = (setIdx == 0) ? col : lookColours.at(k);
                         const int wsub = (setIdx == 0) ? wSub : 0;
                         const QVector<quint32> &set = rgbSets.at(setIdx);
-                        list << SceneValue(id, set.at(0), uchar(qMax(0, c.red()   - wsub)));
-                        list << SceneValue(id, set.at(1), uchar(qMax(0, c.green() - wsub)));
-                        list << SceneValue(id, set.at(2), uchar(qMax(0, c.blue()  - wsub)));
+                        if (setIdx == 0 && !levels.isEmpty())
+                        {
+                            emitter(set.at(0), level(ColourMatch::Red));
+                            emitter(set.at(1), level(ColourMatch::Green));
+                            emitter(set.at(2), level(ColourMatch::Blue));
+                            continue;
+                        }
+                        emitter(set.at(0), qMax(0, c.red()   - wsub));
+                        emitter(set.at(1), qMax(0, c.green() - wsub));
+                        emitter(set.at(2), qMax(0, c.blue()  - wsub));
                     }
                     /* CMY, a colour wheel and the white/amber/UV emitters are
                        the fixture's ONE colour: colour 1's. A second Colour look
@@ -721,18 +771,38 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                        colour that says "no extra white" (#ffffff000000) meant
                        the RGB heads' white LED, and left these dark. */
                     const bool whiteOnly = rgbSets.isEmpty() && cmyCh.size() != 3;
+                    if (primary && !levels.isEmpty())
+                    {
+                        // The match's own levels for every emitter it used.
+                        const struct { int colour; ColourMatch::Emitter e; } extra[] = {
+                            { QLCChannel::White, ColourMatch::White }, { QLCChannel::Amber, ColourMatch::Amber },
+                            { QLCChannel::Lime, ColourMatch::Lime }, { QLCChannel::Indigo, ColourMatch::Indigo },
+                            { QLCChannel::Cyan, ColourMatch::Cyan } };
+                        for (const auto &x : extra)
+                        {
+                            if (!(emitterMask & (1u << x.e)))
+                                continue;
+                            const quint32 ch = fixture->channelNumber(x.colour, QLCChannel::MSB, i);
+                            if (ch != QLCChannel::invalid())
+                                emitter(ch, level(x.e));
+                        }
+                        const quint32 uv = fixture->channelNumber(QLCChannel::UV, QLCChannel::MSB, i);
+                        if (uv != QLCChannel::invalid())
+                            emitter(uv, 0);
+                        continue;
+                    }
                     if (primary && whiteCh != QLCChannel::invalid())
-                        list << SceneValue(id, whiteCh, uchar(whiteOnly
+                        emitter(whiteCh, whiteOnly
                             ? qMax(emitters.red(), qMin(col.red(), qMin(col.green(), col.blue())))
-                            : emitters.red()));
+                            : emitters.red());
                     if (primary)
                     {
                         quint32 channel = fixture->channelNumber(QLCChannel::Amber, QLCChannel::MSB, i);
                         if (channel != QLCChannel::invalid())
-                            list << SceneValue(id, channel, uchar(emitters.green()));
+                            emitter(channel, emitters.green());
                         channel = fixture->channelNumber(QLCChannel::UV, QLCChannel::MSB, i);
                         if (channel != QLCChannel::invalid())
-                            list << SceneValue(id, channel, uchar(emitters.blue()));
+                            emitter(channel, emitters.blue());
                     }
                 }
                 /* A wheel or ring in no head is the whole fixture's: a look on
@@ -1146,6 +1216,21 @@ uchar QLCPalette::dimScaleWithoutDimmer(const Fixture *fixture, quint32 channel,
     return uchar(qRound(double(value) * lookDimmer / 255.0));
 }
 
+QList<quint32> QLCPalette::virtualDimmerChannels(const Fixture *fixture)
+{
+    QList<quint32> out;
+    if (fixture == NULL || fixtureHasDimmer(fixture))
+        return out;
+    for (quint32 i = 0; i < fixture->channels(); ++i)
+    {
+        // As dimScaleWithoutDimmer() picks them.
+        const QLCChannel *c = fixture->channel(i);
+        if (c != NULL && c->group() == QLCChannel::Intensity && c->colour() != QLCChannel::NoColour)
+            out << i;
+    }
+    return out;
+}
+
 bool QLCPalette::effectUsesLookColours(const QLCPalette *effect)
 {
     /* Whether an effect takes the look's colours and dimmer as its own input:
@@ -1220,21 +1305,11 @@ QLCPalette::ShutterIntent QLCPalette::capabilityShutterIntent(const QLCCapabilit
     {
         case QLCCapability::ShutterOpen: return ShutterIntentOpen;
         case QLCCapability::ShutterClose: return ShutterIntentClosed;
-        case QLCCapability::StrobeSlowToFast:
-        case QLCCapability::StrobeFastToSlow:
-        case QLCCapability::StrobeRandom:
-        case QLCCapability::StrobeRandomSlowToFast:
-        case QLCCapability::StrobeRandomFastToSlow:
-        case QLCCapability::StrobeFrequency:
-        case QLCCapability::StrobeFreqRange:
-        case QLCCapability::PulseSlowToFast:
-        case QLCCapability::PulseFastToSlow:
-        case QLCCapability::PulseFrequency:
-        case QLCCapability::PulseFreqRange:
-            return ShutterIntentStrobe;
         default:
             break;
     }
+    if (cap->isStrobe() || cap->isPulse())
+        return ShutterIntentStrobe;
     if (ShutterAutoOpen::isOpenName(cap))
         return ShutterIntentOpen;
 
@@ -1247,10 +1322,6 @@ QLCPalette::ShutterIntent QLCPalette::capabilityShutterIntent(const QLCCapabilit
         QStringLiteral("shutter blackout") };
     if (closedNames.contains(n))
         return ShutterIntentClosed;
-    // "Strobe off" / "No strobe" is the strobe not running: not a strobe.
-    if ((n.contains(QLatin1String("strobe")) || n.contains(QLatin1String("pulse")))
-        && !n.contains(QLatin1String("off")) && !n.contains(QLatin1String("no ")))
-        return ShutterIntentStrobe;
     return ShutterIntentOther;
 }
 
@@ -1481,6 +1552,7 @@ QLCPalette::FanningType QLCPalette::fanningType() const
 
 void QLCPalette::setFanningType(QLCPalette::FanningType type)
 {
+    touchLooks();
     if (type == m_fanningType)
         return;
 
@@ -1526,6 +1598,7 @@ QLCPalette::FanningLayout QLCPalette::fanningLayout() const
 
 void QLCPalette::setFanningLayout(QLCPalette::FanningLayout layout)
 {
+    touchLooks();
     if (layout == m_fanningLayout)
         return;
 
@@ -1583,6 +1656,7 @@ int QLCPalette::fanningAmount() const
 
 void QLCPalette::setFanningAmount(int amount)
 {
+    touchLooks();
     if (amount == m_fanningAmount)
         return;
 
@@ -1598,6 +1672,7 @@ QVariant QLCPalette::fanningValue() const
 
 void QLCPalette::setFanningValue(QVariant value)
 {
+    touchLooks();
     if (value == m_fanningValue)
         return;
 
@@ -1633,6 +1708,15 @@ bool QLCPalette::stringToColor(QString str, QColor &rgb, QColor &wauv)
     return true;
 }
 
+bool QLCPalette::isFollowSpotEffect() const
+{
+    if (m_type != Effect)
+        return false;
+    // Either separator: a path saved on Windows may be read on a Mac.
+    const int slash = qMax(m_scriptPath.lastIndexOf(QLatin1Char('/')), m_scriptPath.lastIndexOf(QLatin1Char('\\')));
+    return m_scriptPath.indexOf(QLatin1String("followspot"), slash + 1, Qt::CaseInsensitive) >= 0;
+}
+
 /************************************************************************
  * Load & Save
  ************************************************************************/
@@ -1665,7 +1749,21 @@ bool QLCPalette::loader(QXmlStreamReader &xmlDoc, Doc *doc)
                 palette->setScriptPath(resolved);
             // else: keep the stored value; may still be a valid absolute path
         }
-        doc->addPalette(palette, palette->id());
+        /* The show's own palette wins its id: one already there while a
+           show loads was left over from the one before (a Refined colour
+           made as it closed, show copy walk 12-23), and kept, it shadowed
+           the file's -- its light looked wrong, and a save wrote it in. */
+        if (doc->loadStatus() == Doc::Loading && doc->palette(palette->id()) != nullptr)
+        {
+            qWarning() << Q_FUNC_INFO << "palette" << palette->id() << doc->palette(palette->id())->name()
+                       << "was not the show's: replaced by" << palette->name();
+            doc->deletePalette(palette->id());
+        }
+        if (!doc->addPalette(palette, palette->id()))
+        {
+            delete palette;
+            return false;
+        }
     }
     else
     {
@@ -1741,6 +1839,10 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
     }
 
     // Effect looks only: keep the script engine alive across stop/start.
+    // Not said: made before there was a choice, and its wave starts over.
+    const QString earlyGo = attrs.value(KXMLQLCPaletteEarlyGo).toString();
+    m_earlyGo = earlyGo == QLatin1String("Finish") ? EarlyGoFinish
+                : earlyGo == QLatin1String("Auto") ? EarlyGoAuto : EarlyGoStartOver;
     if (attrs.hasAttribute(KXMLQLCPalettePersistent))
         m_persistent = (attrs.value(KXMLQLCPalettePersistent).toString() == QLatin1String("1"));
 
@@ -1799,7 +1901,11 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
 
     /* a colour macro by name */
     if (m_type == Color)
+    {
         m_colourMacro = attrs.value(QStringLiteral("ColourMacro")).toString();
+        /* a gel or colour temperature */
+        m_colourSource = attrs.value(QStringLiteral("ColourSource")).toString();
+    }
 
     if (attrs.hasAttribute(KXMLQLCPaletteFanning))
     {
@@ -1984,6 +2090,9 @@ bool QLCPalette::saveXML(QXmlStreamWriter *doc)
     doc->writeAttribute(KXMLQLCPaletteName, this->name());
     if (m_type == Effect && m_persistent)
         doc->writeAttribute(KXMLQLCPalettePersistent, QStringLiteral("1"));
+    if (m_type == Effect && m_earlyGo != EarlyGoStartOver)
+        doc->writeAttribute(KXMLQLCPaletteEarlyGo, m_earlyGo == EarlyGoFinish ? QStringLiteral("Finish")
+                                                                              : QStringLiteral("Auto"));
     if (m_path.isEmpty() == false)
     {
         doc->writeAttribute(KXMLQLCPalettePath, m_path);
@@ -2050,6 +2159,8 @@ bool QLCPalette::saveXML(QXmlStreamWriter *doc)
     /* a colour macro by name */
     if (m_type == Color && !m_colourMacro.isEmpty())
         doc->writeAttribute(QStringLiteral("ColourMacro"), m_colourMacro);
+    if (m_type == Color && !m_colourSource.isEmpty())
+        doc->writeAttribute(QStringLiteral("ColourSource"), m_colourSource);
 
     /* write stage target linkage */
     if (m_stageTargetId != UINT_MAX)
@@ -2202,6 +2313,7 @@ double QLCPalette::formationValue(FormationSetting s) const
 
 void QLCPalette::setFormationValue(FormationSetting s, double value)
 {
+    touchLooks();
     switch (s)
     {
         case FormationSpread: value = qBound(-5.0, value, 5.0); break;
@@ -2213,6 +2325,7 @@ void QLCPalette::setFormationValue(FormationSetting s, double value)
 
 void QLCPalette::clearFormationValue(FormationSetting s)
 {
+    touchLooks();
     m_effectParamValues.remove(formationParam(s));
 }
 

@@ -107,8 +107,9 @@ Switch roles after each part.
 
    The Lantern is a WLED: an LED light run by a small WLED controller. Add
    Fixture's **Connection** list has **DMX** (the default, and what the
-   classroom show uses), **Network (ArtNet/sACN)** and **Network (WLED, JSON
-   over Wi-Fi)**. On a real network the last two take the light's **IP
+   classroom show uses), **Network (ArtNet/sACN)**, **Network (WLED, JSON
+   over Wi-Fi)** and, for a WLED's LEDs one by one, **Network (WLED pixels,
+   DDP)**. On a real network the network ones take the light's **IP
    address** and give it a universe of its own, sent to that IP. Leave it on
    **DMX** here.
 8. Open **Add ▾ → Add Fixture…** again, the same Lantern and mode, and
@@ -188,7 +189,7 @@ Branson shows the mapping at the node.
 
 | Problem | Try |
 |---|---|
-| **Add ▾** is greyed out | You're in Operate. Click **Design** at the top right. |
+| **Add ▾** is greyed out | You're in Operate. Click **Operate** at the top right to go back to Design. |
 | The red error stays | The address overlaps a light. Pick the next free one, or read the grid in the universe. |
 | **Apply** is greyed out | The dialog still shows a conflict: read its summary line and the **Status** column. |
 | The Patch List is empty | Open the show first. |

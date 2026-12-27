@@ -59,6 +59,8 @@ QJsonObject BundleEntry::toJson() const
     // Per-look fade override (any type). Written only when set.
     if (fadeIn  >= 0) o["fadeIn"]  = fadeIn;
     if (fadeOut >= 0) o["fadeOut"] = fadeOut;
+    if (delay > 0) o["delay"] = delay;
+    if (!curve.isEmpty()) o["curve"] = curve;
     return o;
 }
 
@@ -99,6 +101,8 @@ BundleEntry BundleEntry::fromJson(const QJsonObject &o)
 
     e.fadeIn  = o.contains("fadeIn")  ? o["fadeIn"].toInt(-1)  : -1;
     e.fadeOut = o.contains("fadeOut") ? o["fadeOut"].toInt(-1) : -1;
+    e.delay   = qMax(0, o["delay"].toInt(0));
+    e.curve   = o["curve"].toString();
     return e;
 }
 

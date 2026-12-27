@@ -68,7 +68,7 @@ const char *kShow =
     "Cue 1 1\n Text House Up\n Up 5\n Down 3\n"
     " $$ChanMove 1@H80\n $$Param 51 1@255 12@CP1 13@CP1 14@CP1\n $$Param 60 1@255 2@40000\n"
     "Cue 2 1\n Up 2 1\n Down 2\n $$ChanMove 1@0\n $$Param 51 1@128\n $$Follow 4\n Link 1\n"
-    "Cue 3 1\n Up 1\n $$Hang 2\n Chan 51@FL\n"
+    "Cue 3 1\n Up 1\n $$Hang 2\n Chan 51@FL\n Link 77\n"
     "$CueList 2\n Text Backups\n"
     "Cue 5 2\n Up 1\n $$Param 52 1@255 12@255\n"
     "Sub 1\n Text Worklights\n Up 2\n Chan 1@FL\n"
@@ -351,6 +351,21 @@ void EosImporter_Test::cueLists()
     QCOMPARE(stepScene(m_doc, backups, 0)->value(52, 0), uchar(255));
 }
 
+/* A cue's Link comes as the step's (docs/design/CUE_LINK_LOOP.md), taken
+   every time; one to a cue that isn't there doesn't. */
+void EosImporter_Test::cueLinks()
+{
+    const EosImportResult r = built(m_doc);
+    const Chaser *main = qobject_cast<const Chaser *>(m_doc->function(r.chasers.first()));
+    QVERIFY(main != nullptr);
+    int to = -1, times = 7;
+    QVERIFY(Chaser::resolveLink(main->steps(), 2, &to, &times));
+    QCOMPARE(to, 1);
+    QCOMPARE(times, int(ChaserStep::LinkAlways));
+    QVERIFY(!Chaser::resolveLink(main->steps(), 1, &to));
+    QVERIFY(!Chaser::resolveLink(main->steps(), 3, &to));
+}
+
 void EosImporter_Test::presetsAndSubs()
 {
     const EosImportResult r = built(m_doc);
@@ -376,7 +391,8 @@ void EosImporter_Test::warnings()
     const QString w = built(m_doc).warnings.join("\n");
     QVERIFY(w.contains("Acme Zork_Mover"));
     QVERIFY(w.contains("1 cue(s) have a delay"));
-    QVERIFY(w.contains("cue 2 → 1"));
+    QVERIFY(w.contains("cue 3 → 77"));          // no such cue
+    QVERIFY(!w.contains("cue 2 → 1"));          // carried: cueLinks()
     QVERIFY(w.contains("$Effect × 1"));
     QVERIFY(w.contains("multi-part"));
 }

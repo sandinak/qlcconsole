@@ -178,6 +178,43 @@ void ShowOperate_Test::remoteGoIsOffAndSavedOnlyWhenOn()
     QVERIFY(!saved(m_doc).contains("<Operate"));
 }
 
+void ShowOperate_Test::thePatchLockIsSavedOnlyWhenOn()
+{
+    ShowOperate *op = m_doc->operateSettings();
+    QVERIFY(!op->lockPatch());
+    QVERIFY(!saved(m_doc).contains("<Operate"));
+
+    QSignalSpy spy(op, SIGNAL(settingsChanged()));
+    op->setLockPatch(true);
+    op->setLockPatch(true);
+    QCOMPARE(spy.count(), 1);
+    QVERIFY(m_doc->isModified());
+    const QString xml = saved(m_doc);
+    QVERIFY2(xml.contains("<Operate LockPatch=\"1\""), qPrintable(xml));
+
+    Doc other(this);
+    QSignalSpy loaded(other.operateSettings(), SIGNAL(settingsChanged()));
+    QXmlStreamReader r(xml);
+    while (!r.atEnd() && !(r.isStartElement() && r.name() == QLatin1String("Operate")))
+        r.readNext();
+    QVERIFY(r.isStartElement());
+    other.operateSettings()->loadXML(r);
+    QVERIFY(other.operateSettings()->lockPatch());
+    QVERIFY(loaded.count() >= 1);           // the pages lock as the show opens
+    QVERIFY(!other.isModified());
+
+    // A handout keeps it: the students' copy is locked too.
+    ShowOperate::SaveOverride handout;
+    op->setSaveOverride(&handout);
+    QVERIFY(saved(m_doc).contains("LockPatch=\"1\""));
+    op->setSaveOverride(nullptr);
+
+    // A new show is not locked
+    m_doc->clearContents();
+    QVERIFY(!op->lockPatch());
+    QVERIFY(!saved(m_doc).contains("<Operate"));
+}
+
 /* Board Q441: going to Operate offers Before the House Opens first, unless
    the show says not to -- on by default, saved only when off. */
 void ShowOperate_Test::preshowFirstIsOnAndSavedOnlyWhenOff()

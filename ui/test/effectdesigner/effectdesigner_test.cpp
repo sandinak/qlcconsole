@@ -29,6 +29,13 @@
 #include <QComboBox>
 #include <QStyleOptionComboBox>
 #include <QStyle>
+#include <QStyleFactory>
+#include <QProxyStyle>
+#include <QRegularExpression>
+#include <QDirIterator>
+#include <QTabWidget>
+#include <QTabBar>
+#include <QtMath>
 #include <QLabel>
 #include <QPointer>
 #include <QPainter>
@@ -49,6 +56,8 @@
 #include "effectscriptrunner.h"
 #undef private
 #include "effectdesigner_test.h"
+#include "app.h"
+#include "apputil.h"
 #include "effectdesigner.h"
 #include "effectspage.h"
 #include "programmingmanager.h"
@@ -58,6 +67,7 @@
 #include "paletteops.h"
 #include "rgbmatrix.h"
 #include "effectbrowser.h"
+#include "controlsurfaceswindow.h"
 #include "effectfit.h"
 #include "shrinkablebar.h"
 #include "lookeditor.h"
@@ -889,6 +899,47 @@ void EffectDesigner_Test::leavingADesignerAsksFirst()
     QVERIFY(st->cue(c1)->layer(l1)->looks.isEmpty());
 }
 
+/* Record as a Cue while a draft is being designed: the cue is made, Keep
+   designing keeps the Workbench and the selection where they are, and the
+   hint says so instead of showing the new cue. */
+void EffectDesigner_Test::recordAsACueKeepsDesigning()
+{
+    FixtureGroup *towers = group("Towers", 0, 3);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    Scene *take = new Scene(m_doc);
+    take->setName("Take");
+    take->setValue(m_doc->fixtures().first()->id(), 0, 77);
+    m_doc->addFunction(take);
+    EffectDesigner::plugIntoWorkbench();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.designEffectOnLayer(c1, l1, t));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    EffectDesigner *ed = qobject_cast<EffectDesigner *>(bench->effectPane());
+    QVERIFY(ed != nullptr);
+    QVERIFY(ed->pickEffect("Dimmer Phaser"));
+    int asked = 0;
+    bench->setConfirm([&asked](const QString &, const QString &) { ++asked; return false; });
+
+    const quint32 made = view.recordAsCue(take->id());
+    QVERIFY(st->cue(made) != nullptr);
+    QCOMPARE(asked, 1);
+    QCOMPARE(bench->effectPane(), static_cast<QWidget *>(ed));
+    QCOMPARE(view.currentCueId(), c1);
+    const QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr);
+    QVERIFY2(hint->text().contains("Still on"), qPrintable(hint->text()));
+}
+
 /* Board Q264: in the qlcconsole view the Library's effect doors open the
    designer -- + Palette ▸ Effect on the bench (nothing is made until it is
    kept) and Edit Effect on the palette it starts from -- while every other
@@ -1273,6 +1324,321 @@ void EffectDesigner_Test::theDesignerControlsAreWhollyVisible()
         bad << QStringLiteral("designer %1 wide").arg(ed->width());
     }
     QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("at %1x%2:\n").arg(w).arg(h) + bad.join(QLatin1Char('\n'))));
+}
+
+namespace
+{
+/* What QMacStyle::polish() does to a document-mode tab bar, whatever the
+   palette (Qt 6.8 to 6.10): #111111 words. And the bar it draws under them
+   with macOS in Dark. The style itself needs the cocoa platform. */
+class MacTabStyle final : public QProxyStyle
+{
+public:
+    MacTabStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) { }
+    using QProxyStyle::polish;
+
+    void polish(QWidget *w) override
+    {
+        QProxyStyle::polish(w);
+        QTabBar *bar = qobject_cast<QTabBar *>(w);
+        if (bar == nullptr || !bar->documentMode())
+            return;
+        QPalette p = w->palette();
+        p.setColor(QPalette::WindowText, QColor(17, 17, 17));
+        w->setPalette(p);
+        w->setAttribute(Qt::WA_SetPalette, false);
+    }
+
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        const QTabBar *bar = qobject_cast<const QTabBar *>(w);
+        if (e == PE_FrameTabBarBase && bar != nullptr && bar->documentMode())
+            p->fillRect(w->rect(), QColor(38, 38, 38));
+        else
+            QProxyStyle::drawPrimitive(e, o, p, w);
+    }
+};
+
+double lum(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double contrastOf(const QColor &a, const QColor &b)
+{
+    return (qMax(lum(a), lum(b)) + 0.05) / (qMin(lum(a), lum(b)) + 0.05);
+}
+
+/* The words in @p area of @p w as drawn: the commonest colour is the page,
+   the one furthest from it the ink. */
+double drawnContrast(QWidget *w, const QRect &area)
+{
+    const QImage img = w->grab(area).toImage().convertToFormat(QImage::Format_RGB32);
+    QHash<QRgb, int> count;
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x)
+            ++count[img.pixel(x, y)];
+    QRgb page = 0;
+    int most = 0;
+    for (auto it = count.constBegin(); it != count.constEnd(); ++it)
+        if (it.value() > most)
+        {
+            most = it.value();
+            page = it.key();
+        }
+    double best = 1.0;
+    for (auto it = count.constBegin(); it != count.constEnd(); ++it)
+        best = qMax(best, contrastOf(QColor(it.key()), QColor(page)));
+    return best;
+}
+
+/* The designer where the app has it: in a page of the main tabs, under the
+   app's chrome style sheet. */
+struct ThemedDesigner
+{
+    explicit ThemedDesigner(Doc *doc)
+        : nativePalette(QApplication::palette()), nativeStyle(QApplication::style()->name())
+    {
+        QApplication::setStyle(new MacTabStyle);
+        window.resize(1100, 860);
+        QVBoxLayout *v = new QVBoxLayout(&window);
+        QTabWidget *main = new QTabWidget(&window);
+        main->setObjectName(QStringLiteral("MainTabs"));
+        v->addWidget(main);
+        ed = new EffectDesigner(doc);
+        main->addTab(ed, QStringLiteral("Show Tree"));
+        main->addTab(new QWidget, QStringLiteral("Run"));
+    }
+    ~ThemedDesigner()
+    {
+        QApplication::setStyle(nativeStyle);
+        QApplication::setPalette(nativePalette);
+    }
+    void setTheme(int theme)
+    {
+        QPalette pal = App::themePalette(theme, nativePalette);
+        // As macOS has it (its own themes never set Mid): #242424 in Dark.
+        pal.setColor(QPalette::Mid, lum(pal.color(QPalette::Window)) < 0.18 ? QColor(36, 36, 36)
+                                                                            : QColor("#b8b8b8"));
+        QApplication::setPalette(pal);
+        window.setStyleSheet(AppUtil::getStyleSheet(QStringLiteral("MAIN")));
+        QTest::qWait(30);
+    }
+    QPalette nativePalette;
+    QString nativeStyle;
+    QWidget window;
+    EffectDesigner *ed = nullptr;
+};
+}
+
+void EffectDesigner_Test::itsWordsReadOnEveryTheme()
+{
+    FixtureGroup *towers = group("Towers", 0, 4);
+    QLCPalette *phaser = effectPalette(m_doc, "Strobe", "Dimmer Phaser");
+    ThemedDesigner t(m_doc);
+    t.ed->setTryOnGroups({ towers->id() });
+    t.ed->setEffect(phaser->id());
+    t.window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&t.window));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+
+    QStringList faint;
+    int measured = 0;
+    for (const QPair<int, QString> &theme : App::themeChoices())
+    {
+        t.setTheme(theme.first);        // the designer stays open
+        for (const char *name : { "edOnRig", "edHint", "effectBasedOn" })
+        {
+            QLabel *l = t.ed->findChild<QLabel *>(QLatin1String(name));
+            QVERIFY2(l != nullptr, name);
+            const QString said = l->text();
+            const bool hidden = l->isHidden();
+            l->setText(QStringLiteral("MMMM ") + QString(3, QChar(0x2588)));
+            l->show();
+            QTest::qWait(5);
+            const double c = drawnContrast(l, l->rect());
+            if (c < 4.5)
+                faint << QStringLiteral("%1 on %2: %3").arg(QLatin1String(name), theme.second).arg(c, 0, 'f', 2);
+            ++measured;
+            l->setText(said);
+            l->setVisible(!hidden);
+        }
+        // "on the bench", in the title: a colour in its text.
+        QLabel *title = t.ed->findChild<QLabel *>(QStringLiteral("edTitle"));
+        QVERIFY(title != nullptr);
+        QVERIFY2(title->text().contains(AppUtil::quietTextColor(QApplication::palette()).name()),
+                 qPrintable(theme.second + QLatin1Char(' ') + title->text()));
+        QTabWidget *tabs = t.ed->findChild<QTabWidget *>(QStringLiteral("effectTabs"));
+        QVERIFY(tabs != nullptr);
+        for (int i = 0; i < tabs->count(); ++i)
+        {
+            const double c = drawnContrast(tabs->tabBar(), tabs->tabBar()->tabRect(i).adjusted(8, 5, -8, -3));
+            if (c < 4.5)
+                faint << QStringLiteral("tab %1 on %2: %3").arg(tabs->tabText(i), theme.second).arg(c, 0, 'f', 2);
+            ++measured;
+        }
+        if (!dir.isEmpty())
+        {
+            QDir().mkpath(dir);
+            QVERIFY(t.window.grab().save(QDir(dir).filePath(QStringLiteral("designer-theme%1.png").arg(theme.first))));
+        }
+    }
+    QCOMPARE(measured, 6 * 5);
+    QVERIFY2(faint.isEmpty(), qPrintable(faint.join(QLatin1Char('\n'))));
+}
+
+void EffectDesigner_Test::noWordsInAGroovesColour()
+{
+    const QDir src(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("../ui/src"));
+    QVERIFY2(src.exists(), qPrintable(src.absolutePath()));
+    // "color: palette(mid)", not "border-color:" or "background-color:".
+    static const QRegularExpression words(QStringLiteral("(?<![-\\w])color:\\s*palette\\((mid|midlight)\\)"));
+    QStringList found;
+    int read = 0;
+    QDirIterator it(src.absolutePath(), { QStringLiteral("*.cpp"), QStringLiteral("*.h") }, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        QFile f(it.next());
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        ++read;
+        if (words.match(QString::fromUtf8(f.readAll())).hasMatch())
+            found << src.relativeFilePath(f.fileName());
+    }
+    QVERIFY(read > 100);
+    QVERIFY2(found.isEmpty(), qPrintable(found.join(QStringLiteral(", "))
+                                         + QStringLiteral(": use AppUtil::setThemedText()")));
+}
+
+void EffectDesigner_Test::timingLooksLikeASecondTab()
+{
+    FixtureGroup *towers = group("Towers", 0, 4);
+    QLCPalette *phaser = effectPalette(m_doc, "Strobe", "Dimmer Phaser");
+    ThemedDesigner t(m_doc);
+    t.ed->setTryOnGroups({ towers->id() });
+    t.ed->setEffect(phaser->id());
+    t.window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&t.window));
+    for (const QPair<int, QString> &theme : App::themeChoices())
+    {
+        t.setTheme(theme.first);
+        QTabWidget *tabs = t.ed->findChild<QTabWidget *>(QStringLiteral("effectTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->tabText(1), QString("Timing"));
+        QCOMPARE(tabs->currentIndex(), 0);
+        // An edge down the left and right of the tab not picked.
+        const QImage img = tabs->tabBar()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        const qreal dpr = img.width() / qreal(tabs->tabBar()->width());
+        const QRect r = tabs->tabBar()->tabRect(1);
+        const QColor page = QApplication::palette().color(QPalette::Window);
+        for (const bool left : { true, false })
+        {
+            double best = 1.0;
+            for (int dx = 0; dx < 7; ++dx)
+            {
+                const int x = left ? r.left() + dx : r.right() - dx;
+                best = qMax(best, contrastOf(img.pixelColor(int(x * dpr), int(r.center().y() * dpr)), page));
+            }
+            QVERIFY2(best >= 1.8, qPrintable(QStringLiteral("%1 edge on %2: %3")
+                                             .arg(left ? "left" : "right", theme.second).arg(best)));
+        }
+    }
+}
+
+/* How far the middle of @p bar's tabs is from the middle of @p page, in px. */
+static int offCentre(QTabBar *bar, QWidget *page)
+{
+    QRect tabs;
+    for (int i = 0; i < bar->count(); ++i)
+        tabs = tabs.united(bar->tabRect(i));
+    return qAbs(bar->mapToGlobal(tabs.center()).x() - page->mapToGlobal(page->rect().center()).x());
+}
+
+void EffectDesigner_Test::tabStripsAreCentred()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&dir](QWidget *w, const char *name) {
+        return dir.isEmpty() || (QDir().mkpath(dir) && w->grab().save(QDir(dir).filePath(QLatin1String(name))));
+    };
+    FixtureGroup *towers = group("Towers", 0, 4);
+    QLCPalette *phaser = effectPalette(m_doc, "Strobe", "Dimmer Phaser");
+    ThemedDesigner t(m_doc);
+    QApplication::setStyle(QStringLiteral("Fusion"));
+    AppUtil::installAppStyle();         // the app's own
+    t.setTheme(App::ThemeBlue);
+
+    // The designer: its effect categories, and Shape | Timing.
+    t.ed->setTryOnGroups({ towers->id() });
+    t.ed->setEffect(phaser->id());
+    t.window.resize(1500, 860);
+    t.window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&t.window));
+    QTest::qWait(50);
+    QTabWidget *shape = t.ed->findChild<QTabWidget *>(QStringLiteral("effectTabs"));
+    QVERIFY(shape != nullptr);
+    QVERIFY2(offCentre(shape->tabBar(), shape) <= 3, qPrintable(QString::number(offCentre(shape->tabBar(), shape))));
+    EffectBrowser *browser = t.ed->findChild<EffectBrowser *>();
+    QVERIFY(browser != nullptr);
+    QTabBar *cats = nullptr;
+    for (QTabBar *b : browser->findChildren<QTabBar *>())
+        cats = b;
+    QVERIFY(cats != nullptr);
+    // Centred is for tabs that fit; they scroll when they don't (below). How
+    // much room they want is the font's, so the window grows until they fit.
+    for (int w = 1600; cats->sizeHint().width() >= browser->width() && w <= 2600; w += 100)
+    {
+        t.window.resize(w, 860);
+        QTest::qWait(50);
+    }
+    QStringList named;
+    for (int i = 0; i < cats->count(); ++i)
+        named << QStringLiteral("%1 %2").arg(cats->tabText(i)).arg(cats->tabRect(i).width());
+    QVERIFY2(cats->sizeHint().width() < browser->width(),
+             qPrintable(QStringLiteral("the tabs want %1 of the panel's %2 (%3)").arg(cats->sizeHint().width())
+                        .arg(browser->width()).arg(named.join(QStringLiteral(", ")))));
+    QVERIFY2(offCentre(cats, browser) <= 3, qPrintable(QString::number(offCentre(cats, browser))));
+    QVERIFY(shot(&t.window, "centred-designer.png"));
+
+    // More categories than fit: the whole width, and it scrolls.
+    for (int i = 0; i < 14; ++i)
+        cats->addTab(QStringLiteral("Category %1").arg(i));
+    QTest::qWait(50);
+    QVERIFY(cats->sizeHint().width() > browser->width());
+    QVERIFY(cats->width() <= browser->width());
+    QVERIFY(cats->width() > browser->width() - 30);
+    QVERIFY(shot(&t.window, "too-many-tabs.png"));
+    t.window.hide();
+
+    // The Show Tree's cue page.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "01-Opening", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Dance Break");
+    ShowTreeView view(nullptr, m_doc);
+    view.setStyleSheet(AppUtil::getStyleSheet(QStringLiteral("MAIN")));
+    view.resize(1440, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cue));
+    QTest::qWait(100);
+    QTabBar *cueTabs = view.findChild<QTabBar *>(QStringLiteral("stCueTabs"));
+    QVERIFY(cueTabs != nullptr);
+    QVERIFY(cueTabs->isVisible());
+    QVERIFY(shot(&view, "centred-cue-page.png"));
+    QVERIFY2(offCentre(cueTabs, cueTabs->parentWidget()) <= 12,
+             qPrintable(QString::number(offCentre(cueTabs, cueTabs->parentWidget()))));
+    view.hide();
+
+    // Connections' Control Surfaces window.
+    ControlSurfacesWindow surfaces(m_doc);
+    surfaces.resize(1000, 640);
+    surfaces.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&surfaces));
+    QTest::qWait(50);
+    QTabWidget *boards = surfaces.findChild<QTabWidget *>(QStringLiteral("controlSurfacesTabs"));
+    QVERIFY(boards != nullptr);
+    QVERIFY(shot(&surfaces, "centred-control-surfaces.png"));
+    QVERIFY2(offCentre(boards->tabBar(), boards) <= 3, qPrintable(QString::number(offCentre(boards->tabBar(), boards))));
 }
 
 void EffectDesigner_Test::designerShots()

@@ -1532,6 +1532,7 @@ bool FocusSession::saveHead(quint32 fid, int batch)
     {
         h.saved = h.live;
         applyOffset(fid, h.live);
+        recordObservation(fid, h.live);
     }
     h.lensSaved = h.lensLive;
     m_checked.insert(fid);
@@ -1547,6 +1548,55 @@ bool FocusSession::saveHead(quint32 fid, int batch)
     emit offsetChanged(fid);
     emit headSaved(fid);
     return true;
+}
+
+void FocusSession::recordObservation(quint32 fid, const Offset &offset)
+{
+    MonitorProperties *mp = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    if (mp == nullptr)
+        return;
+    /* A practice's offsets are scrambled on purpose and live only in its
+       practice venue: nothing of it may reach the show file
+       (VenueRig_Test::aPracticeNeverReachesTheShowFile), so no observation. */
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections() : nullptr;
+    if (venues != nullptr && venues->isPracticeActive())
+        return;
+    /* The reference this head was focused to: the call's (when it is one of
+       the call's lights), else the one in use. */
+    Reference ref;
+    if (isRunningCalls())
+    {
+        const Call c = currentCall();
+        if (!c.fixtures.contains(fid))
+            return;
+        ref = c.target;
+    }
+    else
+    {
+        ref = (m_useSecond && m_options.second.isValid()) ? m_options.second : m_options.first;
+    }
+    if (ref.kind != Reference::Target)
+        return;
+    const StageTarget *t = mp->stageTarget(ref.id);
+    QVector3D point;
+    AimSolver::Frame frame;
+    if (t == nullptr || !referencePoint(fid, point) || !AimSolver::frameFor(m_doc, fid, frame))
+        return;
+    /* What the head is sent now: the aim with its offsets in (applyOffset()
+       has just put them on the rig, so the frame carries them). */
+    const AimSolver::Solution sol = AimSolver::solve(frame, point);
+    FocusObservation o;
+    o.fixtureId = fid;
+    o.targetId = t->id();
+    o.point = point;
+    o.panDeg = sol.panDeg;
+    o.tiltDeg = sol.tiltDeg;
+    o.panOffsetDeg = offset.pan;
+    o.tiltOffsetDeg = offset.tilt;
+    o.source = t->boundType() == QLatin1String("fixture") ? FocusObservation::Fixture
+                                                          : FocusObservation::Manual;
+    o.when = QDateTime::currentDateTimeUtc();
+    mp->addFocusObservation(o);
 }
 
 void FocusSession::advanceBlink()

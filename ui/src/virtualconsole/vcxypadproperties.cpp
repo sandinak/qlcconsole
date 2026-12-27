@@ -32,6 +32,7 @@
 #include "vcxypadfixtureeditor.h"
 #include "inputselectionwidget.h"
 #include "vcxypadproperties.h"
+#include "itemicons.h"
 #include "functionselection.h"
 #include "fixtureselection.h"
 #include "vcxypadfixture.h"
@@ -593,7 +594,13 @@ void VCXYPadProperties::updatePresetsTree()
         else if (preset->m_type == VCXYPadPreset::Position)
             item->setIcon(0, QIcon(":/xypad.png"));
         else if (preset->m_type == VCXYPadPreset::FixtureGroup)
-            item->setIcon(0, QIcon(":/group.png"));
+        {
+            QList<quint32> fids;
+            for (const GroupHead &head : preset->m_fxGroup)
+                if (!fids.contains(head.fxi))
+                    fids << head.fxi;
+            item->setIcon(0, ItemIcons::targetsIcon(m_doc, QList<quint32>(), fids));
+        }
     }
     m_presetsTree->resizeColumnToContents(0);
     m_presetsTree->blockSignals(false);

@@ -28,6 +28,8 @@
 #include "trackitem.h"
 #include "showitem.h"
 #include "multitrackview.h"
+#include "contextmenus.h"
+#include "focusmenu.h"
 #include "function.h"
 
 /** Pixels at each end of an item that act as a stretch handle. */
@@ -65,7 +67,7 @@ ShowItem::ShowItem(ShowFunction *function, QObject *)
     m_alignToCursor = new QAction(tr("Align to Cursor"), this);
     connect(m_alignToCursor, SIGNAL(triggered()),
             this, SLOT(slotAlignToCursorClicked()));
-    m_lockAction = new QAction(tr("Lock Item"), this);
+    m_lockAction = new QAction(tr("Lock Clip"), this);
     connect(m_lockAction, SIGNAL(triggered()),
             this, SLOT(slotLockItemClicked()));
 }
@@ -80,26 +82,6 @@ void ShowItem::updateTooltip()
               .arg(Function::speedToString(m_function->startTime()))
               .arg(Function::speedToString(getDuration()))
               .arg(tr("Click to move this item along the timeline")));
-}
-
-QList<QAction *> ShowItem::getDefaultActions() const
-{
-    QList<QAction *> actions;
-    actions.append(m_alignToCursor);
-
-    if (isLocked())
-    {
-        m_lockAction->setText(tr("Unlock Item"));
-        m_lockAction->setIcon(QIcon(":/unlock.png"));
-    }
-    else
-    {
-        m_lockAction->setText(tr("Lock Item"));
-        m_lockAction->setIcon(QIcon(":/lock.png"));
-    }
-    actions.append(m_lockAction);
-
-    return actions;
 }
 
 void ShowItem::setTimeScale(int val)
@@ -252,8 +234,10 @@ void ShowItem::slotAlignToCursorClicked()
 
 void ShowItem::slotLockItemClicked()
 {
-    setLocked(!isLocked());
-    //update();
+    // All the clips picked, the way this one goes.
+    const bool lock = !isLocked();
+    foreach (ShowItem *item, pickedWith())
+        item->setLocked(lock);
 }
 
 ShowItem::ResizeEdge ShowItem::edgeAt(qreal localX) const
@@ -397,25 +381,47 @@ void ShowItem::buildContextMenu(QMenu *menu)
     menuFont.setPixelSize(14);
     menu->setFont(menuFont);
 
+    menu->setToolTipsVisible(true);
     addOwnEntries(menu);
-    if (menu->isEmpty() == false)
-        menu->addSeparator();
     m_alignToCursor->setObjectName("alignToCursor");
     m_lockAction->setObjectName("lockItem");
-    menu->addAction(m_alignToCursor);
-    if (isLocked())
-    {
-        m_lockAction->setText(tr("Unlock Item"));
-        m_lockAction->setIcon(QIcon(":/unlock.png"));
-    }
+    const QList<ShowItem *> picked = pickedWith();
+    const int n = int(picked.size());
+    // Read-only (Operate, or a locked track): it stays where it is.
+    const QString held = isEditable() ? QString() : tr("The show or its track is locked");
+    FocusMenu::setAvailable(m_alignToCursor, !held.isEmpty() ? held : n > 1 ? tr("Select one clip") : QString(),
+                            tr("Start it at the playhead"));
+    if (n > 1)
+        m_lockAction->setText((isLocked() ? tr("Unlock %1 Clips") : tr("Lock %1 Clips")).arg(n));
+    else if (isLocked())
+        m_lockAction->setText(tr("Unlock Clip"));
     else
-    {
-        m_lockAction->setText(tr("Lock Item"));
-        m_lockAction->setIcon(QIcon(":/lock.png"));
-    }
+        m_lockAction->setText(tr("Lock Clip"));
+    m_lockAction->setIcon(QIcon(isLocked() ? ":/unlock.png" : ":/lock.png"));
+    FocusMenu::setAvailable(m_lockAction, held, tr("A locked clip can't be moved or resized"));
+    menu->addAction(m_alignToCursor);
     menu->addAction(m_lockAction);
-    if (MultiTrackView *v = MultiTrackView::viewOf(this))
+    MultiTrackView *v = MultiTrackView::viewOf(this);
+    if (v != NULL && v->hasContextMenuHook())
+    {
         v->fillContextMenu(menu, NULL, this);
+        return;
+    }
+    ContextMenu cm(menu);
+    ContextMenu::fileAsPlace(menu);
+    if (QAction *own = ownRemoval(menu))
+        cm.add(ContextMenu::Remove, own);
+    cm.finish();
+}
+
+QList<ShowItem *> ShowItem::pickedWith()
+{
+    QList<ShowItem *> out;
+    if (MultiTrackView *v = MultiTrackView::viewOf(this))
+        out = v->selectedItems();
+    if (!out.contains(this))
+        out = { this };
+    return out;
 }
 
 void ShowItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)

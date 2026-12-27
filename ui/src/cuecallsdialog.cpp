@@ -25,7 +25,9 @@
 #include "cuecallsdialog.h"
 #include "showsettingsdialog.h"
 #include "showtreecontroller.h"
+#include "stagemachines.h"
 #include "crewcalls.h"
+#include "chaser.h"
 #include "doc.h"
 
 enum { ColStation = 0, ColStandby, ColGo };
@@ -62,6 +64,27 @@ CueCallsDialog::CueCallsDialog(Doc *doc, quint32 cueId, QWidget *parent)
     m_table->horizontalHeader()->setSectionResizeMode(ColGo, QHeaderView::Stretch);
     m_table->verticalHeader()->hide();
     root->addWidget(m_table, 1);
+
+    /* The curtain's own call (Moved by: a person): said, so nobody types it again. */
+    {
+        QStringList made;
+        const ShowTree::CueList *list = st->listOfCue(cueId);
+        const Chaser *ch = list == nullptr ? nullptr : qobject_cast<Chaser *>(m_doc->function(list->chaser));
+        for (int step = 0; ch != nullptr && !list->isSubCues() && step < ch->stepsCount(); ++step)
+            if (st->cueOfStep(list->id, step) == cueId)
+                for (const StageMachines::HandMove &m : m_doc->stageMachines()->handMoves(ch, step))
+                {
+                    const QString who = m_doc->crewCalls()->stationName(m.station);
+                    made << tr("%1 (%2)").arg(m.standbyText(), who.isEmpty() ? tr("no crew station") : who);
+                }
+        if (!made.isEmpty())
+        {
+            QLabel *own = new QLabel(tr("Called by itself: %1").arg(made.join(QStringLiteral("; "))), this);
+            own->setObjectName(QStringLiteral("cueCallsMade"));
+            own->setWordWrap(true);
+            root->addWidget(own);
+        }
+    }
 
     m_none = new QLabel(tr("This show has no crew station yet. Name them in Show Settings ▸ Crew (House, Fly "
                            "rail, Spot 1…), then come back to give this cue its calls."), this);
@@ -158,7 +181,8 @@ QString CueCallsDialog::summary(Doc *doc, quint32 cueId)
 {
     const CrewCalls *crew = doc->crewCalls();
     QStringList names;
-    for (const ShowTree::CrewCall &c : doc->showTree()->cueCalls(cueId))
+    // The typed ones and what its machinery calls by itself.
+    for (const ShowTree::CrewCall &c : crew != nullptr ? crew->callsOf(cueId) : doc->showTree()->cueCalls(cueId))
     {
         const QString n = crew != nullptr ? crew->stationName(c.station) : QString();
         if (!n.isEmpty())

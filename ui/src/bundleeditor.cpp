@@ -10,6 +10,7 @@
 #include "qlcpalette.h"
 #include "scene.h"
 #include "doc.h"
+#include "fadeshape.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -37,6 +38,10 @@ static BundleEntry entryFromPalette(QLCPalette *p, Scene *scene)
     {
         e.fadeIn  = scene->paletteFadeIn(p->id());
         e.fadeOut = scene->paletteFadeOut(p->id());
+        const Scene::PaletteFade timing = scene->paletteFade(p->id());
+        e.delay = int(timing.delayMs);
+        if (timing.shape != FadeShape::Inherit)
+            e.curve = FadeShape::toString(timing.shape);
     }
 
     switch (p->type())

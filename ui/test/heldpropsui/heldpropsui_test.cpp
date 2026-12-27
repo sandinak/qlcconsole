@@ -593,8 +593,8 @@ void HeldPropsUi_Test::editTargetPointsToTheBlocking()
     doc.setMode(Doc::Design);
     Plot plot(&doc);
 
-    // The cue in edit plays Default: it edits Default, and says how to reach a blocking.
-    st->pickCue(c1);
+    // No cue in edit: it edits Default, and says how to reach a blocking.
+    QCOMPARE(st->editedCue(), ShowTree::invalidId());
     {
         QDialog dlg;
         quint32 go = UINT_MAX;
@@ -605,22 +605,89 @@ void HeldPropsUi_Test::editTargetPointsToTheBlocking()
         QVERIFY(btn != nullptr && btn->menu() != nullptr);
         QVERIFY(findAction(btn->menu(), QString("targetBlockingGo%1").arg(solo)) != nullptr);
     }
-    // Cue 1.1.2 is in Witch solo: the line names it, the button goes there.
+    /* A cue in edit: the fields set the home, and the button records in that
+       cue -- the one way to move it there (BLOCKING.md, "Moves in a cue"). */
+    st->pickCue(c1);
+    {
+        QDialog dlg;
+        quint32 go = UINT_MAX;
+        QWidget *box = plot.mon->targetBlockingNote(announcer->id(), &dlg, &go);
+        QCOMPARE(box->findChild<QLabel *>("targetBlockingNoteText")->text(),
+                 QString("Sets its home, where it stands in every cue that doesn't move it."));
+    }
+    StageTarget::Blocked b;
+    b.hasOffset = true;
+    b.offset = QVector3D(1, 0, 0);
+    announcer->setBlocked(solo, b);
     st->pickCue(c2);
     QDialog dlg;
     quint32 go = UINT_MAX;
     QWidget *box = plot.mon->targetBlockingNote(announcer->id(), &dlg, &go);
     QLabel *text = box->findChild<QLabel *>("targetBlockingNoteText");
-    QVERIFY2(text->text().contains("Edits Default. This cue's blocking: Witch solo; drag the target in the "
-                                   "Studio with Blocking"), qPrintable(text->text()));
+    QVERIFY2(text->text().contains("2 1.1.2 moves it, and keeps its own place"), qPrintable(text->text()));
     QPushButton *btn = box->findChild<QPushButton *>("targetBlockingGo");
-    QVERIFY(btn != nullptr && btn->text().contains("Witch solo"));
+    QVERIFY(btn != nullptr);
+    QCOMPARE(btn->text(), QString("Record Its Move in 2 1.1.2"));
     btn->click();
-    QCOMPARE(go, solo);
     QCOMPARE(dlg.result(), int(QDialog::Accepted));
-    plot.gv->moveTargetInBlocking(announcer->id(), go);
-    QCOMPARE(BlockingView::of(&doc)->blocking(), solo);
-    BlockingView::of(&doc)->setPick(BlockingView::followCue());
+    QCOMPARE(go, BlockingView::followCue());
+    QVERIFY(plot.mon->recordTargetMove(announcer->id()));
+    QCOMPARE(st->movesCue(), c2);
+    QVERIFY(plot.gv->m_targetItems.value(announcer->id())->isSelected());
+}
+
+/* With a cue open, a prop dropped on someone is theirs at home, and only
+   theirs in the cue while Record Moves in Cue is on; the menu's Not on Stage
+   names the cue it is for. */
+void HeldPropsUi_Test::aPropChangesHandsInACueOnlyWhenRecorded()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StageTarget *ann = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Ann");
+    StageTarget *bea = add(props, StageTarget::Kind::Person, 6.0f, 3.0f, "Bea");
+    StageTarget *staff = add(props, StageTarget::Kind::Staff, 4.0f, 5.0f, "Staff");
+    ShowTreeController *st = doc.showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Plot plot(&doc);
+    st->pickCue(c2);
+    auto give = [&](const StageTarget *to) {
+        TargetItem *ti = plot.gv->m_targetItems.value(staff->id());
+        ti->setPos(plot.gv->projectMm(to->x() * 1000.0, to->y() * 1000.0, 0));
+        plot.gv->slotTargetMoved(ti);
+        QApplication::processEvents();
+    };
+    auto holder = [&](quint32 cue) { return props->targetHolder(staff, st->cueBlocking(cue)); };
+    give(ann);
+    QVERIFY(holder(c1) == ann && holder(c2) == ann);
+    QVERIFY(props->blockingSets().isEmpty());
+
+    QVERIFY(st->setRecordingMoves(true));
+    give(bea);
+    QVERIFY(holder(c1) == ann && holder(c2) == bea);
+    QVERIFY(st->cueTargetMoves(c2).size() == 1 && st->cueTargetMoves(c2).first().held);
+    plot.gv->undoLastMove();
+    QVERIFY(holder(c2) == ann);
+    give(bea);
+    st->setRecordingMoves(false);
+
+    // Moved in the cue, not recording: asked first.
+    give(ann);
+    QVERIFY(holder(c1) == ann && holder(c2) == bea);
+    QVERIFY(plot.gv->m_moveAsk != nullptr);
+    plot.gv->m_moveAsk->close();
+
+    // Not on Stage names the cue, and is that cue's.
+    QMenu menu;
+    targetMenu(plot.gv, ann->id(), &menu);
+    QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+    QVERIFY(findAction(&menu, "ctxRecordMove") != nullptr);
+    QAction *off = findAction(&menu, "ctxNotOnStage");
+    QVERIFY(off != nullptr);
+    QCOMPARE(off->text(), QString("Not on Stage in 2 Two"));
+    off->trigger();
+    QVERIFY(props->targetOnStage(ann, st->cueBlocking(c1)) && !props->targetOnStage(ann, st->cueBlocking(c2)));
 }
 
 void HeldPropsUi_Test::offStageShots()
@@ -652,6 +719,52 @@ void HeldPropsUi_Test::offStageShots()
                                         .arg(sz.width()).arg(sz.height())));
         }
     BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+/* The Studio recording a move in a cue: the bar, the switch, the home's
+   ghost. And, not recording, a drag the cue already moves: the question. */
+void HeldPropsUi_Test::recordMovesShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(11.0f, 6.0f, 5.0f));
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    add(props, StageTarget::Kind::Person, 6.0f, 3.0f, "Witch");
+    ShowTreeController *st = doc.showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    st->addCue(list, -1, "Curtain");
+    const quint32 solo = st->addCue(list, 0, "Solo Start");
+    st->addCue(list, 1, "Solo End");
+    st->pickCue(solo);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900) })
+    {
+        Monitor mon(nullptr, &doc);
+        mon.resize(sz);
+        mon.show();
+        QTest::qWait(150);
+        MonitorGraphicsView *gv = mon.findChild<MonitorGraphicsView *>();
+        const QString at = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(mon.grab().save(QStringLiteral("%1/moves-off-%2.png").arg(dir, at)));
+        QVERIFY(mon.recordTargetMove(announcer->id()));
+        auto drag = [&](double x) {
+            TargetItem *ti = gv->m_targetItems.value(announcer->id());
+            ti->setPos(ti->pos() + QPointF(gv->m_cellPixels * x, 0));
+            gv->slotTargetMoved(ti);
+            QTest::qWait(150);
+        };
+        drag(2);
+        QVERIFY(mon.grab().save(QStringLiteral("%1/moves-recording-%2.png").arg(dir, at)));
+        BlockingView::of(&doc)->done();
+        drag(1);
+        QVERIFY(gv->m_moveAsk != nullptr && gv->m_moveAsk->isVisible());
+        QVERIFY(gv->m_moveAsk->grab().save(QStringLiteral("%1/moves-ask-%2.png").arg(dir, at)));
+        gv->m_moveAsk->close();
+        QVERIFY(st->deleteTargetMoves(solo, { announcer->id() }));
+    }
 }
 
 QTEST_MAIN(HeldPropsUi_Test)

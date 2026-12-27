@@ -80,3 +80,4 @@ engine/test/qlci18n/qlci18n_*.ts_
 /webeditor/dist/
 # ...but not the web editor's build script (the `build*` rule above caught it)
 !/webeditor/tools/build.mjs
+__pycache__/

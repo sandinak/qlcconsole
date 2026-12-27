@@ -39,6 +39,7 @@
 #include "collection.h"
 #include "rgbmatrix.h"
 #include "function.h"
+#include "qlcpalette.h"
 #include "sequence.h"
 #include "chaser.h"
 #include "audio.h"
@@ -152,6 +153,11 @@ Function::Function(Doc* doc, Type t)
 {
     Q_ASSERT(doc != NULL);
     registerAttribute(tr("Intensity"), Multiply | Single);
+    /* On the thread that changes it, at once: values kept from a look
+       between ticks (QLCPalette::lookRevision()) are worked out again. The
+       Doc's own slot can be queued from the MasterTimer thread. */
+    connect(this, &Function::changed, this, [](quint32) { QLCPalette::touchLooks(); },
+            Qt::DirectConnection);
 }
 
 Function::~Function()
@@ -994,6 +1000,10 @@ bool Function::loader(QXmlStreamReader &root, Doc* doc)
     function->setVisible(visible);
     function->setBlendMode(blendMode);
     function->setSpeedMaster(speedMaster);
+    /* Its ID before its content, so a function can see a reference to
+       itself in what it loads (a Show holding itself; ported from upstream
+       bb40718d). Doc::addFunction() sets the same ID again. */
+    function->setID(id);
     if (function->loadXML(root) == true)
     {
         if (doc->addFunction(function, id) == true)
@@ -1107,6 +1117,7 @@ void Function::postRun(MasterTimer *timer, QList<Universe *> universes)
         m_fadePriority = Universe::Auto;
         // ...and a borrowed speed master, likewise.
         m_inheritedSpeedMaster = SpeedMasters::Inherit;
+        m_inheritedFadeShape = 0;
 
         m_functionStopped.wakeAll();
     }
@@ -1314,6 +1325,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     {
         g.parentGate = GenericFader::creationGateOf(source.id());
         g.parentStamp = GenericFader::creationStampOf(source.id());
+        g.parentRehearsal = GenericFader::creationRehearsalOf(source.id());
         /* Started by a function from outside the MasterTimer's scope (a
            VC cue list's crossfader stepping on the main thread): its
            parent's gate all the same, looked up where that is safe --
@@ -1323,6 +1335,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
             {
                 g.parentGate = parent->previewGate();
                 g.parentStamp = parent->showStamp();
+                g.parentRehearsal = parent->rehearsalGate();
             }
     }
     /* S3: started by a function, it takes that one's stamp (storeGateLocked()
@@ -1342,14 +1355,32 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     return g;
 }
 
+bool Function::storeRehearsalLocked()
+{
+    if (m_sourceGates.isEmpty())
+        return false;           // stopping: as it was
+    bool rehearsal = true;
+    for (SourceGate &g : m_sourceGates)
+    {
+        /* A function's start counts as its parent's does, latched as the
+           stamp is: a cue a Script launched stays one after it ends. */
+        if (!g.notTheShow && !g.command)
+            g.command = !g.parentRehearsal || !g.parentRehearsal->load(std::memory_order_acquire);
+        if (g.command)
+            rehearsal = false;
+    }
+    return m_rehearsalGate->exchange(rehearsal, std::memory_order_acq_rel) != rehearsal;
+}
+
 bool Function::storeGateLocked()
 {
+    const bool rehearsalChanged = storeRehearsalLocked();
     if (s_showOnlyInUse.load(std::memory_order_relaxed) == false)
     {
         // No Show-only fixture: nothing reads it (OutputRuleKeeper marks a
         // channel only after the gates are worked out for real).
         m_showStamp->store(0, std::memory_order_release);
-        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false;
+        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false || rehearsalChanged;
     }
     bool any = false;
     quint32 best = 0;
@@ -1391,7 +1422,7 @@ bool Function::storeGateLocked()
         changed = m_showStamp->exchange(best, std::memory_order_acq_rel) != best;
         changed = (m_previewGate->exchange(false, std::memory_order_acq_rel) != false) || changed;
     }
-    return changed;
+    return changed || rehearsalChanged;
 }
 
 void Function::refreshPreviewGate()

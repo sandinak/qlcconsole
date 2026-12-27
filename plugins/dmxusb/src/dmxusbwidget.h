@@ -258,6 +258,9 @@ private:
 public:
     virtual bool supportRDM();
 
+    /** Why RDM can't work on this widget (see QLCIOPlugin::rdmProblem()) */
+    virtual QString rdmProblem() const { return QString(); }
+
     virtual bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params);
 
     /********************************************************************

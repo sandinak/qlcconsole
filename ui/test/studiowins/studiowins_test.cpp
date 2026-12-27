@@ -535,6 +535,68 @@ void StudioWins_Test::aStrobePresetChannelAtZeroIsSteadyInTheRigOverview()
     QVERIFY(dark);
 }
 
+/* His star lasers (2026-12-23): Strobe's 0-9 is named "No strobe", with no
+   preset. The word "strobe" alone blinked them whenever they were lit. */
+void StudioWins_Test::noStrobeIsSteadyInTheRigOverview()
+{
+    Doc doc(nullptr);
+    Fixture *fx = makePar(&doc);
+    QVERIFY(fx != nullptr);
+    QLCChannel *sh = fx->fixtureMode()->channel(2);
+    foreach (QLCCapability *cap, sh->capabilities())
+        sh->removeCapability(cap);
+    QVERIFY(sh->addCapability(new QLCCapability(0, 9, "No strobe")));
+    QVERIFY(sh->addCapability(new QLCCapability(10, 255, "Strobe, speed is from slow to fast")));
+
+    QCOMPARE(beamExtras(fx, vals(255, 121, 0)).strobeHz, 0.0);
+    QCOMPARE(beamExtras(fx, vals(255, 121, 9)).strobeHz, 0.0);
+    QVERIFY(beamExtras(fx, vals(255, 121, 10)).strobeHz >= 1.0);
+    QVERIFY(beamExtras(fx, vals(255, 121, 255)).strobeHz > 5.0);
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.setLocked(true);
+    v.setLiveValues(true);
+    v.setBeams(true);
+    v.setAmbient(0.0);
+    v.setPlane(StructureStudioView::Top);
+    v.resize(900, 600);
+    v.reload();
+
+    fx->setOwnChannelValues(vals(255, 121, 0));         // Base: 121
+    for (int i = 0; i <= 20; ++i)
+    {
+        const int lit = redPixels(frame(v, i * 0.1));
+        QVERIFY2(lit > 100, qPrintable(QString("at %1 s the steady laser drew %2 px").arg(i * 0.1).arg(lit)));
+    }
+    fx->setOwnChannelValues(vals(255, 121, 128));       // told to strobe, it does
+    bool dark = false;
+    for (int i = 0; i <= 20 && !dark; ++i)
+        dark = redPixels(frame(v, i * 0.05)) == 0;
+    QVERIFY(dark);
+}
+
+/* A dimmer with a strobe on top is full at the top of its steady range: drawn
+   so, not at half. */
+void StudioWins_Test::fullUnderAStrobeIsDrawnFull()
+{
+    Doc doc(nullptr);
+    Fixture *fx = makePar(&doc);
+    QVERIFY(fx != nullptr);
+    QLCChannel *dim = fx->fixtureMode()->channel(1);
+    foreach (QLCCapability *cap, dim->capabilities())
+        dim->removeCapability(cap);
+    QVERIFY(dim->addCapability(new QLCCapability(0, 134, "Dimmer")));
+    QVERIFY(dim->addCapability(new QLCCapability(135, 239, "Strobe speed (slow -> fast)")));
+    QVERIFY(dim->addCapability(new QLCCapability(240, 255, "Open")));
+
+    QColor colour;
+    uchar level = 0;
+    QVERIFY(fixtureHeadLiveState(fx, vals(255, 134, 15), 0, colour, level));
+    QCOMPARE(int(level), 255);
+    QVERIFY(fixtureHeadLiveState(fx, vals(255, 67, 15), 0, colour, level));
+    QCOMPARE(int(level), 127);
+}
+
 void StudioWins_Test::numberingFollowsThePlotOrderAndOneUndoRestores()
 {
     Doc doc(nullptr);
@@ -791,6 +853,111 @@ void StudioWins_Test::theLabelSaysTheChosenFieldsAroundTheIcon()
                          qPrintable(QStringLiteral("labels %1 and %2 overlap at %3x%4")
                                         .arg(a).arg(b).arg(sz.width()).arg(sz.height())));
             }
+    }
+}
+
+/* A name too wide for its icon breaks between its words, never inside one
+   ("In the b" / "ox" was the review's finding), and a word too long for the
+   width is cut short with an ellipsis rather than split a letter or two to
+   a line. Every line drawn fits the label's width. */
+void StudioWins_Test::theLabelBreaksOnlyBetweenWords()
+{
+    Doc doc(nullptr);
+    doc.setMode(Doc::Design);
+    QWidget parent;
+    Monitor mon(&parent, &doc);
+    MonitorGraphicsView *gv = mon.findChild<MonitorGraphicsView *>();
+    QVERIFY(gv != nullptr);
+    Fixture *f = makePar(&doc, 0);
+    QVERIFY(f != nullptr);
+    f->setName(QStringLiteral("Front of house strip"));
+    doc.monitorProperties()->setFixturePosition(f->id(), 0, 0, QVector3D(2000.0f, 4000.0f, 0.0f));
+    gv->addFixture(f->id(), QPointF(2000, 4000.0));
+    gv->showFixturesLabels(true);
+    MonitorFixtureItem *it = gv->fixtureItemForId(f->id());
+    QVERIFY(it != nullptr);
+
+    // The label is the icon's width + 20; make it a little wider than
+    // "Front of house st", so a break anywhere would leave "rip" alone.
+    QFont font = qApp->font();
+    font.setPixelSize(8);
+    const QFontMetrics fm(font);
+    const int labelW = fm.horizontalAdvance(QStringLiteral("Front of house st")) + 1;
+    QVERIFY(labelW > 21);
+    it->setSize(QSize(labelW - 20, 16));
+    it->refreshName();
+    QCOMPARE(it->labelBelow(), QStringLiteral("Front of house strip"));
+    QCOMPARE(it->labelLinesBelow(), QStringList({ QStringLiteral("Front of house"), QStringLiteral("strip") }));
+
+    // One word wider than the label: cut short, on one line.
+    // (A rename lays the plot item out again at its own size: set ours back.)
+    f->setName(QStringLiteral("Floodlightfloodlightfloodlight"));
+    it->setSize(QSize(labelW - 20, 16));
+    it->refreshName();
+    const QStringList one = it->labelLinesBelow();
+    QCOMPARE(one.size(), 1);
+    QVERIFY2(one.first().endsWith(QChar(0x2026)), qPrintable(one.first()));
+    QVERIFY(QStringLiteral("Floodlightfloodlightfloodlight").startsWith(one.first().chopped(1)));
+
+    // Whatever the name, no line is wider than the label.
+    f->setName(QStringLiteral("Downstage left moving head number twelve"));
+    it->setSize(QSize(labelW - 20, 16));
+    it->refreshName();
+    const QStringList many = it->labelLinesBelow();
+    QVERIFY(many.size() >= 2);
+    QCOMPARE(many.join(QLatin1Char(' ')), QStringLiteral("Downstage left moving head number twelve"));
+    for (const QString &line : many)
+        QVERIFY2(fm.horizontalAdvance(line) <= labelW, qPrintable(line));
+}
+
+/* A star laser of 100 lm (his Starry lasers) went out of the picture below a
+   third of its dimmer: its share of the light was under the cut-off. */
+void StudioWins_Test::aDimLaserIsDrawnInTheRigOverview()
+{
+    for (const QLCPhysical::Emission emission : { QLCPhysical::StarEmission, QLCPhysical::LaserEmission })
+    {
+        Doc doc(nullptr);
+        Fixture *fx = makePar(&doc);
+        QVERIFY(fx != nullptr);
+        QLCPhysical ph = fx->fixtureMode()->physical();
+        ph.setEmission(emission);
+        ph.setBulbLumens(100);
+        ph.setLensDegreesMin(88);
+        ph.setLensDegreesMax(88);
+        fx->fixtureMode()->setPhysical(ph);
+        doc.monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(5000, 5000, 0.8f));
+
+        StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+        v.setLocked(true);
+        v.setLiveValues(true);
+        v.setBeams(true);
+        v.setAmbient(0.0);
+        v.setHaze(0.0);
+        v.setPlane(StructureStudioView::Angled);
+        v.resize(900, 600);
+        v.reload();
+
+        // What leaves it, clear of the unit in the middle.
+        const QRect unit(QPoint(v.width() / 2 - 60, v.height() / 2 - 60), QSize(120, 120));
+        auto shown = [&](int intensity) {
+            fx->setOwnChannelValues(vals(255, 0, 15));
+            const QImage off = frame(v, 0.0);
+            fx->setOwnChannelValues(vals(255, uchar(intensity), 15));
+            const QImage on = frame(v, 0.0);
+            int n = 0;
+            for (int y = 0; y < on.height(); ++y)
+                for (int x = 0; x < on.width(); ++x)
+                    n += !unit.contains(x, y) && qRed(on.pixel(x, y)) > qRed(off.pixel(x, y)) + 40;
+            return n;
+        };
+        const int full = shown(255);
+        QVERIFY2(full > 10, qPrintable(QString("at full %1 px").arg(full)));
+        for (int intensity : { 121, 89, 64, 13 })
+        {
+            const int lit = shown(intensity);
+            QVERIFY2(lit > full / 2, qPrintable(QString("at %1 it drew %2 px of %3").arg(intensity).arg(lit).arg(full)));
+        }
+        QCOMPARE(shown(0), 0);
     }
 }
 

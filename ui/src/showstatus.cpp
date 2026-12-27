@@ -101,6 +101,18 @@ void ShowStatus::addAction(const QString &key, const QString &label, const Actio
         m_actions[key] << qMakePair(label, action);
 }
 
+void ShowStatus::removeAction(const QString &key, const QString &label)
+{
+    if (m_actions.contains(key))
+        m_actions[key].removeIf([&label](const QPair<QString, Action> &a) { return a.first == label; });
+}
+
+void ShowStatus::setActionAnyLevel(const QString &key, const QString &label)
+{
+    if (!m_anyLevel.value(key).contains(label))
+        m_anyLevel[key] << label;
+}
+
 QString ShowStatus::actionLabel(const QString &key) const
 {
     const QList<QPair<QString, Action> > list = m_actions.value(key);
@@ -115,11 +127,50 @@ QStringList ShowStatus::actionLabels(const QString &key) const
     return out;
 }
 
+namespace
+{
+ShowStatus::LevelShown s_levelShown;
+ShowStatus::LevelOffer s_levelOffer;
+}
+
+void ShowStatus::setLevelGate(const LevelShown &shown, const LevelOffer &offer)
+{
+    s_levelShown = shown;
+    s_levelOffer = offer;
+}
+
+void ShowStatus::setActionLevel(const QString &key, const QString &levelKey)
+{
+    if (levelKey.isEmpty())
+        m_actionLevels.remove(key);
+    else
+        m_actionLevels.insert(key, levelKey);
+}
+
+QString ShowStatus::actionLevel(const QString &key) const
+{
+    return m_actionLevels.value(key);
+}
+
+bool ShowStatus::actionShown(const QString &key) const
+{
+    const QString level = m_actionLevels.value(key);
+    return level.isEmpty() || !s_levelShown || s_levelShown(level);
+}
+
 bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantList &items, int index) const
 {
     const QList<QPair<QString, Action> > list = m_actions.value(key);
     if (index < 0 || index >= list.size() || !list.at(index).second)
         return false;
+    /* A fix that opens a place the level hides is never a dead end, and
+       never a way round the level: the notice says it, with the switch. */
+    if (!actionShown(key) && !m_anyLevel.value(key).contains(list.at(index).first))
+    {
+        if (s_levelOffer)
+            s_levelOffer(m_actionLevels.value(key));
+        return true;
+    }
     list.at(index).second(parent, items);
     return true;
 }

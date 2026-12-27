@@ -29,6 +29,7 @@
 #include <QtMath>
 #include <cmath>
 
+#include "apputil.h"
 #include "naturalcompare.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
@@ -508,6 +509,7 @@ EffectBrowser::EffectBrowser(Doc *doc, QComboBox *source, QWidget *parent)
     // Close-set tabs (UX-36): more of them fit a narrow column before it scrolls.
     m_tabs->setStyleSheet(QStringLiteral("QTabBar::tab { padding: 4px 6px; }"));
     v->addWidget(m_tabs);
+    AppUtil::centreTabStrip(v, m_tabs);
 
     m_list = new QListWidget(this);
     m_list->setItemDelegate(new EffectRowDelegate(this));
@@ -591,13 +593,14 @@ QStringList EffectBrowser::tabNames() const
 {
     QStringList out;
     for (int i = 0; i < m_tabs->count(); ++i)
-        out << m_tabs->tabText(i);
+        out << m_tabs->tabData(i).toString();
     return out;
 }
 
 void EffectBrowser::reload()
 {
     m_entries.clear();
+    m_hasTests = false;
     EffectScriptCache *cache = (m_doc != nullptr && m_doc->effectScriptRunner() != nullptr)
                                    ? m_doc->effectScriptRunner()->cache() : nullptr;
     QString category;
@@ -666,24 +669,44 @@ void EffectBrowser::reload()
             }
             e.fit = EffectFit::fit(need, m_targets);
         }
+        /* A test effect (Grid Probe, Step Test Pattern) checks a rig: it is
+           listed, greyed with why, only with Show All Effects, so it is not
+           picked for a show by mistake (bench 12-22). */
+        if (cache != nullptr && (kind == KindScript || e.isPreset)
+            && EffectScriptCache::isTestEffect(cache->scriptMeta(kind == KindScript ? name : lastScriptLabel)))
+        {
+            e.fit.fits = false;
+            e.fit.why = tr("A test effect for checking the rig, not for a show: "
+                           "listed with Show All Effects");
+            m_hasTests = true;
+        }
         if (e.isPreset)
             e.generator = lastScriptLabel;
         e.sortName = e.isPreset ? lastScriptLabel + QChar(1) + e.label : e.label;
         m_entries << e;
     }
 
+    // Show All Effects is how to reach the test effects, fixtures or none.
+    m_showAll->setVisible(m_targets.known() || m_hasTests);
+    m_showAll->parentWidget()->setVisible(m_targets.known() || m_hasTests);
+
     m_filling = true;
-    const QString was = m_tabs->currentIndex() >= 0 ? m_tabs->tabText(m_tabs->currentIndex()) : QString();
+    const QString was = m_tabs->currentIndex() >= 0 ? m_tabs->tabData(m_tabs->currentIndex()).toString() : QString();
     while (m_tabs->count() > 0)
         m_tabs->removeTab(0);
-    m_tabs->addTab(tr("Recent"));
+    /* The name itself is the tab's data: what a tab shows has its & doubled
+       ("Sound & MIDI" read "Sound _MIDI", the & taken for a shortcut). */
+    auto addTab = [this](const QString &name) {
+        m_tabs->setTabData(m_tabs->addTab(QString(name).replace(QLatin1Char('&'), QStringLiteral("&&"))), name);
+    };
+    addTab(tr("Recent"));
     foreach (const QString &c, categories)
     {
         bool any = false;                   // a tab with nothing left to pick goes
         for (const Entry &e : m_entries)
             any = any || (e.category == c && listed(e));
         if (any)
-            m_tabs->addTab(c);
+            addTab(c);
         else
             categories.removeAll(c);
     }
@@ -735,7 +758,7 @@ void EffectBrowser::refill()
     m_filling = true;
     m_list->clear();
     const QString q = m_search->text().trimmed();
-    const QString tab = m_tabs->currentIndex() >= 0 ? m_tabs->tabText(m_tabs->currentIndex()) : QString();
+    const QString tab = m_tabs->currentIndex() >= 0 ? m_tabs->tabData(m_tabs->currentIndex()).toString() : QString();
     const bool recentTab = (m_tabs->currentIndex() == 0);
 
     // Where it came from: none checked is all of them.

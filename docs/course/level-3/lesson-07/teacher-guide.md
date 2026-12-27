@@ -83,7 +83,7 @@ and the console must not dim or black them out by accident.
 
 | You see | Likely cause | Say |
 |---|---|---|
-| Add ▾ is greyed | They are in Operate | "Click **Design** at the top right." |
+| Add ▾ is greyed | They are in Operate | "Click **Operate** at the top right: it goes back to Design." |
 | The command line can't find *House* | The name has a space and no quotes | "Names with spaces go in quotes: `"House Lights"`." |
 | "The house lights don't show on the stage" | The virtual stage has no house lights | "Right: on the real rig in Part 3. Here, watch the cyc." |
 | Blackout left on | | "Press **Blackout** again before you go on." |
@@ -119,6 +119,12 @@ audience is watching. There it is a view: the stage keeps playing the
 run, and the plot shows the cue being fixed in the Show Tree, so the next
 cue can be checked before GO. Ask: "What does the blue footer tell the
 operator?"
+
+A walk-in that runs itself (0.7): two or three slow stage looks before
+*House to half*, each on **Auto-follow after 20 s**, and on the last one
+**Then ▸ Loop from cue** (in **More Cue Settings**) back to the first,
+**until GO**. One GO, whichever look is up, takes the house to half. Ask:
+"Why would you rather not press GO every 20 seconds for half an hour?"
 
 ## Part 3 — On the real rig (with Branson)
 

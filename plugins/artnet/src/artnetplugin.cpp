@@ -20,6 +20,7 @@
 #include <QSettings>
 #include <algorithm>
 #include <QNetworkDatagram>
+#include <QMutexLocker>
 #include <QDebug>
 
 #include <QHash>
@@ -430,6 +431,14 @@ QStringList ArtNetPlugin::outputProblems(quint32 output, quint32 universe) const
     foreach (const Problem &p, ctrl->outputProblems(universe))
         out << p.second;
     return out;
+}
+
+QLCIOPlugin::TargetAnswer ArtNetPlugin::targetAnswer(quint32 output, quint32 universe, QString *target) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return AnswerUnknown;
+    ArtNetController *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->targetAnswer(universe, target) : AnswerUnknown;
 }
 
 /** Poll every line once, on demand.
@@ -929,6 +938,25 @@ bool ArtNetPlugin::sendRDMCommand(quint32 universe, quint32 line, uchar command,
     return false;
 }
 
+bool ArtNetPlugin::sendRDMToPort(quint32 line, const QString &target, quint32 port,
+                                 uchar command, QVariantList params, bool flush)
+{
+    if (line >= quint32(m_IOmapping.count()))
+        return false;
+
+    /* A node on a line with nothing patched still needs a controller to
+       hear its answer (see probeTarget()); an inert one is made here. */
+    ArtNetController *controller = ensureController(int(line));
+    if (controller == NULL)
+        return false;
+
+    /* An empty target is the broadcast: every node listening on the port */
+    const QHostAddress node = target.isEmpty() ? QHostAddress() : QHostAddress(target);
+    if (target.isEmpty() == false && node.isNull())
+        return false;
+    return controller->sendRDMToPort(node, port, command, params, flush);
+}
+
 /*********************************************************************
  * ArtNet socket
  *********************************************************************/
@@ -961,8 +989,18 @@ void ArtNetPlugin::slotReadyRead()
     QUdpSocket* udpSocket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(udpSocket != NULL);
 
-    while (udpSocket->hasPendingDatagrams())
+    for (;;)
     {
+        /* The socket is shared with the universe threads writing DMX to it:
+           read under its lock (Ported from upstream 5bffa939). Not held
+           through handlePacket(), which can write replies. */
+        QNetworkDatagram dg;
+        {
+            QMutexLocker locker(&ArtNetController::socketMutex());
+            if (udpSocket->hasPendingDatagrams() == false)
+                break;
+            dg = udpSocket->receiveDatagram();
+        }
         /* receiveDatagram() rather than readDatagram(): it carries the index
            of the interface the packet actually ARRIVED on, which is the only
            trustworthy answer to "whose node is this". Everything else is
@@ -970,7 +1008,6 @@ void ArtNetPlugin::slotReadyRead()
            L2-adjacent but L3-foreign -- a node still on its factory 2.x.x.x
            address, broadcasting onto a network the console reaches at
            192.168.1.x. Such a packet matches no interface's subnet at all. */
-        QNetworkDatagram dg = udpSocket->receiveDatagram();
         if (dg.isValid() == false)
             continue;
         handlePacket(dg.data(), dg.senderAddress(), dg.interfaceIndex());

@@ -35,6 +35,7 @@ private slots:
 
     void sectionRowsFoldInTheTree();
     void theSectionPageNamesAndBlocks();
+    void theCommandLineRenamesTheSelectedSong();
     void theProductionPageSuggestsAScheme();
     void theListPageSuggestsAScheme();
     void plusSectionSetsTheSchemeInOneStep();

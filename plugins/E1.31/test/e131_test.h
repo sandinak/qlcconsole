@@ -60,6 +60,18 @@ private slots:
      *  overlap, never a tunnel) and its address/prefix: Patch aims an sACN
      *  plot node by them, as an Art-Net one; the load path is unchanged */
     void lineForUnicastFindsTheNodesNetwork();
+
+    /** What an sACN source sends reaches the input: the right universe,
+     *  the channels that changed, a short packet's channels only. */
+    void aUnicastSourceDrivesTheInput();
+    /** An input moved to another multicast group listens there; one on a
+     *  unicast port is left alone by it. */
+    void anInputFollowsItsMulticastAddress();
+    /** Patching while the other universes send. */
+    void patchingWhileSendingIsSafe();
+
+    /** A network that appears mid-show never renumbers the patched lines. */
+    void aNewNetworkLeavesTheLinesInPlace();
 };
 
 #endif
