@@ -44,6 +44,7 @@ void ShowTreeCues_Test::init()
     m_doc = new Doc(this);
     m_fixtures.clear();
     m_groups.clear();
+    m_hits.clear();
     for (int i = 0; i < 6; ++i)
     {
         Fixture *fxi = new Fixture(m_doc);
@@ -169,7 +170,15 @@ void ShowTreeCues_Test::select(const QStringList &numbers)
     m_ctx.layer = invalidId();
     m_ctx.layers.clear();
     for (const QString &n : numbers)
-        m_ctx.cues << at(n)->id;
+    {
+        if (!n.startsWith("hit "))
+        {
+            m_ctx.cues << at(n)->id;
+            continue;
+        }
+        m_ctx.list = m_doc->showTree()->looksSection(m_ctx.production);
+        m_ctx.cues << m_hits.value(n.mid(4));
+    }
     m_ctx.cue = m_ctx.cues.last();
 }
 
@@ -779,6 +788,131 @@ void ShowTreeCues_Test::cutTidyAndReplayTyped()
     QCOMPARE(st->undoDepth(), depth + 1);
 }
 
+void ShowTreeCues_Test::listAndProductionSettingsTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (const char *n : { "1", "2", "3" })
+        cue(n);
+    select({ "2" });
+    auto says = [&](const QString &line, const char *what) {
+        const ShowTreeCommand::Result r = run(line);
+        if (r.ok || !r.message.contains(what))
+            qWarning() << line << "->" << r.message;
+        return !r.ok && r.message.contains(what);
+    };
+    const quint32 list = m_ctx.list;
+    // Its own Mode: not the cue's, which stays the list's default.
+    int depth = st->undoDepth();
+    QVERIFY(runs("block list"));
+    QVERIFY(st->cueList(list)->mode == ListMode::NonTracking);
+    QVERIFY(at("2")->mode == CueMode::ListDefault);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(run("block list").message.contains("already"));
+    QVERIFY(runs("track list"));
+    QVERIFY(st->cueList(list)->mode == ListMode::Tracking);
+    QVERIFY(runs("block"));
+    QVERIFY(at("2")->mode == CueMode::Block);
+    // Follow the incoming timecode; the timeline's takes over, and back.
+    QVERIFY(runs("timecode follow"));
+    QVERIFY(st->cueList(list)->followTimecode && st->cueList(list)->timecodeClock == TimecodeClock::Incoming);
+    QVERIFY(runs("timeline follow"));
+    QVERIFY(st->cueList(list)->timecodeClock == TimecodeClock::Timeline);
+    depth = st->undoDepth();
+    QVERIFY(runs("timecode follow"));
+    QVERIFY(st->cueList(list)->timecodeClock == TimecodeClock::Incoming);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(runs("timecode follow off"));
+    QVERIFY(!st->cueList(list)->followTimecode);
+    QVERIFY(says("timecode follow 2", "timecode follow [off]"));
+    QVERIFY(runs("timecode 00:00:10:00"));
+    QCOMPARE(at("2")->timecode, 10000);
+    // Notes: the list's, a song's, the cue's own words in quotes or not.
+    QVERIFY(runs("note list \"Keep it dark\""));
+    QCOMPARE(st->cueList(list)->note, QString("Keep it dark"));
+    QVERIFY(runs("note list of props"));
+    QCOMPARE(at("2")->note, QString("list of props"));
+    QVERIFY(says("note song \"Cold open\"", "Select a song"));
+    QVERIFY(says("numbering letters", "show.part.iteration"));
+    depth = st->undoDepth();
+    QVERIFY(runs("numbering show.part.iteration"));
+    QVERIFY(st->numbering(m_ctx.production) == Numbering::ShowPartIteration);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(run("numbering show.part.iteration").message.contains("already"));
+    QVERIFY(runs("note song \"Cold open\""));
+    QCOMPARE(st->cueList(list)->sections.count(), 1);
+    QCOMPARE(st->cueList(list)->sections.first().note, QString("Cold open"));
+    QVERIFY(runs("note song \"\""));
+    // A production's name: the one selected, the one named; not a new one.
+    QVERIFY(runs("production rename Spring Gala"));
+    QCOMPARE(st->production(m_ctx.production)->name, QString("Spring Gala"));
+    QVERIFY(runs("production \"Spring Gala\" rename \"Fall\""));
+    QCOMPARE(st->productions().count(), 1);
+    QVERIFY(says("production Winter rename Summer", "No production"));
+    QVERIFY(says("production rename Fall", "already"));
+    QCOMPARE(m_ctx.cue, at("2")->id);
+}
+
+void ShowTreeCues_Test::levelsAndHitsRenumberedTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (const char *n : { "1.0.2", "1.0.5", "1.0.5.1", "1.0.9", "2.0.4" })
+        cue(n);
+    select({ "1.0.5" });
+    int depth = st->undoDepth();
+    QVERIFY(runs("renumber level"));
+    QCOMPARE(numbers(), QString("1.0.1 1.0.2 1.0.2.1 1.0.3 2.0.4"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(run("renumber level").message.contains("already"));
+    QVERIFY(runs("renumber level from 10 step 5"));
+    QCOMPARE(numbers(), QString("1.0.10 1.0.15 1.0.15.1 1.0.20 2.0.4"));
+    QVERIFY(run("renumber level step 0").message.contains("renumber level"));
+    // A cue's hits, with the cue or one of them selected.
+    const quint32 at15 = at("1.0.15")->id;
+    const quint32 a = st->addHit(HitScope::Cue, at15, "Stab"), b = st->addHit(HitScope::Cue, at15, "Ooh");
+    m_hits.insert("Ooh", b);
+    QVERIFY(st->setHitNumber(a, 4) && st->setHitNumber(b, 7));
+    QVERIFY(runs("renumber hits"));
+    QCOMPARE(st->cue(a)->hitNo, 1);
+    QCOMPARE(st->cue(b)->hitNo, 2);
+    QVERIFY(run("renumber hits").message.contains("already"));
+    QVERIFY(st->undo());
+    select({ "hit Ooh" });
+    QVERIFY(runs("renumber hits"));
+    QCOMPARE(st->cue(b)->hitNo, 2);
+    m_ctx.list = st->listOfCue(at15)->id;
+    select({ "1.0.10" });
+    QVERIFY(run("renumber hits").message.contains("has no hits"));
+}
+
+void ShowTreeCues_Test::hitFoldersTyped()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1");
+    select({ "1" });
+    QVERIFY(run("hit folder Stings").message.contains("No hits yet"));
+    QVERIFY(runs("hit \"Stab\""));
+    const quint32 stab = m_ctx.cue, hits = m_ctx.list;
+    const int depth = st->undoDepth();
+    QVERIFY(runs("hit folder Stings"));
+    QCOMPARE(st->lookFolders(hits), QStringList("Stings"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QCOMPARE(m_ctx.cue, stab);
+    QVERIFY(run("hit folder stings").message.contains("already"));
+    QVERIFY(runs("hit \"Stab\" in \"Stings\""));
+    QVERIFY(runs("hit folder Stings rename \"Big Stings\""));
+    QCOMPARE(st->cue(stab)->folder, QString("Big Stings"));
+    QVERIFY(run("hit folder Nowhere delete").message.contains("No folder"));
+    QVERIFY(runs("hit folder Big Stings delete"));
+    QCOMPARE(st->cue(stab)->folder, QString());
+    QVERIFY(st->lookFolders(hits).isEmpty());
+    // A hit of that very name is that hit.
+    QVERIFY(runs("hit \"folder one\""));
+    const quint32 named = m_ctx.cue;
+    QVERIFY(runs("hit \"Stab\""));
+    QVERIFY(runs("hit folder one"));
+    QCOMPARE(m_ctx.cue, named);
+}
+
 void ShowTreeCues_Test::tabOffersThePageSettings()
 {
     m_doc->monitorProperties()->addBlockingSet("Apron number");
@@ -954,6 +1088,24 @@ void ShowTreeCues_Test::whatTheMouseDidHasItsLine_data()
     QTest::newRow("list's black") << QStringList("3") << Does([](T &t, C *st) {
         return st->setListMoveInBlack(t.m_ctx.list, MoveInBlack::Off);
     }) << "mib off list";
+    QTest::newRow("list plays on its own") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setListMode(t.m_ctx.list, ListMode::NonTracking);
+    }) << "block list";
+    QTest::newRow("list's note") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setListNote(t.m_ctx.list, "Keep it dark");
+    }) << "note list \"Keep it dark\"";
+    QTest::newRow("list follows timecode") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setListFollowTimecode(t.m_ctx.list, true);
+    }) << "timecode follow";
+    QTest::newRow("production renamed") << QStringList("3") << Does([](T &t, C *st) {
+        return st->renameNode(t.m_ctx.production, "Spring Gala");
+    }) << "production \"Fall\" rename \"Spring Gala\"";
+    QTest::newRow("numbering") << QStringList("3") << Does([](T &t, C *st) {
+        return st->setNumbering(t.m_ctx.production, Numbering::Hundreds);
+    }) << "numbering hundreds";
+    QTest::newRow("a first song") << QStringList("3") << Does([](T &t, C *st) {
+        return st->addSection(t.m_ctx.list, "Finale") != invalidId();
+    }) << "section \"Finale\"";
     QTest::newRow("list renamed") << QStringList("3") << Does([](T &t, C *st) {
         CueList l = *st->cueList(t.m_ctx.list);
         return t.m_cmd->run("list rename \"Act One\"", t.m_ctx).ok && l.name != st->cueList(l.id)->name;
@@ -1052,6 +1204,61 @@ void ShowTreeCues_Test::whatTheMouseDidHasItsLine()
     QFETCH(Does, does);
     QFETCH(QString, line);
     aShow();
+    sameByItsLine(does, selected, line);
+}
+
+void ShowTreeCues_Test::whatTheMouseDidToSongsAndHits_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<Does>("does");
+    QTest::addColumn<QString>("line");
+    typedef ShowTreeCues_Test T;
+    typedef ShowTreeController C;
+    const QStringList three("3"), stab("hit Stab");
+    auto song = [](T &t) { return t.m_doc->showTree()->sections(t.m_doc->showTree()->listOfCue(t.at("3")->id)->id).at(2); };
+    QTest::newRow("a song renamed") << three << Does([=](T &t, C *st) {
+        return st->setSectionName(t.m_ctx.list, song(t), "Third");
+    }) << "section rename \"Third\"";
+    QTest::newRow("a song's note") << three << Does([=](T &t, C *st) {
+        return st->setSectionNote(t.m_ctx.list, song(t), "Cold open");
+    }) << "note song \"Cold open\"";
+    QTest::newRow("a new song") << three << Does([](T &t, C *st) {
+        return st->addSection(t.m_ctx.list, "Finale") != invalidId();
+    }) << "section \"Finale\"";
+    QTest::newRow("a hit renamed") << stab << Does([](T &t, C *st) {
+        return st->renameNode(t.m_hits.value("Stab"), "Big Stab");
+    }) << "name \"Big Stab\"";
+    QTest::newRow("a hit in a folder") << stab << Does([](T &t, C *st) {
+        return st->setLookFolder({ t.m_hits.value("Stab") }, "Stings");
+    }) << "hit \"Stab\" in \"Stings\"";
+    QTest::newRow("a hit in a folder with none yet") << stab << Does([](T &t, C *st) {
+        return st->setLookFolder({ t.m_hits.value("Stab") }, "Empty");
+    }) << "hit \"Stab\" in \"Empty\"";
+    QTest::newRow("a hit out of its folder") << QStringList("hit Ooh") << Does([](T &t, C *st) {
+        return st->setLookFolder({ t.m_hits.value("Ooh") }, QString());
+    }) << "hit \"Ooh\" in \"\"";
+    QTest::newRow("a new folder") << stab << Does([](T &t, C *st) {
+        return st->addLookFolder(st->looksSection(t.m_ctx.production), "Bumps");
+    }) << "hit folder \"Bumps\"";
+}
+
+void ShowTreeCues_Test::whatTheMouseDidToSongsAndHits()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(Does, does);
+    QFETCH(QString, line);
+    aShow();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(m_ctx.production, Numbering::ShowPartIteration));
+    m_hits.insert("Stab", st->addLook(m_ctx.production, "Stab"));
+    m_hits.insert("Ooh", st->addLook(m_ctx.production, "Ooh", "Big"));
+    QVERIFY(st->addLookFolder(st->looksSection(m_ctx.production), "Empty"));
+    st->clearUndo();
+    sameByItsLine(does, selected, line);
+}
+
+void ShowTreeCues_Test::sameByItsLine(const Does &does, const QStringList &selected, const QString &line)
+{
     ShowTreeController *st = m_doc->showTree();
     bool done = false;
     const QString before = saved();

@@ -2811,6 +2811,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 |---|---|
 | `production "Corporate Gig"` | Selects that production, or makes it |
 | `production "Corporate Gig" current` · `production current` · `production none` | Makes it (or the selected one) the **current production**, or none |
+| `production rename "Spring Gala"` · `production "Fall" rename "Spring"` | The selected production's name, or that one's |
+| `numbering show.part.iteration` · `numbering hundreds` · `numbering free` · `numbering none` | The production's **Numbering**: how its cues are numbered, and so its songs |
 | `main` | Makes the selected list its production's main list |
 | `list "01-Opener"` | Selects that cue list, or makes a new **Tracking** one in the selected production |
 | `cue 1.0.1 "Verse"` | Selects cue 1.0.1, or makes it in number order. Renames it if the name differs |
@@ -2835,10 +2837,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
 | `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
 | `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
+| `renumber level` · `renumber level from 10 step 5` · `renumber hits` | **Renumber This Level**: the cues at the selected cue's level, the same way; the selected cue's hits **H1**, **H2**, **H3** in order |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
 | `track` · `block` · `cueonly` · `default` | Sets the selected cue's mode (`default` = List default). Also works after `cue …`: `cue + "Out" block` |
+| `track list` · `block list` | The cue list's own **Mode**: Tracking, or Non-tracking (each cue plays on its own) |
 | `base` | Makes the selected cue the base cue |
 | `Towers colour Blue dimmer 45` | The cue's layer on Towers (made if needed; a grey one is brought in), then its looks |
 | `Towers USTs dimmer 100` | **One** layer on both, as a drop of both does |
@@ -2866,6 +2870,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+| `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
 | `target Announcer to DSC` · `target Announcer to Podium` · `to home` · `to off stage` | The selected cue moves that [stage target](#target-moves) there, to a stage area or a mark of the show, and it stays until a cue moves it again. The line says how many cues change |
 | `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
 | `blocking Apron number` · `blocking default` · `blocking track` | The selected cue's **Blocking**: one of the show's, Default, or the cue before's. Cues can be named after it, as after every setting below: `blocking Apron number 0.0.3 thru 0.0.5` |
@@ -2876,6 +2881,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
 | `timeline play from "Song 1"` · `timeline play "Main Show" from 1:23` · `timeline stop` · `timeline jump Finale` · `timeline none` | What the selected cue does to the Show timeline as it goes on: plays it (from a marker, song or time), stops it, or jumps to a marker and plays on; `none` takes it away ([Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) |
 | `timeline follow` · `timeline follow off` | The selected list follows the Show timeline's playhead (Follow timecode, from the Show timeline), or stops following |
+| `timecode follow` · `timecode follow off` | The selected list follows the incoming timecode (**Follow timecode**), or stops following |
 | `mib on list` · `mib off list` · `mib show list` · `mib` | The list's **Move in black**: on or off whatever the show says, or the show's again; alone, says what it is ([Move in black](#move-in-black)) |
 | `nomib 0.0.3` · `nomib 0.0.3 thru 0.0.5` · `allowmib 0.0.3` | **Don't move in black into** those cues (none named: the selected one); `allowmib` takes it away |
 | `record` | Record as new cue, as the button does (your setting, or it asks) |
@@ -2913,6 +2919,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `palette Amber rename "Amber 3"` · `move "01-Song"` · `move none` · `dup` · `edit` | Rename, file in a folder (or none), duplicate, open in the Look Editor |
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
+| `hit folder "Stings"` · `rename "Big Stings"` · `delete` | A folder of hits, the same way; `hit "Stab" in "Stings"` files a hit in it |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
 | `override` · `override off` · `subgo` · `subgo off` | The selected hits: **Override**, and whether **Sub GO** fires them in turn |
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |

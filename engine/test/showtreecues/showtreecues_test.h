@@ -60,9 +60,14 @@ private slots:
     void bringAndStartHereTyped();
     void splitAndMergeTyped();
     void cutTidyAndReplayTyped();
+    void listAndProductionSettingsTyped();
+    void levelsAndHitsRenumberedTyped();
+    void hitFoldersTyped();
     void tabOffersThePageSettings();
     void whatTheMouseDidHasItsLine_data();
     void whatTheMouseDidHasItsLine();
+    void whatTheMouseDidToSongsAndHits_data();
+    void whatTheMouseDidToSongsAndHits();
     void noLineWhereNoneSaysItAll_data();
     void noLineWhereNoneSaysItAll();
 
@@ -72,6 +77,9 @@ private:
     void aShow();
     /** @a does it, with cues @a numbers selected after it: typedChange(). */
     QString lineFor(const Does &does, const QStringList &numbers, bool *done);
+    /** aShow() is up: @a does, with @a selected, says @a line, and undone and
+     *  typed it is the same show in one undo step. */
+    void sameByItsLine(const Does &does, const QStringList &selected, const QString &line);
     /** The tree as it would be saved, but for the numbers it is known by. */
     QString saved() const;
     ShowTreeCommand::Result run(const QString &line);
@@ -86,6 +94,7 @@ private:
     QString plays(const QString &number) const;
     /** The cues' numbers, "1 2 4". */
     QString numbers() const;
+    /** Cues by number; "hit Stab": that one of m_hits. */
     void select(const QStringList &numbers);
     const ShowTree::Cue *at(const QString &number) const;
 
@@ -93,6 +102,7 @@ private:
     ShowTreeCommand *m_cmd = nullptr;
     ShowTreeCommand::Context m_ctx;
     QHash<QString, quint32> m_groups;
+    QHash<QString, quint32> m_hits;
     QList<quint32> m_fixtures;
 };
 

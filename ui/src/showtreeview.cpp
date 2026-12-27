@@ -5947,8 +5947,22 @@ void ShowTreeView::noteEdit(const QList<ShowTree::Production> &before)
             return;
         m_typedPending = false;
         if (isCommandLineVisible())
-            showTyped(m_commander->typedChange(was, commandContext()));
+            showTyped(m_typedSaid.isEmpty() ? m_commander->typedChange(was, commandContext()) : m_typedSaid);
+        m_typedSaid.clear();
     });
+}
+
+void ShowTreeView::saySelected(const QString &line)
+{
+    // Only the edit just made: with none, or typed, there is no line to come.
+    if (m_typedPending)
+        m_typedSaid = line;
+}
+
+QString ShowTreeView::renumberWords(int first, int start, int step)
+{
+    return (start == first ? QString() : QStringLiteral(" from %1").arg(start))
+           + (step == 1 ? QString() : QStringLiteral(" step %1").arg(step));
 }
 
 void ShowTreeView::showTyped(const QString &line, const QString &did)
@@ -12283,7 +12297,10 @@ bool ShowTreeView::renumberLevel(quint32 cueId, int start, int step, bool ask)
     QString why;
     const bool ok = m_st->renumberLevel(cueId, start, step, &why);
     if (ok)
+    {
         selectNode(cueId);
+        saySelected(QStringLiteral("renumber level") + renumberWords(1, start, step));
+    }
     else if (ask && !why.isEmpty())
         QMessageBox::information(this, tr("Renumber this level"), why);
     else if (!why.isEmpty())
@@ -13694,7 +13711,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
         {
             QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
-                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
+                                     [this, hitCue]() {
+                                         if (m_st->renumberHits(hitCue))
+                                             saySelected(QStringLiteral("renumber hits"));
+                                     }, QStringLiteral("stRenumberHits"));
             int next = 1;
             bool tidied = true;
             for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))

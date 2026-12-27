@@ -653,6 +653,10 @@ private:
     Result runPalette(const QString &line, const Context &context);
     /** A hit by its number, @a code: selects @a hit (invalid: says there is none); @a rest renames it. */
     Result runHitCode(const QString &rest, const QString &code, quint32 hit, const Context &context);
+    /** `hit folder` + @a rest, in hits section @a section (its @a folders):
+     *  makes, renames or deletes one. What was wrong, or "" and what it did
+     *  in @a said. */
+    QString runHitFolder(const QString &rest, quint32 section, const QStringList &folders, QString *said);
     Result runLook(const QString &line, const Context &context);
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
@@ -733,6 +737,8 @@ private:
     bool typedCue(const ShowTree::CueList &list, const ShowTree::Cue &was, const ShowTree::Cue &now,
                   const Context &context, ShowTree::Cue *made, QList<CueWords> *said) const;
     QString typedCall(const QList<ShowTree::CrewCall> &was, const QList<ShowTree::CrewCall> &now) const;
+    bool typedSong(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added,
+                   const Context &context, ShowTree::CueList *made, QString *line) const;
     QString typedNewCues(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added) const;
     bool typedMove(const QList<ShowTree::Production> &before, const ShowTree::CueList &was,
                    const ShowTree::CueList &now, ShowTree::CueList *made, QString *line) const;

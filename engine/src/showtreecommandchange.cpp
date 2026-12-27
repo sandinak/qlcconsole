@@ -565,14 +565,23 @@ bool ShowTreeCommand::typedCue(const CueList &list, const Cue &was, const Cue &n
     if (was.name != now.name)
     {
         made->name = now.name;
-        add(CueWords::Whole, list.looks || !isPlain(now.name)
-                                 ? QString() : QStringLiteral("cue %1 rename \"%2\"").arg(kCue, now.name));
+        // A hit by the word for what is selected: not each has a number.
+        add(list.looks ? CueWords::Selected : CueWords::Whole,
+            !isPlain(now.name) ? QString() : list.looks ? QStringLiteral("name \"%1\"").arg(now.name)
+                                                        : QStringLiteral("cue %1 rename \"%2\"").arg(kCue, now.name));
     }
     if (was.note != now.note)
     {
         made->note = now.note;
         add(CueWords::Whole, !now.note.isEmpty() && !isPlain(now.note)
                                  ? QString() : QStringLiteral("note %1 \"%2\"").arg(kCue, now.note));
+    }
+    if (was.folder != now.folder)
+    {
+        // Into a folder that has a hit already, or out of them all.
+        made->folder = now.folder;
+        add(CueWords::Selected, !isPlain(now.name) || (!now.folder.isEmpty() && !isPlain(now.folder))
+                                    ? QString() : QStringLiteral("hit \"%1\" in \"%2\"").arg(now.name, now.folder));
     }
     if (was.includes != now.includes)
     {
@@ -645,6 +654,49 @@ QString ShowTreeCommand::typedCall(const QList<CrewCall> &was, const QList<CrewC
             line += QStringLiteral(" %1 \"%2\"").arg(part.first, b.*part.second);
         }
     return line;
+}
+
+bool ShowTreeCommand::typedSong(const CueList &was, const CueList &now, const QList<quint32> &added,
+                                const Context &context, CueList *made, QString *line) const
+{
+    auto same = [](const SectionHead &a, const SectionHead &b) {
+        return a.key == b.key && a.cue == b.cue && a.name == b.name && a.start == b.start && a.note == b.note;
+    };
+    QList<const SectionHead *> changed;     // as they are now
+    for (const SectionHead &n : now.sections)
+        if (std::none_of(was.sections.begin(), was.sections.end(), [&](const SectionHead &o) { return same(o, n); }))
+            changed << &n;
+    if (changed.isEmpty() && now.sections.count() == was.sections.count())
+        return true;
+    made->sections = now.sections;
+    if (changed.count() != 1 || now.sections.count() < was.sections.count())
+        return false;
+    const SectionHead &n = *changed.first();
+    SectionHead o;                          // a scheme's song needs none until it has a name
+    o.key = n.key;
+    o.cue = n.cue;
+    for (const SectionHead &h : was.sections)
+        if (h.key == n.key && h.cue == n.cue)
+            o = h;
+    if (n.start != o.start || (n.name != o.name) == (n.note != o.note) || (!n.name.isEmpty() && !isPlain(n.name)))
+        return false;
+    if (!added.isEmpty())
+    {
+        // + Section, at the end of the list.
+        if (added.count() != 1 || now.cues.last().id != added.first() || context.list != now.id || n.name.isEmpty()
+            || !now.cues.last().looks.isEmpty() || !now.cues.last().layers.isEmpty())
+            return false;
+        *line = QStringLiteral("section \"%1\"").arg(n.name);
+        return true;
+    }
+    const QList<Section> song = context.list == now.id ? songsCalled(now.id, QString(), context) : QList<Section>();
+    const bool selected = song.count() == 1
+                          && (n.key.isEmpty() ? song.first().headCue == n.cue : song.first().key == n.key);
+    if (!selected || (!n.note.isEmpty() && n.note != o.note && !isPlain(n.note)))
+        return false;
+    *line = n.name != o.name ? QStringLiteral("section rename \"%1\"").arg(n.name)
+                             : QStringLiteral("note song \"%1\"").arg(n.note);
+    return true;
 }
 
 QString ShowTreeCommand::typedNewCues(const CueList &was, const CueList &now, const QList<quint32> &added) const
@@ -773,6 +825,13 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
         Production &m = made[pi];
         if (was.id != now.id)
             return QString();
+        if (was.name != now.name)
+        {
+            m.name = now.name;
+            if (!one(isPlain(was.name) && isPlain(now.name)
+                         ? QStringLiteral("production \"%1\" rename \"%2\"").arg(was.name, now.name) : QString()))
+                return QString();
+        }
         if (was.mainList != now.mainList)
         {
             m.mainList = now.mainList;
@@ -795,6 +854,20 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
                     return QString();
                 m.lists.removeIf([&l](const CueList &x) { return x.id == l.id; });
             }
+        // A first song gives a production its numbering in the same step.
+        const CueList *selected = now.list(context.list);
+        const bool firstSong = selected != nullptr && was.list(context.list) != nullptr
+                               && was.numbering == Numbering::None && now.numbering == Numbering::ShowPartIteration
+                               && selected->sections.count() > was.list(context.list)->sections.count();
+        if (was.numbering != now.numbering)
+        {
+            m.numbering = now.numbering;
+            const QString how = now.numbering == Numbering::ShowPartIteration ? QStringLiteral("show.part.iteration")
+                                : now.numbering == Numbering::Hundreds ? QStringLiteral("hundreds")
+                                : now.numbering == Numbering::Manual ? QStringLiteral("free") : QStringLiteral("none");
+            if (!firstSong && !one(context.production != now.id ? QString() : QStringLiteral("numbering ") + how))
+                return QString();
+        }
         for (const CueList &n : now.lists)
         {
             const CueList *o = was.list(n.id);
@@ -827,6 +900,30 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
                                                              : QStringLiteral("mib show list")))
                     return QString();
             }
+            if (o->mode != n.mode)
+            {
+                ml->mode = n.mode;
+                if (!one(!selectedList ? QString() : n.mode == ListMode::Tracking ? QStringLiteral("track list")
+                                                                                 : QStringLiteral("block list")))
+                    return QString();
+            }
+            if (o->note != n.note)
+            {
+                ml->note = n.note;
+                if (!one(!selectedList || (!n.note.isEmpty() && !isPlain(n.note))
+                             ? QString() : QStringLiteral("note list \"%1\"").arg(n.note)))
+                    return QString();
+            }
+            if (o->folders != n.folders && n.looks)
+            {
+                // New Folder; the first hit in one takes it off this list.
+                ml->folders = n.folders;
+                const bool made = context.production == now.id && n.folders.count() == o->folders.count() + 1
+                                  && n.folders.mid(0, o->folders.count()) == o->folders && isPlain(n.folders.last());
+                if (n.folders.count() >= o->folders.count()
+                    && !one(made ? QStringLiteral("hit folder \"%1\"").arg(n.folders.last()) : QString()))
+                    return QString();
+            }
             if (o->colour != n.colour)
             {
                 ml->colour = n.colour;
@@ -851,9 +948,10 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
             {
                 ml->followTimecode = n.followTimecode;
                 ml->timecodeClock = n.timecodeClock;
-                const bool show = n.timecodeClock == TimecodeClock::Timeline;
-                if (!one(!selectedList || !show || (o->timecodeClock != n.timecodeClock && !n.followTimecode) ? QString()
-                         : n.followTimecode ? QStringLiteral("timeline follow") : QStringLiteral("timeline follow off")))
+                const QString clock = n.timecodeClock == TimecodeClock::Timeline ? QStringLiteral("timeline follow")
+                                                                                 : QStringLiteral("timecode follow");
+                if (!one(!selectedList || (o->timecodeClock != n.timecodeClock && !n.followTimecode) ? QString()
+                         : n.followTimecode ? clock : clock + QStringLiteral(" off")))
                     return QString();
             }
 
@@ -880,9 +978,12 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
                     && (o->looks || !one(QStringLiteral("delete ") + numbersIn(m_st, *o, named))))
                     return QString();
             }
+            QString song;           // made, renamed, its note
+            if (!typedSong(*o, n, added, context, ml, &song) || (!song.isEmpty() && !one(song)))
+                return QString();
             if (!added.isEmpty())
             {
-                if (!one(removed.isEmpty() && !n.looks ? typedNewCues(*o, n, added) : QString()))
+                if (song.isEmpty() && !one(removed.isEmpty() && !n.looks ? typedNewCues(*o, n, added) : QString()))
                     return QString();
                 for (quint32 id : added)
                     ml->cues.insert(qMin(n.indexOf(id), int(ml->cues.count())), *n.cue(id));
@@ -927,7 +1028,8 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
         std::sort(these.begin(), these.end());
         const bool isSelected = these == selected;
         const QString numbers = numbersIn(m_st, *in, cues);
-        if (numbers.isEmpty())
+        // A hit that is no cue's has none: said where it is the one selected.
+        if (numbers.isEmpty() && !(isSelected && (w.where == CueWords::Before || w.where == CueWords::Selected)))
             return QString();
         // A look typed on several cues goes only where it doesn't track in.
         const CueList *now = m_st->cueList(in->id);

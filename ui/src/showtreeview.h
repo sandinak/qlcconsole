@@ -2008,8 +2008,14 @@ private:
     void noteEdit(const QList<ShowTree::Production> &before);
     /** Drop it: the tree changed again, or a line was run. */
     void clearTyped();
+    /** The line for the edit just made, where the tree doesn't say it: a
+     *  renumbering changes many numbers and is one word. */
+    void saySelected(const QString &line);
+    /** " from 10 step 10": what differs from @a first and 1. */
+    static QString renumberWords(int first, int start, int step);
     QList<ShowTree::Production> m_typedBefore;
     bool m_typedPending = false;
+    QString m_typedSaid;                    //!< saySelected()'s, till it is shown
     bool m_inCommand = false;
     QString m_typedLine;
     QString m_typedText;                    //!< as it stands there

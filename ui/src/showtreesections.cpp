@@ -649,7 +649,12 @@ bool ShowTreeView::renumberSong(quint32 listId, const Section &song, int start, 
     QString why;
     const bool ok = m_st->renumberSong(listId, song, start, step, wholePoints, &why);
     if (ok)
+    {
         m_hint->setText(tr("Renumbered %1").arg(sectionTitle(song)));
+        if (wholePoints)
+            saySelected(QStringLiteral("renumber song")
+                        + renumberWords(m_st->listNumbering(listId) == Numbering::Hundreds ? 0 : 1, start, step));
+    }
     else if (ask && !why.isEmpty())
         QMessageBox::information(this, tr("Renumber song"), why);
     else if (!why.isEmpty())
