@@ -22,6 +22,7 @@
 
 #include <QTreeWidget>
 #include <QVariantMap>
+#include <QPointer>
 #include <QList>
 #include <QSet>
 
@@ -117,6 +118,12 @@ public:
     void rebuild();
     /** Rebuild soon, once for a burst of changes. */
     void scheduleRebuild();
+    /** The rows are folded away but still what @a beside works with (what is
+     *  selected, what a board shows): while it is on screen they keep up as
+     *  if they were too. Null: only while they show. */
+    void keepUpBeside(QWidget *beside);
+    /** Rebuild now what was put off while nothing of it was on screen. */
+    void catchUp();
 
     void setFilterText(const QString &text);
     /** Expand / collapse every row (⌘→ / ⌘←). */
@@ -267,6 +274,7 @@ private:
     bool m_building = false;
     bool m_hintOnly = false;    //!< only the empty-state sentence is shown
     bool m_dirty = true;
+    QPointer<QWidget> m_beside;         //!< keepUpBeside()
     QString m_filter;
     QVariantMap m_expanded;      //!< row key -> open, as last left
     int m_badgeWidth = 0;

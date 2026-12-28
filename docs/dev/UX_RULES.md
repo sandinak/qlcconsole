@@ -41,14 +41,14 @@ that have one. Change both files together.
 | Words | UX-07, UX-08, UX-09, UX-10, UX-11, UX-12, UX-13, UX-14, UX-15, UX-16, UX-17, UX-18, UX-19, UX-77, UX-84 | 15 | 9 |
 | Context-awareness | UX-20, UX-21, UX-22, UX-23, UX-24, UX-25, UX-82 | 7 | 6 |
 | Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85, UX-89 | 10 | 8 |
-| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81, UX-90 | 12 | 10 |
+| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81, UX-90, UX-94 | 13 | 11 |
 | Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83, UX-91 | 10 | 8 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
 | Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-87, UX-88, UX-92, UX-93 | 11 | 5 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 61 tests, 23 review, 6 walker, 3 manual. 61 of 93 enforced.
+Main check: 62 tests, 23 review, 6 walker, 3 manual. 62 of 94 enforced.
 
 ## Units & numbers
 
@@ -1211,3 +1211,12 @@ A page about some lights shows a setting only when at least one of them can do i
 - **Check:** `showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays`, `showtreeview_test::fixedLightsSayWhereTheyPoint`, `layerreach_test::whatTheyLackIsOneSentence`, `review` (enforced)
 - **Right:** `Position: Fixed: all 4 point centre stage. Show on the Plot. And at the end: These lights have no gobo, zoom, focus, frost or iris.`
 - **Wrong:** `Gobo, Zoom and Focus / Frost / Iris rows, each empty, on four pars; "applies to 8 of 12"`
+
+### UX-94 Don't list what the list beside it shows
+
+A page beside a list or a tree does not list the same things again: it has one line that counts them and says where they come from, which opens the full list for someone who wants the detail and stays as it was left. What only the page could do, such as adding an effect, stays in reach without opening it.
+
+- **Why:** 2026-12-28: "in show tree workbench .. why do we list layres .. it's literally in the show tree next to it?", and of one folded line in its place: "folding is fine". A cue's layers were on screen three times, and the page had a third of the window.
+- **Check:** `showtreeworkbench_test::theLayersAreOneLineBesideTheTree`, `showtreeview_test::theCuePagesLayersAreOneLine`, `review` (enforced)
+- **Right:** `4 layers here, 4 tracked in ▸   + Scene   + Effect ▾`
+- **Wrong:** `The tree's eight layers, and beside them the same eight in a column of their own`

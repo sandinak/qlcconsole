@@ -1327,7 +1327,7 @@ public:
     /** The Workbench docked here (null: none). */
     class Workbench *dockedWorkbench() const;
     /** The cue page's tabs (the tree's page and the docked Workbench alike). */
-    enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
+    enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
     /** Forget the tab kept for the session: the next cue page opens on Edit,
@@ -1779,6 +1779,10 @@ private:
     SeveralCuesPage *m_several = nullptr;
     QLineEdit *m_cueNumber;
     QLineEdit *m_cueName;
+    /** The cue's own note and its Needs work: under the page, over the notes
+     *  added to it, whichever tab is up (ShowNotesPane::setCueRow()). */
+    QWidget *m_cueNoteRow = nullptr;
+    void syncCueNoteRow();
     NoteEdit *m_cueNote;
     QComboBox *m_cueMode;
     QCheckBox *m_cueBase;
@@ -1790,8 +1794,9 @@ private:
      *  shown on a cue that fires a Burst hazard. */
     QCheckBox *m_cueSpotterResume = nullptr;
     /** Crew calls (docs/design/CREW_CALLS.md): the cue's calls in a line
-     *  and Calls… (CueCallsDialog). Notes tab. */
-    QWidget *m_cueCallsRow = nullptr;
+     *  and Calls… (CueCallsDialog), in the Cueing row. */
+    class FieldRow *m_cueCallsRow = nullptr;
+    QPushButton *m_cueCallsEdit = nullptr;
     class QLabel *m_cueCalls = nullptr;
     /** Board Q404 B: "Burst limit" (ShowTree::Cue::burstLimit) */
     QDoubleSpinBox *m_cueBurstLimit = nullptr;
@@ -1815,12 +1820,10 @@ private:
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;
-    QCheckBox *m_cueFocusCall = nullptr;
     QCheckBox *m_cueNeedsWork = nullptr;
-    QPushButton *m_cueRefine = nullptr;
     /** The cue page's Focus ▾ (board Q149), filled as it opens. */
     void fillCueFocusMenu(QMenu *menu);
-    /** "Focus calls: waiting for the controller" on an armed focus-call cue. */
+    /** What a venue focus cue is, and where its focus calls have got to. */
     class QLabel *m_cueFocusState = nullptr;
     QComboBox *m_listMib = nullptr;
     /** The pages' Text colour buttons (Colour ▸ menus). */
@@ -1913,6 +1916,10 @@ private:
     QListWidget *m_cueLayers;
     /** "No layers yet": a cue with none says where they come from. */
     QLabel *m_cueNoLayers = nullptr;
+    /** "4 layers here, 4 tracked in ▸": the list above, folded. */
+    class LayersFold *m_cueLayersFold = nullptr;
+    /** The list, its folded line or the empty cue's one, as they now are. */
+    void showCueLayers();
     QLabel *m_cueNext;
     QLabel *m_cueTracked = nullptr;     //!< what tracks in, value by value
     QWidget *m_layerPage;
@@ -2104,6 +2111,8 @@ private:
     QWidget *lendInspector(quint32 cueId, quint32 layerId, const QString &signature,
                            const QList<quint32> &alsoLayers = QList<quint32>());
     void takeBackInspector();
+    /** The docked Workbench's width beside the tree. */
+    void fitDock();
     /** The Workbench selected a layer (or, none, the cue): the tree too,
      *  without the tree moving the Workbench in turn. */
     void selectForWorkbench(quint32 cueId, quint32 layerId, const QString &signature);
@@ -2189,7 +2198,7 @@ private:
        the blocking (m_cueBlockingRow) and the links, in one order at every
        level. */
     /** The areas and the fold under them; those with a line above. */
-    QList<QWidget *> addCueAreas(QWidget *inner);
+    void addCueAreas(QWidget *inner);
     /** Each field on its area, once all of them are made. */
     void layOutCueAreas();
     class FieldLabel *addCueField(FieldRow *row, const QString &name, QWidget *field, int width = 0);
@@ -2221,7 +2230,7 @@ private:
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();
     void applyCueTabs();
-    void updateCueTabTitles(int tracked, bool timing, bool notes);
+    void updateCueTabTitles(int tracked, bool timing);
     QFormLayout *m_listForm = nullptr;
     QLabel *m_lookFiredBy = nullptr;
     QLabel *m_hitWhen = nullptr;        //!< a hit's place: when it fires (Q154)

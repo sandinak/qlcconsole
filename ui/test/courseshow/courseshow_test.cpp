@@ -624,10 +624,22 @@ QString dropPaletteOnZone(Doc *doc, ShowTreeView *view, const QString &palette)
     return dropOnPage(view, idsMime(FunctionsTreeWidget::paletteDragMimeType(), { paletteNamed(doc, palette)->id() }));
 }
 
+/* The cue page's list of layers, on show: past Student it is behind the one
+   line that counts them ("4 layers here, 4 tracked in"), opened as a person
+   would. */
+QListWidget *cueRows(ShowTreeView *view)
+{
+    QListWidget *rows = view->cueLayerList();
+    if (!rows->isVisible() && rows->count() > 0 && view->currentKind() == ShowTreeView::CueNode
+        && clickCueTabOf(view, rows))
+        settle(50);
+    return rows;
+}
+
 /* The cue page's row that starts with @a start (a layer, or "⤳ …" grey). */
 QListWidgetItem *cueRow(ShowTreeView *view, const QString &start)
 {
-    QListWidget *rows = view->cueLayerList();
+    QListWidget *rows = cueRows(view);
     for (int i = 0; i < rows->count(); ++i)
         if (rows->item(i)->text().startsWith(start))
             return rows->item(i);
@@ -651,7 +663,7 @@ QString dropOnRow(ShowTreeView *view, const QString &start, QMimeData *mime)
         delete mime;
         return QStringLiteral("no row ") + start + QStringLiteral(" in ") + view->cueLayerItems().join(" | ");
     }
-    QListWidget *rows = view->cueLayerList();
+    QListWidget *rows = cueRows(view);
     return dragAndDrop(rows->viewport(), rows->visualItemRect(it).center(), mime, hintOf(view));
 }
 
@@ -685,7 +697,7 @@ bool clickCueRow(ShowTreeView *view, const QString &start)
     QListWidgetItem *it = cueRow(view, start);
     if (it == nullptr)
         return false;
-    QListWidget *rows = view->cueLayerList();
+    QListWidget *rows = cueRows(view);
     if (!rows->isVisible())
     {
         if (!clickCueTabOf(view, rows))
@@ -1007,7 +1019,7 @@ static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
             { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
 
         // The colour, then the level, onto that layer's row.
-        QListWidget *rows = view->cueLayerList();
+        QListWidget *rows = cueRows(view);
         auto rowAt = [rows](const QString &start) {
             for (int i = 0; i < rows->count(); ++i)
                 if (rows->item(i)->text().startsWith(start))
@@ -1215,7 +1227,7 @@ void CourseShow_Test::lessonOneSetInThisCue()
     settle(100);
 
     // Click the grey TrussC-RGB row on the chorus's page: its page opens.
-    QListWidget *rows = view->cueLayerList();
+    QListWidget *rows = cueRows(view);
     QListWidgetItem *grey = nullptr;
     for (int i = 0; i < rows->count(); ++i)
         if (rows->item(i)->text().startsWith(QStringLiteral("⤳ TrussC-RGB")))
@@ -3763,7 +3775,7 @@ void CourseShow_Test::lessonPictures()
     dragAndDrop(page, barePage(page),
                 idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, "TrussC-RGB")->id() }), hint);
     settle(100);
-    QListWidget *rows = view->cueLayerList();
+    QListWidget *rows = cueRows(view);
     auto rowRect = [rows](const QString &start) {
         for (int i = 0; i < rows->count(); ++i)
             if (rows->item(i)->text().contains(start))
@@ -3798,7 +3810,7 @@ void CourseShow_Test::lessonPictures()
     st = doc->showTree();
     view = showTree();
     tree = view->tree();
-    rows = view->cueLayerList();
+    rows = cueRows(view);
     for (QTreeWidgetItemIterator it(tree); *it; ++it)
         (*it)->setExpanded(true);
     QVERIFY(view->selectNode(verse));
@@ -3948,7 +3960,7 @@ void CourseShow_Test::lessonPictures()
         QVERIFY(v->selectNode(cueNumbered(dc, "1.0.3")));
         settle(200);
         {
-            QListWidget *rows = v->cueLayerList();
+            QListWidget *rows = cueRows(v);
             QRect own = rows->visualItemRect(cueRow(v, "TrussW-RGB")) | rows->visualItemRect(cueRow(v, "Lanterns"));
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(stFind<QLabel>(v, "stCueLooks"), 1)
@@ -4815,7 +4827,7 @@ static bool lessonTwoTwoByMouse(Doc *doc, ShowTreeView *view, const QString &sho
     if (!shots.isEmpty())
     {
         layOutForShot(view);
-        QListWidget *rows = view->cueLayerList();
+        QListWidget *rows = cueRows(view);
         LESSON_STEP(ui(QStringLiteral("chorus-colour"),
                        { markRect(rows->viewport(), rows->visualItemRect(cueRow(view, "Steps"))
                                                     | rows->visualItemRect(cueRow(view, "TrussC-RGB")), app, 1) }),
@@ -5040,7 +5052,7 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
         // ⇧ held as US is dropped on the Steps row: a child layer.
         QListWidgetItem *row = cueRow(view, "Steps");
         LESSON_STEP(row != nullptr, view->cueLayerItems().join(" | "));
-        QListWidget *rows = view->cueLayerList();
+        QListWidget *rows = cueRows(view);
         const QString said = dragAndDrop(rows->viewport(), rows->visualItemRect(row).center(),
                                          idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, "US")->id() }),
                                          hintOf(view), Qt::ShiftModifier);
@@ -5858,7 +5870,7 @@ void CourseShow_Test::lessonTwoThreeExtension()
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("25%") })
         QVERIFY(dropPaletteOnRow(doc, view, "Steps", pal).startsWith(pal + " → layer Steps in 1.0.6"));
     {
-        QListWidget *rows = view->cueLayerList();
+        QListWidget *rows = cueRows(view);
         const QString said = dragAndDrop(rows->viewport(), rows->visualItemRect(cueRow(view, "Steps")).center(),
                                          idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, "DS")->id() }),
                                          hintOf(view), Qt::ShiftModifier);
@@ -7261,7 +7273,7 @@ void CourseShow_Test::levelTwoPictures()
             QVERIFY(v->selectNode(cueNumbered(dc, "1.0.2")));
             settle(200);
             layOutForShot(v);
-            QListWidget *rows = v->cueLayerList();
+            QListWidget *rows = cueRows(v);
             QRect grey;
             for (int i = 0; i < rows->count(); ++i)
                 if (rows->item(i)->text().startsWith(QStringLiteral("⤳")))

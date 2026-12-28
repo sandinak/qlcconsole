@@ -1028,12 +1028,25 @@ void ProgrammingOutline::addCueLayerRows(const WorkbenchStack::Layer &l, int ind
 
 void ProgrammingOutline::scheduleRebuild()
 {
-    if (!isVisible())
+    if (!isVisible() && (m_beside.isNull() || !m_beside->isVisible()))
     {
         m_dirty = true;
         return;
     }
     m_rebuildTimer->start();
+}
+
+void ProgrammingOutline::keepUpBeside(QWidget *beside)
+{
+    m_beside = beside;
+    if (beside != nullptr)
+        catchUp();
+}
+
+void ProgrammingOutline::catchUp()
+{
+    if (m_dirty)
+        rebuild();
 }
 
 void ProgrammingOutline::showEvent(QShowEvent *event)

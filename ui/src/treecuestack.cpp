@@ -252,17 +252,9 @@ QStringList TreeCueStack::infoLines() const
         head.insert(head.size() - 1, tr("hold %1").arg(seconds(ShowTreeController::hitHoldMs(*c))));
     lines << head.join(QStringLiteral(" · "));
 
-    int own = 0, carried = 0;
-    ResolvedCue rc;
-    const QList<Row> rs = rows(&rc);
-    for (const Row &r : rs)
-        (r.layerId != ShowTree::invalidId() ? own : carried)++;
-    QString layersLine = tr("%n own layer(s)", "", own);
-    if (carried > 0)
-        layersLine += QStringLiteral(" · ") + tr("%n carried in (grey)", "", carried);
+    // (Its layers are counted on the line over the rows: LayersFold.)
     if (!c->looks.isEmpty())
-        layersLine += QStringLiteral(" · ") + tr("%n cue look(s)", "", int(c->looks.size()));
-    lines << layersLine;
+        lines << tr("%n cue look(s)", "", int(c->looks.size()));
 
     if (!c->includes.isEmpty())
     {
@@ -274,11 +266,7 @@ QStringList TreeCueStack::infoLines() const
     }
     if (c->mixOverlap)
         lines << tr("≈ Layers mix where they overlap (as its chaser did)");
-    if (c->skip)
-        lines << tr("Skipped: GO passes over it");
-    if (c->reusable != ShowTree::invalidId())
-        lines << tr("⟲ A use of the reusable cue “%1”: an edit changes every use")
-                     .arg(st()->reusableName(c->reusable));
+    lines << flagLines();
     if (!c->note.isEmpty())
         lines << tr("Note: %1").arg(c->note);
     if (l->looks && m_view != nullptr)
@@ -288,6 +276,29 @@ QStringList TreeCueStack::infoLines() const
                                : tr("Fired by: %1").arg(by.join(QStringLiteral(", "))));
     }
     return lines;
+}
+
+QStringList TreeCueStack::flagLines() const
+{
+    QStringList lines;
+    const Cue *c = cue();
+    if (c == nullptr)
+        return lines;
+    if (c->skip)
+        lines << tr("Skipped: GO passes over it");
+    if (c->reusable != ShowTree::invalidId())
+        lines << tr("⟲ A use of the reusable cue “%1”: an edit changes every use")
+                     .arg(st()->reusableName(c->reusable));
+    return lines;
+}
+
+LayersFold::Counts TreeCueStack::layerCounts() const
+{
+    ResolvedCue rc;
+    const Cue *c = cue();
+    if (c == nullptr || !st()->resolvedCue(m_cue, &rc))
+        return LayersFold::Counts();
+    return LayersFold::countsOf(int(c->layers.size()), rc);
 }
 
 quint32 TreeCueStack::previewFunction() const

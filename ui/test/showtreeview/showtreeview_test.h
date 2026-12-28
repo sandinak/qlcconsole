@@ -396,6 +396,13 @@ private slots:
     /** 0.7, the cue page in rows (docs/design/CUE_PAGE_ROWS.md). */
     void theCuePageFitsWholeAtEverySizeAndLevel();
     void theCuePageSaysWhatIsAdvanced();
+    /** Its second round (2026-12-28): like with like, the layers one line
+     *  beside the tree that has them, the notes under every tab. */
+    void theCuePageKeepsLikeWithLike();
+    void theCuePagesLayersAreOneLine();
+    void theLayersLineCountsWhereTheyComeFrom();
+    void notesAreAlongTheBottomOfEveryTab();
+    void trackedInTakesOnlyTheRoomItNeeds();
     void theCuePagesLayersAreReorderedByDragging();
     void aDragLightsUpWhatItLandsOn();
     void blockingOffIsAwayButStillPlays();

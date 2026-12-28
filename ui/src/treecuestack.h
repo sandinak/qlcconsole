@@ -22,6 +22,7 @@
 
 #include <QPointer>
 
+#include "layersfold.h"
 #include "workbenchstack.h"
 #include "showtreemodel.h"
 
@@ -74,6 +75,11 @@ public:
     QString kindText() const override;
     QString where() const override;
     QStringList infoLines() const override;
+    /** Those of infoLines() that say an edit here does more than it seems,
+     *  or that the cue never plays: they stay when the rest is folded. */
+    QStringList flagLines() const;
+    /** Its layers, by where they come from. */
+    LayersFold::Counts layerCounts() const;
     quint32 previewFunction() const override;
     QList<Layer> layers() const override;
 

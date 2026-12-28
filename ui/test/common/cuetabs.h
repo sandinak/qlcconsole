@@ -21,13 +21,14 @@
 #define CUETABS_H
 
 #include <QStringList>
+#include <QListWidget>
 #include <QTabBar>
 #include <QTest>
 #include <QToolButton>
 
 #include "showtreeview.h"
 
-/* The cue page is tabbed (Edit | Tracking | Timing | Notes) wherever it
+/* The cue page is tabbed (Edit | Tracking | Timing) wherever it
  * shows: a test that uses a field the way a person does clicks the tab that
  * holds it first, with the mouse. True: @a w's tab is the current one (or
  * the page has no tabs up, so every row is there). */
@@ -43,6 +44,15 @@ inline QString &cueTabWhy()
  * with the mouse, as they would. */
 inline void openCueFoldFor(ShowTreeView *view, const QWidget *w)
 {
+    // The layers, behind their one line ("4 layers here, 4 tracked in").
+    QToolButton *layers = view->findChild<QToolButton *>(QStringLiteral("stCueLayersFold"));
+    if (w == view->cueLayerList() && layers != nullptr && !layers->isChecked())
+    {
+        if (layers->isVisible())
+            QTest::mouseClick(layers, Qt::LeftButton);
+        else
+            layers->setChecked(true);
+    }
     if (!view->foldedCuePage() || w->isVisibleTo(view))
         return;
     QToolButton *more = view->findChild<QToolButton *>(QStringLiteral("stCueMore"));

@@ -17,12 +17,21 @@ The order is the same at every level.
 | Row | Fields | Folded at Student | Folded at Standard |
 |---|---|---|---|
 | **Cue** | Number, Name, Text colour | Text colour | Text colour |
+| **Cueing** | Next cue plays on, Then, Calls, Sub GO; a hit's Fired by, When, Control | Then, Calls, Sub GO | Then, Sub GO |
 | **Fades** | In, Out, (a hit's Hold), Curve | Curve | Curve |
-| **Cueing** | Next cue plays on, Then, Sub GO; a hit's Fired by, When, Control | Then, Sub GO | Then, Sub GO |
-| **Blocking** | the blocking the performers stand in | the row | |
 | **Links** | Controls here, Reuse | the row | the row |
 | **More Cue Settings (N) ▸** | opens the folded fields, each in its own row | | |
-| **Layers**, **Cue looks** | the lists | | |
+| *a thin line* | | | |
+| **Blocking** | the blocking the performers stand in | the row | |
+| **Layers** | one line, *4 layers here, 4 tracked in ▸*, that opens the list | | |
+| **Cue looks** | what the cue sets for all its layers | | |
+
+> "ew should put the things that should be together together.. like cue and
+> cueing" (2026-12-28)
+
+Above the line is how the cue runs: which one it is, what happens at it and
+whom it calls, how it gets there, and what fires it. Below it is what the cue
+plays. Calls came from the Notes tab, where nobody looked for them.
 
 - A row that has nothing for this cue isn't there, nor is a rule beside it.
 - **More Cue Settings** no longer moves fields under itself: opened, each
@@ -35,6 +44,44 @@ The order is the same at every level.
 
 `FieldRow` and `FieldLabel` (ui/src/fieldrow.h) are made to be used by other
 pages; the cue's are laid out in ui/src/showtreecuepage.cpp.
+
+## The layers are one line
+
+> "in show tree workbench .. why do we list layres .. it's literally in the
+> show tree next to it?" ... "folding is fine" (2026-12-28)
+
+The tree beside the page has every layer of the cue, its own and the grey
+ones carried in. So the page has one line for them, `LayersFold`
+(ui/src/layersfold.h): how many are the cue's, how many tracked in, included
+or from the base cue. A click opens the list, and it stays as it was left, on
+this computer.
+
+- Opened, it is the **whole** list, with each layer's values and in the order
+  it plays, not only what the tree lacks. It is the one place that spells the
+  values out, and the course reads a cue from it.
+- At **Student** it starts open, for the same reason. A click there is
+  remembered like anybody's.
+- A cue with no layers has no line to open: it has the grey one that says
+  what to do.
+- **The Workbench docked in the Show Tree** has the same line in place of its
+  rows, remembered on its own. Folded, it stands where the page stood, at the
+  page's width, with a header of two rows and **+ Scene** and **+ Effect**
+  on the line. The tree picks the layer. The rows go on working unseen (a
+  board's strips read them). Opened, it is as it was before. A Workbench in
+  Build, or on a function opened from the cue with **▣ Open**, has its rows as
+  ever: no tree beside it has them.
+
+## Notes along the bottom
+
+> "we can keep notes in the bottom across all tabs?" (2026-12-28)
+
+The cue's own note, **Needs work** and the notes left on the cue are one pane
+under the page on every tab, and it goes with the page into the Workbench.
+The **Notes** tab is gone:
+
+- **Calls** went to **Cueing**.
+- **Focus This Cue…** and **Make This a Venue Focus Cue** were already in the
+  header's **Focus ▾**. A cue that is a venue focus cue says so under its name.
 
 ## What is Advanced, in teal
 
@@ -70,7 +117,7 @@ layer's row to join it: the page, the row in the list and the row in the tree
 light up as they are reached. A cue with no layers has one grey line, "No
 layers yet. Drag groups or fixtures here."
 
-The **Layers** list is put in order by dragging, as the tree is: a line shows
+The opened **Layers** list is put in order by dragging, as the tree is: a line shows
 where the layer lands (⌥ copies). A layer let go where it was is no change.
 
 ## Blocking, on or off

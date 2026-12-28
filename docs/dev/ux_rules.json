@@ -1693,5 +1693,23 @@
       "right": "Position: Fixed: all 4 point centre stage. Show on the Plot. And at the end: These lights have no gobo, zoom, focus, frost or iris.",
       "wrong": "Gobo, Zoom and Focus / Frost / Iris rows, each empty, on four pars; \"applies to 8 of 12\""
     }
+  },
+  {
+    "id": "UX-94",
+    "theme": "Layout",
+    "title": "Don't list what the list beside it shows",
+    "rule": "A page beside a list or a tree does not list the same things again: it has one line that counts them and says where they come from, which opens the full list for someone who wants the detail and stays as it was left. What only the page could do, such as adding an effect, stays in reach without opening it.",
+    "check": "test:showtreeworkbench_test::theLayersAreOneLineBesideTheTree",
+    "checks": [
+      "test:showtreeworkbench_test::theLayersAreOneLineBesideTheTree",
+      "test:showtreeview_test::theCuePagesLayersAreOneLine",
+      "review"
+    ],
+    "enforced": true,
+    "why": "2026-12-28: \"in show tree workbench .. why do we list layres .. it's literally in the show tree next to it?\", and of one folded line in its place: \"folding is fine\". A cue's layers were on screen three times, and the page had a third of the window.",
+    "example": {
+      "right": "4 layers here, 4 tracked in ▸   + Scene   + Effect ▾",
+      "wrong": "The tree's eight layers, and beside them the same eight in a column of their own"
+    }
   }
 ]

@@ -18,10 +18,12 @@
 */
 
 /* The cue page's Edit tab in rows (docs/design/CUE_PAGE_ROWS.md): Cue,
-   Fades, Cueing, Blocking and Links are an area each, their fields side by
-   side while there is room and under each other when there isn't. The order
-   is the same at every level; what only Advanced shows unfolded has its name
-   in teal, and More Cue Settings opens it where it belongs. */
+   Cueing, Fades, Links and Blocking are an area each, their fields side by
+   side while there is room and under each other when there isn't. Two groups
+   of them, with a line between: the cue and when it goes, then what is on
+   stage in it (Blocking, with the Layers and Cue looks). The order is the
+   same at every level; what only Advanced shows unfolded has its name in
+   teal, and More Cue Settings opens it where it belongs. */
 
 #include <QDoubleSpinBox>
 #include <QStyleOptionFrame>
@@ -38,9 +40,10 @@
 
 #include "showtreeview.h"
 #include "fieldrow.h"
+#include "layersfold.h"
 #include "morefold.h"
 
-QList<QWidget *> ShowTreeView::addCueAreas(QWidget *inner)
+void ShowTreeView::addCueAreas(QWidget *inner)
 {
     auto area = [this, inner](const QString &name, const char *objectName) {
         FieldRow *row = new FieldRow(inner);
@@ -51,9 +54,8 @@ QList<QWidget *> ShowTreeView::addCueAreas(QWidget *inner)
         return row;
     };
     m_cueAreaCue = area(tr("Cue"), "stCueAreaCue");
-    m_cueAreaFades = area(tr("Fades"), "stCueAreaFades");
     m_cueAreaCueing = area(tr("Cueing"), "stCueAreaCueing");
-    m_cueBlockingRow = area(tr("Blocking"), "stCueAreaBlocking");
+    m_cueAreaFades = area(tr("Fades"), "stCueAreaFades");
     m_cueAreaLinks = area(tr("Links"), "stCueAreaLinks");
 
     // Redesign B, then the depth plan (D1): at Student and Standard, what the
@@ -72,7 +74,7 @@ QList<QWidget *> ShowTreeView::addCueAreas(QWidget *inner)
     m_cueMoreLevel->setText(tr("The greyed ones are Standard level: View ▸ Workspace ▸ Standard."));
     m_cueForm->addRow(QString(), m_cueMoreLevel);
 
-    return { m_cueAreaFades, m_cueAreaCueing, m_cueBlockingRow, m_cueAreaLinks, m_cueMore };
+    m_cueBlockingRow = area(tr("Blocking"), "stCueAreaBlocking");
 }
 
 FieldLabel *ShowTreeView::addCueField(FieldRow *row, const QString &name, QWidget *field, int width)
@@ -96,6 +98,7 @@ void ShowTreeView::layOutCueAreas()
     addCueField(m_cueAreaCue, tr("Name"), m_cueName, FieldRow::Grow);
     addCueField(m_cueAreaCue, tr("Text colour"), m_cueColour)
         ->setAdvanced(tr("the colour this cue reads in, here and on the Run tab"));
+    addCueField(m_cueAreaCue, QString(), m_cueFocusState, FieldRow::Line);
 
     addCueField(m_cueAreaFades, tr("In"), m_cueFadeIn);
     addCueField(m_cueAreaFades, tr("Out"), m_cueFadeOut);
@@ -110,6 +113,7 @@ void ShowTreeView::layOutCueAreas()
     addCueField(m_cueAreaCueing, tr("Next cue plays on"), m_cueFollowRow);
     addCueField(m_cueAreaCueing, tr("Then"), m_cueThenRow)
         ->setAdvanced(tr("jump to another cue, or loop back to an earlier one"));
+    addCueField(m_cueAreaCueing, tr("Calls"), m_cueCallsRow);
     addCueField(m_cueAreaCueing, tr("Fired by"), m_lookFiredBy, FieldRow::Line);
     addCueField(m_cueAreaCueing, tr("When"), m_hitWhen, FieldRow::Line);
     addCueField(m_cueAreaCueing, tr("Control"), m_hitLearn);
@@ -129,11 +133,12 @@ void ShowTreeView::layOutCueAreas()
         links->setAdvanced(tr("the controls that act at this cue, and using the cue in several lists"));
 
     // Tab goes along each row, then down.
-    const QList<QWidget *> chain = { m_cueTabBar, m_cueNumber, m_cueName, m_cueColour, m_cueFadeIn, m_cueFadeOut,
-                                     m_cueHold, m_cueCurve, m_cueFollowMode, m_cueFollowSecs, m_cueThen,
-                                     m_cueThenCue, m_cueThenTimes, m_lookFiredBy, m_hitLearn, m_cueSubGoHits,
-                                     m_hitOverride, m_cueBlocking, m_cueBlockingRename, m_cueBlockingNew,
-                                     m_cueControls, m_cueReuse, m_cueMore };
+    const QList<QWidget *> chain = { m_cueTabBar, m_cueNumber, m_cueName, m_cueColour,
+                                     m_cueFollowMode, m_cueFollowSecs, m_cueThen, m_cueThenCue, m_cueThenTimes,
+                                     m_cueCallsEdit, m_lookFiredBy, m_hitLearn, m_cueSubGoHits, m_hitOverride,
+                                     m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueCurve, m_cueControls, m_cueReuse,
+                                     m_cueMore, m_cueBlocking, m_cueBlockingRename, m_cueBlockingNew,
+                                     m_cueLayersFold };
     for (int i = 1; i < chain.count(); ++i)
         setTabOrder(chain.at(i - 1), chain.at(i));
 }

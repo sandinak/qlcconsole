@@ -152,16 +152,14 @@ from the Library lands in the tree right beside it.
     the Shows tab's side list onto a track: a cue-list clip whose ticks
     are these cues' times, and dragging them there changes them here
     ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
-  - **A cue**'s page is in four tabs under its header: **Edit** ([in
+  - **A cue**'s page is in three tabs under its header: **Edit** ([in
     rows](#the-edit-tab-in-rows)), **Tracking** (mode, base,
-    mix, includes, **Tracked in**, *Next cue receives*),
+    mix, includes, **Tracked in**, *Next cue receives*) and
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
-    **Spotter may resume**, **Burst limit**) and
-    **Notes** (the note, **Needs work**, **Calls** — the cue's [crew
-    calls](show-control.md#crew-calls), and **Calls…** for **Window ▸ Crew
-    Calls** at this cue — venue focus, **Focus This
-    Cue…**), the same here as in the Workbench
-    ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
+    **Spotter may resume**, **Burst limit**), the same here as in the
+    Workbench ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
+    Along the bottom of all three are its [notes](#notes): the **Cue note**,
+    **Needs work**, and the box to add one.
     The tab you pick stays picked as you click from cue to cue; a new cue
     opens on **Edit**, ready for its name.
     **What is Advanced** has a teal name; rest the pointer on the name to
@@ -169,26 +167,28 @@ from the Library lands in the tree right beside it.
     **More Cue Settings ▸**: the text colour, the fade **Curve**, **Then**,
     **Sub GO** and the **Links** row. Open it and each is in its own row
     above. At **Student** the **Timing** tab's rows (skip, sub-cues, **At
-    timecode**…) and Blocking are behind it too, the tab bar reads **Edit ·
-    Tracking · Notes**, and the greyed ones say which level has them. It
+    timecode**…), **Calls** and Blocking are behind it too, the tab bar reads
+    **Edit · Tracking**, and the greyed ones say which level has them. It
     stays open or closed for the session. **Advanced** shows everything.
     The rows are in the same order at every level.
     Closed, the row's number is how many of those settings this cue has
     set (none set: no number); each one set has a **●** after its name,
     and a right-click on that name offers **Reset to Default**.
-    It shows its number, name, note, **Text colour**, mode, base
+    It shows its number, name, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that
     follows timecode plays it; [Cues at a timecode](shows.md#cues-at-a-timecode)),
     **Timeline** (Play timeline, Stop timeline or Jump to marker as the cue
     goes on; [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)),
+    includes, fade in /
+    out, hold, its **sub-cues** (and + Sub-cue), cue looks, how many
+    layers are on stage in it, and *Next cue receives*. **Focus ▾** in its
+    header has **Focus This Cue…** ([Focus this cue](refine.md)) and
     **Make This a Venue Focus Cue**
-    ([A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
-    **Focus This Cue…** ([Focus this cue](refine.md)), includes, fade in /
-    out, hold, its **sub-cues** (and + Sub-cue), cue looks, every
-    layer on stage in it, and *Next cue receives*. A
+    ([A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)); the
+    page says so on a cue that is one. A
     **sub-cue** shows **Advance** (Sub GO, or Auto-follow after a wait) in
-    place of the mode, base, includes and hold. The **note** opens up
+    place of the mode, base, includes and hold. The **Cue note** opens up
     while you type in it: Return applies it, Shift+Return starts a new
     line, Esc puts it back. A **fade** or **hold** typed is kept when you
     leave the field (Return, Tab, or a click on another cue or anywhere
@@ -219,12 +219,20 @@ and field together.
 | Row | Holds |
 |---|---|
 | **Cue** | **Number**, **Name**, **Text colour** |
+| **Cueing** | **Next cue plays on** (GO, or Auto-follow after a wait), **Then** (go on to another cue, or loop: see [Tracking](#tracking)), **Calls** (whom it calls: [crew calls](show-control.md#crew-calls)), **Sub GO**. A hit's row is **Firing**: *Fired by*, **When**, **Control**, **Override** |
 | **Fades** | **In**, **Out**, **Curve** ([Fade curves and delays](#fade-curves-and-delays)); a hit's **Hold** |
-| **Cueing** | **Next cue plays on** (GO, or Auto-follow after a wait), **Then** (go on to another cue, or loop: see [Tracking](#tracking)), **Sub GO**. A hit's row is **Firing**: *Fired by*, **When**, **Control**, **Override** |
-| **Blocking** | Where the stage targets stand from this cue on, with the feature on ([Blocking](#blocking)) |
 | **Links** | The controls that act at this cue, and **Make Reusable…** |
-| **Layers** | What is on stage in the cue. Drag a layer up or down to change the order |
+| **Blocking** | Where the stage targets stand from this cue on, with the feature on ([Blocking](#blocking)) |
+| **Layers** | How many layers are on stage in the cue, and where from: *4 layers here, 4 tracked in* |
 | **Cue looks** | What the cue sets for all its layers |
+
+A thin line parts how the cue runs, above it, from what it plays.
+
+**Layers is one line**, as the tree beside the page has them all. Click it
+to open the list: every layer in the order it plays, with its values
+written out. Drag a layer up or down there to change the order, or drop a
+palette or a group on one. The line stays open or closed as you left it. At
+**Student** it starts open.
 
 A **teal** name is an Advanced setting. Rest the pointer on it to read what
 it is for. Below the Advanced level it is behind **More Cue Settings ▸**.
@@ -339,11 +347,20 @@ right-click menu, or type **`wb`** (`wb 0.0.3` for another cue of the
 list). The Library and the tree stay where they are: click another cue in
 the tree and the Workbench follows it.
 
-![A cue in the Workbench: its own Movers layer, and the Pars tracking in grey from cue 1](../images/show-tree-workbench.png)
+![A cue in the Workbench: Movers picked in the tree, its page under the header, and one line for the layers](../images/show-tree-workbench.png)
 
-- **The header** names the cue, its list and production, its mode, fades
-  and hold, how many layers are its own and how many are carried in, its
-  includes, its note — and what is on the rig.
+It stands where the page stood, at the same width, with the cue's page (or
+the layer you pick in the tree) under its header.
+
+- **The header** names the cue and says what is on the rig, with **Stop**,
+  **Replay** and **Solo**. Rest the pointer on its name for the list and
+  production, the mode, fades and hold, and what it includes.
+- **The layers are one line**, as the tree beside it has them: *4 layers
+  here, 4 tracked in ▸*, with **+ Scene** and **+ Effect ▾** beside it.
+  Pick a layer in the tree to work on it. Click the line to open **the
+  rows**, for every value of every layer at once; the Workbench then takes
+  more of the window. It stays open or closed as you left it, whichever cue
+  you open.
 - **The rows** are what is on stage in the cue, in order. Each of its own
   layers opens up into one row per attribute (*Colour Blue*, *Dimmer
   Intensity 45%*…). A layer carried in — tracked, included, back to the
@@ -352,16 +369,16 @@ the tree and the Workbench follows it.
   layer that plays a function as it is (**▣**: a raw scene, an EFX, a
   collection) opens in the Workbench itself with **▣ Open** or a
   double-click; **↩** comes back to the cue.
-- **The editor pane**, beside the rows, edits what is selected:
+- **The editor pane**, under the header or beside the rows, edits what is
+  selected:
   - nothing: the cue's own page (number, name, mode, fades, includes…),
-    in four tabs under the header and the rows, which stay in view:
+    in three tabs:
     **Edit** ([in rows](#the-edit-tab-in-rows)), **Tracking**
     (mode, base, mix, includes, **Tracked in** and **Next cue
-    receives**), **Timing** (sub-cue advance, timecode, skip, fast) and
-    **Notes** (the note, **Needs work**, **Calls**, venue focus, **Focus This Cue…**).
+    receives**) and **Timing** (sub-cue advance, timecode, skip, fast), with
+    its [notes](#notes) along the bottom of each.
     A tab with something to look at says so in its title: **Tracking · 3**
-    is three layers carried in; **Timing ●** has a timecode; **Notes ●** has
-    a note or a mark. The tab you were on is kept while the app is open, and
+    is three layers carried in; **Timing ●** has a timecode. The tab you were on is kept while the app is open, and
     a tab with nothing to show (a hit has no tracking) is left out. The
     tree's own page, beside the Library, has the same tabs;
   - a layer: its page as the tree has it — every attribute with **✎** and
@@ -740,7 +757,7 @@ Preshow (⌥: a layer for each group)"*.
 - After a drop on the cue page, the cue stays selected, so you can keep
   dropping.
 - **To change the order**, drag a layer up or down, in the tree or in
-  **Layers** on the cue page: a line shows where it goes. Where two layers set
+  the opened **Layers** on the cue page: a line shows where it goes. Where two layers set
   the same thing on the same light, the lower one wins. **⌥** makes a copy.
 
 **Without dragging.** In the Library, **Return** (or a double-click) does
@@ -1754,7 +1771,7 @@ later at the laptop. It is only a mark. Nothing plays differently.
 - **From the stage.** While [walking the show](show-control.md#walk-the-show-from-the-stage)
   with the controller, hold **Y** (Triangle) to tag the cue you're on.
   Hold it again to clear the tag.
-- **On the laptop.** Tick **Needs work** on the cue's page.
+- **On the laptop.** Tick **Needs work** along the bottom of the cue's page.
 - **It is an open note.** Needs work means the cue has an open
   [note](#notes). Tagging a cue adds an open note "Needs work". Clearing the
   tag ticks its open notes done. A note added in the notes pane tags the
@@ -2568,14 +2585,15 @@ Tech notes beside the tree: what you were thinking about a cue, a layer, a
 show, a song section, a production or a palette, with the date, who wrote it and, if you
 like, a snapshot of what you were looking at.
 
-- **The notes pane** is under the cue page. It is as tall as what it holds:
-  with no notes, its title, one line and the box to add one, so the page
+- **The notes pane** is along the bottom of the page, whichever tab is up,
+  and goes with it into the Workbench. On a cue it starts with the **Cue
+  note** and **Needs work**. It is as tall as what it holds:
+  with no notes, its title and the box to add one, so the page
   above keeps the room; with notes it grows to about six lines, then
   scrolls. It follows the selection: the
   row selected in the tree, or a palette picked in the Library. Newest
   first, each note says when, who (**Your name** in Show Review, else the
-  computer's account) and what. A cue's own note (the **Note** field on its
-  page) is its first entry, marked "cue note".
+  computer's account) and what.
 - **Notes on a show or a song.** The Show page and the Section page have a
   **Notes** field too: plain text, for your thoughts on how to arrange its
   looks and the like. It is the first entry of the pane, marked "show note"

@@ -181,7 +181,7 @@ void ShowTreeView::updateNeedsWorkBar()
         m_needsWorkOnly ? tr("Only the cues that need work are listed. Click to list every cue again.")
         : left > 0      ? tr("List only the cues that need work, under their songs. It only looks: nothing is "
                              "changed or played.")
-                        : tr("No cue needs work. Tick Needs work on a cue's page (its Notes tab) to come back "
+                        : tr("No cue needs work. Tick Needs work under a cue's page to come back "
                              "to it later."));
     {
         QSignalBlocker block(m_needsWorkButton);

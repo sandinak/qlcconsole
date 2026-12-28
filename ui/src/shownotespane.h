@@ -45,7 +45,8 @@ class Doc;
  * date, who wrote it, an open/done tick and, when it has one, the snapshot of
  * the view it was written with (Show me puts the rig view back as it was).
  * A box at the bottom adds one; Snapshot the view adds one with the rig
- * view's camera, a small picture of it and the cue on stage. Every edit is a
+ * view's camera, a small picture of it and the cue on stage. It stands under
+ * the page whichever of its tabs is up, in the docked Workbench too. Every edit is a
  * step on the Show Tree's history (ShowTreeController::addNote...).
  */
 class ShowNotesPane final : public QWidget
@@ -63,6 +64,13 @@ public:
     bool hasItem() const { return m_target != 0xFFFFFFFF; }
     ShowTree::NoteKind itemKind() const { return m_kind; }
     quint32 itemTarget() const { return m_target; }
+
+    /** The cue's own note, a field of its page (its text and Needs work):
+     *  @a row stands between the title and the notes added to the cue, and
+     *  that note is then not one of the entries too. The pane owns it. */
+    void setCueRow(QWidget *row);
+    void showCueRow(bool shown);
+    bool cueRowShown() const;
 
     /** Add a note with @a text (and, with @a snapshot, the view): what the
      *  Add and Snapshot buttons do. Invalid: nothing added. */
@@ -128,6 +136,9 @@ private:
     quint32 m_layerCue = 0xFFFFFFFF;
     QLabel *m_title = nullptr;
     QToolButton *m_all = nullptr;
+    QVBoxLayout *m_layout = nullptr;
+    QWidget *m_cueRow = nullptr;
+    bool m_cueRowShown = false;
     QScrollArea *m_scroll = nullptr;
     QWidget *m_entriesHost = nullptr;
     QVBoxLayout *m_entries = nullptr;
