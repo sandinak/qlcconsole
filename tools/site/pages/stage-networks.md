@@ -13,6 +13,7 @@ DMX cable you have carry on.
 | A classroom, band or small stage: about 32 lights, 512 channels | [Small: one DMX line](#small-one-dmx-line) |
 | A musical, show choir or club: lights in several places | [Medium: a node in each place](#medium-a-node-in-each-place) |
 | Several trusses, pixels, or a tour | [Large: a switch in each place](#large-a-switch-in-each-place) |
+| A rolling set, or a spot no cable reaches, with any of them | [Wireless DMX](#wireless-dmx) |
 | Crew phones, a tablet or WLED props, with any of them | [Where Wi-Fi fits](#where-wi-fi-fits) |
 
 The three rigs are examples to copy from. We haven't built them exactly as
@@ -34,9 +35,8 @@ does it step by step, with a shopping list.
   is a new line, with its own 32 lights and its own terminator. A Y-cable
   can't do that. All the lines share the same 512 channels.
 - **A long way to go:** plan on up to about 1,000 ft (300 m) a line.
-- **Nowhere to run a cable:** a wireless DMX transmitter and receiver stand
-  in for one run. They use a radio of their own, not your Wi-Fi. We haven't
-  tested any.
+- **Nowhere to run a cable:** [wireless DMX](#wireless-dmx) stands in for one
+  run.
 - **More than 512 channels:** time for a network, below.
 
 #### If something's wrong
@@ -146,11 +146,58 @@ lists every node, port and universe. Tape a copy inside the rack.
 
 Carry a spare switch and a spare node, already set up and labelled.
 
+## Wireless DMX
+
+![Two groups side by side. Yours: a DMX cable from the interface or node to a transmitter set to red, which sends by radio to two receivers set to red, one for the lights on a rolling set and one for the lights no cable reaches. Another group's transmitter and receiver are both set to blue](../assets/stage-wireless.png)
+
+A transmitter and its receivers stand in for one run of DMX cable. They use a
+radio of their own, not your Wi-Fi.
+
+We use the small plug-in kind, such as Donner's, on some things. It works fine
+as long as no other group nearby is using it. If one is, agree on the colours.
+
+#### Connect it
+
+1. **Plug the transmitter in where the cable would go:** the interface, a
+   splitter or a node's port. Nothing changes in the app.
+2. **Choose its colour** with the small button on it: red, green, yellow, blue,
+   purple, cyan or white.
+3. **Set every receiver to the same colour.** They all carry the same 512
+   channels.
+4. **Write the colour on tape** on each one. Once they're working, the
+   transmitter flashes red and the receivers flash green, whatever you chose.
+5. **Put each receiver high up,** where it can see the transmitter, and a
+   terminator on the last light after it.
+
+#### Agree on the colours
+
+A receiver follows any transmitter set to its colour, even another group's. At
+a festival or a competition, ask who else has wireless DMX before you set up,
+and give every transmitter a colour of its own. A second universe takes a
+second transmitter, so it takes a second colour too.
+
+#### Keep hazards on cable
+
+No flames, pyro, CO₂, confetti, lasers, motors or lifts on wireless DMX. If the
+link drops, your stop may never reach them.
+
+#### If something's wrong
+
+| You see | Look at |
+|---|---|
+| The lights do another show, or flicker between two | Another transmitter on your colour. Pick a free one, and change every unit |
+| A receiver's light is steady | It hears nothing. Is it on the transmitter's colour, and does the transmitter have power and DMX? |
+| It drops out | Move it nearer, or higher. People and scenery block it |
+| It was fine until the house filled | Phones and Wi-Fi share its 2.4 GHz air. Put your crew Wi-Fi on 5 GHz |
+| It dies partway through the night | The receiver's battery, if it has one |
+
+Where you can, leave a DMX cable ready to plug in instead.
+
 ## Where Wi-Fi fits
 
 ![Two networks on one computer. By cable, the rig switch at 172.18.2.x feeds the nodes and a rig Wi-Fi for a tablet and WLED props. By another cable, a crew Wi-Fi at 10.20.0.x serves the spotters' and the crew's phones. The house Wi-Fi is on its own: keep off it](../assets/stage-wifi.png)
 
-**DMX goes by cable. People go by Wi-Fi.** Wi-Fi never checks that a broadcast
+**Art-Net and sACN go by cable. People go by Wi-Fi.** Wi-Fi never checks that a broadcast
 arrived, sACN multicast included, and a full house of phones shares the same air.
 The jobs below send little, and send it again if it's lost.
 
@@ -202,6 +249,14 @@ Wi-Fi.
 - **Switches, stars and loops:**
   [Enttec](https://support.enttec.com/dmx/edmx-art-net-sacn-networking/art-net-network-design-unicast-broadcast-switches)
   and [ETC](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/03_Eos_System_Requirements_and_Setup/Eos_Network_Requirements/Basic_Managed_Network_Requirements.htm).
+- **Wireless DMX:** two makers' sheets on the
+  [colours and lights](https://cdn.shopify.com/s/files/1/0606/3338/3062/files/Manual_-_Wireless_DMX_no_battery.pdf)
+  ([the other](https://www.superlightingled.com/PDF/SKYDANCE/DM-WT,DM-WR(1).pdf)),
+  a [QLC+ forum thread](https://forum.qlcplus.org/viewtopic.php?p=61520) on how
+  a receiver picks a transmitter, City Theatrical on
+  [range](https://citytheatrical.com/publications/what-is-wireless-dmx), ETC on
+  [2.4 GHz](https://support.etcconnect.com/ETC/Power_Controls/ColorSource_Relay/Avoiding_Wireless_Interference_With_ColorSource_Relay)
+  and Cameo on [hazards](https://www.manualslib.com/manual/2532625/Cameo-H1-D.html?page=10).
 - **Wi-Fi and broadcasts:** the internet standards body's
   [RFC 9119](https://www.rfc-editor.org/rfc/rfc9119.html).
 - **Speed:** our own Art-Net at its most, 50 full frames a second for every

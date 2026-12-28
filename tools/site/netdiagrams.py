@@ -5,8 +5,8 @@
 
 Writes tools/site/assets/stage-*.png (1520 px wide, dark, like the first
 rig's wiring). A line's look says what it carries, never its colour alone:
-DMX is thick amber, network cable is blue, USB is thin grey, Wi-Fi is
-dashed green, and each is named beside it. The smallest words are 23 of
+DMX is thick amber, dashed where it goes by radio, network cable is blue,
+USB is thin grey, Wi-Fi is dashed green, and each is named beside it. The smallest words are 23 of
 the picture's 760 units, so they still read on a phone. --svg also keeps
 the SVGs. Needs rsvg-convert, or node with Playwright's Chromium.
 """
@@ -22,7 +22,9 @@ OUT = os.path.join(HERE, "assets")
 W = 760
 BG, BOX, EDGE, INK, SOFT = "#16181c", "#262a31", "#5a606b", "#f1efe9", "#c3c6cc"
 DMX, NET, USB, WIFI = "#ff9f2e", "#6fb1ff", "#b4b7bd", "#5fd39a"
-KIND = {"dmx": (DMX, 6, ""), "net": (NET, 4, ""), "usb": (USB, 4, ""), "wifi": (WIFI, 4, "10 8")}
+KIND = {"dmx": (DMX, 6, ""), "radio": (DMX, 4, "10 8"), "net": (NET, 4, ""), "usb": (USB, 4, ""),
+        "wifi": (WIFI, 4, "10 8")}
+RED, BLUE = "#ff5a4f", "#4d8dff"     # two of a wireless DMX unit's seven colours
 
 
 class Drawing:
@@ -122,6 +124,38 @@ def large():
     return d
 
 
+def wireless():
+    d = Drawing(626)
+    d.text(250, 40, "Your show", 25, 700, INK)
+    d.text(640, 40, "Another group", 25, 700, INK)
+    d.top.append(f'<line x1="520" y1="24" x2="520" y2="520" stroke="{EDGE}" stroke-width="2" stroke-dasharray="6 6"/>')
+
+    def unit(x, y, w, what, name, col):
+        """A transmitter or a receiver, wearing its colour: a lamp and the word."""
+        d.box(x, y, w, 90, what, " ", col)
+        cx = x + w / 2
+        d.top.append(f'<circle cx="{cx - 34}" cy="{y + 60}" r="10" fill="{col}"/>')
+        d.text(cx - 16, y + 68, name, anchor="start")
+
+    d.box(20, 60, 190, 90, "Interface\nor node")
+    d.line("dmx", (210, 105), (290, 105))
+    unit(290, 60, 190, "Transmitter", "red", RED)
+    d.line("radio", (385, 150), (385, 250))
+    d.line("radio", (385, 200), (115, 200), (115, 250))
+    for x, where in ((20, "Lights on\na rolling set"), (290, "Lights no\ncable reaches")):
+        unit(x, 250, 190, "Receiver", "red", RED)
+        d.line("dmx", (x + 95, 340), (x + 95, 420))
+        d.box(x, 420, 190, 90, where)
+    unit(550, 60, 180, "Transmitter", "blue", BLUE)
+    d.line("radio", (640, 150), (640, 250))
+    unit(550, 250, 180, "Receiver", "blue", BLUE)
+    d.line("dmx", (640, 340), (640, 420))
+    d.box(550, 420, 180, 90, "Their lights")
+    d.text(W / 2, 560, "Solid amber: DMX cable.  Dashed amber: DMX by radio")
+    d.text(W / 2, 596, "One colour for each group")
+    return d
+
+
 def wifi():
     d = Drawing(700)
     d.box(255, 24, 250, 90, "Computer", "two networks")
@@ -166,7 +200,8 @@ if __name__ == "__main__":
     ap.add_argument("--svg", help="keep the SVGs in this folder")
     keep = ap.parse_args().svg or tempfile.mkdtemp()
     os.makedirs(keep, exist_ok=True)
-    for name, draw in (("small", small), ("medium", medium), ("large", large), ("wifi", wifi)):
+    for name, draw in (("small", small), ("medium", medium), ("large", large),
+                       ("wireless", wireless), ("wifi", wifi)):
         path = os.path.join(keep, f"stage-{name}.svg")
         with open(path, "w", encoding="utf-8") as f:
             f.write(draw().svg())
