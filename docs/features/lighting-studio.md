@@ -371,7 +371,13 @@ clash red and no selection edge: a clashing pair and a selected fixture
 look like any other unlit one, and both come back at **Dim** and above
 (**Show Review** still lists the clashes, whatever the room). A fixture
 being dragged keeps its light grey edge; a selected fixture's name is
-written beside it unless another name is already there.
+written beside it.
+
+**A selected light's name** is in large letters on a dark plate, and larger as
+you zoom in. It goes on whichever side of the light is free, so names never
+cover each other, and keep off the other lights you picked where they can. With more than 24 selected
+the names are smaller, and one with no room left is not written: zoom in, or
+right-click for the list.
 **Owner** shows **All** fixtures (the default), **House only** (the room's
 own rig) or **Ours only** (the tour package and rentals), by each
 fixture's owner (set in the Fixture Manager; a fixture follows its group
