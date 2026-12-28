@@ -1781,10 +1781,12 @@ void Workbench::showPage(Page page)
    spare the column stays at its floor and the designer takes the rest. The
    layers come back with anything else.
 
-   Asked again on every resize and show while the designer is the pane, and
-   whenever the column lays itself out: the first answer comes before that, when
-   the split is ~100 px or the column's floor reads ~250 px of its real ~480
-   (the designer then kept what was left, ~470 px, its effects' names cut).
+   Asked again on every resize and show while the designer is the pane (the
+   first answer comes before the first layout, when the split is ~100 px), and
+   whenever the column lays itself out. Its floor is its header's text of the
+   moment -- 250 px before what plays is named, 480 after -- so it is taken as
+   kLayersWant at least, and never less again while this designer is open: the
+   layers don't come and go, or take the designer's room, as that text changes.
 
    The split this makes is never the person's: setSizes() does not emit
    splitterMoved, so SplitterHandles::remember() does not save it. A drag
@@ -1812,10 +1814,12 @@ void Workbench::fitDesigner()
     {
         m_designing = true;
         m_designDragged = false;
+        m_designFloor = kLayersWant;
         m_splitBeforeDesign = m_split->sizes();
     }
     const int total = m_split->width();
-    const int columnFloor = column->minimumSizeHint().width();
+    m_designFloor = qMax(m_designFloor, column->minimumSizeHint().width());
+    const int columnFloor = m_designFloor;
     const bool away = m_benchPane || total - columnFloor < kDesignerWants;
     if (away)
     {
