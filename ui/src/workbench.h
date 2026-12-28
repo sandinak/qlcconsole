@@ -336,6 +336,7 @@ signals:
 protected:
     void showEvent(QShowEvent *ev) override;
     void resizeEvent(QResizeEvent *ev) override;
+    bool eventFilter(QObject *watched, QEvent *ev) override;
     void hideEvent(QHideEvent *ev) override;
 public:
     /** RC8, "GO holds previews" (ShowTreeController::stageTakenForRun):
@@ -584,6 +585,7 @@ private:
     bool m_benchPane = false;
     QList<int> m_splitBeforeDesign;     // the split to give back when the designer leaves
     bool m_designing = false;           // a designer is the editor pane (fitDesigner())
+    bool m_refitQueued = false;         // fitDesigner() is asked for once the column has laid out
     bool m_designDragged = false;       // the person moved the handle meanwhile: theirs, kept
     /** The layers row the pane's designer belongs to (ProgrammingOutline's
      *  KeyRole): clicking another row asks before dropping the draft. */

@@ -708,6 +708,48 @@ void EffectDesigner_Test::theEffectsOwnColourIsKept()
     QCOMPARE(layerScene(m_doc, c1)->palettes(), QList<quint32>({ pid, red->id() }));
 }
 
+/* Opened from the Show Tree the designer could have ~470 px whatever the
+   window's width: the layers column's floor was read before the column was laid
+   out and came out far too small, and a column already showing kept its old,
+   wide share. */
+void EffectDesigner_Test::theDesignerHasRoomInTheShowTree()
+{
+    FixtureGroup *towers = group("Towers", 0, 3);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    EffectDesigner::plugIntoWorkbench();
+    // The window as it opens: nothing resizes it afterwards.
+    for (int wide : { 1024, 1440, 1620, 1700, 1860 })
+    {
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(wide, 780);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.designEffectOnLayer(c1, l1, t));
+        Workbench *bench = view.dockedWorkbench();
+        QVERIFY(bench != nullptr);
+        EffectDesigner *ed = qobject_cast<EffectDesigner *>(bench->effectPane());
+        QWidget *column = bench->findChild<QWidget *>("workbenchColumn");
+        QVERIFY(ed != nullptr && column != nullptr);
+        auto roomy = [&]() {
+            return ed->width() >= Workbench::kDesignerWants
+                   && (!column->isVisible() || column->width() <= column->minimumSizeHint().width() + 1);
+        };
+        QTRY_VERIFY2(roomy(), qPrintable(QStringLiteral("window %1: the designer has %2 px of the Workbench's %3, "
+                                                        "the layers column %4 (floor %5)")
+                                             .arg(wide).arg(ed->width()).arg(bench->width())
+                                             .arg(column->isVisible() ? column->width() : 0)
+                                             .arg(column->minimumSizeHint().width())));
+        // ... and it stays so.
+        QTest::qWait(100);
+        QVERIFY2(roomy(), qPrintable(QStringLiteral("window %1: %2 px").arg(wide).arg(ed->width())));
+    }
+}
+
 void EffectDesigner_Test::theShowTreeOpensItOnALayer()
 {
     /* Board Q263: both doors -- a layer's right-click Design Effect… and
@@ -801,6 +843,26 @@ void EffectDesigner_Test::theShowTreeOpensItOnALayer()
     QCOMPARE(view.dockedWorkbench()->effectPane(), static_cast<QWidget *>(ed));
     QVERIFY(!ed->hasUnkeptChanges());
     QVERIFY(st->previewedCue() == c1 || st->previewedCue() == invalidId());
+
+    // ... and it shows what was kept, ready to change: it used to go blank,
+    // every setting gone and its buttons greyed.
+    QTRY_VERIFY(m_doc->palette(ed->draftId()) != nullptr);
+    QVERIFY(m_doc->palette(ed->draftId())->scriptPath().endsWith("dimmer-phaser.js"));
+    QVERIFY(!ed->hasUnkeptChanges());
+    // Kept again, it is still the layer's one effect.
+    QVERIFY(ed->pickEffect("Color Chase"));
+    QVERIFY(ed->hasUnkeptChanges());
+    QVERIFY(ed->keepOneOff() != QLCPalette::invalidId());
+    QTRY_VERIFY(m_doc->palette(ed->draftId()) != nullptr);
+    int effects = 0;
+    for (const Look &l : st->cue(c1)->layer(l1)->looks)
+        if (isEffectKey(l.key))
+            for (quint32 pid : l.palettes)
+            {
+                ++effects;
+                QVERIFY(m_doc->palette(pid)->scriptPath().endsWith("color-chase.js"));
+            }
+    QCOMPARE(effects, 1);
 }
 
 void EffectDesigner_Test::theAddEffectBarDesignsOnTheSelectedLayer()

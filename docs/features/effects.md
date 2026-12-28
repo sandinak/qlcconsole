@@ -80,7 +80,9 @@ puts it back as it was, **Update** keeps them.
   after the effect and the cue ("Color Chase · 0.0.3 Announcer
   AT-W-ALL"). It works like a value picked in the tree. Its row offers
   **Make reusable** later, which names it by the effect and the group it
-  runs on (*Fire Spread Lanterns*; a second one *Fire Spread Lanterns 2*). An effect of another kind goes **beside** the
+  runs on (*Fire Spread Lanterns*; a second one *Fire Spread Lanterns 2*). The
+  designer stays on it: change something and Keep again, and that same
+  effect takes the change. An effect of another kind goes **beside** the
   layer's effects (a movement and an intensity effect play together); one
   of the same kind replaces it. Opened from one effect's own row, the
   designer changes that effect. Designing the layer's own one-off again

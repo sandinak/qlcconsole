@@ -74,6 +74,7 @@ private slots:
      *  menu and in its Effect row's ⋯ menu open it in the DOCKED
      *  WORKBENCH's editor pane (board Q263: no modal window), on that
      *  layer's fixtures, and what is kept lands there. */
+    void theDesignerHasRoomInTheShowTree();
     void theShowTreeOpensItOnALayer();
     /** Board Q263: + Effect ▾ → Effect Palette… on a cue layer designs
      *  THAT layer's effect in the pane -- what its tooltip always said --
