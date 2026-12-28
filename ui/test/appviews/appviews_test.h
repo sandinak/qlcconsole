@@ -192,6 +192,7 @@ private slots:
     /** Q293: the features turned off are saved with the show; a show saved
      *  with all on (an older show: no attribute) opens with everything on. */
     void aNewShowStartsWithoutBlocking();
+    void aPickedViewHasTheFeaturesTheShowStartsWith();
     void featuresAreSavedWithTheShow();
     /** Q293: with every feature off the emergency stop is still there and
      *  still fires ALL OFF; Control ▸ Panic too. */

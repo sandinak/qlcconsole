@@ -81,6 +81,7 @@ protected:
     void showEvent(QShowEvent *e) override;
 
 private:
+    void addOutputSection();
     void addCheckSection();
     void addEngineSection();
     void showSelected();

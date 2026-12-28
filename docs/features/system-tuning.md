@@ -16,7 +16,7 @@ what to change.
 | **Keep the display awake** | The screen doesn't sleep or lock when idle either, while in Operate. Needs **Run at full speed**. | On |
 | **Say in Show Status…** | The footer warns during Operate when an item marked ● below is off. | On |
 
-**DMX output ▸ Universe threads** says how the system runs the threads
+**DMX Output ▸ Universe threads** says how the system runs the threads
 that compute and send each universe: **Standard** (ordinary threads),
 **Responsive** (macOS: a higher quality of service) or **Real-time**
 (macOS: a time-constraint thread; Linux: real-time priority, when the user

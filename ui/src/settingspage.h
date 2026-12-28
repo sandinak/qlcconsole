@@ -20,6 +20,7 @@
 #ifndef SETTINGSPAGE_H
 #define SETTINGSPAGE_H
 
+#include <QGroupBox>
 #include <QList>
 #include <QPair>
 #include <QVariant>
@@ -32,7 +33,6 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
-class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -43,6 +43,29 @@ class QVBoxLayout;
 /** @addtogroup ui UI
  * @{
  */
+
+/**
+ * A section of a page. One that opens at the Advanced level has its name in
+ * teal, once for all it holds: its rows stay plain (docs/dev/STATE_COLOURS.md).
+ */
+class QLC_UI_EXPORT SettingsSection final : public QGroupBox
+{
+    Q_OBJECT
+
+public:
+    explicit SettingsSection(const QString &title, QWidget *parent = nullptr);
+
+    /** Only Advanced opens it; @a what it is for, as the rest of a sentence
+     *  ("which editor opens a script"), said on the mouse-over. */
+    void setAdvanced(const QString &what);
+    bool isAdvanced() const { return m_advanced; }
+
+protected:
+    void initStyleOption(QStyleOptionGroupBox *option) const override;
+
+private:
+    bool m_advanced = false;
+};
 
 /**
  * One page of Settings (AppSettings): sections of rows, one setting a row.
@@ -69,11 +92,16 @@ public:
      *********************************************************************/
     /** Start a section; the rows added after it are its. @a name is its
      *  objectName, @a help the page of the help F1 opens there. */
-    QGroupBox *addSection(const QString &title, const QString &name, const QString &help = QString());
+    SettingsSection *addSection(const QString &title, const QString &name, const QString &help = QString());
 
     QCheckBox *addCheck(const QString &name, const QString &label, const QString &tip,
                         const std::function<bool()> &get, const std::function<void(bool)> &set,
                         bool byDefault);
+    /** The same, its default asked for each time: one that isn't the same in
+     *  every show */
+    QCheckBox *addCheck(const QString &name, const QString &label, const QString &tip,
+                        const std::function<bool()> &get, const std::function<void(bool)> &set,
+                        const std::function<bool()> &byDefault);
     QComboBox *addChoice(const QString &name, const QString &label, const QString &tip,
                          const Choices &choices, const std::function<QVariant()> &get,
                          const std::function<void(const QVariant &)> &set, const QVariant &byDefault);
@@ -106,6 +134,8 @@ public:
      *  default, what the default is in words, and going back to it. */
     void track(QWidget *control, const std::function<bool()> &changed, const QString &byDefault,
                const std::function<void()> &reset);
+    void track(QWidget *control, const std::function<bool()> &changed,
+               const std::function<QString()> &byDefault, const std::function<void()> &reset);
     /** Say something else on the mouse-over of @a control's row: why it is
      *  greyed on this computer. Empty puts back what it was built with. */
     void setTip(QWidget *control, const QString &tip);
@@ -157,7 +187,7 @@ private:
         /** Said in its place (setTip()) */
         QString now;
         QString words;
-        QString byDefault;
+        std::function<QString()> byDefault;
         bool note = false;
         bool available = true;
         bool usableReadOnly = false;
@@ -175,7 +205,7 @@ private:
 
 private:
     QVBoxLayout *m_layout;
-    QGroupBox *m_section = nullptr;
+    SettingsSection *m_section = nullptr;
     QLabel *m_readOnlyNote = nullptr;
     QList<Row> m_rows;
     bool m_loading = false;

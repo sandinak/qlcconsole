@@ -1639,11 +1639,12 @@
     "id": "UX-91",
     "theme": "Consistency across views",
     "title": "Advanced is teal, and says why",
-    "rule": "The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts \"Advanced:\" and says what it is for; no tags or badges.",
+    "rule": "The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts \"Advanced:\" and says what it is for; where a whole box is Advanced, its heading is, once. No tags or badges.",
     "check": "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
     "checks": [
       "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
       "test:fieldrow_test::anAdvancedNameIsTealInEveryTheme",
+      "test:settingswindow_test::whatIsAdvancedSaysSo",
       "review"
     ],
     "enforced": true,

@@ -17802,7 +17802,7 @@ void ShowTreeView_Test::aDragLightsUpWhatItLandsOn()
     QVERIFY(view.dropIndicator().top() > cue2.bottom());
 }
 
-/* Blocking off for the show (View ▸ Workspace ▸ Tabs & Features…; the owner,
+/* Blocking off for the show (View ▸ Workspace ▸ Custom…; the owner,
    2026-12-27: "if someone doesn't need it it doesn't need to appear"): the
    cue page's row, the right-click's Blocking, the tree's badge and the
    Library's folder are away. A cue that has one keeps it, and on again it is

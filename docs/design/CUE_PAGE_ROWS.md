@@ -79,7 +79,7 @@ where the layer lands (⌥ copies). A layer let go where it was is no change.
 > somewhence .. if someone doesnt' need it it doesn't need to appear"
 
 **Blocking** is a feature of the show like Hazards or Power (View ▸ Workspace
-▸ **Tabs & Features…**, `ShowFeatures::Blocking`). Off, it is nowhere: not on
+▸ **Custom…**, `ShowFeatures::Blocking`). Off, it is nowhere: not on
 the cue page, a cue's menu or its row's marks, the plot's toolbar and menus,
 or the Library. It is hidden, never stopped: a cue that names a blocking
 plays it.

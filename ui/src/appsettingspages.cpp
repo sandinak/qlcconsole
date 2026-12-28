@@ -1271,7 +1271,7 @@ void AppSettings::buildTabs()
                 else
                     off.insert(int(feature));
                 m_app->setFeaturesOff(off, this);
-            }, true);
+            }, [feature]() { return ShowFeatures::instance()->startedOn(feature); });
     }
     p->addNote(tr("Off puts a feature away and keeps its settings. The emergency stop is never hidden."));
 }
@@ -1293,7 +1293,18 @@ void AppSettings::bindLevels()
     if (SettingsPage *ai = page(QStringLiteral("ai")))
         level->bindPage(ai, QStringLiteral("settings.ai"));
     level->bind(findChild<QGroupBox *>(QStringLiteral("settingsWebPages")), QStringLiteral("connections.webaccess"));
-    level->bind(findChild<QGroupBox *>(QStringLiteral("settingsScripts")), QStringLiteral("settings.scripts"));
-    level->bind(findChild<QGroupBox *>(QStringLiteral("settingsEffects")), QStringLiteral("settings.scripts"));
-    level->bind(findChild<QGroupBox *>(QStringLiteral("settingsEngine")), QStringLiteral("settings.engine"));
+    // Told of before bind(): greyed, a box says its level instead, and has this back after.
+    const struct { const char *name; const char *key; QString what; } advanced[] = {
+        { "settingsScripts", "settings.scripts", tr("letting a show's scripts run programs on this computer") },
+        { "settingsEffects", "settings.scripts", tr("which editor opens an effect script") },
+        { "settingsEngine", "settings.engine", tr("the engine's frame rate, its output threads and its "
+                                                  "diagnostics") } };
+    for (const auto &a : advanced)
+    {
+        SettingsSection *box = findChild<SettingsSection *>(QLatin1String(a.name));
+        if (box == nullptr)
+            continue;
+        box->setAdvanced(a.what);
+        level->bind(box, QLatin1String(a.key));
+    }
 }

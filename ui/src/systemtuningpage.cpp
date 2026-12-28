@@ -79,6 +79,7 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent, FirstLook look)
         [](bool on) { SystemTuning::setWarnInOperate(on); applyTuning(); }, true);
     showWhatCanBeHeld(SystemProbe::canHoldFullSpeed());
 
+    addOutputSection();
     addCheckSection();
     addEngineSection();
 
@@ -154,6 +155,43 @@ void SystemTuningPage::addCheckSection()
     connect(again, &QPushButton::clicked, this, &SystemTuningPage::checkAgain);
 }
 
+void SystemTuningPage::addOutputSection()
+{
+    addSection(tr("DMX Output"), QStringLiteral("tuningOutput"));
+    /* How the universe threads are scheduled: this computer's, saved here */
+    const Universe::ThreadPriority def = Universe::defaultThreadPriority();
+    Choices threads;
+    for (Universe::ThreadPriority pr : { Universe::PriorityStandard, Universe::PriorityResponsive,
+                                         Universe::PriorityRealtime })
+    {
+        if (!Universe::threadPrioritySupported(pr))
+            continue;
+        const QString text = SystemTuning::universeThreadsText(pr);
+        threads << qMakePair(pr == def ? tr("%1 (default)").arg(text) : text, QVariant(int(pr)));
+    }
+    QString tip = tr("How the system schedules the threads that compute and send each universe. Real-time keeps "
+                     "frames on time on a busy computer, for a little more CPU. Standard: ordinary threads.");
+#if defined(Q_OS_MACOS)
+    /* A thread that has been real-time can't take a QoS class again */
+    tip += QLatin1Char(' ') + tr("From Real-time to Responsive takes effect after a restart.");
+#endif
+    m_universeThreads = addChoice(QStringLiteral("tuningUniverseThreads"), tr("Universe threads"), tip, threads,
+        []() { return QVariant(int(SystemTuning::universeThreads())); },
+        [](const QVariant &pr) {
+            SystemTuning::setUniverseThreads(Universe::ThreadPriority(pr.toInt()));
+            applyTuning();
+        }, QVariant(int(def)));
+    if (Universe::threadPriorityOverridden())
+    {
+        m_universeThreads->setEnabled(false);
+        setTip(m_universeThreads, tr("Set for this run by QLC_UNIVERSE_SCHED, which overrides it."));
+    }
+    m_universeThreadsNote = addNote(QString(), QStringLiteral("tuningUniverseThreadsNote"));
+    setAvailable(m_universeThreadsNote, false);
+    if (m_universeThreads->count() <= 1)
+        setAvailable(m_universeThreads, false);
+}
+
 void SystemTuningPage::addEngineSection()
 {
     /* The engine's timing: what the frame rate and the timer thread are
@@ -192,39 +230,6 @@ void SystemTuningPage::addEngineSection()
             if (rt.toBool() != MasterTimer::realtimeWanted())
                 MasterTimer::setRealtimeWanted(rt.toBool());
         }, true);
-
-    /* How the universe threads are scheduled: this computer's, saved here */
-    const Universe::ThreadPriority def = Universe::defaultThreadPriority();
-    Choices threads;
-    for (Universe::ThreadPriority pr : { Universe::PriorityStandard, Universe::PriorityResponsive,
-                                         Universe::PriorityRealtime })
-    {
-        if (!Universe::threadPrioritySupported(pr))
-            continue;
-        const QString text = SystemTuning::universeThreadsText(pr);
-        threads << qMakePair(pr == def ? tr("%1 (default)").arg(text) : text, QVariant(int(pr)));
-    }
-    QString tip = tr("How the system schedules the threads that compute and send each universe. Real-time keeps "
-                     "frames on time on a busy computer, for a little more CPU. Standard: ordinary threads.");
-#if defined(Q_OS_MACOS)
-    /* A thread that has been real-time can't take a QoS class again */
-    tip += QLatin1Char(' ') + tr("From Real-time to Responsive takes effect after a restart.");
-#endif
-    m_universeThreads = addChoice(QStringLiteral("tuningUniverseThreads"), tr("Universe threads"), tip, threads,
-        []() { return QVariant(int(SystemTuning::universeThreads())); },
-        [](const QVariant &pr) {
-            SystemTuning::setUniverseThreads(Universe::ThreadPriority(pr.toInt()));
-            applyTuning();
-        }, QVariant(int(def)));
-    if (Universe::threadPriorityOverridden())
-    {
-        m_universeThreads->setEnabled(false);
-        setTip(m_universeThreads, tr("Set for this run by QLC_UNIVERSE_SCHED, which overrides it."));
-    }
-    m_universeThreadsNote = addNote(QString(), QStringLiteral("tuningUniverseThreadsNote"));
-    setAvailable(m_universeThreadsNote, false);
-    if (m_universeThreads->count() <= 1)
-        setAvailable(m_universeThreads, false);
 
     QPushButton *diag = addButton(QStringLiteral("settingsCopyDiagnostics"), tr("Engine diagnostics"),
         tr("Copy"), tr("Copies the engine's frame rate, its timer's scheduling, a frame's cost, late "

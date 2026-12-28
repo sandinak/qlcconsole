@@ -1814,7 +1814,7 @@ A cue's **Blocking** says where the stage targets stand from that cue on
 rank downstage, and every look aimed at them follows, with no second look.
 
 - **Turn it on first.** A new show starts without it: tick **Blocking** in
-  **View ▸ Workspace ▸ Tabs & Features…** ([Features](getting-started.md#features)).
+  **View ▸ Workspace ▸ Custom…** ([Features](getting-started.md#features)).
   A show that already uses blocking opens with it on. Turned off, its row,
   menus and badges are put away; a cue that has a blocking keeps it and
   plays it.

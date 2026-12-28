@@ -20,7 +20,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -31,12 +30,16 @@
 #include <QSet>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStyleOptionGroupBox>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <memory>
 
 #include "settingspage.h"
+#include "statecolours.h"
+#include "showlevel.h"
+#include "fieldrow.h"
 #include "apputil.h"
 
 namespace
@@ -97,9 +100,47 @@ SettingsPage::SettingsPage(QWidget *parent)
  * Building it
  *****************************************************************************/
 
-QGroupBox *SettingsPage::addSection(const QString &title, const QString &name, const QString &help)
+/****************************************************************************
+ * A section
+ ****************************************************************************/
+
+SettingsSection::SettingsSection(const QString &title, QWidget *parent)
+    : QGroupBox(title, parent)
 {
-    m_section = new QGroupBox(title, this);
+}
+
+void SettingsSection::setAdvanced(const QString &what)
+{
+    if (!m_advanced)
+    {
+        connect(StateColours::instance(), &StateColours::changed, this, QOverload<>::of(&QWidget::update));
+        connect(ShowLevel::instance(), &ShowLevel::changed, this, QOverload<>::of(&QWidget::update));
+    }
+    m_advanced = true;
+    setAccessibleName(tr("%1, Advanced").arg(title()));
+    setToolTip(tr("Advanced: %1. Greyed at Standard (View ▸ Workspace).").arg(what));
+    update();
+}
+
+/* Its title only: a palette set on the box would colour every row in it. */
+void SettingsSection::initStyleOption(QStyleOptionGroupBox *option) const
+{
+    QGroupBox::initStyleOption(option);
+    if (!m_advanced || !ShowLevel::instance()->applies())
+        return;
+    const QColor on = AdvancedMark::ink(), off = AdvancedMark::ink(false);
+    option->textColor = isEnabled() ? on : off;
+    option->palette.setColor(QPalette::WindowText, on);
+    option->palette.setColor(QPalette::Disabled, QPalette::WindowText, off);
+}
+
+/****************************************************************************
+ * A page
+ ****************************************************************************/
+
+SettingsSection *SettingsPage::addSection(const QString &title, const QString &name, const QString &help)
+{
+    m_section = new SettingsSection(title, this);
     m_section->setObjectName(name);
     if (!help.isEmpty())
         m_section->setProperty("helpTopic", help);
@@ -167,6 +208,12 @@ int SettingsPage::backWidth() const
 void SettingsPage::track(QWidget *control, const std::function<bool()> &changed, const QString &byDefault,
                          const std::function<void()> &reset)
 {
+    track(control, changed, [byDefault]() { return byDefault; }, reset);
+}
+
+void SettingsPage::track(QWidget *control, const std::function<bool()> &changed,
+                         const std::function<QString()> &byDefault, const std::function<void()> &reset)
+{
     Row *row = rowOf(control);
     if (row == nullptr)
         return;
@@ -177,8 +224,6 @@ void SettingsPage::track(QWidget *control, const std::function<bool()> &changed,
     back->setObjectName(control->objectName() + QStringLiteral("Default"));
     back->setText(QStringLiteral("↺"));
     back->setAutoRaise(true);
-    back->setAccessibleName(tr("Back to the default: %1").arg(byDefault));
-    back->setToolTip(tr("Changed. The default is: %1. Click to go back to it.").arg(byDefault));
     // Its place is kept, so nothing moves when it comes and goes.
     QSizePolicy keep = back->sizePolicy();
     keep.setRetainSizeWhenHidden(true);
@@ -218,13 +263,20 @@ QCheckBox *SettingsPage::addCheck(const QString &name, const QString &label, con
                                   const std::function<bool()> &get, const std::function<void(bool)> &set,
                                   bool byDefault)
 {
+    return addCheck(name, label, tip, get, set, [byDefault]() { return byDefault; });
+}
+
+QCheckBox *SettingsPage::addCheck(const QString &name, const QString &label, const QString &tip,
+                                  const std::function<bool()> &get, const std::function<void(bool)> &set,
+                                  const std::function<bool()> &byDefault)
+{
     QCheckBox *box = new QCheckBox(label);
     box->setObjectName(name);
     box->setChecked(get());
     addRow(QString(), tip, box, [box, get]() { box->setChecked(get()); });
     m_rows.last().label = label;
-    track(box, [get, byDefault]() { return get() != byDefault; }, byDefault ? tr("on") : tr("off"),
-          [set, byDefault]() { set(byDefault); });
+    track(box, [get, byDefault]() { return get() != byDefault(); },
+          [byDefault]() { return byDefault() ? tr("on") : tr("off"); }, [set, byDefault]() { set(byDefault()); });
     connect(box, &QCheckBox::toggled, this, [this, box, set](bool on) {
         write(box, [set, on]() { set(on); });
     });
@@ -424,10 +476,13 @@ void SettingsPage::updateMark(Row &row)
     if (!row.changed)
         return;
     const bool off = row.changed();
+    const QString byDefault = row.byDefault();
+    row.back->setAccessibleName(tr("Back to the default: %1").arg(byDefault));
+    row.back->setToolTip(tr("Changed. The default is: %1. Click to go back to it.").arg(byDefault));
     row.back->setVisible(off);
     QString tip = row.now.isEmpty() ? row.tip : row.now;
     if (off)
-        tip += QStringLiteral("\n\n") + tr("Changed. The default is: %1.").arg(row.byDefault);
+        tip += QStringLiteral("\n\n") + tr("Changed. The default is: %1.").arg(byDefault);
     row.box->setToolTip(tip);
     row.control->setToolTip(tip);
 }

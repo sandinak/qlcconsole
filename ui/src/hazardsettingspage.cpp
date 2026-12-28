@@ -183,7 +183,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     pl->addWidget(m_phonesNote);
     m_setPin = new QPushButton(tr("Set PIN…"), people);
     m_setPin->setObjectName(QStringLiteral("hazardPhonesSetPin"));
-    m_setPin->setToolTip(tr("The show's PIN (also in the General tab): a phone asks for it before it can hold, "
+    m_setPin->setToolTip(tr("The show's PIN (also in Settings ▸ Operate & PIN): a phone asks for it before it can hold, "
                             "arm or kill."));
     m_addressPick = new QComboBox(people);
     m_addressPick->setObjectName(QStringLiteral("hazardPhonesAddressPick"));

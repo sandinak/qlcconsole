@@ -462,9 +462,9 @@ to a class carries its level to every student's computer.
   Operate, not built: its Add, Edit and look items and its Settings are
   greyed, and a click on it in Design says so (**Make VC Page** builds a
   class's pages). Making fixture groups and a group's head-layout grid, name
-  and owner are greyed; its **Group master** tick stays. In **Settings**, General and Appearance are whole; Advanced,
-  Performance and AI Assist show what is set, greyed, under a line with
-  **Switch to Standard**. A fix in the footer's list or in Show Review
+  and owner are greyed; its **Group master** tick stays. In **Settings**,
+  Output, Performance and AI Assist show what is set, greyed, under a line
+  with **Switch to Standard**; Network's web pages are greyed too. A fix in the footer's list or in Show Review
   that would open a put-away place (patching, a definition, this
   computer's tuning) says its level on its button and, clicked, offers the
   switch. The footer shows **STUDENT**.
@@ -472,7 +472,8 @@ to a class carries its level to every student's computer.
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
   **Script ▾** (writing your own effect scripts) is here, and so are three
-  boxes in Settings (greyed at Standard, with the level in their tooltip):
+  boxes in Settings, their names in teal (greyed at Standard, with the level
+  in their tooltip):
   Editing's **Effect Scripts**, Updates & Security's **Scripts** and
   Performance's **Engine** (frame rate, output thread priority, Copy Engine
   Diagnostics: [The engine](system-tuning.md#the-engine-advanced-level)).

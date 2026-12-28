@@ -4735,6 +4735,8 @@ void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
     const QStringList chosen = { "Connections", "Virtual Console", "Fixtures", "Run" };
     m_app->setCustomTabs(chosen);
     sf->setOn(ShowFeatures::Power, false);
+    const QSet<int> chosenOff = sf->offSet();
+    QVERIFY(!sf->isDefault());
     QCOMPARE(barTexts(m_app), chosen);
     QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
 
@@ -4743,7 +4745,7 @@ void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
     toConsole->trigger();
     QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
     QCOMPARE(barTexts(m_app), console);
-    QVERIFY(sf->offSet().isEmpty());
+    QVERIFY(sf->isDefault());
     QVERIFY(m_app->doc()->isModified());
     QVERIFY(m_app->m_viewNotice->isVisible());
     QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Back to Custom"));
@@ -4764,7 +4766,7 @@ void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
     QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
     QCOMPARE(m_app->workspaceView(), App::ConsoleView);         // what it was made from
     QCOMPARE(barTexts(m_app), chosen);
-    QCOMPARE(sf->offSet(), QSet<int>({ int(ShowFeatures::Power) }));
+    QCOMPARE(sf->offSet(), chosenOff);
     QVERIFY(!m_app->m_viewNotice->isVisible());
 
     // Custom… itself, after another view: its window opens on the show's own
@@ -4778,12 +4780,12 @@ void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
     QCOMPARE(offered, chosen);
     QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
     QCOMPARE(barTexts(m_app).size(), 10);
-    QVERIFY(sf->offSet().isEmpty());
+    QVERIFY(sf->isDefault());
     QVERIFY(m_app->m_viewNotice->isVisible());
     QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->accept(); }));
     QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
     QCOMPARE(barTexts(m_app), chosen);
-    QCOMPARE(sf->offSet(), QSet<int>({ int(ShowFeatures::Power) }));
+    QCOMPARE(sf->offSet(), chosenOff);
     QVERIFY(!m_app->m_viewNotice->isVisible());
 
     // A jump to a tab the set leaves out opens it in a window; the view under
@@ -5278,11 +5280,13 @@ void AppViews_Test::aNewShowStartsWithoutBlocking()
     QVERIFY(sf->isDefault());
     QVERIFY(sf->on(ShowFeatures::Venues) && sf->on(ShowFeatures::FocusCalls));
     QCOMPARE(said("new.qxw"), QString());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));    // Blocking off is no change
 
     // Turned on before anything uses it: kept.
     QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
     QVERIFY(sf->on(ShowFeatures::Blocking));
     QVERIFY(!sf->isDefault());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
     QCOMPARE(said("asked.qxw"), QString("On=Blocking"));
 
     // A show that uses it: on, with nothing to say.
@@ -5306,7 +5310,78 @@ void AppViews_Test::aNewShowStartsWithoutBlocking()
         QVERIFY2(sf->isDefault() == c.isDefault, c.file);
         QVERIFY2(m_app->doc()->monitorProperties()->blockingSets().count() == c.sets, c.file);
         QVERIFY2(!m_app->doc()->isModified(), c.file);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ c.isDefault ? "qlcconsole" : "Custom…" }));
     }
+}
+
+/* Custom… and the feature that doesn't start on: a view picked, Back to
+   Custom and Restore Defaults all go by what this show starts with. */
+void AppViews_Test::aPickedViewHasTheFeaturesTheShowStartsWith()
+{
+    m_app->resize(1400, 860);
+    m_app->show();
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    ShowFeatures *sf = ShowFeatures::instance();
+    QAction *toConsole = m_app->menuBar()->findChild<QAction *>("viewWorkspaceConsole");
+    QVERIFY(toConsole != nullptr);
+    const QStringList stock({ "qlcconsole" }), custom({ "Custom…" });
+
+    // A new show, Blocking turned on: a view picked turns it off again...
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    // ...Back to Custom brings it back, and so does nothing else.
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    const auto restoreDefaults = [this]() {
+        return inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+            box->button(QDialogButtonBox::RestoreDefaults)->click();
+        });
+    };
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+
+    // Turned on and then used: a show with Blocking on is now this show as it
+    // comes, so a view picked keeps it on and leaves nothing to come back to.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet("Apron number") != 0);
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // Tabs of its own put away there: Blocking stays on all the way.
+    m_app->setCustomTabs({ "Fixtures", "Run" });
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+
+    // And Restore Defaults alone, used since it was turned on: not Custom.
+    m_app->clearDocument();
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet("Apron number") != 0);
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
 }
 
 void AppViews_Test::featuresAreSavedWithTheShow()

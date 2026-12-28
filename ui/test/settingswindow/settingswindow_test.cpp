@@ -43,12 +43,14 @@
 #define protected public
 #include "app.h"
 #include "appsettings.h"
+#include "fieldrow.h"
 #include "helpbrowser.h"
 #undef protected
 #undef private
 #include "inputoutputmap.h"
 #include "iopluginstub.h"
 #include "ioplugincache.h"
+#include "monitorproperties.h"
 #include "networkpicture.h"
 #include "networkroute.h"
 #include "networktopology.h"
@@ -57,6 +59,7 @@
 #include "phonewifi.h"
 #include "settingspage.h"
 #include "settingssidebar.h"
+#include "showfeatures.h"
 #include "showlevel.h"
 #include "showwebaccess.h"
 #include "doc.h"
@@ -311,6 +314,122 @@ void SettingsWindow_Test::changedOnlyGathersWhatIsOffItsDefault()
     QVERIFY(reopen->isVisibleTo(&dlg));
     QVERIFY(login->isVisibleTo(&dlg));
     QVERIFY(!classic->isVisibleTo(&dlg));
+}
+
+/** Whether @a box's name is drawn in @a ink; @a rows: any of it below the name */
+static bool drawnIn(QGroupBox *box, const QColor &ink, bool rows)
+{
+    const QImage img = box->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const int split = qRound(box->fontMetrics().height() * 1.4 * img.devicePixelRatio());
+    for (int y = rows ? split : 0; y < (rows ? img.height() : split); ++y)
+        for (int x = 0; x < img.width(); ++x)
+        {
+            const QColor c = img.pixelColor(x, y);
+            if (qAbs(c.red() - ink.red()) + qAbs(c.green() - ink.green()) + qAbs(c.blue() - ink.blue()) < 24)
+                return true;
+        }
+    return false;
+}
+
+/* UX-91: a box that only the Advanced level opens has its name in teal, once
+   for all it holds, and says what it is for; and only what is Advanced's is
+   in one (Universe threads is Standard's, Q343). */
+void SettingsWindow_Test::whatIsAdvancedSaysSo()
+{
+    const int was = m_app->theme();
+    auto back = qScopeGuard([this, was]() {
+        m_app->setTheme(was);
+        m_app->setWorkspaceView(App::ConsoleView);
+        ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    });
+    AppSettings dlg(m_app);
+    dlg.show();
+    const struct { const char *box; const char *page; } boxes[] = {
+        { "settingsEngine", "performance" }, { "settingsEffects", "editing" }, { "settingsScripts", "updates" } };
+    QStringList advanced;
+    for (const SettingsSection *s : dlg.findChildren<SettingsSection *>())
+        if (s->isAdvanced())
+            advanced << s->objectName();
+    QCOMPARE(QSet<QString>(advanced.begin(), advanced.end()).size(), int(std::size(boxes)));
+
+    SettingsSection *plain = dlg.findChild<SettingsSection *>(QStringLiteral("tuningOperate"));
+    QVERIFY(plain != nullptr);
+    for (int theme : { int(App::ThemeDefault), int(App::ThemeVSCodeDark), int(App::ThemeRedShift) })
+    {
+        m_app->setTheme(theme);
+        const QColor teal = AdvancedMark::ink();
+        for (const auto &b : boxes)
+        {
+            dlg.showPage(QLatin1String(b.page));
+            SettingsSection *box = dlg.findChild<SettingsSection *>(QLatin1String(b.box));
+            QVERIFY2(box != nullptr && box->isAdvanced(), b.box);
+            QVERIFY2(box->toolTip().startsWith(QStringLiteral("Advanced: ")), qPrintable(box->toolTip()));
+            QVERIFY2(box->accessibleName().endsWith(QStringLiteral(", Advanced")), b.box);
+            QVERIFY2(drawnIn(box, teal, false), qPrintable(QString("%1, theme %2").arg(b.box).arg(theme)));
+            QVERIFY2(!drawnIn(box, teal, true), qPrintable(QString("%1, theme %2").arg(b.box).arg(theme)));
+        }
+        dlg.showPage(QStringLiteral("performance"));
+        QVERIFY(!drawnIn(plain, teal, false));
+        shoot(&dlg, QStringLiteral("performance-advanced-%1").arg(theme));
+    }
+
+    // Standard: the three are greyed and name the level; nothing else on the page is.
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    for (const auto &b : boxes)
+    {
+        const SettingsSection *box = dlg.findChild<SettingsSection *>(QLatin1String(b.box));
+        QVERIFY2(!box->isEnabled() && box->toolTip().contains(QStringLiteral("Advanced level")), b.box);
+    }
+    const QWidget *threads = dlg.findChild<QWidget *>(QStringLiteral("tuningUniverseThreads"));
+    QVERIFY(threads != nullptr);
+    QVERIFY(threads->parentWidget()->isEnabledTo(&dlg));
+    QVERIFY(plain->isEnabledTo(&dlg));
+    shoot(&dlg, QStringLiteral("performance-standard"));
+    // Classic QLC+ has no levels: a plain name.
+    ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    m_app->setTheme(was);
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!drawnIn(dlg.findChild<SettingsSection *>(QStringLiteral("settingsEngine")), AdvancedMark::ink(), false));
+}
+
+/* The one feature that starts off, unless the show uses it: ↺ goes by that. */
+void SettingsWindow_Test::blockingIsMarkedAgainstHowTheShowStarts()
+{
+    const struct { bool uses; const char *says; } shows[] = { { false, "The default is: off" },
+                                                              { true, "The default is: on" } };
+    for (const auto &s : shows)
+    {
+        m_app->clearDocument();
+        if (s.uses)
+        {
+            ShowFeatures::instance()->setOn(ShowFeatures::Blocking, true);
+            QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet(QStringLiteral("Apron number")) != 0);
+            const QString file = m_dir.filePath(QStringLiteral("blocking.qlcc"));
+            QCOMPARE(m_app->saveXML(file), QFile::NoError);
+            m_app->clearDocument();
+            QCOMPARE(m_app->loadXML(file), QFile::NoError);
+        }
+        AppSettings dlg(m_app);
+        dlg.show();
+        dlg.showPage(QStringLiteral("tabs"));
+        SettingsPage *page = dlg.page(QStringLiteral("tabs"));
+        QCheckBox *box = page->findChild<QCheckBox *>(QStringLiteral("settingsFeatureBlocking"));
+        QVERIFY(box != nullptr);
+        QToolButton *back = page->backButton(box);
+        QCOMPARE(box->isChecked(), s.uses);
+        QVERIFY(back->isHidden());
+        QCOMPARE(page->changedCount(), 0);
+        box->click();
+        QCOMPARE(ShowFeatures::isOn(ShowFeatures::Blocking), !s.uses);
+        QVERIFY(!back->isHidden());
+        QVERIFY2(back->toolTip().contains(QLatin1String(s.says)), qPrintable(back->toolTip()));
+        QCOMPARE(page->changedCount(), 1);
+        back->click();
+        QCOMPARE(ShowFeatures::isOn(ShowFeatures::Blocking), s.uses);
+        QCOMPARE(box->isChecked(), s.uses);
+        QVERIFY(back->isHidden());
+        m_app->doc()->resetModified();
+    }
 }
 
 void SettingsWindow_Test::theShowsPagesAreReadOnlyInOperate()

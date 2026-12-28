@@ -171,7 +171,8 @@ out until qlcconsole quits
 
 What to change on this computer for steady DMX, and why each one matters: point at a line for the reason
 ([Settings ▸ Performance](system-tuning.md#settings--performance)). At the
-Advanced level it also has the engine's frame rate.
+Advanced level it also has the engine's frame rate. A box that only Advanced
+opens has its name in teal, on any page: point at it for what it is for.
 
 ### Updates & Security
 
@@ -233,7 +234,9 @@ them, or you add the one you are on
 ### Tabs & Features
 
 Which tabs this show has, and which features it uses. One you turn off is put
-away and keeps its settings ([Views](getting-started.md#views)).
+away and keeps its settings ([Views](getting-started.md#views)). Every
+feature starts on but **Blocking**, which starts on only in a show that uses
+it.
 
 ### Teaching
 
