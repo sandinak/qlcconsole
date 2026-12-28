@@ -576,13 +576,17 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        File > New from Template, the owner's ask ("we need more templates to
        open"); one closed submenu, as before. 107 and 84:
        Help > What Wins is one item more, asked for by the owner 2026-12-23
-       ("have off the help readily available"), at every level. */
-    const int kBefore = 107;
+       ("have off the help readily available"), at every level. 108 and 85:
+       Window > Crew Calls... is one item more, asked for by the owner
+       2026-12-28 ("we should have a window or menu item for calls if we're
+       gonna manage them .. having that buried in the cue stack makes it
+       really hard to find"), at every level. */
+    const int kBefore = 108;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 84, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 85, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
@@ -590,10 +594,11 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
     const int atStandard = menuCount(m_app, &standard);
     // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
     // 70 since 2026-12-23: Help > What Wins, as above.
-    QVERIFY2(atStandard <= 70, qPrintable(standard.join(QStringLiteral(", "))));
+    // 71 since 2026-12-28: Window > Crew Calls..., as above.
+    QVERIFY2(atStandard <= 71, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
-    QVERIFY2(atStudent <= 53, qPrintable(student.join(QStringLiteral(", "))));
+    QVERIFY2(atStudent <= 54, qPrintable(student.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     // Advanced adds only inside Settings and Help ▸ Troubleshooting.
     QCOMPARE(menuCount(m_app, &advanced), atStandard);

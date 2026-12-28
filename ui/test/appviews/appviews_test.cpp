@@ -67,6 +67,8 @@
 #include "showtreemodel.h"
 #include "showtreeview.h"
 #include "contextmenus.h"
+#include "crewcallswindow.h"
+#include "crewcalls.h"
 #include "updatechecker.h"
 #include "lookeditor.h"
 #include "showreviewpanel.h"
@@ -1126,6 +1128,91 @@ void AppViews_Test::theRigOverviewOpensWithoutTakingYouToTheStudio()
     QVERIFY(dock->isWindow());
     mon->m_overviewDlg->close();
     QTRY_VERIFY(dock.isNull());
+}
+
+void AppViews_Test::theWindowMenuOpensCrewCalls()
+{
+    QMenu *windowMenu = m_app->menuBar()->findChild<QMenu *>("windowMenu");
+    QVERIFY(windowMenu != nullptr);
+    QAction *calls = nullptr;
+    for (QAction *a : windowMenu->actions())
+        if (a->objectName() == "windowCrewCalls")
+            calls = a;
+    QVERIFY(calls != nullptr);
+    QCOMPARE(calls->text(), QString("Crew Calls…"));
+    // Under the Rig Overview, at the simplest level too.
+    const QList<QAction *> items = windowMenu->actions();
+    QCOMPARE(items.indexOf(calls), items.indexOf(m_app->m_rigOverviewAction) + 1);
+    const int level = ShowLevel::instance()->level();
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    windowMenu->aboutToShow();
+    QVERIFY(calls->isVisible());
+    QVERIFY(calls->isEnabled());
+    QVERIFY(m_app->requestLevel(ShowLevel::Level(level)));
+
+    ShowTreeController *st = m_app->doc()->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Spring Show"), "Main");
+    const quint32 one = st->addCue(list, -1, "Preshow");
+    const quint32 two = st->addCue(list, 0, "House out");
+    const quint32 house = m_app->doc()->crewCalls()->addStation("House");
+    QVERIFY(st->setCueCall(two, house, "House to half", "House out"));
+
+    // From any tab, and it stays there: a window of its own, over nothing.
+    m_app->showContext("Fixtures");
+    const int tab = m_app->m_tab->currentIndex();
+    calls->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+    QVERIFY(w->isVisible());
+    QVERIFY(w->isWindow());
+    QVERIFY(!w->isModal());
+    QCOMPARE(m_app->m_tab->currentIndex(), tab);
+    QCOMPARE(w->listId(), list);
+    QCOMPARE(w->table()->rowCount(), 2);
+    // Asked for again: the same one.
+    calls->trigger();
+    QCOMPARE(m_app->findChildren<CrewCallsWindow *>().count(), 1);
+    // A cue double-clicked is shown in the Show Tree.
+    QVERIFY(QTest::qWaitForWindowExposed(w));
+    const QRect cell = w->table()->visualItemRect(w->table()->item(0, CrewCallsWindow::ColName));
+    QTest::mouseClick(w->table()->viewport(), Qt::LeftButton, Qt::NoModifier, cell.center());
+    QTest::mouseDClick(w->table()->viewport(), Qt::LeftButton, Qt::NoModifier, cell.center());
+    QCOMPARE(m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(), QString("Show Tree"));
+    QCOMPARE(ShowTreeView::instance()->currentCueId(), one);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        windowMenu->popup(m_app->mapToGlobal(QPoint(200, 24)));
+        QCoreApplication::processEvents();
+        QVERIFY(windowMenu->grab().save(QDir(dir).filePath("window-menu.png")));
+        windowMenu->close();
+        // Over the Show Tree, where it opens, at the three sizes a layout is looked at in.
+        const quint32 rail = m_app->doc()->crewCalls()->addStation("Fly rail");
+        const quint32 spot = m_app->doc()->crewCalls()->addStation("Spot 1");
+        const QStringList names = { "Curtain up", "Verse 1", "Chorus", "Verse 2", "Bridge", "Blackout", "Bows" };
+        quint32 last = two;
+        for (int i = 0; i < names.count(); ++i)
+        {
+            last = st->addCue(list, 1 + i, names.at(i));
+            if (i % 3 == 0)
+                QVERIFY(st->setCueCall(last, rail, "Main drape, " + names.at(i).toLower(), "Drape"));
+            if (i % 2 == 0)
+                QVERIFY(st->setCueCall(last, spot, "Spot 1 on the singer, stage left", "Spot 1"));
+        }
+        for (const QSize &size : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+        {
+            m_app->resize(size);
+            w->showCue(two);
+            QTest::qWait(50);
+            QPixmap both = m_app->grab();
+            QPainter painter(&both);
+            painter.drawPixmap(w->pos() - m_app->pos(), w->grab());
+            painter.end();
+            QVERIFY(both.save(QDir(dir).filePath(QString("crew-calls-app-%1.png").arg(size.width()))));
+        }
+    }
+    w->close();
+    QTRY_VERIFY(w.isNull());
 }
 
 void AppViews_Test::aShowsDefinitionsComeFromTheShowCache()

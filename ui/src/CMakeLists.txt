@@ -378,7 +378,7 @@ add_library(${module_name}
     readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
     phonesheetdialog.cpp phonesheetdialog.h
-    cuecallsdialog.cpp cuecallsdialog.h
+    crewcallswindow.cpp crewcallswindow.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h
     simpledeskengine.cpp simpledeskengine.h

@@ -59,6 +59,7 @@
 #include "inputoutputmanager.h"
 #include "deskchip.h"
 #include "consolejobsoffer.h"
+#include "crewcallswindow.h"
 #include "surfacepages.h"
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
@@ -4714,6 +4715,14 @@ void App::initMenuBar()
        only under View: the Window menu is where people go looking for one
        ("there's no option in Windows"). The same action, so one shortcut. */
     windowMenu->addAction(m_rigOverviewAction);
+    /* Every cue's crew calls in one window ("we should have a window or menu
+       item for calls if we're gonna manage them .. having that buried in the
+       cue stack makes it really hard to find"): the cue page's Calls… opens
+       the same one. */
+    QAction *crewCalls = windowMenu->addAction(tr("Crew Calls…"));
+    crewCalls->setObjectName(QStringLiteral("windowCrewCalls"));
+    crewCalls->setToolTip(tr("Every cue's calls to the crew: the standby and GO words each station's phone shows"));
+    connect(crewCalls, &QAction::triggered, this, [this]() { CrewCallsWindow::open(m_doc, this); });
     /* Effects live in Build ▸ Effects (Q68); no Window item for them, which
        only jumped to that tab (Q97). */
     EffectDesigner::plugIntoWorkbench();

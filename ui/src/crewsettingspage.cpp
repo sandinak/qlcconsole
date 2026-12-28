@@ -57,7 +57,7 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
 
     QVBoxLayout *root = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Crew stations: the house curtain, the house lights, a follow spot, the fly rail. "
-                                  "Give a cue a call for a station (the cue's Calls… in the Show Tree) and the "
+                                  "Give a cue a call for a station (Window ▸ Crew Calls) and the "
                                   "station's phone shows its standby as the cue comes up, a Standing by button "
                                   "you see on the Run tab, and the GO when it fires. A call never holds GO. "
                                   "Saved with the show."), this);

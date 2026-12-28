@@ -79,6 +79,9 @@ private slots:
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();
     void theRigOverviewOpensWithoutTakingYouToTheStudio();
+    /** "we should have a window or menu item for calls if we're gonna manage
+     *  them": Window ▸ Crew Calls…, at every level, from any tab. */
+    void theWindowMenuOpensCrewCalls();
     void noTwoApplicationShortcutsShareAKey();
     /* P7: the Run tab -- the full-screen cue runner (⇧⌘9 in qlcconsole). */
     void theRunTabIsTheCueRunner();
