@@ -536,7 +536,12 @@ void AppViews_Test::theWindowMenuListsTheFixtureEditorsDefinitions()
 {
     /* The editor's end runs on a thread of its own here, as it is a program
        of its own there: the menu waits for its answer. */
-    const QString name = QStringLiteral("qlc-appviews-%1").arg(QCoreApplication::applicationPid());
+    QString name = QStringLiteral("qlc-appviews-%1").arg(QCoreApplication::applicationPid());
+#ifndef Q_OS_WIN
+    // A short absolute path: the gate gives each test a long TMPDIR, too
+    // long for a Unix socket.
+    name.prepend(QStringLiteral("/tmp/"));
+#endif
     FixtureEditorLink::setServerName(name);
     auto realAgain = qScopeGuard([]() { FixtureEditorLink::setServerName(QString()); });
 
