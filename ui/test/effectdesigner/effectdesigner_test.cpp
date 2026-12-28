@@ -737,16 +737,20 @@ void EffectDesigner_Test::theDesignerHasRoomInTheShowTree()
         QVERIFY(ed != nullptr && column != nullptr);
         auto roomy = [&]() {
             return ed->width() >= Workbench::kDesignerWants
-                   && (!column->isVisible() || column->width() <= column->minimumSizeHint().width() + 1);
+                   && (!column->isVisible() || column->width() <= qMax(Workbench::kLayersWant, column->minimumSizeHint().width()) + 1);
         };
-        QTRY_VERIFY2(roomy(), qPrintable(QStringLiteral("window %1: the designer has %2 px of the Workbench's %3, "
-                                                        "the layers column %4 (floor %5)")
-                                             .arg(wide).arg(ed->width()).arg(bench->width())
+        // From the first moment, and through everything that arrives after it
+        // (what plays is named, the effects are listed): it never shrinks back.
+        for (int i = 0; i < 25; ++i)
+        {
+            QApplication::processEvents();
+            QVERIFY2(roomy(), qPrintable(QStringLiteral("window %1, look %2: the designer has %3 px of the "
+                                                        "Workbench's %4, the layers column %5 (floor %6)")
+                                             .arg(wide).arg(i).arg(ed->width()).arg(bench->width())
                                              .arg(column->isVisible() ? column->width() : 0)
                                              .arg(column->minimumSizeHint().width())));
-        // ... and it stays so.
-        QTest::qWait(100);
-        QVERIFY2(roomy(), qPrintable(QStringLiteral("window %1: %2 px").arg(wide).arg(ed->width())));
+            QTest::qWait(20);
+        }
     }
 }
 

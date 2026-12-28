@@ -282,6 +282,9 @@ public:
     /** The width a docked effect designer wants (px): the layers column steps
      *  aside when it would leave less (columnFloor in fitDesigner()). */
     static constexpr int kDesignerWants = 560;
+    /** What the layers column is given beside it, at least (px): room for its
+     *  header's lines whatever they say just now. */
+    static constexpr int kLayersWant = 480;
     /** A designer is the editor pane: Build's add-bar fit leaves the split alone. */
     bool designerHasTheWidth() const { return m_designing; }
     QWidget *effectPane() const
@@ -585,6 +588,7 @@ private:
     bool m_benchPane = false;
     QList<int> m_splitBeforeDesign;     // the split to give back when the designer leaves
     bool m_designing = false;           // a designer is the editor pane (fitDesigner())
+    int m_designFloor = 0;              // the column's floor for this designer: only ever grows
     bool m_refitQueued = false;         // fitDesigner() is asked for once the column has laid out
     bool m_designDragged = false;       // the person moved the handle meanwhile: theirs, kept
     /** The layers row the pane's designer belongs to (ProgrammingOutline's
