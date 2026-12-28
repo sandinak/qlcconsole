@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
+#include <algorithm>
 #include <cmath>
 #include <ctime>
 #include <functional>
@@ -1493,6 +1494,57 @@ void SpreadEffects_Test::lightningSpreadBurstsOutAndFlickersOut()
     }
 }
 
+void SpreadEffects_Test::lightningSpreadBurstIsTheSameHoweverTimeRuns()
+{
+    EffectScript ls;
+    QVERIFY(ls.load(kScripts + "lightning-spread.js"));
+
+    // Every kind of head it tells apart, 0 to 5 m from the point.
+    const QList<QVariantMap> kinds = { { { "hasRGB", true }, { "hasDimmer", true } },
+                                       { { "hasRGB", true }, { "heads", 64 } },
+                                       { { "hasDimmer", true }, { "headRGB", false } },
+                                       { { "switches", true }, { "hasDimmer", true } } };
+    QList<QVariantMap> rig;
+    for (int i = 0; i < 24; ++i)
+    {
+        QVariantMap head = kinds.at(i % kinds.size());
+        head.insert("fromTarget", i * 5.0 / 23);
+        rig << head;
+    }
+    // _placesBuilt, as the host says it: the heads stand still, keep what goes with that.
+    const QVariantMap inputs = { { "_fromTargetFar", 5.0 }, { "_placesBuilt", 1 } };
+    const QVariantMap set = { { "mode", 0 }, { "spreadTime", 1.0 }, { "edge", 0.4 }, { "decay", 2.0 },
+                              { "strikes", 4 }, { "seed", 7 } };
+    const QList<QColor> look = { QColor(255, 40, 0) };
+
+    // On tick by tick, a jump ahead, back to the middle, and round again.
+    QList<double> times;
+    for (int k = 0; k <= 175; ++k)
+        times << k * 0.02;
+    times << 0.5 << 0.52 << 2.4 << 2.42 << 1.1 << 1.12;
+    for (int k = 0; k <= 60; ++k)
+        times << k * 0.05;
+
+    ScriptRun kept(ls, rig, inputs, set, look);
+    int dark = 0, litHeads = 0, nothing = 0;
+    for (double t : std::as_const(times))
+    {
+        const QList<QVariantMap> f = kept.at(t);
+        const QList<QVariantMap> alone = ScriptRun(ls, rig, inputs, set, look).at(t);
+        for (int h = 0; h < rig.size(); ++h)
+        {
+            QVERIFY2(f.at(h) == alone.at(h), qPrintable(QString("head %1 at %2 s: level %3, alone %4").arg(h).arg(t)
+                                                            .arg(levelOf(f.at(h))).arg(levelOf(alone.at(h)))));
+            const double lv = levelOf(f.at(h));
+            ++(lv < 0 ? nothing : lv > 0 ? litHeads : dark);
+        }
+    }
+    // It went through all it keeps: not hit or out, dark between strikes.
+    QVERIFY(nothing > 500);
+    QVERIFY(dark > 500);
+    QVERIFY(litHeads > 500);
+}
+
 void SpreadEffects_Test::lightningSpreadStrikesWhiteHotWithABlueEdge()
 {
     EffectScript ls;
@@ -1884,11 +1936,12 @@ void SpreadEffects_Test::theStepBarsTickCost()
         qint64 fromMs = 0;
         QJSValue fixtures, inputs, palettes, params, state, data;
     };
-    // The whole host tick, per tick, over @p n ticks from the rig's clock.
-    auto timeTick = [](Rig &r, int n) {
+    // The whole host tick, per tick, over @p n ticks, @p from ticks into the
+    // rig's clock.
+    auto timeTick = [](Rig &r, int n, int from = 0) {
         QElapsedTimer t;
         t.start();
-        for (int i = 1; i <= n; ++i)
+        for (int i = from + 1; i <= from + n; ++i)
         {
             r.inst->setOffStageClock(r.fromMs + i * 20);
             r.inst->runTick();
@@ -1896,10 +1949,10 @@ void SpreadEffects_Test::theStepBarsTickCost()
         return double(t.nsecsElapsed()) / 1e6 / n;
     };
     // The script alone, per tick, over the same ticks.
-    auto timeScript = [](Rig &r, int n) {
+    auto timeScript = [](Rig &r, int n, int from = 0) {
         QElapsedTimer t;
         t.start();
-        for (int i = 1; i <= n; ++i)
+        for (int i = from + 1; i <= from + n; ++i)
         {
             r.inputs.setProperty("_time", double(r.fromMs + i * 20) / 1000.0);
             r.inst->m_script.callTick(r.fixtures, r.inputs, r.palettes, r.params, r.state, r.data);
@@ -2003,45 +2056,56 @@ void SpreadEffects_Test::theStepBarsTickCost()
     // Lightning Spread (bursting or generating) and Mirror Ball cost no
     // more than twice what Fire Spread does as it spreads, its script or
     // the whole tick.
-    /* The comparison. One timing of each, taken once, is at the mercy of
-       whatever else a shared runner does in those milliseconds (Windows CI
-       read Lightning at 4.65 ms against Fire's 1.98 ms, twice, on a script
-       that costs about the same). So each is timed again in rounds that go
-       Fire, Lightning burst, Lightning generator, Fire ... -- a slow patch
-       hits all three -- over the very same ticks (the scripts are seeded
-       hashes of the clock, so a round does the same work as the last), and
-       the least of the rounds is read: that is the cost with the machine
-       out of the way, and a script that really costs more than twice
-       Fire's costs more in every round. */
-    const int rounds = 5;
-    struct Best { double scriptMs = 1e9, tickMs = 1e9; };
-    Best fireBest, burstBest, genBest, ballBest;
-    const std::shared_ptr<Rig> order[] = { fireRig, burstRig, genRig, ballRig };
-    Best *bests[] = { &fireBest, &burstBest, &genBest, &ballBest };
+    /* The comparison. What else the machine does lands on whichever is being
+       timed: read as the least of five long rounds each, Lightning came out
+       at 2.3 to 2.7 times Fire's now and then, on Windows CI and with
+       another job beside it on Linux. So they take turns, a few ticks each,
+       playing on from where they were. Each turn is read against the Fire
+       Spread turn just before it, as loaded as it was, and the middle one
+       of all those ratios counts. */
+    const int slice = qMax(1, ticks / 5), rounds = 5 * ticks / slice;
+    const struct { const char *what; Rig *rig; } others[] = { { "Lightning Spread, bursting", burstRig.get() },
+                                                              { "Lightning Spread, generator", genRig.get() },
+                                                              { "Mirror Ball, turning", ballRig.get() } };
+    QVector<double> fireScript, fireTick, script[3], tick[3], scriptRatio[3], tickRatio[3];
     for (int round = 0; round < rounds; ++round)
-        for (int k = 0; k < 4; ++k)
-        {
-            bests[k]->scriptMs = qMin(bests[k]->scriptMs, timeScript(*order[k], ticks));
-            bests[k]->tickMs = qMin(bests[k]->tickMs, timeTick(*order[k], ticks));
-        }
-    qInfo().noquote() << QString("least of %1 interleaved rounds: Fire Spread script %2 ms tick %3 ms;"
-                                 " Lightning bursting script %4 ms tick %5 ms; generator script %6 ms tick %7 ms;"
-                                 " Mirror Ball script %8 ms tick %9 ms")
-                             .arg(rounds).arg(fireBest.scriptMs, 0, 'f', 2).arg(fireBest.tickMs, 0, 'f', 2)
-                             .arg(burstBest.scriptMs, 0, 'f', 2).arg(burstBest.tickMs, 0, 'f', 2)
-                             .arg(genBest.scriptMs, 0, 'f', 2).arg(genBest.tickMs, 0, 'f', 2)
-                             .arg(ballBest.scriptMs, 0, 'f', 2).arg(ballBest.tickMs, 0, 'f', 2);
-    const struct { const char *what; Best b; } lightning[] = { { "Lightning Spread, bursting", burstBest },
-                                                              { "Lightning Spread, generator", genBest },
-                                                              { "Mirror Ball, turning", ballBest } };
-    for (const auto &l : lightning)
     {
-        QVERIFY2(l.b.scriptMs <= 2.0 * fireBest.scriptMs + 0.5,
-                 qPrintable(QString("%1: script %2 ms, Fire Spread's %3 ms (least of %4 rounds)")
-                                .arg(l.what).arg(l.b.scriptMs).arg(fireBest.scriptMs).arg(rounds)));
-        QVERIFY2(l.b.tickMs <= 2.0 * fireBest.tickMs + 0.5,
-                 qPrintable(QString("%1: tick %2 ms, Fire Spread's %3 ms (least of %4 rounds)")
-                                .arg(l.what).arg(l.b.tickMs).arg(fireBest.tickMs).arg(rounds)));
+        const int from = ticks + round * slice;     // past the ticks timed above
+        fireScript << timeScript(*fireRig, slice, from);
+        for (int k = 0; k < 3; ++k)
+        {
+            script[k] << timeScript(*others[k].rig, slice, from);
+            scriptRatio[k] << script[k].last() / fireScript.last();
+        }
+        fireTick << timeTick(*fireRig, slice, from);
+        for (int k = 0; k < 3; ++k)
+        {
+            tick[k] << timeTick(*others[k].rig, slice, from);
+            tickRatio[k] << tick[k].last() / fireTick.last();
+        }
+    }
+    auto middle = [](QVector<double> v) {
+        std::sort(v.begin(), v.end());
+        return v.at(v.size() / 2);
+    };
+    QStringList ratios{ QString("%1 turns of %2 ticks, the middle one: Fire Spread script %3 ms, tick %4 ms")
+                            .arg(rounds).arg(slice).arg(middle(fireScript), 0, 'f', 2).arg(middle(fireTick), 0, 'f', 2) };
+    for (int k = 0; k < 3; ++k)
+        ratios << QString("%1 script %2 ms (%3 x), tick %4 ms (%5 x)").arg(others[k].what)
+                      .arg(middle(script[k]), 0, 'f', 2).arg(middle(scriptRatio[k]), 0, 'f', 2)
+                      .arg(middle(tick[k]), 0, 'f', 2).arg(middle(tickRatio[k]), 0, 'f', 2);
+    const QString said = ratios.join("; ");
+    qInfo().noquote() << said;
+    /* Read on 2026-12-27 (Release, Linux), quiet and with two busy loops a
+       core alike: Lightning's burst 1.1 to 1.2 x in its script and 1.35 to
+       1.45 x in its tick, Mirror Ball 1.0 and 1.25 x, the generator under
+       1.1 x. Twice leaves room for another machine and still catches the
+       burst as it was before it kept what a head shows between its strikes:
+       2.2 to 2.5 x. */
+    for (int k = 0; k < 3; ++k)
+    {
+        QVERIFY2(middle(scriptRatio[k]) <= 2.0, qPrintable(QString("%1's script: %2").arg(others[k].what, said)));
+        QVERIFY2(middle(tickRatio[k]) <= 2.0, qPrintable(QString("%1's tick: %2").arg(others[k].what, said)));
     }
     // The numbers, brought back from the pool (check-all.sh --shots).
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
