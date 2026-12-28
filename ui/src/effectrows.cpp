@@ -255,7 +255,7 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
            say that, not only what they lack. Only where moving is all it
            does; one that also fades or colours them still does that. */
         QString what;
-        if (fixed)      // Catch: what can point is what it catches
+        if (fixed)          // Catch: what can point is what it catches
             what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
         else if (attr == KeyPosition && !spins && !runs.isEmpty())
         {
