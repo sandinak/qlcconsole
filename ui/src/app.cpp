@@ -2043,6 +2043,14 @@ void App::initDoc()
     connect(m_doc, &Doc::fixtureRemoved, fixtureReadiness, recheckFixtures);
     connect(m_doc, &Doc::fixtureChanged, fixtureReadiness, recheckFixtures);
     connect(m_doc, &Doc::loaded, fixtureReadiness, recheckFixtures);
+    /* And after a change to where a universe goes, made anywhere: an output
+       given on Connections ▸ Devices left "1 universe with fixtures but no
+       output" up until a fixture changed. */
+    InputOutputMap *patch = m_doc->inputOutputMap();
+    connect(patch, &InputOutputMap::outputPatchChanged, fixtureReadiness, recheckFixtures);
+    connect(patch, &InputOutputMap::offlinePatchesChanged, fixtureReadiness, recheckFixtures);
+    connect(patch, &InputOutputMap::universeAdded, fixtureReadiness, recheckFixtures);
+    connect(patch, &InputOutputMap::universeRemoved, fixtureReadiness, recheckFixtures);
 
     /* A light buried in the stage (FIX-15): re-read a moment after any edit
        (a deck moved, a light dragged), never per frame. */

@@ -58,6 +58,10 @@
 #include "showreview.h"
 #include "surfaceautopatch.h"
 #include "showoperate.h"
+#include "lastlookeffect.h"
+#include "showfunction.h"
+#include "track.h"
+#include "show.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
 #include "hazardfastpath.h"
@@ -588,6 +592,42 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     // Armed again: nothing until a cue sets it.
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
     tick(5);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A timeline ends on a cue with the hazer on, armed (only a cue list's own
+   run fires one, so it is off): Hold at end keeps the wash up, and never
+   lets the hazer out. */
+void HazardArming_Test::holdAtEndNeverHoldsAHazard()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track();
+    show->addTrack(track);
+    ShowFunction *item = track->createShowFunction(m_chaser->id());
+    item->setStartTime(0);
+    item->setDuration(600000);
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->lastLookEnabled());
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    // The show's clock steps its list: from the end of the first cue to the blast.
+    show->start(m_doc->masterTimer(), FunctionParent::master(), Chaser::UntimedCueMs - 100);
+    tick(3);
+    waitForCheck();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 1);
+    QCOMPARE(at("Stage wash"), 128);
+    QCOMPARE(at("Hazer"), 0);
+    show->stop(FunctionParent::master());
+    tick(4);
+    waitForCheck();
+    QVERIFY(!m_chaser->isRunning());
+    QVERIFY(m_doc->outputRuleKeeper()->hazardsArmed());
+    QCOMPARE(at("Stage wash"), 128);        // held
+    QVERIFY(m_doc->lastLook()->isActive());
     QCOMPARE(at("Hazer"), 0);
     m_doc->setMode(Doc::Design);
 }

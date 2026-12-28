@@ -412,6 +412,7 @@ private slots:
     /** Armed, a Running hazard is on from its cue and stays on across
      *  cues; the Kill turns it off the same frame and disarms. */
     void armedRunningStaysOnUntilKill();
+    void holdAtEndNeverHoldsAHazard();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
     /** The Simple Desk at 0 on a hazard's channel: off the same frame,

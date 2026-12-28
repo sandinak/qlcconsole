@@ -878,6 +878,8 @@ bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
     const bool opened = io.finish();
     if (isFeedback && done)
         emit feedbackPatchChanged(universe);
+    else if (done)
+        emit outputPatchChanged(universe);
     return opened && done;
 }
 

@@ -488,6 +488,16 @@ QByteArray sends(Doc *doc, const QString &fixture, int n = 3)
     return QByteArray();
 }
 
+/* Until the show's timer has ticked twice from now -- once whole -- and what
+   it started and stopped by then has been told here. */
+bool ticked(Doc *doc)
+{
+    int ticks = 0;
+    QObject here;
+    QObject::connect(doc->masterTimer(), &MasterTimer::tickReady, &here, [&ticks]() { ++ticks; });
+    return QTest::qWaitFor([&ticks]() { return ticks >= 2; }, kRigWait);
+}
+
 /* The effects' time by hand while the app itself runs on: GitHub's coverage
    run left so long between two looks that a wave dimming as it should had
    fallen as far as one cut off (2026-12-25). */
@@ -515,16 +525,18 @@ public:
         settle();
         QMetaObject::invokeMethod(m_doc->effectScriptRunner(), "slotTick", Qt::DirectConnection);
     }
-    /** Until what the effects show now has gone out: the tick and the frame
-     *  under way may still have the one before. */
+    /** Until what the effects show now has gone out: a whole tick of the
+     *  timer takes it, and each universe then has the frames it is behind. */
     bool sent()
     {
-        QHash<const Universe *, quint32> from;
+        if (!ticked(m_doc))
+            return false;
+        QHash<const Universe *, quint32> due;
         for (const Universe *u : m_doc->inputOutputMap()->universes())
-            from.insert(u, u->m_frame);
-        return QTest::qWaitFor([&from]() {
-            for (auto it = from.constBegin(); it != from.constEnd(); ++it)
-                if (it.key()->m_frame - it.value() < 3)
+            due.insert(u, u->m_frame + quint32(u->m_semaphore.available()) + 1);
+        return QTest::qWaitFor([&due]() {
+            for (auto it = due.constBegin(); it != due.constEnd(); ++it)
+                if (qint32(it.key()->m_frame - it.value()) < 0)
                     return false;
             return true;
         }, kRigWait);
@@ -6047,8 +6059,8 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
 
     // Played: the biggest drop of any step's light from one frame of the
     // effect to the next, 20 ms on, in the 0.4 s after an early GO (a wave
-    // that finishes dims little by little; one that is cut goes out at once),
-    // and whether the second cue is the one playing.
+    // that finishes dims little by little; one that is cut goes out at once).
+    // Returns what went wrong before that, or nothing.
     QStringList steps;
     for (FixtureGroup *g : doc->fixtureGroups())
         if (g->name() == QLatin1String("Steps"))
@@ -6063,35 +6075,64 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
             all += sends(doc, name, int(48));
         return all;
     };
-    auto play = [this, doc, &levels, &one](int *fall) {
+    QString two;            // the copy's number: the cue after Wave 1
+    {
+        const auto &list = listNamed(doc, "01-Everybody Scream")->cues;
+        for (int i = 0; i + 1 < list.count(); ++i)
+            if (list.at(i).number == one)
+                two = list.at(i + 1).number;
+    }
+    QVERIFY(!two.isEmpty() && two != one);
+    const quint32 waveId = paletteNamed(doc, "Step Wave")->id();
+    auto play = [this, doc, waveId, &levels, &one, &two](int *fall) -> QString {
         CueRunner *run = runTab(m_app);
         QTreeWidgetItem *row = run == nullptr ? nullptr : runRow(run, one);
         if (row == nullptr)
-            return false;
+            return QStringLiteral("no row for Wave 1 in the Run tab");
         run->cueTree()->scrollToItem(row);
         QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
                           run->cueTree()->visualItemRect(row).center());
         settle(100);
+        // In Design the click shows the cue, its wave with it.
+        if (!ticked(doc)
+            || !QTest::qWaitFor([doc, waveId]() { return doc->effectScriptRunner()->isPlaying(waveId); }, kRigWait))
+            return QStringLiteral("the click didn't show Wave 1's wave");
         HeldShowClock clock(doc);
-        press(run, "crGo");
-        const quint32 wave = paletteNamed(doc, "Step Wave")->id();
-        if (!QTest::qWaitFor([doc, wave]() { return doc->effectScriptRunner()->isPlaying(wave); }, kRigWait))
-            return false;
+        /* GO, until the wave it starts has begun. A fast release build was
+           done with the 3 s below before that: they went to the wave the click
+           showed, and the next GO came before this one's cue (2026-12-27). */
+        auto go = [doc, waveId, run, &clock](const QString &number) {
+            bool begun = false;
+            QObject here;
+            auto started = [doc, waveId, &begun](quint32 id) {
+                const Scene *scene = qobject_cast<const Scene *>(doc->function(id));
+                begun = begun || (scene != nullptr && scene->palettes().contains(waveId));
+            };
+            connect(doc->masterTimer(), &MasterTimer::functionStarted, &here, started);
+            connect(doc->masterTimer(), &MasterTimer::functionStartedAgain, &here, started);
+            press(run, "crGo");
+            return QTest::qWaitFor([&begun, run, &number]() { return begun && run->nowText().contains(number); },
+                                   kRigWait)
+                   && clock.sent();
+        };
+        if (!go(one))
+            return QStringLiteral("Wave 1 didn't begin on its GO: %1").arg(run->nowText());
         for (int ms = 0; ms < 3000; ms += 20)
             clock.step();
         if (!clock.sent())
-            return false;
+            return QStringLiteral("no DMX went out");
         QByteArray last = levels();
         int top = 0;
         for (char level : std::as_const(last))
             top = qMax(top, int(uchar(level)));
-        press(run, "crGo");
+        if (!go(two))
+            return QStringLiteral("the early GO didn't start the next cue: %1").arg(run->nowText());
         *fall = 0;
         for (int ms = 0; ms < 400; ms += 20)
         {
             clock.step();
             if (!clock.sent())
-                return false;
+                return QStringLiteral("no DMX went out after the early GO");
             const QByteArray now = levels();
             for (int i = 0; i < now.size(); ++i)
                 *fall = qMax(*fall, int(uchar(last.at(i))) - int(uchar(now.at(i))));
@@ -6099,13 +6140,14 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
         }
         qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest drop at once" << *fall
                           << "| now" << run->nowText();
-        const bool second = run->nowText().contains(QStringLiteral("Wave 1")) && !run->nowText().contains(one);
         press(run, "crStop");
         QTest::qWait(500);
-        return top > 150 && second;
+        return top > 150 ? QString() : QStringLiteral("the wave only reached %1 in 3 s").arg(top);
     };
+    QString wrong;
     int finished = 0, cut = 0;
-    QVERIFY(play(&finished));
+    wrong = play(&finished);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
 
     // Start over: the other setting, kept with Update.
     m_app->m_tab->setCurrentWidget(view);
@@ -6118,7 +6160,8 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     early->setCurrentIndex(early->findText(QStringLiteral("Start over")));
     QVERIFY(update());
     leave();
-    QVERIFY(play(&cut));
+    wrong = play(&cut);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     QVERIFY2(finished < 90, qPrintable(QStringLiteral("the first wave fell by %1").arg(finished)));
     QVERIFY2(cut > 150, qPrintable(QStringLiteral("Start over only fell by %1").arg(cut)));
     doc->resetModified();
@@ -6395,8 +6438,25 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
     qInfo().noquote() << "[2.7] after GO:" << run->nowText() << "| sub next" << run->findChild<QWidget *>("crSubNext")
                       << "| lantern" << channelValue(doc, "Lantern 1", "Master Dimmer");
     QCOMPARE(channelValue(doc, "Lantern 1", "Master Dimmer"), 0);
+    /* The stomp is only up for half a second, and a busy machine (the
+       coverage run) can leave this thread that long between two looks: the
+       lantern's highest level sent is written down as it goes out. */
+    QObject watch;
+    auto peak = std::make_shared<std::atomic<int>>(-1);
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("Lantern 1"))
+            for (quint32 c = 0; c < fx->channels(); ++c)
+                if (fx->channel(c)->name() == QLatin1String("Master Dimmer"))
+                {
+                    const int address = int(fx->address() + c);
+                    connect(doc->inputOutputMap()->universes().at(int(fx->universe())), &Universe::universeWritten, &watch,
+                            [peak, address](quint32, const QByteArray &data) {
+                                if (address < data.size() && uchar(data.at(address)) > peak->load())
+                                    peak->store(uchar(data.at(address)));
+                            }, Qt::DirectConnection);
+                }
     press(run, "crSubGo");
-    QTRY_COMPARE_WITH_TIMEOUT(channelValue(doc, "Lantern 1", "Master Dimmer"), 255, kRigWait);
+    QTRY_COMPARE_WITH_TIMEOUT(peak->load(), 255, kRigWait);
     waitUntil([run]() { return run->nowText().contains(QStringLiteral("Stomp")); }, 400);
     qInfo().noquote() << "[2.7] after Sub GO:" << run->nowText();
     if (!dir.isEmpty())

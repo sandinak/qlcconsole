@@ -101,9 +101,9 @@ copies** shows them too, with the same choices, for when you know better.
     it syncs.
   - **Replace the link with a file of its own** — only this computer
     changes; the original is left as it was. Undo makes it a link again.
-- **Copies left behind in the QLC+ folder.** A link edited in qlcconsole
-  becomes a file of its own, and the synced original stays old for every
-  other computer still linking to it. Those originals are listed too ("in
+- **Copies left behind in the QLC+ folder.** Up to 0.6, a link edited in
+  qlcconsole became a file of its own, and the synced original stayed old
+  for every other computer still linking to it (0.7 saves to the original). Those originals are listed too ("in
   the QLC+ folder, not linked"), and updating one fixes it there.
 - **Included files are never written.** A link that leads into the app's
   own definitions is replaced with a file of its own instead.

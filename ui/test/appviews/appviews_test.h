@@ -249,6 +249,7 @@ private slots:
      *  only", never red; red "Not ready" for a real problem once a universe
      *  has an output. */
     void theReadinessChipIsGreyWithNoOutputs();
+    void anOutputGivenInConnectionsClearsTheFooter();
     /** Q92: GO in Design offers Operate once a session, in the notice bar. */
     void goInDesignOffersOperateOnce();
     /** Q92: ...and GO in Design still plays: the list runs, its first

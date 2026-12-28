@@ -53,6 +53,7 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QScopeGuard>
+#include <QInputDialog>
 #include <QTimer>
 #include <QMessageBox>
 #include "showfeatures.h"
@@ -137,6 +138,7 @@
 #include "showlevel.h"
 #include "addfixture.h"
 #include "inputoutputmanager.h"
+#include "connectionstree.h"
 #include "timecodesource.h"
 #include "pmjoverlay.h"
 #include "controlmap.h"
@@ -6743,6 +6745,61 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     QVERIFY(m_app->rigHasOutputs() == false);
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
 
+    m_app->clearDocument();
+    stub->m_openOutputs.clear();
+}
+
+/* An output given on Connections ▸ Devices, not on the old Universes page:
+   "1 universe with fixtures but no output" stayed up until a fixture changed. */
+void AppViews_Test::anOutputGivenInConnectionsClearsTheFooter()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
+    stubDir.setFilter(QDir::Files);
+    stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    IOPluginCache *cache = doc->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr)
+        cache->load(stubDir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    while (iom->universesCount() < 2)
+        QVERIFY(iom->addUniverse());
+    // Universe 2 has an output, so this is a rig and universe 1 a problem.
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+    auto noOutput = []() {
+        for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
+            if (e.key == QLatin1String("universes.nooutput"))
+                return true;
+        return false;
+    };
+    Fixture *fx = new Fixture(doc);
+    fx->setChannels(4);
+    fx->setUniverse(0);
+    fx->setAddress(0);
+    QVERIFY(doc->addFixture(fx));
+    QTRY_VERIFY(noOutput());
+
+    // Devices: the interface's line, patched to universe 1 (the one it offers first).
+    ConnectionsTree tree(doc);
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, []() {
+        if (QInputDialog *box = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+            box->accept();
+    });
+    answer.start(20);
+    tree.patchUniverseTo(stub->name(), 0, true);
+    answer.stop();
+    QCOMPARE(iom->outputPatchesCount(0), 1);
+    QTRY_VERIFY2(!noOutput(), "still \"no output\" after universe 1 got one");
+
+    // Taken away again, it says so.
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
+    QTRY_VERIFY(noOutput());
+
+    // Outputs outlive a new show: the next test starts with none.
+    QVERIFY(iom->setOutputPatch(1, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
     m_app->clearDocument();
     stub->m_openOutputs.clear();
 }

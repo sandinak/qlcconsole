@@ -1251,9 +1251,12 @@ void Doc::setLastLookEnabled(bool enable)
 // Recursively collect the fixture IDs a function ultimately drives. Leaf types
 // (Scene/EFX/RGBMatrix) report fixtures via components(); container types
 // (Chaser/Sequence/Collection/Show) report member function IDs, recursed into.
+// With @p looks, also what a scene's looks write through its groups and
+// fixtures (a Show Tree layer), which components() doesn't list.
 static void collectFunctionFixtures(const Doc *doc, quint32 fid,
                                     QSet<quint32> &fixtures,
-                                    QSet<quint32> &visited, int depth)
+                                    QSet<quint32> &visited, int depth,
+                                    bool looks = false)
 {
     if (depth > 8 || doc == NULL || visited.contains(fid))
         return;
@@ -1270,13 +1273,22 @@ static void collectFunctionFixtures(const Doc *doc, quint32 fid,
         case Function::RGBMatrixType:
             foreach (quint32 fxi, f->components())
                 fixtures.insert(fxi);
+            if (looks && f->type() == Function::SceneType)
+            {
+                const Scene *scene = static_cast<const Scene *>(f);
+                foreach (quint32 paletteId, scene->palettes())
+                {
+                    foreach (quint32 fxi, scene->writtenFixtures(paletteId))
+                        fixtures.insert(fxi);
+                }
+            }
             break;
         case Function::ChaserType:
         case Function::SequenceType:
         case Function::CollectionType:
         case Function::ShowType:
             foreach (quint32 mid, f->components())
-                collectFunctionFixtures(doc, mid, fixtures, visited, depth + 1);
+                collectFunctionFixtures(doc, mid, fixtures, visited, depth + 1, looks);
             break;
         default:
             break;
@@ -1288,6 +1300,15 @@ QList<quint32> Doc::functionFixtures(quint32 fid) const
     QSet<quint32> fixtures;
     QSet<quint32> visited;
     collectFunctionFixtures(this, fid, fixtures, visited, 0);
+    return fixtures.values();
+}
+
+// functionFixtures() and the lights the function's looks write.
+static QList<quint32> fixturesWithLooks(const Doc *doc, quint32 fid)
+{
+    QSet<quint32> fixtures;
+    QSet<quint32> visited;
+    collectFunctionFixtures(doc, fid, fixtures, visited, 0, true);
     return fixtures.values();
 }
 
@@ -1337,7 +1358,7 @@ void Doc::captureLastLook(quint32 fid, const QList<Universe*> &universes,
         return;
 
     QList<LastLookEffect::ChannelHold> holds;
-    foreach (quint32 fxiId, functionFixtures(fid))
+    foreach (quint32 fxiId, fixturesWithLooks(this, fid))
     {
         if (only != NULL && !only->contains(fxiId))
             continue;
@@ -1381,16 +1402,15 @@ void Doc::slotClearLastLookOnStart(quint32 fid)
     // holding. A full new state covering every held fixture clears it entirely.
     if (m_lastLook == NULL || !m_lastLook->isActive())
         return;
-    QList<quint32> drives = functionFixtures(fid);
     /* A scene of looks (a Show Tree layer) drives its groups' fixtures, which
-       functionFixtures() doesn't list. Only the scene that started: a cue
-       list drives the cue it plays, not all of them, and each of the cue's
-       scenes says so itself. */
-    if (const Scene *scene = qobject_cast<const Scene *>(function(fid)))
-    {
-        foreach (quint32 paletteId, scene->palettes())
-            drives << scene->writtenFixtures(paletteId);
-    }
+       functionFixtures() doesn't list, and a timeline all of its scenes', so
+       one started again does not leave its own end held. Not a cue list or a
+       cue: a list drives the cue it plays, not all of them, and each of the
+       cue's scenes says so itself. */
+    const Function *started = function(fid);
+    const bool looks = started != NULL && (started->type() == Function::SceneType
+                                           || started->type() == Function::ShowType);
+    const QList<quint32> drives = looks ? fixturesWithLooks(this, fid) : functionFixtures(fid);
     m_lastLook->releaseFixtures(drives);
 }
 
