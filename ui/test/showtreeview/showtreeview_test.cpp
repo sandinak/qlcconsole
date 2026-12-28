@@ -5588,9 +5588,11 @@ void ShowTreeView_Test::planViewOfAStoredPosition()
     QCOMPARE(plan->beams().last().colour, LineFormation::groupColour(1));
     QLabel *lands = view.findChild<QLabel *>("stPositionLanding");
     QVERIFY(lands != nullptr);
-    QVERIFY2(lands->text().startsWith("UST-0"), qPrintable(lands->text()));
-    QVERIFY2(lands->text().contains(plan->formation().landingSummary()), qPrintable(lands->text()));
-    QVERIFY(!plan->formation().landingSummary().isEmpty());
+    // Only where they land: the value's name is on the row above.
+    QVERIFY2(!lands->text().contains("UST-0"), qPrintable(lands->text()));
+    const QString summary = plan->formation().landingSummary();
+    QVERIFY(!summary.isEmpty());
+    QCOMPARE(lands->text(), summary.at(0).toUpper() + summary.mid(1));
     plan->resize(320, 200);
     QVERIFY(!plan->grab().isNull());
     // It pops out like a line aim's.
@@ -5598,6 +5600,21 @@ void ShowTreeView_Test::planViewOfAStoredPosition()
     QVERIFY(view.linePlanWindow() != nullptr);
     QCOMPARE(view.linePlanWindow()->plan()->beams().count(), 4);
     view.linePlanWindow()->close();
+
+    // A position with no pan or tilt in it: one line says so, with no empty
+    // plan pushing the rows below off the page.
+    QLCPalette *none = new QLCPalette(QLCPalette::PanTilt, m_doc);
+    none->setName("Nothing stored");
+    QVERIFY(m_doc->addPalette(none));
+    const quint32 c2 = st->addCue(list, -1, "Empty");
+    const quint32 l2 = st->addLayer(c2, t);
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(none->id())));
+    QVERIFY(view.selectNode(l2, c2));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    lands = view.findChild<QLabel *>("stPositionLanding");
+    QVERIFY(lands != nullptr);
+    QCOMPARE(lands->text(), QString("No light here has a stored pan or tilt to show."));
+    QVERIFY(view.linePlan() == nullptr);
 }
 
 /* D19 / open 14: the plan view under a line aim's order strip -- the line
