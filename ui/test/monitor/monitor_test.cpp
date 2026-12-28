@@ -73,6 +73,7 @@
 #include <QThread>
 #include "monitorimageitem.h"
 #include "showtreecontroller.h"
+#include "fixturecard.h"
 #include "fixturegroup.h"
 
 #include <QFormLayout>
@@ -8811,11 +8812,14 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QVERIFY(panel.m_tree->currentItem() == rowFor(QStringLiteral("fixture"), spot->id()));
         }
 
-        // Laid out the same way every time: the plot's own on top, then the
-        // fixture's own menu, its editor first, and taking it off the plot last.
+        // Laid out the same way every time: what the light is, the plot's own,
+        // then the fixture's own menu, its editor first, and taking it off the
+        // plot last.
         auto kindStart = [](QMenu *m) {
             const QList<QAction *> acts = m->actions();
-            for (int i = 0; i + 1 < acts.size(); ++i)
+            if (acts.size() < 2 || acts.at(0)->objectName() != FixtureCard::objectNameOf() || !acts.at(1)->isSeparator())
+                return QStringLiteral("no details of the light on top");
+            for (int i = 2; i + 1 < acts.size(); ++i)
                 if (acts.at(i)->isSeparator())
                     return acts.at(i + 1)->text();
             return QString();

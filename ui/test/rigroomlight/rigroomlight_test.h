@@ -57,6 +57,7 @@ private slots:
     /** The whole rig selected: no name is written over another (as painted,
      *  checked against every name the view wanted to write). */
     void selectedNamesNeverOverlap();
+    void aSelectedNameIsLargeAndBesideItsLight();
     /** Work light, House and Dim as before: a clashing mover's edges and
      *  aim stub in the warning red at every level, a selected strip in the
      *  mint at Dim and above (not in a Blackout). */

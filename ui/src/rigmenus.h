@@ -176,6 +176,9 @@ public:
     enum Whose { Picked, OneGroups, SeveralGroups };
     static QString title(int count, Whose whose = Picked);
     static QString propertiesText(int count);
+    /** What the lights are: "Chauvet Rogue R2, 24 channels", or "2 types:
+     *  4 Rogue R2, 2 PAR". */
+    static QString whatText(const Doc *doc, const QList<quint32> &fixtures);
     /** Another mode or model for these lights, in this show. */
     static QString modeText();
     /** The model's own file, in the Fixture Editor. */

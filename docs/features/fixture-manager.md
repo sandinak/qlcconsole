@@ -2253,6 +2253,14 @@ the Head Layout grid (these two list lights only):
 | Name | **Rename** (one light) | **Rename** (one group) |
 | Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
 
+Over it all, a light's menu says what the light is: its name, model and mode,
+**DMX** (universe and channels), **Output** (where that universe goes),
+**Owner** (tour, house or rental, and the group that says so), **Mounted on**
+with its height, and **Groups**; then its unit number, channel, purpose and
+behaviour, when it has them. What needs doing is in amber: not patched, an
+address another fixture has, or a universe that goes nowhere yet. With several
+lights picked it adds them up: their names, channels, owners and places.
+
 The words follow what is selected: one light reads **Fixture**, several
 **6 Fixtures**, several groups **3 Groups** and **Their 30 Fixtures**.
 

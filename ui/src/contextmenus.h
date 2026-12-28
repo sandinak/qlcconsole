@@ -43,7 +43,9 @@ class FixtureGroup;
 /**
  * One layout for every right-click menu (docs/design/CONTEXT_MENUS.md).
  *
- * A menu is three parts. On top, what only this place offers -- the
+ * A light's menu starts with what the light is (FixtureCard): its name,
+ * DMX, owner and place, to read, not to choose. A menu is then three parts.
+ * On top, what only this place offers -- the
  * context: Set to ▸ on a look row, Mounting && Facing ▸ on the plot, Pin in
  * the Library -- and the list's own view. Then the object's own kind menu,
  * in a fixed order and the same wherever the object is right-clicked: its
@@ -65,6 +67,7 @@ public:
      *  kind block. */
     enum Section
     {
+        Header = 0,     ///< what was right-clicked, in words: read, never chosen
         Place = 1,      ///< what only this place offers -- first
         View,           ///< the list itself (expand, collapse, group by)
         Open,           ///< its own editor; the kind block's first, the default action
@@ -131,7 +134,7 @@ public:
      *  top-level items in Open..Remove, in order -- what must be the same
      *  wherever one kind of object is right-clicked */
     static QStringList kindBlock(const QMenu *menu);
-    /** The texts of @p menu's top-level items in Place and View */
+    /** The texts of @p menu's top-level items in Place and View (not the Header) */
     static QStringList contextItems(const QMenu *menu);
 
 private:

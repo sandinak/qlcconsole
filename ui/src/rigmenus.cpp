@@ -906,21 +906,13 @@ static QLCFixtureDef *sharedDef(const Doc *doc, const QList<quint32> &fixtures)
     return defs.size() == 1 ? *defs.constBegin() : nullptr;
 }
 
-void FixtureMenu::fill(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QString &blocked,
-                           const std::function<void()> &changed, QWidget *parent, bool number)
+QString FixtureMenu::whatText(const Doc *doc, const QList<quint32> &fixtures)
 {
-    if (menu == nullptr || doc == nullptr || fixtures.isEmpty())
-        return;
-    menu->setToolTipsVisible(true);
-    Fixture *first = doc->fixture(fixtures.first());
+    Fixture *first = doc != nullptr && !fixtures.isEmpty() ? doc->fixture(fixtures.first()) : nullptr;
     if (first == nullptr)
-        return;
+        return QString();
     const QSet<QString> types = typesOf(doc, fixtures);
-    const bool oneType = types.size() == 1;
-
-    // What they are, first: the words below are about this.
-    QString what;
-    if (!oneType)
+    if (types.size() > 1)
     {
         // The most of first: "2 types: 4 LM70, 2 PAR".
         QMap<QString, int> counts;
@@ -936,20 +928,32 @@ void FixtureMenu::fill(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, co
             parts << QStringLiteral("%1 %2").arg(counts.value(n)).arg(n);
         if (names.size() > 3)
             parts << tr("and more");
-        what = tr("%1 types: %2").arg(types.size()).arg(parts.join(QStringLiteral(", ")));
+        return tr("%1 types: %2").arg(types.size()).arg(parts.join(QStringLiteral(", ")));
     }
-    else
-    {
-        QSet<quint32> channels;
-        for (quint32 fid : fixtures)
-            if (const Fixture *f = doc->fixture(fid))
-                channels << f->channels();
-        const QString name = typeName(first);
-        what = channels.size() > 1 ? tr("%1, in several modes").arg(name)
-             : first->channels() == 1 ? tr("%1, 1 channel").arg(name)
-                                      : tr("%1, %2 channels").arg(name).arg(first->channels());
-    }
-    QAction *head = menu->addAction(what);
+    QSet<quint32> channels;
+    for (quint32 fid : fixtures)
+        if (const Fixture *f = doc->fixture(fid))
+            channels << f->channels();
+    const QString name = typeName(first);
+    return channels.size() > 1 ? tr("%1, in several modes").arg(name)
+         : first->channels() == 1 ? tr("%1, 1 channel").arg(name)
+                                  : tr("%1, %2 channels").arg(name).arg(first->channels());
+}
+
+void FixtureMenu::fill(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QString &blocked,
+                           const std::function<void()> &changed, QWidget *parent, bool number)
+{
+    if (menu == nullptr || doc == nullptr || fixtures.isEmpty())
+        return;
+    menu->setToolTipsVisible(true);
+    Fixture *first = doc->fixture(fixtures.first());
+    if (first == nullptr)
+        return;
+    const QSet<QString> types = typesOf(doc, fixtures);
+    const bool oneType = types.size() == 1;
+
+    // What they are, first: the words below are about this.
+    QAction *head = menu->addAction(whatText(doc, fixtures));
     head->setObjectName(QStringLiteral("fixtureTypeName"));
     head->setEnabled(false);
     menu->addSeparator();

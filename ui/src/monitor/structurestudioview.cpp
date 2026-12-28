@@ -2152,6 +2152,7 @@ void StructureStudioView::setFocus(const QVector3D &worldCentre, double halfWidt
 
 void StructureStudioView::refit()
 {
+    const auto fitted = qScopeGuard([this]() { m_fitScale = m_scale; });
     if (m_focusOn)
     {
         const double half = (m_rotation & 1) ? height() / 2.0 : width() / 2.0;
@@ -3130,6 +3131,7 @@ void StructureStudioView::flushOps(QPainter &p) const
            case nobody thought of. */
         std::stable_sort(m_ops.begin(), m_ops.end(),
                          [](const DrawOp &a, const DrawOp &b) { return a.depth < b.depth; });
+        QVector<SelectedName> selected;
         foreach (const DrawOp &o, m_ops)
         {
             switch (o.kind)
@@ -3154,6 +3156,11 @@ void StructureStudioView::flushOps(QPainter &p) const
                     p.drawEllipse(c, o.radius, o.radius);
                 break;
             case DrawOp::Label:
+                if (o.name)
+                {
+                    selected.prepend(SelectedName{ o.poly.boundingRect(), o.text });    // nearest first
+                    break;
+                }
                 p.setPen(o.pen);
                 if (!o.poly.isEmpty()) p.drawText(o.poly.at(0), o.text);
                 break;
@@ -3166,6 +3173,7 @@ void StructureStudioView::flushOps(QPainter &p) const
                 break;
             }
         }
+        paintSelectedNames(p, placeSelectedNames(selected));
         m_ops.clear();
         return;
     }
@@ -3337,7 +3345,9 @@ void StructureStudioView::flushOps(QPainter &p) const
        none of them could be read. Which ones are written is decided nearest
        first (a larger depth is nearer: viewDepth()), so what is left out is
        behind; everything is then painted in the order it came, the aim
-       traces among it as before. */
+       traces among it as before. A selected light's name chooses its place
+       before the others and is painted over them. */
+    QVector<SelectedName> selected;
     {
         const QFontMetricsF fm(p.font());
         m_labelOrder.clear();
@@ -3348,6 +3358,11 @@ void StructureStudioView::flushOps(QPainter &p) const
             const DrawOp &o = *labels.at(i);
             if (o.kind != DrawOp::Label || o.poly.isEmpty())
                 continue;
+            if (o.name)
+            {
+                m_labelOrder << i;
+                continue;
+            }
             m_labelRects[i] = QRectF(o.poly.at(0).x(), o.poly.at(0).y() - fm.ascent(),
                                      fm.horizontalAdvance(o.text), fm.height());
             m_labelOrder << i;
@@ -3355,7 +3370,12 @@ void StructureStudioView::flushOps(QPainter &p) const
         std::stable_sort(m_labelOrder.begin(), m_labelOrder.end(),
                          [&labels](int a, int b) { return labels.at(a)->depth > labels.at(b)->depth; });
         for (int i : std::as_const(m_labelOrder))
-            m_labelKeep[i] = claimNameSpace(m_labelRects.at(i));
+            if (labels.at(i)->name)
+                selected << SelectedName{ labels.at(i)->poly.boundingRect(), labels.at(i)->text };
+        selected = placeSelectedNames(selected);
+        for (int i : std::as_const(m_labelOrder))
+            if (!labels.at(i)->name)
+                m_labelKeep[i] = claimNameSpace(m_labelRects.at(i));
     }
     for (int i = 0; i < int(labels.size()); ++i)
     {
@@ -3375,6 +3395,7 @@ void StructureStudioView::flushOps(QPainter &p) const
         p.setPen(o.pen);
         p.drawText(o.poly.at(0), o.text);
     }
+    paintSelectedNames(p, selected);
 
     if (!drawn)
         m_ops.clear();
@@ -10185,9 +10206,20 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
                 }
             }
         }
-        if (hi && fx != nullptr)
-            emitLabel(w2s(corner[6]) + QPointF(6, -4), viewDepth(corner[6]),
-                      fx->name(), QColor(210, 214, 220), p);
+        if (hi && fx != nullptr && !hazardNamed(fid))
+        {
+            QPolygonF box;
+            for (const QVector3D &w : corner)
+                box << w2s(w);
+            if (m_collecting)
+            {
+                DrawOp o; o.kind = DrawOp::Label; o.depth = viewDepth(corner[6]);
+                o.poly = box; o.text = fx->name(); o.name = true;
+                opsOut() << std::move(o);
+            }
+            else
+                m_pendingSelected << SelectedName{ box.boundingRect(), fx->name() };
+        }
         return;
     }
 
@@ -10229,7 +10261,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         {
             p.setPen(QColor(210, 214, 220));
             if ((nameEveryone || hi) && !hazardNamed(fid))
-                drawFixtureName(p, QPointF(r.right() + 4, c.y() - 6), fx->name());
+                drawFixtureName(p, QPointF(r.right() + 4, c.y() - 6), fx->name(), hi ? r : QRectF());
         }
         return;
     }
@@ -10612,23 +10644,36 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     {
         p.setPen(QColor(210, 214, 220));
         if ((nameEveryone || hi) && !hazardNamed(fid))
-            drawFixtureName(p, QPointF(c.x() + 8, c.y() - 6), fx->name());
+        {
+            // The box it is drawn in, end to end.
+            const double half = traits.kind == FixtureSilhouette::Mover
+                                ? qMax(8.0, moverBaseRadius(traits) * (m_plane == Top ? 1.0 : 1.6)) : 8.0;
+            const QRectF body = QRectF(a, b).normalized() | QRectF(c.x() - half, c.y() - half, half * 2, half * 2);
+            drawFixtureName(p, QPointF(c.x() + 8, c.y() - 6), fx->name(), hi ? body : QRectF());
+        }
     }
 }
 
 /* A fixture's name in a flat view, at @p at (its baseline), unless another
  * is already written there. */
-void StructureStudioView::drawFixtureName(QPainter &p, const QPointF &at, const QString &name) const
+void StructureStudioView::drawFixtureName(QPainter &p, const QPointF &at, const QString &name,
+                                          const QRectF &selectedBody) const
 {
     /* Written after every body (drawFixtures()): drawn as each fixture was,
        the next one's body painted over the last one's name. */
     if (!m_decorations)
         return;             // a small look-only picture carries no name labels
-    m_pendingNames << PendingName{ at, name, p.pen().color() };
+    if (selectedBody.isValid())
+        m_pendingSelected << SelectedName{ selectedBody, name };
+    else
+        m_pendingNames << PendingName{ at, name, p.pen().color() };
 }
 
 void StructureStudioView::flushFixtureNames(QPainter &p) const
 {
+    // What is selected chooses first, and is over the rest.
+    const QVector<SelectedName> selected = placeSelectedNames(m_pendingSelected);
+    m_pendingSelected.clear();
     const QFontMetricsF fm(p.font());
     for (const PendingName &n : std::as_const(m_pendingNames))
     {
@@ -10641,6 +10686,98 @@ void StructureStudioView::flushFixtureNames(QPainter &p) const
         p.drawText(n.at, n.text);
     }
     m_pendingNames.clear();
+    paintSelectedNames(p, selected);
+}
+
+/* Up to this many selected, their names are over the app's text size; past the
+   second number they are under it, with less behind them: a wall of names
+   hides the rig they are the names of. */
+static const int kFewNames = 8;
+static const int kManyNames = 24;
+
+/* The name of a selected light is there to be read ("a small font name
+   somewhat adjacent but not very readable even when zoomed"): the app's own
+   text size and up, where it was 8 points whatever the screen, and larger as
+   the view zooms in, by less than the rig grows so more of them find room. */
+QFont StructureStudioView::selectedNameFont() const
+{
+    static const double kMost = 1.6;    // zoomed all the way in
+    QFont f = QApplication::font();
+    f.setBold(true);
+    const double size = m_highlight.size() <= kFewNames ? 1.25 : m_highlight.size() <= kManyNames ? 1.0 : 0.85;
+    const double zoom = qBound(1.0, std::sqrt(m_scale / qMax(1.0, m_fitScale)), kMost);
+    f.setPixelSize(qMax(9, qRound(QFontInfo(f).pixelSize() * size * zoom)));
+    return f;
+}
+
+QVector<StructureStudioView::SelectedName>
+StructureStudioView::placeSelectedNames(const QVector<SelectedName> &names) const
+{
+    QVector<SelectedName> placed;
+    if (names.isEmpty())
+        return placed;
+    const QFontMetricsF fm(selectedNameFont());
+    const QRectF view(rect());
+    const double gap = 4.0;
+    for (int i = 0; i < names.size(); ++i)
+    {
+        const QRectF &b = names.at(i).body;
+        // Both ends of a long name are kept: the number is at the end.
+        const QString text = fm.elidedText(names.at(i).text, Qt::ElideMiddle, fm.height() * 16.0);
+        const double w = fm.horizontalAdvance(text) + 10.0, h = fm.height() + 2.0;
+        const double x = b.center().x() - w / 2.0, y = b.center().y() - h / 2.0;
+        const double right = b.right() + gap, left = b.left() - gap - w;
+        const double above = b.top() - gap - h, below = b.bottom() + gap;
+        const QPointF spots[] = { { right, y }, { x, above }, { x, below }, { left, y },
+                                  { right, above }, { right, below }, { left, above }, { left, below } };
+        QRectF best;
+        for (const QPointF &at : spots)
+        {
+            const QRectF r(at, QSizeF(w, h));
+            auto hits = [&r](const QRectF &o) { return o.intersects(r); };
+            if (std::any_of(m_nameTaken.cbegin(), m_nameTaken.cend(), hits))
+                continue;
+            if (best.isNull())
+                best = r;               // free, if nothing better turns up
+            bool clear = view.contains(r);
+            for (int k = 0; clear && k < names.size(); ++k)
+                clear = k == i || !hits(names.at(k).body);
+            if (clear)
+            {
+                best = r;
+                break;
+            }
+        }
+        const bool room = !best.isNull();
+        if (!room)
+            best = QRectF(spots[0], QSizeF(w, h));
+        m_nameCandidates << best;
+        if (!room && !names.at(i).must)
+            continue;
+        m_nameTaken << best;
+        placed << SelectedName{ best, text };
+    }
+    return placed;
+}
+
+void StructureStudioView::paintSelectedNames(QPainter &p, const QVector<SelectedName> &placed) const
+{
+    if (placed.isEmpty())
+        return;
+    p.save();
+    p.setFont(selectedNameFont());
+    p.setRenderHint(QPainter::Antialiasing);
+    const bool many = m_highlight.size() > kManyNames;
+    for (const SelectedName &n : placed)
+    {
+        m_nameLabels << n.body;                    // what is written, where
+        p.setPen(many ? QPen(Qt::NoPen) : QPen(selectionInk(150), 1.0));
+        p.setBrush(QColor(18, 20, 26, many ? 170 : 225));
+        p.drawRoundedRect(n.body, 3, 3);
+        p.setPen(QColor(238, 240, 244));
+        p.drawText(n.body, Qt::AlignCenter, n.text);
+    }
+    p.restore();
 }
 
 bool StructureStudioView::claimNameSpace(const QRectF &r) const
@@ -13727,6 +13864,8 @@ void StructureStudioView::drawHazards(QPainter &p) const
             Fixture *fx = m_doc->fixture(fid);
             if (fx == nullptr || hazards.contains(fid) || !fixtureShown(fid))
                 continue;
+            if (m_highlight.contains(fid))
+                continue;                       // named already, larger
             const QPointF c = w2s(fixtureCentre(fid));
             const QRectF r(c.x() + 12, c.y() - 16, 8.0 * fx->name().size() + 6, 16);
             if (claimNameSpace(r))
@@ -13805,7 +13944,14 @@ void StructureStudioView::drawHazards(QPainter &p) const
         HazardViz::drawTag(p, c, s, HazardViz::kRingRadius, noSpotter);
         if (noSpotter)
             m_hazardDrawn[fid] += 32;
-        if (namesEveryone() || m_highlight.contains(fid))
+        if (m_highlight.contains(fid))
+        {
+            // As any selected light's, clear of the ring; never left out on a hazard.
+            const double ring = HazardViz::kRingRadius + 4.0;
+            paintSelectedNames(p, placeSelectedNames({ SelectedName{ QRectF(c.x() - ring, c.y() - ring, 2 * ring, 2 * ring),
+                                                                     fx->name(), true } }));
+        }
+        else if (namesEveryone())
             m_nameLabels << ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
     }
     p.restore();

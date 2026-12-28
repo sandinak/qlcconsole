@@ -38,6 +38,7 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturehead.h"
+#include "statecolours.h"
 #include "qlcphysical.h"
 #include "qlcchannel.h"
 #include "stageplatform.h"
@@ -871,6 +872,99 @@ void RigRoomLight_Test::selectedNamesNeverOverlap()
         }
         QVERIFY2(lost == 0, qPrintable(QStringLiteral("view %1: %2 names left out with nothing in their place")
                                        .arg(view).arg(lost)));
+    }
+}
+
+/* His report 2026-12-28, of a light selected in the rig view: "we get a small
+   font name somewhat adjacent but not very readable even when zoomed". */
+void RigRoomLight_Test::aSelectedNameIsLargeAndBesideItsLight()
+{
+    loadStageShow();
+    Doc *doc = m_app->doc();
+    for (Fixture *fx : doc->fixtures())
+        fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));
+    const double appText = QFontMetricsF(QApplication::font()).height();
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&dir](const QPixmap &pic, const QString &name) {
+        if (!dir.isEmpty())
+            pic.save(QDir(dir).filePath(QStringLiteral("rig-names-%1.png").arg(name)));
+    };
+    /* How far apart two boxes are, 0 when they touch. */
+    auto apart = [](const QRectF &a, const QRectF &b) {
+        const double dx = qMax(0.0, qMax(a.left() - b.right(), b.left() - a.right()));
+        const double dy = qMax(0.0, qMax(a.top() - b.bottom(), b.top() - a.bottom()));
+        return std::hypot(dx, dy);
+    };
+
+    for (int view : { int(ViewOverview), int(ViewFront), int(ViewTop) })
+    {
+        const QString where = QStringLiteral("view %1: ").arg(view);
+        StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+        v.setLocked(true);
+        v.setLiveValues(true);
+        setStageView(v, view);
+        v.resize(1280, 800);
+        v.reload();
+
+        // The movers, in the order they stand across the picture.
+        QList<quint32> movers;
+        for (quint32 fid : v.mountedFixtures())
+            if (classifyFixture(doc->fixture(fid)).kind == FixtureSilhouette::Mover
+                && v.rect().adjusted(200, 60, -200, -60).contains(v.w2s(v.fixtureCentre(fid)).toPoint()))
+                movers << fid;
+        QVERIFY2(movers.size() >= 8, qPrintable(where + QString::number(movers.size())));
+        std::stable_sort(movers.begin(), movers.end(), [&v](quint32 a, quint32 b) {
+            return v.w2s(v.fixtureCentre(a)).x() < v.w2s(v.fixtureCentre(b)).x();
+        });
+        const quint32 one = movers.at(movers.size() / 2);
+
+        // One: larger than the app's own text, next to its light.
+        v.setHighlight({ one });
+        shot(v.grab(), QStringLiteral("%1-one").arg(view));
+        QCOMPARE(v.drawnNameLabels().size(), 1);
+        const QRectF name = v.drawnNameLabels().first();
+        QVERIFY2(name.height() > appText * 1.2,
+                 qPrintable(where + QStringLiteral("%1 px, the app's text is %2").arg(name.height()).arg(appText)));
+        const QPointF at = v.w2s(v.fixtureCentre(one));
+        QVERIFY2(!name.contains(at), qPrintable(where + "the name is over its light"));
+        QVERIFY2(apart(name, QRectF(at, QSizeF(1, 1))) < 60.0, qPrintable(where + "the name is away from its light"));
+
+        // It reads: near white on its own dark ground, whatever is behind.
+        const QImage img = v.grab(name.toRect()).toImage();
+        double most = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                most = qMax(most, StateColours::contrast(img.pixelColor(x, y), QColor(18, 20, 26)));
+        QVERIFY2(most > 12.0, qPrintable(where + QString::number(most)));
+
+        // Zoomed in, it is larger again.
+        v.zoomAt(at, v.m_scale * 3.0);
+        shot(v.grab(), QStringLiteral("%1-zoomed").arg(view));
+        QCOMPARE(v.drawnNameLabels().size(), 1);
+        QVERIFY2(v.drawnNameLabels().first().height() > name.height() * 1.3,
+                 qPrintable(where + QStringLiteral("%1 then %2").arg(name.height())
+                                        .arg(v.drawnNameLabels().first().height())));
+        v.fitToRig();
+
+        // Eight at once: every name is there, each clear of the others and of the lights.
+        const QList<quint32> eight = movers.mid(movers.size() / 2 - 4, 8);
+        v.setHighlight(eight);
+        shot(v.grab(), QStringLiteral("%1-eight").arg(view));
+        const QList<QRectF> names = v.drawnNameLabels();
+        QCOMPARE(names.size(), eight.size());
+        for (int i = 0; i < names.size(); ++i)
+            for (int j = i + 1; j < names.size(); ++j)
+                QVERIFY2(!names.at(i).intersects(names.at(j)), qPrintable(where + "two names overlap"));
+
+        // Everything at once: as many as there is room for (selectedNamesNeverOverlap()).
+        QList<quint32> all;
+        for (Fixture *fx : doc->fixtures())
+            all << fx->id();
+        v.setHighlight(all);
+        shot(v.grab(), QStringLiteral("%1-all").arg(view));
+        QVERIFY2(v.drawnNameLabels().size() >= 20,
+                 qPrintable(where + QStringLiteral("%1 of %2").arg(v.drawnNameLabels().size()).arg(all.size())));
+        qInfo().noquote() << where << v.drawnNameLabels().size() << "names of" << all.size();
     }
 }
 

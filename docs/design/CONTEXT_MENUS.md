@@ -165,6 +165,7 @@ that are both present, and nowhere else at the top level.
 
 | # | Section | What goes in it | Examples |
 |---|---|---|---|
+| 0 | **Header** | What was right-clicked, in words: read, never chosen (lights only, §6.2 rule 14) | “Stage Left Spot 3”, its DMX, owner and place |
 | 1 | **Place** | What only this place offers: the context. First. | Set to ▸ · None (off here) · Clear (inherit) · Remove from Truss · Remove from Scene · Pin · Make Set… · Solo This Layer · + Cue · Show on Map |
 | 2 | **View** | The list itself, not the object | Expand All · Collapse All · [x] Group by Type |
 | 3 | **Open** | The kind block starts: its own editor, the default action (a double-click does the same) | Fixture Properties… · Edit Head Layout… · Edit Palette · Open in Workbench · Edit Truss… |
@@ -617,6 +618,17 @@ and `SelectionMenu` (Use in Cue ▸).
     above the command line. It runs the line you could have typed (`copy
     Towers colour to 1.0.5 thru 1.0.8`), asks the line's own question before
     it replaces anything, and shows the line after. Greyed as the Delete is.
+15. **A light's menu starts with what the light is** (his ask 2026-12-28, on
+    the rig view: "can we put the name/universe/dmx channels/tour vs house..
+    etc. anything else useful in the top of the right click menu"):
+    `FixtureCard`, filed in the Header by `rig()`, so it is there on every
+    tab. The name is large and in the theme's full text colour, though there
+    is nothing to choose. One light says its type, model and mode, its DMX,
+    where that universe goes out, its owner, what it hangs on and its groups,
+    and its unit number, channel, purpose or behaviour when it has one.
+    Several are counted. Only what needs doing is coloured (not patched, an
+    address another light has, a universe that goes nowhere). A group's menu
+    has none: its submenu names it.
 
 ### 6.3 A place's own
 
@@ -643,6 +655,8 @@ red. The row under the pointer is the theme's own.
 submenus, greying and reasons included, in every place for nine selections.
 `removalsAreAtTheBottomInRed` reads the drawn pixels. `oneGroupMakesANewGroup`
 is rules 7 and 8, and every menu the suite opens is checked for rule 7.
+`aLightsMenuStartsWithWhatItIs` is rule 14, from the Rig Overview's own menu,
+and `severalLightsAreAddedUpOverTheirMenu` is the same for a selection.
 
 ### 6.6 The rows inside editors
 

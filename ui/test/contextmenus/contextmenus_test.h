@@ -59,6 +59,10 @@ private slots:
     void whichGroupsTheLightsAreIn();
     void fixturesAndGroupsMakeANewGroupEverywhere();
     void aFixtureHasOneMenuEverywhere();
+    /** What a light is, in words, over its menu (2026-12-28): from the rig
+     *  view, one light and several, patched or not, whose, and on what */
+    void aLightsMenuStartsWithWhatItIs();
+    void severalLightsAreAddedUpOverTheirMenu();
     /** UX-72: Locate is greyed on a hazer, and says why */
     void locateIsGreyedOnAHazerAndSaysWhy();
     void theFixtureGroupItemsWork();

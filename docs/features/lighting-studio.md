@@ -371,7 +371,13 @@ clash red and no selection edge: a clashing pair and a selected fixture
 look like any other unlit one, and both come back at **Dim** and above
 (**Show Review** still lists the clashes, whatever the room). A fixture
 being dragged keeps its light grey edge; a selected fixture's name is
-written beside it unless another name is already there.
+written beside it.
+
+**A selected light's name** is in large letters on a dark plate, and larger as
+you zoom in. It goes on whichever side of the light is free, so names never
+cover each other, and keep off the other lights you picked where they can. With more than 24 selected
+the names are smaller, and one with no room left is not written: zoom in, or
+right-click for the list.
 **Owner** shows **All** fixtures (the default), **House only** (the room's
 own rig) or **Ours only** (the tour package and rentals), by each
 fixture's owner (set in the Fixture Manager; a fixture follows its group
@@ -392,6 +398,12 @@ bring everything back. It is the same switch as the layer's eye in the
 Studio (and saved with the show), so the two always agree. Showing, hiding
 and labels work in Operate mode too; locking a layer stays a Design-mode
 change.
+
+**What is this light?** Right-click it. The top of its menu has its name in
+large letters, its model and mode, its universe and channels, where that
+universe goes out, whether it is tour, house or rental, what it hangs on and
+how high, and the groups it is in. The same is at the top of a light's menu on
+every tab ([lights and groups](fixture-manager.md#lights-and-groups)).
 
 **A fixture's LED layout.** Right-click a fixture in the Rig Overview (or
 on the plot, or in the Plot layers tree) for **Fixture Properties…** and **LED

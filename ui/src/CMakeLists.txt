@@ -41,6 +41,7 @@ add_library(${module_name}
     fixtureeditorlink.cpp fixtureeditorlink.h
     contextmenus.cpp contextmenus.h
     rigmenus.cpp rigmenus.h
+    fixturecard.cpp fixturecard.h
     menusections.cpp menusections.h
     cuechooser.cpp cuechooser.h
     groupedits.cpp groupedits.h
