@@ -58,6 +58,7 @@
 #define protected public
 #define private public
 #include "fadetimespin.h"
+#include "showfeatures.h"
 #include "programmingmanager.h"
 #include "programmerstrip.h"
 #include "showtreeview.h"
@@ -2089,6 +2090,30 @@ void ProgrammingManager_Test::thePowerChipSaysWhatItsFigureIsMadeOf()
     pm.recomputePower();
     QVERIFY(spy.count() >= 1);
     QVERIFY(spy.last().at(3).toString().startsWith("Estimated load: "));
+}
+
+/* Power Estimate off for the show (View ▸ Workspace ▸ Tabs & Features…):
+   hidden and not worked out either (the owner, 2026-12-27: "does that
+   completely disable the related engines?"). On again: at once. */
+void ProgrammingManager_Test::powerEstimateOffStopsEstimating()
+{
+    m_doc->setMode(Doc::Design);
+    ShowFeatures *sf = ShowFeatures::instance();
+    sf->reset();
+    auto back = qScopeGuard([sf]() { sf->reset(); });
+    ProgrammingManager pm(nullptr, m_doc);
+    pm.updatePowerEstimateActive();
+    QVERIFY(pm.m_powerTimer->isActive());
+    sf->setOn(ShowFeatures::Power, false);
+    QVERIFY(!pm.m_powerTimer->isActive());
+    // Nor when a show is run and put back to Design meanwhile.
+    m_doc->setMode(Doc::Operate);
+    m_doc->setMode(Doc::Design);
+    QVERIFY(!pm.m_powerTimer->isActive());
+    const int runs = pm.m_powerRuns;
+    sf->setOn(ShowFeatures::Power, true);
+    QVERIFY(pm.m_powerTimer->isActive());
+    QVERIFY(pm.m_powerRuns > runs);
 }
 
 void ProgrammingManager_Test::anIdleShowIsNotReEstimated()

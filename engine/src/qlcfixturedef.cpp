@@ -23,8 +23,11 @@
 #include <iostream>
 #include <QString>
 #include <QDebug>
+#include <QFileInfo>
 #include <QFile>
+#include <QDir>
 
+#include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -438,12 +441,29 @@ void QLCFixtureDef::clear()
     m_hazard = HazardMarks();
 }
 
-QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
+/* The file to write for @p fileName. Through a link, the one it points at: a
+   library linked into a synced folder stays linked, where replacing the link
+   kept the edit on this computer. A link into the app's own definitions (never
+   written), or to nothing, is replaced with a file of its own. */
+static QString savePath(const QString &fileName)
+{
+    const QFileInfo fi(fileName);
+    if (!fi.isSymLink())
+        return fileName;
+    const QString target = fi.canonicalFilePath();
+    const QString app = QLCFixtureDefCache::systemDefinitionDirectory().canonicalPath();
+    if (target.isEmpty() || (!app.isEmpty() && target.startsWith(app + QLatin1Char('/'))))
+        return fileName;
+    return target;
+}
+
+QFile::FileError QLCFixtureDef::saveXML(const QString& name)
 {
     QFile::FileError error;
 
-    if (fileName.isEmpty() == true)
+    if (name.isEmpty() == true)
         return QFile::OpenError;
+    const QString fileName = savePath(name);
 
     QString tempFileName(fileName);
     tempFileName += ".temp";

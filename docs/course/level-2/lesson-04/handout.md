@@ -68,10 +68,10 @@ Switch roles after each part.
 
 3. Click **1.0.5 Bridge**, then **+ Cue**, type `Dance Break` and press
    **Return**. On its **Tracking** tab set **Mode** to **Block**.
-4. Drag **Steps** onto the dashed box, then **Chorus Colour** and **Full**
+4. Drag **Steps** onto the cue's page, then **Chorus Colour** and **Full**
    onto its row.
-5. Drag **StepTops** onto the dashed box, then **Blue** and **25%**.
-6. Drag **TrussW-RGB** onto the dashed box, then **Blue** and **Full**.
+5. Drag **StepTops** onto the cue's page, then **Blue** and **25%**.
+6. Drag **TrussW-RGB** onto the cue's page, then **Blue** and **Full**.
    - *You should see:* the steps violet, the step tops dim blue, the
      truss boxes blue. Nothing moves yet.
 
@@ -155,7 +155,7 @@ finishes while the next cue starts; a sparkle has no end, so it fades out
 | The new palette isn't in the song's folder | Click the folder in the Library before **+ Palette**. Or right-click it → **Move to Folder**. |
 | No **Its Own Colour / Dimmer** in the menu | Use the ⋯ on the **Dimmer effect** row, not the Colour row. |
 | Nothing twinkles in the designer | **Try on** has no lights picked: click it and pick **Steps**. |
-| The steps don't twinkle in the cue | Drop Step Sparkle on the **Steps** row, not on the dashed box. |
+| The steps don't twinkle in the cue | Drop Step Sparkle on the **Steps** row, not beside it on the page. |
 | Something else went wrong | Undo (⌘Z) one step at a time. |
 
 ## Done early? (Extension)
@@ -175,7 +175,7 @@ each keeps its own level. A chase across the stage then reads as a chase.
 3. Why would you keep this for the last chorus, not the verse?
 
 The truss boxes' white pixels now light from a colour's white: drop
-**TrussC-W** on the dashed box and **White** on its row, and the whole box
+**TrussC-W** on the cue's page and **White** on its row, and the whole box
 is lit, not only its RGB pixels.
 
 

@@ -5000,6 +5000,7 @@ void ConnectionsTree::setPatchParameter(quint32 universe, const QString &pluginN
         if (op->plugin()->name() != pluginName || op->output() != line)
             continue;
         op->setPluginParameter(prop, value);
+        emit iomap->outputPatchChanged(universe);
         m_doc->setModified();
         refresh();
         return;

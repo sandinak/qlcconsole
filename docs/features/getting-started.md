@@ -419,20 +419,20 @@ colour of its own.
   the Grand Master and Ready.
 - **Everything** — every tab (Shows reads Timeline here too).
 - **Custom…** — your own set. It opens the **Tabs & Features** window, and it
-  is the ticked one whenever the show's tabs or [features](#features) are not
-  the view's own.
+  is the ticked one once you change the show's tabs or [features](#features).
 
 In **Tabs & Features**, click a tab to show or hide it, and drag it into
 place. Connections (where a dead output shows) is always
 first and Run (the pad's status) always last; they have no box to untick. The choice is saved with the show and comes back when it
 opens; a show without one gets its view's tabs, and Restore Defaults puts
-them back (and turns every feature back on).
+them back (and the features the show starts with).
 
 Pick **qlcconsole** or **Everything** and you get that view as it comes, with
-every tab of its own and every feature on. Your Custom set is kept until the
-show is closed: **Back to Custom**, in the line at the top, brings it back,
-and **Custom…** opens on it. Classic QLC+ keeps QLC+'s own tabs whatever the
-show has: there the tab list is greyed, and the features below still switch.
+every tab of its own and the features the show starts with. Your Custom set
+is kept until the show is closed: **Back to Custom**, in the line at the top,
+brings it back, and **Custom…** opens on it. Classic QLC+ keeps QLC+'s own
+tabs whatever the show has: there the tab list is greyed, and the features
+below still switch.
 
 ### Levels
 
@@ -507,24 +507,28 @@ instructor's PIN.
 
 ### Features
 
-The same window (**View ▸ Workspace ▸ Custom…**) turns **features** off and on for the show. A show that
-never tours needs no venue chip; a class that doesn't use a desk needs no
-Control Map. A feature turned off is **put away, not stopped**: its footer
+The same window (**View ▸ Workspace ▸ Custom…**) turns **features** off and
+on for the show, and so does **Settings ▸ Tabs & Features**. A show that never
+tours needs no venue chip; a class that doesn't use a desk needs no
+Control Map. A feature turned off is **put away**, and nothing it does to the
+rig stops: its footer
 chip, its menu items and its pages go, the show keeps everything it had
 for it, and ticking it again brings it all back as it was. A show starts
-with every feature on, and an older show opens with every feature on. The
+with every feature on but **Blocking**, which waits until you ask for it.
+An older show opens with every feature on, and Blocking if it uses it. The
 choice is saved with the show, as the tabs are.
 
 | Feature | Off, it puts away |
 |---|---|
 | **Venues** | The venue chip (while no venue is applied), **View ▸ Venue…**, and **Focus ▸ Venues** and **Focus Report…** in the Lighting Studio |
-| **Power Estimate** | The footer's power chip, the **Power** folder in the Fixtures tab's tree and the fixtures' right-click **Power** menu, and the plot's **Power** overlay |
+| **Power Estimate** | The footer's power chip, the **Power** folder in the Fixtures tab's tree and the fixtures' right-click **Power** menu, and the plot's **Power** overlay. The estimate itself stops too |
 | **Grand Master** | The footer's Grand Master fader (the Grand Master still applies) |
 | **Speed Masters** | The footer's speed masters (what follows them still does) |
 | **Engine Load** | The footer's Load chip |
 | **Show Review** | The Review chip, its marks on Show Tree cues, the re-check after each change, and the readiness list's **Show Review…** button |
 | **Control Surfaces** | The Control Map's triggers and encoder bank, **Assign to Control…**, and the Run tab's **Pad** button while the pad has nothing to say |
 | **Focus Calls** | **Venue Focus…** and **Edit Focus Calls…** (the Lighting Studio's Focus menu, the Run tab, the Show Tree's cue Focus menu) and **Make This a Venue Focus Cue** |
+| **Blocking** | The **Blocking** row on a cue's page and its right-click **Blocking ▸**, the Library's **Blocking** folder, and the Lighting Studio's **Blocking ▾** button. A cue that has a [blocking](stage-targets.md#blocking) keeps it, and **Record Moves in Cue** stays |
 
 Some things have no switch:
 

@@ -148,7 +148,9 @@ where a performer stands for a number. The app's **blocking** is the same
 idea for stage targets. Why it matters: a look aimed at "Front Rank" keeps
 working when the front rank moves to the apron, because the cue moves the
 target, not the look. If a group asks how to light the same people in a
-different place, show the cue page's **Blocking** row and the Lighting
+different place, turn **Blocking** on (**View ▸ Workspace ▸ Tabs &
+Features…**; a new show starts without it), then show the cue page's
+**Blocking** row and the Lighting
 Studio's **Record Moves in Cue** (orange bar: *RECORDING MOVES IN …*). A drag
 without it moves the target's home in every cue that doesn't move it: the
 usual surprise, and the reason the switch exists. Not part of the hands-on; see the help's Stage Targets ▸ Blocking.
@@ -184,7 +186,7 @@ before the aim, on the fan and crossed; their colour wheel and colour
 ring moving from White's slots to Red's. The extension (Spread 0, Pairs)
 is checked the same way.
 
-The extension's step 4 is run too: **USTs** (Groups) on the dashed box,
+The extension's step 4 is run too: **USTs** (Groups) on the cue's page,
 **White** and **Full**, **Riser Line** on the row: all eight beams light
 white and aim at places along the line (several different aims, a pan
 spread across them), as the truss spots do.

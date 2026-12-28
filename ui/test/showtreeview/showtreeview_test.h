@@ -323,6 +323,7 @@ private slots:
     void theTimesHaveColumns();
     /** COURSE_PLAN §8 #18: + Palette → Effect, twice: the second starts as
      *  New Effect with the picker open, whatever the editor showed. */
+    void aPickerSetsWhatItShowsWhenThereIsNoneYet();
     void aSecondNewEffectPaletteStartsAfresh();
 
     /** 0.3.1 (lyr): cut / copy / paste and drag move layers between cues,
@@ -383,6 +384,13 @@ private slots:
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
+    /** 0.7, the cue page in rows (docs/design/CUE_PAGE_ROWS.md). */
+    void theCuePageFitsWholeAtEverySizeAndLevel();
+    void theCuePageSaysWhatIsAdvanced();
+    void theCuePagesLayersAreReorderedByDragging();
+    void aDragLightsUpWhatItLandsOn();
+    void blockingOffIsAwayButStillPlays();
+    void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();
     void targetMovesAreRowsUnderTheirCues();
     void aMovesTrackIsDrawnAndDragged();
 

@@ -15,11 +15,11 @@ Do **one** of these.
    (on GitHub, open it and click **Download raw file**) and open it.
 2. The other side answers. Click **1.0.5 Bridge**, then **+ Cue**, type
    `Response`: **1.0.6 Response**. Set its **Mode** (**Tracking** tab) to **Block**.
-3. Drag **Truss Sides** (All → Group sets) onto the dashed box, then
+3. Drag **Truss Sides** (All → Group sets) onto the cue's page, then
    **Blue** and **Full** onto its row.
 4. Right-click its layer in the tree → **Layer Tools ▸ Add Child Layer** →
    **Trusses SL**, and drop **Amber** on the child: the mirror of the bridge.
-5. Drag **Steps** onto the dashed box with **Blue** and **25%**, then hold
+5. Drag **Steps** onto the cue's page with **Blue** and **25%**, then hold
    **⇧** and drag **DS** onto the Steps row; drop **White** and **Full**
    on the child. The front row answers the top row.
 6. Save it as `Lesson2-3-Home-yourname.qlcc` and bring it in, or hand in

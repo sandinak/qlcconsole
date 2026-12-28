@@ -63,7 +63,8 @@ public:
         Blind,      //!< edits don't reach the stage
         Muted,      //!< secondary text
         Rehearse,   //!< Rehearsal mode: the show runs, editing open (REHEARSAL_MODE.md)
-        Safe        //!< a hazard that can't fire: SAFE, KEPT OFF, LOCKED OUT
+        Safe,       //!< a hazard that can't fire: SAFE, KEPT OFF, LOCKED OUT
+        Advanced    //!< the name of a setting only Advanced shows unfolded (FieldRow)
     };
     Q_ENUM(Role)
 

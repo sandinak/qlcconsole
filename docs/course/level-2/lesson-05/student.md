@@ -44,7 +44,7 @@ A snap or a quick sweep for the button? Why?
    beside it.
 3. Click **1.0.6 Dance Break**, **+ Cue**, type `Fan`, **Return**.
    **Tracking** tab, **Mode**: **Block**.
-4. Drag **Truss-Spots** onto the dashed box; **White** and **Full** onto
+4. Drag **Truss-Spots** onto the cue's page; **White** and **Full** onto
    its row.
 5. Drag **Riser Line** (All → Targets) onto the **Truss-Spots** row: a
    fan along the CS row.
@@ -58,7 +58,7 @@ A snap or a quick sweep for the button? Why?
 
 7. The Fan is a Block cue, so the spots would swing onto the line lit.
    Mark them in the cue before it: click **1.0.6 Dance Break**, drag
-   **Truss-Spots** onto the dashed box, then **Out** and **Riser Line**
+   **Truss-Spots** onto the cue's page, then **Out** and **Riser Line**
    onto the **Truss-Spots** row.
 8. Click **1.0.7 Fan**, **+ Cue**, type `Button`, **Return**.
 9. Click the grey **Truss-Spots** row; **Spread ⋯ → −5**: the beams cross.
@@ -71,14 +71,14 @@ A snap or a quick sweep for the button? Why?
 
    ![The plan at Spread −5: the beams cross](../../images/lesson-2-5/line-cross.png)
 10. Click **1.0.8 Button**; drag **Red** onto the **Truss-Spots** row.
-11. Type `1` in **Fade in**, **Return**.
+11. Type `1` in **Fades: In**, **Return**.
 
     ![The button](../../images/lesson-2-5/rig-button.png)
 
 12. **File ▸ Save As** → `Lesson2-5-yourname.qlcc`.
 
 **Stuck?** The beams didn't move: drop Riser Line on the **row**, not the
-dashed box. The fan crossed: undo, set −5 in the **Button**. No Spread
+cue's page. The fan crossed: undo, set −5 in the **Button**. No Spread
 row: the Position must say **Aim Riser Line**.
 
 ## Keep a shape: Formation
@@ -102,6 +102,9 @@ the soloist stands downstage in one song and upstage in the next, you
 don't want a second look for the same light; you want the target to move.
 **Blocking** is that: a named set of stage target places, and a cue picks
 one.
+
+A new show starts without it, so turn it on first: **View ▸ Workspace ▸
+Tabs & Features…**, tick **Blocking**, **OK**.
 
 1. Open the Lighting Studio (⇧⌘3) and its **Blocking ▾** button: it says
    which blocking the plot shows. **Default** is where the targets stand

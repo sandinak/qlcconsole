@@ -72,7 +72,7 @@ Switch roles after each part.
 ### Faces in the verse
 
 3. Click **1.0.1 Verse**. From **Groups → AT**, drag **AT-W-ALL** onto the
-   dashed box under **Layers**.
+   cue's page under **Layers**.
    - *You should see:* a new **AT-W-ALL** row.
 4. Drag **Warm White**, then **Full**, onto the **AT-W-ALL** row.
    - *You should see:* warm light from the two audience towers on the
@@ -108,7 +108,7 @@ Switch roles after each part.
 8. On the Solo's page, click the **Tracking** tab and set **Mode** to **Block**.
    - *You should see:* the grey rows disappear, **B** (Block) appears in
      the tree's **M** (Mode) column beside 1.0.4, and the stage goes dark.
-9. From **Groups → AT**, drag **AT-Spots** onto the dashed box, then drag
+9. From **Groups → AT**, drag **AT-Spots** onto the cue's page, then drag
    **White** and **Full** onto the **AT-Spots** row.
    - *You should see:* two pools of light on the floor at the foot of
      the towers. A spot's **shutter** rests closed, and the console opens
@@ -143,8 +143,8 @@ Switch roles after each part.
 
 12. A moving light that opens before it has turned swings across the
     stage in front of the audience. A crew turns it in the dark first:
-    a **mark**. Click **1.0.0 Pose**. Drag **AT-Spots** onto the dashed
-    box, then **Out** (a level of zero), then **Soloist DS** (All →
+    a **mark**. Click **1.0.0 Pose**. Drag **AT-Spots** onto the cue's
+    page, then **Out** (a level of zero), then **Soloist DS** (All →
     Targets), each onto the **AT-Spots** row.
     - *You should see:* an **AT-Spots** layer in the Pose, aimed and
       dark. The aim tracks through the Scream, so the heads are
@@ -172,7 +172,7 @@ Switch roles after each part.
 1. **Move the spots.** On the AT-Spots page, on the **Position** row,
    click **⋯ → Set to → Aim Center**. Where do they land now? Undo (⌘Z)
    to put them back on the soloist.
-2. **Back light.** In the Solo, drag **TrussW-RGB** onto the dashed box,
+2. **Back light.** In the Solo, drag **TrussW-RGB** onto the cue's page,
    then **Blue** and **25%** onto its row, so the wash boxes behind the
    risers glow a dim blue behind the soloist. Does it help separate her
    from the dark risers?

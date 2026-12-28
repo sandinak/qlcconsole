@@ -104,7 +104,7 @@ On the projector:
 | No Release box on the page | They clicked the grey StepTops row in the chorus | "Release goes on the cue that owns the layer. Click the verse, then its own StepTops row." |
 | The new cue is 1.0.3.5 | The Scream was selected when they pressed + Cue | "+ Cue goes after the selected cue. Undo, select the chorus, try again." |
 | The scream has white step tops | The Flash is still Track | "What mode stops a cue's changes passing on?" |
-| The flash's step tops are dark | White and Full dropped on the dashed box (cue looks) with no StepTops layer, or on the wrong row | "Drop the group on the box first, then the colour and level on its row." |
+| The flash's step tops are dark | White and Full dropped on the cue's page (cue looks) with no StepTops layer, or on the wrong row | "Drop the group on the page first, then the colour and level on its row." |
 
 ## 4. Check for understanding (while circulating)
 

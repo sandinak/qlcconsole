@@ -77,8 +77,8 @@
 #include <QHeaderView>
 #include <QScrollArea>
 #include <QGroupBox>
+#include "fieldrow.h"
 #include "showtreeview.h"
-#include <QFormLayout>
 #include "app.h"
 #include "keytriggers.h"
 #include "cuerunner.h"
@@ -2055,11 +2055,9 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     {
         QWidget *row = view.findChild<QWidget *>("stCueSubGoRow");
         QVERIFY(row != nullptr);
-        QFormLayout *form = nullptr;
-        for (QWidget *w = row->parentWidget(); w != nullptr && form == nullptr; w = w->parentWidget())
-            form = qobject_cast<QFormLayout *>(w->layout());
-        QVERIFY(form != nullptr);
-        QWidget *label = form->labelForField(row);
+        const FieldRow *area = qobject_cast<const FieldRow *>(row->parentWidget());
+        QVERIFY(area != nullptr);
+        QWidget *label = area->labelOf(row);
         QVERIFY(label != nullptr);
         for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {

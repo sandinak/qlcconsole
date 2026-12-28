@@ -1454,7 +1454,7 @@ way of in Lesson 1.1.
   Button: on the dark themes about the page's own colour (contrast 1.7:1
   even on Default offscreen). Now two thirds of the way from Window to
   WindowText, re-applied on a palette change. appviews_test
-  `theDropAreaReadsInEveryTheme` grabs it in all six themes: ≥ 4.5:1.
+  `theDropAreaReadsInEveryTheme` (now `theEmptyCuesLineReadsInEveryTheme`) grabs it in all six themes: ≥ 4.5:1.
 - **Blue on the cyc.** Not haze and not saturation lost in the light
   buffer: light was Screened over the frame, and Screen only adds -- the
   cyc's red and green stayed at what the House ambient gave them (~156),

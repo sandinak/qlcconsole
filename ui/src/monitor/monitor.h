@@ -898,6 +898,7 @@ protected:
      *  blocking the plot shows and a drag edits -- and the banner over the
      *  plot that says so when it is not Default. */
     class QToolButton *m_blockingBtn = nullptr;
+    QAction   *m_blockingAct = nullptr;     ///< the button's place in the toolbar: hidden with Blocking off
     void fillBlockingMenu(class QMenu *menu);
     /** Over the plot while a drag changes something else than homes: what,
      *  how many cues, and Done. */

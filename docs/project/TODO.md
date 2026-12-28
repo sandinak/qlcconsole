@@ -64,6 +64,8 @@ docs/design/DEPTH_PLAN.md, on next):
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
 | A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
+| The cue Edit page in rows, Blocking on or off per show, Advanced in teal, curves drawn (owner, 12-27; docs/design/CUE_PAGE_ROWS.md) | PR #222 | built; pool `--strict` not run |
+| The layer page: a row no light in the layer can do folds into one line, Position on fixed lights says where they point, "Spots only" on a mixed layer, no Shutter row (UX-87; owner, 12-27) | after PR #222 | next |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 
@@ -246,6 +248,16 @@ a depth line before it is built.
     the show before load-in, and it promotes the feature; depth: Standard).
     The picture is the small half and can go first. Best after item 10, so
     what is saved is in perspective.
+12. **Import a show from an older ETC Express/Expression or Strand desk**
+    (owner, 2026-12-27, for after the February show; ROI: a school replacing
+    an old desk keeps its patch, groups, cues and subs, on the Eos import we
+    have; depth: Standard, no new idea to learn). These desks save USITT
+    ASCII, and `EosAsciiParser` already reads the standard's own `Patch`,
+    `Group`, `Cue` and `Sub` records; no file from one of them has been
+    tried. To scope first: get a few real show files, see which of each
+    maker's extra records matter, and name the desks in **File ▸ Import**.
+    When it ships, the site's Coming from Eos page drops its untested route
+    through the Eos software ("Older ETC and Strand desks").
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.

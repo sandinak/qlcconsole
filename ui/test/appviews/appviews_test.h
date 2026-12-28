@@ -131,7 +131,7 @@ private slots:
     /** The cue page's drop area says what it is for in every theme the app
      *  ships: its words stand out from the page (they were palette(mid),
      *  all but the page's own colour on the dark themes). */
-    void theDropAreaReadsInEveryTheme();
+    void theEmptyCuesLineReadsInEveryTheme();
     /** A skipped cue's row in the Show Tree (greyed, struck through, ⦸)
      *  still reads in every theme; QLC_SKIPCUE_THEMES (a folder) keeps a
      *  picture of the tree in each. */
@@ -191,6 +191,7 @@ private slots:
     void turningVenuesOffAsksWhileAVenueIsApplied();
     /** Q293: the features turned off are saved with the show; a show saved
      *  with all on (an older show: no attribute) opens with everything on. */
+    void aNewShowStartsWithoutBlocking();
     void featuresAreSavedWithTheShow();
     /** Q293: with every feature off the emergency stop is still there and
      *  still fires ALL OFF; Control ▸ Panic too. */
@@ -256,6 +257,7 @@ private slots:
      *  only", never red; red "Not ready" for a real problem once a universe
      *  has an output. */
     void theReadinessChipIsGreyWithNoOutputs();
+    void anOutputGivenInConnectionsClearsTheFooter();
     /** Q92: GO in Design offers Operate once a session, in the notice bar. */
     void goInDesignOffersOperateOnce();
     /** Q92: ...and GO in Design still plays: the list runs, its first

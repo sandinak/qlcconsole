@@ -164,7 +164,10 @@ inline void simProcessEvents()
 }
 
 /** What every MasterTimer tick does for input (Universe::processFaders()
- *  -> InputPatch::flush()), patch by patch, then the posted events. Not
+ *  -> InputPatch::flush()), patch by patch, then the posted events. A frame
+ *  a universe's own thread has taken and not yet posted goes out too
+ *  (deliverNow()): left there, a key's release came after the next key's
+ *  press on a slow machine (the coverage run, 2026-12-27). Not
  *  InputOutputMap::flushInputs(): that holds the universes' lock while the
  *  values go out, and a listener that takes it (Blackout, a re-patch)
  *  would lock up -- the app never flushes that way. */
@@ -173,7 +176,7 @@ inline void simFlushInputs(InputOutputMap *iom)
     simProcessEvents();
     for (quint32 u = 0; u < iom->universesCount(); ++u)
         if (InputPatch *ip = iom->inputPatch(u))
-            ip->flush(u);
+            ip->deliverNow();
     simProcessEvents();
 }
 

@@ -488,6 +488,16 @@ QByteArray sends(Doc *doc, const QString &fixture, int n = 3)
     return QByteArray();
 }
 
+/* Until the show's timer has ticked twice from now -- once whole -- and what
+   it started and stopped by then has been told here. */
+bool ticked(Doc *doc)
+{
+    int ticks = 0;
+    QObject here;
+    QObject::connect(doc->masterTimer(), &MasterTimer::tickReady, &here, [&ticks]() { ++ticks; });
+    return QTest::qWaitFor([&ticks]() { return ticks >= 2; }, kRigWait);
+}
+
 /* The effects' time by hand while the app itself runs on: GitHub's coverage
    run left so long between two looks that a wave dimming as it should had
    fallen as far as one cut off (2026-12-25). */
@@ -515,16 +525,18 @@ public:
         settle();
         QMetaObject::invokeMethod(m_doc->effectScriptRunner(), "slotTick", Qt::DirectConnection);
     }
-    /** Until what the effects show now has gone out: the tick and the frame
-     *  under way may still have the one before. */
+    /** Until what the effects show now has gone out: a whole tick of the
+     *  timer takes it, and each universe then has the frames it is behind. */
     bool sent()
     {
-        QHash<const Universe *, quint32> from;
+        if (!ticked(m_doc))
+            return false;
+        QHash<const Universe *, quint32> due;
         for (const Universe *u : m_doc->inputOutputMap()->universes())
-            from.insert(u, u->m_frame);
-        return QTest::qWaitFor([&from]() {
-            for (auto it = from.constBegin(); it != from.constEnd(); ++it)
-                if (it.key()->m_frame - it.value() < 3)
+            due.insert(u, u->m_frame + quint32(u->m_semaphore.available()) + 1);
+        return QTest::qWaitFor([&due]() {
+            for (auto it = due.constBegin(); it != due.constEnd(); ++it)
+                if (qint32(it.key()->m_frame - it.value()) < 0)
                     return false;
             return true;
         }, kRigWait);
@@ -583,26 +595,33 @@ bool newCueNamed(ShowTreeView *view, const QString &name)
            && view->m_st->cue(view->currentCueId())->name == name;
 }
 
-/* The selected cue's page: a drop on the dashed area. */
-QString dropOnZone(ShowTreeView *view, QMimeData *mime)
+/* The cue's page, off every row and field: its left margin, at the bottom. */
+QPoint barePage(const QWidget *page)
 {
-    QWidget *page = stFind<QWidget>(view, "stCuePage");
-    QLabel *zone = stFind<QLabel>(view, "stCueDropZone");
-    return dragAndDrop(page, zone->mapTo(page, zone->rect().center()), mime, hintOf(view));
+    return QPoint(3, page->height() - 3);
 }
 
-QString dropGroupOnZone(Doc *doc, ShowTreeView *view, const QString &group)
+/* The selected cue's page: a drop on the page itself, not on a layer's row. */
+QString dropOnPage(ShowTreeView *view, QMimeData *mime)
+{
+    QWidget *page = stFind<QWidget>(view, "stCuePage");
+    if (page->childAt(barePage(page)) != nullptr)
+        return QStringLiteral("no bare spot on the cue's page");
+    return dragAndDrop(page, barePage(page), mime, hintOf(view));
+}
+
+QString dropGroupOnPage(Doc *doc, ShowTreeView *view, const QString &group)
 {
     if (libraryRow(view->library(), group) == nullptr)
         return QStringLiteral("no Library row ") + group;
-    return dropOnZone(view, idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, group)->id() }));
+    return dropOnPage(view, idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, group)->id() }));
 }
 
 QString dropPaletteOnZone(Doc *doc, ShowTreeView *view, const QString &palette)
 {
     if (libraryRow(view->library(), palette) == nullptr)
         return QStringLiteral("no Library row ") + palette;
-    return dropOnZone(view, idsMime(FunctionsTreeWidget::paletteDragMimeType(), { paletteNamed(doc, palette)->id() }));
+    return dropOnPage(view, idsMime(FunctionsTreeWidget::paletteDragMimeType(), { paletteNamed(doc, palette)->id() }));
 }
 
 /* The cue page's row that starts with @a start (a layer, or "⤳ …" grey). */
@@ -935,15 +954,14 @@ static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
     ShowTreeController *st = doc->showTree();
     QLabel *hint = stFind<QLabel>(view, "stDropHint");
     QWidget *page = stFind<QWidget>(view, "stCuePage");
-    QLabel *zone = stFind<QLabel>(view, "stCueDropZone");
     QLineEdit *name = stFind<QLineEdit>(view, "stCueName");
-    if (hint == nullptr || page == nullptr || zone == nullptr || name == nullptr)
+    if (hint == nullptr || page == nullptr || name == nullptr)
         { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
 
     if (!lessonOneSong(doc, view))
         return false;
 
-    // Steps 7-13: three cues, each a group dropped on the dashed area and a
+    // Steps 7-13: three cues, each a group dropped on the cue's page and a
     // colour and a level dropped on its row.
     struct Step { QString cue, number, group, colour, level; };
     const QList<Step> steps = {
@@ -968,14 +986,14 @@ static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
         if (st->cue(view->currentCueId())->name != s.cue)
             { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
 
-        // The group from the Library onto the dashed area: a new layer.
+        // The group from the Library onto the cue's page: a new layer.
         if (libraryRow(view->library(), s.group) == nullptr)
         {
             qWarning() << "no Library row" << s.group;
             { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
         }
-        const QPoint onZone = zone->mapTo(page, zone->rect().center());
-        const QString said = dragAndDrop(page, onZone,
+        const QPoint onPage = barePage(page);
+        const QString said = dragAndDrop(page, onPage,
                                          idsMime(FixtureGroupSource::fixtureGroupMimeType(),
                                                  { groupNamed(doc, s.group)->id() }), hint);
         // The handout quotes the hint the top right shows while dragging.
@@ -1531,14 +1549,14 @@ static bool lessonTwoByMouse(Doc *doc, ShowTreeView *view)
     }
 
     // Steps 6-8: the chorus, then + Cue "Scream": TrussW-RGB and Lanterns,
-    // then Red and Full dropped on the dashed area: cue looks.
+    // then Red and Full dropped on the page: cue looks.
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.2")), "select 1.0.2");
     settle(50);
     LESSON_STEP(newCueNamed(view, "Scream"), "new cue Scream");
     LESSON_STEP(st->cue(view->currentCueId())->number == "1.0.3", st->cue(view->currentCueId())->number);
     for (const QString &g : { QStringLiteral("TrussW-RGB"), QStringLiteral("Lanterns") })
     {
-        const QString said = dropGroupOnZone(doc, view, g);
+        const QString said = dropGroupOnPage(doc, view, g);
         qInfo().noquote() << "[L2] drop" << g << ":" << said;
         LESSON_STEP(said == QStringLiteral("a new layer on %1 in 1.0.3 Scream").arg(g), said);
     }
@@ -1574,7 +1592,7 @@ static bool lessonThreeByMouse(Doc *doc, ShowTreeView *view, const QString &shot
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.1")), "select 1.0.1");
     settle(50);
     {
-        const QString said = dropGroupOnZone(doc, view, "AT-W-ALL");
+        const QString said = dropGroupOnPage(doc, view, "AT-W-ALL");
         LESSON_STEP(said == QStringLiteral("a new layer on AT-W-ALL in 1.0.1 Verse"), said);
     }
     for (const QString &pal : { QStringLiteral("Warm White"), QStringLiteral("Full") })
@@ -1633,7 +1651,7 @@ static bool lessonThreeByMouse(Doc *doc, ShowTreeView *view, const QString &shot
         LESSON_STEP(view->cueLayerItems().isEmpty(), view->cueLayerItems().join(" | "));
     }
     {
-        const QString said = dropGroupOnZone(doc, view, "AT-Spots");
+        const QString said = dropGroupOnPage(doc, view, "AT-Spots");
         LESSON_STEP(said == QStringLiteral("a new layer on AT-Spots in 1.0.4 Solo"), said);
     }
     for (const QString &pal : { QStringLiteral("White"), QStringLiteral("Full") })
@@ -1672,7 +1690,7 @@ static bool lessonThreeByMouse(Doc *doc, ShowTreeView *view, const QString &shot
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.0")), "select 1.0.0");
     settle(50);
     {
-        const QString said = dropGroupOnZone(doc, view, "AT-Spots");
+        const QString said = dropGroupOnPage(doc, view, "AT-Spots");
         LESSON_STEP(said == QStringLiteral("a new layer on AT-Spots in 1.0.0 Pose"), said);
     }
     {
@@ -2219,7 +2237,7 @@ void CourseShow_Test::lessonThreeExtension()
 
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.4")));
     settle(50);
-    QCOMPARE(dropGroupOnZone(doc, view, "TrussW-RGB"), QStringLiteral("a new layer on TrussW-RGB in 1.0.4 Solo"));
+    QCOMPARE(dropGroupOnPage(doc, view, "TrussW-RGB"), QStringLiteral("a new layer on TrussW-RGB in 1.0.4 Solo"));
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("25%") })
         QVERIFY(dropPaletteOnRow(doc, view, "TrussW-RGB", pal).startsWith(pal + " → layer TrussW-RGB in 1.0.4 Solo"));
     settle(300);
@@ -2318,7 +2336,7 @@ void CourseShow_Test::lessonFiveLateCue()
     QCOMPARE(list->indexOf(hit), list->indexOf(cueNumbered(doc, "1.0.2")) + 1);
     QCOMPARE(cueNumbered(doc, "1.0.3"), list->cues.at(list->indexOf(hit) + 1).id);
 
-    QCOMPARE(dropGroupOnZone(doc, view, "Lanterns"), QStringLiteral("a new layer on Lanterns in 1.0.2.5 Fill"));
+    QCOMPARE(dropGroupOnPage(doc, view, "Lanterns"), QStringLiteral("a new layer on Lanterns in 1.0.2.5 Fill"));
     for (const QString &pal : { QStringLiteral("White"), QStringLiteral("Full") })
         QVERIFY(dropPaletteOnRow(doc, view, "Lanterns", pal).startsWith(pal + " → layer Lanterns in 1.0.2.5 Fill"));
     settle(100);
@@ -3365,16 +3383,16 @@ HelpShots::Frame showTreeFrame(App *app, ShowTreeView *v)
         r |= QRect(app->m_toolbar->mapTo(app, QPoint(0, 0)), app->m_toolbar->size());
     f.crop = r;
     /* A cue's page is taller than the window: scroll it so its Layers (the
-       list, or the dashed drop area while there are none) are on show,
+       list, or the line that says there are none) are on show,
        as a student scrolls to them. The callouts are placed after this. */
     if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
         if (page->isVisible())
         {
             if (v->m_cueLayers != nullptr && v->m_cueLayers->isVisible())
                 page->ensureWidgetVisible(v->m_cueLayers, 0, 8);
-            if (QWidget *zone = v->findChild<QWidget *>(QStringLiteral("stCueDropZone")))
-                if (zone->isVisible())
-                    page->ensureWidgetVisible(zone, 0, 8);
+            if (QWidget *none = v->findChild<QWidget *>(QStringLiteral("stCueNoLayers")))
+                if (none->isVisible())
+                    page->ensureWidgetVisible(none, 0, 8);
             // Never scrolled sideways: the label column stays on show.
             page->horizontalScrollBar()->setValue(0);
         }
@@ -3722,7 +3740,7 @@ void CourseShow_Test::lessonPictures()
         f.pad = QMargins(0, 36, 0, 0);
         f.crop.setTop(f.crop.top() - f.pad.top());
         f.callouts << mark(view->m_newCue, 1, HelpShots::Above) << mark(name, 2)
-                   << mark(stFind<QLabel>(view, "stCueDropZone"), 3);
+                   << mark(stFind<QLabel>(view, "stCueNoLayers"), 3);
         QTreeWidgetItem *cueRow = nullptr;
         for (QTreeWidgetItemIterator it(tree); *it; ++it)
             if ((*it)->text(0).contains(QLatin1String("Pose")))
@@ -3737,13 +3755,12 @@ void CourseShow_Test::lessonPictures()
         QVERIFY2(ok, qPrintable(s_shotWhy));
     }
 
-    // Drag TrussC-RGB onto the dashed area.
+    // Drag TrussC-RGB onto the cue's page.
     QLabel *hint = stFind<QLabel>(view, "stDropHint");
     QWidget *page = stFind<QWidget>(view, "stCuePage");
-    QLabel *zone = stFind<QLabel>(view, "stCueDropZone");
     QTreeWidgetItem *cyc = showLibraryRow(view->library(), "TrussC-RGB");
     QVERIFY(cyc != nullptr);
-    dragAndDrop(page, zone->mapTo(page, zone->rect().center()),
+    dragAndDrop(page, barePage(page),
                 idsMime(FixtureGroupSource::fixtureGroupMimeType(), { groupNamed(doc, "TrussC-RGB")->id() }), hint);
     settle(100);
     QListWidget *rows = view->cueLayerList();
@@ -4649,7 +4666,7 @@ static bool lessonTwoOneByMouse(Doc *doc, ShowTreeView *view, const QString &sho
     LESSON_STEP(newCueNamed(view, "Flash"), "new cue Flash");
     LESSON_STEP(st->cue(view->currentCueId())->number == "1.0.2.5", st->cue(view->currentCueId())->number);
     {
-        const QString said = dropGroupOnZone(doc, view, "StepTops");
+        const QString said = dropGroupOnPage(doc, view, "StepTops");
         LESSON_STEP(said == QStringLiteral("a new layer on StepTops in 1.0.2.5 Flash"), said);
     }
     for (const QString &pal : { QStringLiteral("White"), QStringLiteral("Full") })
@@ -4962,7 +4979,7 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
     LESSON_STEP(view->selectNode(bridge), "select the bridge");
     settle(50);
     {
-        const QString said = dropOnZone(view, idsMime(ShowTreeView::setMimeType(), { setId }));
+        const QString said = dropOnPage(view, idsMime(ShowTreeView::setMimeType(), { setId }));
         qInfo().noquote() << "[2.3] drop the set:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("one layer on Truss Sides in 1.0.5 Bridge")), said);
     }
@@ -5009,7 +5026,7 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
 
     // Part C: the steps dim, the top row picked out -- a child layer.
     {
-        const QString said = dropGroupOnZone(doc, view, "Steps");
+        const QString said = dropGroupOnPage(doc, view, "Steps");
         LESSON_STEP(said == QStringLiteral("a new layer on Steps in 1.0.5 Bridge"), said);
     }
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("25%") })
@@ -5145,7 +5162,7 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     for (const QStringList &l : { QStringList{ "Steps", "Chorus Colour", "Full" }, QStringList{ "StepTops", "Blue", "25%" },
                                   QStringList{ "TrussW-RGB", "Blue", "Full" } })
     {
-        const QString said = dropGroupOnZone(doc, view, l.at(0));
+        const QString said = dropGroupOnPage(doc, view, l.at(0));
         LESSON_STEP(said == QStringLiteral("a new layer on %1 in 1.0.6 Dance Break").arg(l.at(0)), said);
         for (int i = 1; i < 3; ++i)
         {
@@ -5302,7 +5319,7 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     LESSON_STEP(setCueMode(view, "Block"), "Mode Block");
     const quint32 fan = view->currentCueId();
     {
-        const QString said = dropGroupOnZone(doc, view, "Truss-Spots");
+        const QString said = dropGroupOnPage(doc, view, "Truss-Spots");
         LESSON_STEP(said == QStringLiteral("a new layer on Truss-Spots in 1.0.7 Fan"), said);
     }
     for (const QString &pal : { QStringLiteral("White"), QStringLiteral("Full") })
@@ -5364,7 +5381,7 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.6")), "select 1.0.6");
     settle(50);
     {
-        const QString said = dropGroupOnZone(doc, view, "Truss-Spots");
+        const QString said = dropGroupOnPage(doc, view, "Truss-Spots");
         LESSON_STEP(said == QStringLiteral("a new layer on Truss-Spots in 1.0.6 Dance Break"), said);
     }
     {
@@ -5484,7 +5501,7 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
         QTest::keyClick(box, Qt::Key_Return);
         settle(100);
         LESSON_STEP(st->cue(view->currentCueId())->name == h.name, st->cue(view->currentCueId())->name);
-        const QString said = dropGroupOnZone(doc, view, h.layer.at(0));
+        const QString said = dropGroupOnPage(doc, view, h.layer.at(0));
         qInfo().noquote() << "[2.6]" << h.name << said;
         LESSON_STEP(said == QStringLiteral("a new layer on %1 in %2").arg(h.layer.at(0), h.name), said);
         for (int i = 1; i < 3; ++i)
@@ -5618,7 +5635,7 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
         const QString label = QStringLiteral("1.0.2.%1 %2").arg(i + 1).arg(sb.name);
         if (!sb.group.isEmpty())
         {
-            const QString said = dropGroupOnZone(doc, view, sb.group);
+            const QString said = dropGroupOnPage(doc, view, sb.group);
             LESSON_STEP(said == QStringLiteral("a new layer on %1 in %2").arg(sb.group, label), said);
             for (const QString &pal : { sb.colour, sb.level })
                 if (!pal.isEmpty())
@@ -5693,7 +5710,7 @@ void CourseShow_Test::lessonTwoOneExtension()
     ShowTreeView *view = showTree();
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.0")));
     settle(50);
-    QCOMPARE(dropGroupOnZone(doc, view, "StepTops"), QStringLiteral("a new layer on StepTops in 1.0.0 Pose"));
+    QCOMPARE(dropGroupOnPage(doc, view, "StepTops"), QStringLiteral("a new layer on StepTops in 1.0.0 Pose"));
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("10%") })
         QVERIFY(dropPaletteOnRow(doc, view, "StepTops", pal).startsWith(pal + " → layer StepTops in 1.0.0 Pose"));
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.0")));
@@ -5781,7 +5798,7 @@ void CourseShow_Test::lessonTwoThreeExtension()
     const quint32 bridge = cueNumbered(doc, "1.0.5");
     QVERIFY(view->selectNode(bridge));
     settle(50);
-    const QString said = dropOnZone(view, idsMime(FixtureGroupSource::fixtureGroupMimeType(),
+    const QString said = dropOnPage(view, idsMime(FixtureGroupSource::fixtureGroupMimeType(),
                                                   { groupNamed(doc, "CS")->id(), groupNamed(doc, "DS")->id() }));
     qInfo().noquote() << "[2.3x] CS + DS:" << said << "|" << view->cueLayerItems().join(" | ");
     QVERIFY2(said.startsWith(QStringLiteral("one layer on CS + DS in 1.0.5 Bridge")), qPrintable(said));
@@ -5828,7 +5845,7 @@ void CourseShow_Test::lessonTwoThreeExtension()
     for (const ShowTree::GroupSet &gs : doc->showTree()->groupSets())
         if (gs.name == QStringLiteral("Truss Sides"))
             setId = gs.id;
-    QVERIFY(dropOnZone(view, idsMime(ShowTreeView::setMimeType(), { setId })).startsWith("one layer on Truss Sides in 1.0.6"));
+    QVERIFY(dropOnPage(view, idsMime(ShowTreeView::setMimeType(), { setId })).startsWith("one layer on Truss Sides in 1.0.6"));
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("Full") })
         QVERIFY(dropPaletteOnRow(doc, view, "Truss Sides", pal).startsWith(pal + " → layer Truss Sides in 1.0.6"));
     for (QTreeWidgetItemIterator it(view->tree()); *it; ++it)
@@ -5837,7 +5854,7 @@ void CourseShow_Test::lessonTwoThreeExtension()
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.6")));
     settle(50);
     QVERIFY(dropPaletteOnRow(doc, view, "Trusses SL", "Amber").startsWith("Amber → layer Trusses SL in 1.0.6"));
-    QVERIFY(dropGroupOnZone(doc, view, "Steps") == QStringLiteral("a new layer on Steps in 1.0.6 Response"));
+    QVERIFY(dropGroupOnPage(doc, view, "Steps") == QStringLiteral("a new layer on Steps in 1.0.6 Response"));
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("25%") })
         QVERIFY(dropPaletteOnRow(doc, view, "Steps", pal).startsWith(pal + " → layer Steps in 1.0.6"));
     {
@@ -6011,7 +6028,7 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     QVERIFY(newCueNamed(view, "Wave 1"));
     QVERIFY(setCueMode(view, "Block"));
     const QString one = doc->showTree()->cue(view->currentCueId())->number;
-    dropGroupOnZone(doc, view, "Steps");
+    dropGroupOnPage(doc, view, "Steps");
     for (const char *look : { "Blue", "Full", "Step Wave" })
     {
         const QString said = dropPaletteOnRow(doc, view, "Steps", QLatin1String(look));
@@ -6042,8 +6059,8 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
 
     // Played: the biggest drop of any step's light from one frame of the
     // effect to the next, 20 ms on, in the 0.4 s after an early GO (a wave
-    // that finishes dims little by little; one that is cut goes out at once),
-    // and whether the second cue is the one playing.
+    // that finishes dims little by little; one that is cut goes out at once).
+    // Returns what went wrong before that, or nothing.
     QStringList steps;
     for (FixtureGroup *g : doc->fixtureGroups())
         if (g->name() == QLatin1String("Steps"))
@@ -6058,35 +6075,64 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
             all += sends(doc, name, int(48));
         return all;
     };
-    auto play = [this, doc, &levels, &one](int *fall) {
+    QString two;            // the copy's number: the cue after Wave 1
+    {
+        const auto &list = listNamed(doc, "01-Everybody Scream")->cues;
+        for (int i = 0; i + 1 < list.count(); ++i)
+            if (list.at(i).number == one)
+                two = list.at(i + 1).number;
+    }
+    QVERIFY(!two.isEmpty() && two != one);
+    const quint32 waveId = paletteNamed(doc, "Step Wave")->id();
+    auto play = [this, doc, waveId, &levels, &one, &two](int *fall) -> QString {
         CueRunner *run = runTab(m_app);
         QTreeWidgetItem *row = run == nullptr ? nullptr : runRow(run, one);
         if (row == nullptr)
-            return false;
+            return QStringLiteral("no row for Wave 1 in the Run tab");
         run->cueTree()->scrollToItem(row);
         QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
                           run->cueTree()->visualItemRect(row).center());
         settle(100);
+        // In Design the click shows the cue, its wave with it.
+        if (!ticked(doc)
+            || !QTest::qWaitFor([doc, waveId]() { return doc->effectScriptRunner()->isPlaying(waveId); }, kRigWait))
+            return QStringLiteral("the click didn't show Wave 1's wave");
         HeldShowClock clock(doc);
-        press(run, "crGo");
-        const quint32 wave = paletteNamed(doc, "Step Wave")->id();
-        if (!QTest::qWaitFor([doc, wave]() { return doc->effectScriptRunner()->isPlaying(wave); }, kRigWait))
-            return false;
+        /* GO, until the wave it starts has begun. A fast release build was
+           done with the 3 s below before that: they went to the wave the click
+           showed, and the next GO came before this one's cue (2026-12-27). */
+        auto go = [doc, waveId, run, &clock](const QString &number) {
+            bool begun = false;
+            QObject here;
+            auto started = [doc, waveId, &begun](quint32 id) {
+                const Scene *scene = qobject_cast<const Scene *>(doc->function(id));
+                begun = begun || (scene != nullptr && scene->palettes().contains(waveId));
+            };
+            connect(doc->masterTimer(), &MasterTimer::functionStarted, &here, started);
+            connect(doc->masterTimer(), &MasterTimer::functionStartedAgain, &here, started);
+            press(run, "crGo");
+            return QTest::qWaitFor([&begun, run, &number]() { return begun && run->nowText().contains(number); },
+                                   kRigWait)
+                   && clock.sent();
+        };
+        if (!go(one))
+            return QStringLiteral("Wave 1 didn't begin on its GO: %1").arg(run->nowText());
         for (int ms = 0; ms < 3000; ms += 20)
             clock.step();
         if (!clock.sent())
-            return false;
+            return QStringLiteral("no DMX went out");
         QByteArray last = levels();
         int top = 0;
         for (char level : std::as_const(last))
             top = qMax(top, int(uchar(level)));
-        press(run, "crGo");
+        if (!go(two))
+            return QStringLiteral("the early GO didn't start the next cue: %1").arg(run->nowText());
         *fall = 0;
         for (int ms = 0; ms < 400; ms += 20)
         {
             clock.step();
             if (!clock.sent())
-                return false;
+                return QStringLiteral("no DMX went out after the early GO");
             const QByteArray now = levels();
             for (int i = 0; i < now.size(); ++i)
                 *fall = qMax(*fall, int(uchar(last.at(i))) - int(uchar(now.at(i))));
@@ -6094,13 +6140,14 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
         }
         qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest drop at once" << *fall
                           << "| now" << run->nowText();
-        const bool second = run->nowText().contains(QStringLiteral("Wave 1")) && !run->nowText().contains(one);
         press(run, "crStop");
         QTest::qWait(500);
-        return top > 150 && second;
+        return top > 150 ? QString() : QStringLiteral("the wave only reached %1 in 3 s").arg(top);
     };
+    QString wrong;
     int finished = 0, cut = 0;
-    QVERIFY(play(&finished));
+    wrong = play(&finished);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
 
     // Start over: the other setting, kept with Update.
     m_app->m_tab->setCurrentWidget(view);
@@ -6113,7 +6160,8 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     early->setCurrentIndex(early->findText(QStringLiteral("Start over")));
     QVERIFY(update());
     leave();
-    QVERIFY(play(&cut));
+    wrong = play(&cut);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     QVERIFY2(finished < 90, qPrintable(QStringLiteral("the first wave fell by %1").arg(finished)));
     QVERIFY2(cut > 150, qPrintable(QStringLiteral("Start over only fell by %1").arg(cut)));
     doc->resetModified();
@@ -6175,7 +6223,7 @@ void CourseShow_Test::lessonTwoFourStageChase()
     QVERIFY2(stepMax <= 0xff && stepMax > 0, "the steps send nothing");
 
     // White pixels: a white look on the box's white heads lights them.
-    QCOMPARE(dropGroupOnZone(doc, view, "TrussC-W"), QStringLiteral("a new layer on TrussC-W in 1.0.2 Chorus"));
+    QCOMPARE(dropGroupOnPage(doc, view, "TrussC-W"), QStringLiteral("a new layer on TrussC-W in 1.0.2 Chorus"));
     QVERIFY(dropPaletteOnRow(doc, view, "TrussC-W", "White").startsWith(QStringLiteral("White → layer TrussC-W in 1.0.2 Chorus")));
     auto whites = [doc]() {
         int top = 0;
@@ -6227,7 +6275,7 @@ void CourseShow_Test::lessonTwoFiveExtension()
             usts << fx->name();
     qInfo().noquote() << "[2.5x] USTs:" << usts.join(", ");
     QCOMPARE(usts.count(), 8);
-    QCOMPARE(dropGroupOnZone(doc, view, "USTs"), QStringLiteral("a new layer on USTs in 1.0.7 Fan"));
+    QCOMPARE(dropGroupOnPage(doc, view, "USTs"), QStringLiteral("a new layer on USTs in 1.0.7 Fan"));
     for (const QString &pal : { QStringLiteral("White"), QStringLiteral("Full") })
         QVERIFY(dropPaletteOnRow(doc, view, "USTs", pal).startsWith(pal + " → layer USTs in 1.0.7 Fan"));
     const QString said = dropTargetOnRow(doc, view, "USTs", "Riser Line");
@@ -6347,7 +6395,7 @@ void CourseShow_Test::lessonTwoSixFiresAHit()
     box->setText(QStringLiteral("Encore"));
     QTest::keyClick(box, Qt::Key_Return);
     settle(100);
-    QCOMPARE(dropGroupOnZone(doc, view, "Steps"), QStringLiteral("a new layer on Steps in Encore"));
+    QCOMPARE(dropGroupOnPage(doc, view, "Steps"), QStringLiteral("a new layer on Steps in Encore"));
     hits = nullptr;
     for (QTreeWidgetItemIterator it(view->tree()); *it; ++it)
         if ((*it)->text(0).startsWith(QStringLiteral("Hits")))
@@ -6390,8 +6438,25 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
     qInfo().noquote() << "[2.7] after GO:" << run->nowText() << "| sub next" << run->findChild<QWidget *>("crSubNext")
                       << "| lantern" << channelValue(doc, "Lantern 1", "Master Dimmer");
     QCOMPARE(channelValue(doc, "Lantern 1", "Master Dimmer"), 0);
+    /* The stomp is only up for half a second, and a busy machine (the
+       coverage run) can leave this thread that long between two looks: the
+       lantern's highest level sent is written down as it goes out. */
+    QObject watch;
+    auto peak = std::make_shared<std::atomic<int>>(-1);
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("Lantern 1"))
+            for (quint32 c = 0; c < fx->channels(); ++c)
+                if (fx->channel(c)->name() == QLatin1String("Master Dimmer"))
+                {
+                    const int address = int(fx->address() + c);
+                    connect(doc->inputOutputMap()->universes().at(int(fx->universe())), &Universe::universeWritten, &watch,
+                            [peak, address](quint32, const QByteArray &data) {
+                                if (address < data.size() && uchar(data.at(address)) > peak->load())
+                                    peak->store(uchar(data.at(address)));
+                            }, Qt::DirectConnection);
+                }
     press(run, "crSubGo");
-    QTRY_COMPARE_WITH_TIMEOUT(channelValue(doc, "Lantern 1", "Master Dimmer"), 255, kRigWait);
+    QTRY_COMPARE_WITH_TIMEOUT(peak->load(), 255, kRigWait);
     waitUntil([run]() { return run->nowText().contains(QStringLiteral("Stomp")); }, 400);
     qInfo().noquote() << "[2.7] after Sub GO:" << run->nowText();
     if (!dir.isEmpty())
