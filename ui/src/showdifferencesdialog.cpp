@@ -36,6 +36,27 @@ namespace
     enum { KeyRole = Qt::UserRole, CompatibleRole };
     enum { ColWhat, ColNewer, ColSafe };
     int s_autoAnswer = -1;
+
+    /* The version of the copy of @p it the show uses now (a definition's). */
+    QLCFixtureDef::Version versionInUse(const ShowEmbedding::Item &it)
+    {
+        if (it.kind != ShowEmbedding::FixtureDefinition)
+            return QLCFixtureDef::Version();
+        if (it.state != ShowEmbedding::Different || it.usingShow)
+            return FixtureDefUpdates::infoFromBytes(it.bytes).version;
+        QFile f(it.computerPath);
+        return f.open(QIODevice::ReadOnly) ? FixtureDefUpdates::infoFromBytes(f.readAll()).version
+                                           : QLCFixtureDef::Version();
+    }
+
+    /* "version 3, 12/27/26 4:06 PM", or what saved a copy that has none. */
+    QString versionOf(const FixtureDefUpdates::Info &i)
+    {
+        if (i.version.isValid())
+            return i.version.text();
+        return i.creatorVersion.isEmpty() ? ShowDifferencesDialog::tr("unknown version")
+                                          : ShowDifferencesDialog::tr("no version (saved by %1)").arg(i.creatorVersion);
+    }
 }
 
 void ShowDifferencesDialog::setAutoAnswer(int yes)
@@ -158,13 +179,17 @@ void ShowDifferencesDialog::rebuild()
                 state = tr("Same as this computer's");
             else
                 state = tr("This computer's is in use");
+            /* Which version that is, to check one arrived. */
+            const QLCFixtureDef::Version v = versionInUse(it);
+            if (v.isValid())
+                state += tr(" (version %1)").arg(v.number);
             row->setText(ColNewer, state);
             row->setData(ColWhat, CompatibleRole, false);
             row->setSelected(was.contains(it.key()));
             continue;
         }
         const ShowEmbedding::Compatibility c = e->compatibility(it.key());
-        QString newer = ShowEmbedding::newerText(e->newer(it));
+        QString newer = e->newerText(it);
         if (it.keptAgainst == it.computerSha && !it.keptAgainst.isEmpty())
             newer += tr(" (kept)");
         row->setText(ColNewer, newer);
@@ -225,6 +250,12 @@ void ShowDifferencesDialog::updateButtons()
     }
     else if (it.state == ShowEmbedding::ShowOnly && it.usingShow)
         lines << tr("This computer has no copy: Install the Show's adds it to your folder.");
+    if (it.state != ShowEmbedding::Different || !it.usingShow)
+    {
+        const QLCFixtureDef::Version v = versionInUse(it);
+        if (v.isValid())
+            lines << tr("Fixture definition %1.").arg(v.text());
+    }
     /* A definition: what this computer's would change, channel by channel. */
     if (it.kind == ShowEmbedding::FixtureDefinition && it.state == ShowEmbedding::Different
         && !it.computerPath.isEmpty())
@@ -235,8 +266,7 @@ void ShowDifferencesDialog::updateButtons()
             const FixtureDefUpdates::Info show = FixtureDefUpdates::infoFromBytes(it.bytes);
             const FixtureDefUpdates::Info here = FixtureDefUpdates::infoFromBytes(f.readAll());
             lines << tr("Show's: %1 · this computer's: %2")
-                         .arg(show.creatorVersion.isEmpty() ? tr("unknown version") : show.creatorVersion,
-                              here.creatorVersion.isEmpty() ? tr("unknown version") : here.creatorVersion);
+                         .arg(versionOf(show), versionOf(here));
             const QList<FixtureDefUpdates::Change> changes = FixtureDefUpdates::diff(show.bytes, here.bytes);
             if (changes.isEmpty())
                 lines << tr("No difference in channels or modes.");

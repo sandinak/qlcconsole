@@ -25,8 +25,8 @@
 #include <QDir>
 
 #include "qlcengine_export.h"
+#include "qlcfixturedef.h"
 
-class QLCFixtureDef;
 class QLCChannel;
 class Fixture;
 class Doc;
@@ -46,6 +46,9 @@ class Doc;
  *  - the same bytes: nothing to do;
  *  - another author: a customised copy, not an old one;
  *  - it has a channel or a mode the current one does not: customised;
+ *  - both have a version of their own (QLCFixtureDef::Version, from the
+ *    Fixture Editor): the lower is the older, the same number twice was
+ *    edited apart and so customised;
  *  - otherwise the Creator version decides (4.12.6 < 4.14.2 <
  *    4.14.2+qlcconsole.1393), and, at the same version, between two files
  *    of the user's own, the one changed later is the current one. A shipped
@@ -77,13 +80,15 @@ namespace FixtureDefUpdates
         QString creatorName;
         QString creatorVersion;
         QString author;
+        QLCFixtureDef::Version version; ///< its own, when it has one
         QDateTime modified;
         QByteArray bytes;
         QString sha256;
 
         bool isValid() const { return !manufacturer.isEmpty() && !model.isEmpty(); }
         QString key() const { return manufacturer + QLatin1Char('|') + model; }
-        /** "4.14.2+qlcconsole.1393, 19 Oct 2026" -- for a list. */
+        /** "version 3, 12/27/26 4:06 PM", else what saved it:
+         *  "4.14.2+qlcconsole.1393, 19 Oct 2026" -- for a list. */
         QString versionText() const;
     };
 
@@ -95,9 +100,15 @@ namespace FixtureDefUpdates
     /** -1, 0 or 1 as Creator version @p a is older, the same as or newer
      *  than @p b. @p known false (and 0) when either cannot be read. */
     QLC_ENGINE_EXPORT int compareVersions(const QString &a, const QString &b, bool *known = nullptr);
-    /** Which of two definitions is newer: the version, then -- for two files
-     *  of the user's, never a shipped one -- the time they were changed.
-     *  0 when it cannot be told. */
+    /** -1, 0 or 1 as @p a is older or newer than @p b by the versions the
+     *  Fixture Editor gave them: the number, and at the same number (each
+     *  edited from the same one) when it was saved. 0 too when the number
+     *  and the date disagree: edited apart, so neither is the newer.
+     *  @p known false (and 0) when either has none. */
+    QLC_ENGINE_EXPORT int compareVersionNumbers(const Info &a, const Info &b, bool *known = nullptr);
+    /** Which of two definitions is newer: their own versions, else the
+     *  Creator version, then -- for two files of the user's, never a shipped
+     *  one -- the time they were changed. 0 when it cannot be told. */
     QLC_ENGINE_EXPORT int compare(const Info &a, const Info &b);
 
     enum Verdict

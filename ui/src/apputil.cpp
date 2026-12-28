@@ -1926,7 +1926,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
         foreach (const ShowEmbedding::Item &it, e->differences())
         {
             items << QStringLiteral("%1 — %2").arg(it.displayName(),
-                                                   ShowEmbedding::newerText(e->newer(it)));
+                                                   e->newerText(it));
             keys << it.key();
         }
         if (items.isEmpty())
