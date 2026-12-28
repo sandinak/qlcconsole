@@ -7846,6 +7846,23 @@ void ShowTreeView::includesMenu(QMenu *menu, quint32 cueId)
     menu->setToolTipsVisible(true);
 }
 
+/* A target aimed at by lights that can't move is still of use where an effect
+   on them goes by it (what a spread starts from): that effect's name, else
+   empty. The row says so, or the target looks like something to clear. */
+static QString effectByTarget(Doc *doc, const ResolvedLayer &rl)
+{
+    for (auto it = rl.values.cbegin(); it != rl.values.cend(); ++it)
+    {
+        if (!isEffectKey(it.key()) || it->look.none)
+            continue;
+        for (const EffectRows::Row &r : EffectRows::rows(doc, rl, it.key(), it.value(), QString(), {}))
+            if (r.id == QLatin1String("startsFrom") && r.targetId != StageTarget::invalidId())
+                if (const QLCPalette *fx = doc->palette(it->look.palettes.value(0, QLCPalette::invalidId())))
+                    return fx->name();
+    }
+    return QString();
+}
+
 void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *own, const ResolvedLayer *rl)
 {
     const Cue &cue = list.cues.at(index);
@@ -8269,7 +8286,9 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
             {
                 const QList<quint32> misses = m_st->lookMisses(rl->target, probe);
                 // Whose row it is: "Spots only"; nobody's, and set anyway: that.
+                const QString goesBy = n == 0 && key == KeyPosition ? effectByTarget(m_doc, *rl) : QString();
                 const QString whose = n > 0         ? LayerReach::onlySome(m_doc, rl->target, misses)
+                                      : !goesBy.isEmpty() ? tr("used by the effect")
                                       : nobodyKnows ? tr("definition missing")
                                       : nobody      ? LayerReach::noneHere(key)
                                                     : tr("no such gobo");
@@ -8279,7 +8298,10 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                         names << f->name();
                 if (names.count() > 12)
                     names = names.mid(0, 12) << tr("…and %1 more").arg(names.count() - 12);
-                QString tip = tr("Without it (they ignore this look):\n%1").arg(names.join(QLatin1Char('\n')));
+                QString tip = goesBy.isEmpty()
+                              ? tr("Without it (they ignore this look):\n%1").arg(names.join(QLatin1Char('\n')))
+                              : tr("%1 goes by this target. These lights don't move to it:\n%2")
+                                .arg(goesBy, names.join(QLatin1Char('\n')));
                 // A gobo name that fits several slots on a type isn't
                 // guessed: say so, and offer the per-type pick.
                 const QStringList ambiguous = m_st->lookAmbiguities(rl->target, probe);
@@ -12665,8 +12687,12 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
             for (quint32 id : m_st->targetFixtures(whole))
                 if (!got.contains(id))
                     misses << id;
+            bool goesBy = false;
+            for (const ResolvedLayer *rl : rls)
+                goesBy = goesBy || (got.isEmpty() && key == KeyPosition && !effectByTarget(m_doc, *rl).isEmpty());
             if (!misses.isEmpty())
                 reach->setText(!got.isEmpty() ? LayerReach::onlySome(m_doc, whole, misses)
+                               : goesBy       ? tr("used by the effect")
                                : nobodyKnows  ? tr("definition missing") : LayerReach::noneHere(key));
         }
         QToolButton *more = new QToolButton(m_rowsHost);

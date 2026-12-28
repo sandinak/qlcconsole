@@ -16881,6 +16881,12 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QCOMPARE(m_doc->palette(pos->palettes.first())->stageTargetId(), mark->id());
     QVERIFY(view.selectNode(l1, c1));
     QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | DSL Mark | "));
+    // Lights that can't move to it: its row says the effect uses it, not "no position".
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
+    QVERIFY(reach != nullptr);
+    QCOMPARE(reach->text(), QString("used by the effect"));
+    QVERIFY2(reach->toolTip().contains("goes by this target"), qPrintable(reach->toolTip()));
     // ...and back to centre stage.
     QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
     QVERIFY(st->cue(c1)->layer(l1)->look(KeyPosition) == nullptr);

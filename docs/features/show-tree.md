@@ -958,7 +958,9 @@ from an earlier cue, keeps its row, so you can see it and clear it.
 
 **Lights that don't move** (pars, profiles) say where they point in place of
 a position to set: *"Fixed: all 4 point centre stage. Show on the Plot"*. The
-link picks them on the plot, where they are hung and aimed.
+link picks them on the plot, where they are hung and aimed. A target set on
+them for an effect to go by (where a spread starts) says *used by the
+effect*: clear it and the effect loses it.
 
 **There is no Shutter row.** A shutter opens by itself on a light given a
 level ([Auto-open shutters](other-improvements.md#auto-open-shutters)), and
@@ -1204,9 +1206,9 @@ effect is its own: `Steps effect Sinelon colour Red`.
 **Under the effect's row, what it does here**, indented as a line aim's
 Spread and Grouping are under Position:
 
-- **Runs on**: the groups it drives and how many fixtures — *"Towers · 2 of
-  4 fixtures (Pars have no pan/tilt)"* when some of them can't run it. An
-  effect on the cue names every layer it runs across.
+- **Runs on**: the groups it drives and how many fixtures — *"Towers ·
+  2 fixtures (Pars hold still and keep the colour and level)"* when some of
+  them can't run it. An effect on the cue names every layer it runs across.
 - **Moves**: what changes on stage (Position, Colour, Intensity, Beam).
 - **Colours** (a colour effect): its own colours, else the layer's Colour
   it plays in.
