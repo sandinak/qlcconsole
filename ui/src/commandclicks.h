@@ -29,6 +29,7 @@
 
 #include "showtreecommand.h"
 #include "boardtransport.h"
+#include "qlcui_export.h"
 
 class QTreeWidgetItem;
 class QTreeWidget;
@@ -53,7 +54,7 @@ class Doc;
  * right-click and the arrow of a row do what they always did. Design only: in
  * Operate a click must never wait for a line.
  */
-class CommandClicks final : public QObject
+class QLC_UI_EXPORT CommandClicks final : public QObject
 {
     Q_OBJECT
 
