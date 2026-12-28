@@ -62,6 +62,7 @@ private slots:
     /** Both sides of every copy: what there is, less what is copied. */
     void fromAndToOfACopy();
     void nothingToListSaysWhy();
+    void aDeleteLeavesNoCueSelected();
 
 private:
     QStringList names(const QString &line, int most = 100) const;
