@@ -18632,7 +18632,7 @@ void ShowTreeView_Test::blockingOffIsAwayButStillPlays()
     QCOMPARE(shown(), QStringList());
     // Typed: it says where to turn it on, and changes nothing.
     QVERIFY(!view.runCommand("blocking default"));
-    QVERIFY2(view.commandMessage().contains("Tabs & Features"), qPrintable(view.commandMessage()));
+    QVERIFY2(view.commandMessage().contains(QStringLiteral("Workspace ▸ Custom…")), qPrintable(view.commandMessage()));
     QCOMPARE(st->cueOwnBlocking(c1), apron);
 
     sf->setOn(ShowFeatures::Blocking, true);
