@@ -42,6 +42,7 @@ private slots:
     void aChangeAppliesAtOnceAndIsMarked();
     void theSearchFindsARowOnAnyPage();
     void changedOnlyGathersWhatIsOffItsDefault();
+    void theCommandLinesKeys();
     void blockingIsMarkedAgainstHowTheShowStarts();
     void whatIsAdvancedSaysSo();
     void theShowsPagesAreReadOnlyInOperate();

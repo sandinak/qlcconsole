@@ -37,6 +37,7 @@
 #include "showtreeview.h"
 #include "workbenchcommand.h"
 #include "commandcompleter.h"
+#include "commandkeys.h"
 #include "commandclicks.h"
 #include "showlevel.h"
 #include "qlcpalette.h"
@@ -131,6 +132,9 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_syntaxButton->setChecked(syntax);
     connect(m_syntaxButton, &QToolButton::toggled, this, &BuildCommandBar::setSyntaxShown);
     m_completer = new CommandCompleter(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
+    m_keys = new CommandKeys(m_line, m_completer, this);
+    h->insertWidget(h->indexOf(m_line) + 1, m_keys->modeLabel());
+    connect(m_keys, &CommandKeys::said, this, [this](const QString &text) { setMessage(text, true); });
     m_clicks = new CommandClicks(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
     connect(m_clicks, &CommandClicks::typed, this, [this]() { setMessage(QString(), true); });
     connect(m_clicks, &CommandClicks::refused, this, [this](const QString &why) { setMessage(why, false); });
@@ -257,9 +261,7 @@ bool BuildCommandBar::runLine(const QString &line)
     // "? question": AI Assist's (it answers in the help pane, later).
     if (m_ai != nullptr && m_ai->handle(line, aiCtx))
     {
-        if (m_history.isEmpty() || m_history.last() != line)
-            m_history << line;
-        m_historyAt = -1;
+        m_keys->ran(line);
         return true;
     }
 #endif
@@ -298,9 +300,7 @@ bool BuildCommandBar::runLine(const QString &line)
                 if (m_ai->fallback(line, r.message, aiCtx, &note,
                                   f.kind == ShowTreeCommand::Failure::Unsure ? f.fix : QString()))
                 {
-                    if (m_history.isEmpty() || m_history.last() != line)
-                        m_history << line;
-                    m_historyAt = -1;
+                    m_keys->ran(line);
                     return true;
                 }
                 if (f.kind == ShowTreeCommand::Failure::Unsure && !f.fix.isEmpty())
@@ -349,9 +349,7 @@ bool BuildCommandBar::runLine(const QString &line)
         return false;
     if (r.editPalette != QLCPalette::invalidId() && m_host.showPalette && m_doc->palette(r.editPalette) != nullptr)
         m_host.showPalette(r.editPalette);
-    if (m_history.isEmpty() || m_history.last() != line)
-        m_history << line;
-    m_historyAt = -1;
+    m_keys->ran(line);
     return true;
 }
 
@@ -371,6 +369,9 @@ bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
             setSyntaxShown(!isSyntaxShown());
             return true;
         }
+        // The lines run before, and a shell's editing keys.
+        if (m_keys->keyPress(ke))
+            return true;
         if (ke->text() == QLatin1String("?") && m_line->text().trimmed().isEmpty())
             setSyntaxShown(true);
         // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
@@ -393,19 +394,13 @@ bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
             if (m_ai != nullptr && m_ai->cancel())
                 return true;
 #endif
+            // vi's: to its normal mode first.
+            if (m_keys->escape())
+                return true;
             if (m_help->isVisible())
                 m_help->hide();
             else if (parentWidget() != nullptr)
                 parentWidget()->setFocus(Qt::ShortcutFocusReason);
-            return true;
-        }
-        if ((ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down) && !m_history.isEmpty())
-        {
-            if (ke->key() == Qt::Key_Up)
-                m_historyAt = m_historyAt < 0 ? int(m_history.count()) - 1 : qMax(0, m_historyAt - 1);
-            else if (m_historyAt >= 0)
-                m_historyAt = m_historyAt + 1 < m_history.count() ? m_historyAt + 1 : -1;
-            m_line->setText(m_historyAt < 0 ? QString() : m_history.at(m_historyAt));
             return true;
         }
     }

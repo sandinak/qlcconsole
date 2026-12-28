@@ -36,6 +36,7 @@ class QLabel;
 class Doc;
 class CommandCompleter;
 class CommandClicks;
+class CommandKeys;
 class AiCommandLine;
 
 /** @addtogroup ui_functions
@@ -127,6 +128,7 @@ private:
     QTextBrowser *m_help = nullptr;
     CommandCompleter *m_completer = nullptr;
     CommandClicks *m_clicks = nullptr;
+    CommandKeys *m_keys = nullptr;
     ShowTreeCommand::BuildEdit m_tabEdit;   //!< Tab's own: nothing is put in it
     /* AI Assist in the line (null without QLC_AI_ASSIST). Declared either
        way: QLC_AI_ASSIST is the ui library's own define, so a test built
@@ -134,8 +136,6 @@ private:
        written past -- glibc's "double free or corruption" in layoutsanity
        on Linux (gate 043j). */
     AiCommandLine *m_ai = nullptr;
-    QStringList m_history;
-    int m_historyAt = -1;
     /** "Did you mean": what was typed, and the fix put in its place (Esc
      *  puts it back). */
     QString m_suggestedFrom;

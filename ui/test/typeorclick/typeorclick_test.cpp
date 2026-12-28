@@ -18,6 +18,7 @@
 */
 
 #include <QStackedWidget>
+#include <QScopeGuard>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QTextDocument>
@@ -34,6 +35,7 @@
 #include "workbenchcommand.h"
 #include "showtreecontroller.h"
 #include "commandclicks.h"
+#include "commandkeys.h"
 #include "severalcuespage.h"
 #include "fixturegroup.h"
 #include "showtreeview.h"
@@ -744,6 +746,102 @@ void TypeOrClick_Test::inBuildToo()
     command->setText("Towers ");
     QVERIFY(clicks->put(CommandClicks::way(ShowTreeCommand::CueChoice, cue("1.0.1"))));
     QCOMPARE(command->text(), QString("Towers "));
+}
+
+/* What each key does is ui/test/commandkeys's: here, that both lines have
+   them, and what the tab does with the keys they share. */
+void TypeOrClick_Test::aShellsKeysInBothLines()
+{
+    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
+    CommandKeys::setStyle(CommandKeys::Emacs);
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&build));
+    for (QLineEdit *command : { m_view->commandLine(), build.commandBar()->line() })
+    {
+        command->setFocus();
+        QTest::keyClicks(command, "help fade");
+        QTest::keyClick(command, Qt::Key_Return);
+        QCOMPARE(command->text(), QString());
+        QTest::keyClicks(command, "Towers col");
+        QTest::keyClick(command, Qt::Key_Up);
+        QCOMPARE(command->text(), QString("help fade"));
+        QTest::keyClick(command, Qt::Key_Down);
+        QCOMPARE(command->text(), QString("Towers col"));
+        QTest::keyClick(command, Qt::Key_U, CommandKeys::control());
+        QCOMPARE(command->text(), QString());
+        QTest::keyClick(command, Qt::Key_Y, CommandKeys::control());
+        QCOMPARE(command->text(), QString("Towers col"));
+    }
+    // ⌃R that finds nothing says so, beside the line.
+    QTest::keyClick(m_view->commandLine(), Qt::Key_R, CommandKeys::control());
+    QVERIFY2(said().contains("Towers col"), qPrintable(said()));
+    QTest::keyClick(build.commandBar()->line(), Qt::Key_R, CommandKeys::control());
+    QVERIFY2(build.commandBar()->message().contains("Towers col"), qPrintable(build.commandBar()->message()));
+}
+
+void TypeOrClick_Test::viAndWhatEscIsForOnTheScreen()
+{
+    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
+    CommandKeys::setStyle(CommandKeys::Vi);
+    QLineEdit *command = m_view->commandLine();
+    QLabel *mode = find<QLabel>("commandKeysMode");
+    QVERIFY(mode != nullptr && mode->isVisible());
+    QVERIFY(m_view->findChildren<QLabel *>("commandKeysMode").count() >= 1);
+    // Beside the line, not over it.
+    QVERIFY(!mode->geometry().intersects(command->geometry()));
+    const QString typing = mode->text();
+
+    // To normal mode, change a word, run it.
+    select({ "1.0.1" });
+    type("cue 1.0.4");
+    QTest::keyClick(command, Qt::Key_Escape);
+    QVERIFY(command->hasFocus());
+    QVERIFY(mode->text() != typing);
+    QTest::keyClicks(command, "r2");
+    QCOMPARE(command->text(), QString("cue 1.0.2"));
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+    QCOMPARE(mode->text(), typing);
+
+    // "Did you mean": Esc puts back what was typed, as it says.
+    type("Towrs dimmer 40");
+    QTest::keyClick(command, Qt::Key_Return);
+    QVERIFY2(said().contains("Did you mean"), qPrintable(said()));
+    QCOMPARE(command->text(), QString("Towers dimmer 40"));
+    QTest::keyClick(command, Qt::Key_Escape);
+    QCOMPARE(command->text(), QString("Towrs dimmer 40"));
+    QCOMPARE(mode->text(), typing);
+
+    // A copy that asks first: Esc is a no.
+    type("copy cue 1.0.3 to 1.0.2");
+    QTest::keyClick(command, Qt::Key_Return);
+    QVERIFY2(m_view->isCommandAsking(), qPrintable(said()));
+    QTest::keyClick(command, Qt::Key_Escape);
+    QVERIFY(!m_view->isCommandAsking());
+
+    // A cue clicked goes in a line in normal mode too, and typing goes on.
+    type("skip ");
+    QTest::keyClick(command, Qt::Key_Escape);
+    clickCue("1.0.5");
+    QCOMPARE(line(), QString("skip 1.0.5 "));
+    QCOMPARE(mode->text(), typing);
+
+    // Nothing else to do with it: normal mode, then the tree.
+    QTest::keyClick(command, Qt::Key_Escape);
+    QVERIFY(command->hasFocus());
+    QTest::keyClick(command, Qt::Key_Escape);
+    QVERIFY(m_view->tree()->hasFocus());
+    // For the eye (check-all.sh --shots).
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+    {
+        type("cue 1.0.5 thru 1.0.8 Towers colour Blue");
+        QTest::keyClick(command, Qt::Key_Escape);
+        QTest::keyClicks(command, "0W");
+        QTest::qWait(50);
+        QVERIFY(m_view->grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/command-line-vi.png"));
+    }
 }
 
 QTEST_MAIN(TypeOrClick_Test)

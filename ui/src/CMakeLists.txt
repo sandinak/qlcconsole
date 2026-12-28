@@ -300,6 +300,7 @@ add_library(${module_name}
     treefold.cpp treefold.h
     commandclicks.cpp commandclicks.h
     commandcompleter.cpp commandcompleter.h
+    commandkeys.cpp commandkeys.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp

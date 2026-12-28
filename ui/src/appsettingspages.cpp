@@ -26,6 +26,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHostAddress>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -41,6 +42,7 @@
 #include "statecolours.h"
 #include "systemtuningpage.h"
 #include "blackoutkeyguard.h"
+#include "commandkeys.h"
 #include "controlsurfaceswindow.h"
 #include "crewcalls.h"
 #include "inputoutputmap.h"
@@ -339,6 +341,20 @@ void AppSettings::buildEditing()
           { tr("Screens only"), QStringLiteral("screens") } },
         []() { return QVariant(ShowTreeView::previewWhereSetting()); },
         [](const QVariant &v) { ShowTreeView::setPreviewWhereSetting(v.toString()); }, QStringLiteral("stage"));
+
+    p->addSection(tr("Command Line"), QStringLiteral("settingsCommandLine"),
+                  QStringLiteral("show-tree.md#editing-the-line"));
+    const QString ctrl = QKeySequence(CommandKeys::control() | Qt::Key_A).toString(QKeySequence::NativeText).chopped(1);
+    QComboBox *editing = p->addChoice(QStringLiteral("settingsCommandKeys"), tr("Editing keys"),
+        tr("In the Show Tree's and Build's command lines. Standard: as in any text field. Emacs: as in a terminal; %1A "
+           "and %1E go to the ends, %1W cuts a word, %1U the line, %1Y puts it back. vi: Esc, then letters are "
+           "commands. ↑ and ↓ bring back earlier commands in all three.").arg(ctrl),
+        { { tr("Standard"), int(CommandKeys::Standard) }, { tr("Emacs"), int(CommandKeys::Emacs) },
+          { tr("vi"), int(CommandKeys::Vi) } },
+        []() { return QVariant(int(CommandKeys::style())); },
+        [](const QVariant &v) { CommandKeys::setStyle(CommandKeys::Style(v.toInt())); },
+        int(CommandKeys::defaultStyle()));
+    p->addSearchWords(editing, tr("vim shell terminal readline bash zsh keyboard"));
 
     p->addSection(tr("Locate Flash"), QStringLiteral("settingsLocate"), QStringLiteral("lighting-studio.md"));
     QPushButton *colour = p->addButton(QStringLiteral("settingsLocateColour"), tr("Colour"), tr("Choose…"),

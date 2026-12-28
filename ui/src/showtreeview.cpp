@@ -139,6 +139,7 @@
 #include "changejournal.h"
 #include "commandclicks.h"
 #include "commandcompleter.h"
+#include "commandkeys.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "creategroupsdialog.h"
@@ -2426,8 +2427,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_commandSyntax->setVisible(syntax);
         m_commandSyntaxButton->setChecked(syntax);
         connect(m_commandSyntaxButton, &QToolButton::toggled, this, &ShowTreeView::setCommandSyntaxShown);
+        m_completer = new CommandCompleter(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
+        m_keys = new CommandKeys(m_command, m_completer, this);
+        h->insertWidget(h->indexOf(m_command) + 1, m_keys->modeLabel());
+        connect(m_keys, &CommandKeys::said, this, [this](const QString &text) {
+            clearCommandError();
+            m_commandMsg->setText(text);
+        });
     }
-    m_completer = new CommandCompleter(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
     connect(m_command, &QLineEdit::returnPressed, this, &ShowTreeView::slotCommandEntered);
 
     connect(m_newProduction, &QToolButton::clicked, this, &ShowTreeView::slotNewProduction);
@@ -17688,9 +17695,7 @@ bool ShowTreeView::runCommand(const QString &line)
     // "? question": AI Assist's (it answers in the help pane, later).
     if (m_ai != nullptr && m_ai->handle(line, ctx))
     {
-        if (m_commandHistory.isEmpty() || m_commandHistory.last() != line)
-            m_commandHistory << line;
-        m_historyAt = -1;
+        m_keys->ran(line);
         m_commander->dropQuestion();
         showCommandAsking();
         return true;
@@ -17715,9 +17720,7 @@ bool ShowTreeView::runCommand(const QString &line)
         QPalette pal = m_commandMsg->palette();
         pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
         m_commandMsg->setPalette(pal);
-        if (!r.answer && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
-            m_commandHistory << line;
-        m_historyAt = -1;
+        m_keys->ran(line, !r.answer);
         return false;
     }
     // One line (docs/design/AI_ASSIST.md section 7): a line that isn't a
@@ -17735,9 +17738,7 @@ bool ShowTreeView::runCommand(const QString &line)
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))
         {
-            if (sent && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
-                m_commandHistory << line;
-            m_historyAt = -1;
+            m_keys->ran(line, sent);
             return sent;
         }
     }
@@ -17759,9 +17760,7 @@ bool ShowTreeView::runCommand(const QString &line)
     if (!r.ok)
         return false;
 
-    if (!r.answer && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
-        m_commandHistory << line;
-    m_historyAt = -1;
+    m_keys->ran(line, !r.answer);
     // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
     if (r.openWorkbench)
         return openInWorkbench(r.context.cue, r.layer);
@@ -17837,9 +17836,7 @@ bool ShowTreeView::runForCues(const QString &line, const QList<quint32> &cues)
     m_several->say(r.ok ? QString() : r.message);
     if (!r.ok)
         return false;
-    if (m_commandHistory.isEmpty() || m_commandHistory.last() != line)
-        m_commandHistory << line;
-    m_historyAt = -1;
+    m_keys->ran(line);
     if (isCommandLineVisible())
         showTyped(line, r.message);
     return true;
@@ -17863,9 +17860,7 @@ bool ShowTreeView::runDuplicate(const QString &line)
     const quint32 cueId = currentCueId();
     const bool made = duplicateOrAddCue();
     const quint32 now = currentCueId();
-    if (made && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
-        m_commandHistory << line;
-    m_historyAt = -1;
+    m_keys->ran(line, made);
     const CueList *list = m_st->listOfCue(now);
     m_commandMsg->setText(!made || now == cueId || list == nullptr
                               ? tr("Not duplicated: nothing changed.")
@@ -18020,6 +18015,9 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
             setCommandSyntaxShown(!isCommandSyntaxShown());
             return true;
         }
+        // The lines run before, and a shell's editing keys.
+        if (m_keys->keyPress(ke))
+            return true;
         // ? typed first: the syntax shows (the ? stays: Return runs help).
         if (ke->text() == QLatin1String("?") && m_command->text().trimmed().isEmpty())
             setCommandSyntaxShown(true);
@@ -18059,20 +18057,14 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                 runCommand(QStringLiteral("n"));
                 return true;
             }
+            // vi's: to its normal mode first.
+            if (m_keys->escape())
+                return true;
             // The help first, then back to the tree.
             if (m_commandHelp->isVisible())
                 m_commandHelp->hide();
             else
                 m_tree->setFocus(Qt::ShortcutFocusReason);
-            return true;
-        }
-        if ((ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down) && !m_commandHistory.isEmpty())
-        {
-            if (ke->key() == Qt::Key_Up)
-                m_historyAt = m_historyAt < 0 ? int(m_commandHistory.count()) - 1 : qMax(0, m_historyAt - 1);
-            else if (m_historyAt >= 0)
-                m_historyAt = m_historyAt + 1 < m_commandHistory.count() ? m_historyAt + 1 : -1;
-            m_command->setText(m_historyAt < 0 ? QString() : m_commandHistory.at(m_historyAt));
             return true;
         }
     }
