@@ -130,7 +130,7 @@
 #include "morefold.h"
 #include "rehearsal.h"
 #include "cuelistclip.h"
-#include "cuecallsdialog.h"
+#include "crewcallswindow.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
 #include "houserole.h"
@@ -3279,14 +3279,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                       "up and the GO when it fires. A call never holds GO."));
             QPushButton *edit = new QPushButton(tr("Calls…"), m_cueCallsRow);
             edit->setObjectName("stCueCallsEdit");
-            edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue."));
+            edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue. Every "
+                                "cue's calls are in one table: Window ▸ Crew Calls."));
             cr->addWidget(m_cueCalls, 1);
             cr->addWidget(edit);
             connect(edit, &QPushButton::clicked, this, [this]() {
                 if (m_pageCue == invalidId())
                     return;
-                CueCallsDialog dlg(m_doc, m_pageCue, this);
-                dlg.exec();
+                CrewCallsWindow::open(m_doc, this, m_pageCue);
             });
         }
         f->addRow(tr("Calls"), m_cueCallsRow);
@@ -6893,7 +6893,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         else
             setCueRow(m_cueSpotters, false);
         setCueRow(m_cueCallsRow, cueRows && !list.looks && !list.isSubCues());
-        m_cueCalls->setText(CueCallsDialog::summary(m_doc, cue.id));
+        m_cueCalls->setText(CrewCallsWindow::summary(m_doc, cue.id));
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         {

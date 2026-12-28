@@ -130,8 +130,30 @@ never lands on a newer call. Until then the curtain is "called open", never
   station's QR and the address it opens, **Set Crew PIN…** / **Remove Crew
   PIN**, and status lines (web access, crew PIN, show network). **Start web access**
   when it is off. Read-only in Operate (the QRs still show).
+- **Window ▸ Crew Calls…** (`ui/src/crewcallswindow.{h,cpp}`, 0.7; the
+  owner, 2026-12-28: "we should have a window or menu item for calls if we're
+  gonna manage them.. having that buried in the cue stack makes it really
+  hard to find"): every call of a cue list in one table, a row per call (cue,
+  name, station, standby, GO) under the list's songs, typed in place. The
+  menu item is one more, which UX-44 wants a reason for: the calls had no
+  way in but a cue's page, one cue at a time. Choices:
+  - *A row per call, not a column per station.* Three stations are six
+    columns of words; most cells would be empty. Picking one station
+    (**Calls for**) gives the other reading: every cue with a row for that
+    station's words.
+  - *Not a dialog with OK.* Not modal, one per window, each edit one undo
+    step; it follows edits made elsewhere, but never under a cell being
+    typed in.
+  - *A call without words is only in the window.* `setCueCalls()` keeps none,
+    so a new call is a draft until it has some, and one whose words are
+    cleared is a draft again.
+  - Calls a hand-moved machine makes (§3) show among the typed ones, muted
+    (`CrewCalls::movesOnPaper()`), and one nobody is called for says **No
+    station**.
+  - Read-only while the show runs (`Doc::isLocked()`); Rehearsal edits. It
+    has no live state: who stood by is the Run tab's.
 - **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
-  *none*, and **Calls…**: a table of station, standby text, GO text.
+  *none*, and **Calls…**: the same window, at that cue.
 - **The Run tab**: a **Calls** column (shown when the show has stations).
   Each cue lists its stations; on the NEXT cue each says *✓* (standing by),
   *no ack* or *no phone*; an ack lasts only while its cue is NEXT.

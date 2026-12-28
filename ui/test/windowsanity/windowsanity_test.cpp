@@ -104,7 +104,7 @@
 #include "padpairinghelp.h"
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
-#include "cuecallsdialog.h"
+#include "crewcallswindow.h"
 #include "crewcalls.h"
 #include "showtreecontroller.h"
 #include "fixturemanager.h"
@@ -568,15 +568,14 @@ QList<Row> windows()
                 RehearseReportDialog *d = new RehearseReportDialog(&r, parent);
                 d->show();
             })
-         // Show Tree: a cue's Notes tab ▸ Calls… (crew calls, modal over the tab).
-         << row("CueCallsDialog", QStringLiteral("Crew calls"), [](App *a) {
+         // Window ▸ Crew Calls…, and a cue page's Calls…: not modal.
+         << row("CrewCallsWindow", QStringLiteral("Crew Calls"), [](App *a) {
                 ShowTreeController *st = a->doc()->showTree();
                 const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Crew")), QStringLiteral("Main"),
                                                     ShowTree::ListMode::NonTracking);
                 const quint32 cue = st->addCue(list, -1, QStringLiteral("Preshow"));
                 a->doc()->crewCalls()->addStation(QStringLiteral("House"));
-                CueCallsDialog d(a->doc(), cue, a);
-                d.exec();
+                CrewCallsWindow::open(a->doc(), a, cue);
             });
 
     return list;

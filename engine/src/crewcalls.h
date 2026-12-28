@@ -160,6 +160,11 @@ public:
     /** The same with its list run from the top, whatever is on now: what
      *  goes on paper (the cue sheet, the phone users' sheets) */
     QList<ShowTree::CrewCall> callsOnPaper(quint32 cueId) const;
+    /** By cue of list @p listId run from the top: the moves callsOnPaper()
+     *  adds to its typed calls, one by one, and those nobody is called for
+     *  (the machine has no station). What the Crew Calls window shows
+     *  beside the typed ones. */
+    QHash<quint32, StageMachines::HandMoves> movesOnPaper(quint32 listId) const;
     /** The cue GO plays next in that list (invalid: none) */
     quint32 nextCue() const;
 
@@ -188,6 +193,8 @@ signals:
     void liveChanged();
 
 private:
+    /** Whether @p typed says @p move in the caller's own words */
+    static bool saysMove(const ShowTree::CrewCall &typed, const StageMachines::HandMove &move);
     /** @p typed with what @p moves ask for */
     static QList<ShowTree::CrewCall> withMoves(QList<ShowTree::CrewCall> typed,
                                                const StageMachines::HandMoves &moves);

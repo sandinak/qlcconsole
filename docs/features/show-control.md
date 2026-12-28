@@ -1253,11 +1253,33 @@ PIN locks every crew phone again. It is saved with the show, hashed like
 the show's PIN. The list says which stations have a phone
 answering now (**phone: connected**).
 
-**Give a cue its calls.** In the Show Tree, select the cue, **Notes** tab,
-**Calls** row, **Calls…**: a row per station with its **Standby** words
-("House to half") and its **GO** words ("House out"). Leave a row empty for
-no call. Each change is one undo step, and the calls are saved with the
-show (an older build opens the show without them).
+**Give the cues their calls.** **Window ▸ Crew Calls…** is one table of
+every cue's calls, in the cue list's order under its songs: the cue, the
+**Station**, its **Standby** words ("House to half") and its **GO** words
+("House out"). Click a cell and type; **Tab** goes on to the next words.
+
+- A cue nobody is called for has **+ Call** in its row: click it, pick the
+  station and type. **Add Call** does the same for the cue you are on, or for
+  all the cues you have picked.
+- **Calls for** shows one station instead of **Everyone**. Every cue then
+  has a row to type that station's words in, so a whole fly plot goes in
+  without the mouse.
+- **Only cues with calls** leaves out the rest.
+- **Remove Call** takes the picked calls off their cues. **Delete** clears
+  only the words you are on. A call with no words left is no call.
+- Double-click a call's station to give the call to another one, or the
+  cue's number or name to see that cue in the Show Tree.
+- Calls in grey are made by a [curtain pulled by
+  hand](fixture-manager.md#a-curtain-pulled-by-hand): the cue moves it, so
+  the cue calls it. **No station** there means nobody is called for that
+  move yet.
+
+The window stays open beside your work, and follows it. Each change is one
+undo step (⌘Z works in it), and the calls are saved with the show (an older
+build opens the show without them). In **Operate** it only shows the calls;
+[Rehearsal mode](getting-started.md#rehearsal-mode) leaves them open to change. From one cue, the
+**Calls…** button on its page in the Show Tree (**Calls** row) opens the
+same window at that cue.
 
 **On the phone.** The operator scans the station's QR: the page (`/crew`)
 asks for the PIN once, then shows
@@ -1332,10 +1354,10 @@ spotters still arm on their own phones, as ever.
    Crew & Phones ▸ Edit…** press **Set Crew PIN…** and type 4321 twice. Type
    **House**, **Add**, type **Fly rail**, **Add**. Expected, with no Apply:
    the list reads **House — phone: none** and House's QR shows beside it.
-2. Close both windows. In the Show Tree select the **second** cue, open its
-   **Notes** tab, press **Calls…**, type *House to half* under Standby and
-   *House out* under GO on the **House** row, **OK**. The Calls row reads
-   **House**.
+2. Close both windows. Open **Window ▸ Crew Calls…**, click **+ Call** on
+   the **second** cue, pick **House**, type *House to half*, press **Tab**,
+   type *House out* and press **Return**. The line under the table says
+   *1 call on 1 cue. House: 1, Fly rail: 0*.
 3. Phone 1: scan House's QR (Settings ▸ Crew & Phones ▸ Edit…, House selected). The page
    asks for the crew PIN; type 4321, **Unlock**. Expected: the header says
    **House**, the big box says **NO CALL**, and **COMING UP** lists *House

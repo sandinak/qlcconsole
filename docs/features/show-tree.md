@@ -158,7 +158,8 @@ from the Library lands in the tree right beside it.
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
     **Notes** (the note, **Needs work**, **Calls** — the cue's [crew
-    calls](show-control.md#crew-calls) and **Calls…** — venue focus, **Focus This
+    calls](show-control.md#crew-calls), and **Calls…** for **Window ▸ Crew
+    Calls** at this cue — venue focus, **Focus This
     Cue…**), the same here as in the Workbench
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
     The tab you pick stays picked as you click from cue to cue; a new cue
