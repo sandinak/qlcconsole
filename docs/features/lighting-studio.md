@@ -393,6 +393,12 @@ Studio (and saved with the show), so the two always agree. Showing, hiding
 and labels work in Operate mode too; locking a layer stays a Design-mode
 change.
 
+**What is this light?** Right-click it. The top of its menu has its name in
+large letters, its model and mode, its universe and channels, where that
+universe goes out, whether it is tour, house or rental, what it hangs on and
+how high, and the groups it is in. The same is at the top of a light's menu on
+every tab ([lights and groups](fixture-manager.md#lights-and-groups)).
+
 **A fixture's LED layout.** Right-click a fixture in the Rig Overview (or
 on the plot, or in the Plot layers tree) for **Fixture Properties…** and **LED
 Layout…**: where each head of a pixel fixture really is — an XL-450's rows

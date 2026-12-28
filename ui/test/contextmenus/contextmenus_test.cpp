@@ -62,6 +62,7 @@
 #include "collectioneditor.h"
 #include "chasereditor.h"
 #include "patchlistdialog.h"
+#include "fixturecard.h"
 #undef private
 #undef protected
 
@@ -71,6 +72,14 @@
 #include "contextmenus_test.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
+#include "statecolours.h"
+#include "qlcfixturedefcache.h"
+#include "../../../engine/test/common/resource_paths.h"
+#include "measurementunits.h"
+#include "structurestudioview.h"
+#include "inputoutputmap.h"
+#include "truss.h"
+#include "apputil.h"
 #include "stageplatform.h"
 #include "menusections.h"
 #include "programmercontroller.h"
@@ -139,8 +148,8 @@ static bool isDeleteType(const QAction *a)
 static int realItems(const QMenu *m)
 {
     int n = 0;
-    for (QAction *a : m->actions())
-        if (!a->isSeparator())
+    for (QAction *a : m->actions())         // what a light is, over its menu, is no item
+        if (!a->isSeparator() && a->objectName() != FixtureCard::objectNameOf())
             ++n;
     return n;
 }
@@ -448,6 +457,9 @@ static void sharedTree(const QMenu *menu, QStringList *out, const QString &inden
         if (indent.isEmpty())
         {
             const QVariant sec = a->property(ContextMenu::sectionProperty());
+            // What the lights are, over the menu: said the same everywhere too.
+            if (sec.isValid() && sec.toInt() == ContextMenu::Header)
+                *out << QStringLiteral("  (over it) ") + a->text();
             if (!sec.isValid() || sec.toInt() < ContextMenu::Open || a->property(ContextMenu::placeOwnProperty()).toBool())
                 continue;                       // the place's own
         }
@@ -1759,6 +1771,276 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
         VERIFY_CANON(&menu);
         QCOMPARE(canonItems(&menu), canon);
     }
+}
+
+/* "can we put the name/universe/dmx channels/tour vs house.. etc. anything
+   else useful in the top of the right click menu .. RN we get a small font
+   name somewhat adjacent but not very readable even when zoomed" (his ask,
+   2026-12-28, of the rig view). Read in the rig view itself, as it opens. */
+void ContextMenus_Test::aLightsMenuStartsWithWhatItIs()
+{
+    m_doc->setMode(Doc::Design);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(INTERNAL_FIXTUREDIR) + "/Chauvet/Chauvet-Rogue-R2-Spot.qxf"), QFile::NoError);
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    QLCFixtureMode *mode = def->modes().first();
+    while (m_doc->inputOutputMap()->universesCount() < 2)
+        m_doc->inputOutputMap()->addUniverse();
+    m_doc->inputOutputMap()->setUniverseName(1, "Stage Left");
+    MonitorProperties *props = m_doc->monitorProperties();
+    Truss *truss = props->addTruss();
+    truss->setName("FOH");
+    truss->setType(Truss::Horizontal);
+    truss->setOrigin(QVector3D(1.0f, 4.0f, 6.0f));
+    truss->setDirection(QPointF(1.0, 0.0));
+    truss->setLength(9.0f);
+    QList<quint32> movers;
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QString("MOV-%1").arg(i + 1));
+        f->setFixtureDefinition(def, mode);
+        f->setUniverse(1);
+        f->setAddress(quint32(100 + i * mode->channels().size()));
+        QVERIFY(m_doc->addFixture(f));
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(2000.0f * (i + 1), 4000, 6000));
+        FixtureRigProps rp;
+        rp.trussId = truss->id();
+        rp.trussOffset = 1.0f + 2.0f * float(i);
+        props->setFixtureRigProps(f->id(), rp);
+        movers << f->id();
+    }
+    FixtureGroup *group = new FixtureGroup(m_doc);
+    group->setName("Movers");
+    group->setSize(QSize(4, 1));
+    QVERIFY(m_doc->addFixtureGroup(group));
+    for (int i = 0; i < movers.size(); ++i)
+        group->assignFixture(movers.at(i), QLCPoint(i, 0));
+    group->setOwner(RigOwner::House);
+
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    mon.showStageOverview();
+    StructureStudioView *view = mon.stageOverviewView();
+    QVERIFY(view != nullptr);
+    const quint32 fid = movers.at(1);
+
+    /* Right-click @p fid in the rig view; @p look gets the menu as it is open. */
+    auto open = [&](const std::function<void(QMenu *)> &look) {
+        return popupCheck([&]() { emit view->canvasContextMenu(view->mapToGlobal(QPoint(60, 40)), fid); },
+                          nullptr, nullptr, look);
+    };
+    auto facts = [&]() { return FixtureCard::facts(m_doc, { fid }); };
+
+    QStringList problems = open([&](QMenu *menu) {
+        QAction *first = menu->actions().value(0);
+        QCOMPARE(first->objectName(), FixtureCard::objectNameOf());
+        QVERIFY(menu->actions().value(1)->isSeparator());
+        FixtureCard *card = menu->findChild<FixtureCard *>();
+        QVERIFY(card != nullptr && card->isVisible());
+        QVERIFY2(menu->rect().contains(card->geometry()),
+                 qPrintable(QStringLiteral("card %1,%2 %3x%4 (hint %5x%6) in a menu %7x%8")
+                                .arg(card->x()).arg(card->y()).arg(card->width()).arg(card->height())
+                                .arg(card->sizeHint().width()).arg(card->sizeHint().height())
+                                .arg(menu->width()).arg(menu->height())));
+        QCOMPARE(first->text(), facts().plainText());
+
+        // Nothing to choose: a click on it leaves the menu open, the arrows pass it by.
+        QTest::mouseClick(card, Qt::LeftButton, Qt::NoModifier, card->rect().center());
+        QVERIFY(menu->isVisible());
+        QTest::keyClick(menu, Qt::Key_Down);
+        QVERIFY(menu->activeAction() != nullptr && menu->activeAction() != first);
+
+        /* To be read: the name larger than the menu's own words, and all of
+           it in full ink, though the item is greyed. */
+        const QFontMetrics fm(menu->font());
+        QVERIFY(card->m_titleRect.height() > fm.height());
+        const QImage img = card->grab().toImage();
+        const QColor ink = menu->palette().color(QPalette::Active, QPalette::WindowText);
+        const QColor page = img.pixelColor(img.width() - 2, 1);
+        const qreal dpr = img.devicePixelRatio();
+        auto reads = [&](const QRect &r) {
+            double best = 0;
+            for (int y = int(r.top() * dpr); y < int(r.bottom() * dpr); ++y)
+                for (int x = int(r.left() * dpr); x < int(r.right() * dpr); ++x)
+                    best = qMax(best, StateColours::contrast(img.pixelColor(x, y), page));
+            return best;
+        };
+        const double full = StateColours::contrast(ink, page);
+        QVERIFY2(reads(card->m_titleRect) > full * 0.9, qPrintable(QString::number(reads(card->m_titleRect))));
+        for (const auto &l : std::as_const(card->m_lineRects))
+        {
+            QVERIFY(reads(l.first) >= 4.5);
+            QVERIFY(reads(l.second) >= 4.5);
+        }
+    });
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join("; ")));
+
+    const int from = 101 + int(mode->channels().size());
+    const int to = from + int(mode->channels().size()) - 1;
+    FixtureCard::Facts f = facts();
+    QCOMPARE(f.title, QString("MOV-2"));
+    QVERIFY2(f.kind.startsWith("Moving Head · Chauvet Rogue R2 Spot · " + mode->name()), qPrintable(f.kind));
+    QCOMPARE(f.text("DMX"), QString("Universe 2 (Stage Left), channels %1–%2").arg(from).arg(to));
+    QCOMPARE(f.text("Output"), QString("This universe goes nowhere yet"));
+    QCOMPARE(f.text("Owner"), QString("House (set on “Movers”)"));
+    QCOMPARE(f.text("Mounted on"), QString("Truss FOH · %1 along, %2 above the deck")
+                 .arg(MeasurementUnits::formatMetres(3.0),
+                      MeasurementUnits::formatMetres(double(props->fixtureRigPosition(fid).z()))));
+    QCOMPARE(f.text("Groups"), QString("Movers"));
+    QCOMPARE(f.text("On the plot"), QString());         // nothing to say: no line
+    QCOMPARE(f.text("Behaves as"), QString());
+
+    // What needs doing is amber on a dark theme too, a Mac's see-through rows and all.
+    {
+        QVERIFY(f.lines.at(1).name == "Output" && f.lines.at(1).warning && !f.lines.at(0).warning);
+        QPalette dark;
+        dark.setColor(QPalette::Window, QColor(45, 45, 48));
+        dark.setColor(QPalette::Base, QColor(30, 30, 32));
+        dark.setColor(QPalette::AlternateBase, QColor(255, 255, 255, 13));
+        dark.setColor(QPalette::WindowText, QColor(230, 230, 230));
+        FixtureCard card(f);
+        card.setPalette(dark);
+        card.setAutoFillBackground(true);
+        card.resize(card.sizeHint());
+        const QImage img = card.grab().toImage();
+        const qreal dpr = img.devicePixelRatio();
+        auto colourful = [&](const QRect &r) {
+            int most = 0;
+            for (int y = int(r.top() * dpr); y < int(r.bottom() * dpr); ++y)
+                for (int x = int(r.left() * dpr); x < int(r.right() * dpr); ++x)
+                    most = qMax(most, img.pixelColor(x, y).red() - img.pixelColor(x, y).blue());
+            return most;
+        };
+        QVERIFY(colourful(card.m_lineRects.at(0).second) < 40);
+        QVERIFY(colourful(card.m_lineRects.at(1).second) > 100);
+    }
+
+    // Each follows the show.
+    m_doc->fixture(fid)->setOwner(RigOwner::Rental);
+    QCOMPARE(facts().text("Owner"), QString("Rental"));
+    props->setFixtureUnit(fid, 4);
+    props->setFixtureChannel(fid, 12);
+    props->setFixturePurpose(fid, "Front wash");
+    QCOMPARE(facts().text("On the plot"), QString("Unit # 4, Channel 12"));
+    QCOMPARE(facts().text("Purpose"), QString("Front wash"));
+    m_doc->fixture(fid)->setPatched(false);
+    f = facts();
+    QCOMPARE(f.text("DMX"), QString("Not patched"));
+    QVERIFY(f.lines.first().warning);
+    QCOMPARE(f.text("Output"), QString());
+
+    // Read only, in Operate too.
+    m_doc->setMode(Doc::Operate);
+    problems = open([&](QMenu *menu) {
+        QCOMPARE(menu->actions().value(0)->text(), facts().plainText());
+    });
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join("; ")));
+    m_doc->setMode(Doc::Design);
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        return;
+    m_doc->fixture(fid)->setPatched(true);
+    m_doc->fixture(fid)->setOwner(RigOwner::Unset);
+    QDir().mkpath(shots);
+    const QPalette was = qApp->palette();
+    const QString sheet = qApp->styleSheet();
+    auto back = qScopeGuard([&]() { qApp->setPalette(was); qApp->setStyleSheet(sheet); });
+    for (bool dark : { true, false })
+    {
+        QPalette pal = was;
+        const QColor window = dark ? QColor(45, 45, 48) : QColor(240, 240, 240);
+        const QColor text = dark ? QColor(230, 230, 230) : QColor(20, 20, 20);
+        for (QPalette::ColorRole r : { QPalette::Window, QPalette::Button })
+            pal.setColor(r, window);
+        for (QPalette::ColorRole r : { QPalette::Base, QPalette::AlternateBase })
+            pal.setColor(r, dark ? QColor(30, 30, 32) : QColor(255, 255, 255));
+        for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
+            pal.setColor(r, text);
+        qApp->setPalette(pal);
+        qApp->setStyleSheet(AppUtil::getStyleSheet("APPLICATION"));
+        view->window()->resize(1100, 760);
+        QCoreApplication::processEvents();
+        for (const QList<quint32> &picked : { QList<quint32>({ fid }), movers + m_fixtures.mid(0, 2) })
+        {
+            view->setHighlight(picked);
+            problems = popupCheck([&]() {
+                emit view->canvasContextMenu(view->mapToGlobal(view->rect().center()), fid);
+            }, nullptr, nullptr, [&](QMenu *menu) {
+                const QPixmap top = menu->grab();
+                QPixmap shot = view->window()->grab();
+                QPainter p(&shot);
+                p.drawPixmap(view->mapTo(view->window(), view->rect().center()) - QPoint(0, 160), top);
+                p.end();
+                const QString name = QStringLiteral("rig-menu-%1-%2").arg(picked.size() == 1 ? "one" : "several",
+                                                                          dark ? "dark" : "light");
+                QVERIFY(shot.save(QDir(shots).filePath(name + ".png")));
+                QVERIFY(top.save(QDir(shots).filePath(name + "-menu.png")));
+            });
+            QVERIFY2(problems.isEmpty(), qPrintable(problems.join("; ")));
+        }
+    }
+}
+
+void ContextMenus_Test::severalLightsAreAddedUpOverTheirMenu()
+{
+    m_doc->setMode(Doc::Design);
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    auto menuOn = [&](const QList<quint32> &fids, QMenu *menu) {
+        MonitorGraphicsView::MenuPlace place;
+        for (quint32 f : fids)
+            place.selection << qMakePair(QStringLiteral("fixture"), f);
+        mon.plotView()->buildItemMenu(menu, QStringLiteral("fixture"), fids.first(), place);
+    };
+    // Six dimmers in a row: one span, one owner, no line for what none has.
+    {
+        QMenu menu;
+        menuOn(m_fixtures, &menu);
+        VERIFY_CANON(&menu);
+        QCOMPARE(menu.actions().value(0)->text(),
+                 QString("6 Fixtures\nDimmer, 1 channel\nNames: Dim 1, Dim 2, Dim 3, Dim 4, Dim 5, Dim 6\n"
+                         "DMX: Universe 1, channels 1–6\nOwner: Tour"));
+    }
+    // A gap in the addresses, one not patched, one the house's, a second universe.
+    while (m_doc->inputOutputMap()->universesCount() < 2)
+        m_doc->inputOutputMap()->addUniverse();
+    m_doc->fixture(m_fixtures.at(2))->setPatched(false);
+    m_doc->fixture(m_fixtures.at(4))->setOwner(RigOwner::House);
+    m_doc->fixture(m_fixtures.at(5))->setUniverse(1);
+    const FixtureCard::Facts f = FixtureCard::facts(m_doc, m_fixtures);
+    QCOMPARE(f.text("DMX"), QString("Universe 1, channels 1–2, 4–5\nUniverse 2, channel 6"));
+    QCOMPARE(f.text("Not patched"), QString("1 of them"));
+    QCOMPARE(f.text("Owner"), QString("5 Tour, 1 House"));
+    // Every one is counted; the names stop at six.
+    QList<quint32> many = m_fixtures;
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QString("Dim %1").arg(i + 7));
+        fx->setUniverse(0);
+        fx->setAddress(quint32(40 + i));
+        fx->setChannels(1);
+        QVERIFY(m_doc->addFixture(fx));
+        many << fx->id();
+    }
+    const FixtureCard::Facts all = FixtureCard::facts(m_doc, many);
+    QCOMPARE(all.title, QString("10 Fixtures"));
+    QVERIFY2(all.text("Names").endsWith("and 4 more"), qPrintable(all.text("Names")));
+
+    // A group has its own name on its first item: no card.
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+    panel->reload();
+    QTreeWidgetItem *row = findRow(panel->m_tree, [this](QTreeWidgetItem *it) {
+        return it->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeFixtureGroup
+               && it->data(0, Qt::UserRole + 1).toUInt() == m_groupA;
+    });
+    QVERIFY(row != nullptr);
+    selectOnly(panel->m_tree, row);
+    QMenu menu;
+    panel->buildContextMenu(&menu, row);
+    QVERIFY(menu.findChild<QAction *>(FixtureCard::objectNameOf()) == nullptr);
 }
 
 void ContextMenus_Test::theFixtureGroupItemsWork()
