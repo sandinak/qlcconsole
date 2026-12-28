@@ -57,7 +57,7 @@ A fix release: update before your next show.
   head and every pixel of a bar flickers on its own; the rig no longer
   shows bands and diagonal stripes running across the bars. See
   [Fire Spread](effects.md#fire-spread).
-- **Turn features off per show.** **View ▸ Workspace ▸ Tabs & Features…**
+- **Turn features off per show.** **View ▸ Workspace ▸ Custom…**
   puts away Venues, the power estimate, the Grand Master, speed masters,
   engine load, Show Review, control surfaces or focus calls for one show,
   and a right-click on the footer shows or hides its chips. The emergency
@@ -96,7 +96,7 @@ A fix release: update before your next show.
 The first public release since 0.4.3: it carries 0.4.4 through 0.4.13
 (their sections follow). New since 0.4.12:
 
-- **Choose your tabs.** **View ▸ Workspace ▸ Tabs…** picks the tabs a show
+- **Choose your tabs.** **View ▸ Workspace ▸ Custom…** picks the tabs a show
   uses, saved with the show; Run and Connections always stay. The Simple
   Desk opens when you want it: **Window ▸ Simple Desk**. See
   [Views](getting-started.md#views).
@@ -524,16 +524,16 @@ This section covers 0.4.5 through 0.4.12.
   [The DMX Monitor](getting-started.md#the-dmx-monitor).
 - **QLC+ 4's settings, if you want them.** The first start that finds
   them asks once whether to bring over QLC+ 4's recent shows, I/O and
-  plugin preferences and interface preferences; **Settings ▸ General ▸
-  QLC+ 4** does it later. QLC+ 4 is never changed. See [Your QLC+ 4
+  plugin preferences and interface preferences; **Settings ▸ Starting &
+  Saving ▸ QLC+ 4** does it later. QLC+ 4 is never changed. See [Your QLC+ 4
   settings](coming-from-qlc4.md#your-qlc-4-settings).
 - **48 more fixture definitions from QLC+**, and the library now follows
   QLC+'s every release.
 - **New and Delete input profiles** beside Edit in the universe's patch
   editor, as QLC+ 4 had them. See [Input
   profiles](connections.md#editing-a-connection).
-- **Start new shows in Classic.** **Settings ▸ General ▸ Start new shows
-  in the Classic view**. See [Views](getting-started.md#views).
+- **Start new shows in Classic.** **Settings ▸ Starting & Saving ▸
+  Start new shows in the Classic view**. See [Views](getting-started.md#views).
 - **Report a Bug.** **Help ▸ Troubleshooting ▸ Report a Bug…** opens a
   GitHub issue filled in with what happened and the app's details, minus
   anything private; your browser files it. See [Reporting a
@@ -615,8 +615,8 @@ their house lights, relays and subs.
   anything. Pages on other sites can't send it commands. See [Web
   access](other-improvements.md#web-access).
 - **Scripts run programs only when you say so.** A Script's
-  `systemcommand` needs **Settings ▸ Advanced ▸ Allow scripts to run
-  programs** (off by default), never runs for a show loaded over the web,
+  `systemcommand` needs **Settings ▸ Updates & Security ▸ Let scripts
+  run programs on this computer** (off by default), never runs for a show loaded over the web,
   and previews in Build and the Show Tree never run scripts. See
   [Security](troubleshooting.md#security).
 
@@ -1017,7 +1017,7 @@ their house lights, relays and subs.
   on a rig with outputs. See [Readiness footer](other-improvements.md#readiness-footer).
 - **Same show, same output.** A show saved by QLC+ 4.x opens with
   **Auto-open shutters** off, so it sends the DMX it sends in QLC+. Shows
-  made in qlcconsole keep it on. Turn it on in Settings ▸ Advanced. See
+  made in qlcconsole keep it on. Turn it on in Settings ▸ Output. See
   [Auto-open shutters](other-improvements.md#auto-open-shutters).
 - **The stock sample imports the same.** A chase of scenes with their own
   fades now plays in the cue list as in the chaser (it used to run at
@@ -1144,7 +1144,7 @@ their house lights, relays and subs.
   Tree's Library): **Ignore Blackout** (it holds through Blind too),
   **Ignore the Grand Master**, **Switch (relay)** — on at 50 %, off below,
   never faded — and **On when not in use**. When those come on is the
-  show's setting in **Settings ▸ Advanced ▸ Output**: when you switch to
+  show's setting in **Settings ▸ Output**: when you switch to
   Operate (the default) or when the show opens. Fixtures with rules carry
   an amber badge. See [Output rules](fixture-manager.md#output-rules).
 - **Edit one definition from several fixtures.** Select fixtures, or a
@@ -1223,8 +1223,8 @@ their house lights, relays and subs.
 
 ### Controllers
 
-- **Controller test** (Quick focus's setup; Settings ▸ Advanced ▸ Game
-  controllers) lists every input a game controller sends as it arrives.
+- **Controller test** (Quick focus's setup; now in **Control ▸ Control
+  Surfaces…**) lists every input a game controller sends as it arrives.
   Quick focus says when the controller is paused, and why. A controller
   keeps working with qlcconsole behind other windows, is found again when
   switched back on or after the Mac sleeps, and every Xbox model is read
@@ -1305,7 +1305,8 @@ their house lights, relays and subs.
   from a level alone: give it White at Full and it opens its shutter, as a
   lighting console does. A shutter look (Closed, Strobe...) still wins, and
   a light with no level stays as it is. It is on for new shows (0.3.0:
-  off for a show saved by QLC+), saved with the show, and turned off in the new **Settings → Advanced** tab,
+  off for a show saved by QLC+), saved with the show, and turned off in the new **Settings → Advanced** tab
+  (now **Settings ▸ Output**),
   which also now holds the effect script editor choice and the Show control
   (QLab) button. See [Auto-open shutters](other-improvements.md#auto-open-shutters).
 

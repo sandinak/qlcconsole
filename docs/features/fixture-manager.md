@@ -2300,7 +2300,7 @@ a locked plot layer stops the Stage Group items and not a new Fixture Group.
 says how many you will have.
 
 **What Locate does.** It flashes the light over whatever is playing, in the
-Locate colour and level (Preferences ▸ Locate), then gives back what was
+Locate colour and level (Settings ▸ Editing ▸ Locate Flash), then gives back what was
 there. Every dimmer flashes: a dimmer pack's every channel, a bar's every
 head. Some kinds are handled their own way:
 

@@ -833,7 +833,7 @@ WLED output rather than borrowing Art-Net.
   show (it is dark before and after) waits a moment to go out with the
   brightness that usually follows it in the next frame.
 - **Locate** on a WLED that runs an effect turns it Solid, in the Locate
-  colour (white unless Preferences ▸ Locate says otherwise), flashing on and
+  colour (white unless Settings ▸ Editing ▸ Locate Flash says otherwise), flashing on and
   off over whatever look is playing; afterwards the device is back on that
   look, or as it was if nothing plays. Locate from a right-click flashes it
   where you are: from the Show Tree, the cue you are building stays on
