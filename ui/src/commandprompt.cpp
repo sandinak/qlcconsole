@@ -58,7 +58,7 @@ void CommandPrompt::fit()
 {
     const QFontMetrics fm(font());
     const int most = parentWidget()->width() * kMostPercent / 100;
-    const QString end = QStringLiteral(" $");
+    const QString end = QStringLiteral(">");
     QString shown = path() + end;
     // …/Set 1/Thriller, then …/Thriller, then the front of the song's name.
     for (int from = 1; from < m_names.count() && fm.horizontalAdvance(shown) > most; ++from)

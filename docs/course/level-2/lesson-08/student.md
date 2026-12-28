@@ -88,7 +88,7 @@ Check: the same three cues as Lesson 1.1, **1.0.0 Pose**, **1.0.1 Verse**
 and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
 **Where you are.** Look at the words before the line:
-`/Spring Show/01-Everybody Scream/1/1.0.2/Steps $`. That is what is
+`/Spring Show/01-Everybody Scream/1/1.0.2/Steps>`. That is what is
 selected: the production, the cue list, the song (song 1; it has no name
 yet), the cue and the layer you just made. A line acts on what it ends in.
 (No room for all of it? The front is cut short: point at it.) Click the

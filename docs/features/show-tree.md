@@ -2798,7 +2798,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
   work.
 - **Where it acts.** The prompt before the line says where you are, as a
-  shell's does: `/Fall/Set 1/Thriller/1.0.2 $`. That is what is selected
+  shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
   in the tree, always, and a command acts on it ([Where the line
   is](#where-the-line-is)). It leaves the selection on what it made or
   touched.
@@ -2944,7 +2944,7 @@ The prompt before the line is a path, as in a Unix shell: the **production**,
 the **set** (a cue list), the **song** and the **cue** you are in.
 
 ```
-/Fall/Set 1/Thriller/1.0.2 $ fade 3
+/Fall/Set 1/Thriller/1.0.2> fade 3
 ```
 
 **The path and the tree are one thing.** The prompt shows what is selected:
@@ -3000,7 +3000,7 @@ wherever you are.
 with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
 parts asks which: `cue 2.9`). Tab lists the song's own cues first.
 
-A long path is shortened from the front (`…/1.0.2 $`) so that the line
+A long path is shortened from the front (`…/1.0.2>`) so that the line
 keeps its room; point at it for all of it. `set` is another word: it makes a
 **fixture group** (`set "Towers" SL SR`), never a place.
 

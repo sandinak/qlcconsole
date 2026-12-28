@@ -33,12 +33,12 @@
 /**
  * The prompt before the Show Tree's command line, as a shell's is before its
  * own: the production, the cue list, the song and the cue (or cues, or a
- * layer) the line is in, as a path ("/Fall/Set 1/Thriller/1.0.2 $"). It is the
+ * layer) the line is in, as a path ("/Fall/Set 1/Thriller/1.0.2>"). It is the
  * tree's selection, so it says what a line acts on, and what a short cue
  * number and a new cue belong to (ShowTreeCommand::dirOf()).
  *
  * It takes no more than its part of the bar: a longer path loses its front
- * ("…/1.0.2 $"), for the end is what the line acts on. The tooltip has all of it.
+ * ("…/1.0.2>"), for the end is what the line acts on. The tooltip has all of it.
  */
 class QLC_UI_EXPORT CommandPrompt final : public QLabel
 {
