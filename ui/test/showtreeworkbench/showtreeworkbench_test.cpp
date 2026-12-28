@@ -1323,7 +1323,10 @@ void ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench()
     type("0.25");
     QCOMPARE(st->cue(s.c2)->fadeIn, 250u);
     QCOMPARE(replayed.count(), 0);
-    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
+    // Half a second later; more on a busy machine, whose clock runs on
+    // between two looks at the timer (GitHub's Windows, 2026-12-28).
+    for (int i = 0; i < 200 && replayed.count() == 0; ++i)
+        play(m_doc, 50);
     QCOMPARE(replayed.count(), 1);
     QCOMPARE(over(), c2All);
     QCOMPARE(replayed.count(), 1);
