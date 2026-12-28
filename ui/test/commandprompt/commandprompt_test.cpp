@@ -1,0 +1,346 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  commandprompt_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QTreeWidgetItemIterator>
+#include <QTreeWidget>
+#include <QLineEdit>
+#include <QLabel>
+#include <QtTest>
+
+#include "showtreecontroller.h"
+#include "commandclicks.h"
+#include "commandprompt.h"
+#include "fixturegroup.h"
+#include "showtreeview.h"
+#include "showlevel.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "app.h"
+#include "doc.h"
+
+#include "commandprompt_test.h"
+
+using namespace ShowTree;
+
+void CommandPrompt_Test::initTestCase()
+{
+    // The pictures in the app's own dark palette.
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+        qApp->setPalette(App::themePalette(App::ThemeBlue, qApp->palette()));
+}
+
+/* /Fall/Set 1: Preshow (0), Thriller (1), Smooth Criminal (2).
+   /Fall/Set 2: Encore (1). */
+void CommandPrompt_Test::init()
+{
+    ShowLevel::instance()->resetForShow();
+    m_doc = new Doc(this);
+    for (const char *name : { "Towers", "Cyc" })
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name + QStringLiteral(" 1"));
+        f->setChannels(4);
+        f->setAddress(m_doc->fixtures().count() * 8);
+        m_doc->addFixture(f);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+    }
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName("Blue");
+    blue->setValue(QLCPalette::colorToString(QColor("#0000ff"), QColor(Qt::black)));
+    m_doc->addPalette(blue);
+
+    m_st = m_doc->showTree();
+    m_fall = m_st->addProduction("Fall", Numbering::ShowPartIteration);
+    m_set1 = m_st->addCueList(m_fall, "Set 1", ListMode::Tracking);
+    const quint32 set2 = m_st->addCueList(m_fall, "Set 2", ListMode::Tracking);
+    const QList<QPair<const char *, const char *>> cues {
+        { "0.0.1", "House" }, { "1.0.1", "Door opens" }, { "1.0.2", "Zombies rise" }, { "1.0.3", "Chorus" },
+        { "1.0.4", "Out" }, { "2.0.1", "Lean" }, { "2.0.2", "Coin toss" }
+    };
+    for (const auto &c : cues)
+        m_st->addCueNumbered(m_set1, c.first, c.second);
+    const QStringList songs { "Preshow", "Thriller", "Smooth Criminal" };
+    for (int i = 0; i < songs.count(); ++i)
+        QVERIFY(m_st->setSectionName(m_set1, m_st->sections(m_set1).at(i), songs.at(i)));
+    m_st->addCueNumbered(set2, "1.0.1", "Bow");
+    QVERIFY(m_st->setSectionName(set2, m_st->sections(set2).first(), "Encore"));
+
+    m_view = new ShowTreeView(nullptr, m_doc);
+    m_view->resize(1500, 900);
+    m_view->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_view));
+    m_prompt = m_view->findChild<CommandPrompt *>("stCommandPrompt");
+    QVERIFY(m_prompt != nullptr);
+    QVERIFY(m_view->isCommandLineVisible());
+}
+
+void CommandPrompt_Test::cleanup()
+{
+    delete m_view;
+    delete m_doc;
+    ShowLevel::instance()->resetForShow();
+}
+
+QTreeWidgetItem *CommandPrompt_Test::row(int kind, const QString &name) const
+{
+    for (QTreeWidgetItemIterator it(m_view->tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind && (*it)->text(0).contains(name))
+            return *it;
+    return nullptr;
+}
+
+void CommandPrompt_Test::click(QTreeWidgetItem *item)
+{
+    QVERIFY(item != nullptr);
+    for (QTreeWidgetItem *p = item->parent(); p != nullptr; p = p->parent())
+        p->setExpanded(true);
+    m_view->tree()->scrollToItem(item);
+    QTest::mouseClick(m_view->tree()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      m_view->tree()->visualItemRect(item).center());
+}
+
+QString CommandPrompt_Test::run(const QString &line)
+{
+    m_view->commandLine()->setFocus();
+    m_view->commandLine()->setText(line);
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    return m_view->commandMessage();
+}
+
+QString CommandPrompt_Test::prompt() const
+{
+    return m_prompt->text();
+}
+
+int CommandPrompt_Test::kind() const
+{
+    const QTreeWidgetItem *item = m_view->tree()->currentItem();
+    return item == nullptr ? -1 : item->data(0, ShowTreeView::KindRole).toInt();
+}
+
+quint32 CommandPrompt_Test::cue(const QString &number) const
+{
+    const CueList *list = m_st->cueList(m_set1);
+    const int i = indexOfNumber(*list, number);
+    return i < 0 ? invalidId() : list->cues.at(i).id;
+}
+
+void CommandPrompt_Test::itSaysWhatIsSelected()
+{
+    QVERIFY(m_view->selectNode(m_fall));
+    QCOMPARE(prompt(), QString("/Fall $"));
+    QVERIFY(m_view->selectNode(m_set1));
+    QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
+    QVERIFY(m_view->selectNode(cue("1.0.2")));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    QVERIFY(m_view->selectNode(cue("2.0.1")));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal $"));
+    // It stands before the line, on the same row.
+    const QLineEdit *line = m_view->commandLine();
+    QCOMPARE(m_prompt->parentWidget(), line->parentWidget());
+    QTRY_VERIFY(m_prompt->geometry().right() < line->geometry().left());
+    QVERIFY(qAbs(m_prompt->geometry().center().y() - line->geometry().center().y()) <= 2);
+}
+
+void CommandPrompt_Test::aClickInTheTreeMovesIt()
+{
+    click(row(ShowTreeView::SectionNode, "Thriller"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    // The line, and what it makes, are there too.
+    QVERIFY(run("cue 3").contains("1.0.3"));
+    QCOMPARE(m_view->currentId(), cue("1.0.3"));
+    click(row(ShowTreeView::CueNode, "Lean"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal $"));
+    click(row(ShowTreeView::ListNode, "Set 2"));
+    QCOMPARE(prompt(), QString("/Fall/Set 2 $"));
+    click(row(ShowTreeView::ProductionNode, "Fall"));
+    QCOMPARE(prompt(), QString("/Fall $"));
+    m_view->tree()->setCurrentItem(nullptr);
+    m_view->tree()->clearSelection();
+    QCOMPARE(prompt(), QString("/ $"));
+}
+
+void CommandPrompt_Test::cdSelectsTheRow()
+{
+    run("cd Fall/Set 1/Thriller");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    QCOMPARE(kind(), int(ShowTreeView::SectionNode));
+    QCOMPARE(m_view->tree()->selectedItems().count(), 1);
+    QVERIFY(m_view->tree()->selectedItems().first() == row(ShowTreeView::SectionNode, "Thriller"));
+    QVERIFY(m_view->commandLine()->text().isEmpty());
+
+    run("cd ..");
+    QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
+    QCOMPARE(kind(), int(ShowTreeView::ListNode));
+    run("song smooth criminal");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal $"));
+    QCOMPARE(kind(), int(ShowTreeView::SectionNode));
+    run("cd -");
+    QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
+    run("cd ../Set 2/Encore");
+    QCOMPARE(prompt(), QString("/Fall/Set 2/Encore $"));
+    run("cd /");
+    QCOMPARE(prompt(), QString("/ $"));
+    QCOMPARE(kind(), -1);
+    QVERIFY(m_view->tree()->selectedItems().isEmpty());
+
+    // A place that isn't there: nothing moves, the line stays.
+    run("cd Fall");
+    const QString said = run("cd Act 9");
+    QVERIFY2(said.contains("Act 9"), qPrintable(said));
+    QCOMPARE(prompt(), QString("/Fall $"));
+}
+
+void CommandPrompt_Test::whatIsDoneThereStaysThere()
+{
+    run("cd /Fall/Set 1/Thriller");
+    const int cues = m_st->cueList(m_set1)->cues.count();
+    // A cue of it by its short number, gone without moving the line.
+    run("delete 3");
+    QCOMPARE(m_st->cueList(m_set1)->cues.count(), cues - 1);
+    QCOMPARE(cue("1.0.3"), invalidId());
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    // One it hasn't: refused, though Smooth Criminal has 2.0.2 and this has 1.0.2.
+    run("delete 9");
+    QCOMPARE(m_st->cueList(m_set1)->cues.count(), cues - 1);
+    // A new cue goes at the end of the song, not of the list.
+    run("cd .");
+    run("cue + Ghoul walk");
+    const CueList *list = m_st->cueList(m_set1);
+    QCOMPARE(list->indexOf(m_view->currentId()), list->indexOf(cue("1.0.4")) + 1);
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+}
+
+void CommandPrompt_Test::aNewNameShowsAtOnce()
+{
+    run("cd /Fall/Set 1/Thriller");
+    run("song rename Thriller 2027");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller 2027 $"));
+    run("undo");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    // Its cues all gone: the song is too, and the line is in the list.
+    QVERIFY(m_view->selectNode(m_set1));
+    run("delete 1.0.1 thru 1.0.4");
+    QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
+}
+
+void CommandPrompt_Test::theLineKeepsItsRoom()
+{
+    // In a bar of its own: the view has a width it won't go under.
+    QWidget bar;
+    bar.resize(1200, 40);
+    CommandPrompt *prompt = new CommandPrompt(&bar);
+    prompt->setPath({ "Fall", "Set 1", "Smooth Criminal" });
+    bar.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&bar));
+    const QString whole = QStringLiteral("/Fall/Set 1/Smooth Criminal $");
+    QCOMPARE(prompt->text(), whole);
+    // Narrower and narrower: the front goes first, the song is what counts.
+    QStringList read;
+    for (int width = 1000; width >= 160; width -= 10)
+    {
+        bar.resize(width, 40);
+        QCoreApplication::processEvents();
+        QVERIFY2(prompt->width() <= width * 2 / 5 + 8, qPrintable(QStringLiteral("%1 of %2").arg(prompt->width()).arg(width)));
+        QVERIFY2(prompt->text().endsWith(" $"), qPrintable(prompt->text()));
+        if (read.isEmpty() || read.last() != prompt->text())
+            read << prompt->text();
+    }
+    QCOMPARE(read.mid(0, 3), QStringList({ whole, QStringLiteral("…/Set 1/Smooth Criminal $"), QStringLiteral("…/Smooth Criminal $") }));
+    QVERIFY2(read.last().startsWith(QStringLiteral("…/S")), qPrintable(read.last()));
+    QCOMPARE(prompt->path(), QString("/Fall/Set 1/Smooth Criminal"));    // whole, pointed at
+    QVERIFY(prompt->toolTip().contains("/Fall/Set 1/Smooth Criminal"));
+    bar.resize(1200, 40);
+    QCoreApplication::processEvents();
+    QCOMPARE(prompt->text(), whole);
+}
+
+void CommandPrompt_Test::itIsReadOut()
+{
+    // "<" in a name is a "<".
+    m_st->addProduction("<b>Bold</b>", Numbering::ShowPartIteration);
+    run("cd /<b>Bold</b>");
+    QCOMPARE(prompt(), QString("/<b>Bold</b> $"));
+    QCOMPARE(m_prompt->textFormat(), Qt::PlainText);
+    run("cd /Fall/Set 1");
+    QCOMPARE(m_prompt->accessibleName(), QString("The command line is in /Fall/Set 1"));
+    QVERIFY(m_prompt->toolTip().contains("/Fall/Set 1"));
+    QCOMPARE(m_view->commandLine()->accessibleName(), QString("Command"));
+}
+
+void CommandPrompt_Test::aRowClickedIntoACd()
+{
+    run("cd /Fall/Set 1");
+    QLineEdit *line = m_view->commandLine();
+    line->setFocus();
+    QTest::keyClicks(line, "cd ");
+    click(row(ShowTreeView::SectionNode, "Thriller"));
+    QCOMPARE(line->text(), QString("cd Thriller "));
+    QCOMPARE(prompt(), QString("/Fall/Set 1 $"));                  // not until Enter
+    QTest::keyClick(line, Qt::Key_Return);
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    // After a path, in it.
+    QTest::keyClicks(line, "ls /Fall/Set 1/");
+    QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::SectionNode, "Preshow")));
+    QVERIFY(m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::CueNode, "Lean")));
+    click(row(ShowTreeView::SectionNode, "Preshow"));
+    QCOMPARE(line->text(), QString("ls /Fall/Set 1/Preshow "));
+    // A cue is no place: it says what is, and nothing moves.
+    line->clear();
+    QTest::keyClicks(line, "cd ");
+    click(row(ShowTreeView::CueNode, "Lean"));
+    QCOMPARE(line->text(), QString("cd "));
+    QCOMPARE(m_view->commandMessage(), QString("This needs a production, a cue list or a song. Esc stops."));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+}
+
+/* For the eye (check-all.sh --shots). */
+void CommandPrompt_Test::shots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    auto shot = [this, &dir](const QString &name) {
+        QTest::qWait(60);
+        QVERIFY(m_view->grab().save(dir + QLatin1Char('/') + name));
+    };
+    m_view->resize(1280, 640);
+    for (QTreeWidgetItemIterator it(m_view->tree()); *it; ++it)
+        (*it)->setExpanded(true);
+    run("cd /Fall/Set 1/Thriller");
+    shot("path-song.png");
+    QTest::keyClicks(m_view->commandLine(), "cue ");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Tab);
+    shot("path-tab-cues.png");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    m_view->commandLine()->setText("cd /Fall/Set 1/");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Tab);
+    shot("path-tab-cd.png");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    run("ls");
+    shot("path-ls.png");
+    run("cd /Fall/Set 1/Smooth Criminal");
+    m_view->resize(820, 700);
+    shot("path-narrow.png");
+}
+
+QTEST_MAIN(CommandPrompt_Test)

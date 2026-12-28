@@ -205,7 +205,7 @@ bool CommandClicks::isActive() const
 QString CommandClicks::keyOf(const Choice &c)
 {
     return QStringLiteral("%1:%2:%3").arg(c.kind).arg(c.set ? QStringLiteral("set") : QString())
-        .arg(c.id != invalidId() ? QString::number(c.id) : c.name.toLower());
+        .arg(c.id != invalidId() ? QString::number(c.id) : (c.shown.isEmpty() ? c.name : c.shown).toLower());
 }
 
 void CommandClicks::read() const
@@ -508,7 +508,8 @@ bool CommandClicks::step(int by)
 
 QString CommandClicks::wanted() const
 {
-    bool cue = false, layer = false, lights = false, palette = false, function = false, place = false, list = false;
+    bool cue = false, layer = false, lights = false, palette = false, function = false, place = false, list = false,
+         production = false, song = false;
     const Cmd::Offer o = m_commander->offer(m_line->text().trimmed() + QLatin1Char(' '), m_context());
     for (const Choice &c : o.choices)
     {
@@ -519,6 +520,8 @@ QString CommandClicks::wanted() const
         function = function || c.kind == Cmd::FunctionChoice;
         place = place || c.kind == Cmd::PlaceChoice;
         list = list || c.kind == Cmd::ListChoice;
+        production = production || c.kind == Cmd::ProductionChoice;
+        song = song || c.kind == Cmd::SongChoice;
     }
     QStringList what;
     if (cue)
@@ -531,8 +534,12 @@ QString CommandClicks::wanted() const
         what << tr("a palette");
     if (function)
         what << tr("a function");
+    if (production)
+        what << tr("a production");
     if (list)
         what << tr("a cue list");
+    if (song)
+        what << tr("a song");
     if (place)
         what << tr("a place on the stage");
     if (what.isEmpty() && !o.note.isEmpty())

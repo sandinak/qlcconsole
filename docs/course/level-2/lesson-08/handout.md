@@ -25,6 +25,8 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Finish a word | **Tab**; **Tab** again for the next match |
 | Last lines again | **↑** and **↓** |
 | A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
+| Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1 $`, production, cue list, song |
+| Go somewhere | `cd` and a name; `cd ..` one up; `ls` lists what is there |
 | Take a line back | `undo` (`redo` puts it back) |
 
 ## Building
@@ -35,7 +37,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | `list "01-Everybody Scream"` | Selects the cue list, or makes it (the `01` numbers its cues from 1.0.0) |
 | `cue + "Pose"` | A new cue after the selected one (the first: 1.0.0), selected |
 | `name "Pose"` | Names the selected cue |
-| `cue 1.0.2` | Selects cue 1.0.2 |
+| `cue 1.0.2` | Selects cue 1.0.2 (in song 1, `cue 2` does too) |
 | `cue + "Bridge" block` | A new cue that starts from nothing |
 
 ## Looks (on the selected cue)

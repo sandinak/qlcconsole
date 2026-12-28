@@ -140,6 +140,7 @@
 #include "commandclicks.h"
 #include "commandcompleter.h"
 #include "commandkeys.h"
+#include "commandprompt.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "creategroupsdialog.h"
@@ -2353,10 +2354,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         });
         v->addWidget(m_commandHelp);
         QHBoxLayout *h = new QHBoxLayout();
-        QLabel *lbl = new QLabel(tr("Command"), m_commandBar);
-        h->addWidget(lbl);
+        m_prompt = new CommandPrompt(m_commandBar);
+        h->addWidget(m_prompt);
         m_command = new QLineEdit(m_commandBar);
         m_command->setObjectName("stCommand");
+        m_command->setAccessibleName(tr("Command"));
         m_commandPlaceholder = tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45");
         m_command->setPlaceholderText(m_commandPlaceholder);
         m_command->setToolTip(tr("Type what you'd say. Tab lists what can come next and completes the word, "
@@ -2367,6 +2369,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         QFont mono(QStringLiteral("Menlo"));
         mono.setStyleHint(QFont::Monospace);
         m_command->setFont(mono);
+        m_prompt->setFont(mono);
         m_command->installEventFilter(this);
         h->addWidget(m_command, 1);
         // Q59: the syntax lines, folded away until asked for: this button,
@@ -2402,8 +2405,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 selectNode(r.layer, r.context.cue);
             else if (r.context.cue != invalidId())
                 selectNode(r.context.cue);
-            else if (r.context.list != invalidId())
-                selectNode(r.context.list);
+            else if (r.wentTo || r.context.list != invalidId())
+                selectPlace(r.context);
             // Its own words stand there, not a line for what it did.
             m_typedPending = false;
         });
@@ -5888,6 +5891,7 @@ void ShowTreeView::buildTree()
         applyTreeSearch();     // a rebuilt tree is narrowed again (the same text)
     updateNeedsWorkBar();
     m_reloading = false;
+    updatePrompt();            // a name on it may be another now
 }
 
 bool ShowTreeView::selectNode(quint32 id, quint32 cueId)
@@ -5899,6 +5903,34 @@ bool ShowTreeView::selectNode(quint32 id, quint32 cueId)
         p->setExpanded(true);
     m_tree->setCurrentItem(item, 0, kSelectOnly);
     return true;
+}
+
+void ShowTreeView::selectPlace(const ShowTreeCommand::Context &context)
+{
+    if (!context.section.isEmpty())
+        for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+            if ((*it)->data(0, KindRole).toInt() == SectionNode && (*it)->data(0, IdRole).toUInt() == context.list
+                && (*it)->data(0, SectionRole).toString() == context.section)
+            {
+                for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
+                    p->setExpanded(true);
+                m_tree->setCurrentItem(*it, 0, kSelectOnly);
+                return;
+            }
+    if (context.list != invalidId() && selectNode(context.list))
+        return;
+    if (context.production != invalidId() && selectNode(context.production))
+        return;
+    // The top: no row, so none is current when its page is asked for.
+    m_tree->setCurrentItem(nullptr, 0, QItemSelectionModel::NoUpdate);
+    m_tree->clearSelection();
+    updatePrompt();
+}
+
+void ShowTreeView::updatePrompt()
+{
+    if (m_prompt != nullptr && m_commander != nullptr)
+        m_prompt->setPath(m_commander->pathNames(m_commander->dirOf(placeContext())));
 }
 
 ShowTreeView::NodeKind ShowTreeView::currentKind() const
@@ -6002,6 +6034,7 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (m_needsWorkOnly && noteNeedsWorkSelection())
         applyTreeSearch();
     clearCommandError();
+    updatePrompt();
     // What is selected arms its computer keys in Design (the Control Map):
     // a list, a cue (a layer's row: its cue), a hit.
     {
@@ -17664,19 +17697,26 @@ QString ShowTreeView::commandMessage() const
     return m_commandMsg->text();
 }
 
-ShowTreeCommand::Context ShowTreeView::commandContext()
+ShowTreeCommand::Context ShowTreeView::placeContext() const
 {
     ShowTreeCommand::Context ctx;
     for (QTreeWidgetItem *item = m_tree->currentItem(); item != nullptr; item = item->parent())
         if (item->data(0, KindRole).toInt() == ProductionNode)
             ctx.production = item->data(0, IdRole).toUInt();
-    if (ctx.production == invalidId() && m_st->productions().count() == 1)
+    ctx.top = ctx.production == invalidId();
+    if (ctx.top && m_st->productions().count() == 1)
         ctx.production = m_st->productions().first().id;
     ctx.list = currentListId();
     ctx.cue = currentCueId();
-    ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
     if (currentKind() == SectionNode)
         ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
+    return ctx;
+}
+
+ShowTreeCommand::Context ShowTreeView::commandContext()
+{
+    ShowTreeCommand::Context ctx = placeContext();
+    ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
     ctx.layers = selectedLayerRefs();
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
         if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
@@ -17768,6 +17808,12 @@ bool ShowTreeView::runCommand(const QString &line)
     // acting on the layers selected, as it was).
     if (r.keepSelection)
         return true;
+    if (r.wentTo)
+    {
+        // cd, song: that row, a song's too; at the top, none.
+        selectPlace(r.context);
+        return true;
+    }
     if (r.context.cues.count() > 1)
     {
         // cue 1.0.5 thru 1.0.8: every one of them.
@@ -17779,7 +17825,7 @@ bool ShowTreeView::runCommand(const QString &line)
     else if (r.context.cue != invalidId())
         selectNode(r.context.cue);
     else if (r.context.list != invalidId())
-        selectNode(r.context.list);
+        selectPlace(r.context);         // with a song selected, that one still
     else if (r.context.production != invalidId() && r.context.production != ctx.production)
         selectNode(r.context.production);
     return true;

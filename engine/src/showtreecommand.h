@@ -71,6 +71,9 @@ class QLCPalette;
  *   record [selected|running|lit]   Record as new cue: the setting says
  *                                which when the choices differ (or asks)
  *   list "01-Opener"             select that cue list, or make it
+ *   song "Everybody Scream"      select that song, or make it (section)
+ *   cd <path> · cd .. · ls · pwd where the line is, as a path: production,
+ *                                cue list, song (showtreecommandpath.cpp)
  *   set "Towers" SL SR           a group set (Make set), or its members again
  *   US in Steps colour Red       a child layer of the cue's Steps layer (§3.5)
  *   Towers aim DS-Edge spread 0 group pairs cross mirror
@@ -138,6 +141,20 @@ public:
         QList<quint32> palettes;
     };
 
+    /** A place of the tree, as a folder of a path: the top of it (no
+     *  production), a production, a cue list (or the production's Hits), a
+     *  song of a list. */
+    struct Dir
+    {
+        quint32 production = 0xFFFFFFFF;
+        quint32 list = 0xFFFFFFFF;
+        QString song;               //!< ShowTree::sectionId(); empty: none
+
+        bool isTop() const { return production == 0xFFFFFFFF; }
+        bool operator==(const Dir &o) const { return production == o.production && list == o.list && song == o.song; }
+        bool operator!=(const Dir &o) const { return !(*this == o); }
+    };
+
     /** Where the command runs: the selected production, list and cue. */
     struct Context
     {
@@ -167,6 +184,13 @@ public:
         /** The Library's Recent palettes, newest first: a typed value
          *  reuses one of these before any other (after In this cue list). */
         QList<quint32> recentPalettes;
+        /** Nothing in a production is selected: @a production is only the one
+         *  there is, and the line is at the top of the tree. */
+        bool top = false;
+        /** While a line runs: where it was typed (dirOf()), whatever the
+         *  line itself has selected since. */
+        Dir typedIn;
+        bool hasTypedIn = false;
     };
 
     struct Result
@@ -182,6 +206,9 @@ public:
         quint32 layer = 0xFFFFFFFF;
         /** It acted on the layers selected: leave the selection as it is. */
         bool keepSelection = false;
+        /** `cd`: select the row of the place in @a context (its song, else its
+         *  list, else its production; none of them: nothing selected). */
+        bool wentTo = false;
         /** A palette to open in the Look Editor (`palette … edit`, a new
          *  palette); invalid: none. */
         quint32 editPalette = 0xFFFFFFFF;
@@ -223,6 +250,24 @@ public:
     bool isAsking() const { return !m_asked.line.isEmpty(); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
+
+    // Where the line is, as a path (showtreecommandpath.cpp).
+    /** The place @a context is in: the song of the selected cue (or the song
+     *  row selected), else the list, else the production. A line's cue
+     *  numbers are read there, so what the prompt shows is what it acts in. */
+    Dir dirOf(const Context &context) const;
+    /** Its names from the top down: "Fall", "Set 1", "Thriller". */
+    QStringList pathNames(const Dir &dir) const;
+    /** "/Fall/Set 1/Thriller"; "/": the top. */
+    QString path(const Dir &dir) const;
+    /** What is in @a dir, in the tree's order. */
+    QList<Dir> dirsIn(const Dir &dir) const;
+    /** The place @a path says from @a from: names split by '/', ".." for the
+     *  one above, a '/' first for the top. A name that isn't in @a from is
+     *  looked for beside it, then further up (a song from another song).
+     *  False: none, or several; @a why says so, and @a fix (when given) is the
+     *  path that was probably meant. */
+    bool findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix = nullptr) const;
 
     /** The words that name layer @a layerId of cue @a cueId in a line typed
      *  with that cue selected ("Towers", "Towers Steps", "Haze"); empty:
@@ -336,6 +381,7 @@ public:
         ChoiceKind kind = WordChoice;
         QString name;       //!< as it is matched and shown
         QString text;       //!< as it goes in the line (quoted where it must be)
+        QString shown;      //!< as a list shows it, where that isn't @a name: a path's last part
         /** A few words on it: a cue's name, what a layer plays, "now Blue". */
         QString meaning;
         quint32 id = 0xFFFFFFFF;
@@ -377,6 +423,8 @@ public:
 
         /** The line with choice @a index in it. */
         QString with(int index) const;
+        /** The same, ready for what follows: a space after it. */
+        QString whole(int index) const;
         /** One choice only fits: Tab puts it in whole, with a space. */
         bool one() const;
     };
@@ -602,6 +650,53 @@ private:
         ShowTree::Section song, over;
         bool move = false;                  //!< the layers leave @a cue
     };
+    // showtreecommandpath.cpp
+    static Dir dirAbove(const Dir &dir);
+    QString dirName(const Dir &dir) const;
+    /** What is in it: "7 songs, 29 cues, 0.0.1 to 6.2.4". */
+    QString dirWords(const Dir &dir) const;
+    /** The names @a dir can be typed by: its own, a song's number too. */
+    QStringList dirNames(const Dir &dir) const;
+    bool sectionOf(const Dir &dir, ShowTree::Section *section) const;
+    /** `cd`, `ls`, `pwd` (and `..` or `/…` alone). False: not one of them. */
+    bool runPath(const QString &line, const Context &context, Result *res);
+    /** `ls`: what is in @a dir, each a link that puts its line in. */
+    QString listing(const Dir &dir, const Context &context) const;
+    /** Where the path of a cd or ls line begins, and its @a word; -1: another
+     *  command. */
+    static int pathStart(const QString &line, QString *word);
+    /** The cd or ls line that was probably meant by @a line; empty: none. */
+    QString pathFix(const QString &line, const Context &context) const;
+    /** A place as `cd` takes it, for Tab. */
+    struct PathName
+    {
+        QString name;           //!< "Thriller", "..", "Set 1/Thriller", "/Fall"
+        Dir dir;
+        bool more = false;      //!< there are places in it
+        bool above = false;     //!< ".." or "/"
+    };
+    /** The places that may stand where @a typed is a path begun in @a from. */
+    QList<PathName> pathsFrom(const QString &typed, const Dir &from) const;
+    /** A path half typed, as pathsFrom() writes one. */
+    QString pathTyped(const QString &path, const Dir &from) const;
+    /** The cue number @a typed means where the line is: in a song, a number
+     *  without the song's own part is a cue of that song ("2.3" in song 1:
+     *  1.2.3; "5" in song 200: 205), and so is its last part alone when only
+     *  one cue ends so. Any other number is as typed. Empty: it could be
+     *  more than one, or only a cue outside the song has it; @a why says how
+     *  to type it. @a making: a cue may be made of it. @a like: a last part
+     *  alone is of the part this cue is in (3 of 1.0.2 thru 3: 1.0.3). */
+    QString numberHere(const QString &typed, const ShowTree::CueList &list, const Context &context, QString *why,
+                       bool making = false, quint32 like = 0xFFFFFFFF) const;
+    /** The number of a cue as every song reads it: "1.1.0" for a 1.1 among 1.0.5s. */
+    QString fullNumber(const ShowTree::CueList &list, int index) const;
+    /** The short ways to type cue number @a number in song @a song. */
+    static QStringList shortNumbers(const QString &number, const QString &song, ShowTree::Numbering numbering, int parts);
+    /** How many parts the numbers of @a list have: 3 where most are as 1.0.5,
+     *  2 where all are as 1.5. A list numbered 1, 2, 2.5, 3 has 1: there a
+     *  number is whole as it is, whatever song it is typed in. */
+    int numberParts(const ShowTree::CueList &list) const;
+
     /** The songs of list @a listId called @a name (its name, "2", or as its
      *  row reads); null: the one selected. The selected one, of several alike. */
     QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
@@ -653,7 +748,7 @@ private:
     QStringList hitCodes(const Context &context) const;
     /** The hit @a code names in @a context (ShowTreeController::hitOfCode()): "1.1.2.H1" in the
      *  selected list, "H1" at the selected cue (a selected hit's own; none: the cue on stage). */
-    quint32 hitOfCode(const QString &code, const Context &context) const;
+    quint32 hitOfCode(const QString &code, const Context &context, QString *why = nullptr) const;
     QStringList lookFolderNames(const Context &context) const;
     /** "colour" -> QLCPalette::Color for `palette <type>`; Undefined: no. */
     static int paletteTypeWord(const QString &word);
@@ -678,7 +773,7 @@ private:
     /** The production selected; none: the one listOfNumbers()'s list is in. */
     quint32 productionIn(const Context &context) const;
     /** @a line names a cue there is, by its number (a name in quotes isn't one). */
-    bool namesACue(const QString &line, const ShowTree::CueList &list) const;
+    bool namesACue(const QString &line, const ShowTree::CueList &list, const Context &context) const;
     /** A cue by its number, as cueRange() finds it. */
     struct Numbered
     {
@@ -801,6 +896,10 @@ private:
         QString question;
     };
     Asked m_asked;
+    /** Where the last `cd` or `song` left from: `cd -` goes back there. */
+    Dir m_dirBefore;
+    bool m_hasDirBefore = false;
+    void leftFor(const Dir &from, const Dir &to);
     QString m_answered;     // the question a `y` answered, while its line runs
 
     /** targetNames() while Tab reads one line from several starts. */

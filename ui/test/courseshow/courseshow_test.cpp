@@ -8178,6 +8178,17 @@ void CourseShow_Test::lessonTypingTheShow()
         QCOMPARE(describe(doc), kTypingResult.mid(0, 4));
         QVERIFY2(picture(QStringLiteral("typed-cues")), qPrintable(s_shotWhy));
 
+        // --- Where you are: the prompt, up to the list and down again.
+        const QLabel *prompt = view->findChild<QLabel *>(QStringLiteral("stCommandPrompt"));
+        QVERIFY(prompt != nullptr);
+        QVERIFY2(prompt->toolTip().contains(QLatin1String("/Spring Show/01-Everybody Scream/1\n")), qPrintable(prompt->toolTip()));
+        QVERIFY(run(QStringLiteral("cd ..")));
+        QVERIFY2(prompt->toolTip().contains(QLatin1String("/01-Everybody Scream\n")), qPrintable(prompt->toolTip()));
+        QVERIFY(run(QStringLiteral("cd 1")));
+        QVERIFY(run(QStringLiteral("cue 2")));
+        QCOMPARE(view->currentId(), cueNumbered(doc, "1.0.2"));
+        QCOMPARE(describe(doc), kTypingResult.mid(0, 4));
+
         // --- Part 3: Tab, a typo put right, ↑, undo and redo.
         view->focusCommandLine();
         type(QStringLiteral("Tru"), Qt::Key_Tab);

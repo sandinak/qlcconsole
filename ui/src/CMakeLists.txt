@@ -301,6 +301,7 @@ add_library(${module_name}
     commandclicks.cpp commandclicks.h
     commandcompleter.cpp commandcompleter.h
     commandkeys.cpp commandkeys.h
+    commandprompt.cpp commandprompt.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp

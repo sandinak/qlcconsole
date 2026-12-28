@@ -92,6 +92,8 @@ bool ShowTreeCommand::afterCues(const QString &head, const Context &context, QSt
     if (!m.hasMatch())
         return false;
     *on = context;
+    on->typedIn = dirOf(context);       // its numbers are read where it is typed
+    on->hasTypedIn = true;
     on->cues.clear();
     if (const CueList *list = m_st->cueList(listOfNumbers(context)))
         cueRange(QStringLiteral("cue"), m.captured(1), list, context, &on->cues);
