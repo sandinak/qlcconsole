@@ -95,9 +95,9 @@ public:
      *  4 fixtures", or "Spots · 8 fixtures (Front Pars hold still and keep
      *  the colour and level)" where only some can. With
      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
-     *  free rotation; with "fixed" (Catch), those that can point: "4 of 6
-     *  fixtures (Spots can point: caught, not catching)", and the ones the
-     *  plot has no place for, which never catch. */
+     *  free rotation; with "fixed" (Catch), those that can point: "Pars ·
+     *  4 fixtures (Spots can point: caught, not catching)", and the ones
+     *  the plot has no place for, which never catch. */
     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,
                               const QStringList &fixtureTypes = QStringList());
 

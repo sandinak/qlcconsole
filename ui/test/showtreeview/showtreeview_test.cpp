@@ -17418,8 +17418,7 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
     const QString key = st->keyForPalette(fx->id());
     QVERIFY(view.selectNode(l1, c1));
     QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
-    QVERIFY2(runsOn.contains("2 of 3 fixtures") && runsOn.contains("Spot can point: caught, not catching"),
-             qPrintable(runsOn));
+    QVERIFY2(runsOn.startsWith("Pars · 2 fixtures (Spot can point: caught, not catching)"), qPrintable(runsOn));
     // It goes by the plot: said of a light that has no place there.
     QVERIFY2(runsOn.contains("not on the plot"), qPrintable(runsOn));
     for (quint32 f : pars->fixtureList())
@@ -17444,6 +17443,16 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
     QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
     QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Singer | "));
+
+    // The person is the layer's Aim: pars alone don't move to it, and the row
+    // says the effect uses it, so nobody clears it for having "no position".
+    QVERIFY(st->removeFixtureFromLayer(c1, l1, spot->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
+    QVERIFY(reach != nullptr);
+    QCOMPARE(reach->text(), QString("used by the effect"));
 }
 
 /* Review fixes (F8): an undo pressed while a slider's move still settles
