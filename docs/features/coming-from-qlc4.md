@@ -97,7 +97,7 @@ once whether to bring them over:
   Console's default widget sizes, Simple Desk's pages, the slider style
   and similar.
 
-Say no and it doesn't ask again; **Settings ▸ Starting & Saving ▸ QLC+ 4 ▸ Bring
+Say no and it doesn't ask again; **Settings ▸ qlcconsole ▸ QLC+ 4 ▸ Bring
 over…** does it whenever you like, and shows what's still to bring.
 After a yes, the status bar says once what was brought over.
 QLC+ 4 itself is never changed, and a setting qlcconsole already has is
@@ -147,7 +147,7 @@ They show once on a computer. **Show What Changed** at the top of this page, in 
 app's Help, shows them again. They only show in Design, with no cue list
 running, and not with **View ▸ Tips** off.
 
-To start every new show in Classic too: **Settings ▸ Starting & Saving ▸ Start new
+To start every new show in Classic too: **Settings ▸ qlcconsole ▸ Start new
 shows in the Classic view**.
 
 ### 3. Try the new parts when you want them

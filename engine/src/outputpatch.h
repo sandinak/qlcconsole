@@ -105,12 +105,18 @@ public:
      *  is sent, but the mapping itself is not lost. */
     bool isPending() const;
 
-    /** Pending because the rig network gate holds it (see
+    /** Pending because the transmit gate holds it (see
      *  InputOutputMap::transmitGateActive()): the line exists, but it is not
-     *  on one of the show's rig networks. heldReason() says why. */
+     *  on one of the show's rig networks, or this computer sends no DMX on
+     *  its connection (heldByConnection()). heldReason() says why. */
     bool isHeld() const { return isPending() && m_heldReason.isEmpty() == false; }
     QString heldReason() const { return m_heldReason; }
-    void setHeldReason(const QString &reason) { m_heldReason = reason; }
+    bool heldByConnection() const { return isHeld() && m_heldByConnection; }
+    void setHeldReason(const QString &reason, bool byConnection = false)
+    {
+        m_heldReason = reason;
+        m_heldByConnection = byConnection;
+    }
 
     /**
      * If a valid plugin and line have been set, close
@@ -337,6 +343,7 @@ private:
     QString m_pendingNetwork;
     /** Why the rig network gate holds this patch; empty when it does not */
     QString m_heldReason;
+    bool m_heldByConnection = false;
     QString m_reconnectHeld;
     HoldKind m_holdKind = NotHeld;
     bool m_pendingByNumber = false;

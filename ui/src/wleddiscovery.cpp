@@ -303,9 +303,7 @@ void WledDiscovery::setSender(const Sender &send)
 bool WledDiscovery::mayAskFrom(const QHostAddress &local) const
 {
     const InputOutputMap *io = m_doc->inputOutputMap();
-    if (io == nullptr || !io->transmitGateActive())
-        return true;
-    return RigNetwork::contains(io->rigNetworks(), local);
+    return io == nullptr || io->maySendFrom(local);
 }
 
 bool WledDiscovery::isRunning() const

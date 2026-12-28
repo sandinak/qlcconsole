@@ -59,6 +59,8 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent, FirstLook look)
         return p;
     };
 
+    // First what is wrong here, then what can be set.
+    addCheckSection();
     addSection(tr("During Operate"), QStringLiteral("tuningOperate"));
 #if defined(Q_OS_MACOS)
     const QString speed = tr("Run at full speed (no App Nap, no idle sleep)");
@@ -74,13 +76,12 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent, FirstLook look)
         &SystemTuning::keepDisplayAwakeInOperate,
         [](bool on) { SystemTuning::setKeepDisplayAwakeInOperate(on); applyTuning(); }, true);
     m_warn = addCheck(QStringLiteral("tuningWarn"),
-        tr("Say in Show Status when something marked important below is off"),
+        tr("Say in Show Status when something the check marks important is off"),
         tr("So you hear about it before the show, not during it."), &SystemTuning::warnInOperate,
         [](bool on) { SystemTuning::setWarnInOperate(on); applyTuning(); }, true);
     showWhatCanBeHeld(SystemProbe::canHoldFullSpeed());
 
     addOutputSection();
-    addCheckSection();
     addEngineSection();
 
     /* The full-speed item follows the box */
@@ -93,7 +94,7 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent, FirstLook look)
 
 void SystemTuningPage::addCheckSection()
 {
-    QGroupBox *check = addSection(tr("What could get in the way on this computer"), QStringLiteral("tuningCheck"));
+    QGroupBox *check = addSection(tr("System Check"), QStringLiteral("tuningCheck"));
     addNote(tr("What helps every DMX frame leave on time (50 a second), and what could get in the way during a "
                "show. Point at a line for the reason, and for the fix when there is one. The app changes nothing "
                "here that needs an administrator: copy the command, or follow the steps."));

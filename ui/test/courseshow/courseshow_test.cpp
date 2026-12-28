@@ -229,6 +229,18 @@ bool stampLevel(const QString &path, const QString &level)
     return f.write(xml.toUtf8()) > 0;
 }
 
+/* A lesson's file as it ships: it says no double-GO guard, so a student's
+   GO has the usual one. The tests' own is off (init()). */
+QFile::FileError saveLessonFile(App *app, const QString &path)
+{
+    ShowControl *sc = app->doc()->showControl();
+    const bool before = sc->goGuardFromComputer();
+    sc->setGoGuardFromComputer(true);
+    const QFile::FileError error = app->saveXML(path);
+    sc->setGoGuardFromComputer(before);
+    return error;
+}
+
 /* The level a lesson's files are saved at: lesson "1.3", "3.5"... */
 QString lessonLevel(const QString &lesson)
 {
@@ -1069,23 +1081,23 @@ void CourseShow_Test::buildTheShows()
         QVERIFY(doc->addPalette(p));
     }
     QVERIFY2(view->runCommand(kFleshCommand), qPrintable(view->commandMessage()));
-    QCOMPARE(m_app->saveXML(kClassroom), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kClassroom), QFile::NoError);
     QVERIFY(stampLevel(kClassroom, QStringLiteral("standard")));
     // Lesson 3.6 is the one lesson that expects Teaching mode (decided, can
     // change): its start file is the classroom show with it on.
     doc->teachingSettings()->setLesson(QStringLiteral("3.6"), QString());
     doc->teachingSettings()->setEnabled(true);
-    QCOMPARE(m_app->saveXML(kL36Start), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL36Start), QFile::NoError);
     QVERIFY(stampLevel(kL36Start, lessonLevel(QStringLiteral("3.6"))));
     doc->teachingSettings()->setEnabled(false);
     doc->teachingSettings()->setLesson(QString(), QString());
-    QCOMPARE(m_app->saveXML(kL1Start), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL1Start), QFile::NoError);
     QVERIFY(stampLevel(kL1Start, lessonLevel(QStringLiteral("1.1"))));
 
     buildTheWebStart();
     QVERIFY(open(kL1Start));
     QVERIFY(lessonOneByMouse(m_app->doc(), showTree()));
-    QCOMPARE(m_app->saveXML(kL1Finish), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL1Finish), QFile::NoError);
     m_app->doc()->resetModified();
 }
 
@@ -1095,7 +1107,7 @@ void CourseShow_Test::buildTheWebStart()
         QSKIP("set COURSE_BUILD to write lesson-1-1-web-start.qlcc");
     QVERIFY(open(kL1Start));
     QVERIFY(lessonOneSong(m_app->doc(), showTree()));
-    QCOMPARE(m_app->saveXML(kL1WebStart), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL1WebStart), QFile::NoError);
     QVERIFY(stampLevel(kL1WebStart, lessonLevel(QStringLiteral("1.1"))));
     m_app->doc()->resetModified();
 }
@@ -1793,7 +1805,7 @@ void CourseShow_Test::buildLessonShows()
 
     QVERIFY(open(kL2Start));
     QVERIFY(lessonTwoByMouse(m_app->doc(), showTree()));
-    QCOMPARE(m_app->saveXML(kL2Finish), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL2Finish), QFile::NoError);
     m_app->doc()->resetModified();
 
     QVERIFY(QFile::remove(kL3Start) || !QFile::exists(kL3Start));
@@ -1801,7 +1813,7 @@ void CourseShow_Test::buildLessonShows()
     QVERIFY(stampLevel(kL3Start, lessonLevel(QStringLiteral("1.2"))));
     QVERIFY(open(kL3Start));
     QVERIFY(lessonThreeByMouse(m_app->doc(), showTree()));
-    QCOMPARE(m_app->saveXML(kL3Finish), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL3Finish), QFile::NoError);
     m_app->doc()->resetModified();
 
     QVERIFY(QFile::remove(kL4Start) || !QFile::exists(kL4Start));
@@ -1809,7 +1821,7 @@ void CourseShow_Test::buildLessonShows()
     QVERIFY(stampLevel(kL4Start, lessonLevel(QStringLiteral("1.2"))));
     QVERIFY(open(kL4Start));
     QVERIFY(lessonFourByMouse(m_app->doc(), showTree()));
-    QCOMPARE(m_app->saveXML(kL4Finish), QFile::NoError);
+    QCOMPARE(saveLessonFile(m_app, kL4Finish), QFile::NoError);
     m_app->doc()->resetModified();
 
     // Lesson 1.5 runs the show: it starts from 1.4's finish and saves nothing.
@@ -6587,7 +6599,7 @@ void CourseShow_Test::buildLevelTwoShows()
         QVERIFY(stampLevel(levelTwoStart(l.n), lessonLevel(QStringLiteral("2.%1").arg(l.n))));
         QVERIFY(open(levelTwoStart(l.n)));
         QVERIFY(l.byMouse(m_app->doc(), showTree(), QString()));
-        QCOMPARE(m_app->saveXML(levelTwoFinish(l.n)), QFile::NoError);
+        QCOMPARE(saveLessonFile(m_app, levelTwoFinish(l.n)), QFile::NoError);
         m_app->doc()->resetModified();
     }
 }
@@ -6878,13 +6890,13 @@ void CourseShow_Test::buildLevelThreeShows()
         if (l.n == 9)
         {
             QVERIFY2(lessonThreeNinePutInFaults(m_app->doc(), showTree()), qPrintable(s_lessonWhy));
-            QCOMPARE(m_app->saveXML(levelThreeFile(9, "start")), QFile::NoError);
+            QCOMPARE(saveLessonFile(m_app, levelThreeFile(9, "start")), QFile::NoError);
             m_app->doc()->resetModified();
             QVERIFY(open(levelThreeFile(9, "start")));
         }
         s_lessonWhy.clear();
         QVERIFY2(l.byMouse(m_app->doc(), showTree(), QString()), qPrintable(s_lessonWhy));
-        QCOMPARE(m_app->saveXML(levelThreeFile(l.n, "finish")), QFile::NoError);
+        QCOMPARE(saveLessonFile(m_app, levelThreeFile(l.n, "finish")), QFile::NoError);
         m_app->doc()->resetModified();
     }
 }

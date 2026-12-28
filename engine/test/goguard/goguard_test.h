@@ -48,6 +48,7 @@ private slots:
     void theWindowRunsFromTheGoThatPlayed();
     /** Rule 1: 0 turns it off, and the engine alone starts off. */
     void zeroTurnsItOff();
+    void theShowKeepsItsOwn();
     /** Rule 3: Back, Sub GO, Sub Back and Stop are held after a GO, and
      *  hold a GO after them, from every source. */
     void backSubCuesAndStopAreHeldTheSame();

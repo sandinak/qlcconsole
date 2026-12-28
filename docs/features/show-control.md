@@ -147,10 +147,12 @@ is on. The pad rumbles once, long, only when the held press was its own: a
 Back held from a board (the PMJ, a FaderPort), a key or OSC never buzzes a
 pad nobody pressed. It stays a few seconds.
 
-Set the time in **Settings ▸ Running ▸ Double-GO guard**
+Set the time in **Settings ▸ This Show ▸ Double-GO guard**
 (up to 5 s, in tenths): the longest a GO is held, and the whole window
-for Back, Sub GO, Sub Back and Stop. **Off** (0) turns it off. It belongs
-to this computer, not the show; a cue's **Fast** belongs to the show.
+for Back, Sub GO, Sub Back and Stop. **Off** (0) turns it off. It is saved
+with the show, as a cue's **Fast** is, so GO is the same on every computer
+that runs it. A show saved before 0.7 has none of its own and uses the one
+this computer had, until you change it.
 
 ## GO from the game controller (Pad Run)
 
@@ -889,7 +891,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 If qlcconsole stops in the middle of a show without closing it — a crash,
 a force-quit, the battery or the power — open the same show again (with
-**Open the last show** in Settings ▸ Starting & Saving it opens by itself)
+**Open the last show** in Settings ▸ qlcconsole it opens by itself)
 and switch to **Operate**. The **Run** tab says where the show was:
 
 > The show was at cue 2.3.1 (Main) when it stopped. Load it?

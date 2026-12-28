@@ -63,6 +63,7 @@
 #include "settingssidebar.h"
 #include "showfeatures.h"
 #include "showlevel.h"
+#include "outputpatch.h"
 #include "showwebaccess.h"
 #include "doc.h"
 
@@ -190,26 +191,128 @@ void SettingsWindow_Test::init()
     m_app->doc()->resetModified();
 }
 
+void SettingsWindow_Test::theSectionsAreUnderTheirPages()
+{
+    AppSettings dlg(m_app);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    SettingsSidebar *list = dlg.sidebar();
+    const QString performance = QStringLiteral("performance"), updates = QStringLiteral("updates");
+    QCOMPARE(list->sectionsOf(performance), QStringList({ "tuningCheck", "tuningOperate", "tuningOutput", "settingsEngine" }));
+    const QTreeWidgetItem *page = nullptr, *computer = nullptr;
+    QCOMPARE(list->topLevelItemCount(), 3);
+    for (int i = 0; i < list->topLevelItemCount(); ++i)
+    {
+        // A top is unfolded as the window opens, its own sections first.
+        const QTreeWidgetItem *top = list->topLevelItem(i);
+        QVERIFY(top->isExpanded());
+        if (top->text(0) == QStringLiteral("This Computer"))
+            computer = top;
+        for (int j = 0; j < top->childCount(); ++j)
+        {
+            // One section alone is the page, and isn't said twice.
+            QVERIFY2(top->child(j)->childCount() != 1, qPrintable(top->child(j)->text(0)));
+            if (top->child(j)->text(0) == QStringLiteral("Performance"))
+                page = top->child(j);
+        }
+    }
+    QVERIFY(page != nullptr && computer != nullptr && page->parent() == computer);
+    QCOMPARE(computer->child(0)->text(0), QStringLiteral("Timeline Click"));
+    QStringList names;
+    for (int i = 0; i < page->childCount(); ++i)
+        names << page->child(i)->text(0);
+    QCOMPARE(names, QStringList({ "System Check", "During Operate", "DMX Output", "Engine" }));
+
+    // The page in front is unfolded, and folds again as another is picked.
+    auto click = [list](const QTreeWidgetItem *it) {
+        list->scrollToItem(it);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(it).center());
+    };
+    QVERIFY(!page->isExpanded());
+    click(page);
+    QCOMPARE(dlg.currentPage(), performance);
+    QVERIFY(page->isExpanded());
+    QVERIFY(list->currentSection().isEmpty());
+    // A section: its page, with that box in view and outlined.
+    dlg.resize(1000, 460);
+    SettingsSection *engine = dlg.page(performance)->findChild<SettingsSection *>(QStringLiteral("settingsEngine"));
+    QVERIFY(engine != nullptr);
+    QVERIFY(engine->visibleRegion().isEmpty());
+    click(page->child(3));
+    QCOMPARE(dlg.currentPage(), performance);
+    QCOMPARE(list->currentSection(), QStringLiteral("settingsEngine"));
+    QVERIFY(engine->isPicked());
+    QVERIFY(!engine->visibleRegion().isEmpty());
+    shoot(&dlg, QStringLiteral("section-picked"));
+    click(page->child(0));
+    QVERIFY(!engine->isPicked());
+    dlg.showPage(updates);
+    QVERIFY(!page->isExpanded());
+
+    // A top is a page like the others: what belongs to the whole of it.
+    click(computer);
+    QCOMPARE(dlg.currentPage(), QStringLiteral("computer"));
+    QVERIFY(dlg.page(QStringLiteral("computer"))->isVisible());
+    QVERIFY(computer->isExpanded());
+    shoot(&dlg, QStringLiteral("top-picked"));
+    click(computer->child(0));
+    QCOMPARE(dlg.currentPage(), QStringLiteral("computer"));
+    QCOMPARE(list->currentSection(), QStringLiteral("settingsTimelineClick"));
+    // One a page is folded away in opens again for it.
+    list->topLevelItem(2)->setExpanded(false);
+    dlg.showPage(QStringLiteral("hazards"));
+    QVERIFY(list->topLevelItem(2)->isExpanded());
+
+    // Unfolded or folded by hand, it is left so.
+    list->unfoldAll();
+    QVERIFY(page->isExpanded());
+    click(page->child(1));
+    dlg.showPage(updates);
+    QVERIFY(page->isExpanded());
+    dlg.showPage(performance, QStringLiteral("tuningOperate"));
+    list->foldAll();
+    QVERIFY(!page->isExpanded() && !computer->isExpanded());
+    QCOMPARE(list->currentPage(), performance);
+    QVERIFY(list->currentSection().isEmpty());
+    QCOMPARE(dlg.currentPage(), performance);
+
+    // Every section named there is a box on its page, in the page's order.
+    for (const QString &id : dlg.pageIds())
+    {
+        dlg.showPage(id);
+        int above = -1;
+        for (const QString &name : list->sectionsOf(id))
+        {
+            const SettingsSection *box = dlg.page(id)->findChild<SettingsSection *>(name);
+            QVERIFY2(box != nullptr && box->isVisible(), qPrintable(id + QLatin1Char('/') + name));
+            const int y = box->mapTo(dlg.page(id), QPoint(0, 0)).y();
+            QVERIFY2(y > above, qPrintable(id + QLatin1Char('/') + name));
+            above = y;
+        }
+    }
+}
+
 void SettingsWindow_Test::thePagesAreInThreeGroupsByName()
 {
     AppSettings dlg(m_app);
     QStringList ids = dlg.pageIds();
     const bool ai = ids.removeOne(QStringLiteral("ai"));
-    QCOMPARE(ids, QStringList({ "appearance", "editing", "running", "starting",
-                                "surfaces", "network", "performance", "updates",
-                                "crew", "hazards", "operate", "output", "shownetwork", "tabs", "teaching" }));
-    // Alphabetical under each heading, as they read.
-    for (const QStringList &group : { ids.mid(0, 4), ids.mid(4, 4), ids.mid(8) })
+    QCOMPARE(ids, QStringList({ "app", "appearance", "editing",
+                                "computer", "surfaces", "network", "performance", "updates",
+                                "show", "crew", "hazards", "operate", "output", "shownetwork", "tabs", "teaching" }));
+    // Alphabetical under each top, as they read.
+    for (const QStringList &group : { ids.mid(1, 2), ids.mid(4, 4), ids.mid(9) })
     {
         QStringList sorted = titles(dlg, group);
         std::sort(sorted.begin(), sorted.end(),
                   [](const QString &a, const QString &b) { return QString::localeAwareCompare(a, b) < 0; });
         QCOMPARE(titles(dlg, group), sorted);
     }
-    QCOMPARE(titles(dlg, ids.mid(4, 4)), QStringList({ "Control Surfaces", "Network", "Performance",
+    QCOMPARE(titles(dlg, ids.mid(3, 5)), QStringList({ "This Computer", "Control Surfaces", "Network", "Performance",
                                                        "Updates & Security" }));
     if (ai)
-        QCOMPARE(dlg.pageIds().first(), QStringLiteral("ai"));
+        QCOMPARE(dlg.pageIds().at(1), QStringLiteral("ai"));
+    QCOMPARE(dlg.currentPage(), QStringLiteral("app"));         // the first, when none is asked for
     // Each opens from the sidebar, and only it shows.
     for (const QString &id : dlg.pageIds())
     {
@@ -242,8 +345,8 @@ void SettingsWindow_Test::aChangeAppliesAtOnceAndIsMarked()
     App::setReopenLastShow(false);
     AppSettings dlg(m_app);
     dlg.show();
-    SettingsPage *page = dlg.page(QStringLiteral("starting"));
-    dlg.showPage(QStringLiteral("starting"));
+    SettingsPage *page = dlg.page(QStringLiteral("app"));
+    dlg.showPage(QStringLiteral("app"));
     QCheckBox *box = page->findChild<QCheckBox *>(QStringLiteral("settingsReopenLastShow"));
     QVERIFY(box != nullptr);
     QToolButton *back = page->backButton(box);
@@ -255,7 +358,7 @@ void SettingsWindow_Test::aChangeAppliesAtOnceAndIsMarked()
     QVERIFY(!back->isHidden());
     QVERIFY2(back->toolTip().contains(QStringLiteral("The default is: off")), qPrintable(back->toolTip()));
     QCOMPARE(dlg.changedCount(), before + 1);
-    QCOMPARE(dlg.sidebar()->changedOf(QStringLiteral("starting")), here + 1);
+    QCOMPARE(dlg.sidebar()->changedOf(QStringLiteral("app")), here + 1);
     back->click();
     QVERIFY(!App::reopenLastShow());
     QVERIFY(!box->isChecked());
@@ -660,25 +763,22 @@ void SettingsWindow_Test::thePictureSaysWhereEverythingGoes()
 
     const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
     const QString words = NetworkPicture::inWords(m).join(QLatin1Char('\n'));
-    QCOMPARE(m.cards.size(), 2);
-    QCOMPARE(m.flows.size(), 2);
-    QCOMPARE(m.flows.at(0).title, QStringLiteral("Universes 1 to 4"));
-    QCOMPARE(m.flows.at(0).how, QStringLiteral("Art-Net"));
-    QCOMPARE(m.flows.at(0).to, QStringLiteral("Front truss node"));
-    QCOMPARE(m.flows.at(0).toHow, QStringLiteral("10.0.1.51"));
-    QCOMPARE(m.flows.at(0).state, NetworkPicture::Sending);
-    QCOMPARE(m.flows.at(1).title, QStringLiteral("Universe 5"));
-    QCOMPARE(m.flows.at(1).to, QStringLiteral("Art-Net nodes"));
-    QCOMPARE(m.flows.at(1).toHow, QStringLiteral("Any on 10.0.1.0/24"));
-    QCOMPARE(m.cards.at(0).address, QStringLiteral("10.0.1.20"));
-    QCOMPARE(m.cards.at(0).whose, QStringLiteral("The show's network"));
-    QCOMPARE(m.cards.at(0).dmx, NetworkPicture::Sending);
-    QVERIFY2(m.cards.at(0).web.contains(QStringLiteral("every page")), qPrintable(words));
-    QVERIFY(!m.cards.at(0).join);
-    QCOMPARE(m.cards.at(1).dmx, NetworkPicture::Nothing);
-    QVERIFY2(m.cards.at(1).web.contains(QStringLiteral("crew and spotters")), qPrintable(words));
-    QVERIFY(m.cards.at(1).join);
+    // The networks, and nothing of what is on them.
+    QCOMPARE(m.networks.size(), 2);
+    QCOMPARE(m.networks.at(0).network, QStringLiteral("10.0.1.0/24"));
+    QVERIFY(m.networks.at(0).shows);
+    QCOMPARE(m.networks.at(0).connections.first().address, QStringLiteral("10.0.1.20"));
+    QCOMPARE(m.networks.at(0).sending, QList<int>({ 1, 2, 3, 4, 5 }));
+    QCOMPARE(m.networks.at(0).dmx(), NetworkPicture::Sending);
+    QVERIFY2(m.networks.at(0).web.contains(QStringLiteral("every page")), qPrintable(words));
+    QVERIFY(!m.networks.at(0).join);
+    QVERIFY(!m.networks.at(1).shows);
+    QCOMPARE(m.networks.at(1).dmx(), NetworkPicture::Nothing);
+    QVERIFY2(m.networks.at(1).web.contains(QStringLiteral("crew and spotters")), qPrintable(words));
+    QVERIFY(m.networks.at(1).join);
     QVERIFY(m.note.isEmpty());
+    QVERIFY2(words.contains(QStringLiteral("DMX: sending 5 universes. Sending: Universes 1 to 5")), qPrintable(words));
+    QVERIFY2(!words.contains(QStringLiteral("Front truss node")), qPrintable(words));
 
     AppSettings dlg(m_app);
     dlg.show();
@@ -689,6 +789,30 @@ void SettingsWindow_Test::thePictureSaysWhereEverythingGoes()
     QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isHidden()
             || !dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isVisible());
     shoot(&dlg, QStringLiteral("network-home"));
+
+    // Each row opens what decides it: the show's networks, the phones'.
+    QAbstractButton *lights = picture->findChild<QAbstractButton *>(QStringLiteral("networkDmx_10.0.1.0/24"));
+    QVERIFY(lights != nullptr);
+    QCOMPARE(lights->text(), QStringLiteral("DMX: sending 5 universes"));
+    QVERIFY2(lights->toolTip().contains(QStringLiteral("Universes 1 to 5")), qPrintable(lights->toolTip()));
+    QTest::mouseClick(lights, Qt::LeftButton);
+    QCOMPARE(dlg.currentPage(), QStringLiteral("shownetwork"));
+    dlg.showPage(QStringLiteral("network"));
+    QAbstractButton *phones = picture->findChild<QAbstractButton *>(QStringLiteral("networkWeb_192.168.40.0/24"));
+    QVERIFY(phones != nullptr);
+    phones->setFocus();
+    QTest::keyClick(phones, Qt::Key_Space);
+    QCOMPARE(dlg.currentPage(), QStringLiteral("network"));
+    QCOMPARE(dlg.sidebar()->currentSection(), QStringLiteral("settingsWebPages"));
+
+    /* A box patched by its name that has no address yet has nowhere to
+       send, so it is on no network (it read as sending in 0.7's preview). */
+    xml.replace(QStringLiteral("UID=\"10.0.1.20\" Line=\"0\" Network=\"10.0.1.0/24\""),
+                QStringLiteral("UID=\"Porch strip\" Line=\"0\""));
+    stub->m_lineNames = QStringList({ QStringLiteral("Porch strip") });
+    QVERIFY(patch(m_app, xml));
+    for (const NetworkPicture::Network &n : NetworkPicture::read(m_app->doc()).networks)
+        QCOMPARE(n.dmx(), NetworkPicture::Nothing);
 
     QCOMPARE(NetworkPicture::universesText({ 5 }), QStringLiteral("Universe 5"));
     QCOMPARE(NetworkPicture::universesText({ 7, 6 }), QStringLiteral("Universes 6 and 7"));
@@ -702,16 +826,15 @@ void SettingsWindow_Test::thePictureSaysWhatIsHeldAndAllowsIt()
     Networks here({ Networks::one("en1", "10.4.12.7", 16) });
     QVERIFY(artNetStub(m_app, { QStringLiteral("10.4.12.7") }) != nullptr);
     InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
-    ioMap->setTransmitGateEnabled(true);
     QVERIFY(patch(m_app, universe(0, QStringLiteral("10.4.12.7"), QStringLiteral("10.4.0.0/16"))));
     ioMap->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
     QTRY_COMPARE(ioMap->transmitGateStatus().held, 1);
     const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
-    QCOMPARE(m.flows.size(), 1);
-    QCOMPARE(m.flows.at(0).state, NetworkPicture::Held);
-    QVERIFY(!m.flows.at(0).why.isEmpty());
-    QCOMPARE(m.cards.at(0).dmx, NetworkPicture::Held);
-    QCOMPARE(m.cards.at(0).whose, QStringLiteral("Another network, not the show's"));
+    QCOMPARE(m.networks.size(), 1);
+    QCOMPARE(m.networks.at(0).held, QList<int>({ 1 }));
+    QCOMPARE(m.networks.at(0).dmx(), NetworkPicture::Held);
+    QVERIFY(!m.networks.at(0).why.isEmpty());
+    QVERIFY(m.networks.at(0).here && !m.networks.at(0).shows);
 
     AppSettings dlg(m_app);
     dlg.show();
@@ -731,13 +854,84 @@ void SettingsWindow_Test::thePictureSaysWhatIsHeldAndAllowsIt()
     QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.0.1.0/24"), QStringLiteral("10.4.0.0/16") }));
     QVERIFY(m_app->doc()->isModified());
     QTRY_VERIFY(!allow->isVisible());
-    QTRY_COMPARE(dlg.findChild<NetworkPicture *>()->model().flows.at(0).state, NetworkPicture::Sending);
+    QTRY_COMPARE(dlg.findChild<NetworkPicture *>()->model().networks.at(0).dmx(), NetworkPicture::Sending);
     // Show Network's field has it too, and closing never writes back the list it had before.
     QCOMPARE(dlg.findChild<QLineEdit *>(QStringLiteral("settingsRigNetworks"))->text(),
              QStringLiteral("10.0.1.0/24, 10.4.0.0/16"));
     dlg.accept();
     QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.0.1.0/24"), QStringLiteral("10.4.0.0/16") }));
     QCOMPARE(ioMap->transmitGateStatus().held, 0);
+}
+
+void SettingsWindow_Test::eachConnectionSendsOrDoesNot()
+{
+    // The cable and the Wi-Fi, both on the show's networks, patched to the Wi-Fi.
+    Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    QVERIFY(artNetStub(m_app, { QStringLiteral("10.0.1.20"), QStringLiteral("192.168.40.7") }) != nullptr);
+    InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
+    ioMap->setRigNetworks({ QStringLiteral("10.0.1.0/24"), QStringLiteral("192.168.40.0/24") });
+    QVERIFY(patch(m_app, universe(0, QStringLiteral("192.168.40.7"), QStringLiteral("192.168.40.0/24"))));
+    ioMap->setRigNetworks({ QStringLiteral("10.0.1.0/24"), QStringLiteral("192.168.40.0/24") });
+    auto back = qScopeGuard([this]() { m_app->setConnectionsOff(QStringList()); });
+    QVERIFY(!ioMap->transmitGateStatus().held);
+    m_app->doc()->resetModified();
+
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("network"));
+    auto box = [&dlg](const char *iface) {
+        return dlg.findChild<QCheckBox *>(QStringLiteral("settingsSendOn_%1").arg(QLatin1String(iface)));
+    };
+    QVERIFY(box("en0") != nullptr && box("en1") != nullptr);
+    QVERIFY(box("en0")->isChecked() && box("en1")->isChecked());        // on at first
+    SettingsPage *page = dlg.page(QStringLiteral("network"));
+    const int changed = page->changedCount();
+    QTest::mouseClick(box("en1"), Qt::LeftButton, Qt::NoModifier, QPoint(8, box("en1")->height() / 2));
+    QCOMPARE(ioMap->connectionsOff(), QStringList({ "en1" }));
+    QCOMPARE(QSettings().value(App::connectionsOffSettingKey()).toStringList(), QStringList({ "en1" }));
+    QVERIFY(!m_app->doc()->isModified());                               // this computer's, not the show's
+    QVERIFY(ioMap->outputPatch(0, 0)->heldByConnection());
+    QCOMPARE(page->changedCount(), changed + 1);
+    // The picture says it, and pressing it there comes to the tick.
+    NetworkPicture *picture = dlg.findChild<NetworkPicture *>();
+    QAbstractButton *wifi = picture->findChild<QAbstractButton *>(QStringLiteral("networkDmx_192.168.40.0/24"));
+    QVERIFY(wifi != nullptr);
+    QCOMPARE(wifi->text(), QStringLiteral("DMX: 1 universe held"));
+    QVERIFY2(wifi->toolTip().contains(QStringLiteral("Send DMX is off for en1")), qPrintable(wifi->toolTip()));
+    shoot(&dlg, QStringLiteral("network-one-off"));
+    // Held for the tick, not the network: the show's list has nothing to add.
+    QVERIFY(!dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isVisible());
+    dlg.activateWindow();
+    QTest::mouseClick(wifi, Qt::LeftButton);
+    QCOMPARE(dlg.currentPage(), QStringLiteral("network"));
+    QCOMPARE(dlg.sidebar()->currentSection(), QStringLiteral("settingsSending"));
+    QTRY_VERIFY(box("en1")->hasFocus());
+
+    // Unplugged, it is still there to turn on again, and going then takes nothing with it.
+    here.set({ Networks::one("en0", "10.0.1.20", 24) });
+    dlg.refresh();
+    QCOMPARE(box("en1")->text(), QStringLiteral("en1, not connected now"));
+    QVERIFY(!box("en1")->isChecked());
+    box("en1")->click();
+    QVERIFY(ioMap->connectionsOff().isEmpty());
+    QVERIFY(!QSettings().contains(App::connectionsOffSettingKey()));
+    QVERIFY(box("en1") == nullptr);
+    here.set({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    dlg.refresh();
+    QVERIFY(box("en1")->isChecked());
+    QVERIFY(QMetaObject::invokeMethod(ioMap, "slotRetryOfflinePatches"));       // its tick
+    QVERIFY(ioMap->outputPatch(0, 0)->isPatched());
+
+    // While the show runs, off is asked first: it would take the lights out.
+    m_app->doc()->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    QString asked;
+    answerBox(QMessageBox::No, &asked);
+    box("en1")->click();
+    QVERIFY2(asked.contains(QStringLiteral("Universe 1")) && asked.contains(QStringLiteral("en1")), qPrintable(asked));
+    QVERIFY(box("en1")->isChecked() && ioMap->connectionsOff().isEmpty());
+    box("en0")->click();                                                // nothing goes out there: not asked
+    QCOMPARE(ioMap->connectionsOff(), QStringList({ "en0" }));
 }
 
 void SettingsWindow_Test::typingIsNeverPulledAway()
@@ -789,12 +983,12 @@ void SettingsWindow_Test::thePictureSaysWhatHasNoWayOut()
     web->setNetwork(true);
     QVERIFY(web->setCrewNetwork(QStringLiteral("10.20.0.0/24")));       // nor is the phones'
     const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
-    QCOMPARE(m.flows.size(), 1);
-    QCOMPARE(m.flows.at(0).state, NetworkPicture::NoWay);
-    QVERIFY2(m.flows.at(0).why.contains(QStringLiteral("10.0.1.0/24")), qPrintable(m.flows.at(0).why));
-    const NetworkPicture::Card &missing = m.cards.at(m.flows.at(0).card);
-    QVERIFY(!missing.here);
-    QCOMPARE(missing.title, QStringLiteral("Not connected"));
+    QCOMPARE(m.networks.size(), 2);
+    QCOMPARE(m.networks.at(0).dmx(), NetworkPicture::Nothing);          // the house Wi-Fi
+    const NetworkPicture::Network &missing = m.networks.at(1);
+    QCOMPARE(missing.dmx(), NetworkPicture::NoWay);
+    QVERIFY2(missing.why.contains(QStringLiteral("10.0.1.0/24")), qPrintable(missing.why));
+    QVERIFY(!missing.here && missing.shows);
     QVERIFY2(m.note.contains(QStringLiteral("10.20.0.0/24")), qPrintable(m.note));
     AppSettings dlg(m_app);
     dlg.show();
@@ -894,15 +1088,10 @@ void SettingsWindow_Test::theWifiIsKeptOnThisComputer()
     {
         const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
         bool found = false;
-        for (const NetworkPicture::Card &card : m.cards)
-        {
-            if (card.network != QStringLiteral("192.168.40.0/24"))
-                continue;
-            found = true;
-            QCOMPARE(card.wifi, QStringLiteral("House Wi-Fi"));
-            QVERIFY2(card.whose.startsWith(QStringLiteral("House Wi-Fi, ")), qPrintable(card.whose));
-        }
+        for (const NetworkPicture::Network &n : m.networks)
+            found = found || (n.network == QStringLiteral("192.168.40.0/24") && n.wifi == QStringLiteral("House Wi-Fi"));
         QVERIFY(found);
+        QVERIFY(NetworkPicture::inWords(m).join(QLatin1Char('\n')).contains(QStringLiteral("House Wi-Fi")));
     }
     QCOMPARE(w.password, QStringLiteral("light;show:1"));
     QCOMPARE(w.code(), QStringLiteral("WIFI:T:WPA;S:House Wi-Fi;P:light\\;show\\:1;;"));

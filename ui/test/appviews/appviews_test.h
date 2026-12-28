@@ -334,7 +334,7 @@ private slots:
     /** The DMX Monitor (QLC+ 4's Monitor) opens from Classic's toolbar and
      *  View, and shows each patched fixture's channels. */
     void theDmxMonitorIsInClassic();
-    /** Settings ▸ Starting & Saving ▸ Start new shows in the Classic view. */
+    /** Settings ▸ qlcconsole ▸ Start new shows in the Classic view. */
     void newShowsCanStartInClassic();
     void qlcPlus4SettingsAreBroughtOverFromSettings();
     /** A .qxw save holding what QLC+ 4 drops says so once, after saving. */

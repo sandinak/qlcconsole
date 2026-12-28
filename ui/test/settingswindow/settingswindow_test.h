@@ -38,6 +38,7 @@ private slots:
     void init();
 
     void thePagesAreInThreeGroupsByName();
+    void theSectionsAreUnderTheirPages();
     void theHeadingsNameTheShowAndTheComputer();
     void aChangeAppliesAtOnceAndIsMarked();
     void theSearchFindsARowOnAnyPage();
@@ -52,6 +53,7 @@ private slots:
     void everyPlaceNamedInSettingsIsThere();
     void thePictureSaysWhereEverythingGoes();
     void thePictureSaysWhatIsHeldAndAllowsIt();
+    void eachConnectionSendsOrDoesNot();
     void typingIsNeverPulledAway();
     void thePictureSaysWhatHasNoWayOut();
     void phonesJoinOneNetwork();

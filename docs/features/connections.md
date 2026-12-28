@@ -631,42 +631,49 @@ already has network patches offers the networks its patches were saved
 with (the grey example in the box, and **Use These**); nothing is filled in
 until you say so.
 
-**Settings ▸ Network** draws it: which universe goes out where, what is held,
-and, on a network that isn't the show's, **Allow DMX on …** to add it
-([Settings](settings.md#network)).
+**Settings ▸ Network** draws the networks this computer is on: how many
+universes go out on each, what is held, and, on a network that isn't the
+show's, **Allow DMX on …** to add it ([Settings](settings.md#network)).
 
-While **Only send on the show's network** there is on (it is unless you turn it
-off; it is a setting of this computer, not the show), every Art-Net,
-E1.31 (sACN), OSC, WLED and DDP output is checked:
+There too, **Send DMX on** has a tick for each connection of this computer,
+its Ethernet and its Wi-Fi. All are on until you turn one off, and it is a
+setting of this computer, not the show. With the Wi-Fi off, no show opened
+here ever sends DMX on it, on whatever network that is. DMX goes out where
+both agree: the connection is on, and it is on one of the show's networks.
+
+Every Art-Net, E1.31 (sACN), OSC, WLED and DDP output is checked:
 
 - An output whose interface — or, for a WLED, the interface this computer
-  would reach the device through — is **not on a rig network is held**:
+  would reach the device through — is **not on a rig network, or is off,
+  is held**:
   the patch is kept exactly as it is and saved unchanged, and nothing is
   sent. No unicast through the default route, no broadcast, no Art-Net
   polls or poll replies, no discovery on that interface either.
 - A held output **resumes by itself** within a few seconds of this
   computer joining a rig network — the same check that reconnects an
-  offline patch.
+  offline patch — and at once when its connection is turned on.
 - **Loopback** (127.x.x.x) is never held, and outputs that aren't on a
   network (DMX USB, MIDI and the like) aren't looked at.
 - A WLED named by a host name rather than an address can't be checked, so
-  it is held while the check is on.
+  it is held in a show with rig networks.
 
 The footer says so in red, beside the readiness chip: **"Output held — not
 on the rig network (172.18.0.0/20). Connected: en0 10.4.12.7"** — the
 show's networks and where this computer actually is. Hover it for each
 universe and why; click it for the picture of what
-goes where, with the way out. In Devices a held patch
-reads "held: … — kept, resumes on the rig network".
+goes where, with the way out. For a connection that is off it reads
+**"Output held — Send DMX is off for its connection (Settings ▸ Network)"**,
+and a click goes there. In Devices a held patch reads "held: … — kept,
+resumes on the rig network".
 
 **Send Anyway…** (in Settings ▸ Network) lets output go out
-wherever this computer is, after asking. It lasts until qlcconsole quits or
+wherever this computer is, after asking, except on a connection that is off
+under **Send DMX on**: turn that on instead. It lasts until qlcconsole quits or
 another show is opened, is never saved, and the footer says "Transmitting
 anyway" the whole time; the same button then reads **Check the Network Again**.
 
 A show with **no rig networks** set transmits as it always did, with an
-amber footer note suggesting you set them. Turning the check off shows an
-amber "Rig network check off".
+amber footer note suggesting you set them, on every connection that is on.
 
 ## When an output is in trouble
 

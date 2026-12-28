@@ -532,7 +532,7 @@ This section covers 0.4.5 through 0.4.12.
 - **New and Delete input profiles** beside Edit in the universe's patch
   editor, as QLC+ 4 had them. See [Input
   profiles](connections.md#editing-a-connection).
-- **Start new shows in Classic.** **Settings ▸ Starting & Saving ▸
+- **Start new shows in Classic.** **Settings ▸ qlcconsole ▸
   Start new shows in the Classic view**. See [Views](getting-started.md#views).
 - **Report a Bug.** **Help ▸ Troubleshooting ▸ Report a Bug…** opens a
   GitHub issue filled in with what happened and the app's details, minus

@@ -40,12 +40,13 @@ class App;
  */
 
 /**
- * Settings: one window (the owner, 2026-12-27). Its pages are in three
- * groups by where a setting is kept, never by who asked for it:
+ * Settings: one window (the owner, 2026-12-27). Its pages are a tree of
+ * three tops, by where a setting is kept, never by who asked for it, and
+ * what belongs to the whole of one is on its own page:
  *
  * - qlcconsole: how this person likes the app, in every show;
- * - This Computer: what this machine is and is allowed, whatever the show
- *   (headed by the computer's name);
+ * - This Computer: what this machine is, is allowed and does, whatever the
+ *   show (headed by the computer's name);
  * - This Show: saved in the show and going where it goes (headed by the
  *   show's file). Read-only while the show runs in Operate, but for its
  *   networks: that is where held output is let go.
@@ -62,16 +63,17 @@ public:
     AppSettings(App *app, QWidget *parent = nullptr);
     ~AppSettings();
 
-    /** The pages, in the sidebar's order (alphabetical under each heading):
-     *  "ai", "appearance", "editing", "running", "starting", then
-     *  "surfaces", "network", "performance", "updates", then "crew",
+    /** The pages, in the sidebar's order (alphabetical under each top):
+     *  "app", then "ai", "appearance", "editing"; "computer", then
+     *  "surfaces", "network", "performance", "updates"; "show", then "crew",
      *  "hazards", "operate", "output", "shownetwork", "tabs", "teaching" */
     QStringList pageIds() const;
     /** Page @a id's rows, or null */
     SettingsPage *page(const QString &id) const;
     QString pageTitle(const QString &id) const;
-    /** Open it on @a id; an unknown one leaves it as it is */
-    void showPage(const QString &id);
+    /** Open it on @a id, at the top or at its box named @a section (its
+     *  objectName); an unknown page leaves it as it is */
+    void showPage(const QString &id, const QString &section = QString());
     /** The page in front; empty while a search or Changed Only is on */
     QString currentPage() const;
     /** The page a search was started from, or the one in front */
@@ -99,8 +101,13 @@ private slots:
     void refresh();
     void updateChanged();
     void updateView();
+    /** What is under each page in the sidebar, from the pages */
+    void updateSections();
 
 private:
+    /** Bring the box picked in the sidebar to the top, and outline it */
+    void showPickedSection();
+
     struct PageEntry
     {
         QString id;
@@ -114,6 +121,7 @@ private:
 
     /** The window: the sidebar, the search, the pages, Close */
     void buildFrame();
+    /** A top, and its own page @a id; the pages added next are under it */
     void addGroup(const QString &id, const QString &title);
     SettingsPage *addPage(const QString &id, const QString &title, SettingsPage *page = nullptr);
     /** The groups and their pages into the sidebar and the window */
@@ -121,10 +129,13 @@ private:
     /** Opens as large as its pages like, never larger than the screen */
     void fitToScreen();
 
+    /** The three tops' own pages: how it starts and saves; the sounds this
+     *  computer makes; how this show takes a GO */
+    void buildApp();
+    void buildComputer();
+    void buildShow();
     void buildAppearance();
-    void buildStarting();
     void buildEditing();
-    void buildRunning();
     void buildAi();
     void buildPerformance();
     void buildNetwork();
@@ -155,9 +166,12 @@ private:
     void updateAllowHereButton();
     /** The network the show's QR codes send phones to (empty: Automatic) */
     void setPhonesNetwork(const QString &network);
-    /** Unticking "Only send on the show's network" while output is held
-     *  starts it: asked first */
-    void setTransmitGate(bool on);
+    /** The ticks of Send DMX on: this computer's connections as they are
+     *  now, one that is off and not here too */
+    void updateSendOn();
+    /** One of them ticked or not; off is asked first while the show runs */
+    void sendOn(const QString &iface, bool on);
+    static QString sendOnName(const QString &iface) { return QStringLiteral("settingsSendOn_%1").arg(iface); }
     /** Bring QLC+ 4's settings over (asks) */
     void bringOverQlcPlus();
     void applyUpdateHold();
@@ -177,6 +191,8 @@ private:
     QLabel *m_nothing = nullptr;    ///< a search that finds nothing says so
     /** The page to go back to when a search ends */
     QString m_lastPage;
+    /** The box of that page picked in the sidebar; empty: the page itself */
+    QString m_section;
     /** PINs set since this window opened: not asked for again here */
     QStringList m_pinsSetHere;
     /** Another show is taking this one's place: what is typed is dropped */
@@ -187,6 +203,7 @@ private:
     /** The networks' text as last read or taken: anything else is being typed */
     QString m_rigNetworksTaken;
     QLabel *m_rigNetworksError = nullptr;
+    QWidget *m_sendOn = nullptr;
     QPushButton *m_transmitAnywayButton = nullptr;
     QPushButton *m_allowHereButton = nullptr;
     QLabel *m_printAgain = nullptr;

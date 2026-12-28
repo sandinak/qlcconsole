@@ -2375,6 +2375,7 @@ void ConnectionsTree::refresh()
                 QTreeWidgetItem *ghostLine = new QTreeWidgetItem(pitem);
                 ghostLine->setText(COL_NAME, it.key());
                 QString ghostNet, heldWhy, deviceWhy;
+                bool byConnection = false;
                 foreach (Universe *u, it.value())
                     for (int i = 0; i < u->outputPatchesCount(); i++)
                         if (u->outputPatch(i) != NULL && u->outputPatch(i)->isPending())
@@ -2382,17 +2383,23 @@ void ConnectionsTree::refresh()
                             if (ghostNet.isEmpty())
                                 ghostNet = u->outputPatch(i)->pendingNetwork();
                             if (heldWhy.isEmpty())
+                            {
                                 heldWhy = u->outputPatch(i)->heldReason();
+                                byConnection = u->outputPatch(i)->heldByConnection();
+                            }
                             if (deviceWhy.isEmpty())
                                 deviceWhy = u->outputPatch(i)->reconnectHeld();
                         }
                 /* Held by the rig network gate (InputOutputMap::
                    transmitGateActive()): the line may well be right here,
-                   it is just not on one of the show's rig networks. */
+                   it is just not on one of the show's rig networks, or this
+                   computer sends no DMX on its connection. */
                 /* Held off a USB interface (reviews 11-12): the row is named
                    after the device it was patched to, and says why. */
                 ghostLine->setText(COL_DETAIL, deviceWhy.isEmpty() == false
                     ? tr("kept off — %1").arg(deviceWhy)
+                    : byConnection
+                    ? tr("held: %1 (Settings ▸ Network ▸ Send DMX on)").arg(heldWhy)
                     : heldWhy.isEmpty() == false
                     ? tr("held: %1 — kept, resumes on the rig network").arg(heldWhy)
                     : ghostNet.isEmpty()

@@ -47,7 +47,7 @@ private slots:
     /** Back from the Run tab right after a GO is held; the phone's and the
      *  pad's emergency stop never are. */
     void backIsHeldTheStopNever();
-    /** Settings ▸ General ▸ Show Controls ▸ Double-GO guard: a longer
+    /** Settings ▸ This Show ▸ Double-GO guard: a longer
      *  window, and Off. */
     void theSettingChangesTheWindow();
     /** Q328: a cue marked Fast -- the GO straight after it goes, from

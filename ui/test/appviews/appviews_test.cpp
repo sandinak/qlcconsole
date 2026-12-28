@@ -1835,7 +1835,7 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
         AppSettings *dlg = m_app->findChild<AppSettings *>();
         QVERIFY(dlg != nullptr);
         // Its place: in the list, named as it reads, opened by a click there.
-        const QList<QListWidgetItem *> found = dlg->sidebar()->findItems(QStringLiteral("Appearance"), Qt::MatchExactly);
+        const QList<QTreeWidgetItem *> found = dlg->sidebar()->findItems(QStringLiteral("Appearance"), Qt::MatchExactly | Qt::MatchRecursive);
         QWidget *appearance = dlg->page(QStringLiteral("appearance"));
         if (found.count() == 1)
         {
@@ -1967,6 +1967,11 @@ void AppViews_Test::rigNetworkFooterSaysWhyOutputIsHeld()
     QVERIFY(alarm);
     st.networkOutputs = 3;
     QVERIFY(App::rigNetworkFooterText(st).startsWith("1 of 3 outputs held — not on the rig network"));
+    st.heldByConnection = 1;
+    QCOMPARE(App::rigNetworkFooterText(st, &alarm),
+             QString("Output held — Send DMX is off for its connection (Settings ▸ Network). 1 of 3 network outputs."));
+    QVERIFY(alarm);
+    st.heldByConnection = 0;
     st.state = S::NotSet;
     QVERIFY(App::rigNetworkFooterText(st, &alarm).startsWith("Rig network not set"));
     QVERIFY(alarm == false);
@@ -2040,9 +2045,6 @@ void AppViews_Test::rigNetworkFooterSaysWhyOutputIsHeld()
 
 void AppViews_Test::rigNetworkSettingsRoundTrip()
 {
-    QSettings settings;
-    const QVariant before = settings.value(App::rigNetworkGateSettingKey());
-
     m_app->clearDocument();
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     iom->setRigNetworks(QStringList() << "172.18.0.0/20");
@@ -2051,12 +2053,10 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
     {
         AppSettings dlg(m_app);
         QLineEdit *edit = dlg.findChild<QLineEdit *>("settingsRigNetworks");
-        QCheckBox *only = dlg.findChild<QCheckBox *>("settingsRigNetworkOnly");
         QLabel *error = dlg.findChild<QLabel *>("settingsRigNetworksError");
         QPushButton *anyway = dlg.findChild<QPushButton *>("settingsTransmitAnyway");
-        QVERIFY(edit && only && error && anyway);
+        QVERIFY(edit && error && anyway);
         QCOMPARE(edit->text(), QString("172.18.0.0/20"));
-        QVERIFY(only->isChecked());
         QVERIFY(anyway->isEnabled());
 
         // Validated as typed: the show takes only what parses
@@ -2067,24 +2067,17 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
 
         edit->setText("172.18.0.0/20, 10.20.1.9/16");
         QVERIFY(error->text().isEmpty());
-        only->setChecked(false);
         dlg.accept();       // what is typed and not yet taken is taken
     }
     QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.0.0/20" << "10.20.0.0/16");
     QVERIFY(m_app->doc()->isModified());   // the networks are the show's
-    QVERIFY(iom->transmitGateEnabled() == false);
-    QCOMPARE(QSettings().value(App::rigNetworkGateSettingKey()).toBool(), false);
 
     {
         AppSettings dlg(m_app);
         QCOMPARE(dlg.findChild<QLineEdit *>("settingsRigNetworks")->text(),
                  QString("172.18.0.0/20, 10.20.0.0/16"));
-        QVERIFY(dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->isChecked() == false);
-        dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->setChecked(true);
-        QVERIFY(iom->transmitGateEnabled());
         dlg.reject();
     }
-    QVERIFY(iom->transmitGateEnabled());
 
     // A show with none but network patches is offered its own, not given them
     m_app->clearDocument();
@@ -2128,11 +2121,6 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
     stub->m_nameOverride.clear();
     stub->m_lineNames.clear();
     stub->m_openOutputs.clear();
-
-    if (before.isValid())
-        settings.setValue(App::rigNetworkGateSettingKey(), before);
-    else
-        settings.remove(App::rigNetworkGateSettingKey());
 }
 
 void AppViews_Test::aControllerComingAndGoingIsSaid()
@@ -7615,7 +7603,7 @@ void AppViews_Test::aShowOpensLockedWhenTheUserAsks()
     m_app->clearDocument();
 }
 
-/* QLC+ 4's settings (LegacySettings): Settings ▸ Starting & Saving offers them when
+/* QLC+ 4's settings (LegacySettings): Settings ▸ qlcconsole offers them when
    QLC+ 4 left some (here the test's own file, QLC_QLCPLUS_SETTINGS, set by
    ui/test/common/testsettings.cpp), asks, copies, and File ▸ Open Recent
    shows the shows at once. The start-up offer itself is skipped offscreen. */
@@ -7951,6 +7939,7 @@ void AppViews_Test::newFromTemplateOpensTheClassroomStageUntitled()
     QColor rgb, wauv;
     QVERIFY(QLCPalette::stringToColor(flesh->value().toString(), rgb, wauv));
     QCOMPARE(rgb, QColor(255, 205, 170));
+    QVERIFY(!doc->showControl()->goGuardFromComputer());        // a new show's guard is its own
     // Untitled and unchanged: Save asks where; nothing to save on close
     QVERIFY(m_app->fileName().isEmpty());
     QVERIFY(!doc->isModified());

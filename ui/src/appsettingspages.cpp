@@ -52,6 +52,7 @@
 #include "outputrulekeeper.h"
 #include "phonewifi.h"
 #include "rignetwork.h"
+#include "networkroute.h"
 #include "script.h"
 #include "showcontrol.h"
 #include "showfeatures.h"
@@ -217,11 +218,11 @@ void AppSettings::buildAppearance()
         });
 }
 
-void AppSettings::buildStarting()
+void AppSettings::buildApp()
 {
-    SettingsPage *p = addPage(QStringLiteral("starting"), tr("Starting & Saving"));
-    p->setObjectName(QStringLiteral("settingsStarting"));
-    p->setProperty("helpTopic", QStringLiteral("settings.md#starting--saving"));
+    SettingsPage *p = page(QStringLiteral("app"));
+    p->setObjectName(QStringLiteral("settingsApp"));
+    p->setProperty("helpTopic", QStringLiteral("settings.md#qlcconsole"));
 
     p->addSection(tr("When the App Starts"), QStringLiteral("settingsAtStart"),
                   QStringLiteral("getting-started.md#starting-the-app"));
@@ -385,49 +386,6 @@ void AppSettings::buildEditing()
         QStringLiteral("internal"));
 }
 
-void AppSettings::buildRunning()
-{
-    SettingsPage *p = addPage(QStringLiteral("running"), tr("Running"));
-    p->setObjectName(QStringLiteral("settingsRunning"));
-    p->setProperty("helpTopic", QStringLiteral("settings.md#running"));
-
-    p->addSection(tr("GO"), QStringLiteral("settingsGo"), QStringLiteral("show-control.md#two-gos-at-once"));
-    /* The double-GO guard (board Q233; its rules at ShowControl::run()):
-       two GOs on one cue list a moment apart -- the laptop and the pad, the
-       phone, the same key twice -- and only the first plays. */
-    QDoubleSpinBox *guard = new QDoubleSpinBox();
-    guard->setProperty("helpTopic", QStringLiteral("show-control.md#two-gos-at-once"));
-    guard->setRange(0.0, ShowControl::maxGoGuardMs() / 1000.0);
-    guard->setDecimals(1);
-    guard->setSingleStep(0.1);
-    guard->setSuffix(tr(" s"));
-    guard->setSpecialValueText(tr("Off"));
-    p->addNumber(guard, QStringLiteral("settingsGoGuard"), tr("Double-GO guard"),
-        tr("A second GO, Back, Sub GO, Sub Back or Stop on the same cue list within this long of one that played is "
-           "held, from any source: the laptop, the pad, the phone, the VC, OSC. The Run tab, the footer, the phone "
-           "and the pad say whose was taken. To catch up, keep pressing GO: the third press and each one after it "
-           "go through. Emergency stop and Blackout are never held. Off turns it off."),
-        []() { return App::goGuardMs() / 1000.0; },
-        [this](double seconds) { m_app->setGoGuardMs(qRound(seconds * 1000.0)); },
-        ShowControl::defaultGoGuardMs() / 1000.0);
-
-    /* The Timeline's click (the transport's Click, a board's CLICK key): a
-       short tone on each beat, higher on the downbeat, through the default
-       audio output. A sound effect, not an audio engine. */
-    p->addSection(tr("Timeline Click"), QStringLiteral("settingsTimelineClick"), QStringLiteral("shows.md"));
-    QCheckBox *sound = p->addCheck(QStringLiteral("settingsClickSound"), tr("Play a sound on each beat"),
-        tr("When Click is on (the transport's Click, or CLICK on a board), play a short tone on each beat, higher on "
-           "the first of a bar. Off, Click only flashes the position display."),
-        &TransportClick::soundOn, &TransportClick::setSoundOn, true);
-    QSpinBox *volume = new QSpinBox();
-    volume->setRange(0, 100);
-    volume->setSuffix(QStringLiteral(" %"));
-    p->addNumber(volume, QStringLiteral("settingsClickVolume"), tr("Volume"), tr("How loud the click is."),
-                 &TransportClick::volume, &TransportClick::setVolume, 70);
-    volume->setEnabled(sound->isChecked());
-    connect(sound, &QCheckBox::toggled, volume, &QWidget::setEnabled);
-}
-
 void AppSettings::buildAi()
 {
 #ifdef QLC_AI_ASSIST
@@ -460,6 +418,29 @@ void AppSettings::buildAi()
  * This Computer: what it is and may do, whatever show is open
  *****************************************************************************/
 
+void AppSettings::buildComputer()
+{
+    SettingsPage *p = page(QStringLiteral("computer"));
+    p->setObjectName(QStringLiteral("settingsComputer"));
+    p->setProperty("helpTopic", QStringLiteral("settings.md#this-computer"));
+
+    /* The Timeline's click (the transport's Click, a board's CLICK key): a
+       short tone on each beat, higher on the downbeat, through the default
+       audio output. A sound effect, not an audio engine. */
+    p->addSection(tr("Timeline Click"), QStringLiteral("settingsTimelineClick"), QStringLiteral("shows.md"));
+    QCheckBox *sound = p->addCheck(QStringLiteral("settingsClickSound"), tr("Play a sound on each beat"),
+        tr("When Click is on (the transport's Click, or CLICK on a board), play a short tone on each beat, higher on "
+           "the first of a bar. Off, Click only flashes the position display."),
+        &TransportClick::soundOn, &TransportClick::setSoundOn, true);
+    QSpinBox *volume = new QSpinBox();
+    volume->setRange(0, 100);
+    volume->setSuffix(QStringLiteral(" %"));
+    p->addNumber(volume, QStringLiteral("settingsClickVolume"), tr("Volume"), tr("How loud the click is."),
+                 &TransportClick::volume, &TransportClick::setVolume, 70);
+    volume->setEnabled(sound->isChecked());
+    connect(sound, &QCheckBox::toggled, volume, &QWidget::setEnabled);
+}
+
 void AppSettings::buildPerformance()
 {
     m_performance = new SystemTuningPage(m_app->doc(), nullptr, SystemTuningPage::LookWhenShown);
@@ -475,10 +456,27 @@ void AppSettings::buildNetwork()
     InputOutputMap *ioMap = doc->inputOutputMap();
     ShowWebAccess *web = doc->webAccess();
 
-    p->addSection(tr("What Goes Where"), QStringLiteral("settingsNetworkNow"));
+    p->addSection(tr("Networks"), QStringLiteral("settingsNetworkNow"));
     NetworkPicture *picture = new NetworkPicture(doc);
     p->addRow(QString(), QString(), picture, [picture]() { picture->refresh(); });
-    p->addSearchWords(picture, tr("routing connected address IP Ethernet Wi-Fi universes nodes"));
+    p->addSearchWords(picture, tr("routing connected address IP Ethernet Wi-Fi universes what goes where"));
+    connect(picture, &NetworkPicture::dmxPressed, this, [this, picture](const QString &network) {
+        // A connection that is off is turned on here; else the show's list decides.
+        for (const NetworkPicture::Network &n : picture->model().networks)
+            if (n.network == network && n.off)
+            {
+                showPage(QStringLiteral("network"), QStringLiteral("settingsSending"));
+                if (QCheckBox *box = m_sendOn->findChild<QCheckBox *>(sendOnName(n.connections.first().iface)))
+                    box->setFocus(Qt::OtherFocusReason);
+                return;
+            }
+        showPage(QStringLiteral("shownetwork"));
+        m_rigNetworksEdit->setFocus(Qt::OtherFocusReason);
+    });
+    connect(picture, &NetworkPicture::webPressed, this, [this]() {
+        showPage(QStringLiteral("network"), QStringLiteral("settingsWebPages"));
+        findChild<QComboBox *>(QStringLiteral("settingsPhonesJoin"))->setFocus(Qt::OtherFocusReason);
+    });
     /* A cable in or out, output held or let go, the server up or down: the
        picture follows while it is looked at. */
     connect(ioMap, &InputOutputMap::transmitGateChanged, picture, &NetworkPicture::refresh);
@@ -498,21 +496,31 @@ void AppSettings::buildNetwork()
     connect(ioMap, &InputOutputMap::transmitGateChanged, m_allowHereButton,
             [this]() { updateAllowHereButton(); });
 
-    buildWebPages(p);
-
     p->addSection(tr("Sending DMX"), QStringLiteral("settingsSending"),
                   QStringLiteral("connections.md#only-transmit-on-the-rig-network"));
-    QCheckBox *only = p->addCheck(QStringLiteral("settingsRigNetworkOnly"), tr("Only send on the show's network"),
-        tr("On any other network, a school's or a venue office's, the show's Art-Net, sACN, OSC and WLED output is "
-           "held: nothing leaves this computer, and the footer says so. It starts again by itself when this "
-           "computer is back on one of the show's networks (This Show ▸ Show Network). USB DMX and MIDI are not "
-           "affected."),
-        [ioMap]() { return ioMap->transmitGateEnabled(); }, [this](bool on) { setTransmitGate(on); }, true);
-    p->addSearchWords(only, tr("transmit rig network hold"));
+    /* The computer says which of its connections send, the show which
+       networks it belongs on (the owner, 2026-12-28): both, or nothing goes. */
+    m_sendOn = new QWidget();
+    m_sendOn->setObjectName(QStringLiteral("settingsSendOn"));
+    QVBoxLayout *boxes = new QVBoxLayout(m_sendOn);
+    boxes->setContentsMargins(0, 0, 0, 0);
+    p->addRow(tr("Send DMX on"),
+        tr("The connections of this computer that Art-Net, sACN, OSC and WLED output may go out on, whatever show is "
+           "open. Off, nothing is sent there, and the footer says so when output is held for it. USB DMX and MIDI "
+           "are not affected."),
+        m_sendOn, [this]() { updateSendOn(); });
+    p->addSearchWords(m_sendOn, tr("transmit rig network hold Ethernet Wi-Fi interface output only send"));
+    p->track(m_sendOn, [ioMap]() { return !ioMap->connectionsOff().isEmpty(); }, tr("on for every connection"),
+             [this]() { m_app->setConnectionsOff(QStringList()); });
+    connect(ioMap, &InputOutputMap::transmitGateChanged, m_sendOn, [this]() { updateSendOn(); });
     m_transmitAnywayButton = p->addButton(QStringLiteral("settingsTransmitAnyway"),
-        tr("Send wherever this computer is, until qlcconsole quits"), QString(), QString(),
+        tr("Send on any network, until qlcconsole quits"), QString(), QString(),
         [this]() { transmitAnyway(); });
-    p->addSearchWords(m_transmitAnywayButton, tr("send anyway transmit anyway"));
+    p->addSearchWords(m_transmitAnywayButton, tr("send anyway transmit anyway wherever"));
+    p->addNote(tr("DMX goes out on a connection that is ticked here and is on one of the show's networks (This Show ▸ "
+                  "Show Network). A show with no networks set sends on every one that is ticked."));
+
+    buildWebPages(p);
 
     p->addSection(tr("WLED"), QStringLiteral("settingsWled"));
     p->addCheck(QStringLiteral("settingsWledForceMaxBrightness"),
@@ -533,13 +541,9 @@ static QString heldHere(Doc *doc)
     if (st.state != InputOutputMap::TransmitGateStatus::Held || st.teaching)
         return QString();
     const NetworkPicture::Model m = NetworkPicture::read(doc);
-    for (const NetworkPicture::Flow &f : m.flows)
-    {
-        const NetworkPicture::Card card = m.cards.value(f.card);
-        if (f.state == NetworkPicture::Held && card.here && !card.network.isEmpty()
-            && !RigNetwork::contains(st.networks, QHostAddress(card.address)))
-            return card.network;
-    }
+    for (const NetworkPicture::Network &n : m.networks)
+        if (n.here && !n.shows && !n.off && !n.held.isEmpty())
+            return n.network;
     return QString();
 }
 
@@ -727,25 +731,104 @@ void AppSettings::setPhonesNetwork(const QString &network)
     refresh();
 }
 
-void AppSettings::setTransmitGate(bool on)
+/** This computer's connections with the addresses each has now, those that
+ *  are off and not connected last */
+static QList<QPair<QString, QStringList> > connectionsHere(const InputOutputMap *ioMap)
 {
-    InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
-    const InputOutputMap::TransmitGateStatus st = ioMap->transmitGateStatus();
-    /* Held now, so unticking it starts sending where this computer is: a
-       tick can be a slip, broadcasts on a school's network can't be taken
-       back. */
-    if (!on && ioMap->transmitGateEnabled() && st.state == InputOutputMap::TransmitGateStatus::Held && !st.teaching
-        && QMessageBox::warning(this, tr("Send on any network"),
-               tr("This computer is connected to: %1.\n\nThe show's networks are: %2.\n\n"
-                  "Its network output is held now. Without this check it is sent on whatever network this computer "
-                  "is on -- broadcasts included -- for every show. Send on any network?")
-                   .arg(st.connected.isEmpty() ? tr("no network") : st.connected.join(QStringLiteral(", ")),
-                        st.networks.join(QStringLiteral(", "))),
-               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-        return;
-    QSettings().setValue(App::rigNetworkGateSettingKey(), on);
-    ioMap->setTransmitGateEnabled(on);
-    updateTransmitAnywayButton();
+    QList<QPair<QString, QStringList> > here;
+    auto of = [&here](const QString &iface) -> QStringList & {
+        for (QPair<QString, QStringList> &c : here)
+            if (c.first == iface)
+                return c.second;
+        here << qMakePair(iface, QStringList());
+        return here.last().second;
+    };
+    for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
+        if (!a.ip.isLoopback() && !a.tunnel && !a.iface.isEmpty())      // a VPN is no cable of the room's
+            of(a.iface) << a.ip.toString();
+    for (const QString &off : ioMap->connectionsOff())
+        of(off);
+    return here;
+}
+
+void AppSettings::updateSendOn()
+{
+    const InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
+    const QList<QPair<QString, QStringList> > here = connectionsHere(ioMap);
+    QStringList want, have;
+    for (const QPair<QString, QStringList> &c : here)
+        want << (c.second.isEmpty() ? tr("%1, not connected now").arg(c.first)
+                                    : QStringLiteral("%1, %2").arg(NetworkPicture::connectionName(c.first, c.second.first()),
+                                                                   c.second.join(QStringLiteral(", "))));
+    if (want.isEmpty())
+        want << tr("This computer isn't on a network.");
+    for (const QWidget *w : m_sendOn->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        have << w->property("said").toString();
+    if (want != have)
+    {
+        for (QWidget *w : m_sendOn->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        {
+            // One of them may be the one just clicked.
+            m_sendOn->layout()->removeWidget(w);
+            w->hide();
+            w->setParent(nullptr);
+            w->deleteLater();
+        }
+        for (int i = 0; i < want.size(); ++i)
+        {
+            QWidget *w = nullptr;
+            if (here.isEmpty())
+                w = new QLabel(want.at(i), m_sendOn);
+            else
+            {
+                const QString iface = here.at(i).first;
+                QCheckBox *box = new QCheckBox(want.at(i), m_sendOn);
+                box->setObjectName(sendOnName(iface));
+                box->setAccessibleName(tr("Send DMX on %1").arg(want.at(i)));
+                connect(box, &QCheckBox::clicked, this, [this, iface](bool on) { sendOn(iface, on); });
+                w = box;
+            }
+            w->setProperty("said", want.at(i));
+            m_sendOn->layout()->addWidget(w);
+            w->show();
+        }
+    }
+    for (const QPair<QString, QStringList> &c : here)
+        m_sendOn->findChild<QCheckBox *>(sendOnName(c.first))->setChecked(!ioMap->connectionsOff().contains(c.first));
+    page(QStringLiteral("network"))->updateMarks();
+}
+
+void AppSettings::sendOn(const QString &iface, bool on)
+{
+    Doc *doc = m_app->doc();
+    /* A slip here takes the lights out: asked first while the show runs. */
+    if (!on && doc->mode() == Doc::Operate)
+    {
+        QList<int> live;
+        QString name = iface;
+        for (const NetworkPicture::Network &n : NetworkPicture::read(doc).networks)
+            for (const NetworkPicture::Connection &c : n.connections)
+                if (c.iface == iface)
+                {
+                    live << n.sending;
+                    name = c.name;
+                }
+        if (!live.isEmpty()
+            && QMessageBox::warning(this, tr("Stop Sending DMX"),
+                   tr("The show is running. Going out on %2 now: %1.\n\nOff, nothing more is sent there. Turn it off?")
+                       .arg(NetworkPicture::universesText(live), name),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        {
+            updateSendOn();
+            return;
+        }
+    }
+    QStringList off = doc->inputOutputMap()->connectionsOff();
+    off.removeAll(iface);
+    if (!on)
+        off << iface;
+    m_app->setConnectionsOff(off);
+    refresh();
 }
 
 void AppSettings::updateTransmitAnywayButton()
@@ -762,8 +845,9 @@ void AppSettings::updateTransmitAnywayButton()
     {
         m_transmitAnywayButton->setText(tr("Send Anyway…"));
         tip = tr("Send network output wherever this computer is connected, until qlcconsole quits or another show is "
-                 "opened. Asks first; never saved. Greyed while nothing would be held.");
-        m_transmitAnywayButton->setEnabled(ioMap->transmitGateActive());
+                 "opened. Asks first; never saved. A connection that is off stays off. Greyed while the show has no "
+                 "networks set.");
+        m_transmitAnywayButton->setEnabled(ioMap->rigGateActive());
     }
     m_transmitAnywayButton->setToolTip(tip);
     m_transmitAnywayButton->parentWidget()->setToolTip(tip);
@@ -931,6 +1015,44 @@ void AppSettings::applyUpdateHold()
  * This Show: saved in the show, and goes where it goes
  *****************************************************************************/
 
+void AppSettings::buildShow()
+{
+    SettingsPage *p = page(QStringLiteral("show"));
+    p->setObjectName(QStringLiteral("settingsShow"));
+    p->setProperty("helpTopic", QStringLiteral("settings.md#this-show"));
+
+    p->addSection(tr("GO"), QStringLiteral("settingsGo"), QStringLiteral("show-control.md#two-gos-at-once"));
+    /* The double-GO guard (board Q233; its rules at ShowControl::run()):
+       two GOs on one cue list a moment apart -- the laptop and the pad, the
+       phone, the same key twice -- and only the first plays. */
+    QDoubleSpinBox *guard = new QDoubleSpinBox();
+    guard->setProperty("helpTopic", QStringLiteral("show-control.md#two-gos-at-once"));
+    guard->setRange(0.0, ShowControl::maxGoGuardMs() / 1000.0);
+    guard->setDecimals(1);
+    guard->setSingleStep(0.1);
+    guard->setSuffix(tr(" s"));
+    guard->setSpecialValueText(tr("Off"));
+    p->addNumber(guard, QStringLiteral("settingsGoGuard"), tr("Double-GO guard"),
+        tr("A second GO, Back, Sub GO, Sub Back or Stop on the same cue list within this long of one that played is "
+           "held, from any source: the laptop, the pad, the phone, the VC, OSC. The Run tab, the footer, the phone "
+           "and the pad say whose was taken. To catch up, keep pressing GO: the third press and each one after it "
+           "go through. Emergency stop and Blackout are never held. Off turns it off."),
+        [this]() { return m_app->doc()->showControl()->goGuardMs() / 1000.0; },
+        [this](double seconds) {
+            m_app->doc()->showControl()->setShowGoGuardMs(qRound(seconds * 1000.0));
+            m_app->doc()->setModified();
+            page(QStringLiteral("show"))->refresh();
+        },
+        ShowControl::defaultGoGuardMs() / 1000.0);
+    // Said only where the show would not play as it does on the next computer.
+    QLabel *whose = p->addNote(tr("This show was saved before it kept its own guard, so it uses this computer's. "
+                                  "Change it to keep it in the show."), QStringLiteral("settingsGoGuardWhose"));
+    p->onLoad(whose, [this, p, whose]() {
+        const ShowControl *sc = m_app->doc()->showControl();
+        p->setAvailable(whose, sc->goGuardFromComputer() && sc->goGuardMs() != ShowControl::defaultGoGuardMs());
+    });
+}
+
 void AppSettings::buildOperate()
 {
     SettingsPage *p = addPage(QStringLiteral("operate"), tr("Operate & PIN"));
@@ -1050,7 +1172,8 @@ void AppSettings::buildShowNetwork()
             return on.isEmpty() ? tr("No network") : on.join(QLatin1Char('\n'));
         });
     p->addNote(tr("A show patched for another network still opens and edits here. Nothing is sent until a network "
-                  "this computer is on is in the list. The check itself is This Computer ▸ Network."));
+                  "this computer is on is in the list. Which of this computer's connections send is This Computer ▸ "
+                  "Network."));
     connect(m_rigNetworksEdit, &QLineEdit::textChanged, this, [this]() { validateRigNetworks(); });
     connect(m_rigNetworksEdit, &QLineEdit::editingFinished, this, [this]() { applyRigNetworks(); });
 }

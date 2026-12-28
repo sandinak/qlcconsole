@@ -2892,6 +2892,8 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     /* Auto-open shutters as for a show saved without the setting (QLC+:
        off); its <ShutterAutoOpen>, when there is one, overrides. */
     m_shutterAutoOpen->beginLoad();
+    // The double-GO guard the same way: a file that says none has this computer's.
+    m_showControl->setGoGuardFromComputer(true);
 
     /* Progress reporting: loading a big workspace is dominated by fixtures and
        fixture groups, and it happens with the main window already up, so
