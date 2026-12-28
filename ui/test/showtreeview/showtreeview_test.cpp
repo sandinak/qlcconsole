@@ -5338,7 +5338,9 @@ void ShowTreeView_Test::fixedLightsSayWhereTheyPoint()
     // Nothing to set: no ✎ or ⋯ on it, and the line below no longer says pan.
     QVERIFY(view.findChild<QToolButton *>("stMore:" + KeyPosition) == nullptr);
     QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, gobo, zoom, focus, frost or iris. | "));
-    QSignalSpy spy(&view, &ShowTreeView::showOnPlot);
+    // By name: on Windows a pointer to its signal taken here isn't the library's.
+    QSignalSpy spy(&view, SIGNAL(showOnPlot(QList<quint32>)));
+    QVERIFY(spy.isValid());
     QLabel *line = view.findChild<QLabel *>("stFixed");
     QVERIFY(line != nullptr && line->text().contains("Show on the Plot"));
     emit line->linkActivated("plot");
@@ -17067,8 +17069,11 @@ void ShowTreeView_Test::effectRowLiveShots()
                                          .arg(shot.second).arg(sz.width()).arg(lines).arg(value->width())
                                          .arg(cell->width()).arg(fm.averageCharWidth())
                                          .arg(beside ? "beside" : "under");
-                // Beside its link only while it fits in two lines there...
-                QVERIFY2(!beside || lines <= 2, qPrintable(what));
+                // Beside its link only while it fits in two lines there, or
+                // going over it would not save a line (Windows' font: 3 at
+                // 173 px and 3 at the row's whole 260)...
+                QVERIFY2(!beside || lines <= 2 || value->heightForWidth(cell->width()) >= value->height(),
+                         qPrintable(what));
                 // ...else the link goes under it and it has the row's whole width,
                 QVERIFY2(beside || value->width() == cell->width(), qPrintable(what));
                 // and the row is wide enough for a phrase a line, not a word or two.
