@@ -1819,6 +1819,78 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
     }
 }
 
+/* A style may give the row a few more pixels with View in it than the sum of
+   the two says (macOS lays out a widget at a layout's edge differently): at the
+   widths between, View went down, "fitted" again, came back and didn't, each
+   move changing the row's height and so asking again, without end. */
+void Monitor_Test::theFooterViewNeverMovesBackAndForth()
+{
+    /* 14 px wider while View is in the row. Given up after 60 moves, so the
+       old code fails here instead of hanging. */
+    class Wider : public QObject
+    {
+    public:
+        Wider(QWidget *row, QWidget *view) : m_row(row), m_view(view)
+        {
+            m_extra = new QWidget(row);
+            m_extra->setFixedSize(8, 4);        // and the row's spacing of 6
+            row->layout()->addWidget(m_extra);
+            row->installEventFilter(this);
+        }
+        int moves = 0;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (o == m_row && (e->type() == QEvent::ChildAdded || e->type() == QEvent::ChildRemoved)
+                && static_cast<QChildEvent *>(e)->child() == m_view)
+            {
+                ++moves;
+                m_extra->setVisible(e->type() == QEvent::ChildAdded && moves < 60);
+            }
+            return false;
+        }
+        QWidget *m_row, *m_view, *m_extra;
+    };
+
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    QWidget parent;
+    Monitor mon(&parent, docOwner.data());
+    parent.resize(1500, 700);
+    mon.resize(1500, 700);
+    parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&parent));
+    auto settle = []() {
+        for (int i = 0; i < 6; ++i)
+            QApplication::processEvents();
+    };
+    settle();
+    QWidget *row = mon.m_footerBar->widget();
+    Wider wider(row, mon.m_footerView);
+    settle();
+    const int whole = row->minimumSizeHint().width();
+    // Down past the width where View leaves the row, and back up past it.
+    int went = 0;
+    for (int w = 1500; w > 500 && mon.m_footerRow->width() > whole - 40; --w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        went += wider.moves - before;
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(went, 1);
+    for (int w = mon.width(); w < 1500; ++w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px, growing: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(wider.moves, 2);
+    QVERIFY(row->isAncestorOf(mon.m_footerView));
+}
+
 /* Q145: the Rig Overview's controls are in a footer bar under the picture,
    as the Lighting Studio plot's are -- Show (with Target positions) and
    Plot layers on the left, View on the right -- the window's own title bar
@@ -3948,8 +4020,18 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     QString title1, title2, why;
     int undoAfterSwitch = -1;
 
+    // A check that fails closes the editor: left open, the test would wait on
+    // it until it times out, and never say which check it was.
+    auto closeOn = [&](bool &ok) {
+        return qScopeGuard([&]() {
+            QWidget *dlg = ok ? nullptr : editorTitle();
+            if (dlg != nullptr)
+                static_cast<QDialog *>(dlg)->reject();
+        });
+    };
     // Step 2: the editor of the fixture that was clicked.
     auto step2 = [&]() {
+        auto closer = closeOn(step2Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no second editor"; return; }
         title2 = dlg->windowTitle();
@@ -3964,6 +4046,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     };
     // Step 1: the first editor, while the plot is looked at and poked.
     auto step1 = [&]() {
+        auto closer = closeOn(step1Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no editor"; return; }
         title1 = dlg->windowTitle();

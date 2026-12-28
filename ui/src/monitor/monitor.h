@@ -923,6 +923,7 @@ protected:
     QWidget   *m_footerView = nullptr;
     class ShrinkableBar *m_footerViewBar = nullptr;
     int        m_footerViewAt = 0;           ///< where in the bar's row it goes back
+    int        m_footerViewMore = 0;         ///< px the row is wider with it than their sum
     /** The readout beside the footer's controls when they all fit whole,
      *  else on a line of its own under them (UX-34), with m_footerView
      *  beside it when the controls don't fit on theirs. */
