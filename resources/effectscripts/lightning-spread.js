@@ -115,6 +115,7 @@
     var CORE_STEP = 1 / 25;     // the core's glow jumps this often (jagged, not a sine)
     var CORE_SHARE = 0.2;       // the core: the nearest fifth of the Reach
     var GONE = 6.3;             // e^-6.3 is under half a DMX step: a strike that far gone shows nothing
+    var SOON = 1e-6;            // a moment that near is worked out, not kept: rounding
     var MAX_ARCS = 128;         // arcs alive at once, at most (Rate 20, Crawl 3)
     var ARC_FIELDS = 8;
 
@@ -211,7 +212,8 @@
        full, the rest at uneven gaps and weaker, some heads with fewer (a
        seeded hash a head). Kept until the heads, Flicker Out, Strikes or
        the seed change: s (when, after the head is hit), a (how bright),
-       tau (how fast it dies), K a head. */
+       tau (how fast it dies), K a head. And how long each head's answer
+       stays what it is (until, rest: burst()'s to fill in). */
     function strikes(A, decay, K, seed, state) {
         var S = state ? state._strikes : undefined;
         if (S !== undefined && S.places === A && S.decay === decay && S.K === K && S.seed === seed)
@@ -242,7 +244,8 @@
                     end[i] = gone[j + g];
             }
         }
-        S = { places: A, decay: decay, K: K, seed: seed, s: s, a: a, tau: tau, gone: gone, end: end };
+        S = { places: A, decay: decay, K: K, seed: seed, s: s, a: a, tau: tau, gone: gone, end: end,
+              t: Infinity, until: new Float64Array(n), rest: new Int8Array(n) };
         if (state)
             state._strikes = S;
         return S;
@@ -264,28 +267,62 @@
         if (state)
             state._none = none;
         var tailFrom = decay * (1 - TAIL);
-        var out = new Array(n);
+        /* Most heads most of the time wait to be hit, are between two
+           strikes or are out, and stay so for seconds: what each shows till
+           then (its kind when dark, -1 for nothing) and when that ends are
+           kept, and only the others are worked out. Time gone back (a new
+           round, a scrub) starts that over. */
+        var until = S.until, rest = S.rest;
+        if (t < S.t)
+            until.fill(-Infinity);
+        S.t = t;
+        var out = new Array(n), dark = none, darkOf = -1;
         for (var i = 0; i < n; i++) {
+            if (t < until[i]) {
+                var was = rest[i];
+                if (was < 0) {
+                    out[i] = none;
+                } else {
+                    if (was !== darkOf) {
+                        dark = shown(L, H, c, was, 0);
+                        darkOf = was;
+                    }
+                    out[i] = dark;
+                }
+                continue;
+            }
             var age = t - at[i];
             var kd = kind[i];
             if (kd < 0 || age < 0 || age >= decay) {
                 out[i] = none;                  // not hit yet, or out: what is under it
+                rest[i] = -1;
+                until[i] = kd < 0 || age >= decay ? Infinity : at[i] - SOON;
                 continue;
             }
             var lv = 0, j = i * K;
             if (age >= ee[i]) {
                 out[i] = shown(L, H, c, kd, 0); // every strike has died away: dark till it is out
+                rest[i] = kd;
+                until[i] = at[i] + decay - SOON;
                 continue;
             }
+            var alive = false, next = decay;
             for (var k = 0; k < K; k++) {
                 var since = age - ss[j + k];
-                if (since < 0)
+                if (since < 0) {
+                    next = ss[j + k];
                     break;                      // the strikes are in time order
+                }
                 if (age >= gg[j + k])
                     continue;                   // this one has died away
+                alive = true;
                 var v = aa[j + k] * Math.exp(-since / tt[j + k]);
                 if (v > lv)
                     lv = v;
+            }
+            if (!alive) {
+                rest[i] = kd;                   // dark till its next strike
+                until[i] = at[i] + Math.min(next, decay) - SOON;
             }
             if (age > tailFrom)
                 lv *= (decay - age) / (decay - tailFrom);
