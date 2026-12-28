@@ -2765,8 +2765,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
 - **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
-- **Clearing it.** **⌃U** clears the line (on a Mac; elsewhere once you pick
-  it), **⌃Y** puts it back ([Editing the line](#editing-the-line)).
+- **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
+  from the start on a Mac, elsewhere once you pick it
+  ([Editing the line](#editing-the-line)).
 - **Tab shows what can come next** and completes the word
   ([Tab completion](#tab-completion)).
 - **The syntax, when you want it.** The lines that sum up the words are
@@ -3077,21 +3078,23 @@ same for this line and Build's:
 - **vi**: for hands that know it. You start each line typing; **Esc** makes
   letters into commands.
 
+Ctrl here is the Ctrl key on a Mac too, not ⌘.
+
 | Emacs keys (in vi too) | |
 |---|---|
-| **⌃A** / **⌃E** | To the start / the end of the line |
-| **⌃B** / **⌃F** | Back / on one character |
-| **⌃U** | Clear the line |
-| **⌃K** | Cut to the end |
-| **⌃W** | Cut the word before the cursor (`1.0.5` is one word) |
-| **⌃Y** | Put back what was cut. Several cuts in a row come back together |
-| **⌃H** / **⌃D** | Delete the character before / after the cursor |
-| **⌃T** | Swap the two characters around the cursor |
-| **⌃P** / **⌃N** | As ↑ / ↓, in Tab's list too |
-| **⌃R** | Find an earlier command with what you typed in it. Again: the one before |
+| **Ctrl+A** / **Ctrl+E** | To the start / the end of the line |
+| **Ctrl+B** / **Ctrl+F** | Back / on one character |
+| **Ctrl+U** | Clear the line |
+| **Ctrl+K** | Cut to the end |
+| **Ctrl+W** | Cut the word before the cursor (`1.0.5` is one word) |
+| **Ctrl+Y** | Put back what was cut. Several cuts in a row come back together |
+| **Ctrl+H** / **Ctrl+D** | Delete the character before / after the cursor |
+| **Ctrl+T** | Swap the two characters around the cursor |
+| **Ctrl+P** / **Ctrl+N** | As ↑ / ↓, in Tab's list too |
+| **Ctrl+R** | Find an earlier command with what you typed in it. Again: the one before |
 
-⌃C clears the line too on a Mac. On Windows and Linux Ctrl+C, V, X and Z stay
-copy, paste, cut and undo. Cut words don't go to the clipboard, so what you
+On a Mac, Ctrl+C clears the line too. On Windows and Linux Ctrl+C, V, X and Z
+stay copy, paste, cut and undo. Cut words don't go to the clipboard, so what you
 copied is still there to paste.
 
 | vi, after Esc | |
